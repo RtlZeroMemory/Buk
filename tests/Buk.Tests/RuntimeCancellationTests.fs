@@ -691,6 +691,105 @@ export func Main(in storage: Allocator): i32 {
             ))
             (RuntimeSupport.expectExit 42)
 
+    // Retires the G10R2 SEM150 declaration oracles (tests/corpus/fail/borrow-fix-g10r2):
+    // a Box whose payload owns storage reclaims the payload's storage and the Box once,
+    // on scope exit and through Take transfers, generic bodies and interface defaults.
+    [<Theory;
+      InlineData("ownedarray-drop");
+      InlineData("ownedarray-identity");
+      InlineData("struct-payload");
+      InlineData("array-payload");
+      InlineData("box-in-box");
+      InlineData("generic-body");
+      InlineData("interface-default");
+      InlineData("smalllist-payload")>]
+    member _.``Box payload storage owners reclaim payload and Box exactly once``(shape: string) =
+        let body =
+            match shape with
+            | "ownedarray-drop" ->
+                "{ let b = Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }; } let read = 42;"
+            | "ownedarray-identity" ->
+                "let b = Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }; let inner = Identity(take b).IntoInner(); let read = i32.From(Head(inner.AsSpan()));"
+            | "struct-payload" ->
+                "let b = Box[Payload].Create(Payload { Values: take a }) catch { _ => trap, }; let moved = Pass(take b); let inner = moved.IntoInner(); let read = i32.From(Head(inner.Values.AsSpan()));"
+            | "array-payload" ->
+                "let items: [OwnedArray[u8]; 1] = [take a]; let b = Box[[OwnedArray[u8]; 1]].Create(take items) catch { _ => trap, }; let inner = b.IntoInner(); let read = i32.From(Head(inner[0].AsSpan()));"
+            | "box-in-box" ->
+                "let b = Box[Box[OwnedArray[u8]]].Create(Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }) catch { _ => trap, }; let read = 42;"
+            | "generic-body" -> "let read = Hold(take a);"
+            | "interface-default" ->
+                "let b = Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }; let p = P { Tag: 1 }; let moved = p.Make(take b); let inner = moved.IntoInner(); let read = i32.From(Head(inner.AsSpan()));"
+            | "smalllist-payload" ->
+                "let empty = SmallList[OwnedArray[u8], 2].Create(); let b = Box[SmallList[OwnedArray[u8], 2]].Create(take empty) catch { _ => trap, }; let read = i32.From(Head(a.AsSpan()));"
+            | other -> failwithf "unknown Box payload fixture %s" other
+
+        // box-in-box tags the inner Box 2 and the outer Box 3 (argument evaluation order).
+        let boxes = if shape = "box-in-box" then 3 else 2
+
+        let source =
+            """@link(test) module Main;
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+struct Payload { Values: OwnedArray[u8]; }
+interface Wrap { func Make(self, take value: Box[OwnedArray[u8]]): Box[OwnedArray[u8]] { return value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+func Identity(take value: Box[OwnedArray[u8]]): Box[OwnedArray[u8]] { return value; }
+func Pass(take value: Box[Payload]): Box[Payload] { return value; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Hold[T](take value: T, in storage: Allocator): i32 {
+    unsafe "tag the generic Box" { tag_next(2); }
+    let b = Box[T].Create(take value) catch { _ => trap, };
+    return 42;
+}
+func Run(in storage: Allocator): i32 {
+    unsafe "tag the payload storage" { tag_next(1); }
+    let a = OwnedArray[u8].Create(1, |i| 42) catch { _ => trap, };
+    unsafe "tag the Box" { tag_next(2); }
+    BODY
+    unsafe "the payload storage is live while it is read" {
+        if read != 42 or duplicate_frees() != 0 { return 1; }
+    }
+    return read;
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run();
+    unsafe "payload storage and every Box reclaim exactly once, without semantic cleanup" {
+        if result != 42 { return 2; }
+        if frees(1) != 1 or frees(2) != 1 or (BOXES == 3 and frees(3) != 1) { return 3; }
+        if allocation_errors() != 0 or duplicate_frees() != 0 or cleanup_count() != 0 { return 4; }
+    }
+    return result;
+}"""
+
+        let body =
+            if shape = "box-in-box" then
+                body.Replace(
+                    "Box[Box[OwnedArray[u8]]].Create(Box[OwnedArray[u8]].Create(take a) catch { _ => trap, })",
+                    "Box[Box[OwnedArray[u8]]].Create(Inner(take a))"
+                )
+            else
+                body
+
+        let source =
+            source
+                .Replace("BODY", body)
+                .Replace("BOXES", string boxes)
+                .Replace(
+                    "func Run(",
+                    "func Inner(take a: OwnedArray[u8], in storage: Allocator): Box[OwnedArray[u8]] { let inner = Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }; unsafe \"tag the outer Box\" { tag_next(3); } return inner; }
+func Run("
+                )
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"box-payload-storage-{shape}"
+            source
+            (allocationOracle.Replace("tag <= 4", $"tag <= {boxes}"))
+            (RuntimeSupport.expectExit 42)
+
     [<Fact>]
     member _.``nested capacity failure cancels active owners in exact reverse order``() =
         let source =

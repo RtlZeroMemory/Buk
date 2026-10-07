@@ -1,5 +1,8 @@
-// corpus: fail
-// expect-error: SEM150 @ 6:117
+// corpus: run
+// expect-exit: 42
+// BORROW-PRECISION-CLOSEOUT-001: Box payloads that own storage are admitted (SEM150 retired);
+// RuntimeCancellationTests "Box payload storage owners reclaim payload and Box exactly once"
+// counts each payload and Box reclaim natively.
 // deps: Std.Kernel, Std.Memory
 module Main;
 func Hold[T](take value: T, in storage: Allocator): i32 { let b = Box[T].Create(take value) catch { _ => trap, }; return 42; }

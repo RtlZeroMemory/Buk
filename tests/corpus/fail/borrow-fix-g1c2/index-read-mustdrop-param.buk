@@ -4,16 +4,17 @@
 // Mirror of tests/borrow-matrix/g1c2/index-read-mustdrop-param.buk (G1C2).
 // Read twin of index-write-mustdrop-param: an indexed read is the same Panic edge
 // (unchanged by G1C2).
+// BA13: a constant in-bounds index is panic-free, so this negative uses a runtime index.
 module Main;
 @must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } }
 func Finish(take token: Token): i32 { use retained = take token; return retained.Value; }
-func ReadThenFinish(target: [i32; 2], take token: Token): i32
+func ReadThenFinish(target: [i32; 2], index: usize, take token: Token): i32
 {
-    let x = target[0];
+    let x = target[index];
     return Finish(take token) + x;
 }
 export func Main(): i32
 {
     let values: [i32; 2] = [5, 0];
-    return ReadThenFinish(values, take Token { Value: 37 });
+    return ReadThenFinish(values, 0, take Token { Value: 37 });
 }

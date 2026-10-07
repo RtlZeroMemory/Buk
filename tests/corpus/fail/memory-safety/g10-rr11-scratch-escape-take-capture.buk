@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory
 // corpus: fail
-// expect-error: SEM351
+// expect-error: SEM329 @ 25:9
 // A scratch List escapes the block by a take capture into a callable held outside.
 module Main;
 import Std.Kernel.{Rejected};

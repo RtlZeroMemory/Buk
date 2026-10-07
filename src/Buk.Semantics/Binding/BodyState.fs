@@ -53,6 +53,9 @@ type internal BodyBindingState =
       mutable CapturedPatternOwners: Set<LocalId>
       mutable RepresentedPatternSubjects: Set<LocalId>
       mutable LoopOuterLocals: Set<LocalId> list
+      // Outer bindings unavailable at a `continue` or `break` of each enclosing loop, innermost
+      // first. Those edges bypass the body's end, so its restoring assignments do not cover them.
+      mutable LoopContinueRetired: System.Collections.Generic.HashSet<string> list
       mutable ArmedUses: Map<LocalId, CleanupId>
       mutable CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
       mutable OwnerScopeDepth: int
@@ -104,6 +107,7 @@ module internal BodyState =
           CapturedPatternOwners = Set.empty
           RepresentedPatternSubjects = Set.empty
           LoopOuterLocals = []
+          LoopContinueRetired = []
           ArmedUses = Map.empty
           CapturedStates = None
           OwnerScopeDepth = 0
@@ -425,6 +429,7 @@ module internal BodyState =
           CapturedPatternOwners: Set<LocalId>
           RepresentedPatternSubjects: Set<LocalId>
           LoopOuterLocals: Set<LocalId> list
+          LoopContinueRetired: System.Collections.Generic.HashSet<string> list
           OwnerScopeDepth: int
           ArmedUses: Map<LocalId, CleanupId> }
 
@@ -445,6 +450,7 @@ module internal BodyState =
           CapturedPatternOwners = state.CapturedPatternOwners
           RepresentedPatternSubjects = state.RepresentedPatternSubjects
           LoopOuterLocals = state.LoopOuterLocals
+          LoopContinueRetired = state.LoopContinueRetired
           OwnerScopeDepth = state.OwnerScopeDepth
           ArmedUses = state.ArmedUses }
 
@@ -469,6 +475,7 @@ module internal BodyState =
         state.CapturedPatternOwners <- Set.empty
         state.RepresentedPatternSubjects <- Set.empty
         state.LoopOuterLocals <- []
+        state.LoopContinueRetired <- []
         state.OwnerScopeDepth <- 0
         // Caller cleanups transfer at construction, never inside the generated body.
         state.ArmedUses <- Map.empty
@@ -490,6 +497,7 @@ module internal BodyState =
         state.CapturedPatternOwners <- saved.CapturedPatternOwners
         state.RepresentedPatternSubjects <- saved.RepresentedPatternSubjects
         state.LoopOuterLocals <- saved.LoopOuterLocals
+        state.LoopContinueRetired <- saved.LoopContinueRetired
         state.OwnerScopeDepth <- saved.OwnerScopeDepth
         state.ArmedUses <- saved.ArmedUses
 
@@ -806,10 +814,13 @@ module internal BodyState =
         beforeRetirements
         (afterRetirements: Map<string, int>)
         (afterBody: Map<string, bool>)
+        (continued: System.Collections.Generic.HashSet<string>)
         =
         if
             beforeRetirements
-            |> Map.exists (fun name count -> afterRetirements[name] > count && not afterBody[name])
+            |> Map.exists (fun name count ->
+                afterRetirements[name] > count
+                && (not afterBody[name] || continued.Contains name))
         then
             state.Errors.Add(diagnostic "SEM123" tree range "loop body cannot retire an outer binding")
 
@@ -821,6 +832,16 @@ module internal BodyState =
 
         initial
         |> Map.iter (fun name available -> state.Locals[name].Available <- available && afterBody[name])
+
+    // A `continue` carries the current availability to the innermost loop's backedge
+    // and a `break` to the code after it; neither edge is restored at the body's end.
+    let recordLoopExit (state: BodyBindingState) =
+        match state.LoopContinueRetired, state.LoopOuterLocals with
+        | continued :: _, outer :: _ ->
+            for KeyValue(name, local) in state.Locals do
+                if outer.Contains local.Id && not local.Available then
+                    continued.Add name |> ignore
+        | _ -> ()
 
     // Qualified constant names are admitted only through an unshadowed root.
     // This is lexical classification, with no type or initializer demand.

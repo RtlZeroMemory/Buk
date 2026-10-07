@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR25 (formerly fail/ownership-ice/mutable-span-of-element-field, IE-03 SEM124): the
+// mutable span of an array inside an element writes that element only.
+module Main;
+struct Q { Z: [u8; 2]; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(40); } }
+export func Main(): i32
+{
+    var a: [Q; 2] = [Q { Z: [21; 2] }, Q { Z: [1; 2] }];
+    let m = a[1].Z.AsMutableSpan();
+    W(m);
+    return i32.From(a[1].Z[0]) + i32.From(a[0].Z[1]) - 19;
+}

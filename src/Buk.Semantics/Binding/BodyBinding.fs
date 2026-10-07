@@ -11464,6 +11464,9 @@ module internal BodyBinding =
                             // retired there, and the loop rule sees a body retirement.
                             retireMatchedOwners true condition.Origin owners
 
+                            let continued = HashSet<string>()
+                            bodyState.LoopContinueRetired <- continued :: bodyState.LoopContinueRetired
+
                             let boundBody =
                                 bindPatternStatements
                                     (loopDepth + 1)
@@ -11472,6 +11475,8 @@ module internal BodyBinding =
                                     before
                                     body
                                     range
+
+                            bodyState.LoopContinueRetired <- List.tail bodyState.LoopContinueRetired
 
                             // A body that always leaves the function never reaches the backedge,
                             // so the loop exits only where the condition first fails: neither its
@@ -11498,6 +11503,7 @@ module internal BodyBinding =
                                 afterConditionRetirements
                                 afterBodyRetirements
                                 afterBody
+                                continued
 
                             Some(BoundWhile(condition, boundBody, range))
                     | Ok condition ->
@@ -11513,7 +11519,10 @@ module internal BodyBinding =
                     let initial = availability before
                     let beforeRetirements = retirements before
                     let beforeUses = bodyState.ArmedUses
+                    let continued = HashSet<string>()
+                    bodyState.LoopContinueRetired <- continued :: bodyState.LoopContinueRetired
                     let bound = bindPatternStatements (loopDepth + 1) true true before body range
+                    bodyState.LoopContinueRetired <- List.tail bodyState.LoopContinueRetired
                     let afterBody = availability before
 
                     let afterRetirements =
@@ -11535,6 +11544,7 @@ module internal BodyBinding =
                         beforeRetirements
                         afterRetirements
                         afterBody
+                        continued
 
                     Some(BoundLoop(bound, range))
                 | BreakStatement range when loopDepth > 0 ->
@@ -11542,12 +11552,14 @@ module internal BodyBinding =
                         bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
 
                     validatePatternExit (Set.difference bodyState.PatternOwners outer) None range
+                    BodyState.recordLoopExit bodyState
                     Some(BoundBreak range)
                 | ContinueStatement range when loopDepth > 0 ->
                     let outer =
                         bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
 
                     validatePatternExit (Set.difference bodyState.PatternOwners outer) None range
+                    BodyState.recordLoopExit bodyState
                     Some(BoundContinue range)
                 | BreakStatement range ->
                     bodyState.Errors.Add(diagnostic "SEM028" bodyTree range "break is only valid inside a loop")

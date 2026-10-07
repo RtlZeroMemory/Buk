@@ -124,6 +124,13 @@ module internal BorrowRecovery =
         // A loan's sources are what its place carried before the borrow: the other kinds
         // of the same borrow are never among them, even where the borrowed place is its
         // own carrier (a self reslice stored back, `out = Slice(out)`, G2c4).
+        // A store issues its loans after the stored value replaced the carrier, but the
+        // value was read before that store: `v = Rest(v)` keeps what old `v` carried.
+        let readPoint =
+            match Map.tryFind current.Point expansion.Origins.StoreAt with
+            | Some((store, _) :: _) -> store
+            | _ -> current.Point
+
         let candidates =
             expansion.Imported
             |> List.filter (fun (issue, carriers) ->
@@ -131,7 +138,7 @@ module internal BorrowRecovery =
                 && carriers
                    |> Seq.exists (fun carrier ->
                        (carries source carrier || carries carrier source)
-                       && expansion.Reaches issue carrier current.Point))
+                       && expansion.Reaches issue carrier readPoint))
 
         let complete =
             candidates

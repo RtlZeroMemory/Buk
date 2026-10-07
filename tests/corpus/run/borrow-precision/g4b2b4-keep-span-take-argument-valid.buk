@@ -1,7 +1,8 @@
-// corpus: fail
-// expect-error: SEM124
+// corpus: run
+// expect-exit: 42
 // Mirror of tests/borrow-matrix/g4b2b4/keep-span-take-argument-valid.buk.
-// G4B2B4 consumer: a token field of a call result passed by Take is a field transfer out of a non-local owner: located SEM124 (base parity).
+// G4B2B4 consumer. Formerly SEM124; the token field of a fresh call result passed by Take is
+// a fresh projection (no stored holder retires), the twin of g4b2b5-fresh-span-take-argument-valid.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 struct Holder { Span: MutableSpan[u8]; }

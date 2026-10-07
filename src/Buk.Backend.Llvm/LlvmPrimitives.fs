@@ -1744,17 +1744,19 @@ module internal LlvmPrimitives =
 
             builder.BuildInsertValue((llvmType value.Type).Undef, owner, 0u, "array_into_iter")
         | MirBinary(array, MirFixedArrayIndex, { Kind = MirUnsignedConstant index }) ->
-            let length =
+            let element, length =
                 match layoutsByType[array.Type].Representation with
-                | PlannedFixedArray(_, length) -> length
+                | PlannedFixedArray(element, length) -> element, length
                 | _ -> invalidOp "verified fixed-array projection lacks fixed-array layout"
 
             if index >= length || index > uint64 UInt32.MaxValue then
                 invalidOp "verified fixed-array projection is outside its fixed extent"
 
+            // A view of an element is its address; an element that is itself a view
+            // (an array of views) is read as the stored descriptor.
             match mirTypes.TryGetValue value.Type with
             | true, { Kind = MirView payload }
-            | true, { Kind = MirMutView payload } ->
+            | true, { Kind = MirMutView payload } when payload = element && element <> value.Type ->
                 let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
 
                 let storage =

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM123 @ 18:5
+// expect-error: SEM123 @ 17:5
 // Leaving an 'is' scope by continue counts as its end.
 module Main;
 
