@@ -999,6 +999,8 @@ module internal MirVerification =
 
             let programChecks: MirProgramMetadataChecks =
                 { InvalidTransferPlacement = invalidTransferPlacement
+                  InvalidFailureSetNarrowing =
+                    MirCleanupVerification.invalidFailureSetNarrowing effectiveTypeDefinitions effectiveFunctions
                   InvalidGenericMetadata = invalidGenericMetadata
                   InvalidSourceMetadata = invalidSourceMetadata
                   InvalidAccessMetadata = invalidAccessMetadata

@@ -1001,6 +1001,35 @@ module internal MirValueVerification =
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirBox payload } when payload = value.Type -> verify operand
                     | _ -> Error "MIR070 invalid Box.IntoInner"
+                // Failure-set casts move between flattened sets whose member lists nest; a
+                // non-set member type is its one-member set. Never is never a member.
+                | MirUnary(MirFailureSetCast, operand) ->
+                    let members typeId =
+                        match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+                        | Some(MirFailureSet members) -> Some members, true
+                        | _ -> Some [ typeId ], false
+
+                    match members operand.Type, members value.Type with
+                    | (Some source, sourceSet), (Some target, targetSet) when
+                        operand.Type <> value.Type
+                        && (sourceSet || targetSet)
+                        && not (List.isEmpty source)
+                        && not (List.isEmpty target)
+                        && (List.forall (fun member' -> List.contains member' target) source
+                            || List.forall (fun member' -> List.contains member' source) target)
+                        ->
+                        verify operand
+                    | _ -> Error "MIR084 invalid failure-set cast"
+                | MirUnary(MirFailureSetTest members, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions |> Option.map _.Kind with
+                    | Some(MirFailureSet owned) when
+                        value.Type = builtins.Bool
+                        && not members.IsEmpty
+                        && List.distinct members = members
+                        && List.forall (fun member' -> List.contains member' owned) members
+                        ->
+                        verify operand
+                    | _ -> Error "MIR085 invalid failure-set membership test"
                 | MirUnary(MirSharedGet, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
                     | Some { Kind = MirShared payload }, Some { Kind = MirView viewed } when payload = viewed ->

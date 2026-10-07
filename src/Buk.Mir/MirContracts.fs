@@ -47,6 +47,7 @@ type internal MirStructuralMetadataFacts =
 
 type internal MirProgramMetadataChecks =
     { InvalidTransferPlacement: bool
+      InvalidFailureSetNarrowing: bool
       InvalidGenericMetadata: bool
       InvalidSourceMetadata: string option
       InvalidAccessMetadata: bool
@@ -3665,6 +3666,8 @@ module internal MirContracts =
 
         if invalidTransferPlacement then
             Error "MIR056 invalid storage transfer placement"
+        elif checks.InvalidFailureSetNarrowing then
+            Error "MIR086 failure-set narrowing is not selected by its membership test"
         elif invalidTakeDispositions then
             Error "MIR057 invalid fallible Take disposition"
         elif invalidGenericMetadata then

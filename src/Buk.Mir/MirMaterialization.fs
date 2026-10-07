@@ -2401,6 +2401,18 @@ module internal MirMaterialization =
                                     |> List.tryFind (fun case -> case.Fields |> List.map _.Type = [ member' ])
                                 | _ -> None)
 
+                        // A member that this application substitutes by a whole set has no case
+                        // of its own after flattening; its operations become set casts/tests.
+                        let failureSetMembers typeId =
+                            Map.tryFind typeId concreteTypes
+                            |> Option.orElseWith (fun () ->
+                                substitutionCatalog.InternedStructuralTypes
+                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
+                            |> Option.bind (fun definition ->
+                                match definition.Kind with
+                                | MirFailureSet members -> Some members
+                                | _ -> None)
+
                         let kind =
                             match input.Kind with
                             | MirScalarConstantRecipe term ->
@@ -2460,7 +2472,22 @@ module internal MirMaterialization =
                                     List.map (substituteType substitution) arguments
                                 )
                             | MirTransfer(retires, disarm, transferred) ->
-                                MirTransfer(retires, disarm, value transferred)
+                                let replaced: MirValue = value transferred
+
+                                match transferred.Kind, replaced.Kind with
+                                // A member projection that became a set cast already moves
+                                // (or copies) its owner into a fresh value.
+                                | MirCasePayload _, MirUnary(MirFailureSetCast, operand) ->
+                                    match operand.Kind with
+                                    | MirTransfer _ -> replaced.Kind
+                                    | _ when dispositionCopy operand.Type -> replaced.Kind
+                                    | _ ->
+                                        MirUnary(
+                                            MirFailureSetCast,
+                                            { Kind = MirTransfer(retires, disarm, operand)
+                                              Type = operand.Type }
+                                        )
+                                | _ -> MirTransfer(retires, disarm, replaced)
                             | MirPass(index, mode, retires, disarm, passed) ->
                                 MirPass(index, mode, retires, disarm, value passed)
                             | MirCall(functionId, arguments) ->
@@ -2606,6 +2633,31 @@ module internal MirMaterialization =
                                 )
                             | MirUnary(MirProcessArgument target, operand) ->
                                 MirUnary(MirProcessArgument(substituteFunction substitution target), value operand)
+                            | MirUnary(MirFailureSetTest members, operand) ->
+                                let operand = value operand
+
+                                let selected =
+                                    members
+                                    |> List.collect (fun member' ->
+                                        let member' = substituteType substitution member'
+                                        failureSetMembers member' |> Option.defaultValue [ member' ])
+
+                                match failureSetMembers operand.Type with
+                                | Some owned ->
+                                    MirUnary(
+                                        MirFailureSetTest(
+                                            owned |> List.filter (fun member' -> List.contains member' selected)
+                                        ),
+                                        operand
+                                    )
+                                | None -> MirBooleanConstant(List.contains operand.Type selected)
+                            | MirUnary(MirFailureSetCast, operand) ->
+                                let operand = value operand
+
+                                if operand.Type = replacementType then
+                                    operand.Kind
+                                else
+                                    MirUnary(MirFailureSetCast, operand)
                             | MirUnary(operation, operand) -> MirUnary(operation, value operand)
                             | MirBinary(left, MirScopeSpawn target, right) ->
                                 MirBinary(
@@ -2677,6 +2729,8 @@ module internal MirMaterialization =
                                     match memberCase owner member', payload with
                                     | Some case, _ -> MirSumCase(owner, case.CaseId, payload)
                                     | None, [ payload ] when member' = owner -> payload.Kind
+                                    | None, [ payload ] when (failureSetMembers member').IsSome ->
+                                        MirUnary(MirFailureSetCast, payload)
                                     | _ -> MirSumCase(owner, caseId, payload)
                                 | None -> MirSumCase(owner, substituteCase typeId owner caseId, payload)
                             | MirCaseTest(receiver, caseId) ->
@@ -2684,9 +2738,11 @@ module internal MirMaterialization =
 
                                 match setMember receiver.Type caseId with
                                 | Some member' ->
-                                    match memberCase replacement.Type member' with
-                                    | Some case -> MirCaseTest(replacement, case.CaseId)
-                                    | None -> MirBooleanConstant(member' = replacement.Type)
+                                    match memberCase replacement.Type member', failureSetMembers member' with
+                                    | Some case, _ -> MirCaseTest(replacement, case.CaseId)
+                                    | None, Some members when member' <> replacement.Type ->
+                                        MirUnary(MirFailureSetTest members, replacement)
+                                    | None, _ -> MirBooleanConstant(member' = replacement.Type)
                                 | None ->
                                     MirCaseTest(replacement, substituteCase receiver.Type replacement.Type caseId)
                             | MirCasePayload(receiver, caseId, fieldId, consuming) ->
@@ -2697,6 +2753,15 @@ module internal MirMaterialization =
                                     match memberCase replacement.Type member' with
                                     | Some case ->
                                         MirCasePayload(replacement, case.CaseId, case.Fields.Head.FieldId, consuming)
+                                    | None when member' <> replacement.Type && (failureSetMembers member').IsSome ->
+                                        if consuming && not (dispositionCopy replacement.Type) then
+                                            MirUnary(
+                                                MirFailureSetCast,
+                                                { Kind = MirTransfer(true, None, replacement)
+                                                  Type = replacement.Type }
+                                            )
+                                        else
+                                            MirUnary(MirFailureSetCast, replacement)
                                     | None when member' = replacement.Type ->
                                         if consuming && not (dispositionCopy replacement.Type) then
                                             MirTransfer(true, None, replacement)
@@ -2733,6 +2798,30 @@ module internal MirMaterialization =
                                 |> List.exists (fun member' -> substituteType substitution member' = replacement)
                             | _ -> false
                         | _ -> false
+
+                    // A member projection that became a narrowing set cast moves the whole
+                    // owner, so that owner's later retirement marker in the block is dropped.
+                    let castRetiredOwners (instructions: MirInstruction list) =
+                        let moved = HashSet<LocalId>()
+
+                        instructions
+                        |> List.filter (fun item ->
+                            match item with
+                            | MirRetireLocal(local, _) when moved.Contains local -> false
+                            | _ ->
+                                let rec values (value: MirValue) =
+                                    value :: (MirValue.children value |> List.collect values)
+
+                                MirInstruction.values item
+                                |> List.collect values
+                                |> List.iter (fun nested ->
+                                    match nested.Kind with
+                                    | MirUnary(MirFailureSetCast,
+                                               ({ Kind = MirTransfer(true, _, { Kind = MirLoadLocal local }) } | { Kind = MirLoadLocal local })) ->
+                                        moved.Add local |> ignore
+                                    | _ -> ())
+
+                                true)
 
                     let instruction =
                         let cleanupAction =
@@ -3336,6 +3425,7 @@ module internal MirMaterialization =
                                         |> List.map (fun item ->
                                             checkWork ()
                                             instruction item)
+                                        |> castRetiredOwners
                                     Terminator =
                                         block.Terminator
                                         |> Option.map (fun item ->

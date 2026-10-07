@@ -943,7 +943,8 @@ module internal MirCleanupVerification =
             && validTransferValue false storage
         | MirStructuredCallbackScope _ -> false
         | MirSumCase(_, _, values) -> ordered values && List.forall owned values
-        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner), nested) -> owned nested
+        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner | MirFailureSetCast), nested) ->
+            owned nested
         | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),
                    nested) -> validTransferValue true nested
         | MirBinary(left, MirFixedArrayIntoIter, right) -> owned left && validTransferValue false right
@@ -1227,6 +1228,91 @@ module internal MirCleanupVerification =
             |> Set.ofList
 
         Set.difference borrowed changeRoots
+
+    // A narrowing set cast (its target members a strict subset of its source's) is
+    // valid only as the selected edge of a membership test of some of those members
+    // over the same receiver: the block's single predecessor branches here on that
+    // test, and nothing in the block reassigns the receiver's root before the cast.
+    let invalidFailureSetNarrowing (typeDefinitions: Map<TypeId, MirTypeDefinition>) (functions: MirFunction list) =
+        let members typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirFailureSet members) -> members
+            | _ -> [ typeId ]
+
+        let rec root (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal local -> Some local
+            | MirTransfer(_, _, nested)
+            | MirField(nested, _)
+            | MirCasePayload(nested, _, _, _) -> root nested
+            | _ -> None
+
+        let strip (value: MirValue) =
+            match value.Kind with
+            | MirTransfer(_, _, nested) -> nested
+            | _ -> value
+
+        functions
+        |> List.exists (fun function' ->
+            function'.Blocks
+            |> List.exists (fun block ->
+                let predecessors (target: MirBlock) =
+                    function'.Blocks
+                    |> List.filter (fun candidate ->
+                        match candidate.Terminator with
+                        | Some terminator -> MirTerminator.successors terminator |> List.contains target.Id
+                        | None -> false)
+
+                // Empty forwarding blocks between the test and the arm keep the selection.
+                let rec selectedAt (current: MirBlock) visited (receiver: MirValue) target =
+                    match predecessors current with
+                    | [ predecessor ] when not (Set.contains predecessor.Id visited) ->
+                        match predecessor.Terminator with
+                        | Some(MirBranch({ Kind = MirUnary(MirFailureSetTest tested, testedReceiver) },
+                                         whenTrue,
+                                         whenFalse)) ->
+                            whenTrue = current.Id
+                            && whenFalse <> current.Id
+                            && Set.isSubset (Set.ofList tested) (Set.ofList target)
+                            && strip testedReceiver = strip receiver
+                        | Some(MirGoto _) when predecessor.Instructions.IsEmpty ->
+                            selectedAt predecessor (Set.add predecessor.Id visited) receiver target
+                        | _ -> false
+                    | _ -> false
+
+                let selected receiver target =
+                    selectedAt block (Set.singleton block.Id) receiver target
+
+                let rec values (value: MirValue) =
+                    value :: (MirValue.children value |> List.collect values)
+
+                block.Instructions
+                |> List.fold
+                    (fun (invalid, reassigned: Set<LocalId>) instruction ->
+                        let narrowing =
+                            MirInstruction.values instruction
+                            |> List.collect values
+                            |> List.exists (fun value ->
+                                match value.Kind with
+                                | MirUnary(MirFailureSetCast, operand) ->
+                                    let source = members operand.Type
+                                    let target = members value.Type
+
+                                    target.Length < source.Length
+                                    && List.forall (fun member' -> List.contains member' source) target
+                                    && (not (selected operand target)
+                                        || root operand |> Option.exists reassigned.Contains)
+                                | _ -> false)
+
+                        let reassigned =
+                            match instruction with
+                            | MirStoreLocal(local, _)
+                            | MirInitializeLocal(local, _) -> reassigned.Add local
+                            | _ -> reassigned
+
+                        invalid || narrowing, reassigned)
+                    (false, Set.empty)
+                |> fst))
 
     let invalidTransferPlacement
         expectedPhase

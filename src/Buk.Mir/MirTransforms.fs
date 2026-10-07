@@ -2389,7 +2389,7 @@ module internal MirTransforms =
                 | MirAwait nested ->
                     let stack, nested = rewriteValue preserveTransfers stack nested
                     stack, { value with Kind = MirAwait nested }
-                | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner | MirSharedRelease | MirWeakRelease as operation),
+                | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner | MirFailureSetCast | MirSharedRelease | MirWeakRelease as operation),
                            nested) ->
                     let stack, nested = rewriteValue true stack nested
 

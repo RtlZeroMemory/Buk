@@ -959,7 +959,22 @@ module internal MirLowering =
                         { Kind = MirSumCase(targetType, case.CaseId, [ payload ])
                           Type = targetType }
 
+                let identityOnly = members |> List.forall (snd >> Option.isNone)
+
+                let targetIsSet =
+                    Map.tryFind targetType typeDefinitions
+                    |> Option.exists (fun definition ->
+                        match definition.Kind with
+                        | HirFailureSet _ -> true
+                        | _ -> false)
+
                 match Map.tryFind source typeDefinitions with
+                // Identity-member subset widening between sets is the one set cast, so a
+                // generic member later substituted by a set keeps the same route (IT1).
+                | Some { Kind = HirFailureSet _ } when identityOnly && targetIsSet ->
+                    block,
+                    { Kind = MirUnary(MirFailureSetCast, failed)
+                      Type = targetType }
                 | Some { Kind = HirFailureSet _
                          Cases = cases } ->
                     let resultLocal = allocateLocal ()

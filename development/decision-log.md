@@ -78,6 +78,15 @@ PR70 writer.
 | --- | --- | --- | --- |
 | EC3 | A source type-ascribed `catch`/`match` arm keeps its selected member as an arm-level fact (`Selection` on Bound and HIR arms, projected as the generic-IR `match-arm` key; HIR re-proves it from the pattern, HIR087). An application that normalizes two explicit selections to one member reports SEM415 at the later arm for a source template and at the consumer call for a source-free capsule; an earlier conditioned arm does not count. Generated forwarding arms have no selection. MIR materialization drops the owner retirement marker of a failure set that the application collapses to one member, because the member projection already became the whole owner. Generic IR stays in this PR's `generic-ir-9` cohort (not yet on main). | decided (routine, reversible) | ERROR-COMPOSE-001 |
 
+## 2026-10-07: set-valued generic failure members (PR70, coordinator ruling option A)
+
+Routine implementation choice under ERROR-COMPOSE-001 and IT1, approved by the
+Claude coordinator under delegation on 2026-10-07.
+
+| ID | Choice | Status | Blocked members |
+| --- | --- | --- | --- |
+| EC4 | A generic template cannot expand per-member control flow for a symbolic member `E` whose member count is known only at instantiation, so MIR has two operations parametric in a set's shape, encoded as unary operators: `MirFailureSetCast` (consumes its source and moves its payload between flattened sets whose member lists nest; a single member type is its one-member set) and `MirFailureSetTest(members)` (membership of the active member). The cast is the single MIR route for identity-member subset widening and narrowing: MirLowering emits it for identity-only set-to-set conversions (per-member direct `From` stays ordinary dispatch) and MirMaterialization emits the cast/test when a set member is substituted by a set, dropping the source owner's retirement marker that the move replaces. Verification: MIR084 (endpoints do not nest), MIR085 (test members not distinct members of the operand set), MIR086 (a narrowing not selected by a dominating test of members of its target, through empty forwarding blocks). LLVM maps tags by member identity and moves each shared member's element; set aggregates keep one element per member. Generic IR is unchanged (capsules carry HIR). | decided (coordinator ruling, option A) | ERROR-COMPOSE-001 |
+
 ## 2026-10-07: ordinary Box parameter borrowing (D-2026-10-07-19)
 
 Accepted by the coordinator under the human's delegated design authority.

@@ -113,8 +113,8 @@ module internal MirRelationInference =
     let private operandOrigin (value: MirValue) =
         match value.Kind with
         | MirUnary(MirProcessArgument _, _) -> ProcessArgumentOrigin
-        | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirBoxIntoInner), source) ->
-            SameOrigin source
+        | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirBoxIntoInner | MirFailureSetCast),
+                   source) -> SameOrigin source
         | MirUnary(_, source) -> UnaryOperandOrigin source
         | MirBinary(source,
                     (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex | MirPointerOffset | MirViewReplace),

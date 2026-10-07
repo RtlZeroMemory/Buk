@@ -99,6 +99,13 @@ type MirUnaryOperator =
     | MirRangeIter
     | MirRangeIterNext
     | MirRangeIterRev
+    /// Moves a failure-set value between flattened sets whose member lists nest
+    /// (ERROR-COMPOSE-001/IT1): widening into a superset, or narrowing into a
+    /// subset where a dominating MirFailureSetTest selected it. A single member
+    /// type stands for its one-member set. The result type is the target.
+    | MirFailureSetCast
+    /// True when the operand's active member is one of the listed members.
+    | MirFailureSetTest of members: TypeId list
 
 type MirBinaryOperator =
     | MirAdd
@@ -273,6 +280,8 @@ module internal MirValue =
         | MirSumCase _
         | MirFixedArrayValue _
         | MirUnary(MirOwnedArrayFromList, _)
+        // A failure-set cast moves its payload into a fresh owner of the target set.
+        | MirUnary(MirFailureSetCast, _)
         // Box.IntoInner yields its payload as a fresh owner.
         | MirUnary(MirBoxIntoInner, _) -> true
         // Every other form reads, projects, wraps or names a value it does not produce (BA3).
@@ -1103,7 +1112,8 @@ module MirOperation =
         | MirRangeIsEmpty
         | MirRangeTryLength
         | MirRangeIter
-        | MirRangeIterRev -> classifyLoan noLoan
+        | MirRangeIterRev
+        | MirFailureSetTest _ -> classifyLoan noLoan
         | MirViewRead
         | MirPointerReinterpret
         | MirListIntoIter
@@ -1112,6 +1122,7 @@ module MirOperation =
         // backing and everything its elements carry. Box.IntoInner's payload keeps
         // everything the Box carried (BA1); the freed backing only over-approximates.
         | MirOwnedArrayFromList
+        | MirFailureSetCast
         | MirBoxIntoInner ->
             { classifyLoan noLoan with
                 Backing =
@@ -1349,7 +1360,9 @@ module MirOperation =
         | MirRangeTryLength
         | MirRangeIter
         | MirRangeIterNext
-        | MirRangeIterRev -> PrimitiveEffect.Total
+        | MirRangeIterRev
+        | MirFailureSetCast
+        | MirFailureSetTest _ -> PrimitiveEffect.Total
         | MirSharedRetain
         | MirSharedDowngrade
         | MirWeakUpgrade -> PrimitiveEffect.ClaimCount

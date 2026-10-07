@@ -7,6 +7,7 @@
 // no assertion treats compilation as evidence of native cleanup behavior.
 namespace Buk.Tests
 
+open System
 open Buk.Semantics
 open Buk.Base
 open Buk.Compiler
@@ -314,6 +315,84 @@ type FailureSetTests() =
                 (Path.Combine(output, "source-free"))
 
         Assert.Equal(25, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``set-valued members move each cleanup-bearing payload exactly once from source and source-free``() =
+        // C21: widening (E = set, single, Never), residual narrowing, a typed arm over the
+        // whole E and E | F collapsing with E = F = Ticket; five tickets close exactly once.
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root = Helpers.testArtifactRoot "failure-set-members"
+
+        let source =
+            "module Main;\nimport Std.Kernel.{Never};\nimport Std.Sync.{LoadOrder, RmwOrder};\nimport Failures.{A, Collapse, Flag, Forward, Partial, Select};\n@must_drop struct Ticket\n{\n    F: Shared[Flag];\n    @cleanup func Close(take self) { return match self { Ticket { F: f } => Mark(take f), }; }\n}\nfunc Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }\nfunc Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }\nfunc Closed(take ticket: Ticket, value: i32): i32 { use closing = take ticket; return value; }\nenum B { Two }\nfunc RaiseTicket(flag: Shared[Flag]): i32 fails Ticket | B { fail Ticket { F: flag.Retain() }; }\nfunc RaiseOnly(flag: Shared[Flag]): i32 fails Ticket { fail Ticket { F: flag.Retain() }; }\nfunc RaiseMixed(flag: Shared[Flag]): i32 fails Ticket | B | A { fail Ticket { F: flag.Retain() }; }\nfunc Quiet(flag: Shared[Flag]): i32 { return 16; }\nfunc Run(flag: Shared[Flag]): i32\n{\n    let first = Forward[Ticket | B](flag, RaiseTicket) catch { error: Ticket => Closed(take error, 1), error: B => 100, error: A => 100, };\n    let second = Forward[Ticket](flag, RaiseOnly) catch { error: Ticket => Closed(take error, 2), error: A => 100, };\n    let third = Partial[Ticket | B](flag, RaiseMixed) catch { error: Ticket => Closed(take error, 4), error: B => 100, };\n    let fourth = Collapse[Ticket, Ticket](flag, RaiseOnly) catch { error => Closed(take error, 8), };\n    let fifth = Select[Ticket | B](flag, RaiseMixed) catch { error: Ticket => Closed(take error, 32), error: B => 100, };\n    let sixth = Forward[Never](flag, Quiet) catch { error: A => 100, };\n    return first + second + third + fourth + fifth + sixth;\n}\nexport func Main(in storage: Allocator): i32\n{\n    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(0) }) catch { _ => panic, };\n    let paths = Run(flag);\n    return Hits(flag) * 10 + paths - 71;\n}\n"
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(sourcePath, source)
+        let library = Path.Combine(root, "failures")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "failures.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Failures;\nexport enum A { One }\nexport func Forward[E](flag: Shared[Flag], func read(flag: Shared[Flag]): i32 fails E): i32 fails E | A\n    requires E: MustDrop\n{\n    return try read(flag);\n}\nexport func Partial[E](flag: Shared[Flag], func read(flag: Shared[Flag]): i32 fails E | A): i32 fails E\n    requires E: MustDrop\n{\n    return try (read(flag) catch { error: A => 0, });\n}\nexport func Select[E](flag: Shared[Flag], func read(flag: Shared[Flag]): i32 fails E | A): i32 fails E\n    requires E: MustDrop\n{\n    return read(flag) catch { error: A => 0, other: E => fail other, };\n}\nexport func Collapse[E, F](flag: Shared[Flag], func read(flag: Shared[Flag]): i32 fails E): i32 fails E | F\n    requires E: MustDrop, F: MustDrop\n{\n    return try read(flag);\n}\nexport struct Flag { Hit: Atomic[i32]; }\n"
+        )
+
+        let relative package =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"failure-sets\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \""
+            + Path.GetRelativePath(library, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
+            + "\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"failure-set-members\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\n"
+            + "kernel = { path = \""
+            + relative "Std.Kernel"
+            + "\" }\nsync = { path = \""
+            + relative "Std.Sync"
+            + "\" }\nfailures = { path = \"failures\" }\n"
+        )
+
+        Service.grantResolvedAuthority manifest Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete sourcePath
+        File.Delete librarySource
+
+        let published =
+            [ yield!
+                  Helpers.syncAuthorityPackages
+                  |> List.map (fun package ->
+                      StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), true)
+              StableKey.create "failure-sets" |> Helpers.get, Path.Combine(output, "failure-sets.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                published
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(output, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
 
     [<Fact>]
     member _.``scalar failures inject into a containing set``() =
