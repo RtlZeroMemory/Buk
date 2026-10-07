@@ -72,21 +72,30 @@ func Padding[W](change writer: W, count: usize) fails W.Error requires W: TextWr
     }
 }
 
+// The spaces written before and after a rendered text to reach a minimum width.
+struct PaddingPlan { Before: usize; After: usize; }
+
+func PlanPadding(text: StringView, width: usize, alignment: u8): PaddingPlan
+{
+    let length = ScalarCount(text);
+    var padding: usize = 0;
+    if width > length { padding = width - length; }
+    var before: usize = 0;
+    if alignment == RightAlignment { before = padding; }
+    else if alignment == CenterAlignment { before = padding / 2; }
+    return PaddingPlan { Before: before, After: padding - before };
+}
+
 conform[T] FormatSpecValue[T] to DisplayFormat requires T: Copy, T: StaticFormatValue
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
         let text = self.Value.Render(self.Style, self.Precision, self.Radix, change buffer);
-        let length = ScalarCount(text);
-        var padding: usize = 0;
-        if self.Width > length { padding = self.Width - length; }
-        var before: usize = 0;
-        if self.Alignment == RightAlignment { before = padding; }
-        else if self.Alignment == CenterAlignment { before = padding / 2; }
-        Padding(change writer, before);
+        let plan = PlanPadding(text, self.Width, self.Alignment);
+        Padding(change writer, plan.Before);
         W.Write(change writer, text);
-        Padding(change writer, padding - before);
+        Padding(change writer, plan.After);
     }
 }
 
