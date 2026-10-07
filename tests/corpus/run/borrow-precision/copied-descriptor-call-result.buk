@@ -1,0 +1,24 @@
+// corpus: run
+// expect-exit: 42
+// A call result whose relation names a read-only Copy descriptor held by value (a Span,
+// or a view struct of spans) copies that descriptor: it carries the loans the source
+// place carries, not a loan of the argument local's own storage. Returning it from a
+// function whose source is a mutable copy of a parameter is therefore no escape.
+module Main;
+view struct W { X: Span[u8]; }
+struct H { A: W; B: W; }
+func GetB(h: H): W { return h.B; }
+func GetBX(h: H): Span[u8] { return h.B.X; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func ViaStruct(hp: H): Span[u8] { var h = hp; let w = GetB(h); return w.X; }
+func ViaWhole(hp: H): W { var h = hp; let w = GetB(h); return w; }
+func ViaSpan(hp: H): Span[u8] { var h = hp; let s = GetBX(h); return s; }
+func ViaLocal(hp: H): Span[u8] { var x = hp.B.X; let s = Id(x); return s; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [10; 4];
+    let b: [u8; 3] = [1; 3];
+    let h = H { A: W { X: a.AsSpan() }, B: W { X: b.AsSpan() } };
+    let total = ViaStruct(h).Count() + ViaWhole(h).X.Count() + ViaSpan(h).Count() + ViaLocal(h).Count();
+    return i32.Truncate(total) + 30;
+}

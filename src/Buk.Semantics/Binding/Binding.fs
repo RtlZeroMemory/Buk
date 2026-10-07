@@ -351,6 +351,7 @@ module Binding =
                       TypeApplicationOrigins = Dictionary<TypeId, TextRange>()
                       FunctionApplicationOrigins = Dictionary<FunctionId, TextRange>()
                       DefaultNoopEvidence = None
+                      CallableIdentitiesSealed = false
                       CheckInferenceWork = checkInferenceWork
                       Tree = tree
                       Builtins = builtins
@@ -488,6 +489,7 @@ module Binding =
                 // Every source nominal has its view now: settle the callable identities
                 // interned by spelling before the nominal phase (aliases, for one).
                 DeclarationCompletion.reconcileCallableIdentities declarationState
+                declarationState.CallableIdentitiesSealed <- true
 
                 let localAliases =
                     uniqueAliasHeaders

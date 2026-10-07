@@ -1411,6 +1411,83 @@ module internal BorrowIssue =
                     <| Some "MIR061 Disjoint targets must name authenticated exclusive results"
             | _ -> ()
 
+    // A read-only Copy descriptor held by value (a Span, a string view, or a view struct
+    // whose borrowed paths are all its descriptor fields) is copied, not borrowed in
+    // place: copying a descriptor transfers its existing backing and carried loans
+    // (borrowing.md). A call result that names such a source path with the same type
+    // therefore carries the loans the source place carries, as `let w = h.B` does,
+    // instead of a loan of the argument's own storage. A View of a slot, a pointer, and
+    // a view struct that is itself the borrowed leaf keep the storage loan.
+    let private copiedDescriptor (context: LoanIssueContext) kind (source: Place) (carrier: Place) =
+        let recovery = context.Recovery
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let fixedArrays = context.Origins.Boundary.FixedArrays
+
+        let placeType (place: Place) =
+            Map.tryFind place.Root context.State.LocalTypes
+            |> Option.bind (fun typeId -> typeAtPlace typeDefinitions fixedArrays typeId place.Projections)
+
+        let classifier =
+            MirParameterPassing.borrowClassifier
+                recovery.Builtins.StringView
+                (fun _ -> false)
+                typeDefinitions
+                fixedArrays
+
+        let descriptor typeId =
+            typeId = recovery.Builtins.StringView
+            || match Map.tryFind typeId typeDefinitions with
+               | Some { Kind = MirSpan _ } -> true
+               | Some { Kind = MirViewStruct } ->
+                   BodylessReading.borrowedPaths classifier.BorrowShape typeId
+                   |> Option.exists (List.forall (fst >> List.isEmpty >> not))
+               | _ -> false
+
+        (kind = SharedLoan || kind = BackingLoan)
+        && match placeType source, placeType carrier with
+           | Some sourceType, Some carrierType when sourceType = carrierType ->
+               descriptor sourceType
+               && MirRelationCatalog.lendsShared
+                   typeDefinitions
+                   classifier
+                   (concreteCopyQuery recovery.Builtins typeDefinitions fixedArrays)
+                   sourceType
+           | _ -> false
+
+    // The carrier of a copied descriptor carries every loan the source place carries:
+    // each is issued again for the new carrier at the call's point, so a later kill of
+    // the source's carrier (`v = Rest(v)`) does not end it.
+    let private forwardCopiedDescriptor
+        (context: LoanIssueContext)
+        (storedIn: LoanCarrier)
+        point
+        (source: Place)
+        carrier
+        =
+        let state = context.State
+
+        for guard, guardCarriers in state.Issues |> Seq.toList do
+            if
+                not (state.CarrierGuardIds.Contains guard.Loan)
+                && guardCarriers |> Seq.exists (Relations.placeOverlaps source)
+            then
+                let loan = LoanId.create state.NextLoan
+                state.NextLoan <- state.NextLoan + 1
+
+                state.Issues.Add(
+                    { guard with
+                        Loan = loan
+                        Origin = OriginId.create (LoanId.value loan)
+                        Point = point },
+                    ResizeArray [ carrier ]
+                )
+
+                if state.AllocationBackingLoans.Contains guard.Loan then
+                    state.AllocationBackingLoans.Add loan |> ignore
+
+                LoanCarrier.kill storedIn
+                |> Option.iter (fun point -> state.LoanKills.Add(loan, point))
+
     // The loans of one recovered borrowing call result, per result relation, for
     // the carrier its stored selection retains.
     let private issueCallResultLoans
@@ -1525,7 +1602,12 @@ module internal BorrowIssue =
                 match boundaryPlaces signature arguments sourceBoundary, carrierFor target with
                 | _, Some None -> unselectedTargets.Add target |> ignore
                 | Some sources, Some(Some carrier) when afterPoint.IsSome ->
-                    sources |> List.iter (fun source -> issue source carrier)
+                    sources
+                    |> List.iter (fun source ->
+                        if copiedDescriptor context kind source carrier then
+                            forwardCopiedDescriptor context storedIn afterPoint.Value source carrier
+                        else
+                            issue source carrier)
                 | None, _ when staticBoundary signature arguments sourceBoundary -> ()
                 | None, Some _ -> rejectTemporary context pointId
                 | _ ->

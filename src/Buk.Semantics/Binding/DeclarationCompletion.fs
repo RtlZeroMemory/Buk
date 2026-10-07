@@ -42,6 +42,9 @@ module internal DeclarationCompletion =
           // Actual call values distinguish closure resources from their callable
           // type. The retained body adapter sets and clears this same evidence.
           mutable DefaultNoopEvidence: BoundExpression list option
+          // Set after the nominal phase's EL1 reconciliation: later owners (signatures,
+          // bodies, applications) are not rewritten, so a later merge fails closed.
+          mutable CallableIdentitiesSealed: bool
           Tree: SyntaxTree
           Builtins: BuiltinTypes
           RawFfiPackage: string
@@ -1126,6 +1129,9 @@ module internal DeclarationCompletion =
         if not (SemanticTypeCatalog.unsettledCallables state.TypeCatalog state.Builtins).IsEmpty then
             let maps =
                 SemanticTypeCatalog.completeIdentities state.TypeCatalog state.Builtins state.CheckInferenceWork
+
+            if not maps.Types.IsEmpty && state.CallableIdentitiesSealed then
+                invalidOp "EL1 callable identity reconciliation would merge identities after the nominal phase"
 
             if not maps.Types.IsEmpty then
                 TypeDefinitions.rewriteIdentities state.TypeDefinitions maps

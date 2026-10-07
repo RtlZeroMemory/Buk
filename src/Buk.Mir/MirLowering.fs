@@ -970,7 +970,10 @@ module internal MirLowering =
 
                 { Kind = MirLoadLocal local
                   Type = value.Type }
-            | MirInvokeSuccess _ when not (isCopy value.Type && carriesView value.Type) -> value
+            // A sequenced checked result that later operands outlive (an await among them)
+            // is a frame value of its own: it is snapshotted below, so liveness and the
+            // suspension plan see the result, not the inputs that produced it.
+            | MirInvokeSuccess _ when not sequenceOrdinary && not (isCopy value.Type && carriesView value.Type) -> value
             | _ when
                 isCopy value.Type
                 && value.Type <> builtins.Allocator

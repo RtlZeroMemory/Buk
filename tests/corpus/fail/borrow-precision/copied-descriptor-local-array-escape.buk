@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM351 @ 8:79
+// A span of a local array passed through a call is no copied descriptor of a caller
+// value: returning it escapes the local array.
+module Main;
+func AsSp(a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func F(): Span[u8] { var a: [u8; 4] = [1; 4]; let s = AsSp(a); let t = Id(s); return t; }
+export func Main(): i32 { return i32.Truncate(F().Count()) + 38; }
