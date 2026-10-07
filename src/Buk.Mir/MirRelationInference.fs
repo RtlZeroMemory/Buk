@@ -1830,7 +1830,9 @@ module internal MirRelationInference =
                 let current = pointRead (readEntry true) factsAt at.Value target value
 
                 match localRead target value source Map.empty retainedHiddenFacts with
-                | Some(Some retained) -> current |> Option.map (fun facts -> facts @ retained |> List.distinct |> List.sort)
+                | Some(Some retained) ->
+                    current
+                    |> Option.map (fun facts -> facts @ retained |> List.distinct |> List.sort)
                 | Some None
                 | None -> current
             | Some _ when at.IsSome -> factsCore at target value
@@ -2273,7 +2275,10 @@ module internal MirRelationInference =
                 | None -> ()
 
                 if hiddenFlow local value then
-                    match facts root value |> Option.bind (List.map snd >> joinInto retainedHiddenFacts local) with
+                    match
+                        facts root value
+                        |> Option.bind (List.map snd >> joinInto retainedHiddenFacts local)
+                    with
                     | Some table ->
                         retainedHiddenFacts <- table
                         localFactsChanged <- true

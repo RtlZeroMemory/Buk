@@ -706,8 +706,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``Box payload storage owners reclaim payload and Box exactly once``(shape: string) =
         let body =
             match shape with
-            | "ownedarray-drop" ->
-                "{ let b = Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }; } let read = 42;"
+            | "ownedarray-drop" -> "{ let b = Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }; } let read = 42;"
             | "ownedarray-identity" ->
                 "let b = Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }; let inner = Identity(take b).IntoInner(); let read = i32.From(Head(inner.AsSpan()));"
             | "struct-payload" ->
