@@ -69,6 +69,10 @@ If a requirement is ambiguous:
   adequacy within its surface. Tests must cover the contract's behavioral,
   negative and boundary matrix. Compilation alone proves no runtime or cleanup
   claim.
+- RT1: A/B need one final reviewer, without mandatory preliminary review. C
+  needs three independent reviewers on distinct attestation `surface` entries.
+  The harness computes the highest path/mixed-owner floor; coordinators may
+  raise it, never lower it. Critical semantics and publication gates stay C.
 - Publication needs the matching S3 receipt: exact review/standard hashes and a
   tiered review report. Failed or missing evidence is never clearance. Reconcile
   truth only from actual results.

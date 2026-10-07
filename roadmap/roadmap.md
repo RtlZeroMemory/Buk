@@ -35,7 +35,7 @@ below; the next wave is planned from the rows that follow.
 | landed (PR62) | [INFER-MATCH-TUPLE-JOIN-001](slices/INFER-MATCH-TUPLE-JOIN-001.md) | nested tuple/match prerequisite landed at `50b43756` with authentic stdlib-core evidence |
 | landed (PR63) | [INFER-CALL-ANCHOR-001](slices/INFER-CALL-ANCHOR-001.md) | selected results, typed shapes, indexed and inline list/repeat anchors, bounded child reuse and default provenance; owner explicitly absorbed [INFER-ARRAY-DISCOVERY-001](slices/INFER-ARRAY-DISCOVERY-001.md) into this PR on 7 October; landed at `0cbfa430` |
 | now (1) | [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md) | the explicit OOS-01/LNK006 two-package thunk collision |
-| next (2) | [REVIEW-TIERS-001](slices/REVIEW-TIERS-001.md) | decision RT1: risk-tiered review implementation before subsequent feature work |
+| in progress (2) | [REVIEW-TIERS-001](slices/REVIEW-TIERS-001.md) | RT1/RT2 candidate; independent repairs and final foundation S3 pending; lands alone before the semantic candidates |
 | next (3) | the existing [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) umbrella | first reconcile its dated findings against PR48–60, then implement only surviving member remainders; this is the fourth originally planned task, not a duplicate umbrella |
 | next (4) | remaining borrow precision groups in the [queue below](#remaining-borrow-precision-queue) | remove overlap with MEMORY-SAFETY-003 before assigning work; preserve existing finding owners and separate public-design gates |
 | 3 | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) | value `if`, block arms, fallible `Main`, discard |

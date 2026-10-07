@@ -78,8 +78,8 @@ from inside any other worktree (one root per invocation).
 1. Run `pwsh ./tools/buk.ps1 context` to see the computed tier.
 2. Freeze the candidate: commit, then run `pwsh ./tools/buk.ps1 identity`.
 3. Follow the `buk-review` skill:
-   - Tier B: a mid-slice pre-review plus one final reviewer.
-   - Tier C: three reviewers on distinct surfaces.
+   - Tiers A/B: one final reviewer; no mandatory preliminary review.
+   - Tier C: three reviewers on distinct attestation `surface` entries.
    - Run them in parallel as `buk-reviewer` subagents.
 4. Consolidate the findings, fix the confirmed ones with regressions, and have
    the affected reviewers recheck.

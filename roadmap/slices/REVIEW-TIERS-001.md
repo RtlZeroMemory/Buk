@@ -8,7 +8,7 @@
 | Unblocks | faster landings for every later slice below tier C |
 | Decisions | RT1 (owner, 2026-09-26), W4, P1 |
 | Profile | foundation |
-| Status | queued |
+| Status | implementation-active; focused checks/review and final integration/S3 pending |
 
 ## Goal
 
@@ -75,3 +75,10 @@ found different P1 bugs in MEMORY-SAFETY-001.
 | A mixed change | the highest floor of its paths |
 | A review report below the floor | refused by `validate` |
 | A coordinator-raised tier | accepted; a lowered one is refused |
+
+## Implementation ownership
+
+The [dated assessment](../assessments/review-tiers-001/README.md) records the
+finite owner manifest, classifier granularity, conservative cases and evidence.
+RT2 records the implementation choices. This gate slice is C against its
+published base and lands alone through the normal receipt workflow.

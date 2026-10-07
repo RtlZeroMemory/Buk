@@ -142,9 +142,11 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
 - Review tiers (the harness computes the floor from changed paths):
   - A: docs, tests, roadmap; one reviewer.
   - B: most compiler and Std code, and agent configuration
-    (`.claude/settings.json`); one reviewer plus a mid-slice pre-review.
+    (`.claude/settings.json`); one final reviewer, no mandatory pre-review.
   - C: language semantics, projection/ABI/LLVM/borrow, unsafe Std, all of
-    `tools/`; three reviewers.
+    publication/evidence gate code; three reviewers on distinct named surfaces.
+    Measurement tools and proven non-gate harness edits are A. The review policy
+    owns the conservative table and mixed-script proof.
 - Split a slice that is not clear after two review rounds or twelve hours.
 
 ## Rules that bite
