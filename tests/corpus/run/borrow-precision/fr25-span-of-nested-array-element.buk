@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR25 (formerly fail/ownership-ice/span-of-nested-array-element, IE-03 SEM124): a span
+// of an indexed element of a nested array borrows the element's place, as a span of a
+// field of an indexed element does.
+module Main;
+func Read(s: Span[u8], i: usize): u8 { return match s.GetChecked(i) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [[u8; 2]; 2] = [[1, 2], [30, 9]];
+    let s = a[1].AsSpan();
+    let t = a[0].AsSpan();
+    let total = i32.From(Read(s, 0)) + i32.From(Read(s, 1)) + i32.From(Read(t, 1)) + i32.From(Read(t, 0));
+    a[1][1] = 50;
+    return total;
+}

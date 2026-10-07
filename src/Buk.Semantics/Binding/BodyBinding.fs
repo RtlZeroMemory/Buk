@@ -8401,7 +8401,17 @@ module internal BodyBinding =
                                     | Some template -> bodyRequestBuiltinApplication template array.ElementTypeId
                                     | None -> builtins.USize
 
-                                if BoundFlow.placeRoot receiver |> Option.isNone then
+                                // An indexed element read through its view (`a[i].AsSpan()` of a
+                                // nested array) borrows the element's place, as a field of an
+                                // indexed element does (FR25).
+                                let placeRoot =
+                                    match receiver.Kind with
+                                    | BoundUnary(BoundViewRead,
+                                                 ({ Kind = BoundBinary(_, BoundFixedArrayIndex, _) } as place)) ->
+                                        BoundFlow.placeRoot place
+                                    | _ -> BoundFlow.placeRoot receiver
+
+                                if placeRoot |> Option.isNone then
                                     Error(
                                         diagnostic
                                             "SEM354"

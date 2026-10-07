@@ -1,6 +1,8 @@
-// corpus: run
+// corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-exit: 42
+// expect-error: SEM351 @ 16:5
+// FIELD-STORE-LOAN-001: this pins today's conservative SEM351 at the local field store. The
+// follow-up carries the stored view's loans onto the holder's field place, and flips it to run/ (exit 42).
 // Exact surviving probe: tests/borrow-matrix/box-take/assign-field-valid.buk
 module Main;
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

@@ -1,11 +1,12 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 27:9
+// expect-error: SEM202 @ 28:9
 // Mirror of tests/borrow-matrix/g1b/rv-carrier-reassigned-body-capture.buk (G1b).
 // Respelling of g1a/r2b-a-f1 with the span local in Run: the scope body captures it by
 // address and the child Look-captures the body's capture (held, so G1b's rule passes it).
-// The body's reassignment stores a new view into the captured place, which is SEM351 at
-// the store (the closure-store escape rule, not G1b), before any reservation conflict.
+// The body's reassignment stores a new view into the captured place while the child's
+// Look capture of it is live: SEM202 at the store (PR66 reported the closure-store escape
+// rule, SEM351, at the same point).
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};

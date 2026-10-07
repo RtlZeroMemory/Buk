@@ -1,6 +1,8 @@
-// corpus: run
+// corpus: fail
 // deps: 
-// expect-exit: 42
+// expect-error: SEM351 @ 11:180
+// FIELD-STORE-LOAN-001: this pins today's conservative SEM351 at the local field store. The
+// follow-up carries the stored view's loans onto the holder's field place, and flips it to run/ (exit 42).
 // Exact surviving probe: tests/borrow-matrix/g4b2b4/field-store-token-valid.buk
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

@@ -92,13 +92,18 @@ programs, or false rejections.
 
 | Case | Disposition |
 | --- | --- |
-| run/borrow-precision g4b2b4-field-store-product-valid, -token-valid, carrier-change-rearranges-field, box-take-assign-field-valid | open (group 4). PR66's local field-store rule (BorrowForwarding.rejectEscapingStores) rejects them. Dropping the rule accepts box-take/assign-field-write and the g4b2b3/g4b2b4 holder-live negatives, so the borrow solve must first carry loans through local field stores |
-| fail/borrow-precision field-carrier-source-still-live, carrier-change-rearranges-field-live | open: SEM202 expected; the same field-store rule gives SEM351 |
+| g4b2b4-field-store-product-valid, -token-valid, carrier-change-rearranges-field, box-take-assign-field-valid (were run/borrow-precision) | gated(FIELD-STORE-LOAN-001). The PR66 bukc and HEAD both give SEM351 at the store, so these are not regressions. PR66's local field-store rule (BorrowForwarding.rejectEscapingStores) rejects them. Dropping it (run 6cf9642e) unsoundly accepts box-take/assign-field-write and g4b2b4-field-store-{product,token}-holder-live. They are re-homed to fail/borrow-precision and pin today's SEM351 (12:180, 11:180, 16:5, 16:5); each header names the follow-up, which flips them back to run/. Coordinator ruling, 8 October |
+| fail/borrow-precision field-carrier-source-still-live, carrier-change-rearranges-field-live | gated(FIELD-STORE-LOAN-001): they pin today's SEM351 (13:5, 16:5) with the same note; the follow-up makes them SEM202 at the later conflict |
 | run/memory-safety-003/api-replace-rebound | open: the computed final argument of Replace is now sequenced after the receiver's reservation |
 | run/memory-safety/g3b3-a10-await-in-statement | open: SEM349 across an await |
 | fail/memory-safety for-field-forward-conflict, await-call-result-loan-write, shared-pointer-carriers-distinct-borrows | open: one extra duplicate each. A loan that a BA13 inline instruction issues is located at the next instruction's origin |
-| fail g1b-rv-carrier-reassigned-body-capture (SEM351 to SEM202 @27:9), ownership-ice span-of-nested-array-element (SEM124 to SEM354 @8:13) | open: ID change at the same point; decide a relabel under ruling 4 |
-| fail callable-result-backing owned-environment, copy-environment; box-take argument-keep-write; g4b2b4-addreserved-view-temporary-source-dropped; relations g2a-wc15-result-field-after-change-pass | open: ID or point change |
+| fail/memory-safety/g1b-rv-carrier-reassigned-body-capture | obsolete-oracle (ruling 4): SEM351 becomes SEM202 at the same store (28:9 after the header edit). The child's live Look capture of `span` conflicts with the store, which is the more precise owner |
+| fail/ownership-ice/span-of-nested-array-element | fixed (group 4, FR25): `a[i].AsSpan()` of a nested array borrows the element's place, as a span of a field of an indexed element does (BodyBinding array-unary place root through an index view read). Moved to run/borrow-precision/fr25-span-of-nested-array-element (42), with the negative fail/borrow-precision/fr25-span-of-nested-array-element-write (SEM202 @12:5) |
+| fail/callable-result-backing/copy-environment | obsolete-oracle (ruling 4): SEM354, same line, column 5 to 19. The final computed argument has its own point, so the diagnostic names the argument (as take-copy-place-under-exclusive-loan) |
+| fail/callable-result-backing/owned-environment | obsolete-oracle (ruling 4): SEM354 @10:5 becomes SEM351 @10:29, at the closure literal whose take body returns a view of the environment it destroys; this is the more precise owner on the same line |
+| fail/borrow-fix-g4b2b4/g4b2b4-addreserved-view-temporary-source-dropped | obsolete-oracle (ruling 4): SEM351 (storing into a local List is no escape) becomes SEM202 @15:5, the move of `a` while `l` holds its view, which is what the case describes. Its valid twin run/borrow-precision/g4b2b4-addreserved-view-temporary-valid passes |
+| fail/box-take/argument-keep-write | fixed oracle: the IntoInner Span carries `a`'s loan, so Keep's result borrows `a`; SEM202 at the write (16:5). This is consistent with the valid twin run/borrow-precision/box-take-argument-keep-valid; PR66's SEM354 claimed that a computed argument was outlived |
+| fail/relations/g2a-wc15-result-field-after-change-pass | open: a false SEM351 in F, a regression (GetB's result target path changed from [] to ["X"]); a helper is diagnosing it |
 
 ## Handoff items and umbrella requirements
 
