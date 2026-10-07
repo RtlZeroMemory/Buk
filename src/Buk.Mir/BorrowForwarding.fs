@@ -293,6 +293,7 @@ module internal BorrowForwarding =
         (context: ForwardingContext)
         (propagation: CarrierPropagation)
         (pointId: PointId)
+        (readAt: PointId)
         (enteredEdge: (PointId * PointId) option)
         (afterPoint: PointId option)
         (issue: LoanIssue)
@@ -327,7 +328,7 @@ module internal BorrowForwarding =
         if
             not reissuedHere
             && carriesLoan context issue rebased
-            && reachesLoad context propagation issue source pointId
+            && reachesLoad context propagation issue source readAt
         then
             if heldToken then
                 // A moved reborrow keeps its original source but gets the
@@ -375,6 +376,17 @@ module internal BorrowForwarding =
         let hasTransferredResult = hasTransferredResult context
         let retainedRoots = propagation.RetainedRoots
         let mutable changed = false
+
+        let graph =
+            graphFor context.Recovery.Boundary context.Recovery.Graphs context.Recovery.Function
+
+        // A stored call result read its arguments at the producing terminator, before
+        // that call consumed a Take argument or the store replaced its carrier.
+        let rec readPoint pointId (value: MirValue) =
+            match value.Kind with
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested) -> readPoint pointId nested
+            | _ -> valueProducerPoint graph (Some pointId) value |> Option.defaultValue pointId
 
         for pointId, afterPoint, instruction, _ in context.Entries do
             let stored =
@@ -437,6 +449,7 @@ module internal BorrowForwarding =
                                                 context
                                                 propagation
                                                 pointId
+                                                (readPoint pointId value)
                                                 None
                                                 afterPoint
                                                 issue
@@ -471,6 +484,7 @@ module internal BorrowForwarding =
                                             context
                                             propagation
                                             pointId
+                                            (readPoint pointId value)
                                             None
                                             afterPoint
                                             issue
@@ -536,6 +550,7 @@ module internal BorrowForwarding =
                                         forwardCarrier
                                             context
                                             propagation
+                                            point
                                             point
                                             (Some(point, after))
                                             (Some after)
