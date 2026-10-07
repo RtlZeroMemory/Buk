@@ -413,6 +413,54 @@ export func Main(): i32 {
         Assert.Equal(expected, report.Fixes |> List.exists (fun fix -> fix.Id = "CAN005"))
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``value block results are initialized not overwritten``() =
+        // A value block's result local is written exactly once, by its tail: PR66's
+        // initialize-versus-overwrite distinction needs MirInitializeLocal there.
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            "module Main; func Pick(flag: bool): i32 { let y = if flag { let z = 1; z + 2 } else { let w = 4; w + 1 }; return y; } export func Main(): i32 { return Pick(true) + 39; }"
+            |> Helpers.bindKernelFixture context
+            |> Helpers.get
+            |> Hir.lower
+
+        let pickId =
+            hir.Bodies |> List.find (fun body -> body.Name = "Pick") |> _.FunctionId
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable captured = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                captured <- Some body
+                body)
+            generic
+        |> Helpers.get
+
+        let pick =
+            captured.Value.Functions
+            |> List.find (fun (function': MirFunction) -> function'.FunctionId = pickId)
+
+        let instructions = pick.Blocks |> List.collect _.Instructions
+
+        let stores =
+            instructions
+            |> List.choose (function
+                | MirStoreLocal(local, _) -> Some local
+                | _ -> None)
+
+        let initialized =
+            instructions
+            |> List.choose (function
+                | MirInitializeLocal(local, _) -> Some local
+                | _ -> None)
+
+        Assert.Empty stores
+        // z, w, both block results, the join result and y.
+        Assert.True(initialized.Length >= 6, sprintf "%A" initialized)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``canonical fixes do not rewrite negated is ladders``() =
         let root =
             Helpers.tempSourcePackage

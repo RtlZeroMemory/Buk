@@ -437,6 +437,10 @@ module internal MirLowering =
             || Map.containsKey fieldType cleanupFunctions
             || not (requiresCleanup fieldType)
 
+        // A value block's result local is written once, by the synthetic assignment of
+        // its tail: that write initializes it (PR66 initialize versus overwrite).
+        let blockResultLocals = HashSet<LocalId>()
+
         let mutable borrowedPatternLocals =
             HirBorrowedFacts.borrowedPatternLocals
                 unresolvedTypes
@@ -3766,6 +3770,7 @@ module internal MirLowering =
                 let resultLocal = allocateLocal ()
                 let declaration = block.Instructions.Count
                 block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
+                blockResultLocals.Add resultLocal |> ignore
                 let breakTarget, continueTarget, _, active = expressionControl
 
                 let ending, _ =
@@ -4303,7 +4308,13 @@ module internal MirLowering =
                             endStatement origin None
                             None, nextActive
                         else
-                            addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
+                            let write =
+                                if blockResultLocals.Contains local then
+                                    MirInitializeLocal(local, transferOwnedLocal value)
+                                else
+                                    MirStoreLocal(local, transferOwnedLocal value)
+
+                            addSourceInstruction origin block write
                             endStatement origin (Some block)
                             Some block, nextActive
                     | HirFieldAssignment(target, expression, origin) ->
