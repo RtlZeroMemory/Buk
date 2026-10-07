@@ -17,6 +17,213 @@ type private BlockDraft =
       Instructions: ResizeArray<MirInstruction>
       mutable Terminator: MirTerminator option }
 
+// Renames the local and cleanup identities of lowered MIR, exhaustively over every
+// form that names one. Lowering uses it to give a guard copy (one per binding
+// variant of an alternative) fresh identities for what the guard declares.
+module private MirIdentityRename =
+    let private place local (place: MirRollbackPlace) = { place with Root = local place.Root }
+
+    let private origin local cleanup =
+        function
+        | MirRegisteredCleanup id -> MirRegisteredCleanup(cleanup id)
+        | MirCanonicalLocalCleanup(root, typeId) -> MirCanonicalLocalCleanup(local root, typeId)
+        | MirCanonicalFieldCleanup(field, typeId) -> MirCanonicalFieldCleanup(field, typeId)
+        | MirCanonicalPlaceCleanup rollback -> MirCanonicalPlaceCleanup(place local rollback)
+
+    let private action local cleanup =
+        function
+        | MirDeferredThunk(target, captures) ->
+            MirDeferredThunk(
+                target,
+                captures
+                |> List.map (fun (captured, mode, typeId, owner) ->
+                    local captured, mode, typeId, Option.map cleanup owner)
+            )
+        | MirStaticCleanup(root, typeId, target) -> MirStaticCleanup(local root, typeId, target)
+        | MirIntrinsicCleanup(root, typeId, operation) -> MirIntrinsicCleanup(local root, typeId, operation)
+        | MirCallableCleanup(root, typeId) -> MirCallableCleanup(local root, typeId)
+        | MirStaticPlaceCleanup(rollback, target) -> MirStaticPlaceCleanup(place local rollback, target)
+        | MirIntrinsicPlaceCleanup(rollback, operation) -> MirIntrinsicPlaceCleanup(place local rollback, operation)
+        | MirCallablePlaceCleanup rollback -> MirCallablePlaceCleanup(place local rollback)
+
+    let private cancellation local cleanup (plan: MirCancellationPlan) =
+        { Origins =
+            plan.Origins
+            |> List.map (fun (from, todo) -> origin local cleanup from, action local cleanup todo)
+          Actions = plan.Actions |> List.map (action local cleanup)
+          ReclaimOrigins = plan.ReclaimOrigins |> List.map (place local)
+          Reclaims = plan.Reclaims |> List.map (place local) }
+
+    let rec value local cleanup (value': MirValue) : MirValue =
+        let recurse = value local cleanup
+        let many = List.map recurse
+
+        let kind =
+            match value'.Kind with
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _ -> value'.Kind
+            | MirLoadLocal root -> MirLoadLocal(local root)
+            | MirScratchAllocator(root, extent) -> MirScratchAllocator(local root, extent)
+            | MirTransfer(retires, owner, nested) -> MirTransfer(retires, Option.map cleanup owner, recurse nested)
+            | MirPass(index, mode, retires, owner, nested) ->
+                MirPass(index, mode, retires, Option.map cleanup owner, recurse nested)
+            | MirCall(target, values) -> MirCall(target, many values)
+            | MirCallableCall(callable, values) -> MirCallableCall(recurse callable, many values)
+            | MirClosedThunk(target, captures, result, failure, plan) ->
+                MirClosedThunk(
+                    target,
+                    captures |> List.map (fun (field, captured) -> field, recurse captured),
+                    result,
+                    failure,
+                    { plan with
+                        Origins = plan.Origins |> List.map (fun (from, todo) -> origin local cleanup from, todo) }
+                )
+            | MirInterfaceCall(subject, interfaceId, target, values, arguments) ->
+                MirInterfaceCall(subject, interfaceId, target, many values, arguments)
+            | MirOpaquePack(typeId, nested) -> MirOpaquePack(typeId, recurse nested)
+            | MirErasedPack(typeId, interfaceId, nested) -> MirErasedPack(typeId, interfaceId, recurse nested)
+            | MirUnary(operation, nested) -> MirUnary(operation, recurse nested)
+            | MirBinary(left, operation, right) -> MirBinary(recurse left, operation, recurse right)
+            | MirAtomicOperation(operation, plan, values) -> MirAtomicOperation(operation, plan, many values)
+            | MirIntegerNamed(operation, values) -> MirIntegerNamed(operation, many values)
+            | MirStructuredCallbackScope(target, values) -> MirStructuredCallbackScope(target, many values)
+            | MirProduct(typeId, fields) ->
+                MirProduct(typeId, fields |> List.map (fun (field, item) -> field, recurse item))
+            | MirFixedArrayValue values -> MirFixedArrayValue(many values)
+            | MirFixedArrayRepeat(item, extent) -> MirFixedArrayRepeat(recurse item, extent)
+            | MirField(receiver, field) -> MirField(recurse receiver, field)
+            | MirSumCase(typeId, caseId, values) -> MirSumCase(typeId, caseId, many values)
+            | MirCaseTest(subject, caseId) -> MirCaseTest(recurse subject, caseId)
+            | MirCasePayload(subject, caseId, field, moved) -> MirCasePayload(recurse subject, caseId, field, moved)
+            | MirAwait nested -> MirAwait(recurse nested)
+
+        { value' with Kind = kind }
+
+    let instruction local cleanup instruction' =
+        let value = value local cleanup
+
+        match instruction' with
+        | MirDeclareLocal(root, mutable', typeId) -> MirDeclareLocal(local root, mutable', typeId)
+        | MirInitializeLocal(root, item) -> MirInitializeLocal(local root, value item)
+        | MirStoreLocal(root, item) -> MirStoreLocal(local root, value item)
+        | MirSnapshotLocal(root, item) -> MirSnapshotLocal(local root, value item)
+        | MirStoreField(root, path, item) -> MirStoreField(local root, path, value item)
+        | MirEvaluate item -> MirEvaluate(value item)
+        | MirRegisterCleanup(id, todo) -> MirRegisterCleanup(cleanup id, action local cleanup todo)
+        | MirRunCleanups ids -> MirRunCleanups(List.map cleanup ids)
+        | MirRetireLocal(root, typeId) -> MirRetireLocal(local root, typeId)
+        | MirStorageDead root -> MirStorageDead(local root)
+        | MirReserveArgument(window, item) -> MirReserveArgument(window, value item)
+        | MirReleaseArgument _ -> instruction'
+        | MirStorageReclaim rollback -> MirStorageReclaim(place local rollback)
+        | MirCancellationSnapshot(kind, origins, actions, reclaimOrigins, reclaims) ->
+            MirCancellationSnapshot(
+                kind,
+                origins
+                |> List.map (fun (from, todo) -> origin local cleanup from, action local cleanup todo),
+                actions |> List.map (action local cleanup),
+                reclaimOrigins |> List.map (place local),
+                reclaims |> List.map (place local)
+            )
+        | MirSuspendPoint(index, resume, live, pending, plan, invoke) ->
+            MirSuspendPoint(
+                index,
+                resume,
+                List.map local live,
+                List.map local pending,
+                cancellation local cleanup plan,
+                Option.map (cancellation local cleanup) invoke
+            )
+
+    let terminator local cleanup terminator' =
+        let value = value local cleanup
+        let many = List.map value
+
+        match terminator' with
+        | MirReturn item -> MirReturn(value item)
+        | MirFail item -> MirFail(value item)
+        | MirInvoke(target, values, success, failure) -> MirInvoke(target, many values, success, failure)
+        | MirInvokeNoPanic(target, values, success) -> MirInvokeNoPanic(target, many values, success)
+        | MirInvokePanic(target, values, success, panic) -> MirInvokePanic(target, many values, success, panic)
+        | MirInvokeFailurePanic(target, values, success, failure, panic) ->
+            MirInvokeFailurePanic(target, many values, success, failure, panic)
+        | MirCallableInvoke(callable, values, success, failure, panic) ->
+            MirCallableInvoke(value callable, many values, success, failure, panic)
+        | MirInterfaceInvokeNoPanic(subject, interfaceId, target, values, success, arguments) ->
+            MirInterfaceInvokeNoPanic(subject, interfaceId, target, many values, success, arguments)
+        | MirInterfaceInvoke(subject, interfaceId, target, values, success, failure, arguments) ->
+            MirInterfaceInvoke(subject, interfaceId, target, many values, success, failure, arguments)
+        | MirInterfaceInvokePanic(subject, interfaceId, target, values, success, panic, arguments) ->
+            MirInterfaceInvokePanic(subject, interfaceId, target, many values, success, panic, arguments)
+        | MirInterfaceInvokeFailurePanic(subject, interfaceId, target, values, success, failure, panic, arguments) ->
+            MirInterfaceInvokeFailurePanic(
+                subject,
+                interfaceId,
+                target,
+                many values,
+                success,
+                failure,
+                panic,
+                arguments
+            )
+        | MirBoxCreate(payload, owner, values, success, failure, plan) ->
+            MirBoxCreate(payload, owner, many values, success, failure, plan)
+        | MirSystemBoxAllocate(payload, owner, values, success, failure, plan) ->
+            MirSystemBoxAllocate(payload, owner, many values, success, failure, plan)
+        | MirListReserve(receiver, capacity, success, failure) ->
+            MirListReserve(value receiver, value capacity, success, failure)
+        | MirSystemListReserve(receiver, capacity, success, failure) ->
+            MirSystemListReserve(value receiver, value capacity, success, failure)
+        | MirSmallListAdd(receiver, item, success, failure) ->
+            MirSmallListAdd(value receiver, value item, success, failure)
+        | MirSmallListSet(receiver, index, item, success, failure) ->
+            MirSmallListSet(value receiver, value index, value item, success, failure)
+        | MirCheckedBinary(left, operation, right, typeId, success, failure) ->
+            MirCheckedBinary(value left, operation, value right, typeId, success, failure)
+        | MirCheckedBinaryFailure(left,
+                                  operation,
+                                  right,
+                                  typeId,
+                                  failureType,
+                                  okCase,
+                                  errorCase,
+                                  success,
+                                  failure,
+                                  okValue,
+                                  errorValue) ->
+            MirCheckedBinaryFailure(
+                value left,
+                operation,
+                value right,
+                typeId,
+                failureType,
+                okCase,
+                errorCase,
+                success,
+                failure,
+                Option.map value okValue,
+                Option.map value errorValue
+            )
+        | MirCheckedRefCount(operation, item, typeId, success, failure) ->
+            MirCheckedRefCount(operation, value item, typeId, success, failure)
+        | MirTryResult(item, okCase, success, errorCase, failure) ->
+            MirTryResult(value item, okCase, success, errorCase, failure)
+        | MirBranch(condition, success, failure) -> MirBranch(value condition, success, failure)
+        | MirPanic
+        | MirTrap
+        | MirGoto _
+        | MirUnreachable -> terminator'
+
 
 module internal MirLowering =
     open MirFacts
@@ -322,6 +529,74 @@ module internal MirLowering =
 
             drafts.Add block
             block
+
+        // Guard copies (one per later binding variant) whose cleanups still need fresh
+        // identities; they are numbered past every cleanup of the function at its end.
+        let guardCopyBlocks = ResizeArray<BlockDraft list>()
+
+        let renameBlocks (blocks: BlockDraft list) local cleanup =
+            for block in blocks do
+                for index in 0 .. block.Instructions.Count - 1 do
+                    block.Instructions[index] <- MirIdentityRename.instruction local cleanup block.Instructions[index]
+
+                block.Terminator <- block.Terminator |> Option.map (MirIdentityRename.terminator local cleanup)
+
+        // Gives a later guard copy fresh locals for everything it declares; returns the
+        // original local -> (copy, type) map so the caller can join its pattern bindings.
+        let renameGuardCopy (blocks: BlockDraft list) =
+            let renamed =
+                blocks
+                |> List.collect (fun block ->
+                    block.Instructions
+                    |> Seq.choose (function
+                        | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
+                        | _ -> None)
+                    |> List.ofSeq)
+                |> List.distinctBy fst
+                |> List.map (fun (local, typeId) -> local, (allocateLocal (), typeId))
+                |> Map.ofList
+
+            let local original =
+                Map.tryFind original renamed |> Option.map fst |> Option.defaultValue original
+
+            renameBlocks blocks local id
+            guardCopyBlocks.Add blocks
+            renamed
+
+        // Each later guard copy registers its own cleanups: fresh identities past every
+        // cleanup the function names, assigned in copy order.
+        let renameGuardCopyCleanups () =
+            if guardCopyBlocks.Count > 0 then
+                let registered (block: BlockDraft) =
+                    block.Instructions
+                    |> Seq.choose (function
+                        | MirRegisterCleanup(cleanup, _) -> Some cleanup
+                        | _ -> None)
+                    |> List.ofSeq
+
+                let mutable next =
+                    drafts
+                    |> Seq.collect (fun block ->
+                        block.Instructions
+                        |> Seq.collect (function
+                            | MirRegisterCleanup(cleanup, _) -> [ cleanup ]
+                            | MirRunCleanups cleanups -> cleanups
+                            | _ -> []))
+                    |> Seq.map CleanupId.value
+                    |> Seq.fold max 0
+
+                for blocks in guardCopyBlocks do
+                    let fresh =
+                        blocks
+                        |> List.collect registered
+                        |> List.distinct
+                        |> List.map (fun cleanup ->
+                            next <- next + 1
+                            cleanup, CleanupId.create next)
+                        |> Map.ofList
+
+                    if not fresh.IsEmpty then
+                        renameBlocks blocks id (fun cleanup -> Map.tryFind cleanup fresh |> Option.defaultValue cleanup)
 
         let addSourcePoint origin (block: BlockDraft) =
             let index = block.Instructions.Count
@@ -3823,6 +4098,10 @@ module internal MirLowering =
                         // the next test only where a pattern or guard can fail.
                         let valueEntered = ref false
                         let guardFails = ref false
+                        // Every binding variant lowers the guard on its own path. The first copy keeps
+                        // the guard's HIR identities; a later copy gets fresh locals and cleanups for
+                        // what the guard declares, and hands its pattern bindings to the arm's.
+                        let guardCopies = ref 0
 
                         let patternFails =
                             branchVariants testBlock observedSubject arm.Pattern nextTest.Id (fun selected variant ->
@@ -3836,15 +4115,51 @@ module internal MirLowering =
                                     | None -> selected
                                     | Some conditionExpression ->
                                         let guarded = createBlock ()
+                                        let copy = guardCopies.Value
+                                        guardCopies.Value <- copy + 1
+                                        let failure = if copy = 0 then nextTest else createBlock ()
+                                        let firstGuardBlock = drafts.Count
+                                        let copyBindings = ResizeArray<LocalId>()
 
                                         let succeeds, fails =
-                                            collecting (Some guardLocals) (fun () ->
+                                            collecting (Some copyBindings) (fun () ->
                                                 lowerPreview
                                                     preview
                                                     selected
                                                     conditionExpression
                                                     guarded.Id
-                                                    nextTest.Id)
+                                                    failure.Id)
+
+                                        guardLocals.AddRange copyBindings
+
+                                        if copy > 0 then
+                                            let blocks = selected :: (Seq.skip firstGuardBlock drafts |> List.ofSeq)
+
+                                            let renamed = renameGuardCopy blocks
+                                            let bindings = copyBindings |> Seq.distinct |> List.ofSeq
+
+                                            for binding in bindings do
+                                                match Map.tryFind binding renamed with
+                                                | Some(copied, typeId) ->
+                                                    guarded.Instructions.Add(
+                                                        MirInitializeLocal(
+                                                            binding,
+                                                            transferOwnedLocal
+                                                                { Kind = MirLoadLocal copied
+                                                                  Type = typeId }
+                                                        )
+                                                    )
+                                                | None -> ()
+
+                                            if fails then
+                                                bindings
+                                                |> List.choose (fun binding ->
+                                                    Map.tryFind binding renamed |> Option.map fst)
+                                                |> endLocals arm.Origin failure
+
+                                                failure.Terminator <- Some(MirGoto nextTest.Id)
+                                            else
+                                                failure.Terminator <- Some MirUnreachable
 
                                         if fails then
                                             guardFails.Value <- true
@@ -4357,6 +4672,7 @@ module internal MirLowering =
 
         let entry = createBlock ()
         lowerStatements (Some entry) None None 0 [] body.Statements |> ignore
+        renameGuardCopyCleanups ()
 
         let function' =
             { FunctionId = body.FunctionId
