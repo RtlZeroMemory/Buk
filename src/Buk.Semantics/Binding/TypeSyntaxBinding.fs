@@ -28,6 +28,15 @@ module internal TypeSyntaxBinding =
         { Resolved = Dictionary<TextRange, SemanticTypeAlias>()
           Active = ResizeArray<TextRange * string>() }
 
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): resolved aliases follow
+    // completeIdentities' representative maps.
+    let rewriteIdentities state maps =
+        for key in Seq.toList state.Resolved.Keys do
+            state.Resolved[key] <- SemanticIdentity.alias maps state.Resolved[key]
+
+    let aliasTargets state =
+        state.Resolved.Values |> Seq.map _.TargetTypeId
+
     // An alias is identified by its declaration (two modules may declare the same name).
     let beginAlias state tree (alias: TypeAliasHeader) =
         let identity = alias.Syntax.Range

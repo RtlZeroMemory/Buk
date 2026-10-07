@@ -63,9 +63,38 @@ module internal TypeDefinitions =
 
     let leaveNominal state typeId = state.Active.Remove typeId |> ignore
 
+    let activeCount state = state.Active.Count
+
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): completed definitions follow the
+    // representative maps of SemanticTypeCatalog.completeIdentities.
+    let rewriteIdentities state maps =
+        for key in Seq.toList state.Results.Keys do
+            state.Results[key] <- state.Results[key] |> Result.map (SemanticIdentity.definition maps)
+
+        for key in Seq.toList state.Templates.Keys do
+            state.Templates[key] <- SemanticIdentity.definition maps state.Templates[key]
+
+    let private definitionTypes (definition: SemanticTypeDefinition) =
+        definition.TypeId :: (definition.Fields |> List.map _.Type)
+        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+
+    /// The type identities the completed definitions name, for the fail-closed check that
+    /// no retired (merged-away) callable identity survives reconciliation.
+    let namedTypes state =
+        (state.Results.Values
+         |> Seq.collect (function
+             | Ok definition -> definitionTypes definition
+             | Error _ -> []))
+        |> Seq.append (state.Templates.Values |> Seq.collect definitionTypes)
+
     let tryCompleted state typeId =
         match state.Results.TryGetValue typeId with
         | true, Ok definition -> Some definition
+        | _ -> None
+
+    let tryResult state typeId =
+        match state.Results.TryGetValue typeId with
+        | true, result -> Some result
         | _ -> None
 
     let nominalFailed state typeId =
@@ -601,6 +630,13 @@ module internal TypeDefinitions =
     let hasApplication (ApplicationState values) typeId = values.ContainsKey typeId
     let tryApplication (ApplicationState values) typeId = values.TryGetValue typeId
     let addApplication (ApplicationState values) (typeId, definition) = values.Add(typeId, definition)
+
+    let rewriteApplicationIdentities (ApplicationState values) maps =
+        for key in Seq.toList values.Keys do
+            values[key] <- SemanticIdentity.definition maps values[key]
+
+    let applicationNamedTypes (ApplicationState values) =
+        values.Values |> Seq.collect definitionTypes
 
     let applications (ApplicationState values) =
         values.Values :> seq<SemanticTypeDefinition>

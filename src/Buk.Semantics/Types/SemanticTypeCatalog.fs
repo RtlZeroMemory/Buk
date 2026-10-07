@@ -138,6 +138,7 @@ module SemanticTypeCatalog =
               ParametersById: Dictionary<TypeId, SemanticGenericParameter>
               DeclaredTemplates: HashSet<TypeId>
               TemplateParameters: Dictionary<TypeId, TypeId list>
+              PendingCallables: HashSet<TypeId>
               Foreign: ResizeArray<SemanticTypeDefinition>
               Callables: ResizeArray<SemanticTypeDefinition>
               Tuples: ResizeArray<SemanticTypeDefinition>
@@ -219,6 +220,7 @@ module SemanticTypeCatalog =
           ParametersById = Dictionary()
           DeclaredTemplates = HashSet()
           TemplateParameters = Dictionary()
+          PendingCallables = HashSet()
           Foreign = ResizeArray()
           Callables = ResizeArray()
           Tuples = ResizeArray()
@@ -350,15 +352,39 @@ module SemanticTypeCatalog =
                 | _ -> None)
         |> BorrowClassifier.createVirtual
 
-    let completedCallable catalog builtins contract =
+    let private callableClassifierOf catalog builtins =
         let borrowType typeId =
             match catalog.BorrowTypes.TryGetValue typeId with
             | true, view -> Some view
             | _ -> None
 
-        CallableContract.identity
-            (callableClassifier catalog builtins borrowType (tryFixedArray catalog) (tryApplicationById catalog))
-            contract
+        callableClassifier catalog builtins borrowType (tryFixedArray catalog) (tryApplicationById catalog)
+
+    let completedCallable catalog builtins contract =
+        CallableContract.identity (callableClassifierOf catalog builtins) contract
+
+    // The callables whose stored contract is not its own identity key: interned by spelling
+    // while a nominal they name had no view yet (provisional). Reconciliation
+    // (completeIdentities) settles them. A pending callable whose reading becomes known
+    // leaves the pending set; one over a generic parameter stays pending and settled.
+    let unsettledCallables catalog builtins =
+        let classifier = callableClassifierOf catalog builtins
+
+        catalog.PendingCallables
+        |> Seq.toList
+        |> List.choose (fun typeId ->
+            match catalog.CallablesById.TryGetValue typeId with
+            | true, contract ->
+                if CallableContract.identity classifier contract <> contract then
+                    Some typeId
+                else
+                    if not (CallableContract.identityPending classifier contract) then
+                        catalog.PendingCallables.Remove typeId |> ignore
+
+                    None
+            | _ ->
+                catalog.PendingCallables.Remove typeId |> ignore
+                None)
 
     // Callable identity is keyed by the completed contract: an unannotated callable and its
     // equivalent annotated spelling are one type (EL1, RE3). A reading that is missing or
@@ -489,7 +515,8 @@ module SemanticTypeCatalog =
             typeId, context
 
     let requestCallable catalog context contract =
-        let contract = completedCallable catalog (SemanticContext.builtins context) contract
+        let classifier = callableClassifierOf catalog (SemanticContext.builtins context)
+        let contract = CallableContract.identity classifier contract
 
         match catalog.CallablesByShape.TryGetValue contract with
         | true, existing -> existing, context
@@ -503,6 +530,10 @@ module SemanticTypeCatalog =
             catalog.DefinitionsById.Add(typeId, created)
             registerBorrowType catalog typeId (SemanticBorrowTypes.describe created)
             registerCallableIdentity catalog typeId contract
+
+            if CallableContract.identityPending classifier contract then
+                catalog.PendingCallables.Add typeId |> ignore
+
             typeId, context
 
     let requestTuple catalog context elements =

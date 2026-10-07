@@ -1810,6 +1810,12 @@ module CallableContract =
     let identity (classifier: BorrowClassifierOf<VirtualType>) (contract: CallableContract) =
         completedOver classifier BorrowClassifier.virtualRoot contract
 
+    /// Whether a contract's identity reading is not determined yet: over a generic
+    /// parameter, or over a nominal whose view is not known yet (a provisional identity
+    /// that reconciliation settles once the nominal completes).
+    let identityPending (classifier: BorrowClassifierOf<VirtualType>) (contract: CallableContract) =
+        readingOver classifier BorrowClassifier.virtualRoot contract = ReadingUndetermined
+
     /// Whether a callable value whose relations are `actualRelations` may stand where
     /// `required` is expected, comparing completed EL1 readings (RE3). A required
     /// contract that states a shared borrow of a writable result path admits nothing:

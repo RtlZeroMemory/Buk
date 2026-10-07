@@ -106,6 +106,7 @@
     <Compile Include="NativeCallableTests.fs" />
     <Compile Include="NativeGenericTests.fs" />
     <Compile Include="CapsuleDispatchTests.fs" />
+    <Compile Include="CallableIdentityTests.fs" />
     <Compile Include="BorrowDiagnosticTests.fs" />
     <Compile Include="GenericCopyBoundTests.fs" />
     <Compile Include="NativeStdTests.fs" />

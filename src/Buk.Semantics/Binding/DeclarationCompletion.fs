@@ -797,15 +797,9 @@ module internal DeclarationCompletion =
                         TypeSyntaxBinding.finishGenericArgument state.Tree state.TypeCatalog name parameter
                     ))
             |> TypeSyntaxBinding.collectResults
-            |> Result.bind ((instantiateAlias state bindInitializer) name alias)
+            |> Result.bind ((instantiateAlias state) name alias)
 
-    and instantiateAlias
-        (state: State)
-        (bindInitializer: InitializerRequest -> InitializerBindingResult)
-        (name: Token)
-        (alias: SemanticTypeAlias)
-        (slots: TypeId option list)
-        =
+    and instantiateAlias (state: State) (name: Token) (alias: SemanticTypeAlias) (slots: TypeId option list) =
         let prepared =
             TypeSyntaxBinding.prepareAliasSubstitution state.Tree name alias slots
 
@@ -832,7 +826,7 @@ module internal DeclarationCompletion =
                 |> List.map (substitute visiting)
                 |> TypeSyntaxBinding.collectResults
                 |> Result.bind (TypeSyntaxBinding.aliasCallableContract prepared contract)
-                |> Result.map ((completedCallableType state bindInitializer) >> Some)
+                |> Result.map ((requestCallableType state) >> Some)
             | TypeSyntaxBinding.AliasConstructor(template, arguments) ->
                 arguments
                 |> List.map (function
@@ -1055,7 +1049,7 @@ module internal DeclarationCompletion =
                     (isWriteToken state)
                     (mayLendWrite state)
                     (BuiltinTypes.isCopyScalar state.Builtins)
-                |> Result.map (completedCallableType state bindInitializer)
+                |> Result.map (requestCallableType state)
             | TypeSyntaxBinding.AssociatedNameRequest(syntax, qualified) ->
                 TypeSyntaxBinding.resolveAssociatedName state.Tree state.Builtins substitution syntax qualified
             | TypeSyntaxBinding.AssociatedConstructorRequest(syntax, qualified) ->
@@ -1089,27 +1083,69 @@ module internal DeclarationCompletion =
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         (header: TypeHeader)
         : Result<SemanticTypeDefinition, Diagnostic list> =
+        let outermost = TypeDefinitions.activeCount state.TypeDefinitions = 0
+
         match TypeDefinitions.beginNominal state.TypeDefinitions state.Tree header with
         | Some result -> result
         | None ->
-            try
-                let result =
-                    (definitionFor state bindInitializer) header
-                    |> TypeDefinitions.finishNominal state.TypeDefinitions header
+            let result =
+                try
+                    let result =
+                        (definitionFor state bindInitializer) header
+                        |> TypeDefinitions.finishNominal state.TypeDefinitions header
 
-                // A completed nominal publishes its borrow view, which callable interning
-                // reads to complete a contract over it (EL1, CALLABLE-IDENTITY-EL1-001).
-                match result with
-                | Ok definition ->
-                    SemanticTypeCatalog.registerBorrowType
-                        state.TypeCatalog
-                        definition.TypeId
-                        (SemanticBorrowTypes.describe definition)
-                | Error _ -> ()
+                    // A completed nominal publishes its borrow view, which callable interning
+                    // reads to complete a contract over it (EL1, CALLABLE-IDENTITY-EL1-001).
+                    match result with
+                    | Ok definition ->
+                        SemanticTypeCatalog.registerBorrowType
+                            state.TypeCatalog
+                            definition.TypeId
+                            (SemanticBorrowTypes.describe definition)
+                    | Error _ -> ()
 
+                    result
+                finally
+                    TypeDefinitions.leaveNominal state.TypeDefinitions header.TypeId
+
+            if outermost then
+                reconcileCallableIdentities state
+                // Reconciliation may have rewritten the completed definition.
+                TypeDefinitions.tryResult state.TypeDefinitions header.TypeId
+                |> Option.defaultValue result
+            else
                 result
-            finally
-                TypeDefinitions.leaveNominal state.TypeDefinitions header.TypeId
+
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001, K4) at each outermost nominal
+    // completion and after the nominal phase. A callable interned while a nominal it names
+    // had no view yet (not started, or still being completed) has a spelling key; once
+    // the views exist, completeIdentities re-keys a singleton reading in place and merges
+    // colliding spellings into one representative, and every binder owner written so far
+    // follows its maps. Fails closed: no provisional or retired callable identity survives.
+    and reconcileCallableIdentities (state: State) =
+        if not (SemanticTypeCatalog.unsettledCallables state.TypeCatalog state.Builtins).IsEmpty then
+            let maps =
+                SemanticTypeCatalog.completeIdentities state.TypeCatalog state.Builtins state.CheckInferenceWork
+
+            if not maps.Types.IsEmpty then
+                TypeDefinitions.rewriteIdentities state.TypeDefinitions maps
+                TypeDefinitions.rewriteApplicationIdentities state.ApplicationDefinitions maps
+                TypeSyntaxBinding.rewriteIdentities state.TypeSyntax maps
+                DeclarationIndex.rewriteApplicationIdentities state.SourceApplications maps
+
+            let retired =
+                [ TypeDefinitions.namedTypes state.TypeDefinitions
+                  TypeDefinitions.applicationNamedTypes state.ApplicationDefinitions
+                  TypeSyntaxBinding.aliasTargets state.TypeSyntax
+                  DeclarationIndex.applicationNamedTypes state.SourceApplications ]
+                |> Seq.concat
+                |> Seq.exists (fun typeId -> SemanticIdentity.typeId maps typeId <> typeId)
+
+            if
+                retired
+                || not (SemanticTypeCatalog.unsettledCallables state.TypeCatalog state.Builtins).IsEmpty
+            then
+                invalidOp "EL1 callable identity reconciliation left a provisional or retired callable identity"
 
     and definitionFor
         (state: State)
@@ -2001,36 +2037,6 @@ module internal DeclarationCompletion =
                 resolveInterfaces completed scope constraint'.Interfaces
 
         resolve substitution [] constraints
-
-    // A callable contract is interned under its completed EL1 reading, which reads the
-    // borrow views of the nominals it names: complete them first (their completion
-    // registers the view). A nominal still being completed is not demanded (that would
-    // be a false SEM325 cycle); its contract interns by spelling until it completes.
-    and completedCallableType
-        (state: State)
-        (bindInitializer: InitializerRequest -> InitializerBindingResult)
-        (contract: CallableContract)
-        =
-        let visited = HashSet<TypeId>()
-
-        let rec demand typeId =
-            if
-                visited.Add typeId
-                && state.Names.LocalTypeIds.Contains typeId
-                && not (TypeDefinitions.isActive state.TypeDefinitions typeId)
-            then
-                match findNominalDefinition state bindInitializer typeId with
-                | Ok(Some(definition: SemanticTypeDefinition)) ->
-                    definition.Fields |> List.iter (fun (field: SemanticField) -> demand field.Type)
-
-                    definition.Cases
-                    |> List.iter (fun (case: SemanticCase) ->
-                        case.Fields |> List.iter (fun (field: SemanticField) -> demand field.Type))
-                | Ok None
-                | Error _ -> ()
-
-        contract.ParameterTypes @ [ contract.ResultType ] |> List.iter demand
-        requestCallableType state contract
 
     and findNominalDefinition (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
         if state.Names.LocalTypeIds.Contains typeId then

@@ -849,6 +849,27 @@ module internal DeclarationIndex =
     let applicationsById (state: ApplicationIndex) =
         state.ById :> IReadOnlyDictionary<TypeId, TypeApplicationDraft>
 
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): the drafts follow completeIdentities'
+    // representative maps; a draft whose identity was merged away leaves the index.
+    let rewriteApplicationIdentities (state: ApplicationIndex) maps =
+        let rows =
+            state.Rows
+            |> Seq.filter (fun draft -> SemanticIdentity.typeId maps draft.TypeId = draft.TypeId)
+            |> Seq.map (fun draft ->
+                { draft with
+                    Arguments = List.map (SemanticIdentity.typeId maps) draft.Arguments })
+            |> Seq.toList
+
+        state.Rows.Clear()
+        state.Rows.AddRange rows
+        state.ById.Clear()
+
+        for draft in rows do
+            state.ById[draft.TypeId] <- draft
+
+    let applicationNamedTypes (state: ApplicationIndex) =
+        state.Rows |> Seq.collect (fun draft -> draft.TypeId :: draft.Arguments)
+
     let registerBuiltinApplication (state: ApplicationIndex) catalog builtins (application: TypeApplicationDraft) =
         if state.ById.TryAdd(application.TypeId, application) then
             SemanticTypeCatalog.registerApplicationAlias

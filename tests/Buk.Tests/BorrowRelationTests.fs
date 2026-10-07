@@ -5553,6 +5553,10 @@ export func Main(): i32 {{
             BodylessReading.borrowedPaths shape "B"
         )
 
+    // CALLABLE-IDENTITY-EL1-001: the field types are interned while S is still being
+    // completed (a spelling key for the implied one); reconciliation at S's outermost
+    // completion merges the two spellings into one identity in either declaration order,
+    // and every structural parent follows the merge.
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "BorrowCore")>]
     member _.``callable identity completion merges recursive readings and every structural parent``(reverse: bool) =
         let implied = "Implied: func(s: S): Span[u8];"
@@ -5560,8 +5564,11 @@ export func Main(): i32 {{
         let explicit =
             "Explicit: func(s: S): Span[u8] [relation result = .SharedFrom(self, s)];"
 
+        let pair =
+            "Pairs: [(func(s: S): Span[u8], i32); 2]; Stated: [(func(s: S): Span[u8] [relation result = .SharedFrom(self, s)], i32); 2];"
+
         let fields = if reverse then explicit + implied else implied + explicit
-        let source = "module Main; struct S { " + fields + " Payload: Span[u8]; }"
+        let source = "module Main; struct S { " + fields + pair + " Payload: Span[u8]; }"
 
         let module' =
             source
@@ -5574,88 +5581,31 @@ export func Main(): i32 {{
         let field name =
             owner.Fields |> List.find (fun value -> value.Name = name)
 
-        let left, right = (field "Implied").Type, (field "Explicit").Type
-        Assert.NotEqual(left, right)
+        Assert.Equal((field "Implied").Type, (field "Explicit").Type)
+        Assert.Equal((field "Pairs").Type, (field "Stated").Type)
 
-        let catalog =
-            SemanticTypeCatalog.create module'.Types module'.FixedArrays module'.TypeConstructors
+        let contract =
+            module'.Types
+            |> List.pick (fun value ->
+                match value.Kind with
+                | CallableType contract when value.TypeId = (field "Implied").Type -> Some contract
+                | _ -> None)
 
-        for application in module'.TypeApplications do
-            SemanticTypeCatalog.registerApplicationAlias
-                catalog
-                { TypeId = application.TypeId
-                  TemplateTypeId = application.TemplateTypeId
-                  Arguments = application.Arguments }
+        let result = { Root = ResultRoot; Path = [] }
 
-        let builtins = SemanticContext.builtins module'.Context
-        let mutable context = module'.Context
+        let sources =
+            [ { Root = EnvironmentRoot; Path = [] }; { Root = ParameterRoot 0; Path = [] } ]
 
-        let request make =
-            let value, next = make context
-            context <- next
-            value
+        Assert.Contains(SharedBorrow(result, sources), RelationDescriptor.relations contract.Relations)
 
-        let parents callable =
-            let tuple =
-                request (fun context -> SemanticTypeCatalog.requestTuple catalog context [ callable; builtins.I32 ])
-
-            let array =
-                request (fun context -> SemanticTypeCatalog.requestFixedArray catalog context tuple (KnownExtent 4UL))
-
-            let pointer =
-                request (fun context ->
-                    SemanticTypeCatalog.requestForeignFunction
-                        catalog
-                        context
-                        CCallingConvention.C
-                        [ array ]
-                        builtins.I32)
-
-            let constructor =
-                request (fun context ->
-                    SemanticTypeCatalog.requestConstructor catalog context owner.TypeId [ Some pointer; None ])
-
-            let application =
-                request (fun context ->
-                    SemanticTypeCatalog.requestApplication catalog context owner.TypeId [ constructor ])
-
-            [ tuple; array; pointer; constructor; application ]
-
-        let leftParents, rightParents = parents left, parents right
-        let tuples = SemanticTypeCatalog.knownTuples catalog |> Seq.toList
-        let maps = SemanticTypeCatalog.completeIdentities catalog builtins ignore
-        Assert.Equal(SemanticIdentity.typeId maps left, SemanticIdentity.typeId maps right)
-
-        List.iter2
-            (fun left right -> Assert.Equal(SemanticIdentity.typeId maps left, SemanticIdentity.typeId maps right))
-            leftParents
-            rightParents
-
-        let rewritten = SemanticIdentity.definition maps owner
-        Assert.Equal(rewritten.Fields[0].Type, rewritten.Fields[1].Type)
-        let canonical = SemanticIdentity.typeId maps left
-        let stated = module'.Types |> List.find (fun value -> value.TypeId = right)
-
-        Assert.Equal(
-            SemanticTypeCatalog.tryCallable catalog canonical,
-            SemanticTypeCatalog.tryCallable (SemanticTypeCatalog.create [ stated ] [] []) right
+        Assert.Single(
+            module'.Types
+            |> List.filter (fun value ->
+                match value.Kind with
+                | CallableType _ -> true
+                | _ -> false)
         )
-
-        Assert.Single(SemanticTypeCatalog.knownCallables catalog) |> ignore
-        let tuple = Assert.Single(SemanticTypeCatalog.knownTuples catalog)
-
-        for original in tuples do
-            List.iter2
-                (fun (original: SemanticField) (canonical: SemanticField) ->
-                    Assert.Equal(canonical.FieldId, SemanticIdentity.fieldId maps original.FieldId))
-                original.Fields
-                tuple.Fields
-
-        let retired = max left right
-        Assert.True(SemanticTypeCatalog.tryCallable catalog retired |> Option.isNone)
-        let second = SemanticTypeCatalog.completeIdentities catalog builtins ignore
-        Assert.Empty second.Types
-        Assert.Empty second.Fields
+        |> ignore
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``callable identity completion preserves distinct backing and undetermined readings``() =

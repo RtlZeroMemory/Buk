@@ -471,14 +471,10 @@ module Binding =
                 let bindConstantRecipe =
                     DeclarationCompletion.bindConstantRecipeWithConstraints declarationState bindInitializer
 
-                let localAliases =
-                    uniqueAliasHeaders
-                    |> List.choose (fun alias ->
-                        match resolveLocalAlias alias with
-                        | Ok value -> Some value
-                        | Error problem ->
-                            errors.Add problem
-                            None)
+                for alias in uniqueAliasHeaders do
+                    match resolveLocalAlias alias with
+                    | Ok _ -> ()
+                    | Error problem -> errors.Add problem
 
                 let allDefinitions =
                     uniqueHeaders
@@ -488,6 +484,21 @@ module Binding =
                         | Error problems ->
                             errors.AddRange problems
                             None)
+
+                // Every source nominal has its view now: settle the callable identities
+                // interned by spelling before the nominal phase (aliases, for one).
+                DeclarationCompletion.reconcileCallableIdentities declarationState
+
+                let localAliases =
+                    uniqueAliasHeaders
+                    |> List.choose (fun alias -> resolveLocalAlias alias |> Result.toOption)
+
+                let allDefinitions =
+                    allDefinitions
+                    |> List.map (fun (header, definition) ->
+                        header,
+                        DeclarationCompletion.completeNominal declarationState bindInitializer header
+                        |> Result.defaultValue definition)
 
                 let ordinaryTypes =
                     (importedTypes
@@ -1305,6 +1316,11 @@ module Binding =
                                     allImportedFunctions
                                     importedTemplates
 
+                            // EL1 seal (CALLABLE-IDENTITY-EL1-001, K4a): every callable identity
+                            // is keyed by its completed reading; a provisional spelling key that
+                            // survived reconciliation would split one type, so fail closed.
+                            if not (SemanticTypeCatalog.unsettledCallables typeCatalog builtins).IsEmpty then
+                                invalidOp "EL1 callable identity seal found a provisional callable identity"
 
                             let effectSummary = FunctionSummaries.createEffects cleanupSummary typeCatalog
 
