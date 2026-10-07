@@ -127,6 +127,10 @@ type MirVerifierTests() =
                                 let instructions =
                                     block.Instructions
                                     |> List.map (function
+                                        | MirInitializeLocal(local, value) when
+                                            changed = 0 && value.Type = function'.Parameters[1].Type
+                                            ->
+                                            MirInitializeLocal(local, rewrite value)
                                         | MirStoreLocal(local, value) when
                                             changed = 0 && value.Type = function'.Parameters[1].Type
                                             ->

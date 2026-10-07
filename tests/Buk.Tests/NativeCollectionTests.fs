@@ -276,6 +276,175 @@ int HeapFree(void* heap, DWORD flags, void* value) {
             native
             (RuntimeSupport.expectExit 42)
 
+    // A source-free consumer of a generic interpolation report: a real typed writer
+    // error stops at a selected write after a written prefix, the computed owner hole
+    // is released exactly once on both the failing and the successful route, and the
+    // same consumer behaves identically after the library and Kernel sources are gone.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "BorrowCore")>]
+    member _.``generic interpolation report surfaces typed sink failure and releases owners with sources deleted``() =
+        let program =
+            """module Main;
+import Report.Model.{FreeCount, Report};
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
+union SinkError { Full(i32) }
+@move_only struct Item { Data: OwnedArray[u8]; Id: i32; }
+conform Item to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { self.Id.Display(change writer); }
+}
+struct Sink { Writes: i32; FailAt: i32; Bytes: [u8; 32]; Count: usize; }
+conform Sink to TextWriter
+{
+    type Error = SinkError;
+    func Write(change self, text: StringView) fails SinkError
+    {
+        if self.Writes == self.FailAt { fail SinkError.Full(self.Writes); }
+        self.Writes = self.Writes + 1;
+        for value in text.AsBytes() { self.Bytes[self.Count] = value; self.Count = self.Count + 1; }
+    }
+}
+func Make(id: i32, in storage: Allocator): Item
+{
+    let bytes = OwnedArray[u8].Create(1, |index| 0) catch { _ => panic, };
+    return Item { Data: bytes, Id: id };
+}
+func Emit(change sink: Sink, in storage: Allocator): i32 fails SinkError
+{
+    Report(change sink, Make(7), -0.0);
+    return 0;
+}
+func Prefix(sink: Sink): bool
+{
+    let expected: [u8; 17] = [91, 55, 93, 32, 32, 32, 45, 48, 32, 49, 46, 50, 53, 32, 45, 48, 55];
+    if sink.Count > 17 { return false; }
+    var index: usize = 0;
+    while index < sink.Count {
+        if sink.Bytes[index] != expected[index] { return false; }
+        index = index + 1;
+    }
+    return true;
+}
+func Run(in storage: Allocator): i32
+{
+    let start = FreeCount();
+    var complete = Sink { Writes: 0, FailAt: -1, Bytes: [0; 32], Count: 0 };
+    let succeeded = Emit(change complete) catch { .Full(_) => 1, };
+    if succeeded != 0 or complete.Count != 17 or not Prefix(complete) { return 1; }
+    if FreeCount() - start != 1 { return 2; }
+    let before = FreeCount();
+    var partial = Sink { Writes: 0, FailAt: 2, Bytes: [0; 32], Count: 0 };
+    let failed = Emit(change partial) catch { .Full(at) => at + 100, };
+    if failed != 102 or partial.Writes != 2 { return 3; }
+    if partial.Count == 0 or partial.Count >= 17 or not Prefix(partial) { return 4; }
+    if FreeCount() - before != 1 { return 5; }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run(); }"""
+
+        let app = Helpers.tempKernelSourcePackage program
+        let root = Path.GetDirectoryName app
+        let library = Path.Combine(root, "report")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(library, "vendor")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        // Nested generic formatting: Report forwards to Inner, whose interpolation
+        // captures the generic value by readonly view, a padded signed zero, a float
+        // precision and a default signed zero, and writes through the caller's writer error.
+        File.WriteAllText(
+            librarySource,
+            "@link(test) module Report.Model; import Std.Kernel.Format.{DisplayFormat, TextWriter}; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export func FreeCount(): i32 { return unsafe \"observe owner cleanup through the native test boundary\" { free_count() }; } func Inner[W, T](change writer: W, value: T, zero: f64) fails W.Error requires W: TextWriter, T: DisplayFormat { $\"[{value}] {zero:>4} {1.25:.2} {zero}{value}\".Display(change writer); } export func Report[W, T](change writer: W, value: T, zero: f64) fails W.Error requires W: TextWriter, T: DisplayFormat { Inner(change writer, value, zero); }"
+        )
+
+        let cSource = Path.Combine(library, "cleanup.c")
+
+        let objectName =
+            if OperatingSystem.IsWindows() then
+                "cleanup.obj"
+            else
+                "cleanup.o"
+
+        let cObject = Path.Combine(library, "vendor", objectName)
+
+        File.WriteAllText(
+            cSource,
+            if OperatingSystem.IsWindows() then
+                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; }"
+            else
+                "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; }"
+        )
+
+        let start =
+            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+        Helpers.nativeCCompileArguments cSource cObject
+        |> List.iter start.ArgumentList.Add
+
+        use child = Process.Start start
+        let error = child.StandardError.ReadToEnd()
+        child.WaitForExit()
+        Assert.True(child.ExitCode = 0, error)
+
+        let target = Target.admittedHost () |> Helpers.get
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            $"""[package]
+name = "reportmodel"
+kind = "library"
+root = "src"
+[dependencies]
+kernel = {{ path = "../Std.Kernel" }}
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Report.Model"]
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "cleanup" }}]
+[native.test.targets."{target.Triple}".inputs.cleanup]
+kind = "object-file"
+path = "vendor/{objectName}"
+"""
+        )
+
+        File.AppendAllText(manifest, "report = { path = \"../report\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "reportmodel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(app, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let consumer = File.ReadAllText(Path.Combine(app, "src", "main.buk"))
+        File.Delete librarySource
+        File.Delete(Path.Combine(app, "src", "main.buk"))
+        Directory.Delete(Path.Combine(root, "Std.Kernel", "src"), true)
+
+        let bundle =
+            [ StableKey.create "reportmodel" |> Helpers.get, Path.Combine(output, "reportmodel.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree target (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                [ cObject ]
+                (Path.Combine(app, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
     member _.``owner field reconstruction preserves payload and releases each allocation once``() =
         let source =
