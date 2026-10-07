@@ -352,6 +352,7 @@ module internal MirRelationInference =
     // into each other. `canHold` says whether a type's values can carry what a flow
     // moves; a capture flows only between captures whose types can.
     let private partialRetentionFlowsAt
+        (hiddenOnly: bool)
         (graph: MirFunctionGraph)
         (builtins: BuiltinTypes)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -375,7 +376,8 @@ module internal MirRelationInference =
 
                   let flows =
                       [ match instruction with
-                        | MirStoreField(local, _, value) -> yield elementRoot local, value
+                        | MirStoreField(local, _, value) when not hiddenOnly -> yield elementRoot local, value
+                        | MirStoreField _
                         | MirRegisterCleanup _
                         | MirDeclareLocal _
                         | (MirInitializeLocal _ | MirStoreLocal _)
@@ -402,7 +404,8 @@ module internal MirRelationInference =
 
                         for value in MirInstruction.values instruction |> List.collect callValues do
                             if
-                                not (
+                                not hiddenOnly
+                                && not (
                                     uncalled
                                     |> List.exists (fun closure -> LanguagePrimitives.PhysicalEquality closure value)
                                 )
@@ -421,8 +424,9 @@ module internal MirRelationInference =
               let flows =
                   [ yield! payloadFlows (MirTerminator.blockValues block.Terminator)
 
-                    for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
-                        yield! closureFlows value
+                    if not hiddenOnly then
+                        for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
+                            yield! closureFlows value
 
                     match MirFacts.mutatorRetention block.Terminator with
                     | Some call -> yield! callFlows call
@@ -445,7 +449,7 @@ module internal MirRelationInference =
     let private partialRetentionFlows builtins typeDefinitions canHold resolveCall function' =
         let graph = (MirFacts.functionStructures () function').Cfg.Graph.Value
 
-        partialRetentionFlowsAt graph builtins typeDefinitions canHold resolveCall function'
+        partialRetentionFlowsAt false graph builtins typeDefinitions canHold resolveCall function'
         |> List.map (fun (_, local, value) -> local, value)
 
     /// A body's retention (BA8), inferred for its contract: a Change parameter keeps
@@ -535,7 +539,7 @@ module internal MirRelationInference =
         let graph = (MirFacts.functionStructures () function').Cfg.Graph.Value
 
         let partial =
-            partialRetentionFlowsAt graph builtins typeDefinitions canHold resolveCall function'
+            partialRetentionFlowsAt false graph builtins typeDefinitions canHold resolveCall function'
 
         let partialTargets =
             partial |> List.map (fun (point, local, _) -> point, local) |> Set.ofList
@@ -1276,6 +1280,26 @@ module internal MirRelationInference =
         let mutable retainedFacts =
             Map.empty<LocalId, (BoundaryPlace * InferredBorrowOrigin) list>
 
+        // The in-place values store recovery cannot see: retention calls, container
+        // mutators, payload writes and deferred Change captures. Field stores and
+        // invoked closure replacements are its own point-sensitive definitions.
+        let mutable retainedHiddenFacts =
+            Map.empty<LocalId, (BoundaryPlace * InferredBorrowOrigin) list>
+
+        let hiddenFlows =
+            partialRetentionFlowsAt
+                true
+                (MirFacts.functionStructures () function').Cfg.Graph.Value
+                builtins
+                typeDefinitions
+                (mayCarryRelation Set.empty)
+                resolveCall
+                function'
+            |> List.map (fun (_, local, value) -> local, value)
+            |> Set.ofList
+
+        let hiddenFlow local (value: MirValue) = hiddenFlows.Contains(local, value)
+
         let mutable retainedSourceFacts =
             Map.empty<LocalId, (BoundaryPlace * InferredBorrowOrigin) list>
 
@@ -1787,8 +1811,15 @@ module internal MirRelationInference =
             match place [] value with
             | _ when at.IsSome && payloadObservation value ->
                 pointRead (readEntry true) factsAt at.Value target value |> deriveOrigins value
-            | Some _ when at.IsSome && BorrowPlaces.isStoredPlace value ->
-                pointRead (readEntry true) factsAt at.Value target value
+            | Some source when at.IsSome && BorrowPlaces.isStoredPlace value ->
+                // Store recovery follows whole and field stores and invoked closures; what
+                // retention calls, mutators and deferred captures wrote stays an upper bound.
+                let current = pointRead (readEntry true) factsAt at.Value target value
+
+                match localRead target value source Map.empty retainedHiddenFacts with
+                | Some(Some retained) -> current |> Option.map (fun facts -> facts @ retained |> List.distinct |> List.sort)
+                | Some None
+                | None -> current
             | Some _ when at.IsSome -> factsCore at target value
             | Some source when Set.contains source.Root unresolvedFactLocals -> None
             | Some source ->
@@ -2227,6 +2258,13 @@ module internal MirRelationInference =
                     retainedFacts <- table
                     localFactsChanged <- true
                 | None -> ()
+
+                if hiddenFlow local value then
+                    match facts root value |> Option.bind (List.map snd >> joinInto retainedHiddenFacts local) with
+                    | Some table ->
+                        retainedHiddenFacts <- table
+                        localFactsChanged <- true
+                    | None -> ()
 
         if localFactsChanged then
             inferenceDiverged <- true
