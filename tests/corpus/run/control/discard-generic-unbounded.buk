@@ -1,0 +1,17 @@
+// corpus: run
+// expect-exit: 42
+// BF-G3: an unbounded generic T admits only arguments without cleanup
+// obligations, so a template may discard a taken T, and discarding a Look T
+// only reads the borrow (GC4 keeps it borrowed); the discard runs once.
+module Main;
+func Discard[T](take value: T) { _ = value; }
+func Look[T](value: T): i32 { _ = value; return 1; }
+func Advance(change count: i32): i32 { count = count + 1; return 7; }
+export func Main(): i32
+{
+    var count = 39;
+    Discard(Advance(change count));
+    Discard(true);
+    _ = Advance(change count);
+    return count + Look(5);
+}

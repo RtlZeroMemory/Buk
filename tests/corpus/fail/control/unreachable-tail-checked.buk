@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM017 @ 10:34
+// expect-error: SEM017 @ 11:47
+// A tail after a diverging statement is still bound and checked, in a value
+// `if` branch and in a match arm block.
+module Main;
+export func Main(): i32
+{
+    let flag = true;
+    let v = if flag { return 42; Undefined(1) } else { 2 };
+    let w = match flag { true => { return 41; Missing(2) }, false => 3, };
+    return v + w;
+}

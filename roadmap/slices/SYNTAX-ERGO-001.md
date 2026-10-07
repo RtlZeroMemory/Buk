@@ -38,9 +38,11 @@ Every line written before this lands must be migrated later.
    blocks still reject tail expressions (no general tail-valued blocks).
 3. **Discard statement** `_ = expression;`. It is rejected unless the value's
    type is proven free of MustDrop obligations, with a diagnostic naming the
-   obligation. It is allowed for Copy and obligation-free values. A generic `T`
-   whose MustDrop status is unknown in the body (no constraint such as
-   `T: Copy` proves it obligation-free) is rejected.
+   obligation. It is allowed for Copy and obligation-free values. Generic `T`
+   follows the ratified BF-G3 model: an unbounded `T` admits only arguments
+   without cleanup obligations and may be discarded; `requires T: MustDrop`
+   is rejected; a Look `T` stays borrowed (GC4). (Amended by PR67 review
+   finding P6: the earlier "unknown T is rejected" wording contradicted BF-G3.)
 4. **`{}` as a Unit arm** in `match` and `catch` arms (verify the current
    admission; admit it where missing).
 5. **Fallible `Main`** (D7): `export func Main(): i32 fails E` and
@@ -131,8 +133,8 @@ expressions and value blocks") plus the D7 rules above.
 - Discard:
   - `_ = f();` works for Copy results;
   - rejected for MustDrop results;
-  - rejected for a generic `T` whose MustDrop status is unknown, accepted when
-    a constraint proves it obligation-free;
+  - accepted for an unbounded generic `T` and rejected for `requires T:
+    MustDrop` (BF-G3);
   - side effects run exactly once.
 - Fallible `Main`:
   - an escaped failure gives exit status 1 and the stderr line;

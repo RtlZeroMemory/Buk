@@ -811,8 +811,27 @@ module internal HirOwnershipVerification =
             |> Result.bind (fun initial ->
                 let outer = locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
 
+                // `match true { true if c => a, _ => b }` (a value `if`): the condition runs
+                // once before either value, so it may retire outer locals, and the second
+                // value starts from the condition's state; a match guard may not retire.
+                let valueIf =
+                    match subject.Kind, arms with
+                    | HirBooleanConstant true,
+                      [ { Pattern = HirBooleanPattern true
+                          Condition = Some _ }
+                        { Pattern = HirWildcard
+                          Condition = None } ] -> true
+                    | _ -> false
+
+                let conditionState = ref None
+
                 arms
-                |> List.map (fun arm ->
+                |> List.mapi (fun index arm ->
+                    let start =
+                        match conditionState.Value with
+                        | Some(after: Set<LocalId>) when valueIf && index = 1 -> Set.intersect after initial
+                        | _ -> initial
+
                     verifyPattern subject.Type locals arm.Pattern
                     |> Result.bind (fun armLocals ->
                         let armLocalIds = armLocals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
@@ -820,7 +839,7 @@ module internal HirOwnershipVerification =
                         let addedArmLocals =
                             Set.difference armLocalIds (locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq)
 
-                        let armAvailable = Set.union initial addedArmLocals
+                        let armAvailable = Set.union start addedArmLocals
 
                         let armOwners =
                             addedArmLocals
@@ -864,9 +883,12 @@ module internal HirOwnershipVerification =
                                     None)
                             |> Set.ofSeq
 
+                        if valueIf && index = 0 then
+                            conditionState.Value <- Result.toOption afterCondition
+
                         afterCondition
                         |> Result.bind (fun afterCondition ->
-                            if not (Set.isSubset armAvailable afterCondition) then
+                            if not valueIf && not (Set.isSubset armAvailable afterCondition) then
                                 Error "HIR027 match condition retires a pattern or outer local"
                             else
                                 ownershipExpression

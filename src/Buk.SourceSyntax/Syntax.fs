@@ -364,6 +364,16 @@ and ConstantSyntax =
 
 /// One immediate structural part of a syntax node: an operand expression or a
 /// nested statement (a value block's statements, a compound statement's body).
+// A value `if` parses as `match true { true if condition => yes, _ => no }` whose
+// subject literal keeps the `if` token: the binder checks its condition as an
+// ordinary condition and words its diagnostics as an `if`.
+[<RequireQualifiedAccess>]
+module ValueIfSyntax =
+    let isValueIf (subject: ExpressionSyntax) =
+        match subject with
+        | BooleanExpression(token, true) -> token.Kind = IfKeyword
+        | _ -> false
+
 [<RequireQualifiedAccess>]
 type SyntaxPart =
     | Expression of ExpressionSyntax
@@ -2673,9 +2683,11 @@ module Parser =
 
             let range = rangeFrom start
             // Guards use the ordinary condition owner, including is-binding dominance;
-            // both values use the existing match inference and ownership join.
+            // both values use the existing match inference and ownership join. The
+            // subject literal keeps the `if` token, which tells the binder that the
+            // guard is a value-if condition (ValueIfSyntax.isValueIf).
             MatchExpression(
-                BooleanExpression(truth, true),
+                BooleanExpression(token, true),
                 [ { Pattern = BooleanPattern(truth, true)
                     Condition = Some condition
                     Value = yes
@@ -2686,6 +2698,32 @@ module Parser =
                     Range = range } ],
                 range
             )
+
+        // In a block that may end with a tail, an `if … else …` whose branches yield a
+        // value and that closes the block is the block's value `if` tail. It is parsed
+        // speculatively; anything else (no else, no branch value, more statements after
+        // it, a syntax error) is the ordinary `if` statement.
+        and valueIfTail () =
+            let start = position
+            let diagnosticCount = diagnostics.Count
+            let missingCount = missing.Count
+
+            let rec yieldsValue expression =
+                match expression with
+                | ArmBlockExpression(_, tail, _) -> tail.IsSome
+                | MatchExpression(_, arms, _) -> arms |> List.exists (_.Value >> yieldsValue)
+                | _ -> false
+
+            let candidate = parseValueIf ()
+
+            if diagnostics.Count = diagnosticCount && at RightBrace && yieldsValue candidate then
+                blockTail <- Some candidate
+                true
+            else
+                position <- start
+                diagnostics.RemoveRange(diagnosticCount, diagnostics.Count - diagnosticCount)
+                missing.RemoveRange(missingCount, missing.Count - missingCount)
+                false
 
         and parseArmBlock () =
             let start = (current ()).Range.Start
@@ -2872,6 +2910,7 @@ module Parser =
                 let value = if at Semicolon then None else Some(parseExpression ())
                 expect "SYN013" Semicolon "expected ';' after return value" |> ignore
                 ReturnStatement(value, rangeFrom start)
+            | IfKeyword when blockTailAllowed && valueIfTail () -> ExpressionStatement(blockTail.Value, rangeFrom start)
             | IfKeyword ->
                 advance () |> ignore
                 let condition = parseExpressionInContext false

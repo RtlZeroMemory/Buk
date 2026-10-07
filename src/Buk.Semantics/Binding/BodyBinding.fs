@@ -5952,6 +5952,14 @@ module internal BodyBinding =
 
                         let value =
                             if diverges then
+                                // An unreachable tail is still bound and checked, as unreachable
+                                // statements are; the block's value is its divergence.
+                                tail
+                                |> Option.iter (fun tail ->
+                                    match bindExpression tail with
+                                    | Error problem -> bodyState.Errors.Add problem
+                                    | Ok _ -> ())
+
                                 Ok
                                     { Kind = BoundUnitConstant
                                       Type = builtins.Unit
@@ -9408,6 +9416,11 @@ module internal BodyBinding =
                                       Type = builtins.Bool
                                       Origin = range })
                 | MatchExpression(subjectSyntax, arms, _) ->
+                    // A value `if` shares the match join; its diagnostics name the `if`.
+                    let valueIf = ValueIfSyntax.isValueIf subjectSyntax
+                    let construct = if valueIf then "if" else "match"
+                    let branchNoun = if valueIf then "if branch" else "arm"
+
                     match
                         bindWithoutExpected bindExpression subjectSyntax
                         |> Result.bind (fun subject ->
@@ -9574,10 +9587,39 @@ module internal BodyBinding =
 
                         let terminalRoot = PatternBinding.terminalRoot isNeverType
 
+                        // A value `if` condition is an ordinary condition (PR67 review P4): it is
+                        // bound once, before either branch whatever their binding order, and both
+                        // branches start from its state; its is-bindings scope only the then
+                        // branch. A match guard instead starts every arm from the subject state.
+                        let valueIfCondition =
+                            match arms with
+                            | thenArm :: _ when valueIf && thenArm.Condition.IsSome ->
+                                let beforeCondition = localNames ()
+                                let bound = bindCondition thenArm.Condition.Value
+
+                                bound
+                                |> Result.iter (fun value ->
+                                    retireMatchedOwners false value.Origin value (matchedOwners value))
+
+                                let introduced =
+                                    bodyState.Locals
+                                    |> Seq.filter (fun pair -> not (beforeCondition.Contains pair.Key))
+                                    |> Seq.map (fun pair -> pair.Key, pair.Value)
+                                    |> List.ofSeq
+
+                                restoreLocals beforeCondition
+                                Some(bound, introduced, availability outer, bodyState.ArmedUses)
+                            | _ -> None
+
+                        let armStart, armStartUses =
+                            match valueIfCondition with
+                            | Some(_, _, state, uses) -> state, uses
+                            | None -> initial, initialUses
+
                         for index, arm in bindingOrder do
                             let firstProblem = bodyState.Errors.Count
-                            restoreAvailability initial
-                            bodyState.ArmedUses <- initialUses
+                            restoreAvailability armStart
+                            bodyState.ArmedUses <- armStartUses
 
                             match
                                 if externalSealedPattern subject.Type && patternExtractsPayloadTake arm.Pattern then
@@ -9634,13 +9676,24 @@ module internal BodyBinding =
                                             Set.add local bodyState.RepresentedPatternSubjects
                                     | _ -> ()
 
-                                let condition = arm.Condition |> Option.map bindCondition
+                                let condition =
+                                    match valueIfCondition with
+                                    | Some(bound, introduced, _, _) when index = 0 ->
+                                        for name, binding in introduced do
+                                            bodyState.Locals[name] <- binding
 
-                                condition
-                                |> Option.iter (
-                                    Result.iter (fun value ->
-                                        retireMatchedOwners false value.Origin value (matchedOwners value))
-                                )
+                                        Some bound
+                                    | Some _ -> None
+                                    | None ->
+                                        let condition = arm.Condition |> Option.map bindCondition
+
+                                        condition
+                                        |> Option.iter (
+                                            Result.iter (fun value ->
+                                                retireMatchedOwners false value.Origin value (matchedOwners value))
+                                        )
+
+                                        condition
 
                                 let afterCondition = availability outer
 
@@ -9669,11 +9722,11 @@ module internal BodyBinding =
                                             "SEM126"
                                             bodyTree
                                             arm.Range
-                                            "match condition cannot retire a pattern binding"
+                                            $"{construct} condition cannot retire a pattern binding"
                                     )
 
                                 if
-                                    initial
+                                    armStart
                                     |> Map.exists (fun name available -> available && not afterCondition[name])
                                 then
                                     bodyState.Errors.Add(
@@ -9681,7 +9734,7 @@ module internal BodyBinding =
                                             "SEM126"
                                             bodyTree
                                             arm.Range
-                                            "match condition cannot retire an outer binding"
+                                            $"{construct} condition cannot retire an outer binding"
                                     )
 
                                 let value =
@@ -9704,7 +9757,14 @@ module internal BodyBinding =
                                 match condition with
                                 | Some(Ok condition) when condition.Type <> builtins.Bool ->
                                     bodyState.Errors.Add(
-                                        diagnostic "SEM061" bodyTree condition.Origin "match arm condition must be bool"
+                                        diagnostic
+                                            "SEM061"
+                                            bodyTree
+                                            condition.Origin
+                                            (if valueIf then
+                                                 "if condition must be bool"
+                                             else
+                                                 "match arm condition must be bool")
                                     )
                                 | Some(Error problem) -> bodyState.Errors.Add problem
                                 | _ -> ()
@@ -9727,7 +9787,7 @@ module internal BodyBinding =
                                             "SEM064"
                                             bodyTree
                                             value.Origin
-                                            $"arm result has the wrong type: {typeMismatch inferredArmType.Value value.Type}"
+                                            $"{branchNoun} result has the wrong type: {typeMismatch inferredArmType.Value value.Type}"
                                     )
                                 | Ok value ->
                                     if
@@ -9838,7 +9898,11 @@ module internal BodyBinding =
                         if armStates.Count > 0 then
                             if armUses |> Seq.exists ((<>) armUses[0]) then
                                 bodyState.Errors.Add(
-                                    diagnostic "SEM169" bodyTree range "resource ownership differs across match join"
+                                    diagnostic
+                                        "SEM169"
+                                        bodyTree
+                                        range
+                                        $"resource ownership differs across {construct} join"
                                 )
 
                             bodyState.ArmedUses <- armUses[0]
@@ -9854,7 +9918,7 @@ module internal BodyBinding =
                                             "SEM169"
                                             bodyTree
                                             range
-                                            "incoming ownership differs across match join"
+                                            $"incoming ownership differs across {construct} join"
                                     )
 
                                 bodyState.Locals[name].Available <- armStates |> Seq.forall (fun state -> state[name]))
@@ -9884,11 +9948,21 @@ module internal BodyBinding =
                                         arm)
                                 |> Seq.toList
 
-                            if
+                            let differing =
                                 resultArms
-                                |> List.exists (fun arm -> arm.Value.Type <> resultType && not (terminalRoot arm.Value))
-                            then
-                                Error(diagnostic "SEM064" bodyTree range "match arms must have the same result type")
+                                |> List.tryFind (fun arm ->
+                                    arm.Value.Type <> resultType && not (terminalRoot arm.Value))
+
+                            if differing.IsSome then
+                                let what = if valueIf then "if branches" else "match arms"
+
+                                Error(
+                                    diagnostic
+                                        "SEM064"
+                                        bodyTree
+                                        range
+                                        $"{what} must have the same result type: {typeMismatch resultType differing.Value.Value.Type}"
+                                )
                             else
                                 // A failed arm pattern might have covered the rest; its own
                                 // diagnostic is the error, not a cascading SEM065.
@@ -10388,6 +10462,25 @@ module internal BodyBinding =
                                       Type = value.Type
                                       Origin = expressionRange syntax })
 
+            // The value that initializes a fresh local (a `let` or a discard's hidden local).
+            // A non-Copy field projection is the ordinary field transfer of BF-G4A (a
+            // complete-owner move, a write-token reborrow or a located SEM124), whatever
+            // storage the field type owns; a moved whole local keeps the plain load (HIR048
+            // admits no whole-local transfer here) and MIR lowering places the move.
+            and bindLocalInitializer (boundValue: BoundExpression) (value: ExpressionSyntax) =
+                if
+                    not (isCopy boundValue.Type)
+                    && not (borrowedBound boundValue)
+                    && not (Seq.isEmpty (PlaceBinding.fieldReceivers boundValue))
+                then
+                    bindOrdinaryTransfer boundValue.Type (Some boundValue) value
+                else
+                    match movedInitializerLocal boundValue value with
+                    | Some(token, local) ->
+                        StorageBinding.transferOwner bodyTree bodyState token (expressionRange value) boundValue local
+                        |> Result.map (fun _ -> boundValue)
+                    | None -> Ok boundValue
+
             and bindStatements (loopDepth: int) (statements: StatementSyntax list) : BoundStatement list =
                 let outerConstants = BodyState.constantNames bodyState
 
@@ -10802,31 +10895,7 @@ module internal BodyBinding =
 
                     let boundValue =
                         boundValue
-                        |> Result.bind (fun boundValue ->
-                            // A non-Copy field projection initializing an owned local is
-                            // the ordinary field transfer of BF-G4A (a complete-owner move,
-                            // a write-token reborrow or a located SEM124), whatever storage
-                            // the field type owns.
-                            if
-                                not (isCopy boundValue.Type)
-                                && not (borrowedBound boundValue)
-                                && not (Seq.isEmpty (PlaceBinding.fieldReceivers boundValue))
-                            then
-                                bindOrdinaryTransfer boundValue.Type (Some boundValue) value
-                            else
-                                match movedInitializerLocal boundValue value with
-                                // HIR keeps the plain load (HIR048 admits no whole-local
-                                // transfer here); MIR lowering places the move.
-                                | Some(token, local) ->
-                                    StorageBinding.transferOwner
-                                        bodyTree
-                                        bodyState
-                                        token
-                                        (expressionRange value)
-                                        boundValue
-                                        local
-                                    |> Result.map (fun _ -> boundValue)
-                                | None -> Ok boundValue)
+                        |> Result.bind (fun boundValue -> bindLocalInitializer boundValue value)
 
                     // A rejected binding still claims its name so later uses do not
                     // cascade. A resolved Copy annotation carries no ownership or cleanup
@@ -11283,31 +11352,14 @@ module internal BodyBinding =
                         bodyState.Errors.Add problem
                         None
                     | Ok value ->
-                        let hasObligation =
-                            OwnershipObligations.requiresCleanup
-                                UnknownRequiresCleanup
-                                isCopy
-                                (fun typeId ->
-                                    if inMustDropScope typeId then
-                                        Some OwnershipObligations.mustDropParameterShape
-                                    else
-                                        match bodyTryFixedArray typeId with
-                                        | Some array ->
-                                            Some(
-                                                OwnershipObligations.fixedArrayCleanupShape
-                                                    array.Length
-                                                    array.ElementTypeId
-                                            )
-                                        | None ->
-                                            tryDefinition typeId
-                                            |> Option.map OwnershipObligations.semanticCleanupShape)
-                                value.Type
-
-                        if hasObligation then
+                        // The one obligation owner (BF-G3): an unbounded T admits only
+                        // arguments without cleanup obligations, so it may be discarded; a
+                        // `requires T: MustDrop` parameter and a concrete MustDrop value may not.
+                        if isMustDrop value.Type then
                             reject
-                                $"discard of '{describeType value.Type}' requires proof that it is free of MustDrop obligations; discharge the value or constrain a generic type with Copy"
+                                $"discard of '{describeType value.Type}' would drop a MustDrop obligation; discharge the value explicitly"
                         else
-                            match bindOrdinaryTransfer value.Type (Some value) syntax with
+                            match bindLocalInitializer value syntax with
                             | Error problem ->
                                 bodyState.Errors.Add problem
                                 None

@@ -1,0 +1,7 @@
+// corpus: fail
+// expect-error: SEM170 @ 6:14
+// expect-error: SEM167 @ 6:52
+// A `requires T: MustDrop` value may not be discarded (BF-G3, SEM167).
+module Main;
+func Drop[T](take value: T) requires T: MustDrop { _ = value; }
+export func Main(): i32 { return 42; }

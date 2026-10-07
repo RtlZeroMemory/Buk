@@ -48,10 +48,12 @@ The rules:
    outer `catch` after its final brace apply to the whole chain; a catch inside
    a branch remains local. Parentheses remain optional grouping.
 7. Lower through existing joins with source origins; add no MIR execution family.
-8. `_ = expression;` evaluates and discards a value. It is rejected unless the
-   value's type is proven free of MustDrop obligations; a generic `T` whose
-   MustDrop status is unknown at the declaration is rejected. `{}` is a valid
-   Unit arm body in `match` and `catch`.
+8. `_ = expression;` evaluates and discards a value. It is rejected (SEM167)
+   for a concrete MustDrop value and for a `requires T: MustDrop` parameter. An
+   unbounded generic `T` admits only arguments without cleanup obligations
+   (decision BF-G3), so it may be discarded; a Look `T` stays borrowed and
+   cannot be given away (GC4). `{}` is a valid Unit arm body in `match` and
+   `catch`.
 9. Statement-position match and catch arm blocks contain ordinary statements
    and no tail expression. Normal fallthrough yields Unit; absence of a normal
    successor yields Never. Return and fail leave the enclosing function;

@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM117 @ 12:56
+// A value `if` condition that consumes a binding consumes it for the else
+// branch too: the else branch cannot use it.
+module Main;
+struct Holder { Values: OwnedArray[i32]; }
+func Check(take holder: Holder): bool { return holder.Values.Count() > 1; }
+func Make(count: usize, in storage: Allocator): Holder { return Holder { Values: OwnedArray[i32].Create(count, |i| 42) catch { _ => trap, } }; }
+export func Main(in storage: Allocator): i32 {
+    let a = Make(2);
+    let v = if Check(take a) { 1 } else { i32.Truncate(a.Values.Count()) };
+    return v;
+}

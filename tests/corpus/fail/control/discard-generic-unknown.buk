@@ -1,5 +1,0 @@
-// corpus: fail
-// expect-error: SEM167
-module Main;
-func Discard[T](take value: T) { _ = value; }
-export func Main(): i32 { return 42; }
