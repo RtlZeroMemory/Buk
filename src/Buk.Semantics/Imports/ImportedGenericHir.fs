@@ -80,11 +80,23 @@ module ImportedGenericHir =
         program.Module.Types
         |> List.iter (SemanticTypeCatalog.registerDefinition typeCatalog)
 
-        let identityKeys = Map.fold (fun keys identity key -> Map.add identity key keys) program.Module.StableTypeKeys prepared.Imports.DeclarationKeys.Types
+        let identityKeys =
+            Map.fold
+                (fun keys identity key -> Map.add identity key keys)
+                program.Module.StableTypeKeys
+                prepared.Imports.DeclarationKeys.Types
+
         for KeyValue(identity, key) in identityKeys do
-            SemanticTypeCatalog.registerStableTypeKey typeCatalog identity (StableKey.create key |> Result.defaultWith invalidOp)
+            SemanticTypeCatalog.registerStableTypeKey
+                typeCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
         for KeyValue(identity, key) in prepared.Imports.DeclarationKeys.Interfaces do
-            SemanticTypeCatalog.registerStableInterfaceKey typeCatalog identity (StableKey.create key |> Result.defaultWith invalidOp)
+            SemanticTypeCatalog.registerStableInterfaceKey
+                typeCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
 
         for template in prepared.Imports.TypeTemplates @ program.Module.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate typeCatalog template.Definition.TypeId
@@ -486,7 +498,12 @@ module ImportedGenericHir =
             | HirFailureFrom target -> HirFailureFrom(canonicalFunction target)
             | HirFailureIdentity -> HirFailureIdentity
             | HirFailureSetConversion(source, target, members) ->
-                HirFailureSetConversion(source, target, members |> List.map (fun (member', conversion) -> member', Option.map canonicalFunction conversion))
+                HirFailureSetConversion(
+                    source,
+                    target,
+                    members
+                    |> List.map (fun (member', conversion) -> member', Option.map canonicalFunction conversion)
+                )
 
         let callFailure =
             function
@@ -1129,7 +1146,9 @@ module ImportedGenericHir =
                 Context = applicationContext
                 Types = hir.Types @ (generatedTypes |> Seq.toList) |> List.distinctBy _.TypeId
                 TypeModules = HirTypeModules.withImported prepared.Imports.DeclarationKeys hir.TypeModules
-                StableTypeKeys = SemanticTypeCatalog.stableTypeKeys typeCatalog |> Map.map (fun _ key -> StableKey.value key)
+                StableTypeKeys =
+                    SemanticTypeCatalog.stableTypeKeys typeCatalog
+                    |> Map.map (fun _ key -> StableKey.value key)
                 TypeApplications = typeApplications
                 Bodies = hir.Bodies
                 FunctionTemplates =

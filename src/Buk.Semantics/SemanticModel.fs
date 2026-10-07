@@ -473,7 +473,8 @@ type BoundFailureConversion =
 
 [<RequireQualifiedAccess>]
 module BoundFailureConversion =
-    let targets = function
+    let targets =
+        function
         | BoundFailureIdentity -> []
         | BoundFailureFrom target -> [ target ]
         | BoundFailureSet(_, _, members) -> members |> List.choose snd
@@ -1797,7 +1798,11 @@ type SemanticTypeKind =
 
 [<RequireQualifiedAccess>]
 module SemanticTypeKind =
-    let isUnion = function UnionType | FailureSetType _ -> true | _ -> false
+    let isUnion =
+        function
+        | UnionType
+        | FailureSetType _ -> true
+        | _ -> false
 
 type FiniteScalarKind =
     | RepresentedEnum

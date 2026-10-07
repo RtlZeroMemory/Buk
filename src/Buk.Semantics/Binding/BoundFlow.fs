@@ -162,7 +162,9 @@ module internal BoundFlow =
             | BoundClosedThunk(target, _, _, _) -> [ target ]
             | _ -> []
 
-        own @ conversionTargets expression @ (expressionChildren expression |> List.collect expressionCalls)
+        own
+        @ conversionTargets expression
+        @ (expressionChildren expression |> List.collect expressionCalls)
 
     let rec statementCalls statement =
         match statement with

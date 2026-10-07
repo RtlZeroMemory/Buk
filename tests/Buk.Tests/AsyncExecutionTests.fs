@@ -828,8 +828,15 @@ type AsyncExecutionTests() =
                 "module Main; func Value(): i32 suspends { return 42; } export func Main(): i32 { return Value(); }"
             |> Helpers.get
 
-        Assert.Equal(Direct, (selected.Module.Functions |> List.find (fun value -> value.Name = "Main")).ActualExecution)
-        Assert.Equal(Selectable, (selected.Module.Functions |> List.find (fun value -> value.Name = "Value")).PublishedExecution)
+        Assert.Equal(
+            Direct,
+            (selected.Module.Functions |> List.find (fun value -> value.Name = "Main")).ActualExecution
+        )
+
+        Assert.Equal(
+            Selectable,
+            (selected.Module.Functions |> List.find (fun value -> value.Name = "Value")).PublishedExecution
+        )
 
         let redundant =
             Helpers.bind
@@ -1214,8 +1221,13 @@ type AsyncExecutionTests() =
 
         // The Option a span iteration produces is the canonical one (MN8), so the fixture binds
         // as the kernel whose Option is authenticated.
-        let program = Helpers.bindKernelFixture (Helpers.semanticContext ()) source |> Helpers.get
-        let fixes = program.Module.CanonicalFixCandidates |> List.filter (fun candidate -> candidate.Id = "CAN021")
+        let program =
+            Helpers.bindKernelFixture (Helpers.semanticContext ()) source |> Helpers.get
+
+        let fixes =
+            program.Module.CanonicalFixCandidates
+            |> List.filter (fun candidate -> candidate.Id = "CAN021")
+
         Assert.Equal(2, fixes.Length)
         Assert.All(fixes, fun candidate -> Assert.Equal("await".Length, candidate.Range.Length))
 

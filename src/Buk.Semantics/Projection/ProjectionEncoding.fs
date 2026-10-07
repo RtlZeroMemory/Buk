@@ -161,7 +161,8 @@ module internal ProjectionCodec =
             splitDelimited ',' maxRows "BKI140 comma-separated value count exceeds limit" value
             |> Result.map Array.toList
 
-    let encodeEffectContract (value: EffectContract) = SemanticIdentity.effectIdentity value.Domains value.Blocking
+    let encodeEffectContract (value: EffectContract) =
+        SemanticIdentity.effectIdentity value.Domains value.Blocking
 
     let decodeEffectContract value =
         splitDelimited ':' 2 "BKI156 invalid effect contract" value

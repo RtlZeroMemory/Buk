@@ -313,7 +313,8 @@ module internal ExecutionBinding =
             |> Map.ofSeq
 
         let redundantAwait range =
-            Execution.redundantAwaitFix range |> Option.iter inputs.CanonicalFixCandidates.Add
+            Execution.redundantAwaitFix range
+            |> Option.iter inputs.CanonicalFixCandidates.Add
 
         let rec validateAwaitExpression owner awaitFor awaited (expression: BoundExpression) =
             let many values =
@@ -324,8 +325,7 @@ module internal ExecutionBinding =
 
                 let loopAwait =
                     match awaited with
-                    | Some(AwaitForProtocol selected, _) ->
-                        Option.isSome awaitFor && selected = sourceTarget
+                    | Some(AwaitForProtocol selected, _) -> Option.isSome awaitFor && selected = sourceTarget
                     | _ -> false
 
                 let selectedAwait = awaited.IsSome
@@ -397,12 +397,12 @@ module internal ExecutionBinding =
                 validateAwaitExpression owner awaitFor None callable
                 many values
             | BoundInterfaceCall(subject, interfaceId, target, _, _, values, interfaceArguments) ->
-                validateCall target (
-                    selectedCall
+                validateCall
+                    target
+                    (selectedCall
                         owner
                         (ExecutionCall.Interface(subject, interfaceId, interfaceArguments, target))
-                        target
-                )
+                        target)
 
                 many values
             | BoundBoxCreate(_, _, values)

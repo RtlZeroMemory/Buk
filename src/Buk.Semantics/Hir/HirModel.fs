@@ -86,7 +86,8 @@ type HirFailureConversion =
 
 [<RequireQualifiedAccess>]
 module HirFailureConversion =
-    let targets = function
+    let targets =
+        function
         | HirFailureIdentity -> []
         | HirFailureFrom target -> [ target ]
         | HirFailureSetConversion(_, _, members) -> members |> List.choose snd
@@ -515,7 +516,11 @@ type HirTypeKind =
 
 [<RequireQualifiedAccess>]
 module HirTypeKind =
-    let isUnion = function HirUnion | HirFailureSet _ -> true | _ -> false
+    let isUnion =
+        function
+        | HirUnion
+        | HirFailureSet _ -> true
+        | _ -> false
 
 type HirCaseDefinition =
     { CaseId: CaseId

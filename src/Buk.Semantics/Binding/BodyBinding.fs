@@ -695,7 +695,8 @@ module internal BodyBinding =
             let bodyCapturedFailure expression =
                 match BoundFlow.capturedFailures builtins.AllocError expression with
                 | [] -> None
-                | members -> Some(synchronize (fun () -> DeclarationCompletion.requestFailureSet declarationState members))
+                | members ->
+                    Some(synchronize (fun () -> DeclarationCompletion.requestFailureSet declarationState members))
 
             let bodyResolveBuiltinApplication =
                 fun a -> synchronize (fun () -> bodyResolveBuiltinApplication a)
@@ -2325,14 +2326,16 @@ module internal BodyBinding =
                 let annotation =
                     match syntax with
                     | TypeAscribedPattern(_, _, annotation, _) ->
-                        bodyResolveType (BodyState.constantScope bodyState) (Some annotation) |> Result.map Some
+                        bodyResolveType (BodyState.constantScope bodyState) (Some annotation)
+                        |> Result.map Some
                     | _ -> Ok None
 
                 match
                     match hiddenRepresentation with
                     | Some problem -> Error problem
                     | None ->
-                        annotation |> Result.bind (fun annotatedType ->
+                        annotation
+                        |> Result.bind (fun annotatedType ->
                             PatternBinding.prepare
                                 bodyTree
                                 bodyState
@@ -2986,19 +2989,29 @@ module internal BodyBinding =
                                         expectedFailureType
                                         (match failures with
                                          | [] -> []
-                                         | members -> [ synchronize (fun () -> DeclarationCompletion.requestFailureSet declarationState members) ])
+                                         | members ->
+                                             [ synchronize (fun () ->
+                                                   DeclarationCompletion.requestFailureSet declarationState members) ])
                                         bodyState.Errors
 
                                 let failureConversions =
-                                    failures |> List.choose (fun source ->
-                                        closureFailureType |> Option.bind (fun target ->
+                                    failures
+                                    |> List.choose (fun source ->
+                                        closureFailureType
+                                        |> Option.bind (fun target ->
                                             match bodyResolveFailureConversion source target closureRange with
                                             | Ok conversion -> Some(source, conversion)
-                                            | Error problem -> bodyState.Errors.Add problem; None))
+                                            | Error problem ->
+                                                bodyState.Errors.Add problem
+                                                None))
                                     |> Map.ofList
 
                                 let statements =
-                                    ClosureBinding.propagateFailure builtins.AllocError closureFailureType failureConversions statements
+                                    ClosureBinding.propagateFailure
+                                        builtins.AllocError
+                                        closureFailureType
+                                        failureConversions
+                                        statements
 
                                 let statements =
                                     match bodySyntax, statements with
@@ -4496,112 +4509,8 @@ module internal BodyBinding =
                             arguments
                         |> Result.bind (bindCallValues name target))
 
-                // Omitted Error is MergeFailure of the From sources, never the
-                // expected MapIterator[..., E] result. Explicit Error = E stays.
-                // Example: Counter.Map(|value| value) selects Never, not an
-                // enclosing fails type. Infallible omitted sources reduce to Never.
-                let fillOmittedFailureSelection
-                    (target: FunctionHeader)
-                    (explicitArguments: TypeId option list)
-                    (inferred: TypeId option list)
-                    =
-                    match
-                        DeclarationCompletion.fromInterfaceId declarationState, Map.tryFind NeverType authenticatedTypes
-                    with
-                    | Some fromId, Some neverType ->
-                        let genericIds = target.GenericParameters |> List.map _.TypeId |> Set.ofList
-
-                        let substitution =
-                            List.zip3 target.GenericParameters explicitArguments inferred
-                            |> List.choose (fun (parameter, explicitArgument, inferredType) ->
-                                inferredType
-                                |> Option.orElse explicitArgument
-                                |> Option.map (fun typeId -> parameter.TypeId, typeId))
-                            |> Map.ofList
-
-                        let substitute typeId =
-                            DeclarationCompletion.substituteType declarationState substitution Set.empty typeId
-
-                        let ready typeId =
-                            not (bodyContainsInferenceType genericIds typeId)
-
-                        let omittedGeneric typeId =
-                            List.zip3 target.GenericParameters explicitArguments inferred
-                            |> List.tryPick (fun (parameter, explicitArgument, inferredType) ->
-                                if parameter.TypeId = typeId && explicitArgument.IsNone && inferredType.IsNone then
-                                    Some neverType
-                                else
-                                    None)
-
-                        let sourceOf typeId =
-                            let reduced = substitute typeId
-
-                            if ready reduced then
-                                Some reduced
-                            else
-                                omittedGeneric reduced |> Option.orElseWith (fun () -> omittedGeneric typeId)
-
-                        let merge left right =
-                            if left = neverType then Some right
-                            elif right = neverType then Some left
-                            elif left = right then Some left
-                            else None
-
-                        // MergeFailure of From sources fills omitted Error only.
-                        // Exact's T is the result type, so expected-result inference
-                        // stays; overwriting it with S makes `let x: i64 = Exact(byte)`
-                        // u8. Map's Error is not the result type, so an expected
-                        // MapIterator[..., AllocError] must not fill omitted Error.
-                        let filled =
-                            List.zip3 target.GenericParameters explicitArguments inferred
-                            |> List.map (fun (parameter, explicitArgument, inferredType) ->
-                                if explicitArgument.IsSome then
-                                    inferredType |> Option.orElse explicitArgument
-                                elif inferredType.IsSome && parameter.TypeId = target.ResultType then
-                                    inferredType
-                                else
-                                    let sourceResults =
-                                        target.Constraints
-                                        |> List.choose (fun constraint' ->
-                                            if
-                                                constraint'.Subject = parameter.TypeId
-                                                && constraint'.InterfaceId = fromId
-                                                && constraint'.Arguments.Length = 1
-                                            then
-                                                Some(sourceOf constraint'.Arguments.Head)
-                                            else
-                                                None)
-
-                                    match sourceResults with
-                                    | [] -> inferredType
-                                    | results when results |> List.exists Option.isNone -> None
-                                    | Some first :: rest ->
-                                        rest
-                                        |> List.choose id
-                                        |> List.fold (fun acc source -> acc |> Option.bind (merge source)) (Some first)
-                                    | None :: _ -> None)
-
-                        let fromSources =
-                            target.Constraints
-                            |> List.choose (fun constraint' ->
-                                if constraint'.InterfaceId = fromId && constraint'.Arguments.Length = 1 then
-                                    Some constraint'.Arguments.Head
-                                else
-                                    None)
-                            |> Set.ofList
-
-                        List.zip3 target.GenericParameters explicitArguments filled
-                        |> List.map (fun (parameter, explicitArgument, inferredType) ->
-                            match inferredType with
-                            | Some _ -> inferredType
-                            | None when explicitArgument.IsNone && fromSources.Contains parameter.TypeId ->
-                                Some neverType
-                            | None -> None)
-                    | _ -> inferred
-
                 // Substitute Self/associated first so imported callable
-                // ParameterTypes are interned locally and From[Self.Error]
-                // reduces before MergeFailure fills omitted Error.
+                // ParameterTypes are interned locally before inference.
                 let resolveInferredFunction target explicitArguments actualTypes expectedResult =
                     let supplied = ExpressionInference.suppliedArguments target explicitArguments
                     let specialized = bodySpecializePartialFunction target supplied
@@ -4625,7 +4534,6 @@ module internal BodyBinding =
                         (List.replicate target.GenericParameters.Length None)
                         actualTypes
                         expectedResult
-                    |> Result.map (fillOmittedFailureSelection specialized explicitArguments)
                     |> Result.bind (ExpressionInference.completeArguments bodyTree specialized)
                     |> Result.bind (bodySpecializeFunction range target)
 
@@ -5100,7 +5008,6 @@ module internal BodyBinding =
                                     || bodyContainsInferenceType genericIds target.ParameterTypes[index])
 
                             bodyInferFunctionArguments target omitted omitted actualTypes expectedResult
-                            |> Result.map (fillOmittedFailureSelection target omitted)
                             |> Result.bind (ExpressionInference.completeArguments bodyTree target)
                             |> Result.bind resolveSolved
                             |> Result.bind
@@ -6361,8 +6268,7 @@ module internal BodyBinding =
                     operand
                     |> Result.bind (fun (operand: BoundExpression) ->
                         match bodyCapturedFailure operand with
-                        | None ->
-                            Error(diagnostic "SEM129" bodyTree range "catch requires a native failure edge")
+                        | None -> Error(diagnostic "SEM129" bodyTree range "catch requires a native failure edge")
                         | Some failureType when
                             isMustDrop failureType
                             && (arms
@@ -6381,25 +6287,43 @@ module internal BodyBinding =
 
                             let remainingCases =
                                 match tryDefinition failureType with
-                                | Some { Kind = FailureSetType members; Cases = cases } ->
+                                | Some { Kind = FailureSetType members
+                                         Cases = cases } ->
                                     let covered =
-                                        arms |> List.collect (fun arm ->
-                                            if arm.Condition.IsSome then []
+                                        arms
+                                        |> List.collect (fun arm ->
+                                            if arm.Condition.IsSome then
+                                                []
                                             else
                                                 match arm.Pattern with
                                                 | WildcardPattern _
                                                 | BindingPattern _ -> members
                                                 | TypeAscribedPattern(_, _, annotation, _) ->
-                                                    bodyResolveType (BodyState.constantScope bodyState) (Some annotation) |> Result.toOption |> Option.toList
+                                                    bodyResolveType
+                                                        (BodyState.constantScope bodyState)
+                                                        (Some annotation)
+                                                    |> Result.toOption
+                                                    |> Option.toList
                                                 | _ -> [])
                                         |> Set.ofList
+
                                     cases |> List.filter (fun case -> not (covered.Contains case.Fields.Head.Type))
                                 | _ -> []
+
                             let residualType =
                                 match remainingCases with
                                 | [] -> None
-                                | cases -> Some(synchronize (fun () -> DeclarationCompletion.requestFailureSet declarationState (cases |> List.map (fun case -> case.Fields.Head.Type))))
-                            let arms = arms @ FailureBinding.forwardingMemberArms range token (isCopy >> not) remainingCases
+                                | cases ->
+                                    Some(
+                                        synchronize (fun () ->
+                                            DeclarationCompletion.requestFailureSet
+                                                declarationState
+                                                (cases |> List.map (fun case -> case.Fields.Head.Type)))
+                                    )
+
+                            let arms =
+                                arms
+                                @ FailureBinding.forwardingMemberArms range token (isCopy >> not) remainingCases
 
                             let afterOperand = availability outer
                             let afterOperandUses = bodyState.ArmedUses
@@ -6443,8 +6367,18 @@ module internal BodyBinding =
                                 match residualType with
                                 | None -> bindHandler ()
                                 | Some residual ->
-                                    if not bodyState.HandlingFailure then bodyState.PropagationEdges <- bodyState.PropagationEdges + 1
-                                    FailureBinding.prepareCallFailure bodyTree range "partial catch" (Some residual) (bodyState.HandlingFailure || bodyState.PropagationAllowed) bodyState.CaptureFailure bodyState.AmbientFailureType (Map.tryFind NeverType authenticatedTypes)
+                                    if not bodyState.HandlingFailure then
+                                        bodyState.PropagationEdges <- bodyState.PropagationEdges + 1
+
+                                    FailureBinding.prepareCallFailure
+                                        bodyTree
+                                        range
+                                        "partial catch"
+                                        (Some residual)
+                                        (bodyState.HandlingFailure || bodyState.PropagationAllowed)
+                                        bodyState.CaptureFailure
+                                        bodyState.AmbientFailureType
+                                        (Map.tryFind NeverType authenticatedTypes)
                                     |> Result.bind (fun _ -> bindHandler ())
 
                             let afterHandler = availability outer
@@ -6533,8 +6467,7 @@ module internal BodyBinding =
                                 )
 
                         match bodyCapturedFailure operand with
-                        | None ->
-                            Error(diagnostic "SEM131" bodyTree range "attempt requires a native failure edge")
+                        | None -> Error(diagnostic "SEM131" bodyTree range "attempt requires a native failure edge")
                         | Some failureType when isMustDrop failureType ->
                             Error(diagnostic "SEM175" bodyTree range "attempt cannot hide a resource-bearing failure")
                         | Some failureType ->

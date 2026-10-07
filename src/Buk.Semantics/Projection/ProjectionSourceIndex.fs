@@ -211,19 +211,21 @@ module internal ProjectionSourceIndex =
             match Map.tryFind typeId preparation.FailureSets with
             | Some members -> members
             | None ->
-              match
-                  Map.tryFind typeId foreignFunctionTypes, Map.tryFind typeId tupleTypes, Map.tryFind typeId callableTypes
-              with
-              | Some(_, parameters, result), _, _ -> parameters @ [ result ]
-              | _, Some elements, _ -> elements
-              | _, _, Some contract ->
-                  contract.ParameterTypes
-                  @ [ contract.ResultType ]
-                  @ (contract.FailureType |> Option.toList)
-              | _ ->
-                  Map.tryFind typeId preparation.ConstantArguments
-                  |> Option.map (fun argument -> scalarChildren argument.Term)
-                  |> Option.defaultValue []
+                match
+                    Map.tryFind typeId foreignFunctionTypes,
+                    Map.tryFind typeId tupleTypes,
+                    Map.tryFind typeId callableTypes
+                with
+                | Some(_, parameters, result), _, _ -> parameters @ [ result ]
+                | _, Some elements, _ -> elements
+                | _, _, Some contract ->
+                    contract.ParameterTypes
+                    @ [ contract.ResultType ]
+                    @ (contract.FailureType |> Option.toList)
+                | _ ->
+                    Map.tryFind typeId preparation.ConstantArguments
+                    |> Option.map (fun argument -> scalarChildren argument.Term)
+                    |> Option.defaultValue []
 
     let private resolvePreparedType (preparation: TypePreparation) root =
         let typeKeys = preparation.TypeKeys
@@ -584,10 +586,12 @@ module internal ProjectionSourceIndex =
             |> Map.ofList
 
         let failureSets =
-            hirProgram.Types |> List.choose (fun definition ->
+            hirProgram.Types
+            |> List.choose (fun definition ->
                 match definition.Kind with
                 | HirFailureSet members -> Some(definition.TypeId, members)
-                | _ -> None) |> Map.ofList
+                | _ -> None)
+            |> Map.ofList
 
         let builtinTypes =
             BuiltinTypeIdentity.all
@@ -873,14 +877,21 @@ module internal ProjectionSourceIndex =
                                       Name = field.Name
                                       Type = field.Type
                                       Origin = Buk.SourceSyntax.SyntheticOrigin.range })
-                              Cases = definition.Cases |> List.map (fun case ->
-                                  { CaseId = case.CaseId
-                                    Name = case.Name
-                                    Fields = case.Fields |> List.map (fun field ->
-                                        { FieldId = field.FieldId; Name = field.Name; Type = field.Type; Origin = Buk.SourceSyntax.SyntheticOrigin.range })
-                                    DiscriminantBits = case.DiscriminantBits
-                                    FlagsRole = case.FlagsRole
-                                    Origin = Buk.SourceSyntax.SyntheticOrigin.range })
+                              Cases =
+                                definition.Cases
+                                |> List.map (fun case ->
+                                    { CaseId = case.CaseId
+                                      Name = case.Name
+                                      Fields =
+                                        case.Fields
+                                        |> List.map (fun field ->
+                                            { FieldId = field.FieldId
+                                              Name = field.Name
+                                              Type = field.Type
+                                              Origin = Buk.SourceSyntax.SyntheticOrigin.range })
+                                      DiscriminantBits = case.DiscriminantBits
+                                      FlagsRole = case.FlagsRole
+                                      Origin = Buk.SourceSyntax.SyntheticOrigin.range })
                               FiniteScalar = None
                               Origin = Buk.SourceSyntax.SyntheticOrigin.range }))
 
@@ -908,13 +919,25 @@ module internal ProjectionSourceIndex =
             let stableOwners =
                 interfaceKeys
                 |> Result.bind (fun interfaceKeys ->
-                    let identityCatalog = SemanticTypeCatalog.create typeDefinitions (fixedArrays |> Map.values |> Seq.toList) (constructors |> Map.values |> Seq.toList)
+                    let identityCatalog =
+                        SemanticTypeCatalog.create
+                            typeDefinitions
+                            (fixedArrays |> Map.values |> Seq.toList)
+                            (constructors |> Map.values |> Seq.toList)
+
                     for KeyValue(identity, key) in typeKeys do
                         SemanticTypeCatalog.registerStableTypeKey identityCatalog identity key
+
                     for KeyValue(identity, key) in interfaceKeys do
                         SemanticTypeCatalog.registerStableInterfaceKey identityCatalog identity key
+
                     for KeyValue(_, application) in applications do
-                        SemanticTypeCatalog.registerApplication identityCatalog { TypeId = application.TypeId; TemplateTypeId = application.TemplateTypeId; Arguments = application.Arguments }
+                        SemanticTypeCatalog.registerApplication
+                            identityCatalog
+                            { TypeId = application.TypeId
+                              TemplateTypeId = application.TemplateTypeId
+                              Arguments = application.Arguments }
+
                     for argument in hirProgram.ConstantArguments do
                         SemanticTypeCatalog.registerConstantArgument identityCatalog argument
 
@@ -923,7 +946,13 @@ module internal ProjectionSourceIndex =
                         | Some imported, _ -> stable imported
                         | None, None -> Error(VerificationFailed "BKI212 conformance interface has no stable owner")
                         | None, Some _ ->
-                            SemanticTypeCatalog.conformanceKey identityCatalog (conformancePrefix prefixes conformance.ConformanceId) conformance.InterfaceId conformance.TargetTypeId conformance.InterfaceArguments conformance.Parameters
+                            SemanticTypeCatalog.conformanceKey
+                                identityCatalog
+                                (conformancePrefix prefixes conformance.ConformanceId)
+                                conformance.InterfaceId
+                                conformance.TargetTypeId
+                                conformance.InterfaceArguments
+                                conformance.Parameters
                             |> Ok
 
                     boundModule.Conformances

@@ -24,7 +24,7 @@ func Run(using policy: IntPolicy, in storage: Allocator): i32 fails AllocError
 {
     var g = Gen { Remaining: 3 };
     var it = g.Map(|h| 1);
-    let items = await it.Collect[AllocError, IntPolicy](in: storage);
+    let items = try it.Collect[IntPolicy](in: storage);
     return 42;
 }
 export func Main(in storage: Allocator): i32 { let p = IntPolicy.Active; return Run(policy: p) catch { _ => 0, }; }

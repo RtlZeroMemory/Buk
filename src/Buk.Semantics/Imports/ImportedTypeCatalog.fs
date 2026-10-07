@@ -355,7 +355,10 @@ module ImportedTypeCatalog =
                             SemanticTypeCatalog.tryConstructor wireCatalog typeId
                         with
                         | _ when SemanticTypeCatalog.tryFailureSet wireCatalog typeId |> Option.isSome ->
-                            SemanticIdentity.failureSetKey ((SemanticTypeCatalog.tryFailureSet wireCatalog typeId).Value |> List.map normalizedKey)
+                            SemanticIdentity.failureSetKey (
+                                (SemanticTypeCatalog.tryFailureSet wireCatalog typeId).Value
+                                |> List.map normalizedKey
+                            )
                         | _, _, Some constructor ->
                             let arguments = List.map (Option.map normalizedKey) constructor.Arguments
 
@@ -433,7 +436,13 @@ module ImportedTypeCatalog =
                 let replacement =
                     match shape with
                     | TypeNormalization.FailureSetShape ->
-                        let typeId, next = SemanticTypeCatalog.requestFailureSet wireCatalog context (TypeNormalization.neverType wireNormalization) values
+                        let typeId, next =
+                            SemanticTypeCatalog.requestFailureSet
+                                wireCatalog
+                                context
+                                (TypeNormalization.neverType wireNormalization)
+                                values
+
                         context <- next
                         normalizedKey typeId |> ignore
                         typeId
@@ -1179,6 +1188,7 @@ module ImportedTypeCatalog =
 
         for KeyValue(key, typeId) in types do
             SemanticTypeCatalog.registerStableTypeKey wireCatalog typeId key
+
         for KeyValue(interfaceId, key) in interfaceKeys do
             SemanticTypeCatalog.registerStableInterfaceKey wireCatalog interfaceId key
 
@@ -1186,10 +1196,13 @@ module ImportedTypeCatalog =
         // Scalar selection needs data-only structural substitution; represented
         // layout reconstruction has separate readiness and shares this catalog.
         let constantNormalization = TypeNormalization.create wireCatalog
+
         let never =
             StableKey.create (AuthenticatedTypeIdentity.stableKey NeverType)
-            |> Result.toOption |> Option.filter authenticatedTypeKeys.Contains
+            |> Result.toOption
+            |> Option.filter authenticatedTypeKeys.Contains
             |> Option.bind (fun key -> Map.tryFind key types)
+
         never |> Option.iter (TypeNormalization.registerNeverType wireNormalization)
         never |> Option.iter (TypeNormalization.registerNeverType constantNormalization)
 

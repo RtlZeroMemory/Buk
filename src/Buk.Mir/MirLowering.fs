@@ -893,13 +893,23 @@ module internal MirLowering =
             match capturedFailures expression with
             | [] -> None
             | members ->
-                let never = typeDefinitions |> Map.toSeq |> Seq.tryPick (fun (identity, _) -> if isNeverType identity then Some identity else None)
+                let never =
+                    typeDefinitions
+                    |> Map.toSeq
+                    |> Seq.tryPick (fun (identity, _) -> if isNeverType identity then Some identity else None)
+
                 SemanticTypeCatalog.tryNormalizedFailureType failureCatalog never members
 
         let mutable patternPreview = Map.empty<LocalId, MirValue>
         let mutable argumentWindows = 0
 
-        let rec lowerFailureConversionWithRetirement retires (block: BlockDraft) targetType (failed: MirValue) conversion =
+        let rec lowerFailureConversionWithRetirement
+            retires
+            (block: BlockDraft)
+            targetType
+            (failed: MirValue)
+            conversion
+            =
             match conversion with
             | HirFailureIdentity -> block, failed
             | HirFailureFrom functionId ->
@@ -917,36 +927,77 @@ module internal MirLowering =
                     { Kind = MirCall(functionId, arguments)
                       Type = targetType }
             | HirFailureSetConversion(source, target, members) ->
-                if source <> failed.Type || target <> targetType then invalidOp "failure-set conversion has inconsistent endpoint types"
+                if source <> failed.Type || target <> targetType then
+                    invalidOp "failure-set conversion has inconsistent endpoint types"
+
                 let inject (block: BlockDraft) member' failed conversion =
                     let targetSet =
                         Map.tryFind targetType typeDefinitions
-                        |> Option.filter (fun definition -> match definition.Kind with HirFailureSet _ -> true | _ -> false)
+                        |> Option.filter (fun definition ->
+                            match definition.Kind with
+                            | HirFailureSet _ -> true
+                            | _ -> false)
+
                     let payloadType = if targetSet.IsSome then member' else targetType
-                    let conversion = conversion |> Option.map HirFailureFrom |> Option.defaultValue HirFailureIdentity
-                    let block, payload = lowerFailureConversionWithRetirement retires block payloadType failed conversion
+
+                    let conversion =
+                        conversion
+                        |> Option.map HirFailureFrom
+                        |> Option.defaultValue HirFailureIdentity
+
+                    let block, payload =
+                        lowerFailureConversionWithRetirement retires block payloadType failed conversion
+
                     match targetSet with
                     | None -> block, payload
                     | Some definition ->
-                        let case = definition.Cases |> List.find (fun case -> case.Fields |> List.map _.Type = [ member' ])
-                        block, { Kind = MirSumCase(targetType, case.CaseId, [ payload ]); Type = targetType }
+                        let case =
+                            definition.Cases
+                            |> List.find (fun case -> case.Fields |> List.map _.Type = [ member' ])
+
+                        block,
+                        { Kind = MirSumCase(targetType, case.CaseId, [ payload ])
+                          Type = targetType }
+
                 match Map.tryFind source typeDefinitions with
-                | Some { Kind = HirFailureSet _; Cases = cases } ->
+                | Some { Kind = HirFailureSet _
+                         Cases = cases } ->
                     let resultLocal = allocateLocal ()
                     addSourceInstruction body.Origin block (MirDeclareLocal(resultLocal, false, targetType))
                     let joined = createBlock ()
                     let mutable next = block
+
                     for member', conversion in members do
-                        let case = cases |> List.find (fun case -> case.Fields |> List.map _.Type = [ member' ])
+                        let case =
+                            cases |> List.find (fun case -> case.Fields |> List.map _.Type = [ member' ])
+
                         let selected, remaining = createBlock (), createBlock ()
-                        next.Terminator <- Some(MirBranch({ Kind = MirCaseTest(failed, case.CaseId); Type = builtins.Bool }, selected.Id, remaining.Id))
+
+                        next.Terminator <-
+                            Some(
+                                MirBranch(
+                                    { Kind = MirCaseTest(failed, case.CaseId)
+                                      Type = builtins.Bool },
+                                    selected.Id,
+                                    remaining.Id
+                                )
+                            )
+
                         next <- remaining
-                        let payload = { Kind = MirCasePayload(failed, case.CaseId, case.Fields.Head.FieldId, not (isCopy source)); Type = member' }
+
+                        let payload =
+                            { Kind = MirCasePayload(failed, case.CaseId, case.Fields.Head.FieldId, not (isCopy source))
+                              Type = member' }
+
                         let selected, result = inject selected member' payload conversion
                         addSourceInstruction body.Origin selected (MirInitializeLocal(resultLocal, result))
                         selected.Terminator <- Some(MirGoto joined.Id)
+
                     next.Terminator <- Some MirUnreachable
-                    joined, { Kind = MirLoadLocal resultLocal; Type = targetType }
+
+                    joined,
+                    { Kind = MirLoadLocal resultLocal
+                      Type = targetType }
                 | _ ->
                     match members with
                     | [ member', conversion ] when member' = source -> inject block member' failed conversion
@@ -956,13 +1007,24 @@ module internal MirLowering =
 
         let captureFailure block errorLocal failureTarget targetType (failed: MirValue) =
             let conversion =
-                if failed.Type = targetType then HirFailureIdentity
+                if failed.Type = targetType then
+                    HirFailureIdentity
                 else
-                    let members = SemanticTypeCatalog.tryFailureSet failureCatalog failed.Type |> Option.defaultValue [ failed.Type ]
+                    let members =
+                        SemanticTypeCatalog.tryFailureSet failureCatalog failed.Type
+                        |> Option.defaultValue [ failed.Type ]
+
                     match SemanticTypeCatalog.tryFailureSet failureCatalog targetType with
-                    | Some targetMembers when members |> List.forall (fun member' -> List.contains member' targetMembers) ->
-                        HirFailureSetConversion(failed.Type, targetType, List.map (fun member' -> member', None) members)
+                    | Some targetMembers when
+                        members |> List.forall (fun member' -> List.contains member' targetMembers)
+                        ->
+                        HirFailureSetConversion(
+                            failed.Type,
+                            targetType,
+                            List.map (fun member' -> member', None) members
+                        )
                     | _ -> invalidOp "captured failure is not a subset of its normalized boundary"
+
             let finished, failed = lowerFailureConversion block targetType failed conversion
             finished.Instructions.Add(MirInitializeLocal(errorLocal, failed))
             finished.Terminator <- Some(MirGoto failureTarget)
@@ -2006,7 +2068,14 @@ module internal MirLowering =
 
                         panicBlock |> Option.iter (fun panic -> panic.Terminator <- Some MirPanic)
 
-                        captureFailure failureBlock errorLocal failureTarget targetType { Kind = MirInvokeFailure predecessor; Type = failureType } |> ignore
+                        captureFailure
+                            failureBlock
+                            errorLocal
+                            failureTarget
+                            targetType
+                            { Kind = MirInvokeFailure predecessor
+                              Type = failureType }
+                        |> ignore
 
                         successBlock,
                         { Kind = MirInvokeSuccess predecessor
@@ -2077,7 +2146,14 @@ module internal MirLowering =
                                 )
                             )
 
-                        captureFailure failureBlock errorLocal failureTarget targetType { Kind = MirInvokeFailure predecessor; Type = builtins.AllocError } |> ignore
+                        captureFailure
+                            failureBlock
+                            errorLocal
+                            failureTarget
+                            targetType
+                            { Kind = MirInvokeFailure predecessor
+                              Type = builtins.AllocError }
+                        |> ignore
 
                         successBlock,
                         { Kind = MirInvokeSuccess predecessor
@@ -2125,7 +2201,14 @@ module internal MirLowering =
                         let predecessor = block.Id
                         block.Terminator <- Some(MirListReserve(values[0], values[1], successBlock.Id, failureBlock.Id))
 
-                        captureFailure failureBlock errorLocal failureTarget targetType { Kind = MirInvokeFailure predecessor; Type = builtins.AllocError } |> ignore
+                        captureFailure
+                            failureBlock
+                            errorLocal
+                            failureTarget
+                            targetType
+                            { Kind = MirInvokeFailure predecessor
+                              Type = builtins.AllocError }
+                        |> ignore
 
                         successBlock,
                         { Kind = MirInvokeSuccess predecessor
@@ -2213,7 +2296,8 @@ module internal MirLowering =
                     | HirCapture ->
                         match capturedFailureTarget with
                         | Some(errorLocal, failureTarget, targetType) ->
-                            captureFailure operationFailureBlock errorLocal failureTarget targetType rejected |> ignore
+                            captureFailure operationFailureBlock errorLocal failureTarget targetType rejected
+                            |> ignore
                         | None -> invalidOp "captured List.Add escaped catch/attempt HIR"
 
                     successEnd,
@@ -2263,7 +2347,8 @@ module internal MirLowering =
                     | HirCapture ->
                         match capturedFailureTarget with
                         | Some(errorLocal, failureTarget, targetType) ->
-                            captureFailure operationFailureBlock errorLocal failureTarget targetType rejected |> ignore
+                            captureFailure operationFailureBlock errorLocal failureTarget targetType rejected
+                            |> ignore
                         | None -> invalidOp "captured SmallList.Set escaped catch/attempt HIR"
 
                     successBlock,
@@ -2347,7 +2432,14 @@ module internal MirLowering =
                         else
                             block.Terminator <- Some(MirInvoke(target, arguments, successBlock.Id, failureBlock.Id))
 
-                        captureFailure failureBlock errorLocal failureTarget targetType { Kind = MirInvokeFailure predecessor; Type = failureType } |> ignore
+                        captureFailure
+                            failureBlock
+                            errorLocal
+                            failureTarget
+                            targetType
+                            { Kind = MirInvokeFailure predecessor
+                              Type = failureType }
+                        |> ignore
 
                         successBlock,
                         { Kind = MirInvokeSuccess predecessor
@@ -2480,7 +2572,14 @@ module internal MirLowering =
                                     )
                                 )
 
-                        captureFailure failureBlock errorLocal failureTarget targetType { Kind = MirInvokeFailure predecessor; Type = failureType } |> ignore
+                        captureFailure
+                            failureBlock
+                            errorLocal
+                            failureTarget
+                            targetType
+                            { Kind = MirInvokeFailure predecessor
+                              Type = failureType }
+                        |> ignore
 
                         successBlock,
                         { Kind = MirInvokeSuccess predecessor
@@ -3229,10 +3328,10 @@ module internal MirLowering =
                     block, { value with Type = expression.Type }
                 else
                     match failure, capturedFailureTarget with
-                    | HirCapture, Some(errorLocal, failureTarget, targetType) when
-                        failureType = value.Type
-                        ->
-                        let finished = captureFailure block errorLocal failureTarget targetType (transferOwnedLocal value)
+                    | HirCapture, Some(errorLocal, failureTarget, targetType) when failureType = value.Type ->
+                        let finished =
+                            captureFailure block errorLocal failureTarget targetType (transferOwnedLocal value)
+
                         finished, { value with Type = expression.Type }
                     | HirPropagate conversion, _ ->
                         let failureEnd, value = lowerFailureConversion block failureType value conversion
@@ -3362,7 +3461,8 @@ module internal MirLowering =
 
                     match failure, capturedFailureTarget with
                     | HirCapture, Some(errorLocal, failureTarget, targetType) ->
-                        captureFailure failureBlock errorLocal failureTarget targetType (transferOwnedLocal failed) |> ignore
+                        captureFailure failureBlock errorLocal failureTarget targetType (transferOwnedLocal failed)
+                        |> ignore
                     | HirPropagate conversion, _ ->
                         let failureEnd, failed =
                             lowerFailureConversionWithRetirement
@@ -4710,8 +4810,13 @@ module internal MirLowering =
             | _ -> Map.empty
 
         let failureCatalog = SemanticTypeCatalog.create [] [] []
+
         for KeyValue(identity, key) in hir.StableTypeKeys do
-            SemanticTypeCatalog.registerStableTypeKey failureCatalog identity (StableKey.create key |> Result.defaultWith invalidOp)
+            SemanticTypeCatalog.registerStableTypeKey
+                failureCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
         for KeyValue(identity, definition) in typeDefinitions do
             match definition.Kind with
             | HirFailureSet members -> SemanticTypeCatalog.registerFailureSetIdentity failureCatalog identity members

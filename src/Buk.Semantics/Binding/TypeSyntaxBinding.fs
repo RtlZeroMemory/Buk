@@ -186,13 +186,22 @@ module internal TypeSyntaxBinding =
     // parses/evaluates the extent before resolving the element type.
     let classifyTokens tree (tokens: Token list) =
         let mutable depth = 0
+
         let hasSet =
-            tokens |> List.exists (fun token ->
+            tokens
+            |> List.exists (fun token ->
                 match token.Kind with
-                | LeftBracket | LeftParen -> depth <- depth + 1; false
-                | RightBracket | RightParen -> depth <- depth - 1; false
+                | LeftBracket
+                | LeftParen ->
+                    depth <- depth + 1
+                    false
+                | RightBracket
+                | RightParen ->
+                    depth <- depth - 1
+                    false
                 | Pipe -> depth = 0
                 | _ -> false)
+
         match tokens with
         | _ when hasSet -> Ok(FailureSetTokens tokens)
         | _ when tokens |> List.exists (fun token -> token.Kind = FuncKeyword) -> Ok(CallableTokens tokens)

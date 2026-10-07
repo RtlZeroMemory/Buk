@@ -1383,8 +1383,12 @@ module internal MirFacts =
                         candidate.ParentConformanceId,
                         requirements bindings candidate.Constraints))
 
+            // MustDrop is a permission every subject satisfies (decision BF-G3),
+            // exactly as the binder's TypeNormalization proof admits it.
             Specialization.provesPrerequisites
-                (fun requirement -> List.contains requirement available)
+                (fun ((_, interfaceId, arguments) as requirement) ->
+                    GenericBounds.isMustDropRow interfaceId arguments
+                    || List.contains requirement available)
                 candidates
                 (requirements bindings constraints)
 

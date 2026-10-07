@@ -67,7 +67,11 @@ module Binding =
                 let moduleName = modulePath |> List.map _.Text |> String.concat "."
                 // Standalone compilation has no publishable package. Its source
                 // declarations still need allocation-independent local identities.
-                let identityPackage = if String.IsNullOrWhiteSpace rawFfiPackage then "buk.source" else rawFfiPackage
+                let identityPackage =
+                    if String.IsNullOrWhiteSpace rawFfiPackage then
+                        "buk.source"
+                    else
+                        rawFfiPackage
 
                 // RawFfi authority is module-exact: the module that declares an extern or imports
                 // a raw FFI function needs it.
@@ -230,24 +234,67 @@ module Binding =
                 DeclarationIndex.registerParameters typeCatalog imports names
 
                 for identity, _ in BuiltinTypeIdentity.all do
-                    SemanticTypeCatalog.registerStableTypeKey typeCatalog (BuiltinTypes.id builtins identity) (StableKey.create (BuiltinTypeIdentity.stableKey identity) |> Result.defaultWith invalidOp)
+                    SemanticTypeCatalog.registerStableTypeKey
+                        typeCatalog
+                        (BuiltinTypes.id builtins identity)
+                        (StableKey.create (BuiltinTypeIdentity.stableKey identity)
+                         |> Result.defaultWith invalidOp)
+
                 for KeyValue(identity, key) in imports.DeclarationKeys.Types do
-                    SemanticTypeCatalog.registerStableTypeKey typeCatalog identity (StableKey.create key |> Result.defaultWith invalidOp)
+                    SemanticTypeCatalog.registerStableTypeKey
+                        typeCatalog
+                        identity
+                        (StableKey.create key |> Result.defaultWith invalidOp)
+
                 for KeyValue(identity, key) in imports.DeclarationKeys.Interfaces do
-                    SemanticTypeCatalog.registerStableInterfaceKey typeCatalog identity (StableKey.create key |> Result.defaultWith invalidOp)
+                    SemanticTypeCatalog.registerStableInterfaceKey
+                        typeCatalog
+                        identity
+                        (StableKey.create key |> Result.defaultWith invalidOp)
+
                 let registerParameters owner (parameters: SemanticGenericParameter list) =
-                    parameters |> List.iter (fun parameter ->
-                        SemanticTypeCatalog.registerStableTypeKey typeCatalog parameter.TypeId (SemanticIdentity.nestedKey owner "parameter" parameter.Name))
+                    parameters
+                    |> List.iter (fun parameter ->
+                        SemanticTypeCatalog.registerStableTypeKey
+                            typeCatalog
+                            parameter.TypeId
+                            (SemanticIdentity.nestedKey owner "parameter" parameter.Name))
+
                 for header in uniqueHeaders do
-                    let key = SemanticIdentity.declarationKey identityPackage (moduleAt header.Syntax.Range) "type" header.Name
+                    let key =
+                        SemanticIdentity.declarationKey
+                            identityPackage
+                            (moduleAt header.Syntax.Range)
+                            "type"
+                            header.Name
+
                     SemanticTypeCatalog.registerStableTypeKey typeCatalog header.TypeId key
                     registerParameters key header.Parameters
+
                 for header in uniqueAliasHeaders do
-                    registerParameters (SemanticIdentity.declarationKey identityPackage (moduleAt header.Syntax.Range) "alias" header.Name) header.Parameters
+                    registerParameters
+                        (SemanticIdentity.declarationKey
+                            identityPackage
+                            (moduleAt header.Syntax.Range)
+                            "alias"
+                            header.Name)
+                        header.Parameters
+
                 for header in uniqueInterfaceHeaders do
-                    let key = SemanticIdentity.declarationKey identityPackage (moduleAt header.Syntax.Range) "interface" header.Name
+                    let key =
+                        SemanticIdentity.declarationKey
+                            identityPackage
+                            (moduleAt header.Syntax.Range)
+                            "interface"
+                            header.Name
+
                     SemanticTypeCatalog.registerStableInterfaceKey typeCatalog header.InterfaceId key
-                    SemanticTypeCatalog.registerStableTypeKey typeCatalog header.SelfTypeId (StableKey.create $"{StableKey.value key}/Self" |> Result.defaultWith invalidOp)
+
+                    SemanticTypeCatalog.registerStableTypeKey
+                        typeCatalog
+                        header.SelfTypeId
+                        (StableKey.create $"{StableKey.value key}/Self" |> Result.defaultWith invalidOp)
+
                     registerParameters key header.Parameters
 
                 for definition in importedTypes do
@@ -359,10 +406,27 @@ module Binding =
                     | Some name ->
                         let owner =
                             match declaration.Owner with
-                            | Some owner -> SemanticIdentity.nestedKey (SemanticTypeCatalog.stableTypeKey typeCatalog owner.TypeId) "member" name.Text
-                            | None -> SemanticIdentity.declarationKey identityPackage (moduleAt declaration.Syntax.Range) "function" name.Text
-                        let ownerParameters = declaration.Owner |> Option.map (_.Parameters >> List.map _.TypeId >> Set.ofList) |> Option.defaultValue Set.empty
-                        registerParameters owner (declaration.ExplicitParameters |> List.filter (fun parameter -> not (ownerParameters.Contains parameter.TypeId)))
+                            | Some owner ->
+                                SemanticIdentity.nestedKey
+                                    (SemanticTypeCatalog.stableTypeKey typeCatalog owner.TypeId)
+                                    "member"
+                                    name.Text
+                            | None ->
+                                SemanticIdentity.declarationKey
+                                    identityPackage
+                                    (moduleAt declaration.Syntax.Range)
+                                    "function"
+                                    name.Text
+
+                        let ownerParameters =
+                            declaration.Owner
+                            |> Option.map (_.Parameters >> List.map _.TypeId >> Set.ofList)
+                            |> Option.defaultValue Set.empty
+
+                        registerParameters
+                            owner
+                            (declaration.ExplicitParameters
+                             |> List.filter (fun parameter -> not (ownerParameters.Contains parameter.TypeId)))
                     | None -> ()
 
                 let importedHeaders =
@@ -1669,7 +1733,9 @@ module Binding =
                                             modulePath.Head.Range.Start
                                             (TextRange.finish (List.last modulePath).Range - modulePath.Head.Range.Start)
                                       ImportedKeys = imports.DeclarationKeys
-                                      StableTypeKeys = SemanticTypeCatalog.stableTypeKeys typeCatalog |> Map.map (fun _ key -> StableKey.value key)
+                                      StableTypeKeys =
+                                        SemanticTypeCatalog.stableTypeKeys typeCatalog
+                                        |> Map.map (fun _ key -> StableKey.value key)
                                       Modules =
                                         { Members = tree.Modules |> List.map PackageModules.name
                                           Functions = Map.empty

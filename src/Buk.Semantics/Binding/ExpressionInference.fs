@@ -25,6 +25,7 @@ module internal ExpressionInference =
     // A self equation leaves its slot open rather than claiming a concrete solution.
     let inferEquations
         (checkWork: unit -> unit)
+        (neverType: TypeId option)
         rigidTypes
         catalog
         (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
@@ -52,6 +53,10 @@ module internal ExpressionInference =
 
         let tryTuple typeId =
             SemanticTypeCatalog.tryTuple catalog typeId
+
+        // An infallible callable argument for `fails E` is evidence only when no
+        // other equation determines E: it then contributes the empty failure.
+        let absentFailures = HashSet<TypeId>()
 
         let rec infer visiting expected actual =
             checkWork ()
@@ -97,6 +102,8 @@ module internal ExpressionInference =
                       match expectedCallable.FailureType, actualCallable.FailureType with
                       | Some nestedExpected, Some nestedActual ->
                           yield! infer (Set.add expected visiting) nestedExpected nestedActual
+                      | Some nestedExpected, None when genericIds.Contains nestedExpected ->
+                          absentFailures.Add nestedExpected |> ignore
                       | _ -> () ]
                 | _ ->
                     match applications.TryGetValue expected, applications.TryGetValue actual with
@@ -240,13 +247,20 @@ module internal ExpressionInference =
             inferred
             |> List.exists (snd >> List.map snd >> List.distinct >> List.length >> (<) 1)
 
+        let absentClasses = absentFailures |> Seq.map representative |> Set.ofSeq
+
         let arguments =
             genericParameters
             |> List.map (fun parameter ->
                 inferred
                 |> List.tryFind (fst >> (=) (representative parameter.TypeId))
                 |> Option.bind (snd >> List.tryHead)
-                |> Option.map snd)
+                |> Option.map snd
+                |> Option.orElseWith (fun () ->
+                    if absentClasses.Contains(representative parameter.TypeId) then
+                        neverType
+                    else
+                        None))
 
         if conflict then
             // Keep the first exact candidate with the conflict. Discovery may use it
@@ -259,6 +273,7 @@ module internal ExpressionInference =
     // Selected aggregate owners can supply field/payload equations directly above.
     let inferArguments
         checkWork
+        neverType
         rigidTypes
         catalog
         applications
@@ -281,6 +296,7 @@ module internal ExpressionInference =
 
         inferEquations
             checkWork
+            neverType
             rigidTypes
             catalog
             applications

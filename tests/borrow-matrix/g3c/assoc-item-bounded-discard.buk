@@ -16,7 +16,7 @@ struct Gen
 }
 conform Gen to Iterator;func SkipOne[I](change it: I) fails I.Error requires I: Iterator + MustDrop
 {
-    let first = await I.Next(change it);
+    let first = try await I.Next(change it);
     return;
 }
 export func Main(): i32 { var g = Gen { Remaining: 1 }; SkipOne(change g); return 42; }

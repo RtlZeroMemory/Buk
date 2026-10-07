@@ -170,7 +170,10 @@ module internal HirTypes =
         let catalog = SemanticTypeCatalog.create [] [] program.TypeConstructors
 
         for KeyValue(identity, key) in program.StableTypeKeys do
-            SemanticTypeCatalog.registerStableTypeKey catalog identity (StableKey.create key |> Result.defaultWith invalidOp)
+            SemanticTypeCatalog.registerStableTypeKey
+                catalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
 
         for template in program.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate catalog template.Definition.TypeId
@@ -666,8 +669,12 @@ module internal HirTypes =
                         candidate.ParentConformanceId,
                         requirements bindings candidate.Constraints))
 
+            // MustDrop is a permission every subject satisfies (decision BF-G3),
+            // exactly as the binder's TypeNormalization proof admits it.
             Specialization.provesPrerequisites
-                (fun requirement -> List.contains requirement available)
+                (fun ((_, interfaceId, arguments) as requirement) ->
+                    GenericBounds.isMustDropRow interfaceId arguments
+                    || List.contains requirement available)
                 candidates
                 (requirements bindings constraints)
 
@@ -804,10 +811,20 @@ module internal HirTypes =
             | None when expanded ->
                 active.Remove typeId |> ignore
 
-                match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById, SemanticTypeCatalog.tryFailureSet activeAssociatedSubstitutions.Catalog typeId with
+                match
+                    Map.tryFind typeId tupleTypesById,
+                    Map.tryFind typeId callableTypesById,
+                    SemanticTypeCatalog.tryFailureSet activeAssociatedSubstitutions.Catalog typeId
+                with
                 | _, _, Some members ->
                     let never = Map.tryFind NeverType program.AuthenticatedTypes
-                    let replacement = SemanticTypeCatalog.normalizeFailureMembers activeAssociatedSubstitutions.Catalog never (List.map value members)
+
+                    let replacement =
+                        SemanticTypeCatalog.normalizeFailureMembers
+                            activeAssociatedSubstitutions.Catalog
+                            never
+                            (List.map value members)
+
                     resolved[typeId] <-
                         match replacement with
                         | [] ->
@@ -818,7 +835,11 @@ module internal HirTypes =
                                 typeId
                         | [ member' ] -> member'
                         | _ ->
-                            match SemanticTypeCatalog.tryFailureSetByShape activeAssociatedSubstitutions.Catalog replacement with
+                            match
+                                SemanticTypeCatalog.tryFailureSetByShape
+                                    activeAssociatedSubstitutions.Catalog
+                                    replacement
+                            with
                             | Some identity -> identity
                             | None ->
                                 failure "failure-set substitution lacks a reconstructed semantic identity"
@@ -972,9 +993,15 @@ module internal HirTypes =
             | None when active.Add typeId ->
                 pending.Push(typeId, true)
 
-                match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById, SemanticTypeCatalog.tryFailureSet activeAssociatedSubstitutions.Catalog typeId with
+                match
+                    Map.tryFind typeId tupleTypesById,
+                    Map.tryFind typeId callableTypesById,
+                    SemanticTypeCatalog.tryFailureSet activeAssociatedSubstitutions.Catalog typeId
+                with
                 | _, _, Some members ->
-                    members |> List.rev |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    members
+                    |> List.rev
+                    |> List.iter (fun dependency -> pending.Push(dependency, false))
                 | Some elements, _, _ ->
                     elements
                     |> List.rev
@@ -2061,7 +2088,10 @@ module internal HirTypes =
                 || members.Length < 2
                 || (members |> List.distinct).Length <> members.Length
                 || members.Length <> definition.Cases.Length
-                || List.exists2 (fun member' (case: HirCaseDefinition) -> case.Fields |> List.map _.Type <> [ member' ]) members definition.Cases
+                || List.exists2
+                    (fun member' (case: HirCaseDefinition) -> case.Fields |> List.map _.Type <> [ member' ])
+                    members
+                    definition.Cases
             | HirOpaque representation when definition.InlineOpaque ->
                 definition.Fields.IsEmpty
                 || representation <> builtins.Unit

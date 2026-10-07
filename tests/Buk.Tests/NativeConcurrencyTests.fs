@@ -438,7 +438,7 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocEr
 func TryFailure(take state: Shared[State], using policy: ResourcePolicy, in storage: Allocator): i32 fails IterationError
 {
     use source = FailingResources.Create(take state);
-    use values = await source.Collect[Error = IterationError](in: storage);
+    use values = try source.Collect(in: storage);
     return 0;
 }
 

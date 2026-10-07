@@ -3535,7 +3535,10 @@ module internal MirContracts =
              || members.Length <> (members |> List.distinct).Length
              || members.Length <> definition.Cases.Length
              || (members.Length = definition.Cases.Length
-                 && List.exists2 (fun member' (case: MirCaseDefinition) -> case.Fields |> List.map _.Type <> [ member' ]) members definition.Cases)
+                 && List.exists2
+                     (fun member' (case: MirCaseDefinition) -> case.Fields |> List.map _.Type <> [ member' ])
+                     members
+                     definition.Cases)
          | MirOpaque representation when definition.InlineOpaque ->
              definition.Fields.IsEmpty
              || representation <> builtins.Unit

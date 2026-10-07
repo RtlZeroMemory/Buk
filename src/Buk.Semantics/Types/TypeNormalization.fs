@@ -660,13 +660,19 @@ module TypeNormalization =
             match shape with
             | FailureSetShape ->
                 let before = SemanticTypeCatalog.failureSetDefinitions catalog |> Seq.length
-                let result, context = SemanticTypeCatalog.requestFailureSet catalog run.Context run.State.NeverType values
+
+                let result, context =
+                    SemanticTypeCatalog.requestFailureSet catalog run.Context run.State.NeverType values
+
                 run.Context <- context
+
                 match run.State.Reconstruction with
                 | Some reconstruction ->
-                    SemanticTypeCatalog.failureSetDefinitions catalog |> Seq.skip before
+                    SemanticTypeCatalog.failureSetDefinitions catalog
+                    |> Seq.skip before
                     |> Seq.iter (FailureSetInstance >> reconstruction.Products.Add)
                 | None -> ()
+
                 result
             | TupleShape ->
                 let result, context = SemanticTypeCatalog.requestTuple catalog run.Context values

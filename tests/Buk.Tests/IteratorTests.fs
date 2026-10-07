@@ -1,12 +1,16 @@
 // What this file is:
-// IteratorTests is the S11 Map/Filter/MapError/Collect and ITER-ERROR-001 gate.
+// IteratorTests is the Map/Filter/MapError/Collect gate for ERROR-COMPOSE-001
+// (IT1-IT5) on the TRY-MARKER/EXEC-ERGO source forms.
 // What it does:
-// Builds Kernel consumers that call ordinary lazy adapters and List Collect,
-// including owned MapError conversion and omitted versus labeled Error selection.
+// Builds Kernel consumers whose adapter failures are normalized failure sets
+// (Map/Filter: Self.Error | CallbackError; Collect: Self.Error | AllocError),
+// handles them with type-ascribed member arms and checks that the deleted
+// explicit output-error selection no longer binds.
 // Why and how:
 // tempKernelSourcePackage compiles against the live Std.Kernel copy so adapter
-// algorithms stay in Buk; expected diagnostics distinguish MergeFailure from
-// expected-result inference and ineligible From edges.
+// algorithms stay in Buk. Every Direct pipeline omits await; failing calls are
+// marked with try. The file pipeline compares a set handled by member arms with
+// the hand-written wrapper error, natively and with its source deleted.
 namespace Buk.Tests
 
 open System
@@ -44,8 +48,15 @@ conform Counter to Iterator;
         let root = Helpers.tempKernelSourcePackage source
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
 
+    let rejected source =
+        match build source with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Syntax)
+            diagnostics
+        | value -> failwithf "expected source diagnostics, got %A" value
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
-    member _.``Map infers omitted Never and maps Copy items``() =
+    member _.``Map over an infallible source and callback is Direct and infallible``() =
         let artifact =
             build (
                 counterDeclarations
@@ -53,7 +64,7 @@ conform Counter to Iterator;
 {
     var counter = Counter { Remaining: 41 };
     var mapped = counter.Map(|value| value + 1);
-    let first = await mapped.Next();
+    let first = mapped.Next();
     return match first
     {
         .None => 0,
@@ -75,7 +86,7 @@ conform Counter to Iterator;
 {
     var counter = Counter { Remaining: 5 };
     var filtered = counter.Filter(|value| value % 2 == 0);
-    let first = await filtered.Next();
+    let first = filtered.Next();
     return match first
     {
         .None => 0,
@@ -89,7 +100,7 @@ conform Counter to Iterator;
         Assert.Equal(4, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
-    member _.``Collect gathers mapped Copy items into List``() =
+    member _.``Collect over an infallible source fails only AllocError``() =
         let artifact =
             build (
                 counterDeclarations
@@ -97,7 +108,7 @@ conform Counter to Iterator;
 {
     var counter = Counter { Remaining: 3 };
     var mapped = counter.Map(|value| value + 1);
-    let values = await mapped.Collect(in: storage);
+    let values = try mapped.Collect(in: storage);
     var total = 0;
     for value in take values
     {
@@ -107,7 +118,7 @@ conform Counter to Iterator;
 }
 export func Main(in storage: Allocator): i32
 {
-    return await Run() catch { _ => 0, };
+    return Run() catch { _ => 0, };
 }
 """
             )
@@ -126,7 +137,7 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: LongRejectedPrefix };
     var filtered = counter.Filter(|value| value == KeptItem);
-    let values = await filtered.Collect(in: storage);
+    let values = try filtered.Collect(in: storage);
     var total = 0;
     for value in take values
     {
@@ -136,7 +147,7 @@ func Run(in storage: Allocator): i32 fails AllocError
 }
 export func Main(in storage: Allocator): i32
 {
-    return await Run() catch { _ => 0, };
+    return Run() catch { _ => 0, };
 }
 """
             )
@@ -173,7 +184,7 @@ func Run(): i32 fails i32
 {
     var ticks = Ticks { Remaining: 0 };
     var mapped = ticks.MapError(|error| error.Code);
-    let first = await mapped.Next();
+    let first = try mapped.Next();
     return match first
     {
         .None => 0,
@@ -182,7 +193,7 @@ func Run(): i32 fails i32
 }
 export func Main(): i32
 {
-    return await Run() catch { code => code, };
+    return Run() catch { code => code, };
 }
 """
             )
@@ -191,131 +202,65 @@ export func Main(): i32
         Assert.Equal(7, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
-    member _.``Collect accepts List target annotation and explicit AllocError``() =
+    member _.``Map composes distinct source and callback failures into a set``() =
         let artifact =
             build (
-                counterDeclarations
-                + """func Run(in storage: Allocator): i32 fails AllocError
-{
-    var counter = Counter { Remaining: 3 };
-    var mapped = counter.Map(|value| value + 1);
-    let values = await mapped.Collect[List[_], Error = AllocError](in: storage);
-    var total = 0;
-    for value in take values
-    {
-        total = total + value;
-    }
-    return total;
-}
-export func Main(in storage: Allocator): i32
-{
-    return await Run() catch { _ => 0, };
-}
-"""
-            )
-            |> Helpers.get
-
-        Assert.Equal(9, Helpers.run artifact.ExecutablePath)
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``omitted Map Error rejects incompatible source and callback failures``() =
-        let source =
-            """module Main;
+                """module Main;
 import Std.Kernel.{Iterator};
+
+enum SourceError { Exhausted }
+enum CallbackError { Rejected }
 
 struct Source
 {
-    Code: i32;
-    func Next(change self): Option[i32] fails i32 { fail self.Code; }
+    Remaining: i32;
+    func Next(change self): Option[i32] fails SourceError
+    {
+        if self.Remaining <= 0 { fail SourceError.Exhausted; }
+        let value = self.Remaining;
+        self.Remaining = value - 1;
+        return .Some(value);
+    }
 }
 conform Source to Iterator;
-func Flip(value: i32): i32 fails bool { fail true; }
-export func Main(): i32
+func Check(value: i32): i32 fails CallbackError
 {
-    var source = Source { Code: 1 };
-    var mapped = source.Map(|value| Flip(value));
-    return 0;
+    if value == 2 { fail CallbackError.Rejected; }
+    return value;
 }
-"""
-
-        match build source with
-        | Error(UserDiagnostics diagnostics) ->
-            Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Syntax)
-
-            Assert.Contains(
-                diagnostics,
-                fun diagnostic -> diagnostic.Id = "SEM083" || diagnostic.Id = "SEM137" || diagnostic.Id = "SEM095"
-            )
-        | value -> failwithf "expected incompatible omitted Error, got %A" value
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``explicit Map Error rejects an ineligible From contributor``() =
-        let source =
-            counterDeclarations
-            + """enum Left { A }
-func Flip(value: i32): i32 fails bool { fail true; }
-export func Main(): i32
+func Sum(remaining: i32): i32 fails SourceError | CallbackError
 {
-    var counter = Counter { Remaining: 1 };
-    var mapped = counter.Map[Error = Left](|value| Flip(value));
-    return 0;
-}
-"""
-
-        match build source with
-        | Error(UserDiagnostics diagnostics) ->
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM137" || diagnostic.Id = "SEM095")
-        | value -> failwithf "expected ineligible explicit Error, got %A" value
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``omitted Map Error does not use an expected MapIterator error``() =
-        let source =
-            counterDeclarations
-            + """export func Main(): i32
-{
-    var counter = Counter { Remaining: 1 };
-    let mapped: MapIterator[Counter, i32, Never, AllocError] = counter.Map(|value| value + 1);
-    return 0;
-}
-"""
-
-        match build source with
-        | Error(UserDiagnostics diagnostics) ->
-            Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Syntax)
-
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM022")
-        | value -> failwithf "expected omitted Error to ignore expected result, got %A" value
-
-    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
-    member _.``explicit Map Error keeps AllocError when contributors are infallible``() =
-        let artifact =
-            build (
-                counterDeclarations
-                + """func Run(in storage: Allocator): i32 fails AllocError
-{
-    var counter = Counter { Remaining: 1 };
-    var mapped: MapIterator[Counter, i32, Never, AllocError] =
-        counter.Map[Error = AllocError](|value| value + 1);
-    let values = await mapped.Collect(in: storage);
+    var source = Source { Remaining: remaining };
+    var mapped = source.Map(|value| try Check(value));
     var total = 0;
-    for value in take values
+    loop
     {
-        total = total + value;
+        let item = try mapped.Next();
+        if item is .Some(value) { total = total + value; } else { return total; }
     }
-    return total;
 }
-export func Main(in storage: Allocator): i32
+func Outcome(remaining: i32): i32
 {
-    return await Run() catch { _ => 0, };
+    return Sum(remaining) catch
+    {
+        error: SourceError => match error { SourceError.Exhausted => 10, },
+        error: CallbackError => match error { CallbackError.Rejected => 20, },
+    };
+}
+export func Main(): i32
+{
+    // Remaining 1 yields 1 then exhausts (source member); 3 yields 3 then
+    // the callback rejects 2 (callback member).
+    return Outcome(1) + Outcome(3) + 12;
 }
 """
             )
             |> Helpers.get
 
-        Assert.Equal(2, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
-    member _.``explicit Map Error preserves identity From of the source failure``() =
+    member _.``Map keeps the source failure identity when the callback is infallible``() =
         let artifact =
             build (
                 """module Main;
@@ -330,8 +275,8 @@ conform Source to Iterator;
 func Run(): i32 fails i32
 {
     var source = Source { Code: 7 };
-    var mapped = source.Map[Error = i32](|value| value + 1);
-    let first = await mapped.Next();
+    var mapped = source.Map(|value| value + 1);
+    let first = try mapped.Next();
     return match first
     {
         .None => 0,
@@ -340,13 +285,133 @@ func Run(): i32 fails i32
 }
 export func Main(): i32
 {
-    return await Run() catch { code => code, };
+    return Run() catch { code => code, };
 }
 """
             )
             |> Helpers.get
 
         Assert.Equal(7, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``Collect set converts per member into a derived wrapper at the boundary``() =
+        let artifact =
+            build (
+                """module Main;
+import Std.Kernel.{From, Iterator};
+
+enum StepError { Broken }
+@derive(From)
+union RunError { Step(StepError), Alloc(AllocError) }
+
+struct Steps
+{
+    Remaining: i32;
+    func Next(change self): Option[i32] fails StepError
+    {
+        if self.Remaining <= 0 { fail StepError.Broken; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining);
+    }
+}
+conform Steps to Iterator;
+func Run(in storage: Allocator): i32 fails RunError
+{
+    var steps = Steps { Remaining: 2 };
+    let values = try steps.Collect(in: storage);
+    return i32.Truncate(values.Count());
+}
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { .Step(.Broken) => 42, .Alloc(_) => 1, };
+}
+"""
+            )
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``deleted explicit Map Error selection no longer binds``() =
+        let diagnostics =
+            rejected (
+                counterDeclarations
+                + """enum Left { A }
+export func Main(): i32
+{
+    var counter = Counter { Remaining: 1 };
+    var mapped = counter.Map[Error = Left](|value| value + 1);
+    return 0;
+}
+"""
+            )
+
+        Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Semantic)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``deleted explicit Collect Error selection no longer binds``() =
+        let diagnostics =
+            rejected (
+                counterDeclarations
+                + """func Run(in storage: Allocator): i32 fails AllocError
+{
+    var counter = Counter { Remaining: 3 };
+    let values = try counter.Collect[List[_], Error = AllocError](in: storage);
+    return 0;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
+"""
+            )
+
+        Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Semantic)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MapIterator has no output Error parameter``() =
+        let diagnostics =
+            rejected (
+                counterDeclarations
+                + """export func Main(): i32
+{
+    var counter = Counter { Remaining: 1 };
+    let mapped: MapIterator[Counter, i32, Never, AllocError] = counter.Map(|value| value + 1);
+    return 0;
+}
+"""
+            )
+
+        Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Semantic)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``an unhandled Map set member is still rejected without conversion``() =
+        let diagnostics =
+            rejected (
+                """module Main;
+import Std.Kernel.{Iterator};
+
+enum SourceError { Exhausted }
+enum CallbackError { Rejected }
+struct Source
+{
+    Remaining: i32;
+    func Next(change self): Option[i32] fails SourceError { fail SourceError.Exhausted; }
+}
+conform Source to Iterator;
+func Check(value: i32): i32 fails CallbackError { fail CallbackError.Rejected; }
+func Run(): i32 fails SourceError
+{
+    var source = Source { Remaining: 1 };
+    var mapped = source.Map(|value| try Check(value));
+    let item = try mapped.Next();
+    return 0;
+}
+export func Main(): i32 { return Run() catch { _ => 0, }; }
+"""
+            )
+
+        Assert.Contains(
+            diagnostics,
+            fun diagnostic -> diagnostic.Id = "SEM137" && diagnostic.Message.Contains "CallbackError"
+        )
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
     member _.``Collect of an empty Copy iterator is empty``() =
@@ -356,7 +421,7 @@ export func Main(): i32
                 + """func Run(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: 0 };
-    let values = await counter.Collect(in: storage);
+    let values = try counter.Collect(in: storage);
     var total = 0;
     for value in take values
     {
@@ -366,7 +431,7 @@ export func Main(): i32
 }
 export func Main(in storage: Allocator): i32
 {
-    return await Run() catch { _ => 1, };
+    return Run() catch { _ => 1, };
 }
 """
             )
@@ -384,7 +449,7 @@ export func Main(in storage: Allocator): i32
     var counter = Counter { Remaining: 3 };
     var mapped = counter.Map(|value| value + 1);
     var filtered = mapped.Filter(|value| value % 2 == 0);
-    let values = await filtered.Collect(in: storage);
+    let values = try filtered.Collect(in: storage);
     var total = 0;
     for value in take values
     {
@@ -394,7 +459,7 @@ export func Main(in storage: Allocator): i32
 }
 export func Main(in storage: Allocator): i32
 {
-    return await Run() catch { _ => 0, };
+    return Run() catch { _ => 0, };
 }
 """
             )
@@ -411,7 +476,7 @@ export func Main(in storage: Allocator): i32
 {
     var counter = Counter { Remaining: 3 };
     var mapped = counter.Map(|value| value + 1);
-    let values = await mapped.Collect(in: storage);
+    let values = try mapped.Collect(in: storage);
     var total = 0;
     for value in take values
     {
@@ -426,7 +491,7 @@ func SumLoop(): i32
     var total = 0;
     loop
     {
-        let item = await mapped.Next();
+        let item = mapped.Next();
         if item is .Some(value)
         {
             total = total + value;
@@ -439,8 +504,8 @@ func SumLoop(): i32
 }
 export func Main(in storage: Allocator): i32
 {
-    let collected = await SumCollect() catch { _ => 0, };
-    let looped = await SumLoop();
+    let collected = SumCollect() catch { _ => 0, };
+    let looped = SumLoop();
     if collected == looped { return collected; }
     return 0;
 }
@@ -479,7 +544,7 @@ func ThroughMapError(): i32 fails i32
 {
     var ticks = Ticks { Remaining: 0 };
     var mapped = ticks.MapError(|error| error.Code);
-    let first = await mapped.Next();
+    let first = try mapped.Next();
     return match first
     {
         .None => 0,
@@ -498,7 +563,7 @@ func ThroughCatch(): i32 fails i32
 }
 export func Main(): i32
 {
-    let mapped = await ThroughMapError() catch { code => code, };
+    let mapped = ThroughMapError() catch { code => code, };
     let caught = ThroughCatch() catch { code => code, };
     if mapped == caught { return mapped; }
     return 0;
@@ -508,24 +573,6 @@ export func Main(): i32
             |> Helpers.get
 
         Assert.Equal(7, Helpers.run artifact.ExecutablePath)
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``duplicate Map Error labels are rejected``() =
-        let source =
-            counterDeclarations
-            + """export func Main(): i32
-{
-    var counter = Counter { Remaining: 1 };
-    var mapped = counter.Map[Error = AllocError, Error = AllocError](|value| value + 1);
-    return 0;
-}
-"""
-
-        match build source with
-        | Error(UserDiagnostics diagnostics) ->
-            Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Syntax)
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM230")
-        | value -> failwithf "expected duplicate Error label, got %A" value
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``Collect transfers move-only items``() =
@@ -554,12 +601,12 @@ conform Notes to Iterator;
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var notes = Notes { Remaining: 1 };
-    let values = await notes.Collect(in: storage);
+    let values = try notes.Collect(in: storage);
     return match values.GetChecked(0) { .None => 0, .Some(value) => value.Code, };
 }
 export func Main(in storage: Allocator): i32
 {
-    return await Run() catch { _ => 0, };
+    return Run() catch { _ => 0, };
 }
 """
 
@@ -608,7 +655,7 @@ conform Resources to Iterator;
 func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
     var source = Resources { Remaining: 2 };
-    use values = await source.Collect(in: storage);
+    use values = try source.Collect(in: storage);
     let count = i32.Truncate(values.Count());
     let first = match values.GetChecked(0) { .None => 0, .Some(value) => value.Code, };
     let second = match values.GetChecked(1) { .None => 0, .Some(value) => value.Code, };
@@ -619,7 +666,7 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocEr
 export func Main(in storage: Allocator): i32
 {
     let policy = ResourcePolicy.Active;
-    return await Run(policy: policy) catch { _ => 0, };
+    return Run(policy: policy) catch { _ => 0, };
 }
 """
 
@@ -627,7 +674,7 @@ export func Main(in storage: Allocator): i32
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "StdCore")>]
-    member _.``file read parse Collect matches an explicit loop on both source forms``() =
+    member _.``file parse Collect set with member arms matches its wrapper on both source forms``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let root = Helpers.testArtifactRoot "s11-file-collect"
@@ -641,22 +688,24 @@ import Std.Kernel.{From, Iterator};
 import Std.Platform.{File, FileError, Path, PathFromTextError, PathView};
 
 const RecordCount: usize = 3;
-const EmptyIndex: usize = 0;
+const FirstIndex: usize = 0;
 const SecondIndex: usize = 1;
 const ThirdIndex: usize = 2;
+const NoRecords: i32 = 0;
 const SingleRecord: i32 = 1;
 const TwoRecords: i32 = 2;
 const ThreeRecords: i32 = 3;
 const EmptyByte: u8 = 0;
-const Success: i32 = 42;
-const Failure: i32 = 0;
 const InvalidByte: u8 = 254;
+const Failure: i32 = 0;
+const PathCode: i32 = 4;
+const FileCode: i32 = 2;
+const AllocCode: i32 = 3;
 
-union ParseError
-{
-    InvalidRecord(u8),
-}
+union ParseError { InvalidRecord(u8) }
 
+// The hand-written wrapper the failure set replaces.
+@derive(From)
 union AppError
 {
     Path(PathFromTextError),
@@ -665,136 +714,79 @@ union AppError
     Parse(ParseError),
 }
 
-conform AppError to From[PathFromTextError]
-{
-    func From(take value: PathFromTextError): AppError { return AppError.Path(value); }
-}
-conform AppError to From[FileError]
-{
-    func From(take value: FileError): AppError { return AppError.File(value); }
-}
-conform AppError to From[AllocError]
-{
-    func From(take value: AllocError): AppError { return AppError.Alloc(value); }
-}
-conform AppError to From[ParseError]
-{
-    func From(take value: ParseError): AppError { return AppError.Parse(value); }
-}
-
-struct Loaded
+struct Records
 {
     First: u8;
     Second: u8;
     Third: u8;
     Remaining: i32;
-    func Next(change self): Option[u8] fails ParseError
+    func Next(change self): Option[u8]
     {
-        if self.Remaining <= 0 { return .None; }
+        if self.Remaining <= NoRecords { return .None; }
         let index = self.Remaining;
         self.Remaining = index - SingleRecord;
-        if index == TwoRecords
-        {
-            if self.Second >= InvalidByte { fail ParseError.InvalidRecord(self.Second); }
-        }
         if index == ThreeRecords { return .Some(self.First); }
         if index == TwoRecords { return .Some(self.Second); }
         return .Some(self.Third);
     }
 }
-conform Loaded to Iterator;
+conform Records to Iterator;
 
-func LoadRecords(path: PathView): Loaded fails FileError
+// The IO source: the records come from the file.
+func LoadRecords(path: PathView): Records fails FileError
 {
     var bytes: [u8; RecordCount] = [EmptyByte; RecordCount];
-    use file = File.OpenRead(path);
+    use file = try File.OpenRead(path);
     var buffer = bytes.AsMutableSpan();
-    let count = file.Read(change buffer);
+    let count = try file.Read(change buffer);
     file.Close();
     if count != RecordCount { panic; }
-    return Loaded { First: bytes[EmptyIndex], Second: bytes[SecondIndex], Third: bytes[ThirdIndex], Remaining: ThreeRecords };
+    return Records { First: bytes[FirstIndex], Second: bytes[SecondIndex], Third: bytes[ThirdIndex], Remaining: ThreeRecords };
 }
 
-func SumMapped(take source: Loaded, in storage: Allocator): i32 fails AppError
+func Parse(value: u8): i32 fails ParseError
 {
-    var records = source;
-    var mapped = records.MapError(|error| AppError.Parse(error));
-    var converted = mapped.Map(|value| i32.From(value));
-    let values = await converted.Collect[List[i32], Error = AppError](in: storage);
+    if value >= InvalidByte { fail ParseError.InvalidRecord(value); }
+    return i32.From(value);
+}
+
+// IO source, parsing Map and Collect compose FileError | ParseError | AllocError.
+func SumSet(in storage: Allocator): i32 fails PathFromTextError | FileError | ParseError | AllocError
+{
+    let path = try Path.FromText("records.bin");
+    var records = try LoadRecords(path.AsView());
+    var parsed = records.Map(|value| try Parse(value));
+    let values = try parsed.Collect(in: storage);
     var total = 0;
-    for value in take values
-    {
-        total = total + value;
-    }
+    for value in take values { total = total + value; }
     return total;
 }
 
-func SumLoop(take source: Loaded): i32 fails AppError
+// The same pipeline through the wrapper error: every set member converts by
+// its one derived From case at the boundary.
+func SumWrapped(in storage: Allocator): i32 fails AppError
 {
-    var records = source;
-    var total = 0;
-    loop
-    {
-        let item = records.Next();
-        if item is .Some(value)
-        {
-            total = total + i32.From(value);
-        }
-        else
-        {
-            return total;
-        }
-    }
-}
-
-func SumCollected(take source: Loaded, in storage: Allocator): i32 fails AppError
-{
-    var records = source;
-    var converted = records.Map[Error = AppError](|value| i32.From(value));
-    let values = await converted.Collect[List[i32], Error = AppError](in: storage);
-    var total = 0;
-    for value in take values
-    {
-        total = total + value;
-    }
-    return total;
-}
-
-func Run(in storage: Allocator): i32 fails AppError
-{
-    let path = Path.FromText("records.bin");
-    var mappedSource = LoadRecords(path.AsView());
-    var loopSource = LoadRecords(path.AsView());
-    var collectedSource = LoadRecords(path.AsView());
-    let mapped = await SumMapped(take mappedSource, in: storage) catch
-    {
-        .Parse(.InvalidRecord(byte)) => i32.From(byte),
-        _ => Failure,
-    };
-    let looped = SumLoop(take loopSource) catch
-    {
-        .Parse(.InvalidRecord(byte)) => i32.From(byte),
-        _ => Failure,
-    };
-    let collected = await SumCollected(take collectedSource, in: storage) catch
-    {
-        .Parse(.InvalidRecord(byte)) => i32.From(byte),
-        _ => Failure,
-    };
-    if mapped == looped and looped == collected { return collected; }
-    return Failure;
+    return try SumSet();
 }
 
 export func Main(in storage: Allocator): i32
 {
-    return await Run() catch
+    let members = SumSet() catch
     {
-        error => match error
-        {
-            .Parse(_) => 9,
-            _ => Failure,
-        },
+        error: ParseError => match error { .InvalidRecord(byte) => i32.From(byte), },
+        error: FileError => FileCode,
+        error: AllocError => AllocCode,
+        error: PathFromTextError => PathCode,
     };
+    let wrapped = SumWrapped() catch
+    {
+        .Parse(.InvalidRecord(byte)) => i32.From(byte),
+        .File(_) => FileCode,
+        .Alloc(_) => AllocCode,
+        .Path(_) => PathCode,
+    };
+    if members == wrapped { return members; }
+    return Failure;
 }
 """
 
@@ -825,7 +817,6 @@ export func Main(in storage: Allocator): i32
 
         let output = Path.Combine(root, "out")
         let artifact = Service.build manifest output |> Helpers.get
-        File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 20uy; 12uy |])
 
         let run expected executable =
             let start =
@@ -835,6 +826,10 @@ export func Main(in storage: Allocator): i32
             launched.WaitForExit()
             Assert.Equal(expected, launched.ExitCode)
 
+        // The missing file selects the FileError member on both routes.
+        run 2 artifact.ExecutablePath
+
+        File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 20uy; 12uy |])
         run 42 artifact.ExecutablePath
 
         File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 254uy; 12uy |])
@@ -906,3 +901,6 @@ export func Main(in storage: Allocator): i32
 
         File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 255uy; 12uy |])
         run 255 (link (Path.Combine(root, "source-free-invalid-255")) compiled.Artifact.ObjectBytes)
+
+        File.Delete(Path.Combine(root, "records.bin"))
+        run 2 (link (Path.Combine(root, "source-free-missing")) compiled.Artifact.ObjectBytes)

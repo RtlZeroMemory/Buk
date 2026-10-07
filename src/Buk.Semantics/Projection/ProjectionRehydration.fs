@@ -338,12 +338,22 @@ module internal ProjectionRehydration =
                 |> Result.bind (fun source ->
                     required resolveType "failure target" target
                     |> Result.bind (fun target ->
-                        members |> List.map (fun member' ->
-                            match member'.Kind, member'.Keys, member'.Numbers, member'.Flags, member'.Texts, member'.Children with
+                        members
+                        |> List.map (fun member' ->
+                            match
+                                member'.Kind,
+                                member'.Keys,
+                                member'.Numbers,
+                                member'.Flags,
+                                member'.Texts,
+                                member'.Children
+                            with
                             | "failure.member", conversions, [], [], [], [] when conversions.Length <= 1 ->
                                 required resolveType "failure member" member'.NodeTypeKey
                                 |> Result.bind (fun typeId ->
-                                    conversions |> List.map (required resolveFunction "failure conversion") |> collect
+                                    conversions
+                                    |> List.map (required resolveFunction "failure conversion")
+                                    |> collect
                                     |> Result.map (fun conversions -> typeId, List.tryHead conversions))
                             | _ -> Error(VerificationFailed "BKI229 malformed generic HIR failure-set member"))
                         |> collect

@@ -130,10 +130,20 @@ module internal FailureBinding =
     // remaining member. The driver supplies coverage and the normal fail owner
     // checks propagation, authority and cleanup when these arms bind.
     let forwardingMemberArms range (catchToken: Token) takes (cases: SemanticCase list) =
-        cases |> List.map (fun case ->
-            let binding = { catchToken with Text = catchToken.Text + "." + case.Name; Range = range }
-            let caseName = { catchToken with Text = case.Name; Range = SyntheticOrigin.range }
-            { Pattern = CasePattern(None, Some caseName, [ BindingPattern(binding, takes case.Fields.Head.Type) ], range)
+        cases
+        |> List.map (fun case ->
+            let binding =
+                { catchToken with
+                    Text = catchToken.Text + "." + case.Name
+                    Range = range }
+
+            let caseName =
+                { catchToken with
+                    Text = case.Name
+                    Range = SyntheticOrigin.range }
+
+            { Pattern =
+                CasePattern(None, Some caseName, [ BindingPattern(binding, takes case.Fields.Head.Type) ], range)
               Condition = None
               Value = FailExpression(NameExpression binding, range)
               Range = range })
@@ -198,7 +208,7 @@ module internal FailureBinding =
 
     // Call failure admission precedes conversion demand. Capture and infallible
     // calls need no conversion or outgoing ownership validation. `fails Never`
-    // is uninhabited, so Iterator.Next after MergeFailure to Never is an
+    // is uninhabited, so Iterator.Next whose normalized set is Never is an
     // ordinary success edge: Main calling mapped.Next() needs no catch.
     type CallFailurePreparation =
         | CallFailureReady of BoundCallFailure option

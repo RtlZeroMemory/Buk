@@ -853,7 +853,12 @@ module internal ClosureBinding =
                         failure
                     )
                 | BoundFail(local, value, failure, BoundCapture) when propagate failure ->
-                    BoundFail(local, propagateReturnedFailure value, closureFailureType |> Option.get, disposition failure)
+                    BoundFail(
+                        local,
+                        propagateReturnedFailure value,
+                        closureFailureType |> Option.get,
+                        disposition failure
+                    )
                 | BoundFail(local, value, failure, disposition) ->
                     BoundFail(local, propagateReturnedFailure value, failure, disposition)
                 | BoundTryResult(value, ok, okField, error, errorField, local, failure, BoundCapture) when

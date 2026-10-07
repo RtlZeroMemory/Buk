@@ -310,7 +310,21 @@ module internal ProjectionIndexVerify =
         (relationHashes: string list)
         (accesses: BoundaryAccess list)
         =
-        SemanticIdentity.callableTypeIdentity unsafeCallerObligation scoped escaping noAlloc nonBlocking noPanic noTrap invocation parameterModes referencedTypes execution (SemanticIdentity.effectIdentity effects.Domains effects.Blocking) relationHashes accesses
+        SemanticIdentity.callableTypeIdentity
+            unsafeCallerObligation
+            scoped
+            escaping
+            noAlloc
+            nonBlocking
+            noPanic
+            noTrap
+            invocation
+            parameterModes
+            referencedTypes
+            execution
+            (SemanticIdentity.effectIdentity effects.Domains effects.Blocking)
+            relationHashes
+            accesses
 
     let callableExecutionIdentity =
         function
@@ -2304,14 +2318,22 @@ module internal ProjectionIndexVerify =
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
                             || members.Length < 2
                             || (members |> List.distinct).Length <> members.Length
-                            || members <> (members |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(StableKey.value left, StableKey.value right)))
+                            || members
+                               <> (members
+                                   |> List.sortWith (fun left right ->
+                                       StringComparer.Ordinal.Compare(StableKey.value left, StableKey.value right)))
                             || members.Length <> type'.Cases.Length
                             || not type'.Fields.IsEmpty
                             || type'.Representation.IsSome
                             || type'.InlineOpaque
                             || (members |> List.exists (validType declaration >> not))
                             || (members.Length = type'.Cases.Length
-                                && List.exists2 (fun member' (case: CaseContract) -> case.Fields |> List.map (fun (field: FieldContract) -> field.TypeKey) <> [ member' ]) members type'.Cases)
+                                && List.exists2
+                                    (fun member' (case: CaseContract) ->
+                                        case.Fields |> List.map (fun (field: FieldContract) -> field.TypeKey)
+                                        <> [ member' ])
+                                    members
+                                    type'.Cases)
                         | CFunctionPointerContract(_, parameters, result) ->
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
                             || not (validType declaration result)

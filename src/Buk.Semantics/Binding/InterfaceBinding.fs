@@ -302,8 +302,15 @@ module internal InterfaceBinding =
             None, context
         | Some name ->
             let typeId, next = SemanticContext.addType context
-            SemanticTypeCatalog.registerStableTypeKey catalog typeId
-                (SemanticIdentity.nestedKey (SemanticTypeCatalog.stableInterfaceKey catalog draft.Header.InterfaceId) "associated" name.Text)
+
+            SemanticTypeCatalog.registerStableTypeKey
+                catalog
+                typeId
+                (SemanticIdentity.nestedKey
+                    (SemanticTypeCatalog.stableInterfaceKey catalog draft.Header.InterfaceId)
+                    "associated"
+                    name.Text)
+
             draft.Substitution <- Map.add $"Self.{name.Text}" typeId draft.Substitution
 
             let parameter =
@@ -654,8 +661,17 @@ module internal InterfaceBinding =
             parameters
             |> List.iter (fun parameter ->
                 SemanticTypeCatalog.registerParameter catalog parameter
-                let owner = SemanticIdentity.nestedKey (SemanticTypeCatalog.stableInterfaceKey catalog draft.Header.InterfaceId) "member" name.Text
-                SemanticTypeCatalog.registerStableTypeKey catalog parameter.TypeId (SemanticIdentity.nestedKey owner "parameter" parameter.Name))
+
+                let owner =
+                    SemanticIdentity.nestedKey
+                        (SemanticTypeCatalog.stableInterfaceKey catalog draft.Header.InterfaceId)
+                        "member"
+                        name.Text
+
+                SemanticTypeCatalog.registerStableTypeKey
+                    catalog
+                    parameter.TypeId
+                    (SemanticIdentity.nestedKey owner "parameter" parameter.Name))
 
             let substitution =
                 parameters

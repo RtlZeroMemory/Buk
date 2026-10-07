@@ -934,19 +934,32 @@ module internal ProjectionGenericVerify =
         let validFailureSetNode constraints (node: GenericHirNode) =
             let members typeKey =
                 resolvedCapsuleTypeShape typeKey
-                |> Option.bind (fun shape -> match shape.Kind with FailureSetContract members -> Some members | _ -> None)
+                |> Option.bind (fun shape ->
+                    match shape.Kind with
+                    | FailureSetContract members -> Some members
+                    | _ -> None)
+
             match node.Keys with
             | [ source; target ] when node.Numbers.IsEmpty && node.Flags.IsEmpty && node.Texts.IsEmpty ->
                 let expected = members source |> Option.defaultValue [ source ]
+
                 (node.Children |> List.map _.NodeTypeKey) = expected
-                && (node.Children |> List.forall (fun member' ->
-                    member'.Kind = "failure.member" && member'.Numbers.IsEmpty && member'.Flags.IsEmpty
-                    && member'.Texts.IsEmpty && member'.Children.IsEmpty
-                    && (match members target, member'.Keys with
-                        | Some targetMembers, [] -> List.contains member'.NodeTypeKey targetMembers
-                        | None, [] -> (members source).IsSome && (member'.NodeTypeKey = target || AuthenticatedTypeIdentity.tryStableKey (StableKey.value member'.NodeTypeKey) = Some NeverType)
-                        | None, [ _ ] -> (members source).IsSome && validFailureConversionNode constraints member'
-                        | _ -> false)))
+                && (node.Children
+                    |> List.forall (fun member' ->
+                        member'.Kind = "failure.member"
+                        && member'.Numbers.IsEmpty
+                        && member'.Flags.IsEmpty
+                        && member'.Texts.IsEmpty
+                        && member'.Children.IsEmpty
+                        && (match members target, member'.Keys with
+                            | Some targetMembers, [] -> List.contains member'.NodeTypeKey targetMembers
+                            | None, [] ->
+                                (members source).IsSome
+                                && (member'.NodeTypeKey = target
+                                    || AuthenticatedTypeIdentity.tryStableKey (StableKey.value member'.NodeTypeKey) = Some
+                                        NeverType)
+                            | None, [ _ ] -> (members source).IsSome && validFailureConversionNode constraints member'
+                            | _ -> false)))
             | _ -> false
 
         let functionUnsafeCache = Dictionary<StableKey, bool option>()
@@ -1349,7 +1362,8 @@ module internal ProjectionGenericVerify =
                     not (isType node.NodeTypeKey)
                     || (node.Kind = "failure.from"
                         && not (validFailureConversionNode definition.Constraints node))
-                    || (node.Kind = "failure.set" && not (validFailureSetNode definition.Constraints node))
+                    || (node.Kind = "failure.set"
+                        && not (validFailureSetNode definition.Constraints node))
                     || (node.Kind = "const-associated" && not (validAssociatedNode definition node))
                     || (node.Kind = "const-parameter"
                         && (match node.Keys with

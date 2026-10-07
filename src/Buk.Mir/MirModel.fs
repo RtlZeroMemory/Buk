@@ -894,7 +894,11 @@ type MirTypeKind =
 
 [<RequireQualifiedAccess>]
 module MirTypeKind =
-    let isUnion = function MirUnion | MirFailureSet _ -> true | _ -> false
+    let isUnion =
+        function
+        | MirUnion
+        | MirFailureSet _ -> true
+        | _ -> false
 
 type MirCaseDefinition =
     { CaseId: CaseId

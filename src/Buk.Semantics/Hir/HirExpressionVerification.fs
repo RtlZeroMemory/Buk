@@ -378,7 +378,13 @@ module internal HirExpressionVerification =
                     application.TemplateTypeId
                 | _ -> typeId
 
-    let rec validConversionWithFacts (context: HirBodyVerificationContext) verifyingFunctionId source target conversion =
+    let rec validConversionWithFacts
+        (context: HirBodyVerificationContext)
+        verifyingFunctionId
+        source
+        target
+        conversion
+        =
 
         match conversion with
         | HirFailureIdentity -> source = target || isNeverType context source
@@ -389,15 +395,31 @@ module internal HirExpressionVerification =
         | HirFailureSetConversion(declaredSource, declaredTarget, members) ->
             let setMembers typeId =
                 Map.tryFind typeId context.TypeDefinitions
-                |> Option.bind (fun definition -> match definition.Kind with HirFailureSet members -> Some members | _ -> None)
-            declaredSource = source && declaredTarget = target
+                |> Option.bind (fun definition ->
+                    match definition.Kind with
+                    | HirFailureSet members -> Some members
+                    | _ -> None)
+
+            declaredSource = source
+            && declaredTarget = target
             && (members |> List.map fst) = (setMembers source |> Option.defaultValue [ source ])
             && (match setMembers target with
-                | Some targetMembers -> members |> List.forall (fun (member', conversion) -> conversion.IsNone && List.contains member' targetMembers)
+                | Some targetMembers ->
+                    members
+                    |> List.forall (fun (member', conversion) ->
+                        conversion.IsNone && List.contains member' targetMembers)
                 | None ->
                     (setMembers source).IsSome
-                    && (members |> List.forall (fun (member', conversion) ->
-                        validConversionWithFacts context verifyingFunctionId member' target (conversion |> Option.map HirFailureFrom |> Option.defaultValue HirFailureIdentity))))
+                    && (members
+                        |> List.forall (fun (member', conversion) ->
+                            validConversionWithFacts
+                                context
+                                verifyingFunctionId
+                                member'
+                                target
+                                (conversion
+                                 |> Option.map HirFailureFrom
+                                 |> Option.defaultValue HirFailureIdentity))))
 
 
     let validSourceConversionWithFacts (context: HirBodyVerificationContext) verifyingFunctionId source conversion =
@@ -406,7 +428,8 @@ module internal HirExpressionVerification =
         match conversion with
         | HirFailureIdentity -> true
         | HirFailureSetConversion(declaredSource, target, _) ->
-            declaredSource = source && validConversionWithFacts context verifyingFunctionId source target conversion
+            declaredSource = source
+            && validConversionWithFacts context verifyingFunctionId source target conversion
         | HirFailureFrom functionId ->
             match Map.tryFind functionId callSignatures with
             | Some([ Take ], [ parameter ], target, None) ->
@@ -492,7 +515,10 @@ module internal HirExpressionVerification =
         match capturedFailures expression with
         | [] -> None
         | members ->
-            SemanticTypeCatalog.tryNormalizedFailureType context.ActiveAssociatedSubstitutions.Catalog (Map.tryFind NeverType context.Program.AuthenticatedTypes) members
+            SemanticTypeCatalog.tryNormalizedFailureType
+                context.ActiveAssociatedSubstitutions.Catalog
+                (Map.tryFind NeverType context.Program.AuthenticatedTypes)
+                members
 
 
     let crossingFactTableWithFacts (context: HirBodyVerificationContext) root =

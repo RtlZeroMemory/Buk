@@ -24,31 +24,64 @@ type FailureSetTests() =
         |> Helpers.get
 
     let failure name (program: ExecutableProgram) =
-        program.Module.Functions |> List.find (fun function' -> function'.Name = name) |> _.FailureType |> Option.get
+        program.Module.Functions
+        |> List.find (fun function' -> function'.Name = name)
+        |> _.FailureType
+        |> Option.get
 
     [<Fact>]
     member _.``sets flatten and canonicalize independent of source order``() =
-        let program = bind "func Left(): i32 fails A | B { return 42; } func Right(): i32 fails B | (A | B) { return 42; } export func Main(): i32 { return 42; }"
+        let program =
+            bind
+                "func Left(): i32 fails A | B { return 42; } func Right(): i32 fails B | (A | B) { return 42; } export func Main(): i32 { return 42; }"
+
         Assert.Equal(failure "Left" program, failure "Right" program)
-        let definition = program.Module.Types |> List.find (fun definition -> definition.TypeId = failure "Left" program)
+
+        let definition =
+            program.Module.Types
+            |> List.find (fun definition -> definition.TypeId = failure "Left" program)
+
         match definition.Kind with
         | FailureSetType members ->
             Assert.Equal(2, members.Length)
-            Assert.Equal<Buk.Base.TypeId list>(members, definition.Cases |> List.map (fun case -> Assert.Single(case.Fields).Type))
-            let keys = members |> List.map (fun member' -> program.Module.StableTypeKeys[member'])
+
+            Assert.Equal<Buk.Base.TypeId list>(
+                members,
+                definition.Cases |> List.map (fun case -> Assert.Single(case.Fields).Type)
+            )
+
+            let keys =
+                members |> List.map (fun member' -> program.Module.StableTypeKeys[member'])
+
             Assert.Equal<string list>(List.sort keys, keys)
         | _ -> failwith "a distinct pair did not retain its failure-set representation"
-        program |> Hir.lower |> Hir.verify (Helpers.builtins (Helpers.semanticContext ())) |> Helpers.get |> ignore
+
+        program
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins (Helpers.semanticContext ()))
+        |> Helpers.get
+        |> ignore
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-deleted generic sets collapse and reorder in a consumer``() =
-        let source = "module Main; import Failures.{A, Forward}; enum B { Two } export func Main(): i32 { let first = Forward[A]() catch { _ => 20, }; let second = Forward[B]() catch { _ => 22, }; return first + second; }"
+        let source =
+            "module Main; import Failures.{A, Forward}; enum B { Two } export func Main(): i32 { let first = Forward[A]() catch { _ => 20, }; let second = Forward[B]() catch { _ => 22, }; return first + second; }"
+
         let root = Helpers.tempSourcePackage source
         let library = Path.Combine(root, "failures")
         Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
         let librarySource = Path.Combine(library, "src", "failures.buk")
-        File.WriteAllText(librarySource, "module Failures; export enum A { One } func ReadA(): i32 fails A { fail A.One; } export func Forward[E](): i32 fails E | A { return try ReadA(); }")
-        File.WriteAllText(Path.Combine(library, "buk.toml"), "[package]\nname = \"failure-sets\"\nkind = \"library\"\nroot = \"src\"\n")
+
+        File.WriteAllText(
+            librarySource,
+            "module Failures; export enum A { One } func ReadA(): i32 fails A { fail A.One; } export func Forward[E](): i32 fails E | A { return try ReadA(); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"failure-sets\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
         let manifest = Path.Combine(root, "buk.toml")
         File.AppendAllText(manifest, "\n[dependencies]\nfailures = { path = \"failures\" }\n")
         let output = Path.Combine(root, "out")
@@ -56,6 +89,7 @@ type FailureSetTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         File.Delete librarySource
         File.Delete(Path.Combine(root, "src", "main.buk"))
+
         let compiled =
             Service.compilePublishedSourceFree
                 (Target.admittedHost () |> Helpers.get)
@@ -63,71 +97,149 @@ type FailureSetTests() =
                 (Encoding.UTF8.GetBytes source)
                 [ StableKey.create "failure-sets" |> Helpers.get, Path.Combine(output, "failure-sets.bki"), true ]
             |> Helpers.get
-        let executable = NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "source-free"))
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(output, "source-free"))
+
         Assert.Equal(42, Helpers.run executable)
 
     [<Fact>]
     member _.``scalar failures inject into a containing set``() =
-        let program = bind "func Read(): i32 fails A { fail A.One; } func Forward(): i32 fails A | B { return try Read(); } export func Main(): i32 { return Forward() catch { _ => 42, }; }"
-        program |> Hir.lower |> Hir.verify (Helpers.builtins (Helpers.semanticContext ())) |> Helpers.get |> ignore
+        let program =
+            bind
+                "func Read(): i32 fails A { fail A.One; } func Forward(): i32 fails A | B { return try Read(); } export func Main(): i32 { return Forward() catch { _ => 42, }; }"
+
+        program
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins (Helpers.semanticContext ()))
+        |> Helpers.get
+        |> ignore
 
     [<Fact>]
     member _.``type arms handle every normalized set member``() =
-        let program = bind "func Read(): i32 fails A | B { fail A.One; } export func Main(): i32 { return Read() catch { error: A => match error { A.One => 42, }, error: B => match error { B.Two => 0, }, }; }"
-        program |> Hir.lower |> Hir.verify (Helpers.builtins (Helpers.semanticContext ())) |> Helpers.get |> ignore
+        let program =
+            bind
+                "func Read(): i32 fails A | B { fail A.One; } export func Main(): i32 { return Read() catch { error: A => match error { A.One => 42, }, error: B => match error { B.Two => 0, }, }; }"
+
+        program
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins (Helpers.semanticContext ()))
+        |> Helpers.get
+        |> ignore
 
     [<Fact>]
     member _.``catch merges distinct captured call failures``() =
-        let program = bind "func First(): i32 fails A { return 1; } func Second(): i32 fails B { return 2; } export func Main(): i32 { return (First() + Second()) catch { error: A => 0, error: B => 0, }; }"
-        program |> Hir.lower |> Hir.verify (Helpers.builtins (Helpers.semanticContext ())) |> Helpers.get |> ignore
+        let program =
+            bind
+                "func First(): i32 fails A { return 1; } func Second(): i32 fails B { return 2; } export func Main(): i32 { return (First() + Second()) catch { error: A => 0, error: B => 0, }; }"
+
+        program
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins (Helpers.semanticContext ()))
+        |> Helpers.get
+        |> ignore
 
     [<Fact>]
     member _.``partial catch forwards only its remaining member``() =
-        let program = bind "func Read(): i32 fails A | B { fail B.Two; } func Partial(): i32 fails B { return try (Read() catch { error: A => 40, }); } export func Main(): i32 { return Partial() catch { error: B => 42, }; }"
-        Assert.Equal(failure "Partial" program, (program.Module.Types |> List.find (fun definition -> definition.Name = "B")).TypeId)
-        program |> Hir.lower |> Hir.verify (Helpers.builtins (Helpers.semanticContext ())) |> Helpers.get |> ignore
+        let program =
+            bind
+                "func Read(): i32 fails A | B { fail B.Two; } func Partial(): i32 fails B { return try (Read() catch { error: A => 40, }); } export func Main(): i32 { return Partial() catch { error: B => 42, }; }"
+
+        Assert.Equal(
+            failure "Partial" program,
+            (program.Module.Types |> List.find (fun definition -> definition.Name = "B")).TypeId
+        )
+
+        program
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins (Helpers.semanticContext ()))
+        |> Helpers.get
+        |> ignore
 
     [<Fact>]
     member _.``partial catch retains the outer try obligation``() =
-        match Helpers.bind "module Main; enum A { One } enum B { Two } func Read(): i32 fails A | B { return 42; } func Partial(): i32 fails B { return Read() catch { error: A => 40, }; } export func Main(): i32 { return 42; }" with
-        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "SEM410" && problem.Message.Contains("partial catch"))
+        match
+            Helpers.bind
+                "module Main; enum A { One } enum B { Two } func Read(): i32 fails A | B { return 42; } func Partial(): i32 fails B { return Read() catch { error: A => 40, }; } export func Main(): i32 { return 42; }"
+        with
+        | Error problems ->
+            Assert.Contains(problems, fun problem -> problem.Id = "SEM410" && problem.Message.Contains("partial catch"))
         | Ok _ -> failwith "a residual partial-catch edge had no marker"
 
     [<Fact>]
     member _.``type arms reject a nonmember``() =
-        match Helpers.bind "module Main; enum A { One } enum B { Two } enum Outside { Other } func Read(): i32 fails A | B { return 42; } export func Main(): i32 { return Read() catch { error: Outside => 0, _ => 42, }; }" with
-        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "SEM386" && problem.Message.Contains("Outside"))
+        match
+            Helpers.bind
+                "module Main; enum A { One } enum B { Two } enum Outside { Other } func Read(): i32 fails A | B { return 42; } export func Main(): i32 { return Read() catch { error: Outside => 0, _ => 42, }; }"
+        with
+        | Error problems ->
+            Assert.Contains(problems, fun problem -> problem.Id = "SEM386" && problem.Message.Contains("Outside"))
         | Ok _ -> failwith "a type arm selected a nonmember"
 
     [<Theory>]
     [<InlineData("error: A => 1, error: A => 2, error: B => 3,")>]
     [<InlineData("_ => 1, error: A => 2,")>]
     member _.``type arms preserve duplicate and unreachable coverage``(arms: string) =
-        match Helpers.bind ("module Main; enum A { One } enum B { Two } func Read(): i32 fails A | B { return 42; } export func Main(): i32 { return Read() catch { " + arms + " }; }") with
-        | Error problems -> Assert.Contains(problems, fun problem -> problem.Message.Contains("unreachable") || problem.Message.Contains("duplicate"))
+        match
+            Helpers.bind (
+                "module Main; enum A { One } enum B { Two } func Read(): i32 fails A | B { return 42; } export func Main(): i32 { return Read() catch { "
+                + arms
+                + " }; }"
+            )
+        with
+        | Error problems ->
+            Assert.Contains(
+                problems,
+                fun problem -> problem.Message.Contains("unreachable") || problem.Message.Contains("duplicate")
+            )
         | Ok _ -> failwith "a duplicate or unreachable type arm was accepted"
 
     [<Fact>]
     member _.``set propagation rejects a missing member by name``() =
-        match Helpers.bind "module Main; enum A { One } enum B { Two } enum MissingError { Three } func Read(): i32 fails A | MissingError { return 42; } func Forward(): i32 fails A | B { return try Read(); } export func Main(): i32 { return 42; }" with
-        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "SEM385" && problem.Message.Contains("MissingError"))
+        match
+            Helpers.bind
+                "module Main; enum A { One } enum B { Two } enum MissingError { Three } func Read(): i32 fails A | MissingError { return 42; } func Forward(): i32 fails A | B { return try Read(); } export func Main(): i32 { return 42; }"
+        with
+        | Error problems ->
+            Assert.Contains(problems, fun problem -> problem.Id = "SEM385" && problem.Message.Contains("MissingError"))
         | Ok _ -> failwith "a non-subset failure set propagated"
 
     [<Fact>]
     member _.``Never and duplicates collapse to the member or Never``() =
-        let program = bind "func Left(): i32 fails Never | A | A { return 42; } func Right(): i32 fails A { return 42; } func Empty(): i32 fails Never | Never { return 42; } export func Main(): i32 { return 42; }"
+        let program =
+            bind
+                "func Left(): i32 fails Never | A | A { return 42; } func Right(): i32 fails A { return 42; } func Empty(): i32 fails Never | Never { return 42; } export func Main(): i32 { return 42; }"
+
         Assert.Equal(failure "Left" program, failure "Right" program)
-        let never = program.Module.Types |> List.find (fun definition -> definition.Name = "Never")
+
+        let never =
+            program.Module.Types |> List.find (fun definition -> definition.Name = "Never")
+
         Assert.Equal(never.TypeId, failure "Empty" program)
 
     [<Fact>]
     member _.``generic set collapses when its argument is already a member``() =
-        let program = bind "func Read[E](): i32 fails E | A { return 42; } export func Main(): i32 { return Read[A]() catch { _ => 0, }; }"
+        let program =
+            bind
+                "func Read[E](): i32 fails E | A { return 42; } export func Main(): i32 { return Read[A]() catch { _ => 0, }; }"
+
         let a = program.Module.Types |> List.find (fun definition -> definition.Name = "A")
         Assert.Single program.Module.FunctionApplications |> ignore
-        let main = program.Module.Functions |> List.find (fun function' -> function'.Name = "Main")
+
+        let main =
+            program.Module.Functions |> List.find (fun function' -> function'.Name = "Main")
+
         match Assert.Single(main.Body.Statements) with
         | BoundReturn(_, { Kind = BoundCatch({ Kind = BoundCall(_, failure, _, _) }, _, _, _) }, _) ->
             Assert.Equal(Some a.TypeId, failure)
         | _ -> failwith "the concrete generic call was not retained in Main"
-        program |> Hir.lower |> Hir.verify (Helpers.builtins (Helpers.semanticContext ())) |> Helpers.get |> ignore
+
+        program
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins (Helpers.semanticContext ()))
+        |> Helpers.get
+        |> ignore

@@ -256,8 +256,14 @@ module internal ProjectionTypeIndex =
                 symbolicTypes.Add declaration.DeclarationKey |> ignore
             | _ -> ()
 
-        let declarationDependencies = declarations |> List.map (fun declaration -> declaration.DeclarationKey, declarationTypeReferences declaration)
-        let nodeCount = int64 typeApplications.Length + int64 fixedArrays.Length + int64 declarationDependencies.Length
+        let declarationDependencies =
+            declarations
+            |> List.map (fun declaration -> declaration.DeclarationKey, declarationTypeReferences declaration)
+
+        let nodeCount =
+            int64 typeApplications.Length
+            + int64 fixedArrays.Length
+            + int64 declarationDependencies.Length
 
         let edgeCount =
             (typeApplications
@@ -377,7 +383,8 @@ module internal ProjectionTypeIndex =
             | true, values -> values.Add parent
             | false, _ -> parents[child] <- ResizeArray([ parent ])
 
-        let declarationChildren = declarations |> Map.map (fun _ -> declarationTypeReferences)
+        let declarationChildren =
+            declarations |> Map.map (fun _ -> declarationTypeReferences)
 
         let escapingCallableKeys =
             declarations

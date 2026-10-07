@@ -167,14 +167,24 @@ module StableKey =
 [<RequireQualifiedAccess>]
 module internal SemanticIdentity =
     let declarationKey package moduleName kind name =
-        StableKey.create $"{package}/{moduleName}/{kind}/{name}" |> Result.defaultWith invalidOp
+        StableKey.create $"{package}/{moduleName}/{kind}/{name}"
+        |> Result.defaultWith invalidOp
 
     let nestedKey owner kind name =
-        StableKey.create $"{StableKey.value owner}/{kind}/{name}" |> Result.defaultWith invalidOp
+        StableKey.create $"{StableKey.value owner}/{kind}/{name}"
+        |> Result.defaultWith invalidOp
 
     let conformanceKey prefix target interfaceKey arguments =
-        let head = StableKey.value target + ":" + StableKey.value interfaceKey + "[" + (List.map StableKey.value arguments |> String.concat ",") + "]"
-        StableKey.create $"{prefix}/conformance/{ContentHash.ofString head |> ContentHash.value}" |> Result.defaultWith invalidOp
+        let head =
+            StableKey.value target
+            + ":"
+            + StableKey.value interfaceKey
+            + "["
+            + (List.map StableKey.value arguments |> String.concat ",")
+            + "]"
+
+        StableKey.create $"{prefix}/conformance/{ContentHash.ofString head |> ContentHash.value}"
+        |> Result.defaultWith invalidOp
 
     type ScalarAtom =
         | Value of ScalarConstantValue option
@@ -189,11 +199,15 @@ module internal SemanticIdentity =
             | Value(Some(ScalarInt32 value)) -> [ "i"; value.ToString(CultureInfo.InvariantCulture) ]
             | Value(Some(ScalarInt64 value)) -> [ "l"; value.ToString(CultureInfo.InvariantCulture) ]
             | Value(Some(ScalarUnsigned value)) -> [ "u"; value.ToString(CultureInfo.InvariantCulture) ]
-            | Value(Some(ScalarBoolean value)) -> [ "b"; if value then "1" else "0" ]
+            | Value(Some(ScalarBoolean value)) ->
+                [ "b"
+                  if value then "1" else "0" ]
             | Value None -> [ "invalid" ]
             | Parameter key -> [ "p"; StableKey.value key ]
             | Associated(subject, interfaceKey, arguments, name) ->
-                [ "assoc"; StableKey.value subject; StableKey.value interfaceKey
+                [ "assoc"
+                  StableKey.value subject
+                  StableKey.value interfaceKey
                   Convert.ToHexString(Encoding.UTF8.GetBytes name)
                   arguments.Length.ToString(CultureInfo.InvariantCulture)
                   yield! arguments |> List.map StableKey.value ]
@@ -224,14 +238,19 @@ module internal SemanticIdentity =
                   | BoundGreater -> "gt"
                   | BoundGreaterEqual -> "ge"
                   | _ -> "invalid" ]
+
         StableKey.value valueType :: tokens
 
     let scalarConstantKey shape =
         let identity = shape |> ContentHash.ofString |> ContentHash.value
-        StableKey.create $"buk.structural/constant/{identity}" |> Result.defaultWith invalidOp
+
+        StableKey.create $"buk.structural/constant/{identity}"
+        |> Result.defaultWith invalidOp
 
     let private utf8 = UTF8Encoding(false, true)
-    let private encodeIdentityText (value: string) = Convert.ToBase64String(utf8.GetBytes value)
+
+    let private encodeIdentityText (value: string) =
+        Convert.ToBase64String(utf8.GetBytes value)
 
     let effectIdentity domains blocking =
         (domains |> List.map EffectDomain.name |> String.concat ",")
@@ -415,4 +434,3 @@ module internal SemanticIdentity =
               String.concat "," (accesses |> List.map accessIdentity |> List.sort) ]
         |> ContentHash.ofString
         |> ContentHash.value
-

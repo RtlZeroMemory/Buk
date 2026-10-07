@@ -26,10 +26,14 @@ module internal ProjectionGenericBody =
 
     let rec expressionFacts (functions: HashSet<FunctionId>) (types: HashSet<TypeId>) (expression: BoundExpression) =
         types.Add expression.Type |> ignore
-        BoundFlow.conversionTargets expression |> List.iter (fun target -> functions.Add target |> ignore)
+
+        BoundFlow.conversionTargets expression
+        |> List.iter (fun target -> functions.Add target |> ignore)
+
         match BoundFlow.failureDisposition expression with
         | Some(BoundPropagate(BoundFailureSet(source, target, members))) ->
-            source :: target :: List.map fst members |> List.iter (fun typeId -> types.Add typeId |> ignore)
+            source :: target :: List.map fst members
+            |> List.iter (fun typeId -> types.Add typeId |> ignore)
         | _ -> ()
 
         let nested = expressionFacts functions types
@@ -393,14 +397,19 @@ module internal ProjectionGenericBody =
                 functionKey functionId
                 |> Result.map (fun key -> node "failure.from" unitKey [ key ] [] [] [] [])
             | HirPropagate(HirFailureSetConversion(source, target, members)) ->
-                [ source; target ] |> List.map resolveType |> collect
+                [ source; target ]
+                |> List.map resolveType
+                |> collect
                 |> Result.bind (fun keys ->
-                    members |> List.map (fun (member', conversion) ->
+                    members
+                    |> List.map (fun (member', conversion) ->
                         resolveType member'
                         |> Result.bind (fun memberKey ->
                             match conversion with
                             | None -> Ok(node "failure.member" memberKey [] [] [] [] [])
-                            | Some target -> functionKey target |> Result.map (fun key -> node "failure.member" memberKey [ key ] [] [] [] [])))
+                            | Some target ->
+                                functionKey target
+                                |> Result.map (fun key -> node "failure.member" memberKey [ key ] [] [] [] [])))
                     |> collect
                     |> Result.map (fun members -> node "failure.set" unitKey keys [] [] [] members))
 

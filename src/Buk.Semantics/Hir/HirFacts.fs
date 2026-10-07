@@ -352,9 +352,13 @@ module internal HirFacts =
 
             let conversions =
                 match HirExpression.failureDisposition value with
-                | Some(HirPropagate(HirFailureSetConversion(source, target, members))) -> source :: target :: List.map fst members
+                | Some(HirPropagate(HirFailureSetConversion(source, target, members))) ->
+                    source :: target :: List.map fst members
                 | _ -> []
-            value.Type :: types @ conversions @ (HirExpression.children value |> List.collect expression)
+
+            value.Type :: types
+            @ conversions
+            @ (HirExpression.children value |> List.collect expression)
 
         let rec statements values =
             values
@@ -424,7 +428,9 @@ module internal HirFacts =
                             _) -> [ target ]
                 | _ -> []
 
-            targets @ HirExpression.conversionTargets value @ (HirExpression.children value |> List.collect expression)
+            targets
+            @ HirExpression.conversionTargets value
+            @ (HirExpression.children value |> List.collect expression)
 
         let rec statement =
             function
@@ -473,7 +479,9 @@ module internal HirFacts =
         let hostEntry = body.ConcurrencyPrimitive = Some RuntimeHostEntry
 
         { Calls = if hostEntry then [] else calls |> List.distinct
-          Demands = calls @ addresses @ (bodyCallTargets body |> List.map ExecutionCall.Ordinary) |> List.distinct
+          Demands =
+            calls @ addresses @ (bodyCallTargets body |> List.map ExecutionCall.Ordinary)
+            |> List.distinct
           CallableTypes =
             if hostEntry then
                 []

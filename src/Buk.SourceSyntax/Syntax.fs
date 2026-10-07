@@ -1311,12 +1311,15 @@ module Parser =
             if enterNesting () then
                 try
                     let first = parseTypeCore ()
+
                     if allowSets && at Pipe then
                         let members = ResizeArray<TypeSyntax>()
                         members.Add first
+
                         while at Pipe do
                             advance () |> ignore
                             members.Add(parseTypeCore ())
+
                         { first with
                             Boundary = FailureSetSyntax(members |> Seq.toList)
                             Name = None

@@ -116,12 +116,19 @@ module internal ProjectionIdentity =
                             | Int64ConstantContract value -> Some(ScalarInt64 value)
                             | UnsignedConstantContract value -> Some(ScalarUnsigned value)
                             | BooleanConstantContract value -> Some(ScalarBoolean value)
-                            | _ -> None)
+                            | _ -> None
+                        )
                     | ScalarParameterContract parameter -> SemanticIdentity.Parameter parameter
                     | ScalarAssociatedConstantContract selection ->
-                        SemanticIdentity.Associated(selection.SubjectTypeKey, selection.InterfaceKey, selection.ArgumentKeys, selection.Name)
+                        SemanticIdentity.Associated(
+                            selection.SubjectTypeKey,
+                            selection.InterfaceKey,
+                            selection.ArgumentKeys,
+                            selection.Name
+                        )
                     | ScalarUnaryContract(operator, _) -> SemanticIdentity.Unary operator
                     | ScalarBinaryContract(_, operator, _) -> SemanticIdentity.Binary operator
+
                 SemanticIdentity.scalarNodeTokens node.ValueTypeKey atom)
             |> String.concat ","
 
@@ -224,7 +231,8 @@ module internal ProjectionIdentity =
     let validScalarConstant parameterValueType term =
         validScalarConstantWithSelection (fun _ -> None) parameterValueType term
 
-    let scalarConstantKey term = SemanticIdentity.scalarConstantKey (scalarConstantShape term)
+    let scalarConstantKey term =
+        SemanticIdentity.scalarConstantKey (scalarConstantShape term)
 
     let extentShape =
         function
@@ -263,7 +271,8 @@ module internal ProjectionIdentity =
         tryScalarConstantDependencies term
         |> Result.defaultWith (fun _ -> invalidOp "admitted scalar dependency exceeded its verified bound")
 
-    let fixedArrayKey element length = SemanticIdentity.fixedArrayKey element (extentShape length)
+    let fixedArrayKey element length =
+        SemanticIdentity.fixedArrayKey element (extentShape length)
 
     let typeApplicationKey = SemanticIdentity.typeApplicationKey
     let typeConstructorKey = SemanticIdentity.typeConstructorKey

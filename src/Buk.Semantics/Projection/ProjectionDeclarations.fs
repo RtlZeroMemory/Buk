@@ -606,7 +606,8 @@ module internal ProjectionDeclarations =
                      | EnumType -> Ok EnumContract
                      | FlagsEnumType -> Ok FlagsEnumContract
                      | UnionType -> Ok UnionContract
-                     | FailureSetType members -> members |> List.map resolveType |> collect |> Result.map FailureSetContract
+                     | FailureSetType members ->
+                         members |> List.map resolveType |> collect |> Result.map FailureSetContract
                      | TupleType elements -> elements |> List.map resolveType |> collect |> Result.map TupleContract
                      | CFunctionPointerType(convention, parameters, result) ->
                          parameters
