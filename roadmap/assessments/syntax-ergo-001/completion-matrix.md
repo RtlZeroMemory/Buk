@@ -144,6 +144,17 @@ Evidence run for every `done` row below: `7d0d9fed445b4b24b63ceb48727b99f9` 5390
 | P16 tests/ prelude-import migration | done | corpus fixtures, idiom scan | commit `7e0911cd`: 81 fail cases migrated (blank line kept), maybe.buk restored, `NativeDogfoodTests.first-party sources omit redundant prelude imports` scans tests/ with two named exemptions; run `428eea49db294581b096c46e1c16626f` 5223/0/5223 on `a053ab44` (Corpus, Native, StdCore and the focused classes) | |
 | P17 document defects | done | decision log, PAIN-POINTS, Std/Rift padding | commit `bd3bbe66`; locks regenerated, grants pass | |
 
+## Review round 2 findings (reports `.buk/reviews/syntax-ergo-001/s{1,2,3}-*-r2.md`)
+
+| ID | Disposition | Owner | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| s2-N1 value-if condition consuming a MustDrop owner (MIR055/HIR047) | done | `HirValueIf.tryParts` (HirModel); HirOwnershipVerification cleanup join; MirLowering `lowerValueStatements` via a statement `HirIf`, `disarmedCleanups` | commit `a6b95b2a`; `run/control/value-if-consuming-mustdrop-condition.buk` (Take parameter, else-if chain, `use` local, early-return branch; exact Close counts; MIR055 and HIR047 before the fix); run `da3ee1f254304dc58ed3aaa2ef6924e0` 5359/0/5359 on `a591ddd6` | contained path taken, decision PR67-9; no split |
+| s2-N2 alternative guard semantics unwritten | done | decision PA-G1 (proposed), control-patterns.md | commit `a591ddd6`; `run/patterns/alternative-guard-first-member.buk`; run `da3ee1f254304dc58ed3aaa2ef6924e0` 5359/0/5359 on `a591ddd6` | `(v, _) \| (_, v)` is SEM062 (second member unreachable), so the case uses `(v, 7) \| (1, v)` on (1,7), (8,7), (1,9), (9,9) |
+| s1-N1 valueIfTail speculation not transactional | done | Syntax `valueIfTail` | commit `14c46f2b`; `NumericPolicyTests.a failed value if tail speculation records each initializer once`; run `da3ee1f254304dc58ed3aaa2ef6924e0` 5359/0/5359 on `a591ddd6` | |
+| s1-N2 borrowed join as a take argument (MIR032) | done | BodyBinding `borrowedJoinValue` (shared by transfers and take arguments) | commit `633807c2`; `fail/control/gc4-join-argument.buk`; run `da3ee1f254304dc58ed3aaa2ef6924e0` 5359/0/5359 on `a591ddd6` | |
+| s1-N3 SE-W1 at loop depth 0 | done | BodyBinding SEM398 guard | commit `633807c2`; `fail/control/while-condition-loop-exit.buk` (top-level case); run `da3ee1f254304dc58ed3aaa2ef6924e0` 5359/0/5359 on `a591ddd6` | |
+| s1-N4 grammar note placement | done | language/grammar.md | commit `14c46f2b` | docs |
+
 ## Log
 
 - 2026-10-07: takeover start at `1db8a1ad`; K1 merge of PR66.
@@ -152,3 +163,4 @@ Evidence run for every `done` row below: `7d0d9fed445b4b24b63ceb48727b99f9` 5390
 - 2026-10-08: A11 reconciled; `check` passed on `df95f1b2` after the fact-producer gate repairs (exhaustive `HirExpression.parts`, moved selection sites, size ceilings), regenerated locks and a whitespace fix; run `ef5cb70505254af78ddc850f0f5f6c11` 5419/0/5419 on `df95f1b2` (Corpus, Native, StdCore and the focused classes, FactProducerGateTests).
 - 2026-10-08: review round 1 (three tier-C reports blocked). Generation 2 fixed P1-P7 (commits `028f43d3`..`38a1fbf2`) and rotated at ~590k (handoff `.buk/rotation/handoff-g3.md`).
 - 2026-10-08: g3 round-2 fixes `825ab93f`..`bd3bbe66` (P1/P4 gates via withWhileConditionDepth and a catch-all-free valueIf; P8-P17). Run `c18bffac0e894723b68a5c792bfd68b0` 4379/1/4380 failed only the P14 test source (fixed); final run `428eea49db294581b096c46e1c16626f` 5223/0/5223 on `a053ab44`, FactProducerGateTests included.
+- 2026-10-08: review round 2 (s1, s3 clear; s2 blocked on N1). Fixes `a6b95b2a`..`a591ddd6`; run `da3ee1f254304dc58ed3aaa2ef6924e0` 5359/0/5359 on `a591ddd6`.
