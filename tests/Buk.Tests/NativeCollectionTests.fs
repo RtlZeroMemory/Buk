@@ -145,9 +145,14 @@ export func Main(in storage: Allocator): i32
 }"""
 
         let native =
-            """typedef unsigned long DWORD;
+            """#if defined(_WIN32)
 typedef unsigned long long SIZE_T;
-__declspec(align(16)) static unsigned char backing[3][128];
+#define ALIGN16 __declspec(align(16))
+#else
+typedef unsigned long SIZE_T;
+#define ALIGN16 __attribute__((aligned(16)))
+#endif
+ALIGN16 static unsigned char backing[3][128];
 static int allocations, frees, invalid_frees, released[3];
 static int evaluations, displays, writes, written, invalid_order, presentations;
 void mark_eval(int value) { evaluations = evaluations * 10 + value; }
@@ -166,22 +171,30 @@ void begin_presentations(void) { presentations = 1; writes = 0; }
 int presentation_counts_match(void) {
     return allocations == 3 && frees == 3 && invalid_frees == 0 && writes > 0;
 }
-void* GetProcessHeap(void) { return (void*)1; }
-void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) {
-    (void)heap; (void)flags;
+static void* allocate(SIZE_T bytes) {
     if (allocations >= 3 || bytes > sizeof(backing[0])) return (void*)0;
     return backing[allocations++];
 }
+static void release(void* value) {
+    if (!value) return;
+    for (int i = 0; i < allocations; i++) {
+        if (value == backing[i] && !released[i]) { released[i] = 1; frees++; return; }
+    }
+    invalid_frees++;
+}
+#if defined(_WIN32)
+typedef unsigned long DWORD;
+void* GetProcessHeap(void) { return (void*)1; }
+void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; return allocate(bytes); }
 void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) {
     (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0;
 }
-int HeapFree(void* heap, DWORD flags, void* value) {
-    (void)heap; (void)flags;
-    for (int i = 0; i < allocations; i++) {
-        if (value == backing[i] && !released[i]) { released[i] = 1; frees++; return 1; }
-    }
-    invalid_frees++; return 1;
-}"""
+int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; release(value); return 1; }
+#else
+void* malloc(SIZE_T bytes) { return allocate(bytes); }
+void* realloc(void* value, SIZE_T bytes) { if (!value) return allocate(bytes); (void)bytes; return (void*)0; }
+void free(void* value) { release(value); }
+#endif"""
 
         RuntimeSupport.buildAndRunRuntimeWithNative
             "interpolation-failure-order"
@@ -235,9 +248,14 @@ export func Main(in storage: Allocator): i32
 }"""
 
         let native =
-            """typedef unsigned long DWORD;
+            """#if defined(_WIN32)
 typedef unsigned long long SIZE_T;
-__declspec(align(16)) static unsigned char backing[4][1024];
+#define ALIGN16 __declspec(align(16))
+#else
+typedef unsigned long SIZE_T;
+#define ALIGN16 __attribute__((aligned(16)))
+#endif
+ALIGN16 static unsigned char backing[4][1024];
 static int attempts, allocated, released, fail_at, invalid, next, active[4];
 void begin_epoch(int failAt) {
     for (int i = 0; i < 4; i++) if (active[i]) invalid++;
@@ -246,28 +264,36 @@ void begin_epoch(int failAt) {
 int check_epoch(int expectedAttempts, int expectedAllocated, int expectedReleased) {
     return !invalid && attempts == expectedAttempts && allocated == expectedAllocated && released == expectedReleased;
 }
-void* GetProcessHeap(void) { return (void*)1; }
-void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) {
-    (void)heap; (void)flags;
+static void* allocate(SIZE_T bytes) {
     if (++attempts == fail_at) return (void*)0;
     if (next == 4 || bytes > sizeof(backing[0])) { invalid++; return (void*)0; }
     active[next] = 1; allocated++; return backing[next++];
 }
-void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) {
-    (void)heap; (void)flags;
+static void* grow(void* value, SIZE_T bytes) {
     if (++attempts == fail_at) return (void*)0;
     for (int i = 0; i < next; i++) {
         if (value == backing[i] && active[i] && bytes <= sizeof(backing[0])) return value;
     }
     invalid++; return (void*)0;
 }
-int HeapFree(void* heap, DWORD flags, void* value) {
-    (void)heap; (void)flags;
+static void release(void* value) {
+    if (!value) return;
     for (int i = 0; i < next; i++) {
-        if (value == backing[i] && active[i]) { active[i] = 0; released++; return 1; }
+        if (value == backing[i] && active[i]) { active[i] = 0; released++; return; }
     }
-    invalid++; return 1;
-}"""
+    invalid++;
+}
+#if defined(_WIN32)
+typedef unsigned long DWORD;
+void* GetProcessHeap(void) { return (void*)1; }
+void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; return allocate(bytes); }
+void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; return grow(value, bytes); }
+int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; release(value); return 1; }
+#else
+void* malloc(SIZE_T bytes) { return allocate(bytes); }
+void* realloc(void* value, SIZE_T bytes) { return value ? grow(value, bytes) : allocate(bytes); }
+void free(void* value) { release(value); }
+#endif"""
 
         RuntimeSupport.buildAndRunRuntimeWithNativeDependencies
             "interpolation-owned-allocation"
