@@ -41,8 +41,8 @@ The current bounded single-worker continuation and Direct Spawn path are
 implementation evidence limits, not the final scheduled-child design. The
 owning frame/scope slices replace those routes and migrate callers together.
 
-RuntimeConfig has positive workers and one to `RuntimeConfig.MaxTaskPools` task
-pools (`taskPools`, each `TaskPool { Bytes, Count }`, with strictly increasing
+RuntimeConfig has positive workers and one to `RuntimeConfig.MaxTaskPools` (8)
+task pools (`taskPools`, each `TaskPool { Bytes, Count }`, with strictly increasing
 Bytes and positive Count); extra workers require explicit workerStackBytes. Operation and registration capacities may
 be zero to disable those capabilities. Blocking worker/stack/job counts must
 be consistently disabled or valid. Explicit fileProvider selects Disabled,
@@ -69,7 +69,7 @@ storage in nested calls.
 
 Root admission or overrun becomes host Capacity:
 - `RegionsExhausted` when the fitting pool has no free region;
-- `TaskTooLarge` when TaskBytes, a budget or an alignment exceeds every pool;
+- `TaskTooLarge` when TaskBytes or a budget exceeds every pool;
 - `RootBudget` when the explicit root budget is invalid or a budgeted root runs
   past it.
 
@@ -136,7 +136,11 @@ ordinary borrowing, crossing and disjointness proofs until drain.
 `Child.Cancel(change self)` requests cancellation of one child through its
 retained record, never through its reusable index. The child observes the
 request at its next suspension point and must still be joined or deferred; a
-child that finished first still reports its actual outcome.
+child that finished first still reports its actual outcome. The first
+cancellation request of a child wins, whoever makes it. In a FailFast scope, a
+child cancelled by `Child.Cancel` reports `Cancelled(Requested)` but does not
+close the scope or cancel its siblings: the owner chose that cancellation.
+Failed, Panicked and every other Cancelled outcome trigger FailFast.
 
 The required adapters shorten the common cases without hiding ownership:
 - `Scope.SpawnRequired(work)` returns the Child. On Capacity or Closed it
@@ -148,7 +152,10 @@ The required adapters shorten the common cases without hiding ownership:
 
 The adapters never run rejected work, retry, or turn Panic into typed failure.
 The primitives remain for code that needs the Work back or every outcome as
-data.
+data. The adapters and ChildSet are ordinary generic Std code: their
+declarations carry the Send bound (`requires T: Send`) on the outcome types
+they spawn with, so a non-Send outcome type is rejected at the caller's
+spawn, as for the primitive.
 
 In a FailFast scope an adapter may propagate a consequence of an earlier
 failure, such as a cancelled sibling or Closed admission. The trigger's own
@@ -341,10 +348,13 @@ ordinary cleanup at entry.
 
 Cancellation, and for WithLockUntil the deadline, is observed only before the
 FIFO grant commits. The uninvoked action is then cleaned up outside every gate,
-and cancellation propagates or DeadlineElapsed returns. Once the grant commits,
-the action runs exactly once, and WithLock returns its R or propagates its E
-without observing cancellation again; a pending request is observed at the
-caller's next suspension point. No lock or waiter remains abandoned.
+and cancellation propagates or DeadlineElapsed returns. Once the grant of a
+healthy mutex commits, the action runs exactly once, and WithLock returns its R
+or propagates its E without observing cancellation again; a pending request is
+observed at the caller's next suspension point. A grant of a poisoned mutex
+never invokes the WithLock or WithLockUntil action: the waiter releases the
+lock, cleans up the action, then Panics, as for Std.Sync. Repair invokes its
+action on poisoned state. No lock or waiter remains abandoned.
 
 Typed failure does not poison. Panic during exclusive mutation sets poison
 while exclusive ownership is held, then releases/unlocks, then publishes
@@ -430,7 +440,8 @@ use scope = try Scope[ProfileError | ActivityError | PermissionError].Create(
     runtime.Workers(), .FailFast, capacity: 3, in: arena,
 );
 // Primitive form: the rejected Work stays in this frame and is cleaned up here.
-// A capturing closure cannot leave its frame inside a failure (SEM351).
+// ChildWork is a scoped callable, so it cannot leave this frame inside a
+// failure value.
 use profile = match scope.Spawn(|| try await GetProfile())
 {
     .Started(child) => child,
@@ -452,8 +463,8 @@ Collect-all can defer observation into the bounded completion-order stream:
 use scope = try Scope[AppError].Create(
     runtime.Workers(), .CollectAll, capacity: 2, in: arena,
 );
-use first = try scope.SpawnRequired(|| First());
-use second = try scope.SpawnRequired(|| Second());
+use first = try scope.SpawnRequired(|| try await First());
+use second = try scope.SpawnRequired(|| try await Second());
 first.DeferToScope();
 second.DeferToScope();
 for event in (await scope.Finish()).IntoEvents()
@@ -479,7 +490,9 @@ for heterogeneous fan-out with one handle per child.
 - Capacity bounds live and undelivered children together. When the set is full,
   receiving one outcome frees a slot; Spawn never waits for room.
 - `Cancel` closes admission and requests cancellation of every live child.
-- `Finish` returns the undelivered outcomes as owned values.
+- `Finish` returns the undelivered outcomes as owned values. `Abandon`, its
+  cleanup, never waits: it cancels the live children and hands the whole set,
+  including outcomes still moving into it, to runtime containment.
 - FailFast publishes the triggering outcome before any induced sibling
   cancellation, so the first non-completed outcome `Next` delivers is the one
   that closed the set. That makes ChildSet the errgroup-style choice when the
@@ -489,20 +502,20 @@ for heterogeneous fan-out with one handle per child.
 
 ```rust
 // Design example: at most InFlight fetches run at once; pages arrive with their
-// typed values in completion order.
+// typed values in completion order. Each child owns its URL.
 const InFlight: usize = 8;
 use set = try ChildSet[Page, FetchError].Create(
     runtime.Workers(), .CollectAll, capacity: InFlight, in: storage,
 );
 var running: usize = 0;
-for url in urls
+for url in take urls
 {
     if running == InFlight
     {
         try Record(change pages, await set.Next());
         running -= 1;
     }
-    try set.SpawnRequired(|| try await Fetch(url));
+    try set.SpawnRequired(|| try await Fetch(take url));
     running += 1;
 }
 while running > 0
@@ -572,6 +585,9 @@ at operation start. Synchronization never consults SystemClock or a local zone.
 ## Bounded N-way selection
 
 `Select.Any` (delivered with the waitables in ASYNC-WAITABLES-001) accepts homogeneous `[Operation[T]; N]`, N positive.
+ASYNC-WAITABLES-001 also adds its Foundation declaration, with its winner and
+drain types, under AT7's `start: usize = 0` and machinery section 11's result
+order.
 Two remains the heterogeneous surface; no Three/Four family or Operation.Map.
 Any evaluates the array once and owns each input. Static inline subscriptions
 and `[Option[LoserOutcome[T]]; N]` results preserve source-index order with no

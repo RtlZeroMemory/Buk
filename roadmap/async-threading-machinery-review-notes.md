@@ -430,3 +430,36 @@ and the [async sprint plan](async-sprint-plan.md).
 
 Nothing here executed runtime code, models or native tests. The sprint plan's
 gates remain the evidence.
+
+### Corrections from the cementing slice's first review round
+
+Three independent reviewers (protocol soundness, design contracts and sprint
+plan executability) blocked the first candidate. Every finding was confirmed
+and repaired in the owners above:
+- **ChildSet.** No region is retained until delivery: Work without the facts
+  that show its outcome is independent of the region is rejected. `Abandon` is
+  Direct and never waits; it transfers the set, Transferring records included,
+  to containment. Only `Finish` waits.
+- **FailFast.** A Cancelled outcome caused by `Child.Cancel` does not close the
+  scope. Every cancellation requester uses one first-wins compare-exchange.
+- **Runtime Mutex.** A grant of a poisoned mutex never invokes the WithLock
+  action; the waiter releases, cleans up the action and Panics, as Std.Sync
+  does.
+- **Regions and the ready path.** The alignment charge states its preconditions,
+  `TaskTooLarge` no longer mentions alignment, `MaxTaskPools` is 8, and the
+  ready path observes cancellation before its attempt and delivers what the
+  attempt commits.
+- **Send bound.** The generic adapters and ChildSet state BF-G1C2's Send bound,
+  and [GENERIC-SEND-BOUND-001](slices/GENERIC-SEND-BOUND-001.md) delivers it, so
+  no adapter needs a trusted role.
+- **Plan executability.**
+  - Sprint 1 adds harness self-tests to its profile, derives the container's
+    grants (moved from LINUX-LANE-001), enforces four platform-test rules and
+    the required pre-review, and has 32 mutations.
+  - LeafLock and the `runtime-test` build profile have owners in Sprint 2.
+  - Acceptance cases dropped in the merge were restored.
+  - Every sprint names its landable milestone boundaries.
+  - Sprints 6 and 7 share one wait-source abstraction from Sprint 5.
+  - STD-PLATFORM-001 validates with the Linux lane.
+- **Examples.** Closures propagate failure with `try`, a fan-out loop gives
+  each child its own value, and a closure parameter is declared name-first.

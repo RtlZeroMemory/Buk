@@ -2,13 +2,14 @@
 
 | Field | Value |
 | --- | --- |
-| Lane | M (validation-lane edits under `tools/` coordinated with lane H) |
+| Lane | M (its `tools/` edits land solo; it takes over the Linux container's grant derivation from LINUX-LANE-001 in lane H) |
 | Sprint | 1 of 8 in the [async sprint plan](../async-sprint-plan.md) |
 | Minimum review tier | C |
-| Depends on | none; may start as soon as the sprint plan lands |
-| Unblocks | Sprints 2–7 (each production sprint needs its models clear) |
+| Pre-review | required after M1 |
+| Depends on | none; may start as soon as the sprint plan lands, on a base whose Linux lane is green |
+| Unblocks | Sprints 2–7 (each production sprint needs its models clear); the `advanced-concurrency` S3 of STD-PLATFORM-001 (after M1) |
 | Decisions | AT1, AT2–AT8; SB6, SB8, SB11, SB15 |
-| Profile | advanced-concurrency (this sprint adds its strict numeric policy) |
+| Profile | advanced-concurrency (this sprint adds its strict numeric policy and harness self-tests) |
 | Status | queued |
 
 ## Goal
@@ -16,8 +17,9 @@
 Build the proof and validation infrastructure that every runtime sprint relies
 on, before any production scheduler or OS request code exists:
 1. validation lanes that run the full suite on Windows and Linux under the
-   strict numeric policy, admit io_uring in the Linux container and refuse
-   silent platform skips;
+   strict numeric policy and the harness self-tests, derive the container's
+   grants, admit io_uring in the Linux container, refuse silent platform skips
+   and require the sprints' pre-review;
 2. a bounded model explorer with a calibrated relaxed-memory mode;
 3. executable models of every machinery protocol, with mutation tests;
 4. probes of the compiler capabilities the runtime sprints depend on;
@@ -31,6 +33,9 @@ This sprint changes no production runtime code.
 - The sprint plan and the amended machinery
   ([AT2–AT8](../../development/decision-log.md#2026-10-07-async-review-reconciliation))
   are on `origin/main`.
+- `pwsh ./tools/buk.ps1 linux-test` passes on the sprint's base. The sprint
+  report cites its evidence file. A red lane is repaired at its owners before
+  M1 starts.
 - The model families are those of the
   [runtime machinery](../../std/runtime-machinery.md) as amended. Earlier review
   scripts in the abandoned `async-thread-design-001` worktree are not reused as
@@ -42,24 +47,40 @@ This sprint changes no production runtime code.
 
 1. **Strict numeric policy.** `advanced-concurrency` in
    `development/agent-workflow-profiles.json` gets `numericPolicyMode: strict`
-   and the `numeric-policy` step, and the profile description in
-   `development/validation-policy.md` changes with it. Every runtime sprint
-   changes `lib/`, and the D5 numeric policy must gate those changes on the same
-   S3 that runs Linux.
-2. **io_uring in the Linux lane.** Commit a seccomp profile under `tools/docker/`
+   and the `numeric-policy` step. Every runtime sprint changes `lib/`, and the
+   D5 numeric policy must gate those changes on the same S3 that runs Linux.
+2. **Harness self-tests.** `advanced-concurrency` gets the `harness-self-test`
+   root step, so the refusals added here run in this sprint's own receipt and
+   in every later one.
+3. **Container grants.** The Linux lane derives its Std authority grants
+   through the `grants` route (the Std route, which takes no lock), and the
+   hard-coded package list in `Invoke-LinuxLane` is deleted. This ownership
+   moves here from [LINUX-LANE-001](LINUX-LANE-001.md), whose remaining scope is
+   unchanged. Later sprints add Std packages without editing the lane.
+4. **io_uring in the Linux lane.** Commit a seccomp profile under `tools/docker/`
    that extends Docker's default profile with exactly `io_uring_setup`,
    `io_uring_enter` and `io_uring_register`. The Linux lane passes it with
    `--security-opt seccomp=<file>`. The lane's evidence records the kernel
    release, whether `io_uring_setup` succeeds, and the image identity.
-3. **Platform-required tests.** A test with the trait `Platform=windows`,
-   `Platform=linux` or `Platform=darwin` must execute and pass in its platform's
-   lane. The harness lists the selected tests of each lane from the test
-   assembly. A platform test that is missing from the lane's TRX, skipped or
-   failed fails that lane's step (`tests` on the host, `linux-native` in the
-   container).
-4. **Self-tests.** One harness self-test per new refusal: missing numeric step,
-   a missing seccomp argument, a missing kernel fact, a skipped platform test,
-   and a platform test absent from its lane.
+5. **Platform-required tests**, the four rules of the
+   [plan](../async-sprint-plan.md#5-platform-lanes):
+   - the trait `Platform=windows`, `Platform=linux` or `Platform=darwin`;
+   - each lane excludes the other platforms by trait filter, and a source scan
+     rejects an early-return OS guard in a Platform-tagged test;
+   - the harness lists, from the test assembly, every test of the lane's own
+     platform and requires each to appear in the lane's TRX as executed and
+     passed (`tests` on the host, `linux-native` in the container);
+   - `Platform=darwin` tests are listed in the receipt as unadmitted.
+
+   The trait vocabulary and the new `Category=AsyncModel` are recorded in
+   `development/testing-strategy.md` and `development/test-suite-mapping.md`.
+6. **Required pre-review.** A slice whose spec table has a `Pre-review` field
+   beginning with `required` cannot validate without `preReview` in its
+   attestation. The harness reads the field from the slice's spec. The tier-B
+   rule is unchanged.
+7. **Validation policy.** `development/validation-policy.md` describes the new
+   profile steps, the grant derivation, the platform rules and the pre-review
+   rule.
 
 ### M2. Explorer and memory modes (`tests/Buk.Tests/AsyncModels/`)
 
@@ -96,18 +117,19 @@ This sprint changes no production runtime code.
 
 Every model encodes the final protocol text, with all lifetime rights.
 Capacities are one and two, with two or three actors. Generations have
-reduced width, and delayed hints span a full modulus.
+reduced width, and delayed hints span a full modulus. For the W4 clock, each
+model together with its M4 mutations is one milestone (M3.P1 to M3.P8).
 
 | Model | Protocol (machinery section) | Key invariants |
 | --- | --- | --- |
-| P1 Tasks | Header transitions, Notify, CommitPark, intrusive ready queue, idle-sleep and doorbell handshake on one and two lanes, home lookup after the Queued CAS (§3, §4) | no lost wake; no duplicate enqueue; no resume of a terminal or reused task; an old key never enqueues a reused region onto the wrong lane |
-| P2 Regions | Pool admission, bump push/pop with exit-drain, logical end, FrameBudget exit with staged Take arguments, reclamation conditions, generation advance, late-Defer disposal link (§2, §3) | no region reuse before all five reclamation conditions; no overrun of the logical end; no pop before exit-drain; staged arguments disposed once |
-| P3 Operations | Immutable settlement gate, original/issuing/control rights, DecideOnce, retarget, Abandon, TaskContained/HostContained disposal, callback before submit returns (§6) | one terminal disposition; no access after final release; no right created after terminality; stale hints harmless |
-| P4 Structure | Root publication; Join/Defer/late Defer; fail-fast closure with publication in one transition, then the walk; `Child.Cancel` through the retained record; Next termination; slot reuse; ChildSet transfer, Transferring records, consumer partition, Cancel/Finish/Abandon races (§3, §8) | the trigger is observed before any induced cancellation; no slot or region reuse while referenced; Next never returns None while a record is live, transferring or undelivered; every outcome delivered or disposed once |
-| P5 Waitables | Mutex FIFO grant against cancellation and deadline (commit point), poison; semaphore grant and permit return; signal cohorts (Set/Reset, delayed waiter, paused cursor, last-waiter reclamation, cohort reuse by another signal); channel claim, FIFO head, successor wake on cancel, close and drain (§9, §10) | no lost grant, permit or message; a committed grant always invokes the action exactly once; Reset never revokes a grant; no dangling cursor |
-| P6 Time | Per-task timer node, settled deadline sources, Shield latch and outermost exit, due timeout against a committed grant, WithDeadline entry and exit, Checkpoint order (§3, §16) | a settled source never rearms; Shield masks only observation; a committed grant beats a due timer; Checkpoint settles deadlines, observes, charges, yields and rechecks in that order |
-| P7 Selection | Rotated scan from `start % N`, per-kind classification under source gates, unclaimed losers keep FIFO and source membership, deadline only after a full scan (§11) | lossless losers; source positions preserved; no index overflow; deadline never beats a ready input in the same scan |
-| P8 IO | Association states and `QueuedAtAssociation`, bounded service batches and dispatch rights; close and retirement with copied event batches; readiness edge protocol (clear before syscall, restore after progress, park only after WouldBlock); IOCP original/issuing/control rights with packet before submit returns and CancelIoEx not-found; zero-byte probe ownership; io_uring tickets (2B SQ/CQ, Queued/Staged/Accepted/Terminal, partial enter, both cancel CQE orders) (§12–§14) | no registration reuse before retirement; no lost edge; no buffer release before every native right retires; no CQ overflow under the ticket bound |
+| P1 Tasks | Header transitions, Notify, CommitPark, intrusive ready queue, idle-sleep and doorbell handshake on one and two lanes, final-empty enqueue against sleep, home lookup after the Queued CAS (§3, §4) | no lost wake; no duplicate enqueue; no resume of a terminal or reused task; an old key never enqueues a reused region onto the wrong lane |
+| P2 Regions | Pool admission, the alignment charge, bump push/pop with exit-drain, logical end, FrameBudget exit with staged Take arguments, reclamation conditions, generation advance, late-Defer disposal link (§2, §3) | no region reuse before all five reclamation conditions; no overrun of the logical end; padding never exceeds the charge; no pop before exit-drain; staged arguments disposed once |
+| P3 Operations | Immutable settlement gate, original/issuing/control rights, DecideOnce, retarget then final release, copied hints after retarget, Abandon, TaskContained/HostContained disposal, callback before submit returns, full operation pool at admission (§2, §6) | one terminal disposition; no access after final release; no right created after terminality; stale hints harmless; a full pool rejects before commitment without changing the source |
+| P4 Structure | Root publication; Join/Defer/late Defer; a committed child cancelled before its first turn; fail-fast closure with publication in one transition, then the walk; first-wins cancellation requests from the walk, `Child.Cancel` and the parent; `Child.Cancel` through the retained record, including under FailFast; Next termination; slot reuse; ChildSet transfer, Transferring records, consumer partition, Cancel/Finish/Abandon races with a paused transfer (§3, §8) | the trigger is observed before any induced cancellation; a `Child.Cancel` outcome never closes a FailFast scope; the first cancellation reason is never overwritten; no slot or region reuse while referenced; no region release before its outcome moved; Next never returns None while a record is live, transferring or undelivered; Abandon never waits and never steals a transfer; every outcome delivered or disposed once |
+| P5 Waitables | Mutex FIFO grant against cancellation and deadline (commit point), poison and the poisoned grant; semaphore grant and permit return; signal cohorts (Set/Reset, concurrent setters, delayed waiter, paused cursor, membership withdrawal under the signal gate on observation or cancellation, last-waiter reclamation, cohort reuse by another signal); channel claim, FIFO head, successor wake on cancel, close and drain (§9, §10) | no lost grant, permit or message; a committed grant of a healthy mutex invokes the action exactly once, and a poisoned grant never invokes WithLock's action; Reset never revokes a grant; no dangling cursor or membership right |
+| P6 Time | Per-task timer node, settled deadline sources, an already-cancelled caller entering Shield, Shield latch and outermost exit, due timeout against a committed grant, WithDeadline entry and exit, Checkpoint order (§3, §16) | a settled source never rearms; Shield masks only observation and still invokes its action; a committed grant beats a due timer; Checkpoint settles deadlines, observes, charges, yields and rechecks in that order |
+| P7 Selection | Rotated scan from `start % N`, per-kind classification under source gates, retarget of a linked waiter while its source publishes, unclaimed losers keep FIFO and source membership, deadline only after a full scan (§11) | lossless losers; source positions preserved; no index overflow; no lost wake on retarget; deadline never beats a ready input in the same scan |
+| P8 IO | Association states and `QueuedAtAssociation`, bounded service batches and dispatch rights; close and retirement with copied event batches; readiness edge protocol (clear before syscall, restore after progress, park only after WouldBlock, HUP and error consumed once); IOCP original/issuing/control rights with packet before submit returns and CancelIoEx not-found; zero-byte probe ownership; unknown progress after failed normalization; io_uring tickets (2B SQ/CQ, Queued/Staged/Accepted/Terminal, partial enter, both cancel CQE orders) (§12–§14) | no registration reuse before retirement; no lost edge; no stale event applied to a reused registration; no buffer release before every native right retires; no CQ overflow under the ticket bound |
 
 ### M4. Mutations
 
@@ -121,7 +143,7 @@ counterexample and that its replay fails the named invariant.
 | 3 | Frame check against the physical end instead of the logical end | P2 |
 | 4 | Region reused while linked on the disposal queue | P2 |
 | 5 | `Child.Cancel` through a stale notification key | P4 |
-| 6 | Induced sibling cancellation published before the trigger | P4 |
+| 6 | Induced sibling cancellation published before the trigger (Scope and ChildSet) | P4 |
 | 7 | ChildSet slot published before its transfer completes | P4 |
 | 8 | Issuing right omitted | P3, P8 |
 | 9 | Cancel right taken after terminality | P3 |
@@ -138,6 +160,16 @@ counterexample and that its replay fails the named invariant.
 | 20 | Event batch retired after registration reuse | P8 |
 | 21 | CQ overflow flush omitted (undersized test CQ) | P8 |
 | 22 | Failed normalization's untouched count treated as zero | P8 |
+| 23 | Alignment padding left out of the frame charge | P2 |
+| 24 | A later cancellation request overwrites the first reason | P4 |
+| 25 | ChildSet `Next` returns None while a record is Transferring | P4 |
+| 26 | Abandon or Finish takes a Transferring record's disposition | P4 |
+| 27 | Region released before the outcome moves into its slot | P2, P4 |
+| 28 | Checkpoint returns after a yield without rechecking | P6 |
+| 29 | Select results renumbered by the rotation | P7 |
+| 30 | A grant of a poisoned mutex invokes the WithLock action | P5 |
+| 31 | Readiness hint not restored after partial progress (partial-read edge loss) | P8 |
+| 32 | A copied HUP from a retired registration closes its reused successor | P8 |
 
 ### M5. Probes, declarations and the map
 
@@ -151,12 +183,27 @@ counterexample and that its replay fails the named invariant.
    - failure sets for `T fails E | ChildCancelled` (ERROR-COMPOSE-001);
    - static opaque Iterator results for `IntoEvents` and `IntoOutcomes`
      (OPAQUE-RESULT-001);
-   - fixed resource-array ownership for `Select.Any`;
+   - the Send bound on type parameters: a generic Std body over `Scope[E]` or
+     `ChildSet[T,E]` that spawns (GENERIC-SEND-BOUND-001);
+   - a generic adapter that forwards its `func take` Work parameter to the spawn
+     primitive, with the closure's capture crossing checked at its construction
+     site;
+   - fixed resource-array ownership for `Select.Any`: a taken
+     `[Operation[T]; N]` consumed element by element, a
+     `[Option[LoserOutcome[T]]; N]` result, and a Panic in the middle of the
+     transfer;
    - `use pending = take action;` on a generic `func take` parameter inside Std;
-   - originating a Panic with an existing report (`PanicReport.Resume`).
-2. **Declarations.** A `check` corpus case parses every amended Foundation async
-   declaration. Each `std/runtime-async.md` example is classified as admitted
-   or future syntax, with its owning slice.
+   - originating a Panic with an existing report (`PanicReport.Resume`);
+   - the `runtime-test` build profile with a linked C hook fixture, as Sprint 2's
+     test builds need it.
+
+   A probe that fails adds its owner to the sprint's entry criteria and to the
+   roadmap's cross-lane table.
+2. **Declarations.** A `check` corpus case parses and binds every amended
+   Foundation async declaration. A declaration whose capability is still missing
+   (the Send bound before GENERIC-SEND-BOUND-001, for example) is recorded as
+   that capability's probe instead. Each `std/runtime-async.md` example is
+   classified as admitted or future syntax, with its owning slice.
 3. **Invariant map.** `roadmap/assessments/async-invariant-map.md` maps every
    model invariant to the later test row that checks it natively. Machinery
    section 18 links it.
@@ -167,49 +214,61 @@ counterexample and that its replay fails the named invariant.
 - Native IO execution: models only.
 - Weak-memory claims for ARM64 hardware. The relaxed mode supports the
   protocols' ordering arguments; hardware evidence needs an ARM64 lane.
+- The rest of LINUX-LANE-001 (the `linux-test` categories and filing Linux
+  failures).
 
 ## Acceptance
 
-1. `advanced-concurrency` runs the strict numeric policy. A numeric violation in
-   `lib/` fails a validation under it (harness self-test).
-2. The Linux lane runs with the committed seccomp profile. Its evidence records
-   the kernel release and io_uring availability, and a self-test checks the
-   container arguments.
-3. A `Platform=` test that is missing, skipped or failed in its lane fails that
-   lane's step, with one self-test for each case.
-4. The explorer is deterministic for given bounds. Every counterexample replays
+1. `advanced-concurrency` runs the strict numeric policy and the harness
+   self-tests. A numeric violation in `lib/` fails a validation under it.
+2. The Linux lane derives its grants through `grants`; no package list remains
+   in `Invoke-LinuxLane`. A Std package added in a fixture is granted without a
+   lane edit.
+3. The Linux lane runs with the committed seccomp profile, and its evidence
+   records the kernel release, io_uring availability and the image identity.
+4. Each platform rule refuses its seeded violation: a missing, skipped or
+   failed platform test; a test of another platform run in a lane; an
+   early-return OS guard in a Platform-tagged test. Darwin tests are listed as
+   unadmitted in the receipt.
+5. A spec that declares a required pre-review cannot validate without
+   `preReview`.
+6. The testing strategy and test-suite mapping record the `Platform` trait and
+   `Category=AsyncModel`, and the validation policy describes the new steps.
+7. The explorer is deterministic for given bounds. Every counterexample replays
    from its schedule string, and minimization returns a schedule no longer than
    the original.
-5. Relaxed-mode calibration reproduces the documented SB, MP, LB and 2+2W
+8. Relaxed-mode calibration reproduces the documented SB, MP, LB and 2+2W
    outcomes. The SC and relaxed modes agree on fence-free SC programs.
-6. Models P1–P8 satisfy their invariants at the stated bounds: in SC, and in
+9. Models P1–P8 satisfy their invariants at the stated bounds: in SC, and in
    relaxed mode where the protocol uses atomics outside a LeafLock.
-7. All 22 mutations are detected, each with a replayable counterexample.
-8. Every model states its liveness assumptions, and its safety checks do not
-   assume eventual completion.
-9. Every probe is recorded as a passing program or as a named blocker with its
-   owning slice. A blocker on a sprint's path is listed in that sprint's entry
-   criteria.
-10. The declaration corpus case passes, and every example is classified.
-11. The invariant map exists, is linked from machinery section 18 and covers
+10. All 32 mutations are detected, each with a replayable counterexample.
+11. Every model states its liveness assumptions, and its safety checks do not
+    assume eventual completion.
+12. Every probe is recorded as a passing program or as a named blocker with its
+    owning slice. A blocker on a sprint's path is listed in that sprint's entry
+    criteria and in the roadmap's cross-lane table.
+13. The declaration corpus case passes, and every example is classified.
+14. The invariant map exists, is linked from machinery section 18 and covers
     every invariant in the M3 table.
-12. The models and explorer tests run in both lanes, and no production runtime
+15. The models and explorer tests run in both lanes, and no production runtime
     file changes.
 
 ## Test plan
 
 | ID | Type | Scenario | Expected | Lanes |
 | --- | --- | --- | --- | --- |
-| T1 | harness | profile self-test: `advanced-concurrency` without `numeric-policy`, and a seeded lib violation | refusal; validation fails | Windows |
-| T2 | harness | Linux lane command and evidence self-test | seccomp argument present; kernel and io_uring facts recorded | Windows |
-| T3 | harness | platform-trait self-tests: missing, skipped, failed, wrong-lane | each fails its step | Windows |
-| T4 | UNIT | explorer on tiny models with known state and schedule counts | exact counts; deterministic | both |
-| T5 | UNIT | replay and minimization of a seeded counterexample | same failure; shorter or equal schedule | both |
-| T6 | LIT | SB, MP, LB and 2+2W calibration in both modes | outcomes match the table | both |
-| T7–T14 | MOD | P1–P8 at stated bounds (SC, plus relaxed where applicable) | invariants hold | both |
-| T15–T36 | MUT | mutations 1–22 | counterexample found and replayed | both |
-| T37 | COR | `check/async/foundation-declarations.buk` | parses | both |
-| T38 | COR or DRT | one program per probe | passes, or the blocker is recorded with its owner | both |
+| T1 | HAR | `advanced-concurrency` without `numeric-policy` or `harness-self-test`; a seeded lib violation | refusal; validation fails | Windows |
+| T2 | HAR | container grants for a fixture graph with an extra Std package | granted through `grants`; no lane edit | Windows |
+| T3 | HAR | Linux lane command and evidence | seccomp argument present; kernel, io_uring and image facts recorded | Windows |
+| T4 | HAR | platform rules: missing, skipped, failed, wrong-lane, early-return guard, Darwin listing | each refused or listed as specified | Windows |
+| T5 | HAR | spec declaring a required pre-review, attestation without `preReview` | refusal | Windows |
+| T6 | UNIT | explorer on tiny models with known state and schedule counts | exact counts; deterministic | both |
+| T7 | UNIT | replay and minimization of a seeded counterexample | same failure; shorter or equal schedule | both |
+| T8 | LIT | SB, MP, LB and 2+2W calibration in both modes | outcomes match the table | both |
+| T9–T16 | MOD | P1–P8 at stated bounds (SC, plus relaxed where applicable) | invariants hold | both |
+| T17–T48 | MUT | mutations 1–32 | counterexample found and replayed | both |
+| T49 | COR | `check/async/foundation-declarations.buk` | parses and binds, or the declaration is recorded as a probe | both |
+| T50 | COR or DRT | one program per probe | passes, or the blocker is recorded with its owner | both |
 
 ## Review surfaces
 
@@ -217,23 +276,30 @@ counterexample and that its replay fails the named invariant.
    machinery text as amended. Missing rights or pauses are blocking.
 2. **Memory semantics.** The relaxed mode against RC11, the calibration table
    and lock modeling.
-3. **Validation lanes and adequacy.** Harness changes and self-tests, mutation
-   coverage, probe honesty, and the invariant map's completeness.
+3. **Validation lanes and adequacy.** Harness changes and self-tests, grant
+   derivation, platform rules, mutation coverage, probe honesty, and the
+   invariant map's completeness.
 
 ## Greenfield
 
-Adds the model explorer, the model suites, the profile step, the Linux seccomp
-profile and platform-required test enforcement. It deletes nothing in
-production and promotes no earlier review script. Every new test file gets a
+Adds the model explorer, the model suites, the profile steps, the Linux seccomp
+profile, platform-required test enforcement and required pre-review
+enforcement. Deletes the hard-coded container package list (its scope leaves
+LINUX-LANE-001 in this same change). It deletes nothing in production and
+promotes no earlier review script. Every new test file gets a
 `development/test-affinity.json` rule.
 
 ## Evidence
 
 No capability state advances. The receipt records the model, mutation and
-calibration test names and the Linux kernel facts.
+calibration test names, the Linux kernel facts and the unadmitted Darwin tests.
 
 ## Exit and stop conditions
 
+- **Landable boundaries.** M1 may land alone, as a planned split; the remaining
+  milestones then continue under a follow-up spec with this text. M2 lands with
+  the first M3 model. Each later model lands with its M4 mutations. M5 may land
+  alone after M1.
 - A counterexample in an unmutated model stops the sprint. Repair the owning
   machinery text and add a `proposed` decision-log entry; a public-semantics
   change waits for owner ratification.

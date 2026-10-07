@@ -4,10 +4,10 @@
 | --- | --- |
 | Lane | M |
 | Minimum review tier | C (Std public API, guard types) |
-| Depends on | STD-SYS-001 |
+| Depends on | STD-SYS-001; ASYNC-PROTOCOL-001 M1 (the validation lanes, which may land alone): this slice's S3 needs its strict numeric policy and derived container grants |
 | Unblocks | STD-TIME-001, ASYNC-WAITABLES-001 (one-shot callbacks), ASYNC-WORKERS-001 (native Thread evidence), STD-RUNTIME-001 |
 | Decisions | SB3, SB4, SB6, SB6a, SB14, D5, AT4 |
-| Profile | stdlib-core |
+| Profile | advanced-concurrency (strict numeric policy and the Linux lane, after ASYNC-PROTOCOL-001 M1) |
 | Status | queued |
 
 ## Goal
@@ -55,7 +55,10 @@ protocol.
 
   `Once.GetOrInit` takes a `func take init`. The callee registers the callable
   for ordinary cleanup at entry (`use pending = take action;`) and invocation
-  consumes it. When poisoned access panics before invocation, the guard is
+  consumes it. That registration on a generic `func take` parameter inside Std
+  is a prerequisite capability: the first AT4 corpus cases exercise it, and if
+  it is missing the AT4 part stops and names its owner. ASYNC-PROTOCOL-001 M5
+  probes the same capability. When poisoned access panics before invocation, the guard is
   released first and then the callable's cleanup runs. A Once that is already
   Ready cleans up the initializer without invoking it. No API gains a Discharge
   parameter. Every caller in `lib/`, `dogfood/` and `tests/` migrates. The

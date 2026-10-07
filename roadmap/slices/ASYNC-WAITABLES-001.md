@@ -5,7 +5,8 @@
 | Lane | M (compiler owners coordinated for entry plans) |
 | Sprint | 4 of 8 in the [async sprint plan](../async-sprint-plan.md) |
 | Minimum review tier | C |
-| Depends on | ASYNC-SCOPES-001; ASYNC-PROTOCOL-001 (models P5–P7); STD-TIME-001 (monotonic domains and Deadline); STD-PLATFORM-001 (qualified Std.Sync and the AT4 callback contracts); fixed resource-array ownership as Sprint 1's probe names it (for `Select.Any`) |
+| Pre-review | required after M1 |
+| Depends on | ASYNC-SCOPES-001; ASYNC-PROTOCOL-001 (models P5–P7 and the fixed resource-array probe for `Select.Any`); STD-TIME-001 (monotonic domains and Deadline); STD-PLATFORM-001 (qualified Std.Sync and the AT4 callback contracts) |
 | Unblocks | ASYNC-WORKERS-001 |
 | Decisions | AT1, AT3, AT4, AT7; SB6, SB8, SB11, SB15 |
 | Profile | advanced-concurrency |
@@ -30,6 +31,8 @@ FakeMonotonic.
 - Sprint 3 has landed: operations, containment and scopes.
 - Sprint 1 models P5 (waitables), P6 (time) and P7 (selection) are clear.
 - STD-TIME-001 and STD-PLATFORM-001 have landed.
+- Sprint 1's fixed resource-array probe passes, or `Select.Any` waits for the
+  owner it names (exit conditions).
 
 ## Milestones and technical design
 
@@ -46,7 +49,8 @@ FakeMonotonic.
      checks or claims its source under the owning gate before choosing timeout,
      so a committed grant or message wins.
    - A settled source never rearms. Removing a wait or leaving a scope removes
-     its contribution before its storage dies.
+     its contribution, and a task's timer node leaves the heap, before the frame
+     or region that holds it can be reused.
 3. **Clocks.**
    - The time sources are QueryUnbiasedInterruptTimePrecise on Windows and
      CLOCK_MONOTONIC on Linux.
@@ -91,7 +95,11 @@ FakeMonotonic.
      outside the gate.
    - Cancellation or the deadline is observed only before the grant commits; the
      uninvoked action's cleanup then runs outside every gate.
-   - After the grant, the action runs exactly once and its outcome is delivered.
+   - After the grant of a healthy mutex, the action runs exactly once and its
+     outcome is delivered.
+   - A grant of a poisoned mutex never invokes the WithLock or WithLockUntil
+     action: the waiter releases the lock, runs the action's cleanup outside
+     every gate, then Panics. Repair invokes on poisoned state.
    - Typed failure does not poison. Panic poisons, releases, then publishes.
 3. **Semaphore.** `Create` reports its four `SyncError` cases.
    - `Acquire`, `AcquireUntil` and `BeginAcquire` are grant-kind.
@@ -100,8 +108,14 @@ FakeMonotonic.
 4. **ManualResetSignal.** Immutable cohorts, a cursor-batched `Set`, `Reset`,
    and `Wait`, `WaitUntil` and `BeginWait` (grant-kind).
    - The cohort pool is bounded by `totalRegions + operationCapacity`.
+   - Concurrent setters each detach their cohort once.
+   - A member's source right is withdrawn under the signal gate when it observes
+     or cancels.
    - Last-waiter reclamation follows the three-step order under the signal gate.
    - Reset never revokes a grant.
+   - A grant is one source-gate transition: an operation handed to another task,
+     a Direct Abandon (which returns a permit in the same transition) and
+     selection classification each see it granted or ungranted, never half.
 
 ### M3. Channels
 
@@ -126,7 +140,8 @@ FakeMonotonic.
 
 1. `Select.Two` and `TwoAndDrain` take heterogeneous inputs. `Select.Any` takes a
    positive static `[Operation[T]; N]`; N = 0 is rejected at compile time.
-   Both take `start: usize = 0`.
+   Both take `start: usize = 0`. This sprint adds the Foundation declaration of
+   `Select.Any`, with its winner and drain types, and its `check` case.
 2. **Scan.** It is cyclic from `start % N`, with overflow-free indices and
    results in source positions. A deadline is chosen only after a full scan
    finds nothing.
@@ -134,16 +149,21 @@ FakeMonotonic.
    - completion losers are cancel-requested and retained;
    - an unclaimed claim or ungranted grant returns live, keeping its FIFO
      position and source membership;
-   - a terminal loser returns its outcome.
+   - a terminal loser returns its outcome;
+   - a linked waiter's key is retargeted while its source may publish; a hint
+     copied before the retarget is harmless, and the new consumer rechecks.
 4. **DrainSet.**
    - It owns every losing outcome or live operation.
    - `Finish` returns the `LoserOutcome`s without discharging them.
    - `DeferTo` and `DeferToRuntime` move them to containment under the captured
-     policies.
+     policies, which still dispose of each owned input of an unclaimed loser
+     once.
    - There is no allocation and no `AllocationRejected`.
+   - `Select.Any` consumes its input array element by element. A Panic part way
+     through registration leaves every input owned exactly once.
 5. **Inputs exercised:** channel `BeginReceive`, semaphore `BeginAcquire`, signal
    `BeginWait`, Scope and ChildSet `BeginNext`, and ExternalCompletion operations
-   from the fake completion driver.
+   completed by the test through their `ExternalCompleter`.
 
 ## Out of scope
 
@@ -215,11 +235,29 @@ FakeMonotonic.
 18. Every operation in this sprint keeps its storage and region retained until
     drain.
 19. The ready path stays free of parks and queueing for ready claims and grants
-    (structural counters).
+    (structural counters). A pending cancellation is observed before the
+    attempt; a claim or grant that the attempt commits is delivered, and a
+    request that arrives during it is observed at the next suspension point.
 20. Source-free parity holds for every new public declaration and entry plan.
 21. Recursive retries, poll loops, duplicate mutex algorithms, Select allocation,
     `AllocationRejected` and silent loser discharge are removed, with callers
     migrated.
+22. A grant of a poisoned mutex releases the lock, cleans up the action once
+    without invoking it, then Panics; Repair invokes on poisoned state.
+23. A timer node leaves its heap before the frame or region that holds it is
+    reused.
+24. Concurrent setters on one signal each grant their cohort once. Membership
+    rights are withdrawn under the signal gate.
+25. A grant is one source-gate transition: an operation handed to another task,
+    a Direct Abandon returning the permit, and selection classification never
+    see a half-delivered unit.
+26. Selection retargets a linked signal, semaphore or channel waiter while the
+    source publishes, with no lost wake.
+27. DrainSet abandonment disposes of each owned input of an unclaimed loser
+    once.
+28. `Select.Any`: all inputs ready, none ready, a Panic during the array
+    transfer, and no allocation beyond its inline storage. Its Foundation
+    declaration has a `check` case.
 
 ## Test plan
 
@@ -242,13 +280,22 @@ FakeMonotonic.
 | T15 | DRT | signal cohorts: delayed waiter, paused cursor, reclamation, cross-signal reuse | invariants hold | both |
 | T16 | COR | channel API matrix with obligation-free and MustDrop payloads | as specified; cleanup counts exact | both |
 | T17 | DRT | channel claim races and cancel-successor wake | nothing consumed by a loser | both |
-| T18 | DRT | Select matrix from A16 | as specified | both |
+| T18 | DRT | Select matrix from acceptance 16 | as specified | both |
 | T19 | COR fail | `Select.Any` with N = 0 | diagnostic | both |
 | T20 | DRT | DrainSet Finish, DeferTo, Panic and cancel exits | exactly-once disposition | both |
 | T21 | FI | backing retention for pending waits and selections at cancel | no early free | both |
 | T22 | STR | ready claims and grants | no park or enqueue | both |
 | T23 | SF | source-free consumers of every new declaration | parity | both |
 | T24 | MEAS | signal broadcast of 10,000 waiters; channel throughput | recorded | Windows, Linux |
+| T25 | DRT | poisoned grant to WithLock and WithLockUntil; Repair | released, cleaned once, Panic; Repair invoked | both |
+| T26 | DRT | ready claim with a pending cancellation; cancellation arriving during a committing attempt (hooks) | observed before; committed value delivered | both |
+| T27 | DRT | timer removal before frame and region reuse (hooks) | node gone first | both |
+| T28 | DRT | concurrent setters; membership withdrawal on observe and cancel | one grant per cohort; rights withdrawn | both |
+| T29 | DRT | grant as one transition against handoff, Direct Abandon and classification (hooks) | never half-delivered | both |
+| T30 | DRT | retarget of a linked waiter racing publication (hooks) | no lost wake | both |
+| T31 | DRT | DrainSet abandonment with owned inputs | each disposed once | both |
+| T32 | DRT and STR | `Select.Any` all ready, none ready, Panic in the transfer, allocation counters | as specified; no extra allocation | both |
+| T33 | COR | `check/async/select-any.buk` | parses and binds | both |
 
 ## Review surfaces
 
@@ -276,6 +323,9 @@ Sprints 6–7.
 
 ## Exit and stop conditions
 
+- **Landable boundaries.** After M1 (time and control), after M2
+  (synchronization replaces the duplicate mutex algorithms) and after M3
+  (channels). M4 completes the sprint.
 - A P5–P7 counterexample, or a contradiction found under fake time, stops the
   sprint until the machinery contract is repaired.
 - If fixed resource-array ownership is unavailable, `Select.Any` waits for its

@@ -33,7 +33,9 @@ The **pre-review** (tier B) happens once the slice's design and first vertical
 path work, before the remaining breadth is built. It asks: "is this the right
 owner, and which negative cases will break it?" Its report is recorded as
 `preReview { reviewer, report }` in the final attestation. Finding problems
-early is the point; do not run it at the end as a formality.
+early is the point; do not run it at the end as a formality. The async sprints
+are tier C and still require one, after their first milestone (decision AT8);
+their attestation records it the same way.
 
 ## What every reviewer checks
 
@@ -96,7 +98,9 @@ human reviewers are all valid; the report must name the real reviewer.
    only when its earlier analysis was invalidated.
 4. **Round cap (W4).** A slice that is not clear after two review rounds, or
    after twelve working hours, is split. The clear part lands, and the rest gets
-   a follow-up spec. Do not grind through twenty rounds.
+   a follow-up spec. Do not grind through twenty rounds. An async sprint applies
+   the cap to its final review and the clock to each milestone, and splits only
+   at a milestone boundary its spec marks as landable (decision AT8).
 5. Zero unresolved confirmed in-scope findings, the required clear reports for
    the tier, current standards hashes and complete collective lenses together
    permit the attestation and the terminal S3.

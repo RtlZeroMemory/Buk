@@ -5,6 +5,7 @@
 | Lane | M |
 | Sprint | 6 of 8 in the [async sprint plan](../async-sprint-plan.md); may run in parallel with Sprint 7 |
 | Minimum review tier | C |
+| Pre-review | required after M1 |
 | Depends on | ASYNC-WORKERS-001; ASYNC-PROTOCOL-001 (model P8) |
 | Unblocks | STD-RUNTIME-001 |
 | Decisions | AT1, AT7; SB6, SB8, SB11, SB15 |
@@ -39,6 +40,8 @@ association and IO types.
    - `GetQueuedCompletionStatusEx` is the lane's wait.
    - A posted control packet is the lane doorbell. It replaces the Sprint 2/5
      event, so a lane has exactly one wait source.
+   - The port is implemented behind Sprint 5's wait-source abstraction; this
+     sprint does not edit the lane loop (plan section 2).
 2. **Association.**
    - Every handle is associated with its event home's port before its first
      overlapped request.
@@ -174,17 +177,17 @@ association and IO types.
 | T3 | NAT | CancelIoEx success and not-found against the original completion | settle once; storage kept | Windows |
 | T4 | NAT | peer reset; error capture order | `ERROR_NETNAME_DELETED` mapping; captured error | Windows |
 | T5 | FI | WSAGetOverlappedResult returning FALSE with a poisoned count | unknown progress | Windows |
-| T6 | NAT | zero-byte probe lifecycle (A6) | exactly one probe packet | Windows |
+| T6 | NAT | zero-byte probe lifecycle (acceptance 6) | exactly one probe packet | Windows |
 | T7 | NAT | EOF, empty destination, partial read and write | as specified | Windows |
 | T8 | NAT | empty and truncated datagrams | as specified | Windows |
-| T9 | NAT | AcceptEx and ConnectEx matrix (A9) | as specified | Windows |
+| T9 | NAT | AcceptEx and ConnectEx matrix (acceptance 9) | as specified | Windows |
 | T10 | NAT | association races and Faulted parity | same code everywhere | Windows |
 | T11 | NAT | handle churn with copied batches | no stale mutation | Windows |
 | T12 | NAT | starts from exiting native threads | issued on the event home | Windows |
-| T13 | NAT | WindowsOverlapped file matrix (A13) | as specified | Windows |
+| T13 | NAT | WindowsOverlapped file matrix (acceptance 13) | as specified | Windows |
 | T14 | COR fail | positive linger on a runtime socket | rejection | Windows |
 | T15 | NAT | borrowed against owned IO drain | separate correct drains | Windows |
-| T16 | NAT | native Select inputs (A16) | lossless losers | Windows |
+| T16 | NAT | native Select inputs (acceptance 16) | lossless losers | Windows |
 | T17 | NAT | shutdown with pending packets; handle counts | drained; counts match | Windows |
 | T18 | SF | source-free consumer of the provider surface | parity | Windows |
 | T19 | STR | syscall and wake counts for ready reads | no extra wakes | Windows |
@@ -202,7 +205,8 @@ association and IO types.
 ## Greenfield
 
 - **Adds:** the Windows provider.
-- **Replaces:** the lane's event doorbell with the port's posted packet.
+- **Replaces:** the lane's event doorbell with the port's posted packet, behind
+  the wait-source abstraction.
 - **Deletes:** every Windows path that ran blocking IO on an execution lane, and
   every completion-suppression path.
 
@@ -212,6 +216,8 @@ Records Windows x64 native evidence only. ARM64 stays unadmitted.
 
 ## Exit and stop conditions
 
+- **Landable boundaries.** After M1 (the port replaces the lane's event
+  doorbell) and after M2 (sockets). M3 completes the sprint.
 - A native behavior that contradicts machinery section 13 stops the sprint until
   the contract and the P8 model are repaired.
 - An undocumented API result is never guessed: record it, and fail closed.

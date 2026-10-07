@@ -58,7 +58,7 @@ Paved APIs are callback-scoped:
 ```buk
 mutex.WithLock(|change state: State| { state.Count += 1; });
 mutex.WithLock(|change queue: Jobs| queue.Push(take job));
-lock.WithRead(|State state| Observe(state));
+lock.WithRead(|state: State| Observe(state));
 lock.WithWrite(|change state: State| Update(change state));
 ```
 

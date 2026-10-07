@@ -51,7 +51,7 @@ submitted Operation, or disposes of the unstarted Work on a Capacity or Disabled
 submission by its ordinary cleanup and fails:
 
     let op: Operation[Result[Digest, HashError]] =
-        try runtime.Blocking().RunRequired(|| HashFile(take path));
+        try runtime.Blocking().RunRequired(|| try HashFile(take path));
     let completion = await op;
     let digest = try completion;
 

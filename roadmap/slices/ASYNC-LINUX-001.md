@@ -5,6 +5,7 @@
 | Lane | M |
 | Sprint | 7 of 8 in the [async sprint plan](../async-sprint-plan.md); may run in parallel with Sprint 6 |
 | Minimum review tier | C |
+| Pre-review | required after M1 |
 | Depends on | ASYNC-WORKERS-001; ASYNC-PROTOCOL-001 (model P8 and the io_uring-capable Linux lane) |
 | Unblocks | STD-RUNTIME-001 |
 | Decisions | AT1, AT7; SB6, SB8, SB11, SB15 |
@@ -38,6 +39,8 @@ It sits beside the portable Blocking file provider from Sprint 5.
    - The lane doorbell is an eventfd registered in it, so `epoll_wait` is the
      lane's only wait source.
    - EINTR is retried after a work and time recheck.
+   - The instance is implemented behind Sprint 5's wait-source abstraction;
+     this sprint does not edit the lane loop (plan section 2).
 2. **Registration.**
    - Nonblocking sockets are registered with `EPOLLET` and the full read/write
      mask (`EPOLLIN | EPOLLOUT | EPOLLRDHUP | EPOLLET`), with one `ADD` at
@@ -58,6 +61,9 @@ It sits beside the portable Blocking file provider from Sprint 5.
      description, the interest is deleted and its events drained before the
      alias is released.
    - A failing `close` is never retried.
+   - Cancelling an association with queued or dequeued request cores settles
+     each core once and keeps the association rights until the association
+     completes or faults.
 
 ### M2. LinuxIoUring provider
 
@@ -98,6 +104,8 @@ It sits beside the portable Blocking file provider from Sprint 5.
      ordering.
    - A filesystem rejection after submission is terminal error data that
      returns the buffer.
+   - A Blocking-provider file's close stays on that provider's boundary, never on
+     the ring or an execution lane.
 7. **Pump boundaries.** The pump never resumes continuations or runs user
    discharge. A blocked submission delays only this provider and shutdown,
    while lanes and timers keep running.
@@ -149,6 +157,13 @@ It sits beside the portable Blocking file provider from Sprint 5.
 16. Shutdown drains every right, and the final descriptor counts match.
 17. The receipt records the exact filesystem, provider features and kernel
     release. Source-free consumers pass.
+18. Cancelling an association with queued and dequeued cores settles each core
+    once, with the association rights retained until it completes or faults.
+19. A Blocking-provider file closes on its provider boundary.
+20. On a kernel without a required io_uring feature, every io_uring test asserts
+    the `Unsupported` startup result instead of skipping, and the receipt records
+    the kernel facts. LinuxIoUring is admitted only from a receipt in which the
+    supported branch ran.
 
 ## Test plan
 
@@ -173,6 +188,9 @@ It sits beside the portable Blocking file provider from Sprint 5.
 | T17 | SF | source-free consumer of the provider surface | parity | Linux |
 | T18 | STR | syscall and wake counts for ready reads | no extra wakes | Linux |
 | T19 | MEAS | socket and file throughput and p50/p99 | recorded with kernel and filesystem facts | Linux |
+| T20 | NAT | association cancelled with queued and dequeued cores | each core settled once; rights retained | Linux |
+| T21 | NAT | Blocking-provider file close | runs on the provider boundary | Linux |
+| T22 | NAT | io_uring tests on the lane kernel | supported behavior, or `Unsupported` asserted with kernel facts | Linux |
 
 ## Review surfaces
 
@@ -185,7 +203,8 @@ It sits beside the portable Blocking file provider from Sprint 5.
 ## Greenfield
 
 - **Adds:** the epoll and io_uring providers.
-- **Replaces:** the lane eventfd wait with the epoll wait source.
+- **Replaces:** the lane eventfd wait with the epoll wait source, behind the
+  wait-source abstraction.
 - **Deletes:** every Linux path that ran blocking IO on an execution lane.
 
 ## Evidence
@@ -195,8 +214,10 @@ unadmitted.
 
 ## Exit and stop conditions
 
+- **Landable boundaries.** After M1 (epoll replaces the lane's eventfd wait)
+  and after M2 (the io_uring provider). M3 completes the sprint.
 - A native behavior that contradicts machinery sections 12 or 14 stops the
   sprint until the contract and the P8 model are repaired.
 - If the lane kernel lacks a required io_uring feature, LinuxIoUring stays
-  unadmitted with that blocker recorded. epoll and the Blocking provider still
-  land.
+  unadmitted with that blocker recorded, and its tests assert `Unsupported`
+  (acceptance 20). epoll and the Blocking provider still land.

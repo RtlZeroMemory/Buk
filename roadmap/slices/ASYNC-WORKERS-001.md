@@ -5,7 +5,8 @@
 | Lane | M (compiler owners coordinated for crossing proofs) |
 | Sprint | 5 of 8 in the [async sprint plan](../async-sprint-plan.md) |
 | Minimum review tier | C |
-| Depends on | ASYNC-WAITABLES-001; ASYNC-PROTOCOL-001 (model P1 on two lanes, model P8); native Thread start/join evidence qualified by STD-PLATFORM-001 |
+| Pre-review | required after M1 |
+| Depends on | ASYNC-WAITABLES-001; ASYNC-PROTOCOL-001 (model P1 on two lanes, model P8); native Thread start/join evidence qualified by STD-PLATFORM-001; GENERIC-SEND-BOUND-001 (`RunRequired`) |
 | Unblocks | ASYNC-WINDOWS-001, ASYNC-LINUX-001, ASYNC-DARWIN-001 |
 | Decisions | AT1, AT3 (placement), AT5 (`RunRequired`); SB6, SB6a, SB8, SB11, SB15 |
 | Profile | advanced-concurrency |
@@ -21,7 +22,7 @@ The portable multi-lane runtime:
 - the portable IO core: registration, association, retirement, close jobs,
   IoBuffer and the IoStart/IoCompletion types.
 
-The IO core is tested with a fake IO driver, with the Blocking file provider on
+The IO core is tested with FakeIo, with the Blocking file provider on
 real files. After this sprint the native backends (Sprints 6–7) add only their
 OS providers.
 
@@ -29,7 +30,9 @@ OS providers.
 
 - Sprint 4 has landed.
 - Sprint 1 model P1 is clear on two lanes, and model P8 (IO) is clear.
-- STD-PLATFORM-001 has landed, with its native Thread evidence.
+- STD-PLATFORM-001 has landed, with its native Thread evidence on both
+  platforms.
+- GENERIC-SEND-BOUND-001 has landed.
 
 ## Milestones and technical design
 
@@ -51,9 +54,17 @@ OS providers.
 3. **Cross-lane wake.**
    - The notifier that wins Queued enqueues on the target lane's queue and rings
      that lane's doorbell when the lane's `sleeping` flag (an SC access) is set.
-   - Every recheck of a producer list takes that list's LeafLock.
-   - The native doorbell is the Sprint 2 event or eventfd. Sprints 6–7 replace it
-     with the backend's wait source; it is never a second route.
+   - Every recheck of a producer list takes that list's LeafLock, so an enqueue
+     onto a queue that has just become empty, racing the lane going to sleep,
+     is never lost.
+   - **Lane wait source.** The lane waits through one private Std.Runtime
+     abstraction: wait until a deadline, ring the doorbell, drain native events.
+     This sprint implements it with the Sprint 2 event or eventfd. Sprints 6–7
+     each add their backend behind it without editing the lane loop
+     ([plan §2](../async-sprint-plan.md#2-the-eight-sprints)); it is never a
+     second route.
+   - A lane that stays busy still services its timers and driver events every
+     turn budget, so sustained work never starves them.
 4. **Placement.** The private policy is chosen by measurement over mixed CPU and
    IO workloads among live-task count, ready-queue depth and sampled two-choice.
    The choice is recorded as a named private constant with its measurements.
@@ -74,8 +85,9 @@ OS providers.
    (`blockingWorkers`, `blockingStackBytes`, `blockingCapacity`; all zero means
    disabled).
 2. **Run.** `Run` returns `Submitted(Operation[Result[R,E]])`, or
-   `Capacity`/`Disabled` with the Work. `RunRequired` disposes of rejected Work
-   by its ordinary cleanup and fails with `SubmitRejected`. The SB6a placeholder
+   `Capacity`/`Disabled` with the Work. `RunRequired[R,E] … requires R: Send,
+   E: Send` disposes of rejected Work by its ordinary cleanup and fails with
+   `SubmitRejected`. The SB6a placeholder
    that ran work in place is deleted, and the export is restored with real
    threads.
 3. **Cancellation.**
@@ -110,6 +122,10 @@ OS providers.
      dispatch right.
    - A Faulted association reports the same native code on every path.
    - A direct `Begin*` returns Started without suspending.
+   - The associator only associates: it never executes a file submission or a
+     user callback.
+   - Association rights stay retained after the first queued request cancels,
+     until the association completes or faults.
 4. **Streams and close.**
    - One reader and one writer per stream; a second same-direction operation
      gets DirectionBusy before commitment and returns its inputs.
@@ -128,8 +144,11 @@ OS providers.
      jobs on both operating systems.
    - `WindowsOverlapped` and `LinuxIoUring` report `Unsupported` until their
      sprint lands.
-7. **Fake IO driver** (test builds only): scripted association results,
-   readiness, completion, partial progress, errors and native-right timing.
+7. **FakeIo.** The public `FakeIo.Create()` authority is the one fake IO
+   owner, an in-process driver with no OS access. This sprint declares its
+   scripting surface in Foundation before export: association results,
+   readiness, completion, partial progress and errors. Native-right timing
+   pauses use the `runtime-test` hooks; there is no second fake driver.
 
 ## Out of scope
 
@@ -184,6 +203,18 @@ OS providers.
 18. Paved borrowed IO keeps the caller's loan until drain. A borrowed buffer
     cannot escape as a movable Operation.
 19. Source-free parity holds for executors, BlockingExecutor and the IO types.
+20. The lane loop waits only through the wait-source abstraction, with no second
+    wait route.
+21. No lost wake-up when a producer enqueues onto a queue that has just become
+    empty while its lane goes to sleep (hooks).
+22. A lane kept busy by Checkpointing work still fires due timers and services
+    driver events (FakeMonotonic and FakeIo).
+23. The associator never executes a file submission or a user callback, and
+    association rights stay retained after the first request cancels.
+24. FakeIo's scripting surface is declared in Foundation, with a `check` case
+    and source-free parity.
+25. `RunRequired` is admitted under its Send bound; a non-Send R or E is
+    rejected at the user's call.
 
 ## Test plan
 
@@ -198,17 +229,22 @@ OS providers.
 | T7 | DRT | NoSend disposal after a completion on another lane | disposed on the home lane | both |
 | T8 | ISO | shutdown with a stuck blocking job | waits; storage retained; parent ends child | both |
 | T9 | DRT | Sprint 3 and 4 suites, cross-lane | pass | both |
-| T10 | DRT | BlockingExecutor matrix from A10 | as specified | both |
+| T10 | DRT | BlockingExecutor matrix from acceptance 10 | as specified | both |
 | T11 | COR fail | blocking crossing negatives | diagnostics | both |
-| T12 | DRT | association races with the fake driver (A12) | as specified | both |
+| T12 | DRT | association races with FakeIo (acceptance 12) | as specified | both |
 | T13 | DRT | partial installation, retirement and generation-wrap events | no reuse before retirement | both |
 | T14 | DRT | DirectionBusy for a second reader and writer | inputs returned | both |
 | T15 | FI | close with a full public pool | close job runs | both |
-| T16 | COR | IoStart and IoCompletion buffer-return matrix with the fake driver | buffer always returned; progress exact or unknown | both |
-| T17 | NAT | Blocking file provider on real files (A17) | as specified | Windows, Linux |
+| T16 | COR | IoStart and IoCompletion buffer-return matrix with FakeIo | buffer always returned; progress exact or unknown | both |
+| T17 | NAT | Blocking file provider on real files (acceptance 17) | as specified | Windows, Linux |
 | T18 | COR | paved borrowed IO; borrowed buffer escaping as an Operation (fail) | loan kept; rejection | both |
 | T19 | SF | source-free consumers | parity | both |
 | T20 | STR | cross-lane notify and doorbell coalescing | one doorbell per sleep period | both |
+| T21 | DRT | final-empty enqueue racing sleep (hooks) | no lost wake | both |
+| T22 | DRT | busy Checkpointing lane with due timers and FakeIo events | timers fire; events serviced | both |
+| T23 | DRT | associator with queued submissions and callbacks; first request cancelled during association | nothing executed by the associator; rights retained | both |
+| T24 | COR | `check/async/fake-io.buk`; FakeIo source-free consumer | parses; parity | both |
+| T25 | COR | `RunRequired` with Send and non-Send R and E | admitted; SEM095 at the call | both |
 
 ## Review surfaces
 
@@ -221,8 +257,9 @@ OS providers.
 
 ## Greenfield
 
-- **Adds:** lanes, crossing admission, BlockingExecutor, the registration core,
-  IO types, the Blocking file provider and the fake IO driver.
+- **Adds:** lanes, the wait-source abstraction, crossing admission,
+  BlockingExecutor, the registration core, IO types, the Blocking file provider
+  and FakeIo's scripting surface.
 - **Deletes:** the in-place BlockingExecutor placeholder (SB6a) and the
   single-lane assumptions in the scheduler.
 - Migrates the configuration callers.
@@ -236,6 +273,9 @@ OS providers.
 
 ## Exit and stop conditions
 
+- **Landable boundaries.** After M1 (lanes replace the single-lane scheduler)
+  and after M2 (BlockingExecutor replaces the SB6a placeholder). M3 completes
+  the sprint.
 - A P1 or P8 counterexample, or a cross-lane race contradicting the machinery,
   stops the sprint until the contract is repaired.
 - If a target cannot honor ThreadLocal same-thread cleanup, stop and record a

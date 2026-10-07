@@ -5,7 +5,8 @@
 | Lane | M (compiler owners coordinated) |
 | Sprint | 2 of 8 in the [async sprint plan](../async-sprint-plan.md) |
 | Minimum review tier | C |
-| Depends on | ASYNC-PROTOCOL-001 (models P1, P2, P6); EXEC-ERGO-001; GENERIC-EFFECT-001; RELATION-SOURCE-001 and the BORROW-FINISH-001 facts its probes name; CAPSULE-PRIVATE-DISPATCH-001 (landed) |
+| Pre-review | required after M1 |
+| Depends on | ASYNC-PROTOCOL-001 (models P1, P2, P6 and the probes below); EXEC-ERGO-001; GENERIC-EFFECT-001; RELATION-SOURCE-001 and the BORROW-FINISH-001 facts its probes name; CAPSULE-PRIVATE-DISPATCH-001 (landed); ATOMIC-SUB-001 (counter decrements) |
 | Unblocks | ASYNC-SCOPES-001 |
 | Decisions | AT1, AT2, AT3; SB6, SB11, SB15 |
 | Profile | advanced-concurrency |
@@ -19,7 +20,7 @@ A single-lane runtime core.
 - The host admits tasks into explicitly configured task pools without
   overcommit.
 - A stackless trampoline runs nested suspending calls by bump allocation inside
-  the region.
+  the region, under LeafLock-protected runtime bookkeeping.
 - Tasks park and wake through permanent headers and an intrusive ready queue.
 - Tasks cooperate through the turn budget, `Yield` and `Checkpoint`.
 
@@ -29,8 +30,9 @@ uniform frame pool and the hostwide nested-capacity failure are gone.
 ## Entry criteria
 
 - Sprint 1 models P1 (tasks), P2 (regions) and P6 (Checkpoint order) are clear.
-- Sprint 1's probes for Direct await elision, generic effects and retained
-  relations pass, or their blockers have landed.
+- EXEC-ERGO-001, GENERIC-EFFECT-001, RELATION-SOURCE-001 and ATOMIC-SUB-001
+  have landed, and Sprint 1's probes for Direct await elision, generic effects,
+  retained relations and the `runtime-test` build profile pass on the base.
 
 ## Milestones and technical design
 
@@ -73,26 +75,41 @@ and the verifiers.
    the largest-demand call path with each frame's charge, the root-envelope size,
    and the pool a given configuration would choose.
 
-### M2. Runtime: configuration, pools, admission and trampoline
+### M2. Runtime: LeafLock, configuration, pools, admission and trampoline
 
 Owners: `lib/Std.Runtime`, the `Std.Sys` runtime substrate and
 `status/compiler-primitives.json` roles.
-1. **Configuration.**
+1. **LeafLock** ([machinery §5](../../std/runtime-machinery.md#5-metadata-gates-and-memory-model)).
+   - One authenticated internal primitive: an SRW exclusive lock on Windows and
+     a nonrecursive pthread mutex on Linux, initialized once and destroyed only
+     after every possible user is gone.
+   - Its entry in `status/compiler-primitives.json` records the irreducible
+     reason: a bounded metadata gate that never waits for application progress.
+   - The region verifier forbids, while a LeafLock is held: a nested LeafLock;
+     a user callback or discharge; a syscall, await or allocation; a failure or
+     Panic exit; an unbounded traversal. Critical regions have a static small
+     bound. CodegenReady rejects an unverified LeafLock region.
+   - Because each record has one immutable gate, the no-nesting rule also
+     proves that no path takes a source gate and then a record gate.
+2. **Configuration.**
    - `RuntimeConfig.Create(workers:, taskPools: Span[TaskPool], …)` with
-     `TaskPool { Bytes, Count }` and the public constant `MaxTaskPools`.
+     `TaskPool { Bytes, Count }` and the public constant `MaxTaskPools = 8`.
    - Validation reports `RuntimeConfigError` with
      `RuntimeConfigField.TaskPools` for: zero pools, too many pools, a zero
      Count or Bytes, non-increasing Bytes, a misaligned Bytes and arithmetic
      overflow.
    - `frameCapacity`, `frameBytes` and `queueCapacity` are deleted.
-2. **Capacity cases.** `RuntimeCapacityError { RegionsExhausted, TaskTooLarge,
+3. **Capacity cases.** `RuntimeCapacityError { RegionsExhausted, TaskTooLarge,
    RootBudget }`; `RuntimeHost.Run` and `FakeMonotonic.Run` take `rootBytes:`.
    The authenticated configuration and capacity roles in
    `status/compiler-primitives.json` and `Builtins.fs` change in the same edit.
-3. **Startup transaction.** Allocate every pool and its dense header array from
+   A root Panic is reported with the same nominal `PanicReport` as every other
+   containment outcome, and its authenticated primitive role migrates with
+   source-free evidence.
+4. **Startup transaction.** Allocate every pool and its dense header array from
    the explicit storage. On failure, roll back and discharge the uninvoked body
    through `bodyDischarge`. No body runs on a partly initialized host.
-4. **Pools and admission.**
+5. **Pools and admission.**
    - Each pool has a LeafLock-protected free list.
    - Admission takes the smallest pool whose Bytes covers the logical size, with
      no fallback to a larger pool, and checks the root envelope before admission
@@ -100,16 +117,21 @@ Owners: `lib/Std.Runtime`, the `Std.Sys` runtime substrate and
    - Each region records its logical end.
    - Reclamation follows the five conditions of machinery section 2, and the
      header generation advances before reuse.
-5. **Budgets.** Byte budgets reject before commitment, as machinery section 2
+6. **Budgets.** Byte budgets reject before commitment, as machinery section 2
    specifies. A push past the logical end exits the task with `FrameBudget`; the
    calling frame's pre-reserved exit state disposes of staged Take arguments.
-6. **Trampoline.**
+7. **Trampoline.**
    - `Call` places the child frame at `AlignUp(top, FrameAlign)`; `Complete`
      restores the exact earlier offset.
-   - One native resume activation runs at a time. Root completion is distinct
-     from nested completion, and the parent is copied before the child is
-     released.
+   - One native resume activation runs at a time: a nested suspending call or
+     return is a worker-loop step, never a nested native call. Root completion
+     is distinct from nested completion, and the parent is copied before the
+     child is released.
+   - Direct callees erase to ordinary native calls with no frame. Direct
+     recursion uses the native stack; a region budget bounds only suspending
+     frames and makes no native stack or preemption guarantee.
    - `CompleteTask` keeps the region for its result owner.
+   - Runtime counters decrement with `FetchSub`/`Decrement` (ATOMIC-SUB-001).
 
 ### M3. Runtime: headers, ready queue, parking, sleep and cooperation
 
@@ -138,13 +160,29 @@ Owners: `lib/Std.Runtime`, the `Std.Sys` runtime substrate and
    - Its deadline-settlement step and the Shield mask attach in Sprint 4; until
      then, both are explicit no-op hooks with a test asserting their position in
      the order.
-6. **Test infrastructure.**
-   - Transition hooks at publish, park, notify, enqueue, dequeue, retire and
-     release, so tests can pause and resume them deterministically.
-   - Structural counters for park, enqueue, wake, pool operation, allocation and
-     syscall.
-   - Both exist only in authenticated test builds and add no exported production
-     API.
+6. **Test builds** (owners: the compiler's build profiles, Std.Runtime and
+   the `RuntimeSupport` test helpers).
+   - **Selection.** A `runtime-test` build profile, chosen by the build request
+     (`bukc build --profile runtime-test`). The profile is part of the artifact
+     and lock identity, so a test-build artifact or companion never satisfies a
+     production dependency.
+   - **Mechanism.** Std.Runtime marks each protocol transition (publish, park,
+     notify, enqueue, dequeue, retire, release and pool operation) with one
+     compiler-owned test point. Under `runtime-test` the point calls a hook
+     table supplied by a linked C fixture, the existing `RuntimeSupport`
+     fixture route. The fixture pauses and resumes threads at named points and
+     keeps the structural counters (park, enqueue, wake, pool operation,
+     allocation and syscall). Under every other profile the point lowers to
+     nothing.
+   - **Inventory.** The test point has an entry in
+     `status/compiler-primitives.json`. Its reason is zero-cost interposition at
+     protocol transitions, which no ordinary facility provides before Meta's
+     manifest features; when those land, a decision moves the points onto them.
+     A forged point in a production profile is rejected.
+   - **Proof of absence.** A production build of Std.Runtime contains no hook or
+     counter symbol, and its `.bki` public facts equal the `runtime-test`
+     build's.
+   - Hooks add no exported API and are never a second scheduling route.
 
 ## Out of scope
 
@@ -215,12 +253,28 @@ behavior until Sprint 3 replaces it. It uses no frame pool.
     BoundedFifo queue, the hostwide nested-capacity failure and the
     queue-roundtrip continuation code are removed. A search proves zero stale
     references.
+21. LeafLock: the verifier rejects a nested LeafLock and a callback, discharge,
+    syscall, await, allocation, Panic exit or unbounded traversal while one is
+    held; CodegenReady rejects an unverified region; the primitive's inventory
+    entry exists, with hostile verifier evidence.
+22. One native resume activation: the native stack depth of a lane is the same
+    at every nesting level of suspending calls. Direct callees erase to native
+    calls, and deep Direct recursion runs on the native stack outside the region
+    budget.
+23. A root Panic returns `RuntimeRunError.Panicked` with the same nominal
+    `PanicReport` as other containment outcomes, from source-present and
+    source-free consumers.
+24. Source-free admission covers non-generic native imports as well as generic
+    capsules: a non-generic export without its async companion rejects instead
+    of guessing a demand.
+25. A production build of Std.Runtime contains no hook or counter symbol, and
+    its `.bki` public facts equal the `runtime-test` build's.
 
 ## Test plan
 
 | ID | Type | Scenario | Expected | Lanes |
 | --- | --- | --- | --- | --- |
-| T1 | UNIT | TaskBytes oracle for each A1 graph | equal values | both |
+| T1 | UNIT | TaskBytes oracle for each graph of acceptance 1 | equal values | both |
 | T2 | UNIT | frame storage sharing, including a loan target held across a suspension | sharing only when legal | both |
 | T3 | COR fail | cycle and open dispatch without a budget | Unbounded witness diagnostic | both |
 | T4 | DRT | each budget rejection class and exact fit | the documented Capacity case; Work returned | both |
@@ -241,6 +295,11 @@ behavior until Sprint 3 replaces it. It uses no frame pool.
 | T19 | UNIT | explain output for a fixture | expected report | both |
 | T20 | UNIT | verifier negatives: forged demand summary, missing exit-drain before release, alignment above RegionAlign | rejected at CodegenReady with exact IDs | both |
 | T21 | MEAS | RSS and region usage for 10,000 small tasks against the previous route | recorded in the sprint report | Windows, Linux |
+| T22 | UNIT | LeafLock verifier negatives (nested lock, callback, syscall, await, allocation, Panic exit, unbounded loop); forged inventory role | rejected at CodegenReady with exact IDs | both |
+| T23 | STR | native stack depth across nested suspending calls; deep Direct recursion | constant depth; recursion on the native stack | both |
+| T24 | DRT | root Panic, source-present and source-free | `Panicked` with the nominal report | both |
+| T25 | SF | non-generic native export with and without its async companion | parity; rejection without the companion | both |
+| T26 | UNIT | production and `runtime-test` builds of Std.Runtime: symbol scan and `.bki` comparison; forged test point in a production profile | no hook symbols; identical facts; rejection | both |
 
 ## Review surfaces
 
@@ -252,8 +311,8 @@ behavior until Sprint 3 replaces it. It uses no frame pool.
 
 ## Greenfield
 
-- **Adds:** region pools, TaskBytes, the trampoline, headers, the ready queue,
-  parking, Checkpoint, test hooks and counters.
+- **Adds:** LeafLock, region pools, TaskBytes, the trampoline, headers, the
+  ready queue, parking, Checkpoint, and the `runtime-test` hooks and counters.
 - **Deletes:** the uniform frame pool and its credits, the BoundedFifo queue,
   QueueCapacity and frame configuration roles, the hostwide nested-capacity
   cancellation and the recursive or queue-roundtrip continuation code.
@@ -270,7 +329,12 @@ blockers stay open.
 
 ## Exit and stop conditions
 
+- **Landable boundaries.** None before M3: the three milestones together
+  replace the frame pool, the queue and the continuation route, so a split
+  would leave two owners of frame demand or scheduling.
 - A model counterexample or a native contradiction stops the sprint until the
   owner contract is repaired.
+- If the `runtime-test` profile cannot be built as specified, stop and record
+  its owner; never ship hooks in a production build.
 - If TaskBytes cannot be made source-free sound with the existing companion,
   stop and record the projection blocker; never fall back to source.

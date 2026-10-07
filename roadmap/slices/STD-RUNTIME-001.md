@@ -5,6 +5,7 @@
 | Lane | M (with lane F for `dogfood/Beacon`) |
 | Sprint | 8 of 8 in the [async sprint plan](../async-sprint-plan.md) |
 | Minimum review tier | C |
+| Pre-review | required after M1 |
 | Depends on | ASYNC-WINDOWS-001; ASYNC-LINUX-001; ASYNC-DARWIN-001 only for Darwin claims |
 | Unblocks | production async/runtime claims on Windows x64 and Linux x64; Beacon |
 | Decisions | AT1–AT8; SB6, SB6a, SB8, SB11, SB15 |
@@ -138,7 +139,7 @@ Beacon does not use stays deferred.
 
 | ID | Type | Scenario | Expected | Lanes |
 | --- | --- | --- | --- | --- |
-| T1 | NAT | Beacon scenario suite (A1) | passes | Windows, Linux |
+| T1 | NAT | Beacon scenario suite (acceptance 1) | passes | Windows, Linux |
 | T2 | NAT | final resource counts after shutdown | equal to start | Windows, Linux |
 | T3 | ISO | diagnostic snapshot during a stalled shutdown | exact owners named | both |
 | T4 | STR | snapshot cost | bounded; no scheduling change | both |
@@ -146,7 +147,7 @@ Beacon does not use stays deferred.
 | T6 | SF | adapter and snapshot source-free consumers | parity | both |
 | T7 | SOAK | Beacon under recorded-seed load for a fixed duration | no leak, crash or invariant failure (supplementary) | Windows, Linux |
 | T8 | MEAS | measurement report | recorded | Windows, Linux |
-| T9 | harness | ledger claims against the receipt | admitted only with passing tests | Windows |
+| T9 | HAR | ledger claims against the receipt | admitted only with passing tests | Windows |
 
 ## Review surfaces
 
@@ -172,6 +173,8 @@ from the executed evidence of Sprints 1–8. Darwin and ARM64 stay unadmitted.
 
 ## Exit and stop conditions
 
+- **Landable boundaries.** After M1 (Beacon), after M2 and after M3. M4 closes
+  the program.
 - A Beacon failure that traces to a runtime contract reopens the owning sprint's
   contract. The fix is not patched into Beacon.
 - The snapshot is not exported without its ratified decision; the rest of the

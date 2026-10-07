@@ -5,7 +5,7 @@
 | Lane | Era 3 runtime and concurrency (no lane row) |
 | Minimum review tier | B requested; the harness floor is C (LLVM, projection and `std/` paths) |
 | Depends on | SCALAR-001 (landed; SC6 admits every integer in `Atomic[T]`) |
-| Unblocks | readable Std.Runtime counters |
+| Unblocks | readable Std.Runtime counters; ASYNC-FRAMES-001 (async Sprint 2), whose rewritten counters decrement with it |
 | Decisions | SC6 |
 | Profile | stdlib-core |
 | Status | queued (Era 3) |

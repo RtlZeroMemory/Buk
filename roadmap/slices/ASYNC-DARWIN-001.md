@@ -5,7 +5,8 @@
 | Lane | M |
 | Sprint | not one of the eight; hardware-gated companion of Sprints 6–7 in the [async sprint plan](../async-sprint-plan.md) |
 | Minimum review tier | C |
-| Depends on | ASYNC-WORKERS-001; ASYNC-PROTOCOL-001 (model P8); a Darwin hardware lane for each claimed architecture; the Darwin target-admission milestone below |
+| Pre-review | required after M1 |
+| Depends on | ASYNC-WORKERS-001; ASYNC-PROTOCOL-001 (model P8, extended below); a Darwin hardware lane for each claimed architecture; the Darwin target-admission milestone below |
 | Unblocks | Darwin claims in STD-RUNTIME-001 |
 | Decisions | AT1, AT7; SB6, SB8, SB11, SB15 |
 | Profile | advanced-concurrency plus the Darwin lane (cases carry `Platform=darwin`) |
@@ -26,6 +27,10 @@ Darwin x86_64 and arm64 each need their own executed lane and receipt.
 ## Entry criteria
 
 - Sprint 5 has landed, and Sprint 1 model P8 is clear.
+- P8 is extended with kqueue association through `EV_RECEIPT` (first-filter
+  success with second-filter failure, uncertain installation, Close during
+  association, a stale copied event), with a mutation for each rule, and is
+  clear.
 - A Darwin lane exists for the claimed architecture.
 
 Without hardware the target stays unadmitted, and the other platforms publish
@@ -64,6 +69,10 @@ their own claims.
 4. Scoped Thread borrows, joins and ThreadLocal cleanup run on the exact thread.
 5. Native Select inputs are lossless, and shutdown restores the starting counts.
 6. Source-free consumers pass. Each architecture has its own receipt.
+7. Close during association retires every installed or possibly installed
+   filter before the registration is reused.
+8. Native alias rules hold, and every returned buffer carries its initialized
+   extent and exact or unknown progress.
 
 ## Test plan
 
@@ -75,6 +84,8 @@ their own claims.
 | T4 | NAT | Thread borrows, joins and ThreadLocal cleanup | as specified | Darwin |
 | T5 | NAT | Select inputs and shutdown counts | as specified | Darwin |
 | T6 | SF | source-free consumer | parity | Darwin |
+| T7 | FI | Close during association | filters retired before reuse | Darwin |
+| T8 | NAT | native aliases; returned buffers with progress | as specified | Darwin |
 
 ## Review surfaces
 
@@ -93,5 +104,7 @@ Darwin rows advance only from receipts of their own lanes.
 
 ## Exit and stop conditions
 
-A missing toolchain or hardware lane blocks only that triple. It is recorded
-explicitly and does not hold back other platforms.
+- **Landable boundaries.** After M1 (target admission, per triple). M2 and M3
+  complete the slice.
+- A missing toolchain or hardware lane blocks only that triple. It is recorded
+  explicitly and does not hold back other platforms.

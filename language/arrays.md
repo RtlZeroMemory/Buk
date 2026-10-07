@@ -268,7 +268,7 @@ export opaque SmallList[T, const N: usize]
     export func Remove(change self, index: usize): Option[T];
     export func Clear(change self);
     export func Drain(change self,
-        func take consumer(T) [no_panic, no_trap]);
+        func change consumer(take T) [no_panic, no_trap]);
     export func AsSpan(self): Span[T];
     export func AsMutableSpan(change self): MutableSpan[T];
     export func Iter(self): opaque Iterator;

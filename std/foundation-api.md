@@ -661,7 +661,7 @@ export struct ScopeOutcome[E]
 }
 @move_only
 @must_drop
-export struct Scope[E]
+export struct Scope[E] requires E: Send
 {
     export func Create(executor: Executor, policy: ScopePolicy, capacity: usize,
         in storage: Allocator, using eventDischarge: Discharge[ScopeEvent[E]]): Scope[E] fails AllocError;
@@ -671,7 +671,7 @@ export struct Scope[E]
         using childDischarge: Discharge[T]): ScopeSpawn[T,E];
     // Disposes of rejected Work by its ordinary cleanup, then fails.
     export func SpawnRequired[T](change self, take work: ChildWork[T,E],
-        using childDischarge: Discharge[T]): Child[T,E] fails SpawnRejected;
+        using childDischarge: Discharge[T]): Child[T,E] fails SpawnRejected requires T: Send;
     export func Next(change self): Option[ScopeEvent[E]] suspends;
     export func TryNext(change self): Option[ScopeEvent[E]];
     export func BeginNext(change self): Operation[Option[ScopeEvent[E]]] fails OperationStartError;
@@ -715,7 +715,7 @@ export struct ChildSetOutcome[T,E]
 }
 @move_only
 @must_drop
-export struct ChildSet[T,E]
+export struct ChildSet[T,E] requires T: Send, E: Send
 {
     export func Create(executor: Executor, policy: ScopePolicy, capacity: usize,
         in storage: Allocator,
@@ -747,7 +747,8 @@ export view struct BlockingExecutor[C]
     // Disposes of rejected Work by its ordinary cleanup, then fails.
     export func RunRequired[R,E](self, func take work(): R fails E,
         using workDischarge: Discharge[func take(): R fails E],
-        using resultDischarge: Discharge[Result[R,E]]): Operation[Result[R,E]] fails SubmitRejected;
+        using resultDischarge: Discharge[Result[R,E]]): Operation[Result[R,E]] fails SubmitRejected
+        requires R: Send, E: Send;
 }
 
 export enum RuntimeFileProvider { Disabled, Blocking, WindowsOverlapped, LinuxIoUring }
@@ -756,7 +757,7 @@ export struct TaskPool { Bytes: usize; Count: usize; }
 export opaque RuntimeConfig
 {
     // One to MaxTaskPools pools with strictly increasing Bytes; Create copies them.
-    export const MaxTaskPools: usize;
+    export const MaxTaskPools: usize = 8;
     export func Create(workers: usize, taskPools: Span[TaskPool],
         workerStackBytes: usize = 0,
         operationCapacity: usize = 0, operationBytes: usize = 0,
@@ -880,9 +881,11 @@ export union LoserOutcome[T]
 export struct DrainSet[A,B]
 {
     export func Finish(take self): (Option[LoserOutcome[A]], Option[LoserOutcome[B]]) suspends;
-    export func DeferTo[E](take self, change scope: Scope[E]);
+    export func DeferTo[E](take self, change scope: Scope[E]) requires E: Send;
     @cleanup export func DeferToRuntime(take self);
 }
+// Select.Any and its winner and drain types are declared by ASYNC-WAITABLES-001
+// with `start: usize = 0` (AT7) and section 11's source-index order.
 export struct Select
 {
     export func Two[A,B,C](take first: Operation[A], take second: Operation[B],
@@ -951,7 +954,8 @@ export struct Supervisor
         using eventDischarge: Discharge[ServiceEvent[E]]): ServiceStart[E];
     // Disposes of rejected Work by its ordinary cleanup, then fails.
     export func StartRequired[E](change self, take service: ServiceWork[E],
-        using eventDischarge: Discharge[ServiceEvent[E]]): ServiceHandle[E] fails SpawnRejected;
+        using eventDischarge: Discharge[ServiceEvent[E]]): ServiceHandle[E] fails SpawnRejected
+        requires E: Send;
     export func Finish(take self) suspends;
     @cleanup export func Abandon(take self);
 }
@@ -1236,7 +1240,9 @@ runtime owner. A callback invoked at most once is a `func take` parameter that
 the callee registers for ordinary cleanup at entry; an exit that skips the
 invocation runs that cleanup, and no Discharge parameter is added for it. The
 required adapters (`SpawnRequired`, `StartRequired`, `RunRequired`) dispose of
-rejected Work the same way. Shared
+rejected Work the same way. Scope, ChildSet and the generic adapters state the
+Send bound of decision BF-G1C2's ruling on the outcome types they spawn with
+(`requires E: Send`), delivered by GENERIC-SEND-BOUND-001. Shared
 views are backed by a live strong claim. Std.Sync and Std.Runtime locks are
 distinct MoveOnly/MustDrop synchronized payload owners; local construction is
 unconstrained and crossing derives only from payload/runtime facts. Neither

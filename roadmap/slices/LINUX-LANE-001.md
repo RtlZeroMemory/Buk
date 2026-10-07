@@ -23,17 +23,14 @@ failures.
   it surfaces (Std.Sys linux sources, ABI differences) in follow-up slices filed
   by this one.
 - Add the Linux results to NIGHTLY-001 and to the S3 profile once green.
-- Derive the container's authority grants from the compiler through the same
-  `grants` route as the host (the PRJ032 commands it prints), and delete the
-  hard-coded package list in `Invoke-LinuxLane`. That list is a second owner of
-  what the compiler decides and went stale: it named `Buk.Std.Memory`, which
-  Std.Runtime's graph no longer requests, so every `linux-test` failed at its
-  grant step until STDIN-001 removed the entry. Both prerequisites have
-  landed. HARNESS-GRANTS-001 made `grants` fail closed, and its `-Manifest`
-  route is now `bukc build --locked` (decision HG1), not `facts check`.
-  FACTS-MODULES-001 removed the SEM010. The Std route (`grants` without
-  `-Manifest`) takes no lock, so it is the one the container can use today.
-  Two host facts also block the container:
+- The container's authority grants are derived through the `grants` route by
+  [ASYNC-PROTOCOL-001](ASYNC-PROTOCOL-001.md) M1, which deletes the hard-coded
+  package list in `Invoke-LinuxLane` (decision AT8). That list was a second
+  owner of what the compiler decides and went stale: it named `Buk.Std.Memory`,
+  which Std.Runtime's graph no longer requests, so every `linux-test` failed at
+  its grant step until STDIN-001 removed the entry. This slice keeps the rest of
+  the Linux lane's scope. Two host facts still block the container's
+  `-Manifest` route:
   - A tracked `buk.lock` records the host target and toolchain until
     LOCK-PORTABLE-001 (LP1), so a `-Manifest` grant against a
     Windows-written lock fails there with PRJ024.
