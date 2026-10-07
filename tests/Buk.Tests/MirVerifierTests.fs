@@ -5974,6 +5974,152 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         | Ok _ -> failwith "an overwrite marked as an initializer was admitted"
 
     [<Fact; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
+    member _.``MIR initializer rejects storage initialized on one incoming path``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Probe(flag: bool): i32 { var value: i32 = 0; if flag { value = 1; } value = 2; return value; } export func Main(): i32 { return Probe(true); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable changed = 0
+
+        let rewrite instruction =
+            match instruction with
+            | MirInitializeLocal(_, ({ Kind = MirInt32Constant 0 } as value)) ->
+                changed <- changed + 1
+                MirEvaluate value
+            | MirStoreLocal(local, value) ->
+                changed <- changed + 1
+                MirInitializeLocal(local, value)
+            | _ -> instruction
+
+        let forged =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun raw ->
+                    { raw with
+                        Functions =
+                            raw.Functions
+                            |> List.map (fun fn ->
+                                { fn with
+                                    Blocks =
+                                        fn.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions = block.Instructions |> List.map rewrite }) }) })
+                generic
+
+        Assert.Equal(3, changed)
+
+        match forged with
+        | Error error -> Assert.StartsWith("MIR015 initialization requires fresh local storage", error)
+        | Ok _ -> failwith "an initializer overwrote storage initialized on one predecessor"
+
+    [<Theory;
+      InlineData("unknown", false);
+      InlineData("before", false);
+      InlineData("twice", false);
+      InlineData("read", false);
+      InlineData("inactive", true);
+      InlineData("reset", true);
+      Trait("Category", "MIR");
+      Trait("Category", "MemorySafety")>]
+    member _.``MIR scope ends authenticate possibly active storage``(scenario: string, admitted: bool) =
+        let bound =
+            Helpers.bind
+                "module Main; func Probe(flag: bool): i32 { var value: i32 = 0; if flag { value = 1; } return 42; } export func Main(): i32 { return Probe(true); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable rewritten = false
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun raw ->
+                    { raw with
+                        Functions =
+                            raw.Functions
+                            |> List.map (fun fn ->
+                                if fn.Parameters.Length <> 1 then
+                                    fn
+                                else
+                                    let local, initial =
+                                        fn.Blocks
+                                        |> List.collect _.Instructions
+                                        |> List.pick (function
+                                            | MirInitializeLocal(local, ({ Kind = MirInt32Constant 0 } as value)) ->
+                                                Some(local, value)
+                                            | _ -> None)
+
+                                    rewritten <- true
+
+                                    let load =
+                                        { Kind = MirLoadLocal local
+                                          Type = initial.Type }
+
+                                    { fn with
+                                        Blocks =
+                                            fn.Blocks
+                                            |> List.map (fun block ->
+                                                let instructions =
+                                                    block.Instructions
+                                                    |> List.map (fun instruction ->
+                                                        match scenario, instruction with
+                                                        | "inactive", MirInitializeLocal(stored, value) when
+                                                            stored = local
+                                                            ->
+                                                            MirEvaluate value
+                                                        | "inactive", MirStoreLocal(stored, value) when
+                                                            stored = local
+                                                            ->
+                                                            MirInitializeLocal(stored, value)
+                                                        | "before", MirInitializeLocal(stored, _) when
+                                                            stored = local
+                                                            ->
+                                                            MirStorageDead local
+                                                        | _ -> instruction)
+
+                                                let ending =
+                                                    match block.Terminator with
+                                                    | Some(MirReturn _) ->
+                                                        match scenario with
+                                                        | "unknown" -> [ MirStorageDead(LocalId.create 1000000) ]
+                                                        | "twice" -> [ MirStorageDead local; MirStorageDead local ]
+                                                        | "read" -> [ MirStorageDead local; MirEvaluate load ]
+                                                        | "inactive" -> [ MirStorageDead local ]
+                                                        | "reset" ->
+                                                            [ MirStorageDead local
+                                                              MirInitializeLocal(local, initial) ]
+                                                        | _ -> []
+                                                    | _ -> []
+
+                                                { block with
+                                                    Instructions = instructions @ ending }) }) })
+                generic
+
+        Assert.True(rewritten)
+
+        match admitted, result with
+        | true, Ok _ -> ()
+        | false, Error problem -> Assert.StartsWith((if scenario = "read" then "MIR006" else "MIR013"), problem)
+        | _ -> failwithf "scope-end %s expected admitted=%b, got %A" scenario admitted result
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
     member _.``MIR rejects an obligation bearing MutView payload store independently``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -6034,6 +6180,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
     [<InlineData("if value is .Some(item) or flag { result = 0; }")>]
     [<InlineData("let selected = flag and value is .Some(item) and item == 42;")>]
     [<InlineData("let selected = match flag { true if value is .Some(item) => item, _ => 0, };")>]
+    [<InlineData("let selected = match flag { true if value is .Some(item) and item == 42 => item, _ => 0, };")>]
+    [<InlineData("let selected = match flag { true if value is .Some(item) and (flag or item == 42) => item, _ => 0, };")>]
     member _.``condition pattern bindings have authenticated storage ends``(statement: string) =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -6078,6 +6226,69 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
 
         for binding in patterns do
             Assert.Contains(binding, ended)
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
+    [<InlineData("Set", "index")>]
+    [<InlineData("Set", "mode")>]
+    [<InlineData("Set", "retirement")>]
+    [<InlineData("Set", "missing")>]
+    [<InlineData("Replace", "index")>]
+    [<InlineData("Replace", "mode")>]
+    [<InlineData("Replace", "retirement")>]
+    [<InlineData("Replace", "missing")>]
+    member _.``HIR view updates authenticate their Take argument``(methodName: string, mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            $"module Main; func Probe(slot: MutView[u8]) {{ slot.{methodName}(1); }} export func Main(): i32 {{ return 42; }}"
+
+        let hir = Helpers.bindKernelFixture context source |> Helpers.get |> Hir.lower
+        let mutable updates = 0
+
+        let rewrite (expression: HirExpression) =
+            match expression.Kind with
+            | HirBinary(receiver,
+                        (HirViewSet | HirViewReplace as operation),
+                        ({ Kind = HirPass(index, mode, retires, cleanup, passed) } as incoming)) ->
+                updates <- updates + 1
+
+                let incoming =
+                    match mutation with
+                    | "index" ->
+                        { incoming with
+                            Kind = HirPass(index + 1, mode, retires, cleanup, passed) }
+                    | "mode" ->
+                        { incoming with
+                            Kind = HirPass(index, Look, retires, cleanup, passed) }
+                    | "retirement" ->
+                        { incoming with
+                            Kind = HirPass(index, mode, true, cleanup, passed) }
+                    | "missing" -> passed
+                    | _ -> failwith "unknown Take mutation"
+
+                { expression with
+                    Kind = HirBinary(receiver, operation, incoming) }
+            | _ -> expression
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirExpressionStatement(expression, origin) ->
+                                        HirExpressionStatement(rewrite expression, origin)
+                                    | statement -> statement) }) }
+
+        Assert.Equal(1, updates)
+
+        match Hir.verify builtins forged with
+        | Error problem -> Assert.Contains("HIR060 invalid authenticated view update", problem)
+        | Ok _ -> failwith "an unauthenticated Take argument was admitted"
 
     [<Theory; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
     [<InlineData(true)>]

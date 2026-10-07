@@ -3429,36 +3429,6 @@ module internal BodyBinding =
                                     Ok(PlaceBinding.project range resultType receiver field.FieldId)))
                 | _ -> bindWithoutExpected bindExpression syntax
 
-            // Hidden-address MutView methods use the existing authenticated payload
-            // read/store route. Set retires the old owner; Replace returns that owner.
-            and bindMutViewMethod range (methodName: Token) arguments payload receiver =
-                match methodName.Text, arguments with
-                | "Get", [] when isCopy payload -> Ok(PlaceBinding.readView receiver payload)
-                | "Get", [] -> Error(diagnostic "SEM039" bodyTree range "MutView.Get requires a Copy payload")
-                | "Set", _ when not (canImplicitlyRetire payload) ->
-                    Error(
-                        diagnostic
-                            "SEM203"
-                            bodyTree
-                            range
-                            $"old-value cleanup cannot be proven for {describeType payload}; use Replace(take value) to return it"
-                    )
-                | ("Set" | "Replace"), [ value ] ->
-                    bindOrdinaryTransferInto ProjectedPlace payload None value
-                    |> Result.map (fun value ->
-                        { Kind =
-                            BoundBinary(
-                                receiver,
-                                (if methodName.Text = "Set" then
-                                     BoundViewSet
-                                 else
-                                     BoundViewReplace),
-                                value
-                            )
-                          Type = if methodName.Text = "Set" then builtins.Unit else payload
-                          Origin = range })
-                | _ -> Error(diagnostic "SEM018" bodyTree range $"MutView.{methodName.Text} has invalid argument count")
-
             and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
                 match syntax with
                 | GroupedExpression(inner, _) -> bindExpression inner
@@ -4355,6 +4325,40 @@ module internal BodyBinding =
                                 Ok values)
 
                 let bindArguments = bindArgumentsWithConstraints None None []
+
+                // Hidden-address MutView methods use the existing authenticated payload
+                // read/store route. Set retires the old owner; Replace returns that owner.
+                let bindMutViewMethod range (methodName: Token) arguments payload receiver =
+                    match methodName.Text, arguments with
+                    | "Get", [] when isCopy payload -> Ok(PlaceBinding.readView receiver payload)
+                    | "Get", [] -> Error(diagnostic "SEM039" bodyTree range "MutView.Get requires a Copy payload")
+                    | "Set", _ when not (canImplicitlyRetire payload) ->
+                        Error(
+                            diagnostic
+                                "SEM203"
+                                bodyTree
+                                range
+                                $"old-value cleanup cannot be proven for {describeType payload}; use Replace(take value) to return it"
+                        )
+                    | ("Set" | "Replace"), [ value ] ->
+                        bindArguments methodName [ "value" ] [ Ordinary ] [ Take ] [ payload ] [ value ]
+                        |> Result.map (fun values ->
+                            { Kind =
+                                BoundBinary(
+                                    receiver,
+                                    (if methodName.Text = "Set" then
+                                         BoundViewSet
+                                     else
+                                         BoundViewReplace),
+                                    values.Head
+                                )
+                              Type = if methodName.Text = "Set" then builtins.Unit else payload
+                              Origin = range })
+                    | _ ->
+                        Error(
+                            diagnostic "SEM018" bodyTree range $"MutView.{methodName.Text} has invalid argument count"
+                        )
+
 
                 let bindAtomicMethod receiver (methodName: Token) arguments payloadType =
                     AtomicBinding.prepare builtins bodyTree range bodyAuthenticatedTypes methodName payloadType

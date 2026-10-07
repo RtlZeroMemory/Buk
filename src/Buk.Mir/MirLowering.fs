@@ -142,21 +142,30 @@ module internal MirLowering =
 
         // Lowering reads HIR's catalog through HIR's adapter. A type parameter a
         // `requires T: Copy` bound proves Copy is copied, not moved (GC4).
+        let copyShape typeId =
+            match Map.tryFind typeId typeDefinitions with
+            | Some definition -> Some(HirTypeDefinition.copyShape definition)
+            | None ->
+                match builtinApplication typeId with
+                | Some representation -> Some(OwnershipObligations.copyShape false false [] representation)
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array ->
+                        OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId)
+
         let isCopy typeId =
             OwnershipObligations.isDispositionCopy
                 copyBound
                 (OwnershipObligations.isCopyScalar builtins)
-                (fun typeId ->
-                    match Map.tryFind typeId typeDefinitions with
-                    | Some definition -> Some(HirTypeDefinition.copyShape definition)
-                    | None ->
-                        match builtinApplication typeId with
-                        | Some representation -> Some(OwnershipObligations.copyShape false false [] representation)
-                        | None ->
-                            Map.tryFind typeId fixedArrays
-                            |> Option.map (fun array ->
-                                OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
+                copyShape
                 typeId
+
+        // An unresolved application is not necessarily conditionally Copy: a known
+        // MoveOnly/storage root, including every write token, can never need a Copy
+        // snapshot. Keep its place and the ordinary argument reservation instead.
+        let needsDeferredCopySnapshot typeId =
+            unresolvedTypes.Contains typeId
+            && not (OwnershipObligations.hasNonCopyRoot copyShape typeId)
 
         // A builtin view application (`View`, `MutView`, `Span`, `MutableSpan`): it borrows
         // its referent and owns nothing.
@@ -324,17 +333,25 @@ module internal MirLowering =
 
             block.Instructions.Add instruction
 
-        // Takes back one instruction of a block; source points after it shift with it.
+        // Takes back one instruction; later source points shift with it. Equal
+        // boundary observations may then coincide: coalesce exact duplicates while
+        // preserving distinct origins at the same point (including unsafe evidence).
         let retractInstruction (block: BlockDraft) index =
             block.Instructions.RemoveAt index
 
-            for point in 0 .. sourcePoints.Count - 1 do
-                let current = sourcePoints[point]
-
-                if current.BlockId = block.Id && current.Index > index then
-                    sourcePoints[point] <-
+            let shifted =
+                sourcePoints
+                |> Seq.map (fun current ->
+                    if current.BlockId = block.Id && current.Index > index then
                         { current with
                             Index = current.Index - 1 }
+                    else
+                        current)
+                |> Seq.distinct
+                |> Seq.toArray
+
+            sourcePoints.Clear()
+            sourcePoints.AddRange shifted
 
         // A join result local (of a match or catch) is declared before its arms are
         // lowered; when no arm reaches the join, the local is never stored, so its
@@ -449,7 +466,6 @@ module internal MirLowering =
         // end and at every break or continue out of it. A loop target records the
         // scope count at its body, so a jump ends every scope inside the loop.
         let scopes = ResizeArray<ResizeArray<LocalId>>()
-        let partiallyScopedLocals = HashSet<LocalId>()
         let operandScopes = HashSet<ResizeArray<LocalId>>(HashIdentity.Reference)
         let iterationScopes = HashSet<ResizeArray<LocalId>>(HashIdentity.Reference)
         let mutable copyArgumentCollector: ResizeArray<LocalId> option = None
@@ -492,9 +508,7 @@ module internal MirLowering =
         // live until the caller returns.
         let declareCopyArgument local =
             match copyArgumentCollector with
-            | Some collector ->
-                collector.Add local
-                partiallyScopedLocals.Add local |> ignore
+            | Some collector -> collector.Add local
             | None ->
                 scopes
                 |> Seq.rev
@@ -508,8 +522,8 @@ module internal MirLowering =
         // Where pattern bindings are recorded while they are made: the scope of a
         // match arm's own pattern, or of the branch a statement condition guards.
         // A named binding belongs to its enclosing source scope, never the temporary
-        // scope of a short-circuit operand. Partially assigned bindings have their
-        // scope ends placed on initialized incoming paths after lowering the CFG.
+        // scope of a short-circuit operand. Impossible ends are omitted using
+        // MirFacts' settled possible activations; valid ends stay at their lexical boundary.
         let mutable bindingCollector: ResizeArray<LocalId> option = None
 
         let collecting collector lower =
@@ -586,7 +600,6 @@ module internal MirLowering =
 
                 block.Instructions.Add(MirInitializeLocal(local, value))
 
-                partiallyScopedLocals.Add local |> ignore
 
                 match bindingCollector with
                 | Some collector -> collector.Add local
@@ -967,7 +980,7 @@ module internal MirLowering =
 
                 { Kind = MirLoadLocal local
                   Type = value.Type }
-            | MirLoadLocal _ when sequenceOrdinary && unresolvedTypes.Contains value.Type ->
+            | MirLoadLocal _ when sequenceOrdinary && needsDeferredCopySnapshot value.Type ->
                 let local = allocateLocal ()
                 addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
                 addSourceInstruction origin block (MirSnapshotLocal(local, value))
@@ -982,6 +995,16 @@ module internal MirLowering =
                 match capture.Kind with
                 | MirPass(_, Take, false, None, _) -> snapshotValue true origin block capture
                 | _ -> capture)
+
+        // A consumed Take argument becomes the existing storage-transfer form.
+        // Keep explicit retirement and cleanup, including a marked Copy argument.
+        let transferredArgument (value: MirValue) =
+            match value.Kind with
+            | MirPass(_, Take, false, None, passed) -> passed
+            | MirPass(_, Take, retires, cleanup, passed) ->
+                { Kind = MirTransfer(retires, cleanup, passed)
+                  Type = passed.Type }
+            | _ -> invalidOp "verified Take argument has no passing form"
 
         let rec sequenceValue origin (block: BlockDraft) (value: MirValue) =
             let sequence values =
@@ -1124,14 +1147,15 @@ module internal MirLowering =
         and lowerExpressionsWithLending stores passing lending block expressions =
             lowerOperands stores passing lending false block expressions
 
-        // `carried`: an earlier operand's result was moved into a carrier that the consumer
-        // takes. That transfer must follow every operand that can exit (MIR056, the rule
-        // SEM173 states for source transfers), so the final operand is then sequenced too.
+        // `sequenceFinal`: the consumer reads an earlier retained destination after
+        // its operands, or an earlier result was moved into a carrier it takes. Sequence
+        // the final operand before that consumer: reservations cover its actual evaluation,
+        // and transfers follow every operand that can exit (MIR056/SEM173).
         // `stores`: an owned temporary (or a field of one) that a Look argument observes is
         // stored in a hidden local of its statement (materializeObservedTemporary); a view
         // the consumer's result keeps past the statement is SEM354 at the statement's end.
         // Closure captures do not store (the environment lends the captured place).
-        and lowerOperands stores passing lending carried block expressions =
+        and lowerOperands stores passing lending sequenceFinal block expressions =
             let rec addressable (value: MirValue) =
                 match value.Kind with
                 | MirLoadLocal _ -> true
@@ -1216,7 +1240,7 @@ module internal MirLowering =
                     let carriersBefore = resultCarriers
 
                     let block, sequenced =
-                        if rest.IsEmpty && carried && not keepLentPlace then
+                        if rest.IsEmpty && sequenceFinal && not keepLentPlace then
                             sequenceValue expression.Origin block value
                         elif rest.IsEmpty && not keepLentPlace && isCopy value.Type && carriesView value.Type then
                             // A checked result needs a carrier at call entry. Ordinary
@@ -1241,7 +1265,13 @@ module internal MirLowering =
                     let reservedAt = block.Instructions.Count
 
                     let restBlock, values =
-                        lowerOperands stores passing lending (carried || resultCarriers > carriersBefore) block rest
+                        lowerOperands
+                            stores
+                            passing
+                            lending
+                            (sequenceFinal || resultCarriers > carriersBefore)
+                            block
+                            rest
 
                     if not windows.IsEmpty then
                         if
@@ -2125,13 +2155,7 @@ module internal MirLowering =
                             panic.Terminator <- Some MirPanic
                             appended
 
-                    let returnedValue =
-                        match value.Kind with
-                        | MirPass(_, Take, false, None, passed) -> passed
-                        | MirPass(_, Take, retires, cleanup, passed) ->
-                            { Kind = MirTransfer(retires, cleanup, passed)
-                              Type = passed.Type }
-                        | _ -> invalidOp "verified List.Add value has no Take passing form"
+                    let returnedValue = transferredArgument value
 
                     let rejected =
                         { Kind =
@@ -2187,13 +2211,7 @@ module internal MirLowering =
                     block.Terminator <-
                         Some(MirSmallListSet(receiver, index, value, successBlock.Id, operationFailureBlock.Id))
 
-                    let returnedValue =
-                        match value.Kind with
-                        | MirPass(_, Take, false, None, passed) -> passed
-                        | MirPass(_, Take, retires, cleanup, passed) ->
-                            { Kind = MirTransfer(retires, cleanup, passed)
-                              Type = passed.Type }
-                        | _ -> invalidOp "verified SmallList.Set value has no Take passing form"
+                    let returnedValue = transferredArgument value
 
                     let errorType = fieldDefinitions[errorField].Type
                     let outOfBounds = typeDefinitions[errorType].Cases.Head.CaseId
@@ -2921,39 +2939,63 @@ module internal MirLowering =
                 joined,
                 { Kind = MirLoadLocal local
                   Type = builtins.Bool }
-            | HirBinary(receiver, HirViewSet, value) ->
-                let block, address = lowerExpression block receiver
+            | HirBinary(receiver, (HirViewSet | HirViewReplace as operation), value) ->
+                let block, operands =
+                    lowerOperands true [] [] (operation = HirViewSet) block [ receiver; value ]
 
-                if block.Terminator.IsNone then
-                    let local =
-                        match address.Kind with
-                        | MirLoadLocal local -> local
-                        | _ ->
-                            let local = allocateLocal ()
-                            addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, address.Type))
+                if block.Terminator.IsSome then
+                    block,
+                    { operands.Head with
+                        Type = expression.Type }
+                else
+                    let address, stored = operands[0], transferredArgument operands[1]
 
-                            addSourceInstruction
-                                expression.Origin
-                                block
-                                (MirInitializeLocal(local, transferOwnedLocal address))
+                    if operation = HirViewReplace then
+                        // The old payload has its own carrier, independent of the descriptor.
+                        let local = allocateLocal ()
+                        addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, expression.Type))
 
-                            local
+                        addSourceInstruction
+                            expression.Origin
+                            block
+                            (MirInitializeLocal(
+                                local,
+                                { Kind = MirBinary(address, MirViewReplace, stored)
+                                  Type = expression.Type }
+                            ))
 
-                    let block, stored = lowerExpression block value
+                        declareInScope local
 
-                    if block.Terminator.IsNone then
+                        block,
+                        { Kind = MirLoadLocal local
+                          Type = expression.Type }
+                    else
+                        let local =
+                            match address.Kind with
+                            | MirLoadLocal local -> local
+                            | _ ->
+                                let local = allocateLocal ()
+
+                                addSourceInstruction
+                                    expression.Origin
+                                    block
+                                    (MirDeclareLocal(local, false, address.Type))
+
+                                addSourceInstruction
+                                    expression.Origin
+                                    block
+                                    (MirInitializeLocal(local, transferOwnedLocal address))
+
+                                local
+
                         addSourceInstruction
                             expression.Origin
                             block
                             (MirStoreField(local, [], transferOwnedLocal stored))
 
-                    block,
-                    { Kind = MirUnitConstant
-                      Type = builtins.Unit }
-                else
-                    block,
-                    { Kind = MirUnitConstant
-                      Type = builtins.Unit }
+                        block,
+                        { Kind = MirUnitConstant
+                          Type = builtins.Unit }
             | HirBinary(left, operation, right) ->
                 let leftOrigin = left.Origin
                 let block, left = lowerExpression block left
@@ -3000,7 +3042,6 @@ module internal MirLowering =
                     | HirGreater
                     | HirGreaterEqual
                     | HirPointerWrite
-                    | HirViewReplace
                     | HirPointerOffset
                     | HirStringGetByteChecked
                     | HirSpanPrefix
@@ -3031,8 +3072,8 @@ module internal MirLowering =
                     match operation with
                     | HirAnd
                     | HirOr -> invalidOp "short-circuit operation escaped condition lowering"
-                    | HirViewSet -> invalidOp "MutView.Set escaped place lowering"
-                    | HirViewReplace -> MirViewReplace
+                    | HirViewSet
+                    | HirViewReplace -> invalidOp "MutView write escaped operand lowering"
                     | HirAdd -> MirAdd
                     | HirSubtract -> MirSubtract
                     | HirMultiply -> MirMultiply
@@ -3077,27 +3118,7 @@ module internal MirLowering =
                     | HirSpanSlice -> MirSpanSlice
                     | HirMutableSpanSlice -> MirMutableSpanSlice
 
-                if operation = MirViewReplace && block.Terminator.IsNone then
-                    // The exchange returns an owned payload, independently of its address
-                    // operand. Give that payload its own carrier before the consumer moves it.
-                    let local = allocateLocal ()
-                    addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, expression.Type))
-
-                    addSourceInstruction
-                        expression.Origin
-                        block
-                        (MirInitializeLocal(
-                            local,
-                            { Kind = MirBinary(left, operation, right)
-                              Type = expression.Type }
-                        ))
-
-                    declareInScope local
-
-                    block,
-                    { Kind = MirLoadLocal local
-                      Type = expression.Type }
-                elif block.Terminator.IsSome || not (requiresCheckedTerminator operation) then
+                if block.Terminator.IsSome || not (requiresCheckedTerminator operation) then
                     block,
                     { Kind = MirBinary(left, operation, right)
                       Type = expression.Type }
@@ -4070,119 +4091,26 @@ module internal MirLowering =
                        Terminator = block.Terminator }
                     : MirBlock))
                 |> Seq.toList }
-        // Partially bound condition locals end only on paths where their declaration
-        // dominates. Move an end at a mixed join to the incoming initialized frontier;
-        // no unassigned local or weakened scope-end verifier is needed.
-        let facts = (MirFacts.functionStructures () function').Cfg.Flow.Value
 
-        let declarations =
-            drafts
-            |> Seq.collect (fun block ->
-                block.Instructions
-                |> Seq.indexed
-                |> Seq.choose (fun (index, instruction) ->
-                    match instruction with
-                    | MirDeclareLocal(local, _, _) when partiallyScopedLocals.Contains local ->
-                        Some(local, (block.Id, index))
-                    | _ -> None))
-            |> Map.ofSeq
+        // Keep ends at their real lexical boundary. An exit reached only by paths
+        // that skipped a local's activation needs no marker; omitting it changes
+        // no storage fact. Use the same settled product that admission consumes.
+        let activations =
+            (MirFacts.functionStructures () function').StorageActivations.Value
 
-        let edgeEnds = Dictionary<BlockId * BlockId, ResizeArray<LocalId * TextRange>>()
-        let mutable scopeWork = 0
-        let originalDrafts = drafts |> Seq.toList
-
-        let draftsById =
-            originalDrafts |> Seq.map (fun block -> block.Id, block) |> Map.ofSeq
-
-        let alreadyEnded local block =
-            draftsById[block].Instructions
-            |> Seq.exists (function
-                | MirStorageDead ended -> ended = local
-                | _ -> false)
-
-        for block in originalDrafts do
-            for index in block.Instructions.Count - 1 .. -1 .. 0 do
-                match block.Instructions[index] with
-                | MirStorageDead local when partiallyScopedLocals.Contains local ->
-                    let declaration, declarationIndex = declarations[local]
-
-                    if
-                        not (
-                            facts.Dominates declaration block.Id
-                            && (declaration <> block.Id || declarationIndex < index)
-                        )
-                    then
-                        let origin =
-                            sourcePoints
-                            |> Seq.tryFind (fun point -> point.BlockId = block.Id && point.Index = index)
-                            |> Option.map _.Origin
-                            |> Option.defaultValue body.Origin
-
-                        for point in sourcePoints.Count - 1 .. -1 .. 0 do
-                            if sourcePoints[point].BlockId = block.Id && sourcePoints[point].Index = index then
-                                sourcePoints.RemoveAt point
-
-                        retractInstruction block index
-                        let visited = HashSet<BlockId>()
-                        let pending = Stack<BlockId>()
-                        pending.Push block.Id
-
-                        while pending.Count > 0 do
-                            let current = pending.Pop()
-
-                            if visited.Add current && not (alreadyEnded local current) then
-                                scopeWork <- scopeWork + 1
-
-                                if scopeWork > QueryLimits.defaults.MaxMirWork then
-                                    invalidOp "conditional scope-end placement exceeds the bounded MIR work limit"
-
-                                for predecessor in
-                                    Map.tryFind current facts.Predecessors |> Option.defaultValue Set.empty do
-                                    if alreadyEnded local predecessor then
-                                        ()
-                                    elif facts.Dominates declaration predecessor then
-                                        let key = predecessor, current
-
-                                        let ends =
-                                            match edgeEnds.TryGetValue key with
-                                            | true, ends -> ends
-                                            | _ ->
-                                                let ends = ResizeArray()
-                                                edgeEnds.Add(key, ends)
-                                                ends
-
-                                        if not (ends |> Seq.exists (fun (ended, _) -> ended = local)) then
-                                            ends.Add(local, origin)
-                                    else
-                                        pending.Push predecessor
+        for draft in drafts do
+            for index in draft.Instructions.Count - 1 .. -1 .. 0 do
+                match MirInstruction.storageEnd draft.Instructions[index] with
+                | Some local when not (activations[(draft.Id, index)].Contains local) -> retractInstruction draft index
                 | _ -> ()
-
-        for KeyValue((source, target), ends) in edgeEnds do
-            let edge = createBlock ()
-
-            for local, origin in ends do
-                addSourceInstruction origin edge (MirStorageDead local)
-
-            edge.Terminator <- Some(MirGoto target)
-
-            let retarget successor =
-                if successor = target then edge.Id else successor
-
-            let block = originalDrafts |> List.find (fun block -> block.Id = source)
-
-            block.Terminator <-
-                match block.Terminator with
-                | Some(MirGoto next) -> Some(MirGoto(retarget next))
-                | Some(MirBranch(value, yes, no)) -> Some(MirBranch(value, retarget yes, retarget no))
-                | _ -> invalidOp "pattern scope-end frontier is not a condition edge"
 
         { function' with
             Blocks =
                 drafts
-                |> Seq.map (fun (block: BlockDraft) ->
-                    ({ Id = block.Id
-                       Instructions = block.Instructions |> Seq.toList
-                       Terminator = block.Terminator }
+                |> Seq.map (fun draft ->
+                    ({ Id = draft.Id
+                       Instructions = List.ofSeq draft.Instructions
+                       Terminator = draft.Terminator }
                     : MirBlock))
                 |> Seq.toList },
         (sourcePoints |> Seq.toList)

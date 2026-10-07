@@ -112,7 +112,8 @@ reads use the stored value; a source-authored binding uses `MirInitializeLocal`
 and keeps its normal detached-value semantics. `MirStoreLocal` overwrites an
 existing local. Lowering emits `MirInitializeLocal` only for fresh, declared
 storage; independent flow admission rejects a second initialization before a
-storage end or new declaration. Borrow accesses read the incoming value but
+storage end or new declaration, including storage initialized on only one incoming
+path. Borrow accesses read the incoming value but
 do not infer an overwrite of prior storage from declaration adjacency. Immutable
 snapshots likewise initialize fresh storage; their incoming values retain ordinary
 read and borrowing accesses. Computed Copy arguments lent by address stay in the
@@ -142,8 +143,16 @@ name ranges through Bound/HIR and MIR local origins for source diagnostics;
 synthetic and rehydrated bindings retain synthetic origins. Named bindings in
 short-circuit operands belong to the enclosing source scope; only expression
 temporaries end at the operand exits. For negated, `or`, guard and value tests,
-a scope end at a partially initialized join moves to initialized incoming CFG
-edges. Admission still requires an assigned local at every storage end.
+a scope end stays at its actual lexical boundary, even when only some incoming
+paths activated the local. MirFacts owns the settled possible-activation product:
+whole definitions activate storage; declarations and storage ends reset it;
+incoming paths union their active storage. Lowering omits an end only when no
+activation can reach it. Independent admission rejects unknown storage, an end
+before any reaching activation, repeated ends without reactivation and a fresh
+initialization that overwrites storage active on any incoming path. Reads retain
+definite-assignment and ownership checks; an inactive path needs no load or reclaim.
+The same rule keeps conditional Copy backing alive through later uses in its loop
+iteration instead of moving its end before an inner join.
 
 `MirViewReplace` exchanges a `MutView[T]` payload and returns its previous
 owner. It has no old-payload reclaim: the returned owner receives the ordinary

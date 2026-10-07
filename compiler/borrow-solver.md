@@ -397,8 +397,10 @@ is killed where its issuing store executes again. The implemented loop rules:
   across the backedge, is rejected at the scope end. The store that initializes
   the local's next declaration begins new storage and is not a second write of
   the old one. Negated, `or`, guard and value-expression pattern bindings end
-  on their initialized paths: lowering moves a mixed-join end to the incoming
-  frontier dominated by the binding declaration and stops at an earlier end.
+  at their actual lexical boundary, authenticated by MirFacts' settled possible
+  storage activations. Lowering omits only ends with no reaching activation;
+  partially active joins do not move an end before a later use. Independent
+  admission rejects an unauthenticated end or a fresh overwrite on any path.
   A pattern binding's exact name range survives into MIR local origins. A
   shared non-Copy binding aliases its payload place (BA10), so its storage end
   does not destroy the observed owner. Loan kills require all carrier roots,

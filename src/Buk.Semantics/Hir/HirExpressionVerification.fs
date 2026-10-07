@@ -2743,9 +2743,14 @@ module internal HirExpressionVerification =
                     |> Result.bind (fun () -> verifyExpression locals passed)
                 | _ -> Error "HIR056 invalid List.AddReserved"
             | HirBinary(left, ((HirViewSet | HirViewReplace) as operation), right) ->
-                match Map.tryFind left.Type typeDefinitions with
-                | Some { Kind = HirMutView payload } when
+                match Map.tryFind left.Type typeDefinitions, right.Kind with
+                | Some { Kind = HirMutView payload }, HirPass(0, Take, retires, _, passed) when
                     right.Type = payload
+                    && passed.Type = payload
+                    && (not retires
+                        || (match passed.Kind with
+                            | HirLocal _ -> true
+                            | _ -> singleFieldOwner passed))
                     && ((operation = HirViewReplace && expression.Type = payload)
                         || (operation = HirViewSet
                             && expression.Type = builtins.Unit
@@ -2755,7 +2760,7 @@ module internal HirExpressionVerification =
                                 payload))
                     ->
                     verifyExpression locals left
-                    |> Result.bind (fun () -> verifyExpression locals right)
+                    |> Result.bind (fun () -> verifyPassed Take payload passed)
                 | _ -> Error "HIR060 invalid authenticated view update"
             | HirBinary(left, HirPointerWrite, right) ->
                 match Map.tryFind left.Type typeDefinitions with

@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Store(slot: MutView[u8], value: u8) { slot.Set(take value); }
+func Swap(slot: MutView[u8], value: u8): u8 { return slot.Replace(take value); }
+export func Main(): i32 {
+    var bytes: [u8; 1] = [1];
+    let slot = match bytes.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let first: u8 = 20;
+    slot.Set(first);
+    if first != 20 or slot.Get() != 20 { return 1; }
+    Store(slot, first);
+    let old = Swap(slot, 22);
+    return i32.From(old) + i32.From(slot.Get());
+}

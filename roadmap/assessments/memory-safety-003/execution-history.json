@@ -12,7 +12,10 @@
     "pwsh ./tools/buk.ps1 test -Filter 'Category=ArchitectureGate|(Category=Corpus&(DisplayName~copy-condition-backing|DisplayName~copy-block-backing|DisplayName~lent-temporary|DisplayName~loop-loan-kill|DisplayName~declaration-kill|DisplayName~payload-storage|DisplayName~replace-carrier))|(FullyQualifiedName~MirVerifierTests&DisplayName~pattern bindings)|(FullyQualifiedName~BorrowRelationNativeTests&(DisplayName~source-free write token|DisplayName~Copy descriptor Get and Swap))' -Output .buk/member-conditional-scope3.json",
     "pwsh ./tools/buk.ps1 test -Filter '(Category=Corpus&(DisplayName~memory-safety|DisplayName~relations|DisplayName~payload-storage|DisplayName~borrow-fix-g4b2b5|DisplayName~borrow-fix-g6b|DisplayName~io-lines|DisplayName~readline-scratch))|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~BorrowRelationNativeTests|FullyQualifiedName~SharedDowngradeTests|FullyQualifiedName~OwnershipAgreementTests|FullyQualifiedName~NativeIoTests|(FullyQualifiedName~FfiTests&(DisplayName~owner replacement and aggregate|DisplayName~generic Replace))' -Output .buk/member-final-focused.json",
     "pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~CorpusTests&DisplayName~replace-carrier' -Output .buk/member-payload-recovery.json",
-    "pwsh ./tools/buk.ps1 check"
+    "pwsh ./tools/buk.ps1 check",
+    "pwsh ./tools/buk.ps1 test -Filter 'Category=ArchitectureGate|(Category=Corpus&(DisplayName~memory-safety-003/api-|DisplayName~copy-loop-|DisplayName~copy-condition-|DisplayName~copy-block-))|DisplayName~MIR initializer rejects storage initialized|DisplayName~MIR scope ends authenticate|DisplayName~condition pattern bindings have|DisplayName~source-free write token|DisplayName~HIR view updates authenticate' -Output .buk/reviews/memory-safety-003/after-repair-focused7.json",
+    "pwsh ./tools/buk.ps1 test -Filter '(Category=Corpus&DisplayName~scope-exit-guard-negated-is)|(FullyQualifiedName~MirVerifierTests&(DisplayName~source|DisplayName~pattern bindings))' -Output .buk/reviews/memory-safety-003/source-retraction.json",
+    "pwsh ./tools/buk.ps1 test -Filter <same complete member-final-focused selector above> -Output .buk/reviews/memory-safety-003/broad-r2-final.json"
   ],
   "dispositions": [
     "Baseline vw01-vw05: 0/5 because the APIs were absent; implemented at canonical owners.",
@@ -29,7 +32,18 @@
     "The first conditional refactor build failed FS0039 due to a leftover renamed identifier; corrected the owning helper before execution. A block-lifetime probe then exposed SEM354; narrowed the scope owner to iteration frames instead of ordinary blocks.",
     "Final targeted conditional-scope matrix: 84/84 passed, zero skipped, including all 33 ArchitectureGate checks.",
     "Final pre-review check passed truth, format, build, architecture, 33/33 architecture-gate tests, all 10 locks, generated scalars and diff-check.",
-    "No failed, partial, empty-filter or format-only run is S3 clearance."
+    "No failed, partial, empty-filter or format-only run is S3 clearance.",
+    "Three genuine r1 reports found ordinary Take admission/retirement, partial-join freshness, optional loop backing and no-op-insensitive Fill assertions; original reports remain unchanged. Before-repair regression run failed 10/10, confirming the implementation gaps.",
+    "Consolidated repairs initially exposed unauthenticated HIR Pass operands, then missing HIR ownership consumption; both now use ordinary argument owners and preserve Take retirement in MIR transfer form.",
+    "The first MAY flow repair exposed an impossible match-guard end. A condition-only producer hypothesis passed that cell but failed an early-continue neighbor. It was replaced by one lazy settled MirFacts activation product; the duplicate mutable MAY component and backward end relocation are removed.",
+    "Known MoveOnly MutView/MutableSpan applications were wrongly deferred as Copy snapshots. The catalog-owned root fact now prevents that production; the independent snapshot verifier remains unchanged. An attempted snapshot mutation had zero targets because concrete write tokens are never Copy, and was removed rather than reported as evidence.",
+    "Two-array Set initially returned 0. The fixed ordinary operand sequencing keeps a real reservation over the call-valued RHS, so descriptor rebinding rejects SEM202. Replace captures its explicit receiver before the RHS and its native sibling returns 42 with original/backing and old-payload assertions.",
+    "Generic Fill now writes a distinct byte and observes original backing after the exclusive span last use. The initial immediate read correctly failed SEM202; the borrowing gate was preserved. Corpus Fill is observed before overwrite.",
+    "Intermediate format/record-annotation failures executed no tests. One attempted edit failed before writing; its automatically started unchanged run was interrupted, with no clearance claimed.",
+    "Final consolidated focused repair run: 72/72 passed, zero skipped, including all 33 ArchitectureGate checks, source-free Take verdicts and independent malformed HIR/MIR neighbors. Broader interaction verification and independent r2 remain pending.",
+    "First broad repair matrix: 2848/2849 passed; existing scope-exit-guard-negated-is exposed a duplicate shifted source point after marker retraction. The canonical retractInstruction owner now coalesces identical shifted observations, preserving distinct origins at the same point. MirContracts source metadata and snapshot gates remain byte-identical to the original r1 candidate.",
+    "Affected source correspondence and pattern checks passed 10/10, zero skipped. Final broad repair matrix passed 2849/2849, zero skipped. These are focused S0 results, not S3 clearance.",
+    "Consolidated pre-r2 check passed truth, format, build, architecture, 33/33 architecture-gate tests, all 10 locks, generated scalars and diff-check. Tracked history records 42 actual raw TRXs; final review and authentic S3 remain pending."
   ],
   "runs": [
     {
@@ -1022,6 +1036,404 @@
         "queuing": "2026-10-07T14:02:26.7067725+04:00",
         "start": "2026-10-07T14:02:23.6863188+04:00",
         "finish": "2026-10-07T14:02:42.7587169+04:00"
+      },
+      "counts": {
+        "total": 33,
+        "executed": 33,
+        "passed": 33,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/65798710f3a9466683b471588f123add/k3nig_NULLPTRXDE_2026-10-07_14_07_43_net10.0.trx",
+      "sha256": "ecfbd60d896569fdd154d3b68a3c373cd3225cf029c39d5aaf128bfeed6b6d21",
+      "times": {
+        "creation": "2026-10-07T14:07:43.2148480+04:00",
+        "queuing": "2026-10-07T14:07:43.2148481+04:00",
+        "start": "2026-10-07T14:07:33.9400340+04:00",
+        "finish": "2026-10-07T14:07:51.0281918+04:00"
+      },
+      "counts": {
+        "total": 4,
+        "executed": 4,
+        "passed": 4,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/586802f31b1244c5826fd5eacde27555/k3nig_NULLPTRXDE_2026-10-07_14_30_10_net10.0.trx",
+      "sha256": "299afb204d52db5abe6e5f777de12b63ada1533c866b074f53382afb62154ed5",
+      "times": {
+        "creation": "2026-10-07T14:30:10.3116313+04:00",
+        "queuing": "2026-10-07T14:30:10.3116314+04:00",
+        "start": "2026-10-07T14:30:03.8870747+04:00",
+        "finish": "2026-10-07T14:30:10.6782038+04:00"
+      },
+      "counts": {
+        "total": 10,
+        "executed": 10,
+        "passed": 0,
+        "failed": 10,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests2.corpus case(path: \"fail/memory-safety-003/api-copy-take-retired-repla\"···)",
+        "Buk.Tests.CorpusTests2.corpus case(path: \"run/memory-safety-003/api-take-copy.buk\")",
+        "Buk.Tests.CorpusTests7.corpus case(path: \"run/memory-safety-003/copy-loop-conditional.buk\")",
+        "Buk.Tests.CorpusTests1.corpus case(path: \"run/memory-safety-003/api-receiver-rebound.buk\")",
+        "Buk.Tests.CorpusTests0.corpus case(path: \"run/memory-safety-003/copy-loop-post-join-use.buk\")",
+        "Buk.Tests.CorpusTests6.corpus case(path: \"fail/memory-safety-003/api-noncopy-unmarked-set.bu\"···)",
+        "Buk.Tests.CorpusTests5.corpus case(path: \"fail/memory-safety-003/api-noncopy-unmarked-replac\"···)",
+        "Buk.Tests.CorpusTests3.corpus case(path: \"fail/memory-safety-003/api-copy-take-retired-set.b\"···)",
+        "Buk.Tests.MirVerifierTests.MIR initializer rejects storage initialized on one incoming path",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety-003/api-generic-unmarked-replac\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/api-copy-take-retired-replace.buk: diagnostics differ from the header\n  SEM117: expected 1, found 0\n  SEM118: expected 0, found 1\nexpected:\n  SEM117\nactual:\n  SEM118 @ src/main.buk:4:68: take is only valid on an assignment that stores a non-Copy value into a field or an element"
+    },
+    {
+      "rawTrx": ".buk/test-results/f2a0bc1a0f6a42498f3aabf3955d6166/k3nig_NULLPTRXDE_2026-10-07_14_42_23_net10.0.trx",
+      "sha256": "0dfe90c565397d3c24a5c7844e033aa60fa1c95c44ab815ee551ea018c35b116",
+      "times": {
+        "creation": "2026-10-07T14:42:23.3342385+04:00",
+        "queuing": "2026-10-07T14:42:23.3342386+04:00",
+        "start": "2026-10-07T14:42:20.2079041+04:00",
+        "finish": "2026-10-07T14:42:42.1759101+04:00"
+      },
+      "counts": {
+        "total": 62,
+        "executed": 62,
+        "passed": 53,
+        "failed": 9,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests0.corpus case(path: \"fail/memory-safety-003/api-replace-rebound.buk\")",
+        "Buk.Tests.CorpusTests5.corpus case(path: \"run/memory-safety-003/api-take-noncopy.buk\")",
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety-003/api-receiver-rebound.buk\")",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"run/memory-safety-003/api-take-copy.buk\")",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade",
+        "Buk.Tests.MirVerifierTests.condition pattern bindings have authenticated storage ends(statement: \"let selected = match flag { true if value is .Some\"···)",
+        "Buk.Tests.CorpusTests3.corpus case(path: \"run/memory-safety-003/api-receiver-rhs-value.buk\")",
+        "Buk.Tests.MirVerifierTests.MIR scope ends authenticate possibly active storage(scenario: \"read\", admitted: False)",
+        "Buk.Tests.CorpusTests0.corpus case(path: \"run/memory-safety-003/copy-bound-api.buk\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/api-replace-rebound.buk: compiler failure: InfrastructureFailure\n  \"ConsumerVerification\n  \"HIR003 malformed expression HirPass\n  (0, Take, false, None,\n   { Kind =\n      HirCall\n        (FunctionId 190, None, None,\n         [{ Kind =\n             HirPass (0, Change, false, None, { Kind = HirLocal (LocalId 26)\n                                                Type = TypeId 92\n                                                Origin = { Start = 517\n                                                           Length = 4 } })\n            Type = TypeId 92\n            Origin = { Start = 510\n                       Length = 11 } };\n          { Kind = HirPass (1, "
+    },
+    {
+      "rawTrx": ".buk/test-results/7d6efe415d1342cd8a9b70d71a6a11e4/k3nig_NULLPTRXDE_2026-10-07_14_56_29_net10.0.trx",
+      "sha256": "d3a03b296a51d8f74d4b65cfb8e12006d5fd8417862f85194fbf21be7bcd1960",
+      "times": {
+        "creation": "2026-10-07T14:56:29.5797289+04:00",
+        "queuing": "2026-10-07T14:56:29.5797290+04:00",
+        "start": "2026-10-07T14:56:25.2021795+04:00",
+        "finish": "2026-10-07T14:56:47.1386870+04:00"
+      },
+      "counts": {
+        "total": 62,
+        "executed": 62,
+        "passed": 55,
+        "failed": 7,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests3.corpus case(path: \"run/memory-safety-003/api-receiver-rhs-value.buk\")",
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety-003/api-receiver-rebound.buk\")",
+        "Buk.Tests.CorpusTests5.corpus case(path: \"run/memory-safety-003/api-take-noncopy.buk\")",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"run/memory-safety-003/api-take-copy.buk\")",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade",
+        "Buk.Tests.CorpusTests0.corpus case(path: \"fail/memory-safety-003/api-replace-rebound.buk\")",
+        "Buk.Tests.MirVerifierTests.condition pattern bindings have authenticated storage ends(statement: \"let selected = match flag { true if value is not .\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : run/memory-safety-003/api-receiver-rhs-value.buk: compiler failure: InfrastructureFailure \"ConsumerVerification \"HIR027 passing form outside call\"\""
+    },
+    {
+      "rawTrx": ".buk/test-results/661dde5536214e90ac39e6e92eba03b0/k3nig_NULLPTRXDE_2026-10-07_15_01_28_net10.0.trx",
+      "sha256": "af261e1143baba1d4cf5b45ef7a94883fab3fa0abb8a6194111a0f9fb9cc4f3d",
+      "times": {
+        "creation": "2026-10-07T15:01:28.5020100+04:00",
+        "queuing": "2026-10-07T15:01:28.5020101+04:00",
+        "start": "2026-10-07T15:01:20.7557574+04:00",
+        "finish": "2026-10-07T15:01:46.9349229+04:00"
+      },
+      "counts": {
+        "total": 72,
+        "executed": 72,
+        "passed": 68,
+        "failed": 4,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests0.corpus case(path: \"fail/memory-safety-003/api-replace-rebound.buk\")",
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety-003/api-receiver-rebound.buk\")",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade",
+        "Buk.Tests.CorpusTests2.corpus case(path: \"run/memory-safety-003/copy-loop-break-continue.buk\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/api-replace-rebound.buk: expected compilation to fail, but it succeeded"
+    },
+    {
+      "rawTrx": ".buk/test-results/b7de2419088b4a669f21198239178da9/k3nig_NULLPTRXDE_2026-10-07_15_13_09_net10.0.trx",
+      "sha256": "49f6c52f3e29251a8e7b9816bcdbb7c284d98760e96a18802e27e1464e290147",
+      "times": {
+        "creation": "2026-10-07T15:13:09.5911808+04:00",
+        "queuing": "2026-10-07T15:13:09.5911809+04:00",
+        "start": "2026-10-07T15:13:06.5095420+04:00",
+        "finish": "2026-10-07T15:13:26.2428966+04:00"
+      },
+      "counts": {
+        "total": 73,
+        "executed": 73,
+        "passed": 70,
+        "failed": 3,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.MirVerifierTests.MIR snapshot descriptor overwrite remains invalid after referent writes",
+        "Buk.Tests.CorpusTests1.corpus case(path: \"run/memory-safety-003/api-receiver-rebound.buk\")",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade"
+      ],
+      "firstFailureExcerpt": "Assert.Equal() Failure: Values differ\r\nExpected: 1\r\nActual:   0"
+    },
+    {
+      "rawTrx": ".buk/test-results/08a5e29407b848308de1158f0ee56c74/k3nig_NULLPTRXDE_2026-10-07_15_19_06_net10.0.trx",
+      "sha256": "d7575cbce129d75a5d54cf6f965041b5e53d062e120270bac94b0e44e56651cd",
+      "times": {
+        "creation": "2026-10-07T15:19:06.0369468+04:00",
+        "queuing": "2026-10-07T15:19:06.0369469+04:00",
+        "start": "2026-10-07T15:19:01.5516481+04:00",
+        "finish": "2026-10-07T15:19:23.2070686+04:00"
+      },
+      "counts": {
+        "total": 72,
+        "executed": 72,
+        "passed": 70,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.OwnershipDefinitionGateTests.ownership shapes are built only by the catalog",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade"
+      ],
+      "firstFailureExcerpt": "Copy and cleanup shapes outside OwnershipObligations:\nsrc/Buk.Mir/MirLowering.fs: 6 sites, allowlist 1 (new site: use the owner)"
+    },
+    {
+      "rawTrx": ".buk/test-results/23033a5ca0b6410e96a1a01fba10f136/k3nig_NULLPTRXDE_2026-10-07_15_24_17_net10.0.trx",
+      "sha256": "bf4ee54e7ada6f194fba24207c071cc5be27b11d1e267ac6bea7db70aac20a02",
+      "times": {
+        "creation": "2026-10-07T15:24:17.6959476+04:00",
+        "queuing": "2026-10-07T15:24:17.6959477+04:00",
+        "start": "2026-10-07T15:24:13.7386223+04:00",
+        "finish": "2026-10-07T15:24:40.9913764+04:00"
+      },
+      "counts": {
+        "total": 72,
+        "executed": 72,
+        "passed": 72,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/5486653cb74642e9b5b0848360780ea8/k3nig_NULLPTRXDE_2026-10-07_15_27_48_net10.0.trx",
+      "sha256": "f3d7a2dc6f589eee8832253ee3ec8993c22b1948c16616f23c1540a2e1c9e915",
+      "times": {
+        "creation": "2026-10-07T15:27:48.3166344+04:00",
+        "queuing": "2026-10-07T15:27:48.3166345+04:00",
+        "start": "2026-10-07T15:27:40.2791642+04:00",
+        "finish": "2026-10-07T15:30:56.3363830+04:00"
+      },
+      "counts": {
+        "total": 2849,
+        "executed": 2849,
+        "passed": 2848,
+        "failed": 1,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests4.corpus case(path: \"run/memory-safety/scope-exit-guard-negated-is.buk\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : run/memory-safety/scope-exit-guard-negated-is.buk: compiler failure: CompilerInvariantFailure\n  \"MIR064 invalid source map metadata: duplicate source point\""
+    },
+    {
+      "rawTrx": ".buk/test-results/ef2f7162e2e248bcbda205e37a16ee9a/k3nig_NULLPTRXDE_2026-10-07_15_34_28_net10.0.trx",
+      "sha256": "ca71c522beb023568d71e0d55e30e4a4d2562464ef802107f769cc15f40b72ee",
+      "times": {
+        "creation": "2026-10-07T15:34:28.7959590+04:00",
+        "queuing": "2026-10-07T15:34:28.7959591+04:00",
+        "start": "2026-10-07T15:34:24.5114302+04:00",
+        "finish": "2026-10-07T15:34:31.0627997+04:00"
+      },
+      "counts": {
+        "total": 10,
+        "executed": 10,
+        "passed": 10,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/cab71390c4a649d3ad6da212364ad335/k3nig_NULLPTRXDE_2026-10-07_15_36_04_net10.0.trx",
+      "sha256": "568321a204e22ba5b7c357670e92a7f693b2721838cb03ed05b73ebc34cdb6a0",
+      "times": {
+        "creation": "2026-10-07T15:36:04.6001139+04:00",
+        "queuing": "2026-10-07T15:36:04.6001140+04:00",
+        "start": "2026-10-07T15:35:57.1397396+04:00",
+        "finish": "2026-10-07T15:39:08.7635656+04:00"
+      },
+      "counts": {
+        "total": 2849,
+        "executed": 2849,
+        "passed": 2849,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/f8e03041697449fea03ae54cc722025a/k3nig_NULLPTRXDE_2026-10-07_15_41_35_net10.0.trx",
+      "sha256": "4f42f29c84b7543093f5fc883d43ac4a74fe2578b00a1b1ed1697a92a65cb458",
+      "times": {
+        "creation": "2026-10-07T15:41:35.7070864+04:00",
+        "queuing": "2026-10-07T15:41:35.7070865+04:00",
+        "start": "2026-10-07T15:41:32.5351172+04:00",
+        "finish": "2026-10-07T15:41:51.7034985+04:00"
       },
       "counts": {
         "total": 33,

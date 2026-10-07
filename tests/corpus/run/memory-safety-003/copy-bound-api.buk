@@ -11,6 +11,7 @@ func CopySlot[T](slot: MutView[T], value: T): T requires T: Copy {
 export func Main(): i32 {
     var bytes: [u8; 1] = [1];
     Fill[u8](bytes.AsMutableSpan(), 20);
+    if bytes[0] != 20 { return 1; }
     let answer = match bytes.GetMutChecked(0) { .Some(slot) => CopySlot[u8](slot, 22), .None => 0, };
     return i32.From(answer) + i32.From(Read[u8](bytes.AsSpan())) - 2;
 }

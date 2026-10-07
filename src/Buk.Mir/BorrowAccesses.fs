@@ -1,7 +1,7 @@
 // What this file is:
 // BorrowAccesses owns access generation for the borrow solve.
 // What it does:
-// Generates the accesses of every MIR form, applies callee access summaries, kills loans at overwrites, declarations and scope ends, adds structured-child reservations, argument windows and suspension and crossing demands, for BorrowSolve.solveAccesses, which runs this generation and then solves.
+// Generates the accesses of every MIR form, applies callee access summaries, kills loans at overwrites and actual scope ends, adds structured-child reservations, argument windows and suspension and crossing demands, for BorrowSolve.solveAccesses, which runs this generation and then solves.
 // Why and how:
 // The solver can only see what this module generates (D3 module 10). One function per access family (BORROW-SPLIT-002): each pass reads the one AccessPass of a function and appends to its loan and access collections in the original order; BorrowSolve builds the relation input from the result.
 namespace Buk.Mir
