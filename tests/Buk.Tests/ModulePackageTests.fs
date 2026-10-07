@@ -280,9 +280,23 @@ type ModulePackageTests() =
             Assert.Equal(failing.IndexOf("Missing"), diagnostic.Range.Value.Start)
         | other -> failwithf "expected SEM017 in src/help.buk, got %A" other
 
-    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``an internal declaration is rejected from a dependent package with its declaring file``() =
-        let root = Helpers.testArtifactRoot "modules-internal"
+    // A function and a text constant (TEXT-CONST-001) share the package visibility rule.
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an internal declaration is rejected from a dependent package with its declaring file``(constant: bool) =
+        let root =
+            Helpers.testArtifactRoot (
+                if constant then
+                    "modules-internal-const"
+                else
+                    "modules-internal"
+            )
+
+        let declaration, value =
+            if constant then
+                "internal const Helper: StringView = \"bsum\";\n", "i32.Truncate(Helper.ByteLength())"
+            else
+                "internal func Helper(): i32\n{\n    return 42;\n}\n", "Helper()"
+
         let library = Path.Combine(root, "library")
         let app = Path.Combine(root, "app")
         Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
@@ -295,17 +309,14 @@ type ModulePackageTests() =
 
         File.WriteAllText(
             Path.Combine(library, "src", "api.buk"),
-            "module Library.Api;\n\nimport Library.Detail.{Helper};\n\nexport func Value(): i32\n{\n    return Helper();\n}\n"
+            $"module Library.Api;\n\nimport Library.Detail.{{Helper}};\n\nexport func Value(): i32\n{{\n    return {value};\n}}\n"
         )
 
-        File.WriteAllText(
-            Path.Combine(library, "src", "detail.buk"),
-            "module Library.Detail;\n\ninternal func Helper(): i32\n{\n    return 42;\n}\n"
-        )
+        File.WriteAllText(Path.Combine(library, "src", "detail.buk"), "module Library.Detail;\n\n" + declaration)
 
         File.WriteAllText(
             Path.Combine(app, "src", "main.buk"),
-            "module Main;\n\nimport Library.Detail.{Helper};\n\nexport func Main(): i32\n{\n    return Helper();\n}\n"
+            $"module Main;\n\nimport Library.Detail.{{Helper}};\n\nexport func Main(): i32\n{{\n    return {value};\n}}\n"
         )
 
         let manifest = Path.Combine(app, "buk.toml")

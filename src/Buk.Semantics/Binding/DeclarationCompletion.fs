@@ -134,6 +134,30 @@ module internal DeclarationCompletion =
                     | true, name -> Some name
                     | _ -> None }
 
+    // Where a nominal type (or the template of an application) is declared, for telling
+    // apart two identities with one spelling: another package, or a member module here.
+    let typeOrigin (state: State) : TypeId -> string option =
+        let applications = DeclarationIndex.applicationsById state.SourceApplications
+
+        let local =
+            lazy
+                (state.Names.UniqueHeaders
+                 |> List.map (fun header -> header.TypeId, header.Syntax.Range)
+                 |> Map.ofList)
+
+        fun typeId ->
+            let owner =
+                match applications.TryGetValue typeId with
+                | true, { Template = DeclaredTemplate template } -> template
+                | _ -> typeId
+
+            match Map.tryFind owner state.Imports.DeclarationKeys.TypePackages with
+            | Some package -> Some $"package '{package}'"
+            | None ->
+                local.Value
+                |> Map.tryFind owner
+                |> Option.map (fun range -> $"module {PackageModules.nameAt state.Tree range}")
+
     // Names resolve in the using module's view (ModuleScope); a use of a name its module neither
     // declares nor imports is recorded as a visibility problem at that use.
     let private admitModuleScope (state: State) name range =

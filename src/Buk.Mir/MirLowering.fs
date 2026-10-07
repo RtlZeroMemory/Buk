@@ -894,6 +894,19 @@ module internal MirLowering =
                 { Kind = MirLoadLocal local
                   Type = subject.Type }
 
+        // Whether `branchPattern` gives the pattern a failure edge. A test chain stops at
+        // the first member that cannot fail: a block after it would never be entered, yet
+        // its jump into live code would join that code with an empty defer stack (MIR049).
+        let rec patternCanFail =
+            function
+            | HirWildcard
+            | HirBinding _ -> false
+            | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternCanFail)
+            | HirAlternativePattern members -> members |> List.forall patternCanFail
+            | HirScalarPattern _
+            | HirBooleanPattern _
+            | HirCasePattern _ -> true
+
         let rec branchPattern (block: BlockDraft) (subject: MirValue) pattern success failure =
             match pattern with
             | HirAlternativePattern members ->
@@ -901,6 +914,8 @@ module internal MirLowering =
                     function
                     | [] -> current.Terminator <- Some(MirGoto failure)
                     | [ member' ] -> branchPattern current subject member' success failure
+                    | member' :: _ when not (patternCanFail member') ->
+                        branchPattern current subject member' success failure
                     | member' :: rest ->
                         let next = createBlock ()
                         branchPattern current subject member' success next.Id
@@ -981,6 +996,29 @@ module internal MirLowering =
                         for rest in childVariants rest do
                             yield first :: rest
             }
+
+        // Tests the binding variants of a pattern in order, each on the previous variant's
+        // failure edge, and hands every selected block to `selected`. The last variant, or
+        // one that cannot fail, fails to `failure` directly and ends the chain, so no
+        // never-entered test block jumps into the arm or the next test.
+        let branchVariants (start: BlockDraft) subject pattern failure selected =
+            use variants = (patternVariants pattern).GetEnumerator()
+            let mutable current = start
+            let mutable pending = variants.MoveNext()
+
+            while pending do
+                let variant = variants.Current
+                let selectedBlock = createBlock ()
+
+                if patternCanFail variant && variants.MoveNext() then
+                    let next = createBlock ()
+                    branchPattern current subject variant selectedBlock.Id next.Id
+                    current <- next
+                else
+                    branchPattern current subject variant selectedBlock.Id failure
+                    pending <- false
+
+                selected selectedBlock variant
 
         let mutable capturedFailureTarget: (LocalId * BlockId * TypeId) option = None
 
@@ -1812,31 +1850,17 @@ module internal MirLowering =
                     if shared then
                         declarePattern ending subject pattern
 
-                    let mutable currentTest = ending
-
-                    for variant in patternVariants pattern do
-                        let selected, next = createBlock (), createBlock ()
-                        branchPattern currentTest subject variant selected.Id next.Id
+                    branchVariants ending subject pattern mismatchTarget (fun selected variant ->
                         storeSelectedPattern shared (not subjectBorrowed) retireMatchedOwner selected subject variant
 
                         selectedCleanup
                         |> Option.iter (fun case -> addCaseCleanup selected (makeCaseCleanupPattern case))
 
-                        selected.Terminator <- Some(MirGoto matched.Id)
-                        currentTest <- next
-
-                    currentTest.Terminator <- Some(MirGoto mismatchTarget)
+                        selected.Terminator <- Some(MirGoto matched.Id))
 
                     matched.Terminator <- Some(MirGoto matchedTarget)
 
-                    let rec canFail =
-                        function
-                        | HirWildcard
-                        | HirBinding _ -> false
-                        | HirProductPattern(_, fields) -> fields |> List.exists (snd >> canFail)
-                        | _ -> true
-
-                    true, canFail pattern
+                    true, patternCanFail pattern
             | _ ->
                 let ending, condition = collecting None (fun () -> lowerExpression block expression)
 
@@ -3784,12 +3808,8 @@ module internal MirLowering =
                             collecting (Some armLocals) (fun () -> declarePattern testBlock observedSubject arm.Pattern)
 
                         let valueStart = armBlock
-                        let mutable variantTest = testBlock
 
-                        for variant in patternVariants arm.Pattern do
-                            let selected, next = createBlock (), createBlock ()
-                            branchPattern variantTest observedSubject variant selected.Id next.Id
-
+                        branchVariants testBlock observedSubject arm.Pattern nextTest.Id (fun selected variant ->
                             let preview =
                                 patternBindings observedSubject variant
                                 |> List.map (fun (local, projected, _) -> local, projected)
@@ -3819,11 +3839,7 @@ module internal MirLowering =
 
                             if commit.Terminator.IsNone then
                                 collecting (Some armLocals) (fun () -> commitPattern shared commit variant)
-                                commit.Terminator <- Some(MirGoto valueStart.Id)
-
-                            variantTest <- next
-
-                        variantTest.Terminator <- Some(MirGoto nextTest.Id)
+                                commit.Terminator <- Some(MirGoto valueStart.Id))
 
                         // Every alternative lowers the guard once on its own path; its
                         // binding locals are shared, so each ends once at the arm's exits.

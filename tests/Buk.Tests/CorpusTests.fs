@@ -1054,7 +1054,7 @@ path = "vendor/probe.lib"
     member _.``canonical prelude repair preserves unrelated imports and rechecks``() =
         Helpers.withArtifactRoot "prelude-repair" (fun root ->
             let source =
-                "module Main; import Std.Kernel.{Option, Result, From}; enum Error { Bad } func Read(): i32 fails Error { return 42; } export func Main(): i32 { let outcome: Result[i32, Error] = attempt Read(); let maybe: Option[i32] = .Some(42); return match outcome { .Ok(value) => value, .Err(_) => 0, }; }"
+                "module Main; import Std.Kernel.{Option, Result, From, Range}; enum Error { Bad } func Read(): i32 fails Error { return 42; } export func Main(): i32 { let outcome: Result[i32, Error] = attempt Read(); let maybe: Option[i32] = .Some(42); return match outcome { .Ok(value) => value, .Err(_) => 0, }; }"
 
             let case =
                 Corpus.parse ("// corpus: run\n// deps: Std.Kernel\n// expect-exit: 42\n" + source)
@@ -1064,6 +1064,8 @@ path = "vendor/probe.lib"
             File.WriteAllText(casePath, source)
             let manifest = Corpus.writePackage root casePath case
             let report = Service.semanticReport "check" manifest |> Helpers.get
+            // Resolved identities before the repair: the HIR names types by identity.
+            let before = Service.emitHir manifest |> Helpers.get
             let fixes = report.Fixes |> List.filter (fun fix -> fix.Id = "CAN011")
             Assert.Single fixes |> ignore
 
@@ -1072,13 +1074,14 @@ path = "vendor/probe.lib"
                 |> Helpers.get
                 |> System.Text.Encoding.UTF8.GetString
 
-            Assert.Contains("import Std.Kernel.{From};", repaired)
+            Assert.Contains("import Std.Kernel.{From, Range};", repaired)
             Assert.DoesNotContain("{Option", repaired)
             Assert.DoesNotContain(", Result", repaired)
             File.WriteAllText(Path.Combine(Path.GetDirectoryName manifest, "src", "main.buk"), repaired)
             let rechecked = Service.semanticReport "check" manifest |> Helpers.get
             Assert.Empty rechecked.Diagnostics
             Assert.DoesNotContain(rechecked.Fixes, fun fix -> fix.Id = "CAN011")
+            Assert.Equal(before, Service.emitHir manifest |> Helpers.get)
             let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
             Assert.Equal(42, Helpers.run artifact.ExecutablePath))
 

@@ -1,0 +1,5 @@
+// corpus: fail
+// expect-error: SEM065
+module Main;
+union Code { A(i32), B(i32), C }
+export func Main(): i32 { return match Code.C { .A(_) | .B(_) => 42, }; }

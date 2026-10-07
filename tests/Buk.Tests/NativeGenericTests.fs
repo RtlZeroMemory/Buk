@@ -63,6 +63,10 @@ type NativeGenericTests() =
         let artifact = Service.build manifest output |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+        // A Result spelling that resolves to another declaration is never redundant.
+        let report = Service.semanticReport "check" manifest |> Helpers.get
+        Assert.DoesNotContain(report.Fixes, fun fix -> fix.Id = "CAN011")
+
         for path in
             [ producer; user; Path.Combine(app, "src", "main.buk") ]
             @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
@@ -91,6 +95,28 @@ type NativeGenericTests() =
                 (Path.Combine(root, "source-free"))
 
         Assert.Equal(42, Helpers.run executable)
+        Assert.DoesNotContain(compiled.Bound.CanonicalFixCandidates, fun fix -> fix.Id = "CAN011")
+
+        // A source-free consumer gets the same identity-proved repair as a source one:
+        // only the redundant member goes, the user Result spelling stays.
+        let redundant =
+            consumer.Replace("module Main;", "module Main; import Std.Kernel.{Option};")
+
+        let repaired =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 927)
+                (Encoding.UTF8.GetBytes redundant)
+                dependencies
+            |> Helpers.get
+
+        let fix =
+            repaired.Bound.CanonicalFixCandidates
+            |> List.filter (fun fix -> fix.Id = "CAN011")
+            |> Assert.Single
+
+        Assert.Equal("", fix.Replacement)
+        Assert.Equal("import Std.Kernel.{Option};", redundant.Substring(fix.Range.Start, fix.Range.Length))
 
         let mismatch =
             consumer.Replace("return match Read(false)", "let wrong: Result = Read(false); return match Read(false)")
@@ -103,7 +129,15 @@ type NativeGenericTests() =
                 dependencies
         with
         | Error(ConsumerDiagnostics diagnostics) ->
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Message.Contains("Result"))
+            // The mismatch names both identities: the canonical one and the user's.
+            let user = if imported then "package 'outcomes'" else "module Main"
+
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic ->
+                    diagnostic.Message.Contains($"expected 'Result' ({user})")
+                    && diagnostic.Message.Contains("(package 'Buk.Std.Kernel')")
+            )
         | result -> failwithf "canonical Result assigned to a shadowing type: %A" result
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]

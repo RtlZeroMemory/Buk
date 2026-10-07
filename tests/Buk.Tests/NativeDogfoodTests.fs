@@ -143,6 +143,28 @@ type NativeDogfoodTests() =
         Assert.Equal<byte>(Encoding.UTF8.GetBytes expectedOutput, output.ToArray())
         Assert.Equal("", error)
 
+    // OD8 idiom gate (PRELUDE-RESULT-001) until the S3 idiom gate exists: no
+    // first-party module outside Std.Kernel names a prelude identity in a Kernel
+    // import. Std.Kernel declares them, so its own package imports are not prelude.
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``first-party sources omit redundant prelude imports``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let preludeImport =
+            RegularExpressions.Regex(@"import\s+Std\.Kernel\.\{[^}]*\b(Option|Result)\b")
+
+        let offenders =
+            [ Path.Combine(repository, "lib"); Path.Combine(repository, "dogfood") ]
+            |> List.collect (fun root -> Directory.GetFiles(root, "*.buk", SearchOption.AllDirectories) |> List.ofArray)
+            |> List.filter (fun path ->
+                let relative = Path.GetRelativePath(repository, path).Replace('\\', '/')
+
+                not (relative.StartsWith "lib/Std.Kernel/")
+                && not (relative.Split('/') |> Array.contains ".buk")
+                && preludeImport.IsMatch(File.ReadAllText path))
+
+        Assert.Empty offenders
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``Rift compares differently chunked native reads and propagates late failure``(fault: bool) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory

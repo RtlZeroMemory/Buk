@@ -304,6 +304,9 @@ module internal BodyBinding =
 
             let describeType = DeclarationCompletion.typeDisplay declarationState
 
+            let typeMismatch =
+                TypeDisplay.mismatchWithOrigins describeType (DeclarationCompletion.typeOrigin declarationState)
+
             let bodyRecordCanonicalFix: CanonicalFixCandidate -> unit =
                 canonicalFixCandidates.Add
 
@@ -2224,6 +2227,30 @@ module internal BodyBinding =
                 else
                     None
 
+            // An alternative member that earlier coverage rows or earlier members of the
+            // same alternative already cover is unreachable (SEM062): one check for match
+            // arms and `is` patterns.
+            let unreachableAlternativeMembers subjectType rows syntax pattern =
+                let space = PatternCoverage.definitionSpace builtins tryDefinition bodyIsLocalType
+
+                PatternBinding.alternativeCoverageChecks
+                    declarationState.CheckInferenceWork
+                    tryDefinition
+                    syntax
+                    pattern
+                |> Seq.filter (fun (_, candidate, earlier) ->
+                    not (
+                        PatternCoverage.reachable
+                            declarationState.CheckInferenceWork
+                            space
+                            subjectType
+                            (rows @ earlier)
+                            candidate
+                    ))
+                |> Seq.map (fun (memberRange, _, _) ->
+                    diagnostic "SEM062" bodyTree memberRange "unreachable pattern alternative")
+                |> List.ofSeq
+
             let rec irrefutablePattern pattern =
                 match pattern with
                 | BoundBinding _
@@ -3354,7 +3381,11 @@ module internal BodyBinding =
                                     else
                                         match patternTemporaryProblem true negated subject [ pattern ] with
                                         | Some problem -> Error problem
-                                        | None -> Ok pattern)
+                                        | None ->
+                                            unreachableAlternativeMembers subject.Type [] patternSyntax pattern
+                                            |> bodyState.Errors.AddRange
+
+                                            Ok pattern)
                                 |> Result.map (fun pattern ->
                                     PatternBinding.borrowBindings
                                         bodyState
@@ -4168,7 +4199,7 @@ module internal BodyBinding =
                                                     "SEM019"
                                                     bodyTree
                                                     range
-                                                    $"argument {index + 1} to '{name.Text}' has the wrong type: {TypeDisplay.mismatch describeType expectedArgumentType value.Type}"
+                                                    $"argument {index + 1} to '{name.Text}' has the wrong type: {typeMismatch expectedArgumentType value.Type}"
                                             )
                                         else
                                             Ok(ArgumentBinding.pass bodyState index mode retires syntax value))
@@ -6881,7 +6912,7 @@ module internal BodyBinding =
                                     "SEM019"
                                     bodyTree
                                     value.Origin
-                                    $"Rune.FromTrustedScalar argument has the wrong type: {TypeDisplay.mismatch describeType builtins.U32 value.Type}"
+                                    $"Rune.FromTrustedScalar argument has the wrong type: {typeMismatch builtins.U32 value.Type}"
                             )
                         else
                             Ok value)
@@ -9335,7 +9366,11 @@ module internal BodyBinding =
                                  else
                                      match patternTemporaryProblem true negated subject [ bound ] with
                                      | Some problem -> Error problem
-                                     | None -> Ok bound))
+                                     | None ->
+                                         unreachableAlternativeMembers subject.Type [] pattern bound
+                                         |> bodyState.Errors.AddRange
+
+                                         Ok bound))
                         |> Result.bind (fun pattern ->
                             if negated && (BoundFlow.patternLocals pattern |> List.isEmpty |> not) then
                                 restoreLocals before
@@ -9677,7 +9712,7 @@ module internal BodyBinding =
                                             "SEM064"
                                             bodyTree
                                             value.Origin
-                                            $"arm result has the wrong type: {TypeDisplay.mismatch describeType inferredArmType.Value value.Type}"
+                                            $"arm result has the wrong type: {typeMismatch inferredArmType.Value value.Type}"
                                     )
                                 | Ok value ->
                                     if
@@ -9751,25 +9786,12 @@ module internal BodyBinding =
 
                         for index, pattern, conditioned, armRange in
                             armPatterns |> Seq.sortBy (fun (index, _, _, _) -> index) do
-                            for memberRange, candidate, earlier in
-                                PatternBinding.alternativeCoverageChecks
-                                    declarationState.CheckInferenceWork
-                                    tryDefinition
-                                    arms[index].Pattern
-                                    pattern do
-                                if
-                                    not (
-                                        PatternCoverage.reachable
-                                            declarationState.CheckInferenceWork
-                                            coverageSpace
-                                            subject.Type
-                                            (List.ofSeq coverageRows @ earlier)
-                                            candidate
-                                    )
-                                then
-                                    bodyState.Errors.Add(
-                                        diagnostic "SEM062" bodyTree memberRange "unreachable pattern alternative"
-                                    )
+                            unreachableAlternativeMembers
+                                subject.Type
+                                (List.ofSeq coverageRows)
+                                arms[index].Pattern
+                                pattern
+                            |> bodyState.Errors.AddRange
 
                             let pattern = PatternCoverage.ofBound pattern
 
@@ -10236,12 +10258,12 @@ module internal BodyBinding =
                                 | LocalPlace(name, assignmentRange) ->
                                     "SEM025",
                                     assignmentRange,
-                                    $"assignment to '{name}' has the wrong type: {TypeDisplay.mismatch describeType expectedTransferType value.Type}"
+                                    $"assignment to '{name}' has the wrong type: {typeMismatch expectedTransferType value.Type}"
                                 | ValueDestination
                                 | ProjectedPlace ->
                                     "SEM019",
                                     expressionRange syntax,
-                                    $"stored value has the wrong type: {TypeDisplay.mismatch describeType expectedTransferType value.Type}"
+                                    $"stored value has the wrong type: {typeMismatch expectedTransferType value.Type}"
 
                             Error(diagnostic diagnosticId bodyTree range message)
                         elif
@@ -10848,7 +10870,7 @@ module internal BodyBinding =
                                 "SEM022"
                                 bodyTree
                                 range
-                                $"binding '{name.Text}' initializer has the wrong type: {TypeDisplay.mismatch describeType type' value.Type}"
+                                $"binding '{name.Text}' initializer has the wrong type: {typeMismatch type' value.Type}"
                             |> reject name
                         | _ ->
                             addLocal name.Text value.Type (kind = Mutable) range
@@ -10933,7 +10955,7 @@ module internal BodyBinding =
                                 "SEM025"
                                 bodyTree
                                 range
-                                $"assignment to '{name.Text}' has the wrong type: {TypeDisplay.mismatch describeType local.Type value.Type}"
+                                $"assignment to '{name.Text}' has the wrong type: {typeMismatch local.Type value.Type}"
                         )
 
                         None
@@ -11387,7 +11409,7 @@ module internal BodyBinding =
                                 "SEM026"
                                 bodyTree
                                 range
-                                $"return value has the wrong type: {TypeDisplay.mismatch describeType bodyState.BodyResultType value.Type}"
+                                $"return value has the wrong type: {typeMismatch bodyState.BodyResultType value.Type}"
                         )
 
                         None
@@ -11900,7 +11922,7 @@ module internal BodyBinding =
                                     "SEM327"
                                     bodyTree
                                     value.Origin
-                                    $"constant initializer does not match its declared type: {TypeDisplay.mismatch describeType typeId value.Type}"
+                                    $"constant initializer does not match its declared type: {typeMismatch typeId value.Type}"
                             )
                         | _ -> Ok value)
                     |> Result.mapError List.singleton
