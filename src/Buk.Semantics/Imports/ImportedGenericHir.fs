@@ -77,6 +77,12 @@ module ImportedGenericHir =
 
         for template in prepared.Imports.TypeTemplates @ program.Module.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate typeCatalog template.Definition.TypeId
+
+            SemanticTypeCatalog.registerTemplateParameters
+                typeCatalog
+                template.Definition.TypeId
+                (template.Parameters |> List.map _.TypeId)
+
             SemanticTypeCatalog.registerDefinition typeCatalog template.Definition
 
         program.Module.ConstantArguments

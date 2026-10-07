@@ -21,6 +21,10 @@ All runs used this worktree's harness with the process-local heavy-run variables
 | `e4cc8f48` | 379fbef0 | corpus and the 291 F# rows | 4152/4188 (36) |
 | `2eecb8b8`, `6cf9642e`, `df85afa2`, `ec7cf79c` | uncommitted hypotheses (see "Failed hypotheses") | corpus and the 291 F# rows | 4008/4188, 4131/4188, 4141/4188, 4161/4190 |
 | `0f310742` | 9f675487 | corpus and the 291 F# rows | 4172/4190 (18 corpus, 0 F#) |
+| `9cab8c95` | EL1 increment 1 (1fcfc1c2) | corpus and the 291 F# rows | 4171/4190: the 18 plus the deliberately moved invariant-position oracle |
+| `5e0ad500` | reconciliation, before the oracle update | corpus and the 291 F# rows | 4171/4191: the 18 plus the 2 rows of the pinned pre-EL1 recursive-merge test |
+| `6931253c` | 504306e3 | corpus and the 291 F# rows | 4173/4191 (the same 18 sound rows) |
+| `0164e9e9` | 9e365b76 (RE6) | corpus and the 291 F# rows | 4180/4198 (the same 18 sound rows) |
 
 The 291-row filter is the exact `FullyQualifiedName=` list of the 137 methods in
 `d16f4d14`'s TRX. The original display-name filter is not recoverable, and it
@@ -107,8 +111,8 @@ programs, or false rejections.
 | Normalization budget preservation | open (not rerun) |
 | Formatting and check at the final snapshot | open |
 | Six-group manifest census (74 rows) | open; corpus regressions come first, per the coordinator's ordering |
-| EL1 barriers, migration, member recipes, future generic construction | open; the coordinator approved the design (recorded in the rotation handoff) |
-| RE6 mutable callable adoption and the SB7 migration | open |
+| EL1 barriers, migration, member recipes, future generic construction | implemented-unverified; see "EL1 (CALLABLE-IDENTITY-EL1-001)" below |
+| RE6 mutable callable adoption and the SB7 migration | RE6 implemented-unverified (below). SB7: lib/ and dogfood/ carry no relation annotation on a callable type. The 14 callable-type annotations in tests/corpus are each the subject of their case (explicit-spelling controls, generic contracts with no reading, shared-on-writable negatives), so none was removed. The callables.md limitation paragraph is replaced by the identity rule |
 | Callback counters, extraction loop/Panic, hostile Discharged, Upgrade/Weak order, recursive reader charging, index sibling cells | open |
 | Final truth and publication | open |
 | Umbrella requirements: RELATION-ANY-SOURCE-002, EL1, EDGE-RECLAIM-001, FR07, FR08, FR25, BA13, DIAG-003 | open; FR25 and BA13 have the partial evidence above |
@@ -121,3 +125,27 @@ These are outside the regression set.
   fails MIR032 with the PR66 bukc.
 - The same program without `requires T: Copy` fails MIR046 ("owned invoke result requires
   one immediate disposition") with the PR66 bukc.
+
+## EL1 (CALLABLE-IDENTITY-EL1-001)
+
+Entry points for PR70, which adopts the completed catalog:
+- `CallableContract.identity` / `identityPending` (SemanticModel.fs);
+- `BorrowClassifier.createVirtual`, `VirtualSubstitutionBudget` and `SemanticBorrowTypes.virtualCatalog`;
+- `SemanticTypeCatalog.completedCallable`, `registerTemplateParameters` and `unsettledCallables`;
+- `DeclarationCompletion.reconcileCallableIdentities`;
+- `HirCallableIdentities.tryFind`.
+
+| Obligation | Disposition | Evidence |
+| --- | --- | --- |
+| Every interning funnel keys by the completed reading (binder, TypeNormalization, HIR substitution, MIR materialization and authority, imports and projection catalogs) | implemented-unverified | run 9cab8c95: the 38 HIR026 generic-callable rows pass. The cause was the HIR substitution, a fifth funnel that keyed by spelling and fell back to the template |
+| `List[func(A): Span[u8]]` equals the `.SharedFrom(self, a)` spelling (spec erratum) | implemented-unverified | run/relations/el1-callable-identity-invariant-position (List and array). The PR66 bukc rejects it (SEM019) |
+| `.SharedFrom(a)` stays a narrower, distinct type in an invariant position, and an argument still coerces | implemented-unverified | fail/relations/el1-callable-identity-narrower-invariant (SEM022 @23:5) |
+| `struct S { cb: func(S): Span[u8] }` binds without SEM325 and carries the reading | implemented-unverified | run/relations/el1-callable-identity-recursive-nominal. The PR66 bukc gives SEM022; F# `callable identity completion merges recursive readings and every structural parent` (both orders) |
+| Order independence: both declaration orders, one and two modules, by value, alias pair and Box cycle; the same `.bki` key | implemented-unverified | `Category=CallableIdentity` (4/4). The coordinator's three shapes are its first three facts |
+| `func(x: T, s: Span[u8]): Span[u8]` with T = Span[u8] is the concrete spelling through a generic caller, from source and source-free | implemented-unverified | run/relations/el1-callable-identity-generic-substitution and -generic-field (the PR66 bukc gives SEM019/SEM022); source-free: `a substituted generic callable is the concrete spelling from source and source-free` |
+| A missing reading keeps spelling identity, and SEM357 applies | implemented-unverified | fail/relations/el1-callable-identity-missing-reading (SEM022 @19:5, SEM357 @20:12) |
+| RE6: a var initialized from a known body is adopted; a mismatched reassignment is rejected; a Change closure in a var is adopted | implemented-unverified | run/relations/el1-callable-mutable-local-adopted (moved from fail/), el1-callable-var-adopts-change-closure; fail/relations/el1-callable-var-adopted-other-contract (SEM025), el1-callable-var-adopted-loans-sources (SEM202). The PR66 bukc rejects the closure case with SEM357 and coerces the other-contract case |
+| K4(a) fail-closed check | implemented-unverified | `reconcileCallableIdentities` and the binding seal raise an invariant failure on a provisional or retired identity; no corpus row trips it (run 0164e9e9) |
+| K4(e) G[T] -> G[Box[T]] | implemented-unverified | the virtual walk spends `VirtualSubstitutionBudget` and reads as unknown; GR1 rejects the program |
+| Failed hypothesis | recorded | Demand-completing a not-started nominal before interning gave a false SEM292 for an alias pair over a by-value cycle, so it was dropped for provisional interning plus reconciliation |
+

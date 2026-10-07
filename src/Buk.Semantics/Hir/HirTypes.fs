@@ -172,6 +172,15 @@ module internal HirTypes =
         for template in program.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate catalog template.Definition.TypeId
 
+            SemanticTypeCatalog.registerTemplateParameters
+                catalog
+                template.Definition.TypeId
+                (template.Parameters |> List.map _.TypeId)
+
+        // HIR's views key callable identity as the binder's do (EL1).
+        for definition in program.Types @ (program.TypeTemplates |> List.map _.Definition) do
+            SemanticTypeCatalog.registerBorrowType catalog definition.TypeId (HirTypeDefinition.borrowView definition)
+
         for array in program.FixedArrays do
             SemanticTypeCatalog.registerFixedArray
                 catalog
