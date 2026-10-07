@@ -672,7 +672,7 @@ module internal HirOwnershipVerification =
                         Ok after))
         | HirUnary(_, operand)
         | HirField(operand, _) -> ownershipExpression deferred required locals available operand
-        | HirBinary(left, HirListAddReserved, right) ->
+        | HirBinary(left, (HirListAddReserved | HirViewSet | HirViewReplace), right) ->
             ownershipExpression deferred required locals available left
             |> Result.bind (fun after -> arguments after [ right ])
         | HirBinary(left, (HirAnd | HirOr as operation), right) ->

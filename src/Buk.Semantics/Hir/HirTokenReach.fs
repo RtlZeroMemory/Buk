@@ -55,10 +55,6 @@ module HirTokenReach =
         match expression.Kind with
         | HirField(receiver, _) ->
             HirTypeDefinition.writeToken typeDefinitions expression.Type
-            && (match kindOf typeDefinitions receiver.Type with
-                | Some(HirTuple _) -> false
-                | Some _
-                | None -> true)
             && heldPlace receiver
         | _ -> false
 
@@ -359,6 +355,9 @@ module HirTokenReach =
                   TokenUse.Write passed
               if escape then
                   TokenUse.Escape passed ]
+        | HirBinary(operand, (HirViewSet | HirViewReplace), _) -> [ TokenUse.Write operand ]
+        | HirBinary(operand, HirFixedArrayIndex, _) when mutView typeDefinitions expression.Type ->
+            [ TokenUse.Write operand ]
         | HirUnary(HirMutableSpanMut, operand)
         | HirBinary(operand, (HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirMutableSpanGetMutChecked), _)
         | HirMutableSpanGetDisjointMutChecked(operand, _, _, _, _, _) -> [ TokenUse.Write operand ]

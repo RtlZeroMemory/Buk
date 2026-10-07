@@ -552,7 +552,7 @@ module internal MirSummaryScheduler =
             function'.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) -> Some(local, value)
                 | _ -> None)
             |> List.groupBy fst
@@ -903,7 +903,7 @@ module internal MirSummaryScheduler =
             function'.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) when not (roots.ContainsKey local) -> Some(local, value)
                 | _ -> None)
             |> List.groupBy fst
@@ -1088,7 +1088,7 @@ module internal MirSummaryScheduler =
 
         let instruction =
             function
-            | MirStoreLocal(local, value) ->
+            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                 Map.tryFind local roots
                 |> Option.iter (fun root -> record AccessChange { Root = root; Path = [] })
 

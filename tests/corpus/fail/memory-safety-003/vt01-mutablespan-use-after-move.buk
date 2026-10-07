@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM117
+// deps: Std.Kernel
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var span = a.AsMutableSpan();
+    let s = span;
+    let n = span.Count();
+    return i32.From(a[0]);
+}

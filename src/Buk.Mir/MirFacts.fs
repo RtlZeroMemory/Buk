@@ -2,7 +2,7 @@
 // MirFacts owns finite MIR type, call and value observations.
 // What it does:
 // Shares raw block catalogs, point graphs, dominance and ordered source observations;
-// derives header-local facts and current type/call observations separately.
+// derives header-local storage activations and current type/call observations separately.
 // Why and how:
 // Value and type queries share immutable catalogs. Exact conformance-list references share only ordered index facts through weak keys; matching, crossing and normalization scratch retain each invocation's lifetime.
 // Exact ordered block-list references share only pure CFG products through weak keys.
@@ -44,6 +44,7 @@ type internal MirFunctionGraph =
 
 type internal MirFunctionCfg =
     { BlocksById: Map<BlockId, MirBlock>
+      EntryBlock: BlockId option
       BlockIds: Set<int>
       Declarations: (LocalId * bool * TypeId) list
       ScratchLocals: Set<LocalId>
@@ -60,7 +61,8 @@ type internal MirFunctionStructure =
     { Cfg: MirFunctionCfg
       LocalEntries: (LocalId * bool * TypeId) list
       LocalTypes: Map<LocalId, TypeId>
-      MutableLocals: Set<LocalId> }
+      MutableLocals: Set<LocalId>
+      StorageActivations: Lazy<Map<BlockId * int, Set<LocalId>>> }
 
     member facts.BlocksById = facts.Cfg.BlocksById
     member facts.BlockIds = facts.Cfg.BlockIds
@@ -523,6 +525,7 @@ module internal MirFacts =
             |> Map.ofList
 
         { BlocksById = blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+          EntryBlock = blocks |> List.tryHead |> Option.map _.Id
           BlockIds = blocks |> List.map (fun block -> BlockId.value block.Id) |> Set.ofList
           Declarations = declarations
           ScratchLocals =
@@ -543,6 +546,65 @@ module internal MirFacts =
           Flow = Lazy<MirFunctionFacts>((fun () -> createFlowFacts blocks), LazyThreadSafetyMode.PublicationOnly)
           SourceObservations = lazy (sourceObservations blocks) }
 
+    // Possibly active storage is a monotone union over reachable predecessors.
+    // Declarations and real scope ends reset an incarnation; a whole definition
+    // activates it. Lowering may omit impossible ends; admission independently
+    // rejects forged ends and fresh definitions using this same immutable fact.
+    let private storageActivations (cfg: MirFunctionCfg) parameters =
+        let incoming = Dictionary<BlockId, Set<LocalId>>()
+        let points = Dictionary<BlockId * int, Set<LocalId>>()
+        let queue = Queue<BlockId>()
+
+        let simulate (block: MirBlock) initial =
+            let mutable active = initial
+
+            for index, instruction in List.indexed block.Instructions do
+                points[(block.Id, index)] <- active
+
+                active <-
+                    MirInstruction.wholeDefinition instruction
+                    |> Option.fold (fun state (local, _) -> Set.add local state) active
+
+                let reset =
+                    MirInstruction.declaration instruction
+                    |> Option.map (fun (local, _, _) -> local)
+                    |> Option.orElse (MirInstruction.storageEnd instruction)
+
+                active <- reset |> Option.fold (fun state local -> Set.remove local state) active
+
+            points[(block.Id, block.Instructions.Length)] <- active
+            active
+
+        if not cfg.BlocksById.IsEmpty then
+            let entry = cfg.EntryBlock.Value
+            incoming.Add(entry, parameters)
+            queue.Enqueue entry
+
+            while queue.Count > 0 do
+                let block = cfg.BlocksById[queue.Dequeue()]
+                let active = simulate block incoming[block.Id]
+
+                for target in MirTerminator.blockSuccessors block.Terminator do
+                    if cfg.BlocksById.ContainsKey target then
+                        match incoming.TryGetValue target with
+                        | true, previous ->
+                            let joined = Set.union previous active
+
+                            if joined <> previous then
+                                incoming[target] <- joined
+                                queue.Enqueue target
+                        | false, _ ->
+                            incoming.Add(target, active)
+                            queue.Enqueue target
+
+            // Unreachable blocks retain admission's independent linear check, with
+            // parameters initially active and no invented incoming edge facts.
+            for KeyValue(id, block) in cfg.BlocksById do
+                if not (incoming.ContainsKey id) then
+                    simulate block parameters |> ignore
+
+        points |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+
     let private functionStructure cfgFor (function': MirFunction) =
         let cfg = cfgFor function'.Blocks
 
@@ -557,7 +619,8 @@ module internal MirFacts =
           MutableLocals =
             localEntries
             |> List.choose (fun (local, mutable', _) -> if mutable' then Some local else None)
-            |> Set.ofList }
+            |> Set.ofList
+          StorageActivations = lazy (storageActivations cfg (function'.Parameters |> List.map _.LocalId |> Set.ofList)) }
 
     /// Lineage-local header facts use exact function keys; pure CFG facts use exact
     /// ordered block-list keys. Neither crosses into current callee/authority verdicts.
@@ -1476,7 +1539,7 @@ module internal MirFacts =
         let instruction =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> valueHasCheckedIndex value
             | _ -> false
@@ -1619,12 +1682,12 @@ module internal MirFacts =
             | Some { Kind = MirMutView payload } -> Map.tryFind payload typeDefinitions
             | definition -> definition
 
-        // A held tuple's elements are destructured, not lent; an element projected through
-        // a view of the tuple (BA10's exclusive field loan of a tuple field) is a view of
-        // that element's place, lent as the view is.
+        // A token projected from a held struct or tuple lends its referent authority.
+        // TokenReach independently downgrades a shared holder; projection alone grants
+        // no descriptor mutation or transfer authority.
         let structOwner typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind, owner typeId |> Option.map _.Kind with
-            | _, Some(MirStruct | MirViewStruct)
+            | _, Some(MirStruct | MirViewStruct | MirTuple _)
             | Some(MirView _ | MirMutView _), Some(MirTuple _) -> true
             | _ -> false
 
@@ -2330,7 +2393,7 @@ module internal MirFacts =
             let instructionFacts =
                 function
                 | MirSnapshotLocal(_, value)
-                | MirStoreLocal(_, value)
+                | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                 | MirStoreField(_, _, value)
                 | MirEvaluate value -> valueFacts value
                 | MirRegisterCleanup(_, MirDeferredThunk(target, _))

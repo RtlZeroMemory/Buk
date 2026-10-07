@@ -1,0 +1,5 @@
+// corpus: fail
+// expect-error: SEM120
+module Main;
+func Bad[T](slot: MutView[T], take value: T): T { return slot.Replace(value); }
+export func Main(): i32 { return 42; }

@@ -556,7 +556,9 @@ type ResourceConstructionTests() =
                 function'.Blocks
                 |> List.collect _.Instructions
                 |> List.tryPick (function
-                    | MirStoreLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) -> Some(local, value)
+                    | (MirInitializeLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) | MirStoreLocal(local,
+                                                                                                           ({ Kind = MirInvokeSuccess _ } as value))) ->
+                        Some(local, value)
                     | _ -> None)
 
             match fresh with
@@ -564,10 +566,13 @@ type ResourceConstructionTests() =
             | Some(owner, freshValue) ->
                 let instruction =
                     function
-                    | MirStoreLocal(local, _) when local = owner -> None
+                    | (MirInitializeLocal(local, _) | MirStoreLocal(local, _)) when local = owner -> None
                     | MirStorageReclaim place when place.Root = owner -> None
                     | MirRetireLocal(local, _) when local = owner -> None
-                    | MirStoreLocal(local, ({ Kind = MirBinary(_, MirSpanGetChecked, index) } as value)) ->
+                    | (MirInitializeLocal(local, ({ Kind = MirBinary(_, MirSpanGetChecked, index) } as value)) | MirStoreLocal(local,
+                                                                                                                               ({ Kind = MirBinary(_,
+                                                                                                                                                   MirSpanGetChecked,
+                                                                                                                                                   index) } as value))) ->
                         changed <- true
 
                         Some(
@@ -682,7 +687,8 @@ type ResourceConstructionTests() =
                             Instructions =
                                 block.Instructions
                                 |> List.map (function
-                                    | MirStoreLocal(local, result) -> MirStoreLocal(local, value result)
+                                    | (MirInitializeLocal(local, result) | MirStoreLocal(local, result)) ->
+                                        MirStoreLocal(local, value result)
                                     | other -> other) })
 
                 if mutation = "branch" then
@@ -704,7 +710,9 @@ type ResourceConstructionTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.collect (function
-                                                | MirStoreLocal(local, call) when (fresh call).IsSome ->
+                                                | (MirInitializeLocal(local, call) | MirStoreLocal(local, call)) when
+                                                    (fresh call).IsSome
+                                                    ->
                                                     let empty =
                                                         MirStoreLocal(
                                                             local,
@@ -796,9 +804,11 @@ type ResourceConstructionTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.collect (function
-                                                | MirStoreLocal(_,
-                                                                ({ Kind = MirInvokeSuccess _
-                                                                   Type = owner } as value)) when
+                                                | (MirInitializeLocal(_,
+                                                                      ({ Kind = MirInvokeSuccess _
+                                                                         Type = owner } as value)) | MirStoreLocal(_,
+                                                                                                                   ({ Kind = MirInvokeSuccess _
+                                                                                                                      Type = owner } as value))) when
                                                     owners.Contains owner
                                                     ->
                                                     changed <- true
@@ -816,7 +826,7 @@ type ResourceConstructionTests() =
                                                     else
                                                         []
                                                 | MirDeclareLocal(local, _, _)
-                                                | MirStoreLocal(local, _)
+                                                | (MirInitializeLocal(local, _) | MirStoreLocal(local, _))
                                                 | MirSnapshotLocal(local, _)
                                                 | MirRetireLocal(local, _) when ownerLocals.Contains local -> []
                                                 | MirStorageReclaim place when ownerLocals.Contains place.Root -> []

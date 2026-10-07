@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+
+import Std.Kernel.{Option};
+
+func Fill(bytes: MutableSpan[u8])
+{
+    let (first, rest) = bytes.SplitAtMut(1);
+    first[0] = 14;
+    rest[0] = 14;
+    match rest.GetMutChecked(1)
+    {
+        .None => panic,
+        .Some(slot) => slot.Set(14),
+    };
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 3] = [0; 3];
+    let span = bytes.AsMutableSpan();
+    Fill(span);
+    return i32.From(bytes[0]) + i32.From(bytes[1]) + i32.From(bytes[2]);
+}

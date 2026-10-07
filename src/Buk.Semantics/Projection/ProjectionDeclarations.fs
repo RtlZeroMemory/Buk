@@ -145,7 +145,7 @@ module internal ProjectionDeclarations =
 
         let rec patternTakes pattern =
             match pattern with
-            | BoundBinding(_, true) -> true
+            | BoundBinding(_, true, _) -> true
             | BoundCasePattern(_, _, payload) -> List.exists patternTakes payload
             | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternTakes)
             | _ -> false

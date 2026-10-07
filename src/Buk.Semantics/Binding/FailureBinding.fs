@@ -150,7 +150,7 @@ module internal FailureBinding =
         match handler.Kind with
         | BoundMatch({ Kind = BoundLocal subject }, _, [ arm ], _) ->
             match arm.Pattern, arm.Condition, arm.Value.Kind with
-            | BoundBinding(binding, _),
+            | BoundBinding(binding, _, _),
               None,
               BoundFail(_, { Kind = BoundLocal forwarded }, ambient, BoundPropagate BoundFailureIdentity) when
                 subject = errorLocal

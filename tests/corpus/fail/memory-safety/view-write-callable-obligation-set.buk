@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM203
+// A callable token can hide an owned captured environment in its old payload.
+module Main;
+
+type Action = scoped func take(): i32;
+
+func Write(slot: MutView[Action], take next: Action)
+{
+    slot.Set(take next);
+}
+
+export func Main(): i32 { return 42; }

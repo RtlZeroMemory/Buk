@@ -96,6 +96,7 @@ module internal MirContracts =
             |> Map.ofList
 
         let sourceLocals = Set.ofList rows.Locals
+        let originLocals = Set.union sourceLocals (Set.ofList rows.PatternLocals)
         let validRange range = range.Start >= 0 && range.Length >= 0
 
         let validPoint (point: MirSourcePoint) =
@@ -111,7 +112,7 @@ module internal MirContracts =
             originDomain.Contains origin.FunctionId
             && validRange origin.Origin
             && LocalId.value origin.LocalId >= 0
-            && sourceLocals.Contains(origin.FunctionId, origin.LocalId)
+            && originLocals.Contains(origin.FunctionId, origin.LocalId)
 
         { Rows = rows
           OriginDomain = originDomain
@@ -178,7 +179,7 @@ module internal MirContracts =
                 instructions
                 |> List.choose (function
                     | MirSnapshotLocal(local, _)
-                    | MirStoreLocal(local, _)
+                    | (MirInitializeLocal(local, _) | MirStoreLocal(local, _))
                     | MirStoreField(local, _, _) -> Some local
                     | _ -> None)
                 |> List.countBy id
@@ -404,7 +405,7 @@ module internal MirContracts =
                                   |> List.collect (function
                                       | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> [ target ]
                                       | MirSnapshotLocal(_, value)
-                                      | MirStoreLocal(_, value)
+                                      | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                                       | MirStoreField(_, _, value)
                                       | MirEvaluate value -> closedTargetsValue value
                                       | _ -> [])
@@ -790,7 +791,7 @@ module internal MirContracts =
             let instruction substitutions =
                 function
                 | MirSnapshotLocal(_, candidate)
-                | MirStoreLocal(_, candidate)
+                | (MirInitializeLocal(_, candidate) | MirStoreLocal(_, candidate))
                 | MirStoreField(_, _, candidate)
                 | MirEvaluate candidate -> value substitutions candidate
                 | _ -> false
@@ -1880,7 +1881,8 @@ module internal MirContracts =
                     |> List.choose (fun (index, instruction) ->
                         match instruction with
                         | MirSnapshotLocal(local, value)
-                        | MirStoreLocal(local, value) when not (empty value) -> Some(index, local, value)
+                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when not (empty value) ->
+                            Some(index, local, value)
                         | MirStoreField(_, _, value) when not (empty value) -> Some(index, LocalId.create -1, value)
                         | MirEvaluate value when not (empty value) -> Some(index, LocalId.create -1, value)
                         | _ -> None)
@@ -1890,7 +1892,7 @@ module internal MirContracts =
                     (block.Instructions
                      |> List.forall (function
                          | MirSnapshotLocal(_, value)
-                         | MirStoreLocal(_, value)
+                         | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                          | MirStoreField(_, _, value)
                          | MirEvaluate value -> empty value
                          | _ -> true))
@@ -1932,7 +1934,9 @@ module internal MirContracts =
                             owner.Blocks
                             |> List.collect _.Instructions
                             |> List.exists (function
-                                | MirStoreLocal(_, { Kind = MirOpaquePack _ }) -> true
+                                | (MirInitializeLocal(_, { Kind = MirOpaquePack _ }) | MirStoreLocal(_,
+                                                                                                     { Kind = MirOpaquePack _ })) ->
+                                    true
                                 | _ -> false)
                             |> not
                             && (owner.Blocks
@@ -2157,7 +2161,7 @@ module internal MirContracts =
                     (block.Instructions
                      |> List.exists (function
                          | MirSnapshotLocal(_, value)
-                         | MirStoreLocal(_, value)
+                         | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                          | MirStoreField(_, _, value)
                          | MirEvaluate value -> not (validErasedPackExpression false value)
                          | _ -> false))
@@ -3397,7 +3401,7 @@ module internal MirContracts =
                       block.Instructions
                       |> List.choose (function
                           | MirSnapshotLocal(_, value)
-                          | MirStoreLocal(_, value)
+                          | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                           | MirStoreField(_, _, value)
                           | MirEvaluate value -> Some value
                           | _ -> None)
@@ -3461,7 +3465,8 @@ module internal MirContracts =
                     |> List.collect _.Instructions
                     |> List.choose (function
                         | MirSnapshotLocal(stored, value)
-                        | MirStoreLocal(stored, value) when stored = local -> Some value
+                        | (MirInitializeLocal(stored, value) | MirStoreLocal(stored, value)) when stored = local ->
+                            Some value
                         | _ -> None)
                     |> function
                         | [ { Kind = MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), _) } ] ->

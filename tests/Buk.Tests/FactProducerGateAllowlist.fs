@@ -275,7 +275,7 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/provenanceTypes", 1, selects
               "verifyFunction/containsLoad", 1, leaves
               "verifyFunction/validOwnedLocal/stores", 1, selects
-              "verifyFunction/validProvenanceInstruction", 6, all [ rejects; byOther; accepts ]
+              "verifyFunction/validProvenanceInstruction", 5, all [ rejects; byOther; accepts ]
               "verifyFunction/validCleanupValue", 1, rejects
               "verifyFunction/validExpandedCleanupInstruction", 5, rejects
               "verifyFunction/panicContinuation", 1, delegates
@@ -366,7 +366,7 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindStatement", 8, all [ fallsBack; absent; rejects; accepts ]
               "prepareDefinition/prepareOrdinary/bindStatement/moved", 1, accepts
               "prepareDefinition/prepareOrdinary/bindStatement/elementLocals", 1, selects
-              "prepareDefinition/prepareOrdinary/bindStatement/snapshotPlace", 2, fallsBack
+              "prepareDefinition/prepareOrdinary/bindStatement/snapshotPlace", 1, fallsBack
               "prepareDefinition/prepareOrdinary/bindStatement/boundValue/payload", 1, fallsBack
               "prepareDefinition/prepareOrdinary/bindStatement/value", 1, fallsBack ]
         @ inFile

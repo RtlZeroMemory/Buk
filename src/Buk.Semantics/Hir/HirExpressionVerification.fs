@@ -111,7 +111,7 @@ module internal HirExpressionVerification =
 
     let rec patternHasTake (pattern: HirPattern) =
         match pattern with
-        | HirBinding(_, true) -> true
+        | HirBinding(_, true, _) -> true
         | HirCasePattern(_, _, payload) -> payload |> List.exists patternHasTake
         | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasTake)
         | _ -> false
@@ -186,7 +186,7 @@ module internal HirExpressionVerification =
         else
             match pattern with
             | HirWildcard -> Ok locals
-            | HirBinding(local, _) when not (Map.containsKey local locals) ->
+            | HirBinding(local, _, _) when not (Map.containsKey local locals) ->
                 Ok(Map.add local (subjectType, false) locals)
             | HirScalarPattern(typeId, lower, upper) when
                 typeId = subjectType && ScalarPattern.admits builtins typeId lower upper
@@ -2634,38 +2634,44 @@ module internal HirExpressionVerification =
                     | _ -> Error "HIR055 invalid MutableSpan.GetDisjointMut"
                 | _ -> Error "HIR055 invalid MutableSpan.GetDisjointMut"
             | HirBinary(left, HirFixedArrayIndex, right) ->
-                // General array values acquire a backing local during MIR lowering.
-                // HIR verifies their value/result contract; MIR independently requires
-                // the materialized addressable receiver before a checked access.
                 let receiverKind = Map.tryFind left.Type typeDefinitions |> Option.map _.Kind
 
                 let arrayType =
                     match receiverKind with
-                    | Some(HirView payload)
-                    | Some(HirMutView payload) -> payload
+                    | Some(HirView payload | HirMutView payload) -> payload
                     | _ -> left.Type
 
-                match Map.tryFind arrayType fixedArrays with
-                | Some array when right.Type = builtins.USize ->
+                let element =
+                    match Map.tryFind arrayType typeDefinitions |> Option.map _.Kind with
+                    | Some(HirSpan payload) -> Some(payload, false)
+                    | Some(HirMutableSpan payload) -> Some(payload, true)
+                    | _ ->
+                        Map.tryFind arrayType fixedArrays
+                        |> Option.map (fun array ->
+                            array.ElementTypeId,
+                            (receiverKind = Some(HirMutView arrayType)
+                             || (receiverKind <> Some(HirView arrayType) && mutablePlace left)))
+
+                match element with
+                | Some(payload, writable) when right.Type = builtins.USize ->
                     let validResult =
                         if
                             Map.tryFind expression.Type typeDefinitions
-                            |> Option.exists (fun definition -> definition.Kind = HirMutView array.ElementTypeId)
+                            |> Option.exists (fun definition -> definition.Kind = HirMutView payload)
                         then
-                            receiverKind = Some(HirMutView arrayType)
-                            || (receiverKind <> Some(HirView arrayType) && mutablePlace left)
-                        elif dispositionCopy array.ElementTypeId then
-                            expression.Type = array.ElementTypeId
+                            writable
+                        elif dispositionCopy payload then
+                            expression.Type = payload
                         else
                             Map.tryFind expression.Type typeDefinitions
-                            |> Option.exists (fun definition -> definition.Kind = HirView array.ElementTypeId)
+                            |> Option.exists (fun definition -> definition.Kind = HirView payload)
 
                     if validResult then
                         verifyExpression locals left
                         |> Result.bind (fun () -> verifyExpression locals right)
                     else
-                        Error "HIR058 invalid fixed-array index result"
-                | _ -> Error "HIR058 invalid fixed-array index"
+                        Error "HIR058 invalid element index result"
+                | _ -> Error "HIR058 invalid element index"
             | HirBinary(left, HirFixedArrayIntoIter, right) ->
                 match Map.tryFind left.Type fixedArrays, Map.tryFind expression.Type typeDefinitions with
                 | Some array, Some { Kind = HirSmallListIterator representation } ->
@@ -2752,6 +2758,26 @@ module internal HirExpressionVerification =
                     verifyExpression locals left
                     |> Result.bind (fun () -> verifyExpression locals passed)
                 | _ -> Error "HIR056 invalid List.AddReserved"
+            | HirBinary(left, ((HirViewSet | HirViewReplace) as operation), right) ->
+                match Map.tryFind left.Type typeDefinitions, right.Kind with
+                | Some { Kind = HirMutView payload }, HirPass(0, Take, retires, _, passed) when
+                    right.Type = payload
+                    && passed.Type = payload
+                    && (not retires
+                        || (match passed.Kind with
+                            | HirLocal _ -> true
+                            | _ -> singleFieldOwner passed))
+                    && ((operation = HirViewReplace && expression.Type = payload)
+                        || (operation = HirViewSet
+                            && expression.Type = builtins.Unit
+                            && HirTypes.canImplicitlyRetireWithFacts
+                                (builtins, fixedArrays, typeDefinitions)
+                                dispositionCopy
+                                payload))
+                    ->
+                    verifyExpression locals left
+                    |> Result.bind (fun () -> verifyPassed Take payload passed)
+                | _ -> Error "HIR060 invalid authenticated view update"
             | HirBinary(left, HirPointerWrite, right) ->
                 match Map.tryFind left.Type typeDefinitions with
                 | Some { Kind = HirRawPointer(MutablePointer, payload) } when
@@ -2956,7 +2982,8 @@ module internal HirExpressionVerification =
                             dispositionCopy fieldType
                             || (match Map.tryFind fieldType typeDefinitions |> Option.map _.Kind with
                                 | Some(HirView _)
-                                | Some(HirMutView _) -> true
+                                | Some(HirMutView _)
+                                | Some(HirMutableSpan _) -> true
                                 | _ -> false)
                         then
                             Some fieldType

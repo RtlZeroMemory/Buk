@@ -506,7 +506,7 @@ export func Main(): i32 {
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) ->
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                     MirStoreLocal(local, rewriteValue value)
                                                 | MirEvaluate value -> MirEvaluate(rewriteValue value)
                                                 | instruction -> instruction) }) }) }
@@ -913,7 +913,8 @@ export func Main(): i32 {
 
         let rewriteInstruction =
             function
-            | MirStoreLocal(local, value) -> MirStoreLocal(local, rewriteValue value)
+            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                MirStoreLocal(local, rewriteValue value)
             | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, rewriteValue value)
             | MirEvaluate value -> MirEvaluate(rewriteValue value)
             | instruction -> instruction

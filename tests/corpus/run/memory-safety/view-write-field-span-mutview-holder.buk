@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A span field reached through MutView[Holder] is the held token and writes its referent.
+module Main;
+
+import Std.Kernel.{Option};
+
+view struct Holder { Span: MutableSpan[u8]; }
+
+func Write(holder: MutView[Holder]) { holder.Span[0] = 42; }
+
+func Run(take bytes: MutableSpan[u8])
+{
+    var holders: [Holder; 1] = [Holder { Span: take bytes }];
+    let slot = match holders.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    Write(slot);
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [0; 2];
+    Run(take bytes.AsMutableSpan());
+    return i32.From(bytes[0]);
+}

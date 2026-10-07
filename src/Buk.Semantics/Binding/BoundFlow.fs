@@ -515,7 +515,7 @@ module internal BoundFlow =
     // occurrence order. The facade distincts the result and allocates new IDs.
     let rec patternLocals (pattern: BoundPattern) =
         match pattern with
-        | BoundBinding(local, _) -> [ local ]
+        | BoundBinding(local, _, _) -> [ local ]
         | BoundCasePattern(_, _, payload) -> payload |> List.collect patternLocals
         | BoundProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
         | _ -> []

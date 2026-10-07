@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM039
+// A shared View has no Set member.
+module Main;
+
+func Write(slot: View[u8]) { slot.Set(2); }
+
+export func Main(): i32 { return 42; }

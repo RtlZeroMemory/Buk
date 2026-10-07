@@ -533,7 +533,10 @@ type BoundBinaryOperator =
     | BoundMutableSpanGetMutChecked
     | BoundFixedArrayGetChecked
     | BoundFixedArrayGetMutChecked
+    /// The checked element place of a fixed array or of a MutableSpan.
     | BoundFixedArrayIndex
+    | BoundViewSet
+    | BoundViewReplace
     | BoundFixedArrayIntoIter
     | BoundListGetChecked
     | BoundListAddReserved
@@ -716,7 +719,7 @@ module ScalarPattern =
 
 type BoundPattern =
     | BoundWildcard
-    | BoundBinding of LocalId * bool
+    | BoundBinding of LocalId * bool * TextRange
     /// An inclusive scalar interval `lower..=upper` over the named integer or Rune type;
     /// a literal is the interval with lower = upper.
     | BoundScalarPattern of TypeId * ScalarPatternValue * ScalarPatternValue
@@ -899,6 +902,8 @@ module BoundOperation =
         | BoundLessEqual
         | BoundGreater
         | BoundGreaterEqual
+        | BoundViewReplace
+        | BoundViewSet
         | BoundPointerWrite
         | BoundPointerOffset
         | BoundStringGetByteChecked
@@ -1021,6 +1026,8 @@ module BoundOperation =
         | BoundMutableSpanFromRaw _
         | BoundSmallListRemove
         | BoundSmallListDrain
+        | BoundViewSet
+        | BoundViewReplace
         | BoundListAddReserved
         | BoundScopeSpawn _
         | BoundStructuredChildStart _ -> ReceiverChange.Changed

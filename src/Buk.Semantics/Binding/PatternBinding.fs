@@ -361,7 +361,7 @@ module internal PatternBinding =
             | Some member', _ when member' = patternSubjectType ->
                 if allowBindings then
                     match BodyState.addLocal bodyState tree token.Text subjectType false token.Range with
-                    | Some local -> Ok(ReadyPattern(BoundBinding(local, take)))
+                    | Some local -> Ok(ReadyPattern(BoundBinding(local, take, token.Range)))
                     | None -> Error(diagnostic "SEM047" tree token.Range $"duplicate pattern binding '{token.Text}'")
                 else Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")
             | Some member', _ ->
@@ -369,7 +369,7 @@ module internal PatternBinding =
             | None, _ -> Error(diagnostic "SEM386" tree range "type-ascribed arm has no resolved member type")
         | BindingPattern(token, take) when allowBindings ->
             match BodyState.addLocal bodyState tree token.Text subjectType false token.Range with
-            | Some local -> Ok(ReadyPattern(BoundBinding(local, take)))
+            | Some local -> Ok(ReadyPattern(BoundBinding(local, take, token.Range)))
             | None -> Error(diagnostic "SEM047" tree token.Range $"duplicate pattern binding '{token.Text}'")
         | BindingPattern(token, _) ->
             Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")

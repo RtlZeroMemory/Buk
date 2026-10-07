@@ -195,7 +195,8 @@ module internal BorrowForwarding =
             |> List.choose (fun (pointId, afterPoint, instruction, _) ->
                 match afterPoint, instruction with
                 | Some after, Some(MirSnapshotLocal(local, _))
-                | Some after, Some(MirStoreLocal(local, _)) -> Some(after, (pointId, local))
+                | Some after, Some((MirInitializeLocal(local, _) | MirStoreLocal(local, _))) ->
+                    Some(after, (pointId, local))
                 | Some after, Some(MirStoreField(local, _, _)) ->
                     Some(after, (pointId, Map.tryFind local storeOwners |> Option.defaultValue local))
                 | _ -> None)
@@ -273,7 +274,8 @@ module internal BorrowForwarding =
          |> List.choose (fun (_, _, instruction, _) ->
              match instruction with
              | Some(MirSnapshotLocal(target, value))
-             | Some(MirStoreLocal(target, value)) -> Some({ Root = target; Projections = [] }, value)
+             | Some((MirInitializeLocal(target, value) | MirStoreLocal(target, value))) ->
+                 Some({ Root = target; Projections = [] }, value)
              | _ -> None))
         @ (context.Retentions
            |> List.map (fun retention -> retention.Target, retention.Value))
@@ -1496,7 +1498,7 @@ module internal BorrowForwarding =
         match instruction, borrowedCalls with
         | None, [ borrowed ] when initializationResult borrowed -> true
         | Some(MirSnapshotLocal(_, value)), [ borrowed ]
-        | Some(MirStoreLocal(_, value)), [ borrowed ] ->
+        | Some((MirInitializeLocal(_, value) | MirStoreLocal(_, value))), [ borrowed ] ->
             consumedByLook borrowed value
             || directlyCarries borrowed value
             || consumedByTake borrowed value
@@ -1546,11 +1548,23 @@ module internal BorrowForwarding =
 
         let escapingStore =
             match instruction with
-            | Some(MirStoreField(local, _, value)) ->
+            | Some(MirStoreField(local, path, value)) ->
                 match writtenParameter local with
                 | Some parameter -> [ parameter, pointId, value, "field storage" ]
+                | None when
+                    path.IsEmpty
+                    && (context.Retentions
+                        |> List.exists (fun retention ->
+                            retention.Point = pointId
+                            && retention.Value = value
+                            && retention.Target.Root <> local
+                            && not (writableParameter retention.Target.Root)))
+                    ->
+                    // A resolved local referent keeps the stored value's loans through its
+                    // retention carrier. The borrow solve checks its lifetime and later escapes.
+                    []
                 | None -> [ local, pointId, value, "field storage" ]
-            | Some(MirStoreLocal(local, value)) when writableParameter local ->
+            | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) when writableParameter local ->
                 [ local, pointId, value, "whole Change storage" ]
             | _ -> []
 

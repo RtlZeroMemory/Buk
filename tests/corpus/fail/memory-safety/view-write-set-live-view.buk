@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+module Main;
+
+import Std.Kernel.{Option};
+
+struct Cell { Items: [u8; 2]; }
+
+export func Main(): i32
+{
+    var cells: [Cell; 1] = [Cell { Items: [7; 2] }];
+    let slot = match cells.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let items = slot.Items.AsSpan();
+    slot.Set(Cell { Items: [8; 2] });
+    let value: u8 = match items.GetChecked(0) { .Some(item) => item, .None => 0, };
+    return i32.From(value);
+}

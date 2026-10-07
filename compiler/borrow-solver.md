@@ -385,10 +385,6 @@ is killed where its issuing store executes again. The implemented loop rules:
   argument or capture) names no affine index. A loan whose affine index names
   a local that a store can change between the loan's creation and a use
   covers the whole indexed place.
-- **Declaration kill.** A loan is also killed at a redeclaration that lies on
-  a cycle through its issue point, but only when every carrier root of the
-  loan (including carriers of loans derived from it) is redeclared on that
-  cycle before it.
 - **Joins.** A `catch`, `attempt` or value `match`/`if` join stored into a
   carrier issues its operands' loans at the join store, so an earlier
   iteration's loan ends where the join store executes again, whichever edge
@@ -400,16 +396,16 @@ is killed where its issuing store executes again. The implemented loop rules:
   an `if` or `while`, kept past that scope, through a `break` or `continue`, or
   across the backedge, is rejected at the scope end. The store that initializes
   the local's next declaration begins new storage and is not a second write of
-  the old one. Limitations: the bindings of a negated or `or` test, of a match
-  guard, and of an `is` test inside a value expression get no scope end yet
-  (their frame slots stay function-lifetime), since no single scope end is
-  definitely assigned on every path; a pattern binding has no source range, so
-  its SEM202 says "the borrowed place" instead of its name; and a Look binding
-  of a non-Copy payload is a copy of the payload in its own slot, so a view of
-  it ends with the arm or branch even though the language lends the payload in
-  place (`language/control-patterns.md`). The cyclic-redeclaration kill above predates
-  scope ends and could be expressed through them (a follow-up in
-  MEMORY-SAFETY-003).
+  the old one. Negated, `or`, guard and value-expression pattern bindings end
+  at their actual lexical boundary, authenticated by MirFacts' settled possible
+  storage activations. Lowering omits only ends with no reaching activation;
+  partially active joins do not move an end before a later use. Independent
+  admission rejects an unauthenticated end or a fresh overwrite on any path.
+  A pattern binding's exact name range survives into MIR local origins. A
+  shared non-Copy binding aliases its payload place (BA10), so its storage end
+  does not destroy the observed owner. Loan kills require all carrier roots,
+  including derived carriers, to have ended; a surviving outer carrier keeps
+  the loan live across a loop's next declaration.
 
 Return and fail payloads are checked for local backing before they escape the
 frame, through nested aggregates, borrowing calls and immutable local
@@ -1145,7 +1141,8 @@ none through aliases, generics, callables or `.bki`.
   Shared token before the conflict solve: any pass or capture (Look lends it
   exclusively; Change and Take give its write authority), `SplitAtMut`,
   `GetMutChecked`, `GetDisjointMut`, an exclusive subslice, mutable iteration,
-  and a field store through a MutView. It is SEM202 (`SharedTokenWrite`),
+  a field or payload store through a MutView, `Set`, `Replace`, and a mutable
+  span element store. It is SEM202 (`SharedTokenWrite`),
   located at the use, and the message names the shared source. Holders come
   from the source's `let` and `use` locals and pattern bindings
   (`BoundaryLoanProgram.DeclaredLocals` and `PatternLocals`, the latter from the
@@ -1157,8 +1154,9 @@ none through aliases, generics, callables or `.bki`.
   `markReachedAuthority` and `LocalBinding.SharedDowngrade` are deleted, and
   with them M8's `sharedParameters`/`sharedRoots` in `BorrowAccesses`;
   `addLentTokenWrite` only adds the lent token's write access. The binder's
-  mutability rule (a `let` span cannot be split or indexed mutably) stays, and
-  `GetDisjointMut` outside Std.Kernel (the Std function taking `change span`)
+  descriptor mutability rule stays: replacing a token requires Change and
+  consuming it requires Take. Directly held `let` and Look tokens can split,
+  index and update their referents under OD2b. `GetDisjointMut` outside Std.Kernel (the Std function taking `change span`)
   needs a mutable receiver place: SEM202 instead of the infrastructure HIR026
   an immutable receiver used to reach.
 - **D-2.** A Look pass or capture of a Shared token is SEM202 whatever the

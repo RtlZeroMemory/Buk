@@ -651,7 +651,8 @@ type SemanticFoundationTests() =
                                 Instructions =
                                     block.Instructions
                                     |> List.map (function
-                                        | MirStoreLocal(local, value) -> MirStoreLocal(local, forgeValue value)
+                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                            MirStoreLocal(local, forgeValue value)
                                         | MirEvaluate value -> MirEvaluate(forgeValue value)
                                         | instruction -> instruction)
                                 Terminator =

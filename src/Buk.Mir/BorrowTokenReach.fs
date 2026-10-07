@@ -327,8 +327,10 @@ module internal BorrowTokenReach =
             match use'.Classification.ExclusiveUse with
             | ExclusiveLoanUse
             | ExclusivePartitionUse -> [ TokenUse.Write use'.Operand ]
-            // An in-place mutation's receiver is an owner or an iterator, never a
-            // write token: its write is the receiver access BorrowAccesses records.
+            // A write-token receiver mutates its referent; other receiver mutations
+            // use the owner or iterator access BorrowAccesses records.
+            | ReceiverMutationUse when MirParameterPassing.writeToken typeDefinitions use'.Operand.Type ->
+                [ TokenUse.Write use'.Operand ]
             | ReceiverMutationUse
             | NoExclusiveUse -> [])
 

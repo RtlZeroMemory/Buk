@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    var m = a.AsMutableSpan();
+    let v: u8 = match m.GetMutChecked(0) { .None => 0, .Some(slot) => slot.Get(), };
+    return i32.From(v);
+}

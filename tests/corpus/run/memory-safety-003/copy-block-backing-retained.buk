@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Caller-owned Copy argument backing remains live for a result used after a block.
+module Main;
+struct Buffer { Bytes: [u8; 2]; func Tail(self): Span[u8] { return self.Bytes.AsSpan(); } }
+func Make(): Buffer { return Buffer { Bytes: [42; 2] }; }
+export func Main(): i32
+{
+    let seed = Buffer { Bytes: [1; 2] };
+    var result = seed.Tail();
+    { result = Make().Tail(); }
+    return i32.From(result[0]);
+}

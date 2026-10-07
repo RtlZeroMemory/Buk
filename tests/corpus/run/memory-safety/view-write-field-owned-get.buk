@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Get through a MutView field of an owned immutable holder reads the referent.
+module Main;
+
+import Std.Kernel.{Option};
+
+view struct Holder { Slot: MutView[u8]; }
+
+export func Main(): i32
+{
+    var bytes: [u8; 1] = [42; 1];
+    let slot = match bytes.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let holder = Holder { Slot: slot };
+    return i32.From(holder.Slot.Get());
+}
