@@ -20,9 +20,13 @@ review and S3 clearance.
 
 ## Review and publication
 
-Three independent Sol 6.1 XHIGH reviews cover language semantics, owning
-mechanisms, and behavioral/source-free/native evidence. This record will name
-actual reports, focused results, final receipt and limitations when executed.
+Under the 7 October Claude takeover, the coordinator runs three independent
+reviews on the whole PR from its base, with Claude Opus 5.5 at medium effort.
+The reviews cover language semantics, the owning mechanisms, and
+behavioral/source-free/native evidence. The coordinator also runs the S3
+profile. The [completion matrix](completion-matrix.md) records every handoff
+item and acceptance obligation with its executed evidence. This record names
+the reports, the final receipt and the limitations once they exist.
 
 ## Focused executed evidence
 
@@ -59,14 +63,18 @@ The numeric-policy floating-token tests require named constants even for 0.0,
 1.0 and 2.0, distinguish interpolation expression tokens from literal text and
 static precision, and preserve original diagnostic ranges.
 
-D-2026-10-07-25 selects the authentic strict report from the immediate pre-B
-integrated tree for the SB15 ImportedBytes comparison. Astra supplies that
-report with head/tree, inventory identity, raw hash and S3 receipt provenance
-at integration release. The separately preserved PR66 reference is strict and
-compliant, ImportedBytes 12,845,495 and mirWork 4,519,379, inventory identity
+The SB15 metric compares against the authentic PR66 reference: strict and
+compliant, ImportedBytes 12,845,495, mirWork 4,519,379, inventory identity
 `74bf9e2da23fc60e41637b0bd09adee69f7374f4c023367a5f8a060171e2fd21`, raw SHA256
-`2cdacc0d5aeceb8e7f18f9d9c26c9103c15590c77f054fa852208f45b7c251ab`.
-It is a PR66 reference, not a reconstructed initial-dispatch baseline.
+`2cdacc0d5aeceb8e7f18f9d9c26c9103c15590c77f054fa852208f45b7c251ab`. No old
+checkout was rebuilt to reconstruct an initial-dispatch baseline (D25).
+
+The strict report on the PR66-integrated candidate (matrix run N1) is
+compliant, with 0 violations, 40/40 qualifications, ImportedBytes 13,370,157
+(+4.1%) and mirWork 7,116,952. This comes after decision FB4 removed the
+discarded residual-generic materializations that had taken mirWork to 11.28M
+against the unchanged 10M limit. The final candidate's report replaces N1
+after the predecessor merges.
 
 ## Scoped adoption and pending integration
 
