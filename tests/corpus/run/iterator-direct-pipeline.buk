@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Iterator, MapIterator};
+
+struct Counter {
+    Remaining: i32;
+    func Next(change self): Option[i32] {
+        if self.Remaining <= 0 { return .None; }
+        let value = self.Remaining;
+        self.Remaining = value - 1;
+        return .Some(value);
+    }
+}
+conform Counter to Iterator;
+
+func Run(in storage: Allocator): i32 fails AllocError {
+    var counter = Counter { Remaining: 5 };
+    var mapped = counter.Map(|value| value + 1);
+    var filtered = mapped.Filter(|value| value % 2 == 0);
+    let values = try filtered.Collect(in: storage);
+    var total = 0;
+    for value in take values { total = total + value; }
+    return total;
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run() catch { _ => 0, };
+    if result == 12 { return 42; }
+    return 0;
+}

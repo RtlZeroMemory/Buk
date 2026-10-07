@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{From};
+
+@derive(From)
+union Wrapped[T] { Value(T), Empty }
+
+export func Main(): i32
+{
+    let value = Wrapped[i32].From(42);
+    return match value { .Value(number) => number, .Empty => 1, };
+}

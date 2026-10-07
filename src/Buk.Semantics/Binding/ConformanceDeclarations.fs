@@ -211,6 +211,7 @@ module internal ConformanceDeclarations =
         next
 
     let substitution draft = draft.Substitution
+    let parameters draft = draft.Parameters
     let addProblem draft problem = draft.Problems.Add problem
 
     let prepareTarget
@@ -488,7 +489,14 @@ module internal ConformanceDeclarations =
     // ambiguous parents; a forbidden imported parent is still recorded, matching
     // the existing failed-module state. Matching makes no declaration demand, so
     // diagnostics can be returned together after ordered parent publication.
-    let validateParents state normalization catalog (importedConformances: SemanticConformance list) tree =
+    let validateParents
+        state
+        normalization
+        catalog
+        (importedConformances: SemanticConformance list)
+        tree
+        (derivedFromCases: IReadOnlyDictionary<ConformanceSyntax, string>)
+        =
         let errors = ResizeArray<Diagnostic>()
 
         let candidates =
@@ -564,7 +572,33 @@ module internal ConformanceDeclarations =
                     (overlapping
                      |> List.filter (fun parent -> subsumes parent child && not (subsumes child parent)))
 
-            if not identical.IsEmpty then
+            let derivedCase conformanceId =
+                drafts state
+                |> Seq.tryFind (fun draft -> draft.ConformanceId = conformanceId)
+                |> Option.bind (fun draft ->
+                    match derivedFromCases.TryGetValue draft.Syntax with
+                    | true, name -> Some name
+                    | _ -> None)
+
+            let conflictingDerived =
+                match derivedCase childId with
+                | None -> None
+                | Some childCase ->
+                    overlapping
+                    |> List.tryPick (fun (parentId, _, _, _, _, _, _) ->
+                        derivedCase parentId |> Option.map (fun parentCase -> childCase, parentCase))
+
+            if conflictingDerived.IsSome then
+                let childCase, parentCase = conflictingDerived.Value
+
+                errors.Add(
+                    diagnostic
+                        "SEM383"
+                        tree
+                        childRange
+                        $"From derive cases '{parentCase}' and '{childCase}' have overlapping payload types"
+                )
+            elif not identical.IsEmpty then
                 errors.Add(
                     diagnostic "SEM293" tree childRange "specialization must be strictly more specific than its parent"
                 )

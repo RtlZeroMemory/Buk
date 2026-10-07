@@ -180,11 +180,21 @@ module internal TypeSyntaxBinding =
         | NamedTokens of Token * Token list list
         | FixedArrayTokens of Token list * Token list
         | CallableTokens of Token list
+        | FailureSetTokens of Token list
 
     // Bracket classification preserves the first outer semicolon. The driver
     // parses/evaluates the extent before resolving the element type.
     let classifyTokens tree (tokens: Token list) =
+        let mutable depth = 0
+        let hasSet =
+            tokens |> List.exists (fun token ->
+                match token.Kind with
+                | LeftBracket | LeftParen -> depth <- depth + 1; false
+                | RightBracket | RightParen -> depth <- depth - 1; false
+                | Pipe -> depth = 0
+                | _ -> false)
         match tokens with
+        | _ when hasSet -> Ok(FailureSetTokens tokens)
         | _ when tokens |> List.exists (fun token -> token.Kind = FuncKeyword) -> Ok(CallableTokens tokens)
         | { Kind = LeftBracket } :: rest when not rest.IsEmpty && (List.last rest).Kind = RightBracket ->
             let inner = rest |> List.take (rest.Length - 1)
@@ -291,6 +301,7 @@ module internal TypeSyntaxBinding =
     type AliasStep =
         | AliasValue of TypeId option
         | AliasTuple of TypeId list
+        | AliasFailureSet of TypeId list
         | AliasCallable of CallableContract
         | AliasConstructor of TypeId * TypeId option list
         | AliasApplication of TypeApplicationTemplate * TypeId list
@@ -331,6 +342,8 @@ module internal TypeSyntaxBinding =
                     tuple, callable, SemanticTypeCatalog.tryConstructor catalog typeId, applications.TryGetValue typeId
                 with
                 | Some { Kind = TupleType elements }, _, _, _ -> AliasTuple elements
+                | _ when (SemanticTypeCatalog.tryFailureSet catalog typeId).IsSome ->
+                    AliasFailureSet((SemanticTypeCatalog.tryFailureSet catalog typeId).Value)
                 | _, Some { Kind = CallableType contract }, _, _ -> AliasCallable contract
                 | _, _, Some constructor, _ -> AliasConstructor(constructor.TemplateTypeId, constructor.Arguments)
                 | _, _, None, (true, application) -> AliasApplication(application.Template, application.Arguments)
@@ -857,6 +870,7 @@ module internal TypeSyntaxBinding =
         | UnitRequest
         | FixedArrayRequest of TypeSyntax * ExpressionSyntax
         | TupleRequest of TypeSyntax * TypeSyntax list
+        | FailureSetRequest of TypeSyntax * TypeSyntax list
         | ForeignRequest of TypeSyntax * Token option * TypeSyntax list * TypeSyntax option
         | CallableRequest of TypeSyntax * CallableTypeSyntax
         | AssociatedNameRequest of TypeSyntax * string
@@ -873,6 +887,7 @@ module internal TypeSyntaxBinding =
             | None ->
                 match syntax.Boundary, syntax.Name, syntax.Associated with
                 | TupleSyntax elements, _, _ -> Ok(TupleRequest(syntax, elements))
+                | FailureSetSyntax members, _, _ -> Ok(FailureSetRequest(syntax, members))
                 | ForeignFunctionSyntax(convention, parameters, result), _, _ ->
                     Ok(ForeignRequest(syntax, convention, parameters, result))
                 | CallableSyntax callable, _, _ -> Ok(CallableRequest(syntax, callable))

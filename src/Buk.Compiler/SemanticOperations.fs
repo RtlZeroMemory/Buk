@@ -533,7 +533,10 @@ module internal SemanticOperations =
                               SourceFingerprint = fingerprint
                               Diagnostics = diagnostics |> List.map (semanticDiagnosticIn sources)
                               Facts = []
-                              Fixes = allocatorMigrationFixes fingerprint tree |> localized
+                              Fixes =
+                                allocatorMigrationFixes fingerprint tree
+                                @ rejectedSourceFixes fingerprint sources tree diagnostics
+                                |> localized
                               Tests =
                                 if operation = "test" then
                                     [ { Name = "compile"
@@ -571,7 +574,23 @@ module internal SemanticOperations =
                                         { SchemaVersion = 1
                                           Operation = operation
                                           SourceFingerprint = fingerprint
-                                          Diagnostics = []
+                                          Diagnostics =
+                                            program.Module.CanonicalFixCandidates
+                                            |> List.filter (fun fix -> fix.Id = "CAN020" || fix.Id = "CAN021")
+                                            |> List.map (semanticFix fingerprint)
+                                            |> localized
+                                            |> List.map (fun fix ->
+                                                { Id = fix.Id
+                                                  File = fix.File
+                                                  Severity = "warning"
+                                                  Category = "Canonicalization"
+                                                  Stage = "binding"
+                                                  Range = Some fix.Range
+                                                  Message = fix.Message
+                                                  Related = []
+                                                  Notes =
+                                                    fix.Facts
+                                                    |> List.map (fun (name, value) -> name + ": " + value) })
                                           Facts = semanticFacts operation program.Module borrowFacts
                                           Fixes =
                                             program.Module.CanonicalFixCandidates

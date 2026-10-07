@@ -6,6 +6,53 @@ or development process. It is the single place where a session looks up
 development documents) carry the resulting normative text; this file records the
 decision, its rationale and its implementation slice.
 
+## 2026-10-07: worker C derive and propagation gates (D-2026-10-07-13)
+
+Proposed at 10:57 UTC by the ERROR-COMPOSE-001 worker and accepted by the
+coordinator under the human's delegated design authority on 7 October 2026.
+
+| ID | Recommended default | Status | Blocked members |
+| --- | --- | --- | --- |
+| EC1 | Reject a vacuous `@derive(From)` that has no eligible unary case, with a located canonical fix removing only `From` from a mixed derive list. An eligible generic producer is not vacuous because an instance lacks its requirements. Tag-only and multi-payload cases are skipped when other eligible cases exist, as already required by `language/derivation.md`. Intrinsic enum Eq/Hash replacement remains a conflict under `language/types.md`; represented-enum Ord uses numeric discriminants. | decided under owner delegation (D-2026-10-07-13) | DERIVE-001 |
+| EC2 | `fail` marks the failure it originates and needs no surrounding `try`, including inside catch arms; calls computing its operand still obey the ordinary marker rule. A selected call contract proven `Never` at body checking has no marker obligation. Judge redundant `try` from the visible selected contract when checking the body/template: an unresolved generic failure parameter remains potentially failing, with no new warning when an instance substitutes `Never`. Preserve D12's two-step Result re-entry and closure boundary. | decided under owner delegation (D-2026-10-07-13) | TRY-MARKER-001 |
+
+## 2026-10-07: derive composition boundaries (D-2026-10-07-15, D-2026-10-07-17)
+
+Accepted by the coordinator under the human's delegated design authority.
+Worker A owns the grammar-context repair for empty product construction.
+Worker C keeps fieldless-struct native acceptance pending that integration.
+Scalar Hash remains SC8/HASH-001 work; derive must diagnose missing field Hash.
+
+Zero-case unions remain admitted types, but every current derive selector is
+vacuous and rejected with a located selector-removal fix. Fieldless structs
+have meaningful Eq, Hash and Ord. These derives do not create intrinsic Never.
+
+DERIVE-001 additionally owns six conditional ordinary Eq/Hash/Ord conformances
+for Box and List in Std.Memory. Box observes its contained value; List observes
+only its current logical sequence. Equality compares length and corresponding
+elements, ordering is lexicographic with the shorter equal prefix first, and
+hashing feeds the ordered values through the existing protocol so equal
+contents hash equally. Address, capacity, allocator and spare or moved-out
+storage do not contribute. No hidden copy, allocation, consumption, privileged
+representation access, Kernel-to-Memory dependency, scalar Hash expansion or
+stable hash-number policy is authorized. First prove recursion with ordinary
+test-local conformances, then use the actual published Std.Memory wrappers in
+native and source-deleted acceptance. HASH-001 retains their Hash adoption.
+
+## 2026-10-07: ordinary Box parameter borrowing (D-2026-10-07-19)
+
+Accepted by the coordinator under the human's delegated design authority.
+Worker C owns removal of the temporary Box-only Look/Change parameter bans,
+using the existing checked-place, relation, cleanup and ABI owners. Look grants
+shared access; Change grants exclusive access without transfer. A borrowed
+parameter never reclaims the caller's Box. No implicit Copy/Take, derived-code
+privilege, new intrinsic/API or alternate relation algorithm is authorized.
+Other disposal, failure-type and pattern restrictions remain. The borrow
+precision worker owns the separate nested-storage SEM150 repair; recursive
+derive acceptance depends on its integration. Direct/shared read, Change,
+interface/generic/source-deleted use, rejected consumption/mutation and live
+access/escape conflicts, and caller cleanup exactly once are required evidence.
+
 ## How decisions are made
 
 - Anyone (owner, coordinator, implementation session, reviewer) may open a

@@ -56,6 +56,15 @@ propagates. It obeys these edge rules
   failure contract, never to the enclosing function. The enclosing function
   observes the failure only where it calls the closure.
 
+The remaining marker gates are settled by
+[D-2026-10-07-13](../development/decision-log.md#2026-10-07-worker-c-derive-and-propagation-gates-d-2026-10-07-13).
+Explicit `fail` marks the edge it originates, including in catch arms; calls
+computing its operand still need their own try/catch/attempt coverage. A selected
+call contract proven `fails Never` at body checking has no marker obligation.
+Redundancy is judged from the visible selected contract while checking the
+body/template. An unresolved generic failure parameter is potentially failing;
+substituting Never later introduces no new redundancy warning.
+
 Until the language capability ledger records the marker as implemented, current
 source propagates without it as described next.
 

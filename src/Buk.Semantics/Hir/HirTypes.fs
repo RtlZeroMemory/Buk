@@ -169,6 +169,9 @@ module internal HirTypes =
 
         let catalog = SemanticTypeCatalog.create [] [] program.TypeConstructors
 
+        for KeyValue(identity, key) in program.StableTypeKeys do
+            SemanticTypeCatalog.registerStableTypeKey catalog identity (StableKey.create key |> Result.defaultWith invalidOp)
+
         for template in program.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate catalog template.Definition.TypeId
 
@@ -190,6 +193,7 @@ module internal HirTypes =
             match definition.Kind with
             | HirCallable contract -> SemanticTypeCatalog.registerCallableIdentity catalog definition.TypeId contract
             | HirTuple elements -> SemanticTypeCatalog.registerTupleIdentity catalog definition.TypeId elements
+            | HirFailureSet members -> SemanticTypeCatalog.registerFailureSetIdentity catalog definition.TypeId members
             | _ -> ()
 
         for argument in program.ConstantArguments do
@@ -292,6 +296,30 @@ module internal HirTypes =
 
         TypeNormalization.enableAssociatedSelection normalization
         catalog, normalization, problems
+
+    // HIR admits generic interface prerequisites through the shared matcher,
+    // independently reconstructing its rules from raw program declarations.
+    // A proof that needs a missing product or advances the frozen context fails.
+    let prerequisitesSatisfied
+        (state: HirSubstitutionState)
+        (available: HirConstraint list)
+        (required: HirConstraint list)
+        =
+        let semantic (value: HirConstraint) : SemanticConstraint =
+            { Subject = value.Subject
+              InterfaceId = value.InterfaceId
+              Arguments = value.Arguments }
+
+        let proof =
+            TypeNormalization.provesPrerequisitesWithBudget
+                state.Normalization
+                state.Context
+                state.Budget
+                (available |> List.map semantic)
+                Map.empty
+                (required |> List.map semantic)
+
+        proof.Value && proof.Failures.IsEmpty && proof.Context = state.Context
 
     let normalizeConstant (state: HirSubstitutionState) substitution term =
         let result =
@@ -776,8 +804,26 @@ module internal HirTypes =
             | None when expanded ->
                 active.Remove typeId |> ignore
 
-                match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById with
-                | Some elements, _ ->
+                match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById, SemanticTypeCatalog.tryFailureSet activeAssociatedSubstitutions.Catalog typeId with
+                | _, _, Some members ->
+                    let never = Map.tryFind NeverType program.AuthenticatedTypes
+                    let replacement = SemanticTypeCatalog.normalizeFailureMembers activeAssociatedSubstitutions.Catalog never (List.map value members)
+                    resolved[typeId] <-
+                        match replacement with
+                        | [] ->
+                            match never with
+                            | Some identity -> identity
+                            | None ->
+                                failure "empty failure-set substitution lacks its canonical Never owner"
+                                typeId
+                        | [ member' ] -> member'
+                        | _ ->
+                            match SemanticTypeCatalog.tryFailureSetByShape activeAssociatedSubstitutions.Catalog replacement with
+                            | Some identity -> identity
+                            | None ->
+                                failure "failure-set substitution lacks a reconstructed semantic identity"
+                                typeId
+                | Some elements, _, _ ->
                     let replacement = elements |> List.map value
 
                     resolved[typeId] <-
@@ -785,7 +831,7 @@ module internal HirTypes =
                             typeId
                         else
                             Map.tryFind replacement tupleTypesByShape |> Option.defaultValue typeId
-                | _, Some original ->
+                | _, Some original, _ ->
                     let failureType = original.FailureType |> Option.map value
 
                     // Binding interned `fails Never` as no edge. Keep that
@@ -926,12 +972,14 @@ module internal HirTypes =
             | None when active.Add typeId ->
                 pending.Push(typeId, true)
 
-                match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById with
-                | Some elements, _ ->
+                match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById, SemanticTypeCatalog.tryFailureSet activeAssociatedSubstitutions.Catalog typeId with
+                | _, _, Some members ->
+                    members |> List.rev |> List.iter (fun dependency -> pending.Push(dependency, false))
+                | Some elements, _, _ ->
                     elements
                     |> List.rev
                     |> List.iter (fun dependency -> pending.Push(dependency, false))
-                | _, Some contract ->
+                | _, Some contract, _ ->
                     (contract.ParameterTypes
                      @ [ contract.ResultType ]
                      @ (contract.FailureType |> Option.toList))
@@ -1050,6 +1098,7 @@ module internal HirTypes =
                 |> List.tryFind (fun field -> field.Name = name)
                 |> Option.exists (fun field -> validBoundaryPath field.Type rest)
             | HirUnion
+            | HirFailureSet _
             | HirEnum
             | HirFlagsEnum ->
                 definition.Cases
@@ -1107,15 +1156,6 @@ module internal HirTypes =
             | HirOwnedArray _ -> true
             | HirOpaque _ -> false
             | _ -> false)
-
-
-    /// A Box parameter must be taken (SEM149 for bodies, SEM153 for interface slots).
-    /// The rule names Box alone: a List or OwnedArray is lent by Look or Change like any
-    /// other owner, so this is not `isBoxWithFacts`.
-    let boxParameterNeedsTakeWithFacts (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId mode =
-        mode <> Take
-        && (Map.tryFind typeId typeDefinitions
-            |> Option.exists (fun definition -> definition.Kind.IsHirBox))
 
 
     // MustDrop (includeStorage false) and owned disposition (MustDrop or StorageReclaim,
@@ -1389,7 +1429,7 @@ module internal HirTypes =
             | _ -> false
         | HirCasePattern(_, caseId, payload) ->
             match Map.tryFind subjectType typeDefinitions with
-            | Some definition when definition.Kind = HirUnion && cleanupSafe ->
+            | Some definition when HirTypeKind.isUnion definition.Kind && cleanupSafe ->
                 definition.Cases
                 |> List.tryFind (fun case -> case.CaseId = caseId)
                 |> Option.exists (fun case ->
@@ -2012,6 +2052,12 @@ module internal HirTypes =
                 || definition.Cases.IsEmpty
                 || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
             | HirUnion -> not definition.Fields.IsEmpty
+            | HirFailureSet members ->
+                not definition.Fields.IsEmpty
+                || members.Length < 2
+                || (members |> List.distinct).Length <> members.Length
+                || members.Length <> definition.Cases.Length
+                || List.exists2 (fun member' (case: HirCaseDefinition) -> case.Fields |> List.map _.Type <> [ member' ]) members definition.Cases
             | HirOpaque representation when definition.InlineOpaque ->
                 definition.Fields.IsEmpty
                 || representation <> builtins.Unit

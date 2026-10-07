@@ -1138,14 +1138,13 @@ module internal TypeDefinitions =
         |> Option.exists (fun definition ->
             definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)
 
-    // Signature storage checks use the same completed definition snapshot and
-    // live application facts as type storage checks. Diagnostics are returned in
+    // Signature storage checks use the completed definition snapshot.
+    // Diagnostics are returned in
     // declaration order, with no normalization or declaration demand between them.
     let headerStorageProblems
         tree
         (builtins: BuiltinTypes)
         (definitionsById: Map<TypeId, SemanticTypeDefinition>)
-        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
         (header: FunctionHeader)
         =
         let errors = ResizeArray<Diagnostic>()
@@ -1199,15 +1198,6 @@ module internal TypeDefinitions =
             errors.Add(
                 diagnostic "SEM145" tree header.Syntax.Range "a function may declare at most one StorageDestination"
             )
-
-        if
-            List.zip header.ParameterTypes header.ParameterModes
-            |> List.exists (fun (typeId, mode) ->
-                match applicationsById.TryGetValue typeId with
-                | true, { Template = BuiltinTemplate BuiltinBox } -> mode <> Take
-                | _ -> false)
-        then
-            errors.Add(diagnostic "SEM149" tree header.Syntax.Range "Box parameters require Take ownership")
 
         errors |> Seq.toList
 

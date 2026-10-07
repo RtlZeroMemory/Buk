@@ -157,6 +157,7 @@ module internal InterfaceBinding =
         =
         match syntax.Boundary, syntax.Name with
         | TupleSyntax _, _ -> Error(diagnostic "SEM181" tree syntax.Range "a tuple type is not an interface")
+        | FailureSetSyntax _, _ -> Error(diagnostic "SEM181" tree syntax.Range "a failure set is not an interface")
         | OpaqueInterfaceSyntax, _
         | ErasedInterfaceSyntax, _ ->
             Error(
@@ -301,6 +302,8 @@ module internal InterfaceBinding =
             None, context
         | Some name ->
             let typeId, next = SemanticContext.addType context
+            SemanticTypeCatalog.registerStableTypeKey catalog typeId
+                (SemanticIdentity.nestedKey (SemanticTypeCatalog.stableInterfaceKey catalog draft.Header.InterfaceId) "associated" name.Text)
             draft.Substitution <- Map.add $"Self.{name.Text}" typeId draft.Substitution
 
             let parameter =
@@ -649,7 +652,10 @@ module internal InterfaceBinding =
             let parameters = parameters |> Seq.toList
 
             parameters
-            |> List.iter (fun parameter -> SemanticTypeCatalog.registerParameter catalog parameter)
+            |> List.iter (fun parameter ->
+                SemanticTypeCatalog.registerParameter catalog parameter
+                let owner = SemanticIdentity.nestedKey (SemanticTypeCatalog.stableInterfaceKey catalog draft.Header.InterfaceId) "member" name.Text
+                SemanticTypeCatalog.registerStableTypeKey catalog parameter.TypeId (SemanticIdentity.nestedKey owner "parameter" parameter.Name))
 
             let substitution =
                 parameters
@@ -746,16 +752,6 @@ module internal InterfaceBinding =
                 addProblem
                     draft
                     (diagnostic "SEM145" tree syntax.Range "a function may declare at most one StorageDestination")
-
-            if
-                List.zip explicitParameterTypes syntax.Parameters
-                |> List.exists (fun (typeId, parameter) ->
-                    parameter.Mode <> Take
-                    && (match applicationsById.TryGetValue typeId with
-                        | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                        | _ -> false))
-            then
-                addProblem draft (diagnostic "SEM153" tree syntax.Range "Box parameters require Take authority")
 
             if
                 resultType = builtins.Allocator

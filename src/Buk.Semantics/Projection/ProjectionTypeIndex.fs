@@ -200,7 +200,29 @@ module internal ProjectionTypeIndex =
 
             valid && pending.Count = 0
 
-    let tryPublicAbiTypeKeys
+    let private declarationTypeReferences (declaration: DeclarationContract) =
+        match declaration.Shape with
+        | TypeDeclaration type' ->
+            [ match type'.Kind with
+              | ScalarConstantArgumentContract term -> yield! scalarConstantDependencies term
+              | OpaqueContract payload -> yield payload
+              | TupleContract elements -> yield! elements
+              | FailureSetContract members -> yield! members
+              | CFunctionPointerContract(_, parameters, result) ->
+                  yield result
+                  yield! parameters
+              | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _, _, _) ->
+                  yield result
+                  yield! Option.toList failure
+                  yield! parameters
+              | _ -> ()
+              yield! type'.Fields |> List.map _.TypeKey
+              yield! type'.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey)
+              yield! Option.toList type'.IntegerRepresentation ]
+        | TypeAliasDeclaration alias -> [ alias.TargetTypeKey ]
+        | _ -> []
+
+    let trySymbolicTypeKeys
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)
         (fixedArrays: FixedArrayContract list)
@@ -230,14 +252,18 @@ module internal ProjectionTypeIndex =
             | TypeDeclaration { Kind = ScalarConstantArgumentContract { Kind = ScalarValueContract _ } } -> ()
             | TypeDeclaration { Kind = ScalarConstantArgumentContract _ } ->
                 symbolicTypes.Add declaration.DeclarationKey |> ignore
+            | TypeDeclaration shape when not shape.GenericParameters.IsEmpty ->
+                symbolicTypes.Add declaration.DeclarationKey |> ignore
             | _ -> ()
 
-        let nodeCount = int64 typeApplications.Length + int64 fixedArrays.Length
+        let declarationDependencies = declarations |> List.map (fun declaration -> declaration.DeclarationKey, declarationTypeReferences declaration)
+        let nodeCount = int64 typeApplications.Length + int64 fixedArrays.Length + int64 declarationDependencies.Length
 
         let edgeCount =
             (typeApplications
              |> List.sumBy (fun application -> int64 application.ArgumentKeys.Length))
             + int64 fixedArrays.Length
+            + (declarationDependencies |> List.sumBy (snd >> List.length >> int64))
 
         if nodeCount > maxNodes || edgeCount > maxEdges then
             Error(VerificationFailed "BKI504 public ABI type graph exceeds the bounded projection budget")
@@ -254,6 +280,9 @@ module internal ProjectionTypeIndex =
                         values
 
                 values.Add owner
+
+            for owner, dependencies in declarationDependencies do
+                dependencies |> List.iter (fun dependency -> depend dependency owner)
 
             for application in typeApplications do
                 application.ArgumentKeys
@@ -284,6 +313,11 @@ module internal ProjectionTypeIndex =
                             pending.Enqueue owner)
                 | _ -> ()
 
+            symbolicTypes |> Set.ofSeq |> Ok
+
+    let tryPublicAbiTypeKeys declarations typeApplications fixedArrays =
+        trySymbolicTypeKeys declarations typeApplications fixedArrays
+        |> Result.map (fun symbolicTypes ->
             let realizedArrays =
                 realizedFixedArrayKeys declarations typeApplications fixedArrays
 
@@ -309,8 +343,7 @@ module internal ProjectionTypeIndex =
                           Some array.TypeKey
                       else
                           None) ]
-            |> Set.ofList
-            |> Ok
+            |> Set.ofList)
 
     let publicAbiTypeKeys declarations typeApplications fixedArrays =
         tryPublicAbiTypeKeys declarations typeApplications fixedArrays
@@ -344,28 +377,7 @@ module internal ProjectionTypeIndex =
             | true, values -> values.Add parent
             | false, _ -> parents[child] <- ResizeArray([ parent ])
 
-        let declarationReferences (declaration: DeclarationContract) =
-            match declaration.Shape with
-            | TypeDeclaration type' ->
-                [ match type'.Kind with
-                  | ScalarConstantArgumentContract term -> yield! scalarConstantDependencies term
-                  | OpaqueContract payload -> yield payload
-                  | TupleContract elements -> yield! elements
-                  | CFunctionPointerContract(_, parameters, result) ->
-                      yield result
-                      yield! parameters
-                  | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _, _, _) ->
-                      yield result
-                      yield! Option.toList failure
-                      yield! parameters
-                  | _ -> ()
-                  yield! type'.Fields |> List.map _.TypeKey
-                  yield! type'.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey)
-                  yield! Option.toList type'.IntegerRepresentation ]
-            | TypeAliasDeclaration alias -> [ alias.TargetTypeKey ]
-            | _ -> []
-
-        let declarationChildren = declarations |> Map.map (fun _ -> declarationReferences)
+        let declarationChildren = declarations |> Map.map (fun _ -> declarationTypeReferences)
 
         let escapingCallableKeys =
             declarations
@@ -564,6 +576,7 @@ module internal ProjectionTypeIndex =
                                     | OpaqueContract representation -> OpaqueContract(replace representation)
                                     | OpaqueInlineContract -> OpaqueInlineContract
                                     | TupleContract elements -> TupleContract(elements |> List.map replace)
+                                    | FailureSetContract members -> FailureSetContract(members |> List.map replace)
                                     | CallableTypeContract(unsafeCallerObligation,
                                                            scoped,
                                                            escaping,

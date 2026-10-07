@@ -1070,7 +1070,8 @@ module internal MirCleanupVerification =
                             | Choice1Of2 head :: tail when head = field.FieldId -> Some tail
                             | _ -> None)
                         definition.Fields
-                | MirUnion ->
+                | MirUnion
+                | MirFailureSet _ ->
                     let caseHeads =
                         paths
                         |> List.choose (function

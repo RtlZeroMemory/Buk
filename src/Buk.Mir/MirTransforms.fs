@@ -1302,6 +1302,88 @@ module internal MirTransforms =
                         (Set.union selectedConformanceIds internedConformanceIds)
                         (Set.toList (Set.union selectedConformanceIds internedConformanceIds))
 
+                let retainedConformanceIds =
+                    if noCode then
+                        retainedConformanceIds
+                    else
+                        let rows =
+                            generic.Conformances
+                            |> List.map (fun value -> value.ConformanceId, value)
+                            |> Map.ofList
+
+                        let interfaces =
+                            generic.Interfaces
+                            |> List.map (fun value -> value.InterfaceId, value)
+                            |> Map.ofList
+
+                        let applications =
+                            generic.TypeApplications
+                            |> List.map (fun value -> value.TypeId, value)
+                            |> Map.ofList
+
+                        let constructors =
+                            generic.TypeConstructors
+                            |> List.map (fun value -> value.TypeId, value)
+                            |> Map.ofList
+
+                        let definitions = types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                        let arrays =
+                            generic.FixedArrays |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                        let substitute =
+                            structuralTypeSubstitutionWithWork
+                                checkWork
+                                builtins
+                                constantFailures
+                                { generic with Types = types }
+
+                        let seen = HashSet<ConformanceId>()
+                        let pending = Queue<ConformanceId>()
+
+                        for conformance in generic.Conformances do
+                            if
+                                conformance.Parameters.IsEmpty
+                                || retainedConformanceIds.Contains conformance.ConformanceId
+                            then
+                                pending.Enqueue conformance.ConformanceId
+
+                        while pending.Count > 0 do
+                            checkWork ()
+                            let identity = pending.Dequeue()
+
+                            if seen.Add identity then
+                                let conformance = rows[identity]
+                                conformance.ParentConformanceId |> Option.iter pending.Enqueue
+                                let interface' = interfaces[conformance.InterfaceId]
+
+                                let bindings =
+                                    List.zip
+                                        (interface'.Parameters |> List.map _.TypeId)
+                                        conformance.InterfaceArguments
+                                    |> Map.ofList
+                                    |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+                                let required =
+                                    interface'.Constraints
+                                    |> List.map (fun value ->
+                                        { value with
+                                            Subject = substitute bindings value.Subject
+                                            Arguments = value.Arguments |> List.map (substitute bindings) })
+
+                                MirFacts.conformancePrerequisiteDependencies
+                                    constructors
+                                    applications
+                                    definitions
+                                    arrays
+                                    (MirFacts.conformanceIndex generic.Conformances)
+                                    conformance.Constraints
+                                    substitute
+                                    required
+                                |> Set.iter pending.Enqueue
+
+                        Set.ofSeq seen
+
                 let conformances =
                     if noCode then
                         []

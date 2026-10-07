@@ -822,19 +822,20 @@ type AsyncExecutionTests() =
             )
         | Ok _ -> failwith "suspending Main bypassed RuntimeHost"
 
-        match
+        let selected =
             Helpers.bind
                 "module Main; func Value(): i32 suspends { return 42; } export func Main(): i32 { return Value(); }"
-        with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM230")
-        | Ok _ -> failwith "selectable call without await was admitted"
+            |> Helpers.get
 
-        match
+        Assert.Equal(Direct, (selected.Module.Functions |> List.find (fun value -> value.Name = "Main")).ActualExecution)
+        Assert.Equal(Selectable, (selected.Module.Functions |> List.find (fun value -> value.Name = "Value")).PublishedExecution)
+
+        let redundant =
             Helpers.bind
                 "module Main; func Value(): i32 { return 42; } export func Main(): i32 { return await Value(); }"
-        with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM231")
-        | Ok _ -> failwith "known Direct call accepted await"
+            |> Helpers.get
+
+        Assert.Contains(redundant.Module.CanonicalFixCandidates, fun candidate -> candidate.Id = "CAN021")
 
     [<Fact>]
     member _.``interface suspension participates in fixed point and ceilings``() =
@@ -1206,15 +1207,16 @@ type AsyncExecutionTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact>]
-    member _.``await for does not authorize an unrelated Direct call named Next``() =
+    member _.``await for and unrelated Direct Next calls each carry their own removal fix``() =
         let source =
             "module Main; union Option[T] { None, Some(T) } func Next(): i32 { return 7; } export func Main(): i32 { let values: [i32; 1] = [42]; var answer = 0; await for value in values { answer = await Next(); } return answer; }"
 
         // The Option a span iteration produces is the canonical one (MN8), so the fixture binds
         // as the kernel whose Option is authenticated.
-        match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM231")
-        | Ok _ -> failwith "await-for authorized an unrelated Direct function by name"
+        let program = Helpers.bindKernelFixture (Helpers.semanticContext ()) source |> Helpers.get
+        let fixes = program.Module.CanonicalFixCandidates |> List.filter (fun candidate -> candidate.Id = "CAN021")
+        Assert.Equal(2, fixes.Length)
+        Assert.All(fixes, fun candidate -> Assert.Equal("await".Length, candidate.Range.Length))
 
     [<Fact>]
     member _.``NoSuspend fixed-array payload live across await is rejected``() =

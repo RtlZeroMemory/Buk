@@ -15,48 +15,169 @@ open Buk.SourceSyntax
 module internal CanonicalFixes =
     open SemanticServices
 
-    let sourceCanonicalFixes fingerprint (source: string) (tree: SyntaxTree) (program: ExecutableProgram) =
-        let expressionRange =
-            function
-            | IntegerExpression token
-            | CharacterExpression token
-            | StringExpression token
-            | BooleanExpression(token, _)
-            | NameExpression token -> token.Range
-            | CaseExpression(_, range)
-            | PassingExpression(_, _, range)
-            | WithUpdateExpression(_, _, _, range)
-            | FailExpression(_, range)
-            | CatchExpression(_, _, range)
-            | AttemptExpression(_, range)
-            | TryExpression(_, range)
-            | AwaitExpression(_, range)
-            | UnsafeExpression(_, _, range)
-            | PanicExpression range
-            | TrapExpression range
-            | LabeledExpression(_, _, range)
-            | UnaryExpression(_, _, range)
-            | BinaryExpression(_, _, _, range)
-            | RangeExpression(_, _, _, range)
-            | GroupedExpression(_, range)
-            | BracketExpression(_, _, range)
-            | CallExpression(_, _, range)
-            | MemberExpression(_, _, range)
-            | TupleExpression(_, range)
-            | ProductExpression(_, _, range)
-            | FixedArrayExpression(_, range)
-            | FixedArrayRepeatExpression(_, _, range)
-            | MatchExpression(_, _, range)
-            | IsExpression(_, _, _, range)
-            | ClosureExpression(_, _, _, range)
-            | InvalidExpression range -> range
+    let expressionRange =
+        function
+        | IntegerExpression token
+        | CharacterExpression token
+        | StringExpression token
+        | BooleanExpression(token, _)
+        | NameExpression token -> token.Range
+        | CaseExpression(_, range)
+        | PassingExpression(_, _, range)
+        | WithUpdateExpression(_, _, _, range)
+        | FailExpression(_, range)
+        | CatchExpression(_, _, range)
+        | AttemptExpression(_, range)
+        | TryExpression(_, range)
+        | AwaitExpression(_, range)
+        | UnsafeExpression(_, _, range)
+        | PanicExpression range
+        | TrapExpression range
+        | LabeledExpression(_, _, range)
+        | UnaryExpression(_, _, range)
+        | BinaryExpression(_, _, _, range)
+        | RangeExpression(_, _, _, range)
+        | GroupedExpression(_, range)
+        | BracketExpression(_, _, range)
+        | CallExpression(_, _, range)
+        | MemberExpression(_, _, range)
+        | TupleExpression(_, range)
+        | ProductExpression(_, _, range)
+        | FixedArrayExpression(_, range)
+        | FixedArrayRepeatExpression(_, _, range)
+        | MatchExpression(_, _, range)
+        | IsExpression(_, _, _, range)
+        | ClosureExpression(_, _, _, range)
+        | InvalidExpression range -> range
 
+    // A rejected call supplies the semantic proof; parsed ancestry chooses the
+    // insertion site. In particular, a call under await is marked before await.
+    let rejectedSourceFixes fingerprint sources (tree: SyntaxTree) (diagnostics: Diagnostic list) =
+        let rejected =
+            diagnostics
+            |> List.choose (fun problem ->
+                if problem.Id <> "SEM410" then
+                    None
+                else
+                    problem.Range
+                    |> Option.map (fun range ->
+                        let start =
+                            problem.FileId
+                            |> Option.bind (fun fileId -> PackageSources.tryMemberByFileId fileId sources)
+                            |> Option.map (fun member' -> member'.Base + range.Start)
+                            |> Option.defaultValue range.Start
+
+                        TextRange.create start range.Length))
+            |> Set.ofList
+
+        let fixes = ResizeArray<CanonicalFixCandidate>()
+
+        let rec expression awaiting value =
+            let range = expressionRange value
+
+            if rejected.Contains range then
+                fixes.Add
+                    { Id = "CAN019"
+                      Range = TextRange.create (awaiting |> Option.defaultValue range.Start) 0
+                      Replacement = "try "
+                      Message = "mark the selected native failure propagation with try"
+                      Facts = [ "proof", "SEM410-selected-inhabited-failure-contract" ] }
+
+            let nested = expression awaiting
+
+            let arms values =
+                values
+                |> List.iter (fun arm ->
+                    arm.Condition |> Option.iter nested
+                    nested arm.Value)
+
+            match value with
+            | AwaitExpression(operand, range) -> expression (Some range.Start) operand
+            | PassingExpression(_, operand, _)
+            | FailExpression(operand, _)
+            | AttemptExpression(operand, _)
+            | TryExpression(operand, _)
+            | UnsafeExpression(_, operand, _)
+            | LabeledExpression(_, operand, _)
+            | UnaryExpression(_, operand, _)
+            | GroupedExpression(operand, _)
+            | MemberExpression(operand, _, _)
+            | BracketExpression(operand, _, _)
+            | IsExpression(operand, _, _, _) -> nested operand
+            | BinaryExpression(left, _, right, _)
+            | RangeExpression(left, right, _, _)
+            | FixedArrayRepeatExpression(left, right, _) ->
+                nested left
+                nested right
+            | CallExpression(target, values, _) ->
+                nested target
+                values |> List.iter nested
+            | TupleExpression(values, _)
+            | FixedArrayExpression(values, _) -> values |> List.iter nested
+            | ProductExpression(target, fields, _)
+            | WithUpdateExpression(_, target, fields, _) ->
+                nested target
+                fields |> List.iter (snd >> nested)
+            | CatchExpression(operand, values, _)
+            | MatchExpression(operand, values, _) ->
+                nested operand
+                arms values
+            | ClosureExpression(_, _, body, _) ->
+                match body with
+                | ClosureExpressionBody value -> expression None value
+                | ClosureBlockBody values -> values |> List.iter statement
+            | _ -> ()
+
+        and statement value =
+            let visit = expression None
+            let body = List.iter statement
+
+            match value with
+            | ConstantStatement value -> visit value.Value
+            | BindingStatement(_, _, _, value, _)
+            | TupleBindingStatement(_, _, value, _)
+            | AssignmentStatement(_, _, value, _)
+            | ExpressionStatement(value, _)
+            | UseStatement(_, value, _) -> visit value
+            | FieldAssignmentStatement(target, _, value, _) ->
+                visit target
+                visit value
+            | ReturnStatement(value, _) -> value |> Option.iter visit
+            | IfStatement(condition, yes, no, _, _) ->
+                visit condition
+                body yes
+                body no
+            | WhileStatement(condition, values, _)
+            | ForStatement(_, condition, values, _)
+            | AwaitForStatement(_, condition, values, _)
+            | ScratchStatement(condition, _, values, _) ->
+                visit condition
+                body values
+            | LoopStatement(values, _)
+            | DeferStatement(values, _)
+            | UnsafeStatement(_, values, _)
+            | BlockStatement(values, _) -> body values
+            | _ -> ()
+
+        tree.Functions
+        @ (tree.Types |> List.collect _.Methods)
+        @ (tree.Interfaces |> List.collect _.Methods)
+        @ (tree.Conformances |> List.collect _.Methods)
+        |> List.collect _.Body
+        |> List.iter statement
+
+        (Binding.derivationFixCandidates tree @ List.ofSeq fixes)
+        |> List.distinct
+        |> List.map (semanticFix fingerprint)
+
+    let sourceCanonicalFixes fingerprint (source: string) (tree: SyntaxTree) (program: ExecutableProgram) =
         let patternRange =
             function
             | WildcardPattern range
             | CasePattern(_, _, _, range)
             | TuplePattern(_, range)
             | ProductPattern(_, _, _, range)
+            | TypeAscribedPattern(_, _, _, range)
             | ScalarRangePattern(_, _, _, range) -> range
             | ScalarPattern literal -> literal.Range
             | BindingPattern(token, _)

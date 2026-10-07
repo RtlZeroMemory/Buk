@@ -958,12 +958,7 @@ module internal MirFlowVerification =
                     not (validTypes.Contains parameter.Type)
                     || (parameter.Role <> Ordinary && parameter.Mode <> Look)
                     || (parameter.Type = builtins.Allocator
-                        && (parameter.Role = UsingCapability || parameter.Mode <> Look))
-                    || (Map.tryFind parameter.Type typeDefinitions
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | MirBox _ -> parameter.Mode <> Take
-                            | _ -> false))))
+                        && (parameter.Role = UsingCapability || parameter.Mode <> Look))))
         then
             Error(InvariantViolation "MIR025 invalid parameters")
         elif

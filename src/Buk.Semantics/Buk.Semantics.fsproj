@@ -15,6 +15,7 @@
     <Compile Include="Execution.fs" />
     <Compile Include="AtomicSemantics.fs" />
     <Compile Include="SemanticModel.fs" />
+    <Compile Include="StableIdentity.fs" />
     <Compile Include="PatternCoverage.fs" />
     <Compile Include="Meta.fs" />
     <Compile Include="SemanticTypeGraph.fs" />
@@ -31,6 +32,7 @@
     <Compile Include="Types/TypeNormalization.fs" />
     <Compile Include="SignatureBinding.fs" />
     <Compile Include="Binding/BindingModel.fs" />
+    <Compile Include="Binding/CompilerDerivation.fs" />
     <Compile Include="Binding/ModuleScope.fs" />
     <Compile Include="Binding/TypeDisplay.fs" />
     <Compile Include="Binding/DeclarationIndex.fs" />

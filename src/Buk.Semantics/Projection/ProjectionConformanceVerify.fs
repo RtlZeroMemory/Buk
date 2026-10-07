@@ -166,6 +166,7 @@ module internal ProjectionConformanceVerify =
             | StructContract
             | EnumContract
             | UnionContract -> Some(BorrowComposite(false, false, fields type'.Fields, cases (), []))
+            | FailureSetContract _ -> Some(BorrowComposite(false, false, fields type'.Fields, cases (), []))
             | ViewStructContract -> Some(BorrowComposite(true, false, fields type'.Fields, cases (), []))
             | TupleContract elements ->
                 Some(BorrowComposite(false, false, fields type'.Fields, cases (), elements |> List.map at))

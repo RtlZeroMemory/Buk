@@ -263,6 +263,7 @@ module OwnershipObligations =
         | EnumType
         | FlagsEnumType
         | UnionType
+        | FailureSetType _
         | TupleType _
         | CallableType _
         | CFunctionPointerType _ -> DeclaredRepresentation

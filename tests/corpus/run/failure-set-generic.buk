@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+enum A { One }
+enum B { Two }
+func ReadA(): i32 fails A { fail A.One; }
+func Forward[E](): i32 fails E | A { return try ReadA(); }
+export func Main(): i32 {
+    let first = Forward[A]() catch { _ => 20, };
+    let second = Forward[B]() catch { _ => 22, };
+    return first + second;
+}

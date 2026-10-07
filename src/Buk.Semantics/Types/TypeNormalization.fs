@@ -47,6 +47,7 @@ module TypeNormalization =
           Prerequisites: SemanticConstraint list }
 
     type RepresentedProduct =
+        | FailureSetInstance of SemanticTypeDefinition
         | CallableInstance of source: TypeId * instance: TypeId * contract: CallableContract
         | FixedArrayInstance of SemanticFixedArray
         | ConstantArgumentInstance of SemanticConstantArgument
@@ -153,6 +154,8 @@ module TypeNormalization =
                 @ (contract.FailureType |> Option.toList)
             | None, Some application, _ -> application.Arguments
             | None, None, Some array -> array.ElementTypeId :: ConstantExtent.dependencies array.Length
+            | _ when (SemanticTypeCatalog.tryFailureSet catalog typeId).IsSome ->
+                (SemanticTypeCatalog.tryFailureSet catalog typeId).Value
             | _ ->
                 match SemanticTypeCatalog.tryConstantArgument catalog typeId with
                 | None -> []
@@ -490,6 +493,7 @@ module TypeNormalization =
 
     type SubstitutionShape =
         | TupleShape
+        | FailureSetShape
         | CallableShape of CallableContract
         | FixedArrayShape of SemanticFixedArray
         | ConstantShape of SemanticConstantArgument
@@ -607,6 +611,8 @@ module TypeNormalization =
                                 @ (contract.FailureType |> Option.toList)
                             )
                         | _, _, Some application -> Some(ApplicationShape application, application.Arguments)
+                        | _ when SemanticTypeCatalog.tryFailureSet catalog typeId |> Option.isSome ->
+                            Some(FailureSetShape, (SemanticTypeCatalog.tryFailureSet catalog typeId).Value)
                         | _ ->
                             match SemanticTypeCatalog.tryConstantArgument catalog typeId with
                             | Some argument -> Some(ConstantShape argument, constantParameters argument.Term)
@@ -652,6 +658,16 @@ module TypeNormalization =
         let finish typeId shape values =
 
             match shape with
+            | FailureSetShape ->
+                let before = SemanticTypeCatalog.failureSetDefinitions catalog |> Seq.length
+                let result, context = SemanticTypeCatalog.requestFailureSet catalog run.Context run.State.NeverType values
+                run.Context <- context
+                match run.State.Reconstruction with
+                | Some reconstruction ->
+                    SemanticTypeCatalog.failureSetDefinitions catalog |> Seq.skip before
+                    |> Seq.iter (FailureSetInstance >> reconstruction.Products.Add)
+                | None -> ()
+                result
             | TupleShape ->
                 let result, context = SemanticTypeCatalog.requestTuple catalog run.Context values
                 run.Context <- context

@@ -111,6 +111,13 @@ module internal MirMaterialization =
 
         let semanticCatalog = SemanticTypeCatalog.create [] [] semanticConstructors
 
+        for KeyValue(identity, key) in body.StableTypeKeys do
+            SemanticTypeCatalog.registerStableTypeKey semanticCatalog identity (StableKey.create key |> Result.defaultWith invalidOp)
+        for definition in body.Types do
+            match definition.Kind with
+            | MirFailureSet members -> SemanticTypeCatalog.registerFailureSetIdentity semanticCatalog definition.TypeId members
+            | _ -> ()
+
         for template in body.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate semanticCatalog template.Definition.TypeId
 
@@ -321,6 +328,31 @@ module internal MirMaterialization =
               Message = message
               Related = []
               Notes = [] }
+
+    // The independent verifier uses the same normalized conformance proof as
+    // declaration completion and HIR, against this phase's frozen raw catalog.
+    let prerequisitesSatisfied
+        (catalog: MirSubstitutionCatalog)
+        (available: MirConstraint list)
+        (required: MirConstraint list)
+        =
+        let semantic (value: MirConstraint) : SemanticConstraint =
+            { Subject = value.Subject
+              InterfaceId = value.InterfaceId
+              Arguments = value.Arguments }
+
+        let context = catalog.Context
+
+        let proof =
+            TypeNormalization.provesPrerequisitesWithBudget
+                catalog.Normalization
+                context
+                catalog.ConstantBudget
+                (available |> List.map semantic)
+                Map.empty
+                (required |> List.map semantic)
+
+        proof.Value && proof.Failures.IsEmpty && proof.Context = context
 
     let private constantFailure (catalog: MirSubstitutionCatalog) id message =
         catalog.ConstantFailures.Add
@@ -650,6 +682,31 @@ module internal MirMaterialization =
                 catalog.InternedStructuralTypes.Add definition
                 typeId
 
+    let private substituteFailureSet (catalog: MirSubstitutionCatalog) original members =
+        let never = TypeNormalization.neverType catalog.Normalization
+        let members = SemanticTypeCatalog.normalizeFailureMembers catalog.SemanticCatalog never members
+        match members with
+        | [] -> never |> Option.defaultWith (fun () -> invalidOp "failure-set normalization requires authenticated Never")
+        | [ member' ] -> member'
+        | _ ->
+            match SemanticTypeCatalog.tryFailureSetByShape catalog.SemanticCatalog members with
+            | Some identity -> identity
+            | None when not catalog.InternMissingApplications -> original
+            | None ->
+                let identity, next = SemanticTypeCatalog.requestFailureSet catalog.SemanticCatalog catalog.Context never members
+                catalog.Context <- next
+                let created = SemanticTypeCatalog.failureSetDefinitions catalog.SemanticCatalog |> Seq.find (fun definition -> definition.TypeId = identity)
+                let definition: MirTypeDefinition =
+                    { TypeId = identity; Name = created.Name; Kind = MirFailureSet members
+                      Representation = None; Sealed = false; InlineOpaque = false; ModuleOwned = false
+                      MoveOnlyRoot = false; MustDropRoot = false; NoSendRoot = false; NoSuspendRoot = false
+                      Fields = []; FiniteScalar = None
+                      Cases = created.Cases |> List.map (fun case ->
+                          { CaseId = case.CaseId; Name = case.Name; DiscriminantBits = case.DiscriminantBits; FlagsRole = case.FlagsRole
+                            Fields = case.Fields |> List.map (fun field -> { FieldId = field.FieldId; Name = field.Name; Type = field.Type }) }) }
+                catalog.InternedStructuralTypes.Add definition
+                identity
+
     let substituteWithCatalog (checkWork: unit -> unit) (catalog: MirSubstitutionCatalog) substitution root =
         catalog.SubstitutionRequests <- catalog.SubstitutionRequests + 1L
         let applications = catalog.Applications
@@ -688,6 +745,10 @@ module internal MirMaterialization =
                 | None when resolved.ContainsKey typeId -> ()
                 | None when catalog.Constants.ContainsKey typeId ->
                     resolved[typeId] <- constantIdentity catalog substitution typeId catalog.Constants[typeId]
+                | None when expanded && (SemanticTypeCatalog.tryFailureSet catalog.SemanticCatalog typeId).IsSome ->
+                    active.Remove typeId |> ignore
+                    let members = (SemanticTypeCatalog.tryFailureSet catalog.SemanticCatalog typeId).Value |> List.map value
+                    resolved[typeId] <- substituteFailureSet catalog typeId members
                 | None when expanded ->
                     active.Remove typeId |> ignore
 
@@ -839,6 +900,9 @@ module internal MirMaterialization =
                     pending.Push(typeId, true)
 
                     match Map.tryFind typeId tuples, Map.tryFind typeId callables with
+                    | _ when (SemanticTypeCatalog.tryFailureSet catalog.SemanticCatalog typeId).IsSome ->
+                        (SemanticTypeCatalog.tryFailureSet catalog.SemanticCatalog typeId).Value
+                        |> List.rev |> List.iter (fun member' -> pending.Push(member', false))
                     | Some elements, _ ->
                         elements
                         |> List.fold
@@ -2269,6 +2333,22 @@ module internal MirMaterialization =
                     let rec value (input: MirValue) =
                         checkWork ()
                         let replacementType = substituteType substitution input.Type
+                        let setMember owner caseId =
+                            Map.tryFind owner concreteTypes
+                            |> Option.bind (fun definition ->
+                                match definition.Kind with
+                                | MirFailureSet _ ->
+                                    definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId)
+                                    |> Option.bind (fun case -> case.Fields |> List.tryExactlyOne)
+                                    |> Option.map (fun field -> substituteType substitution field.Type)
+                                | _ -> None)
+                        let memberCase owner member' =
+                            Map.tryFind owner concreteTypes
+                            |> Option.orElseWith (fun () -> substitutionCatalog.InternedStructuralTypes |> Seq.tryFind (fun definition -> definition.TypeId = owner))
+                            |> Option.bind (fun definition ->
+                                match definition.Kind with
+                                | MirFailureSet _ -> definition.Cases |> List.tryFind (fun case -> case.Fields |> List.map _.Type = [ member' ])
+                                | _ -> None)
 
                         let kind =
                             match input.Kind with
@@ -2539,19 +2619,39 @@ module internal MirMaterialization =
                                 MirField(replacement, substituteField receiver.Type replacement.Type fieldId)
                             | MirSumCase(typeId, caseId, payload) ->
                                 let owner = substituteType substitution typeId
-                                MirSumCase(owner, substituteCase typeId owner caseId, payload |> List.map value)
+                                let payload = payload |> List.map value
+                                match setMember typeId caseId with
+                                | Some member' ->
+                                    match memberCase owner member', payload with
+                                    | Some case, _ -> MirSumCase(owner, case.CaseId, payload)
+                                    | None, [ payload ] when member' = owner -> payload.Kind
+                                    | _ -> MirSumCase(owner, caseId, payload)
+                                | None -> MirSumCase(owner, substituteCase typeId owner caseId, payload)
                             | MirCaseTest(receiver, caseId) ->
                                 let replacement = value receiver
-                                MirCaseTest(replacement, substituteCase receiver.Type replacement.Type caseId)
+                                match setMember receiver.Type caseId with
+                                | Some member' ->
+                                    match memberCase replacement.Type member' with
+                                    | Some case -> MirCaseTest(replacement, case.CaseId)
+                                    | None -> MirBooleanConstant(member' = replacement.Type)
+                                | None -> MirCaseTest(replacement, substituteCase receiver.Type replacement.Type caseId)
                             | MirCasePayload(receiver, caseId, fieldId, consuming) ->
                                 let replacement = value receiver
-
-                                MirCasePayload(
-                                    replacement,
-                                    substituteCase receiver.Type replacement.Type caseId,
-                                    substituteField receiver.Type replacement.Type fieldId,
-                                    consuming
-                                )
+                                match setMember receiver.Type caseId with
+                                | Some member' ->
+                                    match memberCase replacement.Type member' with
+                                    | Some case -> MirCasePayload(replacement, case.CaseId, case.Fields.Head.FieldId, consuming)
+                                    | None when member' = replacement.Type ->
+                                        if consuming && not (dispositionCopy replacement.Type) then MirTransfer(true, None, replacement)
+                                        else replacement.Kind
+                                    | None -> MirCasePayload(replacement, caseId, fieldId, consuming)
+                                | None ->
+                                    MirCasePayload(
+                                        replacement,
+                                        substituteCase receiver.Type replacement.Type caseId,
+                                        substituteField receiver.Type replacement.Type fieldId,
+                                        consuming
+                                    )
                             | MirOpaquePack(implementer, packed) ->
                                 MirOpaquePack(substituteType substitution implementer, value packed)
                             | MirErasedPack(implementer, interfaceId, packed) ->
@@ -3009,7 +3109,13 @@ module internal MirMaterialization =
                                 | _ -> panic
 
                             MirCallableInvoke(callable, arguments, success, failure, panic)
-                        | MirBranch(condition, yes, no) -> MirBranch(value condition, yes, no)
+                        | MirBranch(condition, yes, no) ->
+                            let condition = value condition
+                            match condition.Kind with
+                            | MirBooleanConstant selected ->
+                                orphanedFailureBlocks.Add(if selected then no else yes)
+                                MirGoto(if selected then yes else no)
+                            | _ -> MirBranch(condition, yes, no)
                         | other -> other
 
                     let runtimeHostRoles =

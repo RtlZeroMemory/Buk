@@ -606,6 +606,7 @@ module internal ProjectionDeclarations =
                      | EnumType -> Ok EnumContract
                      | FlagsEnumType -> Ok FlagsEnumContract
                      | UnionType -> Ok UnionContract
+                     | FailureSetType members -> members |> List.map resolveType |> collect |> Result.map FailureSetContract
                      | TupleType elements -> elements |> List.map resolveType |> collect |> Result.map TupleContract
                      | CFunctionPointerType(convention, parameters, result) ->
                          parameters
@@ -705,6 +706,7 @@ module internal ProjectionDeclarations =
                                 // of them sees one declaration (BKI217 otherwise).
                                 | CFunctionPointerType _
                                 | CallableType _
+                                | FailureSetType _
                                 | TupleType _ ->
                                     stable "buk.structural"
                                     |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
@@ -718,6 +720,8 @@ module internal ProjectionDeclarations =
                                 + ((StableKey.value declarationKey).Split('/') |> Array.last)
                             | CallableType _ ->
                                 "Callable_" + ((StableKey.value declarationKey).Split('/') |> Array.last)
+                            | FailureSetType _ ->
+                                "FailureSet_" + ((StableKey.value declarationKey).Split('/') |> Array.last)
                             | _ -> definition.Name
                           ConstantParameters =
                             boundModule.TypeTemplates

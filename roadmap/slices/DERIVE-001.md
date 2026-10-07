@@ -96,6 +96,12 @@ later derive slice that is not yet filed), and user-defined derives (Meta).
 
 ## Tests
 
+Design gate settled by D-2026-10-07-13: non-unary From cases are skipped;
+no eligible unary case is a vacuous error with a fix removing only From from
+the selector list. An eligible constrained generic producer is not vacuous.
+Intrinsic enum Eq/Hash replacements conflict and represented-enum Ord uses
+numeric discriminants, as already required by `language/types.md`.
+
 Corpus run cases (error-union propagation with derived `From`; equality and
 ordering tables; empty and recursive types), fail cases (duplicate payload
 types, non-Eq field, `Hash`/`Ord` without `Eq`, vacuous derive).

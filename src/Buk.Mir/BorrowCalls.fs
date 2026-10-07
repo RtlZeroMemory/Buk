@@ -145,6 +145,7 @@ module internal BorrowCalls =
             | MirEnum
             | MirFlagsEnum
             | MirUnion
+            | MirFailureSet _
             | MirTuple _
             | MirOpaque _
             | MirErasedInterface _

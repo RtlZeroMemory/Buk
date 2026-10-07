@@ -74,7 +74,7 @@ export func GetDisjointMut[T, const K: usize](change span: MutableSpan[T], indic
         }
         outer = outer + 1;
     }
-    return span.GetDisjointMut(indices);
+    return try span.GetDisjointMut(indices);
 }
 
 export enum Ordering { Less, Equal, Greater }
@@ -155,7 +155,7 @@ export interface Iterator
     ): List[Self.Item] fails Error suspends
         requires D: Discharge[Self.Item], Error: From[Self.Error], Error: From[AllocError]
     {
-        return await CollectIntoList[Self, Error, D](change self, discharge: discharge, in: storage);
+        return try await CollectIntoList[Self, Error, D](change self, discharge: discharge, in: storage);
     }
 }
 
@@ -175,7 +175,7 @@ conform[I, Item, CallbackError, Error]
 
     func Next(change self): Option[Item] fails Error
     {
-        return match (await I.Next(change self.Source))
+        return try match (await I.Next(change self.Source))
         {
             .None => .None,
             .Some(item) => .Some(InvokeMapTransform(change self.Transform, item)),
@@ -189,7 +189,7 @@ func InvokeMapTransform[SourceItem,Item,Error](
 ): Item fails Error
     requires Item: MustDrop
 {
-    return transform(item);
+    return try transform(item);
 }
 
 @move_only export struct FilterIterator[I, CallbackError, Error]
@@ -210,10 +210,10 @@ conform[I, CallbackError, Error]
     {
         loop
         {
-            let candidate = await I.Next(change self.Source);
+            let candidate = try await I.Next(change self.Source);
             if candidate is .Some(item)
             {
-                if InvokeFilterPredicate(change self.Keep, item)
+                if try InvokeFilterPredicate(change self.Keep, item)
                 {
                     return .Some(item);
                 }
@@ -231,7 +231,7 @@ func InvokeFilterPredicate[SourceItem,Error](
     item: SourceItem,
 ): bool fails Error
 {
-    return keep(item);
+    return try keep(item);
 }
 
 @move_only export struct MapErrorIterator[I, Error]
@@ -286,7 +286,7 @@ func CollectStep[I, Error](
 ): bool fails Error
     requires I: Iterator + MustDrop, Error: From[I.Error]
 {
-    return match (await I.Next(change iterator))
+    return try match (await I.Next(change iterator))
     {
         .None => false,
         .Some(item) => CollectAddItem[I.Item](change items, take item),
@@ -300,12 +300,12 @@ func CollectIntoList[I, Error, D](
 ): List[I.Item] fails Error
     requires I: Iterator + MustDrop, D: Discharge[I.Item], Error: From[I.Error], Error: From[AllocError]
 {
-    var items = List[I.Item].Create(0, discharge: discharge);
+    var items = try List[I.Item].Create(0, discharge: discharge);
     var more = true;
     while more
     {
-        items.Reserve(1);
-        more = await CollectStep[I, Error](change iterator, change items);
+        try items.Reserve(1);
+        more = try await CollectStep[I, Error](change iterator, change items);
     }
     return take items;
 }

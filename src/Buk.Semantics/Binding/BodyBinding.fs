@@ -692,6 +692,11 @@ module internal BodyBinding =
 
             let bodyRequestTupleType = fun a -> synchronize (fun () -> bodyRequestTupleType a)
 
+            let bodyCapturedFailure expression =
+                match BoundFlow.capturedFailures builtins.AllocError expression with
+                | [] -> None
+                | members -> Some(synchronize (fun () -> DeclarationCompletion.requestFailureSet declarationState members))
+
             let bodyResolveBuiltinApplication =
                 fun a -> synchronize (fun () -> bodyResolveBuiltinApplication a)
 
@@ -2016,7 +2021,8 @@ module internal BodyBinding =
 
             let rec patternHasTake syntax =
                 match syntax with
-                | PatternSyntax.BindingPattern(_, take) -> take
+                | PatternSyntax.BindingPattern(_, take)
+                | PatternSyntax.TypeAscribedPattern(_, take, _, _) -> take
                 | PatternSyntax.CasePattern(_, _, children, _)
                 | PatternSyntax.TuplePattern(children, _) -> children |> List.exists patternHasTake
                 | PatternSyntax.ProductPattern(_, fields, _, _) -> fields |> List.exists (snd >> patternHasTake)
@@ -2025,6 +2031,7 @@ module internal BodyBinding =
             let patternExtractsPayloadTake syntax =
                 match syntax with
                 | PatternSyntax.CasePattern _
+                | PatternSyntax.TypeAscribedPattern _
                 | PatternSyntax.ProductPattern _
                 | PatternSyntax.TuplePattern _ -> patternHasTake syntax
                 | _ -> false
@@ -2088,6 +2095,7 @@ module internal BodyBinding =
                     let lendsToken =
                         match pattern with
                         | PatternSyntax.CasePattern _
+                        | PatternSyntax.TypeAscribedPattern _
                         | PatternSyntax.ProductPattern _ -> true
                         | _ -> false
 
@@ -2097,6 +2105,7 @@ module internal BodyBinding =
                         queries.CheckWork
                         queries.Definition
                         queries.View
+                        (queries.ResolveAnnotation queries.RuntimeNames Map.empty)
                         Map.empty
                         subject.Type
                         pattern
@@ -2300,6 +2309,7 @@ module internal BodyBinding =
                     match syntax with
                     | TuplePattern _
                     | ProductPattern _
+                    | TypeAscribedPattern _
                     | CasePattern _ -> tryDefinition patternSubjectType
                     | _ -> None
 
@@ -2312,22 +2322,30 @@ module internal BodyBinding =
                         |> Option.bind (fun _ -> bodyPrivateRepresentation patternSubjectType patternRange)
                     | _ -> None
 
+                let annotation =
+                    match syntax with
+                    | TypeAscribedPattern(_, _, annotation, _) ->
+                        bodyResolveType (BodyState.constantScope bodyState) (Some annotation) |> Result.map Some
+                    | _ -> Ok None
+
                 match
                     match hiddenRepresentation with
                     | Some problem -> Error problem
                     | None ->
-                        PatternBinding.prepare
-                            bodyTree
-                            bodyState
-                            builtins
-                            describeType
-                            subjectType
-                            patternSubjectType
-                            definition
-                            patternQualifies
-                            allowBindings
-                            (bodyIsLocalType patternSubjectType)
-                            syntax
+                        annotation |> Result.bind (fun annotatedType ->
+                            PatternBinding.prepare
+                                bodyTree
+                                bodyState
+                                builtins
+                                describeType
+                                subjectType
+                                patternSubjectType
+                                definition
+                                patternQualifies
+                                allowBindings
+                                (bodyIsLocalType patternSubjectType)
+                                annotatedType
+                                syntax)
                 with
                 | Error problem -> Error problem
                 | Ok(ReadyPattern pattern) -> Ok pattern
@@ -2966,11 +2984,21 @@ module internal BodyBinding =
                                         owner
                                         inferFailureType
                                         expectedFailureType
-                                        failures
+                                        (match failures with
+                                         | [] -> []
+                                         | members -> [ synchronize (fun () -> DeclarationCompletion.requestFailureSet declarationState members) ])
                                         bodyState.Errors
 
+                                let failureConversions =
+                                    failures |> List.choose (fun source ->
+                                        closureFailureType |> Option.bind (fun target ->
+                                            match bodyResolveFailureConversion source target closureRange with
+                                            | Ok conversion -> Some(source, conversion)
+                                            | Error problem -> bodyState.Errors.Add problem; None))
+                                    |> Map.ofList
+
                                 let statements =
-                                    ClosureBinding.propagateFailure builtins.AllocError closureFailureType statements
+                                    ClosureBinding.propagateFailure builtins.AllocError closureFailureType failureConversions statements
 
                                 let statements =
                                     match bodySyntax, statements with
@@ -4346,11 +4374,15 @@ module internal BodyBinding =
                     FailureBinding.inhabitedFailure (Map.tryFind NeverType authenticatedTypes) failureType
 
                 let bindCallFailure description failureType =
+                    if (inhabitedFailure failureType).IsSome && not bodyState.HandlingFailure then
+                        bodyState.PropagationEdges <- bodyState.PropagationEdges + 1
+
                     FailureBinding.prepareCallFailure
                         bodyTree
                         range
                         description
                         failureType
+                        (bodyState.HandlingFailure || bodyState.PropagationAllowed)
                         bodyState.CaptureFailure
                         bodyState.AmbientFailureType
                         (Map.tryFind NeverType authenticatedTypes)
@@ -4850,21 +4882,8 @@ module internal BodyBinding =
                                 with
                                 | Some outOfBounds, Some duplicate ->
                                     let failure =
-                                        if bodyState.CaptureFailure then
-                                            Ok BoundCapture
-                                        else
-                                            match bodyState.AmbientFailureType with
-                                            | None ->
-                                                Error(
-                                                    diagnostic
-                                                        "SEM128"
-                                                        bodyTree
-                                                        range
-                                                        "GetDisjointMut requires a function with 'fails E'"
-                                                )
-                                            | Some ambient ->
-                                                bodyResolveFailureConversion errorType ambient range
-                                                |> Result.map BoundPropagate
+                                        bindCallFailure "function 'GetDisjointMut'" (Some errorType)
+                                        |> Result.map Option.get
 
                                     failure
                                     |> Result.map (fun failure ->
@@ -5825,7 +5844,13 @@ module internal BodyBinding =
                             | _ -> Ok callable)
                     | _ -> Error(diagnostic "SEM299" bodyTree range "closure requires an expected callable type")
                 | AwaitExpression(operand, range) ->
-                    if not bodyState.ActiveScratch.IsEmpty then
+                    if
+                        (match ungroupPlace operand with
+                         | TryExpression _ -> true
+                         | _ -> false)
+                    then
+                        Error(diagnostic "SEM411" bodyTree range "await try is meaningless; write try await")
+                    elif not bodyState.ActiveScratch.IsEmpty then
                         Error(
                             diagnostic "SEM330" bodyTree range "scratch region cannot remain active across suspension"
                         )
@@ -6200,6 +6225,9 @@ module internal BodyBinding =
                           Type = bodyState.ExpectedType |> Option.defaultValue bodyState.BodyResultType
                           Origin = range }
                 | FailExpression(valueSyntax, _) ->
+                    if not bodyState.HandlingFailure then
+                        bodyState.PropagationEdges <- bodyState.PropagationEdges + 1
+
                     let previousExpected = bodyState.ExpectedType
 
                     bodyState.ExpectedType <-
@@ -6273,9 +6301,9 @@ module internal BodyBinding =
 
                     operand
                     |> Result.bind (fun (operand: BoundExpression) ->
-                        match (BoundFlow.capturedFailure builtins.AllocError) operand with
+                        match bodyCapturedFailure operand with
                         | None ->
-                            Error(diagnostic "SEM129" bodyTree range "catch requires one stable native failure type")
+                            Error(diagnostic "SEM129" bodyTree range "catch requires a native failure edge")
                         | Some failureType when
                             isMustDrop failureType
                             && (arms
@@ -6291,6 +6319,28 @@ module internal BodyBinding =
 
                             let internalName, token =
                                 BodyState.addCatchLocal bodyState range errorLocal failureType
+
+                            let remainingCases =
+                                match tryDefinition failureType with
+                                | Some { Kind = FailureSetType members; Cases = cases } ->
+                                    let covered =
+                                        arms |> List.collect (fun arm ->
+                                            if arm.Condition.IsSome then []
+                                            else
+                                                match arm.Pattern with
+                                                | WildcardPattern _
+                                                | BindingPattern _ -> members
+                                                | TypeAscribedPattern(_, _, annotation, _) ->
+                                                    bodyResolveType (BodyState.constantScope bodyState) (Some annotation) |> Result.toOption |> Option.toList
+                                                | _ -> [])
+                                        |> Set.ofList
+                                    cases |> List.filter (fun case -> not (covered.Contains case.Fields.Head.Type))
+                                | _ -> []
+                            let residualType =
+                                match remainingCases with
+                                | [] -> None
+                                | cases -> Some(synchronize (fun () -> DeclarationCompletion.requestFailureSet declarationState (cases |> List.map (fun case -> case.Fields.Head.Type))))
+                            let arms = arms @ FailureBinding.forwardingMemberArms range token (isCopy >> not) remainingCases
 
                             let afterOperand = availability outer
                             let afterOperandUses = bodyState.ArmedUses
@@ -6316,7 +6366,7 @@ module internal BodyBinding =
 
                                 BodyState.enterCatchHandler bodyState afterOperand firstUses failureStates
 
-                            let handler =
+                            let bindHandler () =
                                 match bodyState.ExpectedType with
                                 | Some expected ->
                                     bindExpected
@@ -6329,6 +6379,14 @@ module internal BodyBinding =
                                         bindExpression
                                         (MatchExpression(NameExpression token, arms, range))
                                 | None -> bindExpression (MatchExpression(NameExpression token, arms, range))
+
+                            let handler =
+                                match residualType with
+                                | None -> bindHandler ()
+                                | Some residual ->
+                                    if not bodyState.HandlingFailure then bodyState.PropagationEdges <- bodyState.PropagationEdges + 1
+                                    FailureBinding.prepareCallFailure bodyTree range "partial catch" (Some residual) (bodyState.HandlingFailure || bodyState.PropagationAllowed) bodyState.CaptureFailure bodyState.AmbientFailureType (Map.tryFind NeverType authenticatedTypes)
+                                    |> Result.bind (fun _ -> bindHandler ())
 
                             let afterHandler = availability outer
 
@@ -6415,9 +6473,9 @@ module internal BodyBinding =
                                         "attempt success and failure have different ownership"
                                 )
 
-                        match (BoundFlow.capturedFailure builtins.AllocError) operand with
+                        match bodyCapturedFailure operand with
                         | None ->
-                            Error(diagnostic "SEM131" bodyTree range "attempt requires one stable native failure type")
+                            Error(diagnostic "SEM131" bodyTree range "attempt requires a native failure edge")
                         | Some failureType when isMustDrop failureType ->
                             Error(diagnostic "SEM175" bodyTree range "attempt cannot hide a resource-bearing failure")
                         | Some failureType ->
@@ -6458,11 +6516,30 @@ module internal BodyBinding =
                     | PassingExpression(Take, _, _) ->
                         Error(diagnostic "SEM136" bodyTree range "try consumes Result data; remove 'take'")
                     | _ ->
-                        bindExpression operandSyntax
+                        let previousScope, previousEdges =
+                            bodyState.PropagationAllowed, bodyState.PropagationEdges
+
+                        bodyState.PropagationAllowed <- true
+                        bodyState.PropagationEdges <- 0
+                        let bound = bindExpression operandSyntax
+                        let hasNativeEdge = bodyState.PropagationEdges > 0
+                        bodyState.PropagationAllowed <- previousScope
+                        bodyState.PropagationEdges <- previousEdges
+
+                        bound
                         |> Result.bind (fun operand ->
-                            match resultShape operand.Type with
-                            | None -> Error(diagnostic "SEM133" bodyTree range "try requires Result data")
-                            | Some(ok, okField, error, errorField) ->
+                            match hasNativeEdge, resultShape operand.Type with
+                            | true, _ -> Ok operand
+                            | false, None ->
+                                bodyRecordCanonicalFix
+                                    { Id = "CAN020"
+                                      Range = TextRange.create range.Start "try".Length
+                                      Replacement = ""
+                                      Message = "try has no native failure edge or Result transition"
+                                      Facts = [ "proof", "visible-contract-infallible" ] }
+
+                                Ok operand
+                            | false, Some(ok, okField, error, errorField) ->
                                 let retirement =
                                     match operandSyntax with
                                     | NameExpression _ when isCopy operand.Type -> Ok()
@@ -8022,22 +8099,7 @@ module internal BodyBinding =
                                                   Type = contract.ResultType
                                                   Origin = range }
 
-                                        match failureType with
-                                        | None -> finish None
-                                        | Some _ when bodyState.CaptureFailure -> finish (Some BoundCapture)
-                                        | Some source ->
-                                            match bodyState.AmbientFailureType with
-                                            | None ->
-                                                Error(
-                                                    diagnostic
-                                                        "SEM127"
-                                                        bodyTree
-                                                        range
-                                                        $"call to failing callable '{name.Text}' requires catch or attempt"
-                                                )
-                                            | Some ambient ->
-                                                bodyResolveFailureConversion source ambient range
-                                                |> Result.bind (BoundPropagate >> Some >> finish)))
+                                        bindCallFailure $"callable '{name.Text}'" failureType |> Result.bind finish))
                         | _ -> Error(diagnostic "SEM031" bodyTree name.Range $"binding '{name.Text}' is not callable")
                     | true, _ -> Error(diagnostic "SEM117" bodyTree name.Range $"binding '{name.Text}' was retired")
                     | _ when BodyState.isPoisoned bodyState name.Text ->
@@ -9157,6 +9219,7 @@ module internal BodyBinding =
                                         queries.CheckWork
                                         queries.Definition
                                         queries.View
+                                        (queries.ResolveAnnotation queries.RuntimeNames Map.empty)
                                         locals
                                         subject.Type
                                         arm.Pattern
@@ -9232,6 +9295,7 @@ module internal BodyBinding =
                                             queries.CheckWork
                                             queries.Definition
                                             queries.View
+                                            (queries.ResolveAnnotation queries.RuntimeNames Map.empty)
                                             locals
                                             subject.Type
                                             arm.Pattern,
@@ -9269,6 +9333,7 @@ module internal BodyBinding =
 
                         for index, arm in bindingOrder do
                             let firstProblem = bodyState.Errors.Count
+                            let previousPatternLocalIds = bodyState.Locals.Values |> Seq.map _.Id |> Set.ofSeq
                             restoreAvailability initial
                             bodyState.ArmedUses <- initialUses
 
@@ -9281,7 +9346,10 @@ module internal BodyBinding =
                                             arm.Range
                                             "sealed aggregate pattern extraction is module-owned"
                                     )
-                                elif PlaceBinding.isView (tryDefinition subject.Type) && patternHasTake arm.Pattern then
+                                elif
+                                    (PlaceBinding.isView (tryDefinition subject.Type) || borrowedBound subject)
+                                    && patternHasTake arm.Pattern
+                                then
                                     // A borrowed subject lends its payloads (BA10); it has none to give.
                                     Error(
                                         diagnostic
@@ -9312,6 +9380,13 @@ module internal BodyBinding =
                                 bodyState.Errors.Add problem
                             | Ok pattern ->
                                 armPatterns.Add(index, pattern, arm.Condition.IsSome, arm.Range)
+
+                                PatternBinding.borrowBindings
+                                    bodyState
+                                    previousPatternLocalIds
+                                    (borrowedBound subject, false)
+                                    isWriteToken
+
                                 registerFieldAliases exclusive pattern
                                 let previousPatternOwners = bodyState.PatternOwners
                                 let previousPatternSubjects = bodyState.RepresentedPatternSubjects
@@ -9608,6 +9683,7 @@ module internal BodyBinding =
                                 else
                                     let aggregateOwner =
                                         not (isCopy subject.Type)
+                                        && not (borrowedBound subject)
                                         && (tryDefinition subject.Type
                                             |> Option.exists (fun definition ->
                                                 definition.Kind = StructType
@@ -11214,7 +11290,7 @@ module internal BodyBinding =
                         None
                 | AwaitForStatement(pattern, source, body, range) ->
                     bindStatement loopDepth (ForStatement(pattern, source, body, range))
-                    |> Option.map (ConcurrencyBinding.awaitFor range)
+                    |> Option.map (ConcurrencyBinding.awaitFor range canonicalFixCandidates)
                 | ForStatement(pattern, source, body, range) ->
                     let isRangeOrIteratorType typeId =
                         bodyRangeShape typeId |> Option.isSome

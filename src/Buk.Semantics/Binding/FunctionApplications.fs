@@ -32,6 +32,7 @@ module internal FunctionApplications =
               Interfaces: ResizeArray<SemanticFunctionApplication>
               Headers: Dictionary<FunctionId * TypeId list, FunctionHeader>
               InterfaceIds: Dictionary<FunctionId * TypeId list, FunctionId>
+              ExecutionCalls: Dictionary<FunctionId * ExecutionCall, FunctionId>
               Growth: InstantiationGrowth.Ledger<FunctionId, GrowthSite> }
 
     let create () =
@@ -39,9 +40,18 @@ module internal FunctionApplications =
           Interfaces = ResizeArray<SemanticFunctionApplication>()
           Headers = Dictionary<FunctionId * TypeId list, FunctionHeader>()
           InterfaceIds = Dictionary<FunctionId * TypeId list, FunctionId>()
+          ExecutionCalls = Dictionary<FunctionId * ExecutionCall, FunctionId>()
           Growth = InstantiationGrowth.create () }
 
     let growth state = state.Growth
+
+    // Declaration completion records the implementation it already selected.
+    // Execution consumes these edges without performing another dispatch search.
+    let recordExecutionCall state caller site target =
+        state.ExecutionCalls[(caller, site)] <- target
+
+    let executionCalls state =
+        state.ExecutionCalls |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
 
     let tryHeader state key = state.Headers.TryGetValue key
     let addDraft state draft = state.Drafts.Add draft

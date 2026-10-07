@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct Cell { Value: i32; }
+func Read(value: Box[Cell]): i32 { return value.Get().Value; }
+func Set(change value: Box[Cell]) {
+    let payload = value.GetMut();
+    payload.Value = 42;
+}
+export func Main(in storage: Allocator): i32 {
+    var box = Box[Cell].Create(Cell { Value: 21 }) catch { _ => trap, };
+    if Read(box) + Read(box) != 42 { return 1; }
+    Set(change box);
+    return Read(box);
+}

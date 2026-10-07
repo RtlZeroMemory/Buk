@@ -82,7 +82,8 @@ module FfiBinding =
                             visit (path + " result") (Set.add current visiting) result
                             |> Result.map (fun result -> CFunctionPointerValue(convention, parameters, result)))
                     | StructType
-                    | UnionType ->
+                    | UnionType
+                    | FailureSetType _ ->
                         match definition.Representation with
                         | None -> Error $"{path}: '{definition.Name}' has default Buk representation"
                         | Some representation ->

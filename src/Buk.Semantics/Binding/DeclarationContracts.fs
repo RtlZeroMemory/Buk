@@ -363,7 +363,14 @@ module internal DeclarationContracts =
     let typeAttributeProblems tree (header: TypeHeader) =
         attributeProblems
             tree
-            (Set.ofList [ "must_drop"; "move_only"; "no_send"; "no_suspend"; "repr"; "unsafe" ])
+            (Set.ofList
+                [ "must_drop"
+                  "move_only"
+                  "no_send"
+                  "no_suspend"
+                  "repr"
+                  "unsafe"
+                  "derive" ])
             header.Syntax.Attributes
 
     let functionAttributeProblems tree (header: FunctionHeader) =

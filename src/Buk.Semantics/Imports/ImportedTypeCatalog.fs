@@ -354,6 +354,8 @@ module ImportedTypeCatalog =
                             SemanticTypeCatalog.tryCallable wireCatalog typeId,
                             SemanticTypeCatalog.tryConstructor wireCatalog typeId
                         with
+                        | _ when SemanticTypeCatalog.tryFailureSet wireCatalog typeId |> Option.isSome ->
+                            SemanticIdentity.failureSetKey ((SemanticTypeCatalog.tryFailureSet wireCatalog typeId).Value |> List.map normalizedKey)
                         | _, _, Some constructor ->
                             let arguments = List.map (Option.map normalizedKey) constructor.Arguments
 
@@ -430,6 +432,11 @@ module ImportedTypeCatalog =
             | TypeNormalization.SubstitutionDemand(original, shape, values) ->
                 let replacement =
                     match shape with
+                    | TypeNormalization.FailureSetShape ->
+                        let typeId, next = SemanticTypeCatalog.requestFailureSet wireCatalog context (TypeNormalization.neverType wireNormalization) values
+                        context <- next
+                        normalizedKey typeId |> ignore
+                        typeId
                     | TypeNormalization.ConstantShape argument ->
                         let outcome =
                             TypeNormalization.normalizeConstantWithBudget
@@ -896,6 +903,7 @@ module ImportedTypeCatalog =
                             | EnumContract -> EnumType
                             | FlagsEnumContract -> FlagsEnumType
                             | UnionContract -> UnionType
+                            | FailureSetContract members -> FailureSetType(List.map resolveType members)
                             | TupleContract elements -> TupleType(elements |> List.map resolveType)
                             | OpaqueContract target -> OpaqueType(resolveType target)
                             | OpaqueInlineContract -> OpaqueType builtins.Unit
@@ -1169,10 +1177,21 @@ module ImportedTypeCatalog =
         let wireCatalog =
             SemanticTypeCatalog.create importedTypeDefinitions [] wireConstructors
 
+        for KeyValue(key, typeId) in types do
+            SemanticTypeCatalog.registerStableTypeKey wireCatalog typeId key
+        for KeyValue(interfaceId, key) in interfaceKeys do
+            SemanticTypeCatalog.registerStableInterfaceKey wireCatalog interfaceId key
+
         let wireNormalization = TypeNormalization.create wireCatalog
         // Scalar selection needs data-only structural substitution; represented
         // layout reconstruction has separate readiness and shares this catalog.
         let constantNormalization = TypeNormalization.create wireCatalog
+        let never =
+            StableKey.create (AuthenticatedTypeIdentity.stableKey NeverType)
+            |> Result.toOption |> Option.filter authenticatedTypeKeys.Contains
+            |> Option.bind (fun key -> Map.tryFind key types)
+        never |> Option.iter (TypeNormalization.registerNeverType wireNormalization)
+        never |> Option.iter (TypeNormalization.registerNeverType constantNormalization)
 
         TypeNormalization.beginReconstruction wireNormalization Set.empty [] []
         |> ignore
@@ -1533,6 +1552,7 @@ module ImportedTypeCatalog =
                                     | EnumContract -> EnumType
                                     | FlagsEnumContract -> FlagsEnumType
                                     | UnionContract -> UnionType
+                                    | FailureSetContract members -> FailureSetType(List.map typeId members)
                                     | TupleContract elements -> TupleType(elements |> List.map typeId)
                                     | OpaqueContract _ -> OpaqueType fields.Head.Type
                                     | OpaqueInlineContract -> OpaqueType builtins.Unit

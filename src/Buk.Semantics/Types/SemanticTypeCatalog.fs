@@ -127,6 +127,10 @@ module SemanticTypeCatalog =
               CallablesById: Dictionary<TypeId, CallableContract>
               TuplesByShape: Dictionary<TypeId list, TypeId>
               TuplesById: Dictionary<TypeId, TypeId list>
+              FailureSetsByShape: Dictionary<TypeId list, TypeId>
+              FailureSetsById: Dictionary<TypeId, TypeId list>
+              StableTypeKeys: Dictionary<TypeId, StableKey>
+              StableInterfaceKeys: Dictionary<InterfaceId, StableKey>
               ArraysByShape: Dictionary<TypeId * ConstantExtent, SemanticFixedArray>
               ConstructorsById: Dictionary<TypeId, SemanticTypeConstructor>
               ConstructorsByShape: Dictionary<TypeId * TypeId option list, SemanticTypeConstructor>
@@ -139,6 +143,7 @@ module SemanticTypeCatalog =
               Foreign: ResizeArray<SemanticTypeDefinition>
               Callables: ResizeArray<SemanticTypeDefinition>
               Tuples: ResizeArray<SemanticTypeDefinition>
+              FailureSets: ResizeArray<SemanticTypeDefinition>
               Arrays: ResizeArray<SemanticFixedArray>
               Constructors: ResizeArray<SemanticTypeConstructor> }
 
@@ -198,6 +203,18 @@ module SemanticTypeCatalog =
                 arrays
                 |> Seq.map (fun array -> KeyValuePair((array.ElementTypeId, array.Length), array))
             )
+          FailureSetsById =
+            Dictionary<_, _>(definitions |> Seq.choose (fun definition ->
+                match definition.Kind with
+                | FailureSetType members -> Some(KeyValuePair(definition.TypeId, members))
+                | _ -> None))
+          FailureSetsByShape =
+            Dictionary<_, _>(definitions |> Seq.choose (fun definition ->
+                match definition.Kind with
+                | FailureSetType members -> Some(KeyValuePair(members, definition.TypeId))
+                | _ -> None))
+          StableTypeKeys = Dictionary()
+          StableInterfaceKeys = Dictionary()
           ConstructorsById = Dictionary<_, _>(constructors |> Seq.map (fun value -> KeyValuePair(value.TypeId, value)))
           ConstructorsByShape =
             Dictionary<_, _>(
@@ -213,6 +230,7 @@ module SemanticTypeCatalog =
           Foreign = ResizeArray()
           Callables = ResizeArray()
           Tuples = ResizeArray()
+          FailureSets = ResizeArray()
           Arrays = ResizeArray(arrays)
           Constructors = ResizeArray(constructors) }
 
@@ -221,6 +239,22 @@ module SemanticTypeCatalog =
     let foreignDefinitions catalog = catalog.Foreign |> Seq.map id
     let callableDefinitions catalog = catalog.Callables |> Seq.map id
     let tupleDefinitions catalog = catalog.Tuples |> Seq.map id
+    let failureSetDefinitions catalog = catalog.FailureSets |> Seq.map id
+    let aggregateDefinitions catalog = Seq.append (tupleDefinitions catalog) (failureSetDefinitions catalog)
+
+    let registerStableTypeKey catalog typeId key = catalog.StableTypeKeys[typeId] <- key
+    let registerStableInterfaceKey catalog interfaceId key = catalog.StableInterfaceKeys[interfaceId] <- key
+    let stableInterfaceKey catalog interfaceId = catalog.StableInterfaceKeys[interfaceId]
+    let stableTypeKeys catalog = catalog.StableTypeKeys |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+
+    let tryFailureSet catalog typeId =
+        match catalog.FailureSetsById.TryGetValue typeId with
+        | true, members -> Some members
+        | _ -> None
+
+    let registerFailureSetIdentity catalog typeId members =
+        catalog.FailureSetsById[typeId] <- members
+        catalog.FailureSetsByShape[members] <- typeId
     let fixedArrays catalog = catalog.Arrays |> Seq.map id
 
     let knownCallables catalog =
@@ -335,6 +369,7 @@ module SemanticTypeCatalog =
         match definition.Kind with
         | CallableType contract -> registerCallableIdentity catalog definition.TypeId contract
         | TupleType elements -> registerTupleIdentity catalog definition.TypeId elements
+        | FailureSetType members -> registerFailureSetIdentity catalog definition.TypeId members
         | CFunctionPointerType(convention, parameters, result) ->
             catalog.ForeignByShape[(convention, parameters, result)] <- definition
         | _ -> ()
@@ -501,8 +536,9 @@ module SemanticTypeCatalog =
                 contract.ResultType :: contract.ParameterTypes
                 @ Option.toList contract.FailureType
             | _ ->
-                match tryConstantArgument catalog typeId with
-                | Some argument ->
+                match tryFailureSet catalog typeId, tryConstantArgument catalog typeId with
+                | Some members, _ -> members
+                | _, Some argument ->
                     let rec terms (term: ScalarConstantTerm) =
                         match term.Expression with
                         | ScalarValue _ -> []
@@ -512,7 +548,7 @@ module SemanticTypeCatalog =
                         | ScalarBinary(left, _, right) -> terms left @ terms right
 
                     terms argument.Term
-                | None -> []
+                | _, None -> []
 
     // An identity weighs 1, and a constant value also weighs its magnitude, so a chain of
     // growing constant arguments (`N + 1`) grows the measure as nested types do.
@@ -631,3 +667,163 @@ module SemanticTypeCatalog =
     let registerConstantArgument catalog (argument: SemanticConstantArgument) =
         catalog.ConstantArgumentsById[argument.TypeId] <- argument
         catalog.ConstantArgumentsByTerm.TryAdd(argument.Term, argument) |> ignore
+
+    // Stable shape identity is independent of allocation order. Nominal and
+    // parameter leaves come from their declaring owner or authenticated import;
+    // structural nodes reuse the same byte-stable builders as projection.
+    let private stableTypeKeyWithParameters catalog (parameters: Map<TypeId, StableKey>) root =
+        let active = HashSet<TypeId>()
+        let memo = Dictionary<TypeId, StableKey>()
+        let mutable work = 0
+        let structural typeId =
+            (tryApplicationById catalog typeId).IsSome
+            || (tryFixedArray catalog typeId).IsSome
+            || (tryConstructor catalog typeId).IsSome
+            || (tryTuple catalog typeId).IsSome
+            || (tryCallable catalog typeId).IsSome
+            || (tryFailureSet catalog typeId).IsSome
+            || (tryConstantArgument catalog typeId).IsSome
+            || (match catalog.DefinitionsById.TryGetValue typeId with true, { Kind = CFunctionPointerType _ } -> true | _ -> false)
+        let rec resolve typeId =
+            work <- work + 1
+            if work > 65536 || active.Count > 128 then
+                invalidOp "BND001 stable semantic type identity exceeds its finite budget"
+            match Map.tryFind typeId parameters, memo.TryGetValue typeId, catalog.StableTypeKeys.TryGetValue typeId with
+            | Some key, _, _
+            | _, (true, key), _ -> key
+            | _, _, (true, key) when parameters.IsEmpty || not (structural typeId) -> key
+            | _ ->
+                if not (active.Add typeId) then
+                    invalidOp "BND001 cyclic stable semantic type shape"
+                let key =
+                    match tryApplicationById catalog typeId, tryFixedArray catalog typeId, tryConstructor catalog typeId with
+                    | Some application, _, _ ->
+                        SemanticIdentity.typeApplicationKey (resolve application.TemplateTypeId) (List.map resolve application.Arguments)
+                    | _, Some array, _ ->
+                        let length =
+                            match array.Length with
+                            | KnownExtent value -> value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            | DependentExtent value -> "const:" + StableKey.value (resolve value)
+                        SemanticIdentity.fixedArrayKey (resolve array.ElementTypeId) length
+                    | _, _, Some constructor ->
+                        SemanticIdentity.typeConstructorKey (resolve constructor.TemplateTypeId) (List.map (Option.map resolve) constructor.Arguments)
+                    | _ ->
+                        match tryTuple catalog typeId, tryCallable catalog typeId, tryFailureSet catalog typeId, tryConstantArgument catalog typeId with
+                        | Some elements, _, _, _ -> SemanticIdentity.tupleTypeKey (List.map resolve elements)
+                        | _, Some contract, _, _ ->
+                            let referenced = contract.ParameterTypes @ [ contract.ResultType ] @ Option.toList contract.FailureType |> List.map resolve
+                            let domains = EffectDomain.all |> List.choose (fun (domain, _) -> if contract.Effects.Contains domain then Some domain else None)
+                            let relations = if RelationDescriptor.isUnspecified contract.Relations then [] else [ SemanticIdentity.relationHash contract.Relations |> ContentHash.value ]
+                            let identity =
+                                SemanticIdentity.callableTypeIdentity contract.UnsafeCallerObligation contract.Scoped contract.Escaping contract.NoAlloc contract.NonBlocking contract.NoPanic contract.NoTrap contract.Invocation contract.ParameterModes referenced (string contract.Execution) (SemanticIdentity.effectIdentity domains contract.Blocking) relations (AccessSummary.accesses contract.AccessSummary)
+                            StableKey.create $"buk.structural/type/callable/{identity}" |> Result.defaultWith invalidOp
+                        | _, _, Some members, _ -> SemanticIdentity.failureSetKey (List.map resolve members)
+                        | _, _, _, Some argument ->
+                            let rec tokens depth (term: ScalarConstantTerm) =
+                                work <- work + 1
+                                if work > 65536 || depth > 128 then invalidOp "BND001 stable scalar identity exceeds its finite budget"
+                                let atom, children =
+                                    match term.Expression with
+                                    | ScalarValue value -> SemanticIdentity.Value(Some value), []
+                                    | ScalarParameter value -> SemanticIdentity.Parameter(resolve value), []
+                                    | ScalarAssociatedConstant value ->
+                                        SemanticIdentity.Associated(resolve value.Subject, catalog.StableInterfaceKeys[value.Interface], List.map resolve value.Arguments, value.Name), []
+                                    | ScalarUnary(operator, value) -> SemanticIdentity.Unary operator, [ value ]
+                                    | ScalarBinary(left, operator, right) -> SemanticIdentity.Binary operator, [ left; right ]
+                                SemanticIdentity.scalarNodeTokens (resolve term.ValueType) atom @ (children |> List.collect (tokens (depth + 1)))
+                            tokens 0 argument.Term |> String.concat "," |> SemanticIdentity.scalarConstantKey
+                        | _ ->
+                            match catalog.DefinitionsById.TryGetValue typeId with
+                            | true, { Kind = CFunctionPointerType(convention, parameters, result) } ->
+                                SemanticIdentity.cFunctionPointerTypeKey convention (List.map resolve parameters) (resolve result)
+                            | _ ->
+                                let name = match tryParameter catalog typeId with Some parameter -> parameter.Name | None -> string typeId
+                                invalidOp $"BND001 semantic type '{name}' has no stable declaring owner"
+                active.Remove typeId |> ignore
+                memo[typeId] <- key
+                if parameters.IsEmpty then catalog.StableTypeKeys[typeId] <- key
+                key
+        resolve root
+
+    let stableTypeKey catalog root = stableTypeKeyWithParameters catalog Map.empty root
+
+    // Positional parameter identities make the head independent of parameter
+    // names and allocation order. The same structural walker owns source and
+    // projection heads; actual parameter keys remain owned by the resulting head.
+    let conformanceKey catalog prefix interfaceId target arguments (parameters: SemanticGenericParameter list) =
+        let positional =
+            parameters |> List.mapi (fun index parameter ->
+                let kind =
+                    match parameter.Kind with
+                    | ConcreteTypeKind -> "type"
+                    | ConstructorKind arity -> $"constructor_{arity}"
+                    | ConstKind valueType -> "const_" + (stableTypeKey catalog valueType |> StableKey.value |> ContentHash.ofString |> ContentHash.value)
+                parameter.TypeId, (StableKey.create $"buk.shape/parameter/{index}_{kind}" |> Result.defaultWith invalidOp))
+            |> Map.ofList
+        SemanticIdentity.conformanceKey prefix (stableTypeKeyWithParameters catalog positional target) catalog.StableInterfaceKeys[interfaceId] (List.map (stableTypeKeyWithParameters catalog positional) arguments)
+
+    let normalizeFailureMembers catalog never members =
+        let pending = Stack<TypeId * bool>(members |> List.rev |> List.map (fun member' -> member', false))
+        let flattened = HashSet<TypeId>()
+        let expanded = HashSet<TypeId>()
+        let active = HashSet<TypeId>()
+        let mutable work = 0
+        while pending.Count > 0 do
+            work <- work + 1
+            if work > 65536 || active.Count > 128 then invalidOp "BND001 failure-set normalization exceeds its finite budget"
+            let member', finished = pending.Pop()
+            if finished then
+                active.Remove member' |> ignore
+                expanded.Add member' |> ignore
+            elif Some member' <> never then
+                match tryFailureSet catalog member' with
+                | Some _ when active.Contains member' -> invalidOp "BND001 cyclic failure-set member graph"
+                | Some _ when expanded.Contains member' -> ()
+                | Some nested ->
+                    active.Add member' |> ignore
+                    pending.Push(member', true)
+                    nested |> List.rev |> List.iter (fun member' -> pending.Push(member', false))
+                | None -> flattened.Add member' |> ignore
+        flattened |> Seq.map (fun member' -> stableTypeKey catalog member', member')
+        |> Seq.sortWith (fun (left, _) (right, _) -> System.StringComparer.Ordinal.Compare(StableKey.value left, StableKey.value right))
+        |> Seq.map snd |> Seq.toList
+
+    let tryFailureSetByShape catalog members =
+        match catalog.FailureSetsByShape.TryGetValue members with true, identity -> Some identity | _ -> None
+
+    // Verification and lowering read the canonical normalization product without
+    // allocating a new identity. Missing products remain a producer failure.
+    let tryNormalizedFailureType catalog never members =
+        match normalizeFailureMembers catalog never members with
+        | [] -> never
+        | [ member' ] -> Some member'
+        | members -> tryFailureSetByShape catalog members
+
+    let requestFailureSet catalog context never members =
+        let members = normalizeFailureMembers catalog never members
+        match members with
+        | [] -> (never |> Option.defaultWith (fun () -> invalidOp "BND001 empty failure set has no canonical Never owner")), context
+        | [ member' ] -> member', context
+        | _ ->
+            match catalog.FailureSetsByShape.TryGetValue members with
+            | true, identity -> identity, context
+            | _ ->
+                let typeId, next = SemanticContext.addType context
+                let mutable context = next
+                let cases =
+                    members |> List.mapi (fun index member' ->
+                        let caseId, next = SemanticContext.addCase context
+                        let fieldId, next = SemanticContext.addField next
+                        context <- next
+                        { CaseId = caseId
+                          Name = $"Member{index}"
+                          Fields = [ { FieldId = fieldId; Name = "Value"; Type = member'; Origin = Buk.SourceSyntax.SyntheticOrigin.range } ]
+                          DiscriminantBits = None
+                          FlagsRole = OrdinaryEnumCase
+                          Origin = Buk.SourceSyntax.SyntheticOrigin.range })
+                let created = { definition typeId "<failure-set>" (FailureSetType members) false [] with Cases = cases }
+                catalog.FailureSets.Add created
+                catalog.DefinitionsById[typeId] <- created
+                registerFailureSetIdentity catalog typeId members
+                catalog.StableTypeKeys[typeId] <- SemanticIdentity.failureSetKey (List.map (stableTypeKey catalog) members)
+                typeId, context

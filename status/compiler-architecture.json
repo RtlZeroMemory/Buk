@@ -2,6 +2,12 @@
   "schemaVersion": "buk.compiler-architecture.v2",
   "owners": [
     {
+      "id": "stable-semantic-identity",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.SemanticIdentity",
+      "assembly": "Buk.Semantics"
+    },
+    {
       "id": "source-text",
       "state": "actual",
       "productionOwner": "Buk.SourceSyntax.Text",
@@ -422,6 +428,12 @@
       "assembly": "Buk.Semantics"
     },
     {
+      "id": "compiler-derivation",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.CompilerDerivation",
+      "assembly": "Buk.Semantics"
+    },
+    {
       "id": "declaration-index",
       "state": "actual",
       "productionOwner": "Buk.Semantics.DeclarationIndex",
@@ -725,6 +737,7 @@
       "id": "binding",
       "ownerIds": [
         "binding-model",
+        "compiler-derivation",
         "declaration-index",
         "type-syntax",
         "interface-binding",
@@ -748,6 +761,7 @@
       "files": [
         "src/Buk.Semantics/SignatureBinding.fs",
         "src/Buk.Semantics/Binding/BindingModel.fs",
+        "src/Buk.Semantics/Binding/CompilerDerivation.fs",
         "src/Buk.Semantics/Binding/ModuleScope.fs",
         "src/Buk.Semantics/Binding/TypeDisplay.fs",
         "src/Buk.Semantics/Binding/DeclarationIndex.fs",

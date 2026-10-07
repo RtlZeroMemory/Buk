@@ -512,6 +512,7 @@ module internal ExpressionInference =
                         queries.CheckWork
                         queries.Definition
                         queries.View
+                        (queries.ResolveAnnotation masked.RuntimeNames masked.Constants)
                         locals.Types
                         subjectType
                         pattern }

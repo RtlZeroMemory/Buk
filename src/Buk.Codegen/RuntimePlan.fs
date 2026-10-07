@@ -1026,7 +1026,8 @@ module RuntimePlan =
                             | MirViewStruct -> "view-struct"
                             | MirEnum -> "enum"
                             | MirFlagsEnum -> "flags"
-                            | MirUnion -> "union"
+                            | MirUnion
+                            | MirFailureSet _ -> "union"
                             | MirTuple elements -> "tuple:" + (elements |> List.map nested |> String.concat ",")
                             | MirOpaque representation -> "opaque:" + nested representation
                             | MirErasedInterface _ -> "erased-interface"

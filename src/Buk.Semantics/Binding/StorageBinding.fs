@@ -291,7 +291,8 @@ module internal StorageBinding =
             | ViewStructType
             | EnumType
             | FlagsEnumType
-            | UnionType ->
+            | UnionType
+            | FailureSetType _ ->
                 definition.Fields.IsEmpty
                 && (definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty))
             | _ -> false)

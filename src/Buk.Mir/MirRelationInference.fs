@@ -627,7 +627,7 @@ module internal MirRelationInference =
     // transfers the owner and its payload dependencies.
     let private storageView (value: MirValue) =
         match value.Kind with
-        | MirUnary((MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirOwnedArrayAsPointer | MirSharedGet),
+        | MirUnary((MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirOwnedArrayAsPointer | MirSharedGet | MirBoxGet | MirBoxGetMut),
                    _) -> true
         | _ -> false
 
@@ -740,7 +740,7 @@ module internal MirRelationInference =
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)
             | MirUnary(MirViewRead, nested)
-            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSharedGet),
+            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSharedGet | MirBoxGet | MirBoxGetMut),
                        nested)
             | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> Some nested
             | _ -> None
@@ -1013,7 +1013,7 @@ module internal MirRelationInference =
                 | None when catalog.SharedCopyTypes.Contains value.Type -> AccessOrigin Look
                 | None ->
                     match value.Kind with
-                    | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan),
+                    | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan | MirBoxGet),
                                _) -> AccessOrigin Look
                     | _ when copiedRawDescriptor value -> BackingOrigin
                     | _ -> mode
@@ -2014,7 +2014,8 @@ module internal MirRelationInference =
                                | MirStruct
                                | MirViewStruct
                                | MirTuple _
-                               | MirUnion ->
+                               | MirUnion
+                               | MirFailureSet _ ->
                                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
                                    |> List.exists (_.Type >> addressBacked visiting)
                                | _ -> false

@@ -195,18 +195,6 @@ type ScalarPatternLiteral =
       Token: Token
       Range: TextRange }
 
-type PatternSyntax =
-    | WildcardPattern of TextRange
-    | BindingPattern of Token * bool
-    | ScalarPattern of ScalarPatternLiteral
-    | BooleanPattern of Token * bool
-    /// `lower..upper` (exclusive) or `lower..=upper` (inclusive); the upper bound is
-    /// absent only after a reported syntax error.
-    | ScalarRangePattern of ScalarPatternLiteral * ScalarPatternLiteral option * bool * TextRange
-    | CasePattern of Token option * Token option * PatternSyntax list * TextRange
-    | ProductPattern of Token * (Token option * PatternSyntax) list * bool * TextRange
-    | TuplePattern of PatternSyntax list * TextRange
-
 type ClosureCaptureMode =
     | CaptureLook
     | CaptureChange
@@ -220,6 +208,7 @@ type BindingKind =
 type InterfaceBoundarySyntax =
     | NamedTypeSyntax
     | TupleSyntax of TypeSyntax list
+    | FailureSetSyntax of TypeSyntax list
     | OpaqueInterfaceSyntax
     | ErasedInterfaceSyntax
     | ForeignFunctionSyntax of Token option * TypeSyntax list * TypeSyntax option
@@ -232,6 +221,19 @@ and TypeSyntax =
       Associated: Token option
       FixedArray: (TypeSyntax * ExpressionSyntax option) option
       Range: TextRange }
+
+and PatternSyntax =
+    | WildcardPattern of TextRange
+    | BindingPattern of Token * bool
+    | TypeAscribedPattern of Token * bool * TypeSyntax * TextRange
+    | ScalarPattern of ScalarPatternLiteral
+    | BooleanPattern of Token * bool
+    /// `lower..upper` (exclusive) or `lower..=upper` (inclusive); the upper bound is
+    /// absent only after a reported syntax error.
+    | ScalarRangePattern of ScalarPatternLiteral * ScalarPatternLiteral option * bool * TextRange
+    | CasePattern of Token option * Token option * PatternSyntax list * TextRange
+    | ProductPattern of Token * (Token option * PatternSyntax) list * bool * TextRange
+    | TuplePattern of PatternSyntax list * TextRange
 
 and CallableParameterSyntax =
     { Mode: PassingMode
@@ -1303,10 +1305,27 @@ module Parser =
                 Some { type' with Arguments = [] }, type'.Arguments
             | value -> value, []
 
-        let rec parseType () =
+        let rec parseType () = parseTypeAt true
+
+        and parseTypeAt allowSets =
             if enterNesting () then
                 try
-                    parseTypeCore ()
+                    let first = parseTypeCore ()
+                    if allowSets && at Pipe then
+                        let members = ResizeArray<TypeSyntax>()
+                        members.Add first
+                        while at Pipe do
+                            advance () |> ignore
+                            members.Add(parseTypeCore ())
+                        { first with
+                            Boundary = FailureSetSyntax(members |> Seq.toList)
+                            Name = None
+                            Arguments = []
+                            Associated = None
+                            FixedArray = None
+                            Range = rangeFrom first.Range.Start }
+                    else
+                        first
                 finally
                     leaveNesting ()
             else
@@ -1612,10 +1631,17 @@ module Parser =
             let left = parseLogicalOr ()
 
             if at CatchKeyword then
-                let start = expressionStart left
                 advance () |> ignore
                 expect "SYN080" LeftBrace "expected '{' after catch" |> ignore
-                CatchExpression(left, parseMatchArms "SYN081" "expected '}' after catch", rangeFrom start)
+                let arms = parseMatchArms "SYN081" "expected '}' after catch"
+                // A leading try covers the complete catch value, including a
+                // handler's fresh failure. Keep all other unary binding unchanged.
+                let rec attachCatch expression =
+                    match expression with
+                    | TryExpression(operand, prefix) -> TryExpression(attachCatch operand, rangeFrom prefix.Start)
+                    | _ -> CatchExpression(expression, arms, rangeFrom (expressionStart expression))
+
+                attachCatch left
             else
                 left
 
@@ -2108,6 +2134,9 @@ module Parser =
 
                     if name.Text = "_" then
                         WildcardPattern name.Range
+                    elif at Colon then
+                        advance () |> ignore
+                        TypeAscribedPattern(name, explicitTake, parseTypeAt false, rangeFrom start)
                     elif at Dot then
                         advance () |> ignore
                         let caseName = expect "SYN034" Identifier "expected case name"
@@ -2195,7 +2224,8 @@ module Parser =
 
             if explicitTake then
                 match parsed with
-                | BindingPattern(_, true) -> parsed
+                | BindingPattern(_, true)
+                | TypeAscribedPattern(_, true, _, _) -> parsed
                 | _ ->
                     diagnostics.Add(
                         { Id = "SYN198"
@@ -2327,7 +2357,9 @@ module Parser =
                         let type' =
                             if at Colon then
                                 advance () |> ignore
-                                Some(parseType ())
+                                // The outer pipe closes the parameter list. A
+                                // grouped annotation retains the full type grammar.
+                                Some(parseTypeAt false)
                             else
                                 None
 

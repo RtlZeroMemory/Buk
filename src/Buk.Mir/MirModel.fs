@@ -867,6 +867,7 @@ type MirTypeKind =
     | MirEnum
     | MirFlagsEnum
     | MirUnion
+    | MirFailureSet of TypeId list
     | MirTuple of TypeId list
     | MirOpaque of TypeId
     | MirErasedInterface of InterfaceId
@@ -885,6 +886,10 @@ type MirTypeKind =
     | MirRawPointer of CPointerKind * TypeId
     | MirCFunctionPointer of CCallingConvention * TypeId list * TypeId
     | MirCallable of CallableContract
+
+[<RequireQualifiedAccess>]
+module MirTypeKind =
+    let isUnion = function MirUnion | MirFailureSet _ -> true | _ -> false
 
 type MirCaseDefinition =
     { CaseId: CaseId
@@ -1747,6 +1752,7 @@ type UncheckedMir =
       CExports: (FunctionId * string) list
       RequireExecutableEntry: bool
       Types: MirTypeDefinition list
+      StableTypeKeys: Map<TypeId, string>
       TypeTemplates: MirTypeTemplate list
       TypeApplications: MirTypeApplication list
       TypeConstructors: MirTypeConstructor list

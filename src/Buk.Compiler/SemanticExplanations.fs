@@ -469,6 +469,11 @@ module internal SemanticExplanations =
                         | BoundCapture -> "captured", "none"
                         | BoundPropagate BoundFailureIdentity -> "propagated", "identity"
                         | BoundPropagate(BoundFailureFrom target) -> "propagated", targetName target
+                        | BoundPropagate(BoundFailureSet(_, _, members)) ->
+                            let describeMember (member', conversion) =
+                                let conversion = conversion |> Option.map targetName |> Option.defaultValue "identity"
+                                $"{member'}:{conversion}"
+                            "propagated", "members: " + (members |> List.map describeMember |> String.concat ", ")
 
                     emit
                         "failure-operation"

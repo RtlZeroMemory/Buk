@@ -84,9 +84,10 @@ module internal FunctionSummaries =
                     | _ -> None
 
                 match behavior with
-                | Some(BoundPropagate(BoundFailureFrom target)) ->
-                    calls.Add target |> ignore
-                    conversions.Add(target, expression.Origin)
+                | Some(BoundPropagate conversion) ->
+                    for target in BoundFailureConversion.targets conversion do
+                        calls.Add target |> ignore
+                        conversions.Add(target, expression.Origin)
                 | _ -> ()
 
                 match expression.Kind with

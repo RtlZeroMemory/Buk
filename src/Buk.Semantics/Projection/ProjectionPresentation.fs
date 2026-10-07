@@ -181,6 +181,7 @@ module internal ProjectionPresentation =
                 | EnumContract -> "enum"
                 | FlagsEnumContract -> "flags enum"
                 | UnionContract -> "union"
+                | FailureSetContract members -> "failure set " + (members |> List.map typeName |> String.concat " | ")
                 | TupleContract _ -> "tuple"
                 | OpaqueContract _ -> "opaque"
                 | OpaqueInlineContract -> "opaque"

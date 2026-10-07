@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{From};
+enum A { One }
+enum B { Two }
+@derive(From) union Error { First(A), Second(B) }
+
+func ReadA(): i32 fails A { fail A.One; }
+func ReadB(): i32 fails B { fail B.Two; }
+func Read(first: bool): i32 fails A | B {
+    if first { return try ReadA(); }
+    return try ReadB();
+}
+func Convert(first: bool): i32 fails Error { return try Read(first); }
+export func Main(): i32 {
+    let first = Convert(true) catch { .First(_) => 20, .Second(_) => 0, };
+    let second = Convert(false) catch { .First(_) => 0, .Second(_) => 22, };
+    return first + second;
+}

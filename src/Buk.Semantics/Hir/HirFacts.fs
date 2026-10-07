@@ -332,7 +332,11 @@ module internal HirFacts =
                 | HirTryResult(_, _, _, _, _, _, typeId, _) -> [ typeId ]
                 | _ -> []
 
-            value.Type :: types @ (HirExpression.children value |> List.collect expression)
+            let conversions =
+                match HirExpression.failureDisposition value with
+                | Some(HirPropagate(HirFailureSetConversion(source, target, members))) -> source :: target :: List.map fst members
+                | _ -> []
+            value.Type :: types @ conversions @ (HirExpression.children value |> List.collect expression)
 
         let rec statements values =
             values
@@ -402,7 +406,7 @@ module internal HirFacts =
                             _) -> [ target ]
                 | _ -> []
 
-            targets @ (HirExpression.children value |> List.collect expression)
+            targets @ HirExpression.conversionTargets value @ (HirExpression.children value |> List.collect expression)
 
         let rec statement =
             function
@@ -423,6 +427,55 @@ module internal HirFacts =
         and statements values = values |> List.collect statement
 
         statements body.Statements |> List.distinct
+
+    let executionDependencies (body: HirBody) =
+        let values = bodyExpressions body
+
+        let calls =
+            values
+            |> List.choose (fun value ->
+                match value.Kind with
+                | HirCall(target, _, _, _) -> Some(ExecutionCall.Ordinary target)
+                | HirInterfaceCall(subject, interfaceId, slot, _, _, _, arguments) ->
+                    Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot))
+                | _ -> None)
+
+        let addresses =
+            values
+            |> List.choose (fun value ->
+                match value.Kind with
+                | HirClosedThunk(target, _, _, _)
+                | HirFail(_, _, _, HirPropagate(HirFailureFrom target))
+                | HirTryResult(_, _, _, _, _, _, _, HirPropagate(HirFailureFrom target)) ->
+                    Some(ExecutionCall.Ordinary target)
+                | HirInterfaceMethodAddress(subject, interfaceId, slot, arguments) ->
+                    Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot))
+                | _ -> None)
+
+        let hostEntry = body.ConcurrencyPrimitive = Some RuntimeHostEntry
+
+        { Calls = if hostEntry then [] else calls |> List.distinct
+          Demands = calls @ addresses @ (bodyCallTargets body |> List.map ExecutionCall.Ordinary) |> List.distinct
+          CallableTypes =
+            if hostEntry then
+                []
+            else
+                values
+                |> List.choose (fun value ->
+                    match value.Kind with
+                    | HirCallableCall(callable, _, _, _) -> Some callable.Type
+                    | _ -> None)
+                |> List.distinct
+          Types = bodyTypes body
+          Intrinsic =
+            if hostEntry then
+                Direct
+            else
+                body.CompilerPrimitive
+                |> Option.map CompilerPrimitive.execution
+                |> Option.defaultValue Direct
+          EntersRuntimeHost = hostEntry }
+
 
     // Each direct call and closed thunk with its source range, for anchoring a demand
     // that a body starts.
@@ -545,7 +598,7 @@ module internal HirFacts =
 
                 let calls =
                     match failure with
-                    | HirPropagate(HirFailureFrom target) -> target :: calls
+                    | HirPropagate conversion -> HirFailureConversion.targets conversion @ calls
                     | _ -> calls
 
                 panic || ownPanic, trap || ownTrap, calls
@@ -559,7 +612,7 @@ module internal HirFacts =
 
                 let conversions =
                     match failure with
-                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
+                    | Some(HirPropagate conversion) -> HirFailureConversion.targets conversion
                     | _ -> []
 
                 panic, trap, targets @ conversions @ calls
@@ -568,7 +621,7 @@ module internal HirFacts =
 
                 let conversions =
                     match failure with
-                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
+                    | Some(HirPropagate conversion) -> HirFailureConversion.targets conversion
                     | _ -> []
 
                 // A generic method call names a specialized application of
@@ -590,7 +643,7 @@ module internal HirFacts =
 
                 let conversions =
                     match failure with
-                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
+                    | Some(HirPropagate conversion) -> HirFailureConversion.targets conversion
                     | _ -> []
 
                 panic || (contract |> Option.exists (fun value -> not value.NoPanic)),
@@ -613,7 +666,7 @@ module internal HirFacts =
                 let panic, trap, calls = expressionFacts value
 
                 match failure with
-                | HirPropagate(HirFailureFrom functionId) -> panic, trap, functionId :: calls
+                | HirPropagate conversion -> panic, trap, HirFailureConversion.targets conversion @ calls
                 | _ -> panic, trap, calls
             | HirBinary(left, _, right) ->
                 let panic, trap, calls = many [ left; right ]

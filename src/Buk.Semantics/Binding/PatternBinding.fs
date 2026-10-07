@@ -131,7 +131,8 @@ module internal PatternBinding =
         checkWork ()
 
         match pattern with
-        | BindingPattern(name, _) -> bind locals name
+        | BindingPattern(name, _)
+        | TypeAscribedPattern(name, _, _, _) -> bind locals name
         | CasePattern(_, _, children, _)
         | TuplePattern(children, _) -> List.fold (foldBindings checkWork bind) locals children
         | ProductPattern(_, fields, _, _) -> fields |> List.map snd |> List.fold (foldBindings checkWork bind) locals
@@ -146,6 +147,7 @@ module internal PatternBinding =
         checkWork
         (definition: TypeId -> SemanticTypeDefinition option)
         view
+        resolveAnnotation
         locals
         subjectType
         syntax
@@ -179,17 +181,23 @@ module internal PatternBinding =
 
         match syntax with
         | BindingPattern(name, _) -> Map.add name.Text subjectType locals
+        | TypeAscribedPattern(name, _, annotation, _) ->
+            match resolveAnnotation annotation with
+            | Some member' when owner = member' -> Map.add name.Text subjectType locals
+            | Some member' when definition owner |> Option.exists (fun definition -> match definition.Kind with FailureSetType members -> List.contains member' members | _ -> false) ->
+                Map.add name.Text (lend member') locals
+            | _ -> locals
         | _ ->
             children
             |> List.fold
-                (fun scope (typeId, pattern) -> evidenceScope checkWork definition view scope (lend typeId) pattern)
+                (fun scope (typeId, pattern) -> evidenceScope checkWork definition view resolveAnnotation scope (lend typeId) pattern)
                 locals
 
     // The discovery scope of one match or catch arm: the pattern's bindings first mask
     // any outer name they shadow, then take the declared child types the subject
     // exposes. Branch refinements and resource states never enter discovery.
-    let armEvidence checkWork definition view locals subjectType pattern =
-        evidenceScope checkWork definition view (maskEvidence checkWork locals pattern) subjectType pattern
+    let armEvidence checkWork definition view resolveAnnotation locals subjectType pattern =
+        evidenceScope checkWork definition view resolveAnnotation (maskEvidence checkWork locals pattern) subjectType pattern
 
     type JoinProducer =
         | KnownProducer of TypeId
@@ -329,6 +337,7 @@ module internal PatternBinding =
         (names: Token -> TypeId -> bool)
         allowBindings
         allowOpaqueProduct
+        annotatedType
         syntax
         =
         // A pattern qualifier names the matched value's type by identity: the declaration its name
@@ -344,6 +353,20 @@ module internal PatternBinding =
 
         match syntax with
         | WildcardPattern _ -> Ok(ReadyPattern BoundWildcard)
+        | TypeAscribedPattern(token, take, _, range) ->
+            match annotatedType, definition with
+            | Some member', Some { Kind = FailureSetType members; Cases = cases } when List.contains member' members ->
+                let case = cases |> List.find (fun case -> case.Fields |> List.map _.Type = [ member' ])
+                Ok(CaseChildren(patternSubjectType, case.CaseId, [ member', BindingPattern(token, take) ]))
+            | Some member', _ when member' = patternSubjectType ->
+                if allowBindings then
+                    match BodyState.addLocal bodyState tree token.Text subjectType false token.Range with
+                    | Some local -> Ok(ReadyPattern(BoundBinding(local, take)))
+                    | None -> Error(diagnostic "SEM047" tree token.Range $"duplicate pattern binding '{token.Text}'")
+                else Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")
+            | Some member', _ ->
+                Error(diagnostic "SEM386" tree range $"type-ascribed arm selects '{describe member'}', which is not a member of '{describe patternSubjectType}'")
+            | None, _ -> Error(diagnostic "SEM386" tree range "type-ascribed arm has no resolved member type")
         | BindingPattern(token, take) when allowBindings ->
             match BodyState.addLocal bodyState tree token.Text subjectType false token.Range with
             | Some local -> Ok(ReadyPattern(BoundBinding(local, take)))
@@ -469,6 +492,8 @@ module internal PatternBinding =
             match definition, caseName with
             | None, _ -> Error(diagnostic "SEM050" tree range "case pattern requires a sum type")
             | _, None -> Error(diagnostic "SEM051" tree range "case name is missing")
+            | Some { Kind = FailureSetType _ }, Some caseName when not (SyntheticOrigin.isSynthetic caseName.Range) ->
+                Error(diagnostic "SEM386" tree range "failure-set members require type-ascribed arms")
             | Some definition, Some caseName ->
                 match typeName with
                 | Some name when not (names name definition.TypeId) -> mismatch "SEM052" name definition
@@ -545,7 +570,7 @@ module internal PatternBinding =
 
     let ownerCase cleanupSafe (definition: SemanticTypeDefinition option) caseId =
         match definition with
-        | Some definition when definition.Kind = UnionType && cleanupSafe ->
+        | Some definition when SemanticTypeKind.isUnion definition.Kind && cleanupSafe ->
             definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId)
         | _ -> None
 
@@ -567,6 +592,7 @@ module internal PatternBinding =
                 candidates.Contains local.Id
                 && Some local.Id <> outgoing
                 && local.Available
+                && not local.Borrowed
                 && not (state.RepresentedPatternSubjects.Contains local.Id)
                 && not (state.DeferredLocals.Contains local.Id)
                 && not (state.ArmedUses.ContainsKey local.Id)
