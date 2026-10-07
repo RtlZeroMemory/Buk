@@ -54,9 +54,15 @@ result paths are borrowed, so it needs the parameter and result definitions.
 
 - An unannotated callable type and its equivalent annotated spelling have one
   TypeId and one `.bki` identity, from source and source-free.
-- `List[func(A): Span[u8]]` and `List[func(a: A): Span[u8] [relation result = .SharedFrom(a)]]`
+- `List[func(A): Span[u8]]` and `List[func(a: A): Span[u8] [relation result = .SharedFrom(self, a)]]`
   are the same type. The pinning test added by RELATION-ANY-SOURCE-001 changes
-  deliberately.
+  deliberately. `List[func(a: A): Span[u8] [relation result = .SharedFrom(a)]]`
+  stays a distinct, narrower type in that invariant position, while the ordinary
+  coercion between the two spellings outside invariant positions works as RE3
+  states.
+  - Erratum (8 October 2026, coordinator ruling in PR69): this example first read
+    `.SharedFrom(a)`. EL1 counts a Look callable's environment as a source, so the
+    implied reading is `.SharedFrom(self, a)`.
 - `struct S { cb: func(S): Span[u8] }` binds without a cycle diagnostic, and its
   field's callable type carries the reading.
 - `func(x: T, s: Span[u8]): Span[u8]` substituted with `T = Span[u8]` is the same
