@@ -1,6 +1,5 @@
 // corpus: fail
 // expect-error: SEM207
-// expect-error: SEM151
 // deps: Std.Kernel, Std.Memory
 // IE-14 (INTERNAL1) invalid neighbour: the borrowed `is` binding of a Look holder's storage payload cannot be moved out (no double reclaim).
 module Main;

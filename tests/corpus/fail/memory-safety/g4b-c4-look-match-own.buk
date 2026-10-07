@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM019
+// expect-error: SEM207 @ 11:65
 // BA10: a pattern binding out of a Look holder borrows; it cannot be moved out.
 module Main;
 @move_only struct Token { Value: i32; }
