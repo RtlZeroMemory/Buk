@@ -1759,6 +1759,19 @@ module internal BodyBinding =
             // binds at another depth or resets it.
             let whileConditionDepth = ref -1
 
+            // A value join (match, value `if`, value block, catch) yields one of its
+            // results: a result that is a borrowed place makes transferring the join (a
+            // return, a store or a take argument) a transfer of that place (GC4).
+            let borrowedJoinValue (value: BoundExpression) =
+                (value.Kind.IsBoundMatch
+                 || value.Kind.IsBoundBlockValue
+                 || value.Kind.IsBoundCatch)
+                && (BoundFlow.retainedOwnerLocals isCopy value
+                    |> Seq.exists (fun local ->
+                        bodyState.LookParameters.Contains local
+                        || bodyState.Locals.Values
+                           |> Seq.exists (fun candidate -> candidate.Id = local && candidate.Borrowed)))
+
             let withWhileConditionDepth depth (bind: unit -> 'T) : 'T =
                 let outerConditionDepth = whileConditionDepth.Value
                 whileConditionDepth.Value <- depth
@@ -4217,6 +4230,16 @@ module internal BodyBinding =
                                                     bodyTree
                                                     range
                                                     $"argument {index + 1} to '{name.Text}' has the wrong type: {typeMismatch expectedArgumentType value.Type}"
+                                            )
+                                        elif
+                                            mode = Take && not (isCopy expectedArgumentType) && borrowedJoinValue value
+                                        then
+                                            Error(
+                                                diagnostic
+                                                    "SEM207"
+                                                    bodyTree
+                                                    range
+                                                    "borrowed value ownership cannot be transferred"
                                             )
                                         else
                                             Ok(ArgumentBinding.pass bodyState index mode retires syntax value))
@@ -10286,18 +10309,7 @@ module internal BodyBinding =
                             PlaceBinding.lookParameterRoot bodyState operand
                             || PlaceBinding.borrowedRoot bodyState operand
 
-                        // A value join (match, value `if`, value block, catch) yields one of
-                        // its results: a result that is a borrowed place makes transferring
-                        // the join a transfer of that place (GC4).
-                        let borrowedJoin =
-                            (value.Kind.IsBoundMatch
-                             || value.Kind.IsBoundBlockValue
-                             || value.Kind.IsBoundCatch)
-                            && (BoundFlow.retainedOwnerLocals isCopy value
-                                |> Seq.exists (fun local ->
-                                    bodyState.LookParameters.Contains local
-                                    || bodyState.Locals.Values
-                                       |> Seq.exists (fun candidate -> candidate.Id = local && candidate.Borrowed)))
+                        let borrowedJoin = borrowedJoinValue value
 
                         // A write-token projection is a reborrow: it keeps its holder's
                         // authority and does not retire the holder. A field or element
@@ -11878,7 +11890,7 @@ module internal BodyBinding =
 
                     Some(BoundLoop(bound, range))
                 | BreakStatement range
-                | ContinueStatement range when loopDepth > 0 && loopDepth = whileConditionDepth.Value ->
+                | ContinueStatement range when loopDepth = whileConditionDepth.Value ->
                     bodyState.Errors.Add(
                         diagnostic
                             "SEM398"

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207 @ 8:44
+// expect-error: SEM207 @ 9:42
+// A value `if` or a match that yields a Look parameter cannot be passed to a Take
+// parameter, marked or not (GC4).
+module Main;
+func Keep[T](take x: T) {}
+func Unmarked[T](a: T, b: T, flag: bool) { Keep(if flag { a } else { b }); }
+func Marked[T](a: T, b: T, flag: bool) { Keep(take match flag { true => a, false => b, }); }
+export func Main(): i32 { return 42; }
