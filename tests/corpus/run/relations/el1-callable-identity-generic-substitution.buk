@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// CALLABLE-IDENTITY-EL1-001: a generic parameter's callable contract, substituted with
+// T = Span[u8] through a generic caller, is the explicitly annotated concrete spelling's
+// type in an invariant position (an array element).
+module Main;
+func Count[T](values: [func(x: T, s: Span[u8]): Span[u8]; 1], x: T, s: Span[u8]): usize { let f = values[0]; return f(x, s).Count(); }
+type Concrete = func(x: Span[u8], s: Span[u8]): Span[u8] [relation result = .SharedFrom(self, x, s)];
+func Second(x: Span[u8], s: Span[u8]): Span[u8] { return s; }
+export func Main(): i32 { let bytes: [u8; 4] = [1; 4]; let f: Concrete = Second; let values: [Concrete; 1] = [f]; return i32.Truncate(Count[Span[u8]](values, bytes.AsSpan(), bytes.AsSpan())) + 38; }

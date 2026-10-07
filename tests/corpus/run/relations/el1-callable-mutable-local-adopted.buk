@@ -1,8 +1,9 @@
-// corpus: fail
-// expect-error: SEM357 @ 19:16
-// Adoption is for immutable locals: a mutable callable local of a type with two
-// exclusive-capable sources keeps its declared contract, which has no reading, so
-// reassigning it to another body and calling it needs stated facts.
+// corpus: run
+// expect-exit: 42
+// RE6 (CALLABLE-IDENTITY-EL1-001): a mutable callable local initialized from a named
+// function is adopted, and reassigning it to another body of the same contract keeps
+// the adoption, so a call through it needs no stated facts; it loans both
+// exclusive-capable sources while the result lives.
 module Main;
 
 struct Buffer { Bytes: [u8; 4]; }

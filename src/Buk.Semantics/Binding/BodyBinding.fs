@@ -965,21 +965,24 @@ module internal BodyBinding =
                 |> Seq.tryLast
                 |> Option.exists (fun root -> (BoundFlow.placeRoot root).IsSome && isWriteToken root.Type)
 
-            // Callable adoption (EL1, EL1a): an immutable callable local initialized from a
-            // known body (a named function or a closure literal) adopts that body's inferred
-            // contract, so calling it needs no stated facts. The caller loans stay sound
-            // without the body's facts at binding: the use applies every exclusive-capable
-            // source of a path without a reading (CallableContract.callerRelations).
-            let adoptsKnownBody (local: LocalBinding) =
-                let rec known (value: BoundExpression) =
-                    match value.Kind with
-                    | BoundFunctionAddress _
-                    | BoundClosedThunk _ -> true
-                    | BoundPass(_, _, _, _, nested)
-                    | BoundTransfer(_, _, nested) -> known nested
-                    | _ -> false
+            // A known body: a named function's address or a closure literal.
+            let rec knownBody (value: BoundExpression) =
+                match value.Kind with
+                | BoundFunctionAddress _
+                | BoundClosedThunk _ -> true
+                | BoundPass(_, _, _, _, nested)
+                | BoundTransfer(_, _, nested) -> knownBody nested
+                | _ -> false
 
-                not local.Mutable && local.NoopEvidence |> Option.exists known
+            // Callable adoption (EL1, EL1a, RE6): a callable local initialized from a known
+            // body adopts that body's contract as its type, so calling it needs no stated
+            // facts. The caller loans stay sound without the body's facts at binding: the use
+            // applies every exclusive-capable source of a path without a reading
+            // (CallableContract.callerRelations). A `var` keeps the adoption because callable
+            // identity carries the reading (CALLABLE-IDENTITY-EL1-001): a reassignment must be
+            // a value of that same contract, never one coerced from another contract.
+            let adoptsKnownBody (local: LocalBinding) =
+                local.NoopEvidence |> Option.exists knownBody
 
             // SEM357: a call through a callable value whose result path has no EL1 reading.
             // The hints name each fixing annotation over the callable's parameters by
@@ -10696,7 +10699,7 @@ module internal BodyBinding =
 
                                 bodyState.Locals[name.Text].Borrowed <- not (isCopy value.Type) && borrowedBound value
 
-                                if kind <> Mutable then
+                                if kind <> Mutable || (isCallableType value.Type && knownBody value) then
                                     bodyState.Locals[name.Text].NoopEvidence <- Some value
 
                                 BoundLocalDeclaration(id, (kind = Mutable), value, range))
@@ -10724,10 +10727,32 @@ module internal BodyBinding =
                                 | ShiftRightAssign -> builtins.U32
                                 | _ -> local.Type
 
+                            // RE6: an adopted `var` callable takes only a value of its own contract.
+                            // A closure literal or a named function takes the local's contract
+                            // itself; any other value is bound as it is, so one of another contract
+                            // is a mismatch (SEM025) rather than a coercion.
+                            let natural =
+                                match value with
+                                | ClosureExpression _ -> None
+                                | NameExpression token when not (bodyState.Locals.ContainsKey token.Text) -> None
+                                | _ when local.Mutable && adoptsKnownBody local ->
+                                    Some(bindWithoutExpected bindExpression value)
+                                | _ -> None
+
                             (if selfAssignment then
                                  bindExpected rhsExpected bindExpression value
                              else
-                                 bindOrdinaryTransferInto (LocalPlace(name.Text, range)) rhsExpected None value)
+                                 match natural with
+                                 | Some(Error problem) -> Error problem
+                                 | Some(Ok bound) when bound.Type <> local.Type -> Ok bound
+                                 | Some(Ok bound) ->
+                                     bindOrdinaryTransferInto
+                                         (LocalPlace(name.Text, range))
+                                         rhsExpected
+                                         (Some bound)
+                                         value
+                                 | None ->
+                                     bindOrdinaryTransferInto (LocalPlace(name.Text, range)) rhsExpected None value)
                             |> Result.bind (fun rhs ->
                                 NumericBinding.compoundAssignment
                                     builtins
@@ -10846,7 +10871,13 @@ module internal BodyBinding =
                         None
                     | (true, local), Ok value ->
                         local.Available <- true
-                        local.NoopEvidence <- None
+
+                        // An adopted `var` stays adopted: its new value has the same contract.
+                        local.NoopEvidence <-
+                            if local.Mutable && adoptsKnownBody local then
+                                (if knownBody value then Some value else local.NoopEvidence)
+                            else
+                                None
                         // Never cleared: a later owned store does not make the binding an owner.
                         local.Borrowed <- local.Borrowed || (not (isCopy value.Type) && borrowedBound value)
 

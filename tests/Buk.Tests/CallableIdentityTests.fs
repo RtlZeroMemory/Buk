@@ -113,3 +113,20 @@ type CallableIdentityTests() =
     [<Fact>]
     member _.``a callable over a cycle through Box has one identity in every declaration order``() =
         CallableIdentityCases.assertOneIdentity CallableIdentityCases.a CallableIdentityCases.boxed
+
+    // The generic field's contract has no reading until substitution; in the application
+    // Holder[Span[u8]] it is the explicitly annotated concrete spelling's type, as an array
+    // element (an invariant position), from source and from the published bundle alone.
+    [<Fact>]
+    member _.``a substituted generic callable is the concrete spelling from source and source-free``() =
+        let library =
+            CapsuleChains.library
+                "GenericShapes"
+                []
+                "module GenericShapes; export struct Holder[T] { F: func(x: T, s: Span[u8]): Span[u8]; } export func Count[T](holder: Holder[T], x: T, s: Span[u8]): usize { let f = holder.F; return f(x, s).Count(); }"
+
+        let consumer =
+            "module Main; import GenericShapes.{Count, Holder}; type Concrete = func(x: Span[u8], s: Span[u8]): Span[u8] [relation result = .SharedFrom(self, x, s)]; func Second(x: Span[u8], s: Span[u8]): Span[u8] { return s; } export func Main(): i32 { let bytes: [u8; 4] = [1; 4]; let holder = Holder[Span[u8]] { F: Second }; let fields = [holder.F]; let values: [Concrete; 1] = fields; return i32.Truncate(Count[Span[u8]](holder, bytes.AsSpan(), bytes.AsSpan())) + 38; }"
+
+        CapsuleChains.assertBothPaths [ library ] consumer [ "GenericShapes" ] [ "GenericShapes", true ]
+        |> ignore
