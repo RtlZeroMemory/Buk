@@ -814,13 +814,7 @@ module internal HirOwnershipVerification =
                 // `match true { true if c => a, _ => b }` (a value `if`): the condition runs
                 // once before either value, so it may retire outer locals, and the second
                 // value starts from the condition's state; a match guard may not retire.
-                let valueIf =
-                    subject.Kind = HirBooleanConstant true
-                    && arms.Length = 2
-                    && arms.[0].Pattern = HirBooleanPattern true
-                    && arms.[0].Condition.IsSome
-                    && arms.[1].Pattern = HirWildcard
-                    && arms.[1].Condition.IsNone
+                let valueIf = (HirValueIf.tryParts subject arms).IsSome
 
                 let conditionState = ref None
 
@@ -1261,42 +1255,63 @@ module internal HirOwnershipVerification =
         | HirFixedArray values -> many state values
         | HirFixedArrayRepeat(value, _) -> verifyCleanupExpression state value
         | HirMatch(subject, _, arms, _) ->
-            verifyCleanupExpression state subject
-            |> Result.bind (fun initial ->
-                arms
-                |> List.map (fun arm ->
-                    let condition =
-                        arm.Condition
-                        |> Option.map (verifyCleanupExpression initial)
-                        |> Option.defaultValue (Ok initial)
-
-                    condition
-                    |> Result.bind (fun condition ->
-                        if condition <> initial then
-                            Error "HIR047 match guard conditionally disarms cleanup"
-                        else
-                            verifyCleanupExpression initial arm.Value
-                            |> Result.map (fun value ->
-                                if
-                                    expressionStops arm.Value || (arm.Condition |> Option.exists expressionStops)
-                                then
+            // A value `if` condition is an ordinary condition: both branches start from
+            // its state, as for a statement `if`. A match guard may not disarm.
+            let branches initial =
+                match HirValueIf.tryParts subject arms with
+                | Some(condition, yes, no) ->
+                    verifyCleanupExpression initial condition
+                    |> Result.map (fun afterCondition ->
+                        [ yes.Value; no.Value ]
+                        |> List.map (fun value ->
+                            verifyCleanupExpression afterCondition value
+                            |> Result.map (fun state ->
+                                if expressionStops value || expressionStops condition then
                                     None
                                 else
-                                    Some value)))
-                |> List.fold
-                    (fun joined next ->
-                        joined
-                        |> Result.bind (fun joined ->
-                            next
-                            |> Result.bind (function
-                                | None -> Ok joined
-                                | Some state ->
-                                    match joined with
-                                    | None -> Ok(Some state)
-                                    | Some previous when previous = state -> Ok joined
-                                    | _ -> Error "HIR047 match arms have different cleanup")))
-                    (Ok None)
-                |> Result.map (Option.defaultValue initial))
+                                    Some state)))
+                | None ->
+                    arms
+                    |> List.map (fun arm ->
+                        let condition =
+                            arm.Condition
+                            |> Option.map (verifyCleanupExpression initial)
+                            |> Option.defaultValue (Ok initial)
+
+                        condition
+                        |> Result.bind (fun condition ->
+                            if condition <> initial then
+                                Error "HIR047 match guard conditionally disarms cleanup"
+                            else
+                                verifyCleanupExpression initial arm.Value
+                                |> Result.map (fun value ->
+                                    if
+                                        expressionStops arm.Value || (arm.Condition |> Option.exists expressionStops)
+                                    then
+                                        None
+                                    else
+                                        Some value)))
+                    |> Ok
+
+            verifyCleanupExpression state subject
+            |> Result.bind (fun initial ->
+                branches initial
+                |> Result.bind (fun branches ->
+                    branches
+                    |> List.fold
+                        (fun joined next ->
+                            joined
+                            |> Result.bind (fun joined ->
+                                next
+                                |> Result.bind (function
+                                    | None -> Ok joined
+                                    | Some state ->
+                                        match joined with
+                                        | None -> Ok(Some state)
+                                        | Some previous when previous = state -> Ok joined
+                                        | _ -> Error "HIR047 match arms have different cleanup")))
+                        (Ok None)
+                    |> Result.map (Option.defaultValue initial)))
         | HirCatch(value, _, handler, _) ->
             let success, failures =
                 captureCleanup (fun () -> verifyCleanupExpression state value)

@@ -1634,7 +1634,11 @@ module internal MirLowering =
             | HirBinary(left, _, right) -> disarmedCleanups left @ disarmedCleanups right
             | HirProduct(_, fields) -> fields |> List.collect (snd >> disarmedCleanups)
             | HirMatch(subject, _, arms, _) ->
+                // A value `if` condition runs on every path, so its disarms count.
                 disarmedCleanups subject
+                @ (HirValueIf.tryParts subject arms
+                   |> Option.map (fun (condition, _, _) -> disarmedCleanups condition)
+                   |> Option.defaultValue [])
                 @ (arms
                    |> List.filter (fun arm ->
                        not (Hir.expressionStops arm.Value)
@@ -3768,44 +3772,38 @@ module internal MirLowering =
                       Type = expression.Type }
             | HirBlockValue(statements, tail) ->
                 let resultLocal = allocateLocal ()
-                let declaration = block.Instructions.Count
-                block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
-                blockResultLocals.Add resultLocal |> ignore
-                let breakTarget, continueTarget, _, active = expressionControl
 
-                let ending, _ =
-                    lowerScope
-                        expression.Origin
-                        (Some block)
-                        breakTarget
-                        continueTarget
-                        active.Length
-                        active
-                        (statements @ [ HirAssignment(resultLocal, tail, tail.Origin) ])
+                let borrowed =
+                    HirBorrowedFacts.valueIsBorrowed
+                        builtins
+                        typeDefinitions
+                        typeApplications
+                        borrowedPatternLocals
+                        tail
 
-                match ending with
-                | Some ending ->
-                    if
-                        HirBorrowedFacts.valueIsBorrowed
-                            builtins
-                            typeDefinitions
-                            typeApplications
-                            borrowedPatternLocals
-                            tail
-                    then
-                        borrowedPatternLocals <- Set.add resultLocal borrowedPatternLocals
+                lowerValueStatements
+                    block
+                    expression
+                    resultLocal
+                    borrowed
+                    (statements @ [ HirAssignment(resultLocal, tail, tail.Origin) ])
+            // A value `if` lowers through the statement-`if` condition path: its condition
+            // is an ordinary condition whose retirements and ends apply to both edges.
+            // HirBorrowedFacts already classifies its result local as a match result.
+            | HirMatch(subject, _, arms, resultLocal) when (HirValueIf.tryParts subject arms).IsSome ->
+                let condition, yes, no = (HirValueIf.tryParts subject arms).Value
 
-                    ending,
-                    { Kind = MirLoadLocal resultLocal
-                      Type = expression.Type }
-                | None ->
-                    retractJoinDeclaration block declaration resultLocal
-                    let terminal = createBlock ()
-                    terminal.Terminator <- Some MirUnreachable
-
-                    terminal,
-                    { Kind = MirUnitConstant
-                      Type = expression.Type }
+                lowerValueStatements
+                    block
+                    expression
+                    resultLocal
+                    false
+                    [ HirIf(
+                          condition,
+                          [ HirAssignment(resultLocal, yes.Value, yes.Origin) ],
+                          [ HirAssignment(resultLocal, no.Value, no.Origin) ],
+                          expression.Origin
+                      ) ]
             | HirIs(subject, subjectLocal, pattern, resultLocal, negated) ->
                 let block, subject = lowerExpression block subject
 
@@ -4218,6 +4216,34 @@ module internal MirLowering =
                     joinBlock,
                     { Kind = MirLoadLocal resultLocal
                       Type = expression.Type }
+
+        // A value block or value `if`: statements that initialize the result local once on
+        // each path that completes (blockResultLocals), lowered as a nested scope.
+        and lowerValueStatements block (expression: HirExpression) resultLocal borrowed statements =
+            let declaration = block.Instructions.Count
+            block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
+            blockResultLocals.Add resultLocal |> ignore
+            let breakTarget, continueTarget, _, active = expressionControl
+
+            let ending, _ =
+                lowerScope expression.Origin (Some block) breakTarget continueTarget active.Length active statements
+
+            match ending with
+            | Some ending ->
+                if borrowed then
+                    borrowedPatternLocals <- Set.add resultLocal borrowedPatternLocals
+
+                ending,
+                { Kind = MirLoadLocal resultLocal
+                  Type = expression.Type }
+            | None ->
+                retractJoinDeclaration block declaration resultLocal
+                let terminal = createBlock ()
+                terminal.Terminator <- Some MirUnreachable
+
+                terminal,
+                { Kind = MirUnitConstant
+                  Type = expression.Type }
 
         // Lowers a statement condition and returns the pattern bindings it made that
         // belong to the guarded branch; bindings on other edges join the enclosing scope.

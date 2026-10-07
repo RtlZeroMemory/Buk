@@ -396,6 +396,33 @@ type HirPart =
     | Statement of HirStatement
 
 // What this module is:
+// HirValueIf is the one HIR encoding of a value `if c { a } else { b }`.
+// What it does:
+// Recognizes `match true { true if c => a, _ => b }` and returns its condition and arms.
+// Why and how:
+// The binder emits this shape for a value `if` and binds `c` as an ordinary condition
+// (it may retire owners; both branches see its effects). Every later phase that gives
+// the condition statement-`if` semantics (HIR ownership and cleanup verification, MIR
+// lowering) recognizes it here. A source `match` guard cannot retire (SEM126), so the
+// shape written by hand only ever carries a non-retiring condition.
+[<RequireQualifiedAccess>]
+module HirValueIf =
+    let tryParts (subject: HirExpression) (arms: HirMatchArm list) =
+        if subject.Kind = HirBooleanConstant true && arms.Length = 2 then
+            let yes, no = arms[0], arms[1]
+
+            if
+                yes.Pattern = HirBooleanPattern true
+                && no.Pattern = HirWildcard
+                && no.Condition.IsNone
+            then
+                yes.Condition |> Option.map (fun condition -> condition, yes, no)
+            else
+                None
+        else
+            None
+
+// What this module is:
 // HirExpression is the structural child view of raw HIR expressions.
 // What it does:
 // Returns immediate expression operands in their existing source/operation order.
