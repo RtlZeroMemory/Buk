@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM207 @ 5:50
+// A value `if` that yields an unproven Look T cannot be returned (GC4).
+module Main;
+func Pick[T](a: T, b: T, flag: bool): T { return if flag { a } else { b }; }
+export func Main(): i32 { return Pick(1, 2, true) + 41; }

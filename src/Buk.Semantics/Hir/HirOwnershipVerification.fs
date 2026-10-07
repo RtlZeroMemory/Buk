@@ -815,13 +815,12 @@ module internal HirOwnershipVerification =
                 // once before either value, so it may retire outer locals, and the second
                 // value starts from the condition's state; a match guard may not retire.
                 let valueIf =
-                    match subject.Kind, arms with
-                    | HirBooleanConstant true,
-                      [ { Pattern = HirBooleanPattern true
-                          Condition = Some _ }
-                        { Pattern = HirWildcard
-                          Condition = None } ] -> true
-                    | _ -> false
+                    subject.Kind = HirBooleanConstant true
+                    && arms.Length = 2
+                    && arms.[0].Pattern = HirBooleanPattern true
+                    && arms.[0].Condition.IsSome
+                    && arms.[1].Pattern = HirWildcard
+                    && arms.[1].Condition.IsNone
 
                 let conditionState = ref None
 

@@ -1,6 +1,6 @@
 module Parts.Maybe;
 
-
+import Std.Kernel.{Option};
 
 internal func Wrap(value: i32): Option[i32]
 {

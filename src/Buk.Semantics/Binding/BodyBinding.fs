@@ -1759,6 +1759,15 @@ module internal BodyBinding =
             // binds at another depth or resets it.
             let whileConditionDepth = ref -1
 
+            let withWhileConditionDepth depth (bind: unit -> 'T) : 'T =
+                let outerConditionDepth = whileConditionDepth.Value
+                whileConditionDepth.Value <- depth
+
+                try
+                    bind ()
+                finally
+                    whileConditionDepth.Value <- outerConditionDepth
+
             let borrowedBound =
                 PatternBinding.borrowedValue
                     bodyState
@@ -2952,14 +2961,7 @@ module internal BodyBinding =
                                     if expectedResultType.IsNone then
                                         bodyState.InferredReturnTypes <- Some witnesses
 
-                                    let outerConditionDepth = whileConditionDepth.Value
-                                    whileConditionDepth.Value <- -1
-
-                                    let statements =
-                                        try
-                                            bindStatements 0 statements
-                                        finally
-                                            whileConditionDepth.Value <- outerConditionDepth
+                                    let statements = withWhileConditionDepth -1 (fun () -> bindStatements 0 statements)
 
                                     let resultType =
                                         ClosureBinding.blockResult
@@ -10284,6 +10286,19 @@ module internal BodyBinding =
                             PlaceBinding.lookParameterRoot bodyState operand
                             || PlaceBinding.borrowedRoot bodyState operand
 
+                        // A value join (match, value `if`, value block, catch) yields one of
+                        // its results: a result that is a borrowed place makes transferring
+                        // the join a transfer of that place (GC4).
+                        let borrowedJoin =
+                            (value.Kind.IsBoundMatch
+                             || value.Kind.IsBoundBlockValue
+                             || value.Kind.IsBoundCatch)
+                            && (BoundFlow.retainedOwnerLocals isCopy value
+                                |> Seq.exists (fun local ->
+                                    bodyState.LookParameters.Contains local
+                                    || bodyState.Locals.Values
+                                       |> Seq.exists (fun candidate -> candidate.Id = local && candidate.Borrowed)))
+
                         // A write-token projection is a reborrow: it keeps its holder's
                         // authority and does not retire the holder. A field or element
                         // store takes no loan on its source, so out of an owned holder (a
@@ -10357,7 +10372,7 @@ module internal BodyBinding =
                             Error(diagnostic diagnosticId bodyTree range message)
                         elif
                             not (isCopy expectedTransferType)
-                            && borrowedSource
+                            && (borrowedSource || borrowedJoin)
                             // A Look holder's token leaves only as a shared downgrade, and
                             // only into a place store, where TokenReach follows it.
                             && not (placeStore && not explicitTake && writeTokenFieldProjection)
@@ -11756,14 +11771,8 @@ module internal BodyBinding =
                     let beforeRetirements = retirements before
                     let beforeUses = bodyState.ArmedUses
 
-                    let outerConditionDepth = whileConditionDepth.Value
-                    whileConditionDepth.Value <- loopDepth
-
                     let boundCondition =
-                        try
-                            bindCondition condition
-                        finally
-                            whileConditionDepth.Value <- outerConditionDepth
+                        withWhileConditionDepth loopDepth (fun () -> bindCondition condition)
 
                     match boundCondition with
                     | Ok condition when condition.Type = builtins.Bool ->
