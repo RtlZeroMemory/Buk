@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM354 @ 11:119
+// A token lent from a holder declared inside the value block cannot outlive that holder.
+module Main;
+struct Holder { Token: MutableSpan[i32]; }
+export func Main(): i32
+{
+    var values = [42, 0];
+    var other = [1, 2];
+    let outer = Holder { Token: other.AsMutableSpan() };
+    let chosen = if values[1] == 0 { let holder = Holder { Token: values.AsMutableSpan() }; let alias = holder.Token; alias } else { outer.Token };
+    return i32.Truncate(chosen.Count()) + 40;
+}

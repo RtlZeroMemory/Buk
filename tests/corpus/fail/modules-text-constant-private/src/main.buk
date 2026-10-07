@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM362 @ 6:22
+// A module-private text constant is not importable from another module; the
+// diagnostic names both member files.
+module Main;
+import Parts.Labels.{Hidden};
+
+export func Main(): i32
+{
+    return i32.Truncate(Hidden.ByteLength());
+}

@@ -561,6 +561,18 @@ module internal MirLowering =
             | HirScalarPattern _
             | HirBooleanPattern _ -> false
 
+        // Only alternatives that bind need branch-local projections moved into one
+        // set of shared logical locals; every other pattern binds its locals in place.
+        let rec hasBindingAlternative =
+            function
+            | HirAlternativePattern _ as pattern -> patternBinds pattern
+            | HirCasePattern(_, _, patterns) -> List.exists hasBindingAlternative patterns
+            | HirProductPattern(_, fields) -> fields |> List.exists (snd >> hasBindingAlternative)
+            | HirBinding _
+            | HirWildcard
+            | HirScalarPattern _
+            | HirBooleanPattern _ -> false
+
         let rec conditionBinds (expression: HirExpression) =
             match expression.Kind with
             | HirBinary(left, (HirAnd | HirOr), right) -> conditionBinds left || conditionBinds right
@@ -688,48 +700,55 @@ module internal MirLowering =
 
         // Branch-local projections retain the adjacent declaration/store proof that
         // aggregate retirement authenticates. After the owner is retired, they move
-        // into the one set of logical arm bindings shared by the alternatives.
-        let storeSelectedPattern consuming retiringAggregate (block: BlockDraft) subject pattern =
-            let bindings = patternBindings subject pattern
+        // into the one set of logical arm bindings shared by the alternatives. A
+        // pattern without binding alternatives binds its own locals directly.
+        let storeSelectedPattern shared consuming retiringAggregate (block: BlockDraft) subject pattern =
+            if not shared then
+                bindPattern consuming retiringAggregate block subject pattern
 
-            let replacements =
-                bindings
-                |> List.map (fun (local, _, _) -> local, allocateLocal ())
-                |> Map.ofList
+                if retiringAggregate then
+                    retirePatternOwner block subject pattern
+            else
+                let bindings = patternBindings subject pattern
 
-            let rec replace =
-                function
-                | HirBinding(local, take, origin) -> HirBinding(replacements[local], take, origin)
-                | HirCasePattern(owner, case, children) -> HirCasePattern(owner, case, List.map replace children)
-                | HirProductPattern(owner, fields) ->
-                    HirProductPattern(owner, fields |> List.map (fun (field, child) -> field, replace child))
-                | HirAlternativePattern members -> HirAlternativePattern(List.map replace members)
-                | pattern -> pattern
+                let replacements =
+                    bindings
+                    |> List.map (fun (local, _, _) -> local, allocateLocal ())
+                    |> Map.ofList
 
-            for KeyValue(logical, selected) in replacements do
-                if borrowedPatternLocals.Contains logical then
-                    borrowedPatternLocals <- Set.add selected borrowedPatternLocals
+                let rec replace =
+                    function
+                    | HirBinding(local, take, origin) -> HirBinding(replacements[local], take, origin)
+                    | HirCasePattern(owner, case, children) -> HirCasePattern(owner, case, List.map replace children)
+                    | HirProductPattern(owner, fields) ->
+                        HirProductPattern(owner, fields |> List.map (fun (field, child) -> field, replace child))
+                    | HirAlternativePattern members -> HirAlternativePattern(List.map replace members)
+                    | pattern -> pattern
 
-            bindPattern consuming retiringAggregate block subject (replace pattern)
+                for KeyValue(logical, selected) in replacements do
+                    if borrowedPatternLocals.Contains logical then
+                        borrowedPatternLocals <- Set.add selected borrowedPatternLocals
 
-            if retiringAggregate then
-                retirePatternOwner block subject pattern
+                bindPattern consuming retiringAggregate block subject (replace pattern)
 
-            for logical, value, _ in bindings do
-                let selected = replacements[logical]
+                if retiringAggregate then
+                    retirePatternOwner block subject pattern
 
-                let value =
-                    { Kind = MirLoadLocal selected
-                      Type = value.Type }
+                for logical, value, _ in bindings do
+                    let selected = replacements[logical]
 
-                let value =
-                    if not (isCopy value.Type) && not (borrowedPatternLocals.Contains selected) then
-                        { Kind = MirTransfer(true, None, value)
+                    let value =
+                        { Kind = MirLoadLocal selected
                           Type = value.Type }
-                    else
-                        value
 
-                block.Instructions.Add(MirInitializeLocal(logical, value))
+                    let value =
+                        if not (isCopy value.Type) && not (borrowedPatternLocals.Contains selected) then
+                            { Kind = MirTransfer(true, None, value)
+                              Type = value.Type }
+                        else
+                            value
+
+                    block.Instructions.Add(MirInitializeLocal(logical, value))
 
         // A non-retiring transfer of a value produced in place (`return Make()` of a MustDrop
         // result) moves no binding: the store holds the fresh value itself, so the spill is
@@ -1746,13 +1765,17 @@ module internal MirLowering =
                                     |> not
                                 | _ -> false))
 
-                    declarePattern ending subject pattern
+                    let shared = hasBindingAlternative pattern
+
+                    if shared then
+                        declarePattern ending subject pattern
+
                     let mutable currentTest = ending
 
                     for variant in patternVariants pattern do
                         let selected, next = createBlock (), createBlock ()
                         branchPattern currentTest subject variant selected.Id next.Id
-                        storeSelectedPattern (not subjectBorrowed) retireMatchedOwner selected subject variant
+                        storeSelectedPattern shared (not subjectBorrowed) retireMatchedOwner selected subject variant
 
                         selectedCleanup
                         |> Option.iter (fun case -> addCaseCleanup selected (makeCaseCleanupPattern case))
@@ -3670,7 +3693,7 @@ module internal MirLowering =
                     let mutable testBlock = block
                     let mutable hasSuccess = false
 
-                    let commitPattern (target: BlockDraft) pattern =
+                    let commitPattern shared (target: BlockDraft) pattern =
                         let owner =
                             match deferredTransfer with
                             | Some cleanup ->
@@ -3690,7 +3713,7 @@ module internal MirLowering =
                             (deferredTransfer.IsSome || temporaryOwner)
                             && decomposesWholeOwner owner.Type pattern
 
-                        storeSelectedPattern true retireOwner target owner pattern
+                        storeSelectedPattern shared true retireOwner target owner pattern
 
                     let lowerPreview preview target value success failure =
                         let previous = patternPreview
@@ -3713,7 +3736,11 @@ module internal MirLowering =
                         let guardLocals = ResizeArray<LocalId>()
                         scopes.Add armLocals
 
-                        collecting (Some armLocals) (fun () -> declarePattern testBlock observedSubject arm.Pattern)
+                        let shared = hasBindingAlternative arm.Pattern
+
+                        if shared then
+                            collecting (Some armLocals) (fun () -> declarePattern testBlock observedSubject arm.Pattern)
+
                         let valueStart = armBlock
                         let mutable variantTest = testBlock
 
@@ -3749,7 +3776,7 @@ module internal MirLowering =
                                     guarded
 
                             if commit.Terminator.IsNone then
-                                collecting (Some armLocals) (fun () -> commitPattern commit variant)
+                                collecting (Some armLocals) (fun () -> commitPattern shared commit variant)
                                 commit.Terminator <- Some(MirGoto valueStart.Id)
 
                             variantTest <- next

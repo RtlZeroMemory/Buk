@@ -1502,6 +1502,10 @@ module internal FunctionSummaries =
                         nested
 
                 match value.Kind with
+                | BoundBlockValue(statements, tail) ->
+                    let dispositions, dependencies = sequence statements
+                    let tailDispositions, tailDependencies = analyzeExpression inFailurePayload tail
+                    Set.union dispositions tailDispositions, Set.union dependencies tailDependencies
                 | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
                     if inFailurePayload then
                         Set.singleton Returned, Set.empty
@@ -1595,7 +1599,7 @@ module internal FunctionSummaries =
                 | BoundAwait(_, nested) -> analyzeExpression inFailurePayload nested
                 | _ -> Set.empty, Set.empty
 
-            let rec statement =
+            and statement =
                 function
                 | BoundLocalDeclaration(_, _, value, _)
                 | BoundAssignment(_, value, _)

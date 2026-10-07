@@ -162,6 +162,12 @@ module internal BorrowIssue =
             | MirCasePayload(nested, _, _, _) -> viewed nested
             | MirLoadLocal local when MirParameterPassing.writeToken typeDefinitions value.Type ->
                 Some { Root = local; Projections = [] }
+            // A write token read out of a holder's field (`let alias = holder.Token`) is
+            // that held token: the alias stands for the enduring field place, so a
+            // value copied from a scoped alias keeps the holder's authority, not the
+            // alias slot's.
+            | MirField _ when MirParameterPassing.writeToken typeDefinitions value.Type ->
+                place typeDefinitions [] value
             | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) ->
                 place typeDefinitions [] operand
             | MirInvokeSuccess predecessor ->

@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM328 @ 7:5
+// An exported inherent text constant requires an exported owner.
+module Main;
+struct Owner
+{
+    export const Label: StringView = "label";
+}
+export func Main(): i32 { return i32.Truncate(Owner.Label.ByteLength()); }

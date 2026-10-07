@@ -3762,22 +3762,21 @@ module internal HirCallContracts =
             | HirBlockValue(statements, tail) -> List.collect statementCleanups statements @ expressionCleanups tail
             | _ -> HirExpression.children expression |> List.collect expressionCleanups
 
+        // Each statement is visited once: a compound statement contributes its own
+        // condition and recurses into its nested statements, whose expressions (and the
+        // value blocks inside them) their own visit collects.
         and statementCleanups (statement: HirStatement) =
-            let nested =
-                HirExpression.statementRoots statement |> List.collect expressionCleanups
-
-            let own =
-                match statement with
-                | HirDefer(cleanupId, _, _, _)
-                | HirUse(cleanupId, _, _, _, _) -> [ cleanupId ]
-                | HirIf(_, whenTrue, whenFalse, _) -> List.collect statementCleanups (whenTrue @ whenFalse)
-                | HirWhile(_, body, _)
-                | HirLoop(body, _)
-                | HirAwaitFor(body, _)
-                | HirBlock(body, _) -> List.collect statementCleanups body
-                | _ -> []
-
-            own @ nested
+            match statement with
+            | HirDefer(cleanupId, _, _, _) -> [ cleanupId ]
+            | HirUse(cleanupId, _, _, value, _) -> cleanupId :: expressionCleanups value
+            | HirIf(condition, whenTrue, whenFalse, _) ->
+                expressionCleanups condition
+                @ List.collect statementCleanups (whenTrue @ whenFalse)
+            | HirWhile(condition, body, _) -> expressionCleanups condition @ List.collect statementCleanups body
+            | HirLoop(body, _)
+            | HirAwaitFor(body, _)
+            | HirBlock(body, _) -> List.collect statementCleanups body
+            | _ -> HirExpression.statementRoots statement |> List.collect expressionCleanups
 
         let isAllocatorImplementation =
             HirTypes.isAllocatorImplementationWithFacts (

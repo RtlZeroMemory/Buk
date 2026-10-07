@@ -1573,8 +1573,10 @@ module internal HirOwnershipVerification =
 
                         let edgeAvailable truth =
                             match condition.Kind with
+                            // A borrowed subject (MIR's subjectBorrowed) is never retired.
                             | HirIs(({ Kind = HirLocal owner } as subject), _, pattern, _, negated) when
-                                HirTypes.consumesCompleteOwnerWithFacts
+                                not (borrowedOwnershipLocals.Contains owner)
+                                && HirTypes.consumesCompleteOwnerWithFacts
                                     (builtins,
                                      context.ExactCleanupOwners,
                                      context.Fields,
@@ -1584,12 +1586,14 @@ module internal HirOwnershipVerification =
                                     subject.Type
                                     pattern
                                 && (truth <> negated
-                                    || HirTypes.patternResidueFreeWithFacts
-                                        builtins
-                                        context.TypeDefinitions
-                                        isCopy
-                                        subject.Type
-                                        pattern)
+                                    // MIR retires an unmatched local owner only for `is not`.
+                                    || negated
+                                       && HirTypes.patternResidueFreeWithFacts
+                                           builtins
+                                           context.TypeDefinitions
+                                           isCopy
+                                           subject.Type
+                                           pattern)
                                 ->
                                 retireOwnedLocal afterCondition owner
                             | _ -> Ok afterCondition

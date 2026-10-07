@@ -78,7 +78,11 @@ type BindingHirTests() =
                 HirAlternativePattern [ first; HirCasePattern(owner, case, [ rewrite local mode origin ]) ]
             | pattern -> pattern
 
-        reject (changeSecond (fun local mode origin -> HirBinding(LocalId.create (LocalId.value local + 100000), mode, origin)))
+        reject (
+            changeSecond (fun local mode origin ->
+                HirBinding(LocalId.create (LocalId.value local + 100000), mode, origin))
+        )
+
         reject (changeSecond (fun local mode origin -> HirBinding(local, not mode, origin)))
         reject (changeSecond (fun _ _ _ -> HirBooleanPattern true))
 
@@ -116,26 +120,47 @@ type BindingHirTests() =
 
         let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
 
-        match
-            Pipeline.tryAdmitSemanticGenericUnchecked
-                (fun body ->
-                    { body with
-                        EntryFailureReports = Map.empty })
-                generic
-        with
-        | Error problem -> Assert.Contains("MIR009", problem)
-        | Ok _ -> failwith "missing MIR startup metadata admitted"
+        let forgeries: (UncheckedMir -> UncheckedMir) list =
+            [ fun body ->
+                  { body with
+                      EntryFailureReports = Map.empty }
+              fun body ->
+                  { body with
+                      EntryFailureReports =
+                          Map.map (fun _ plan -> { plan with Formatted = true }) body.EntryFailureReports } ]
 
-        match
-            Pipeline.tryAdmitSemanticGenericUnchecked
-                (fun body ->
-                    { body with
-                        EntryFailureReports =
-                            Map.map (fun _ plan -> { plan with Formatted = true }) body.EntryFailureReports })
-                generic
-        with
-        | Error problem -> Assert.Contains("MIR009", problem)
-        | Ok _ -> failwith "forged MIR formatting selection admitted"
+        // The contract re-derives the nominal selection at SemanticGeneric.
+        let mutable captured = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                captured <- Some body
+                body)
+            generic
+        |> Helpers.get
+
+        let raw = captured.Value
+
+        match MirVerification.verifyUnchecked SemanticGeneric builtins Map.empty Map.empty raw with
+        | Error problem -> failwithf "valid startup metadata rejected: %s" (MirRejection.message problem)
+        | Ok _ -> ()
+
+        for forge in forgeries do
+            match MirVerification.verifyUnchecked SemanticGeneric builtins Map.empty Map.empty (forge raw) with
+            | Error problem -> Assert.Contains("MIR009", MirRejection.message problem)
+            | Ok _ -> failwith "forged MIR startup metadata passed the contract"
+
+        // The phase authority seals the derived report for every later phase.
+        let instantiated = generic |> Pipeline.instantiate |> Helpers.get
+
+        for forge in forgeries do
+            match Pipeline.tryAdmitSemanticGenericUnchecked forge generic with
+            | Error problem -> Assert.Contains("MIR063", problem)
+            | Ok _ -> failwith "forged SemanticGeneric startup metadata admitted"
+
+            match Pipeline.tryAdmitInstantiatedUnchecked forge instantiated with
+            | Error problem -> Assert.Contains("MIR063", problem)
+            | Ok _ -> failwith "forged Instantiated startup metadata admitted"
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``negated Copy bindings do not acquire failure obligations``() =

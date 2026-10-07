@@ -1895,6 +1895,9 @@ type internal EventEffectAuthority =
       PrimitiveGenericArities: Map<FunctionId, int>
       InterfaceIds: Set<FunctionId>
       CExports: Map<FunctionId, string>
+      // Startup failure reporting is derived and checked once at SemanticGeneric,
+      // where the nominal Display selection is observable, and sealed afterwards.
+      EntryFailureReports: Map<FunctionId, EntryFailureReport>
       NativeThreadTemplates: NativeThreadTemplateAuthority
       AssociatedAuthority: Map<InterfaceId, AssociatedEventAuthority>
       CleanupAuthority: Map<FunctionId, MirCleanupAuthorityEntry>

@@ -3676,7 +3676,7 @@ module internal MirContracts =
                 |> Map.exists (fun main plan ->
                     match Map.tryFind main signatures with
                     | Some(_, _, _, Some failure) ->
-                        let selectedDisplay =
+                        let selectedDisplay () =
                             Map.tryFind DisplayFormatProtocol body.AuthenticatedProtocols
                             |> Option.exists (fun protocol ->
                                 match
@@ -3719,9 +3719,16 @@ module internal MirContracts =
                                         && function'.IsCleanup
                                         && function'.OwnerTypeId = Some failure))
 
+                        // Nominal Display selection is observable only while compile-time
+                        // conformances are present (SemanticGeneric). Later phases strip them;
+                        // there the report is sealed by the phase authority (MIR063).
+                        let selectionMismatch =
+                            expectedPhase = SemanticGeneric
+                            && (plan.Formatted <> (selectedDisplay () && hasSink)
+                                || plan.MissingFormattingSink <> (selectedDisplay () && not hasSink))
+
                         System.String.IsNullOrWhiteSpace plan.TypeName
-                        || plan.Formatted <> (selectedDisplay && hasSink)
-                        || plan.MissingFormattingSink <> (selectedDisplay && not hasSink)
+                        || selectionMismatch
                         || (plan.Formatted && (plan.Reporter.IsNone || plan.MissingFormattingSink))
                         || not reporterValid
                         || not cleanupValid

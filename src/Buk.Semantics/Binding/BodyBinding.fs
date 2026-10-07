@@ -2385,7 +2385,8 @@ module internal BodyBinding =
 
                             let rec rename pattern =
                                 match pattern with
-                                | BoundBinding(local, take, origin) -> BoundBinding(Map.find local identities, take, origin)
+                                | BoundBinding(local, take, origin) ->
+                                    BoundBinding(Map.find local identities, take, origin)
                                 | BoundCasePattern(owner, caseId, children) ->
                                     BoundCasePattern(owner, caseId, List.map rename children)
                                 | BoundProductPattern(owner, fields) ->

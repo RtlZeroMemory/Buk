@@ -1,0 +1,9 @@
+module Parts.Labels;
+
+internal const Title: StringView = "bsum";
+
+internal struct Report
+{
+    Count: i32;
+    internal const Separator: StringView = ", ";
+}
