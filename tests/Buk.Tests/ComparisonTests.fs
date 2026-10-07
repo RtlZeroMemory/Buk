@@ -361,6 +361,71 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
         Assert.Equal(42, Helpers.run executable)
 
+    [<Fact>]
+    member _.``vacuous derive selectors get one diagnostic each and a selector-removal fix``() =
+        let check source =
+            let root = Helpers.tempKernelSourcePackage source
+
+            let report: SemanticReportV1 =
+                Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+            File.ReadAllText(Path.Combine(root, "src", "main.buk")), report
+
+        let repair (source: string) (fixes: SemanticFixV1 list) =
+            let fix = fixes |> List.filter (fun fix -> fix.Id = "CAN014") |> Assert.Single
+
+            Service.applySemanticFix (Encoding.UTF8.GetBytes source) fix
+            |> Helpers.get
+            |> Encoding.UTF8.GetString
+
+        // D15: every selector on a zero-case union is vacuous; the fix removes the attribute.
+        let zeroCase =
+            "module Main; import Std.Kernel.{Eq, From, Hash, Ord}; @derive(Eq, Hash, Ord, From) union Nothing {} export func Main(): i32 { return 42; }"
+
+        let zeroCase, report = check zeroCase
+
+        Assert.Equal(
+            4,
+            report.Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id = "SEM382")
+            |> List.length
+        )
+
+        let repaired = repair zeroCase report.Fixes
+        Assert.DoesNotContain("@derive", repaired)
+        Assert.Contains("union Nothing {}", repaired)
+
+        Assert.Empty(
+            (snd (check repaired)).Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id.StartsWith "SEM")
+        )
+
+        // EC1: a mixed list keeps every meaningful selector and removes only From.
+        let mixed =
+            "module Main; import Std.Kernel.{Eq, From}; @derive(Eq, From) union Tags { First, Second(i32, bool) } export func Main(): i32 { return 42; }"
+
+        let mixed, report = check mixed
+
+        Assert.Single(report.Diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM382"))
+        |> ignore
+
+        let repaired = repair mixed report.Fixes
+        Assert.Contains("@derive(Eq) union Tags", repaired)
+
+        Assert.Empty(
+            (snd (check repaired)).Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id.StartsWith "SEM")
+        )
+
+        // An eligible generic producer is not vacuous, whatever an instance later supplies.
+        let generic =
+            "module Main; import Std.Kernel.{From}; @derive(From) union Wrap[T] { Value(T) } export func Main(): i32 { return 42; }"
+
+        Assert.Empty(
+            (snd (check generic)).Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id.StartsWith "SEM")
+        )
+
     [<Fact; Trait("Category", "Projection"); Trait("Category", "Native")>]
     member _.``published Kernel Box and List comparisons execute with all sources deleted``() =
         // D17 (Kernel placement amendment): the consumer reaches the published
