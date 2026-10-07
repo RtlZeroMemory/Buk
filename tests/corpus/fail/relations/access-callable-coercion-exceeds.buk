@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM359 @ 11:39
+// expect-error: SEM359 @ 11:55
 // BORROW-OWNERS-001 P6: a function coerced to a callable type with a stated access
 // ceiling must refine it; one that also changes another field is SEM359 at the
 // statement that holds the coercion (formerly HIR's check).

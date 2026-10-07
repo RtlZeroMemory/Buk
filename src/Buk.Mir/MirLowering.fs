@@ -688,11 +688,15 @@ module internal MirLowering =
         // temporary is extended. The binder rejects observing a MustDrop temporary (SEM166),
         // whose obligation no scope end discharges. Returns the load of the hidden local, or
         // None when the value is no owned temporary (left unchanged).
-        let materializeOwnedTemporary origin (block: BlockDraft) (value: MirValue) =
+        // A fresh product decomposed by a token projection is stored whether or not it
+        // needs cleanup (materializeFreshTokenProjection); every other owned temporary is
+        // stored only when its scope end must clean it up.
+        let materializeTemporary anyOwned origin (block: BlockDraft) (value: MirValue) =
             if
                 MirValue.isProducedInPlace value
                 && block.Terminator.IsNone
                 && not (isCopy value.Type)
+                && (anyOwned || requiresCleanupWith true value.Type)
             then
                 let local = allocateLocal ()
                 addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
@@ -704,6 +708,9 @@ module internal MirLowering =
                       Type = value.Type }
             else
                 None
+
+        let materializeOwnedTemporary origin block value =
+            materializeTemporary false origin block value
 
         // An observed field of an owned temporary (`View(Box2 { V: Mk() }.V)`) is read from
         // the temporary stored in its statement's hidden local, so the observation is a
@@ -772,7 +779,7 @@ module internal MirLowering =
                 && MirValue.isProducedInPlace root
                 && not (semanticObligation root.Type)
                 ->
-                materializeOwnedTemporary origin block root
+                materializeTemporary true origin block root
                 |> Option.map (fun stored -> project stored fields)
             | _ -> None
 

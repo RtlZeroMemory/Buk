@@ -1975,8 +1975,34 @@ module internal BorrowAccesses =
 
             addReadAccesses accessPass stableMoves pointId terminatorCall roots
 
-            for value in roots |> List.collect values do
-                addValueAccesses rules stableMoves pointId value
+            let evaluated = roots |> List.collect values
+
+            // An exclusive view formed inline only to be read (`a[0]` on the right of
+            // `a[0] += 4`, a constant index BA13 keeps inline; a span formed only for its
+            // Count) reads its source: it forms no exclusive view that outlives the read.
+            let readAddresses =
+                let exclusiveView (value: MirValue) =
+                    match MirOperation.valueClassification accessPass.Origins.Boundary.Calls.Definitions value with
+                    | Some use' -> use'.Classification.ExclusiveUse = ExclusiveLoanUse
+                    | None -> false
+
+                HashSet<MirValue>(
+                    evaluated
+                    |> List.choose (fun value ->
+                        match value.Kind with
+                        | MirUnary(MirViewRead, ({ Kind = MirBinary(_, MirFixedArrayIndex, _) } as address))
+                        | MirUnary((MirMutableSpanCount | MirSpanCount), address) when exclusiveView address ->
+                            Some address
+                        | _ -> None),
+                    HashIdentity.Reference
+                )
+
+            for value in evaluated do
+                if readAddresses.Contains value then
+                    addTransferAccess rules stableMoves pointId value
+                    addCallAndCaptureAccesses rules pointId value
+                else
+                    addValueAccesses rules stableMoves pointId value
 
             addTerminatorAccesses rules pointId terminator terminatorCall
             addInstructionAccesses accessPass loanUses pointId instruction
