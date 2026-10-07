@@ -455,7 +455,15 @@ outermost nominal head constructor. A local argument inside a foreign head is
 not ownership of that head; a type alias does not change ownership. A local
 opaque wrapper is a new owned nominal head. Structural heads have no local
 nominal constructor, so only the interface owner or the existing compiler-known
-intrinsic owner may supply their conformances. Blanket bare-parameter heads
+intrinsic owner may supply their conformances. A builtin head (a scalar, a
+builtin template application such as `Box[T]` or `List[T]`, a tuple, callable
+or fixed array) has no package owner either; besides the interface owner, the
+package that owns the outermost nominal head of an interface argument may
+declare it for that instantiation (`conform u64 to From[Meters]` in the package
+of `Meters`, not `From[List[Meters]]`), as proposed in
+[BH1](../development/decision-log.md#2026-10-07-builtin-head-conformance-ownership-through-an-interface-argument-bh1).
+Any other declaration is rejected (SEM414), and projection publishes by the same
+rule. Blanket bare-parameter heads
 remain absent. Derives follow the same rules as handwritten declarations.
 
 Legal ownership is necessary but does not prove uniqueness. Reject duplicate

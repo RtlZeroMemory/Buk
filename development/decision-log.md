@@ -54,16 +54,20 @@ conformance whose head is an application of a builtin template (`Box[T]`,
 `List[T]`) from its legal declaring package, as it already did for builtin
 scalar heads; the MIR element-index check admits a shared View result for a
 generic Look element read specialized to a Copy element (HIR already did).
-Declaration and publication share one predicate (SEM414): a builtin head
-(scalar, builtin template application, tuple, callable, fixed array) may be
-conformed only by the package that declares the interface or a nominal
-interface argument (`conform u64 to From[Meters]` stays the package of
-`Meters`, as existing first-party programs already relied on); routine reading of
-the ownership rule for generic interfaces, whose identity includes their arguments.
+Declaration and publication share one ownership predicate (SEM414); its
+interface-argument clause is the separate proposed entry BH1 below.
 DECL-CONTAINERS-001 moves the conformances to Std.Memory once it is the
 nominal head owner; HASH-001 keeps their Hash adoption. Strict numeric policy
 over lib: mir work 4,516,524 before and 4,740,732 after (+224,208, +4.96%);
 imported bytes 12,830,903 to 13,052,781.
+
+## 2026-10-07: builtin-head conformance ownership through an interface argument (BH1)
+
+Opened by the PR70 writer at the coordinator's request.
+
+| ID | Recommended default | Status | Blocked members |
+| --- | --- | --- | --- |
+| BH1 | A builtin head (scalar, builtin template application such as `Box[T]` or `List[T]`, tuple, callable, fixed array) has no package owner. Besides the interface's package, the package that owns the **outermost nominal head of an interface argument** may conform a builtin head to that interface instantiation: `conform u64 to From[Meters]` from the package of `Meters`. A local type nested inside a foreign head (`From[List[Meters]]`, `From[Option[Meters]]`) is not ownership. Uniqueness holds through the conformance identity (type, interface, arguments): only the argument's owner can declare that row, and the existing overlap check rejects a duplicate row (SEM293). Declaration (SEM414) and projection publication use this one predicate. Landed corpus already relies on it: `tests/corpus/run/text/hex-user-conversion.buk` and `tests/corpus/run/interfaces/scalar-conversion-through-bound.buk`. A cross-package overlap pair is not constructible today: user packages cannot declare generic interfaces (SEM108), and Kernel declares no blanket builtin-head row over an argument parameter. | proposed — owner ratification requested (public coherence semantics) | none (the implemented predicate preserves landed behavior) |
 
 ## 2026-10-07: ordinary Box parameter borrowing (D-2026-10-07-19)
 

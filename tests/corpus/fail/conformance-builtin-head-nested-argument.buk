@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM414 @ 10:9
+// expect-error: SEM414 @ 11:9
+// Package ownership (proposed BH1): only the outermost nominal head of an interface
+// argument counts; a local Meters nested inside List or Option does not own the row.
+module Main;
+import Std.Kernel.{From};
+struct Meters { Value: i32; }
+conform u64 to From[List[Meters]] { func From(take value: List[Meters]): u64 { return 0; } }
+conform u64 to From[Option[Meters]] { func From(take value: Option[Meters]): u64 { return 0; } }
+export func Main(): i32 { return 42; }

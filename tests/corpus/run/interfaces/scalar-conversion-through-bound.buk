@@ -28,7 +28,7 @@ func Widen[T](take value: T): u64 requires u64: From[T]
 
 func Narrow[T](value: T): u8 fails NumericConversionError requires u8: TryFrom[T]
 {
-    return u8.TryFrom(value);
+    return try u8.TryFrom(value);
 }
 
 export func Main(): i32
