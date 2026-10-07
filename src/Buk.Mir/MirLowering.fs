@@ -1000,11 +1000,13 @@ module internal MirLowering =
         // Tests the binding variants of a pattern in order, each on the previous variant's
         // failure edge, and hands every selected block to `selected`. The last variant, or
         // one that cannot fail, fails to `failure` directly and ends the chain, so no
-        // never-entered test block jumps into the arm or the next test.
+        // never-entered test block jumps into the arm or the next test. Returns whether
+        // the chain enters `failure` at all.
         let branchVariants (start: BlockDraft) subject pattern failure selected =
             use variants = (patternVariants pattern).GetEnumerator()
             let mutable current = start
             let mutable pending = variants.MoveNext()
+            let mutable failed = false
 
             while pending do
                 let variant = variants.Current
@@ -1016,9 +1018,12 @@ module internal MirLowering =
                     current <- next
                 else
                     branchPattern current subject variant selectedBlock.Id failure
+                    failed <- patternCanFail variant
                     pending <- false
 
                 selected selectedBlock variant
+
+            failed
 
         let mutable capturedFailureTarget: (LocalId * BlockId * TypeId) option = None
 
@@ -1857,6 +1862,7 @@ module internal MirLowering =
                         |> Option.iter (fun case -> addCaseCleanup selected (makeCaseCleanupPattern case))
 
                         selected.Terminator <- Some(MirGoto matched.Id))
+                    |> ignore
 
                     matched.Terminator <- Some(MirGoto matchedTarget)
 
@@ -3793,7 +3799,12 @@ module internal MirLowering =
                         finally
                             patternPreview <- previous
 
-                    for arm in arms do
+                    // Once no test edge reaches an arm's successor test (an irrefutable
+                    // pattern whose guard cannot fail), the remaining arms are never
+                    // entered and are not lowered: their blocks would join live code.
+                    let testEntered = ref true
+
+                    for arm in arms |> Seq.takeWhile (fun _ -> testEntered.Value) do
                         let armBlock = createBlock ()
                         let nextTest = createBlock ()
                         // The guard's bindings join the arm on success and end on the
@@ -3808,23 +3819,25 @@ module internal MirLowering =
                             collecting (Some armLocals) (fun () -> declarePattern testBlock observedSubject arm.Pattern)
 
                         let valueStart = armBlock
-                        // The arm value is lowered only where some variant's guard can succeed.
+                        // The arm value is lowered only where some variant's guard can succeed;
+                        // the next test only where a pattern or guard can fail.
                         let valueEntered = ref false
+                        let guardFails = ref false
 
-                        branchVariants testBlock observedSubject arm.Pattern nextTest.Id (fun selected variant ->
-                            let preview =
-                                patternBindings observedSubject variant
-                                |> List.map (fun (local, projected, _) -> local, projected)
-                                |> Map.ofList
+                        let patternFails =
+                            branchVariants testBlock observedSubject arm.Pattern nextTest.Id (fun selected variant ->
+                                let preview =
+                                    patternBindings observedSubject variant
+                                    |> List.map (fun (local, projected, _) -> local, projected)
+                                    |> Map.ofList
 
-                            let commit =
-                                match arm.Condition with
-                                | None -> selected
-                                | Some conditionExpression ->
-                                    let guarded = createBlock ()
+                                let commit =
+                                    match arm.Condition with
+                                    | None -> selected
+                                    | Some conditionExpression ->
+                                        let guarded = createBlock ()
 
-                                    if
-                                        not (
+                                        let succeeds, fails =
                                             collecting (Some guardLocals) (fun () ->
                                                 lowerPreview
                                                     preview
@@ -3832,20 +3845,24 @@ module internal MirLowering =
                                                     conditionExpression
                                                     guarded.Id
                                                     nextTest.Id)
-                                            |> fst
-                                        )
-                                    then
-                                        guarded.Terminator <- Some MirUnreachable
 
-                                    guarded
+                                        if fails then
+                                            guardFails.Value <- true
 
-                            if commit.Terminator.IsNone then
-                                collecting (Some armLocals) (fun () -> commitPattern shared commit variant)
-                                commit.Terminator <- Some(MirGoto valueStart.Id)
-                                valueEntered.Value <- true)
+                                        if not succeeds then
+                                            guarded.Terminator <- Some MirUnreachable
+
+                                        guarded
+
+                                if commit.Terminator.IsNone then
+                                    collecting (Some armLocals) (fun () -> commitPattern shared commit variant)
+                                    commit.Terminator <- Some(MirGoto valueStart.Id)
+                                    valueEntered.Value <- true)
 
                         if not valueEntered.Value then
                             valueStart.Terminator <- Some MirUnreachable
+
+                        testEntered.Value <- patternFails || guardFails.Value
 
                         // Every alternative lowers the guard once on its own path; its
                         // binding locals are shared, so each ends once at the arm's exits.
