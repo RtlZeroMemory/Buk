@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM047
+// expect-error: SEM047 @ 5:55
 module Main;
 union Choice { A(i32), B(i32) }
 export func Main(): i32 { return match Choice.A(42) { .A(take value) | .B(value) => value, }; }

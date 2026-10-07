@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM167
+// expect-error: SEM167 @ 5:27
 module Main;
 @must_drop struct Resource { Marker: i32; }
 export func Main(): i32 { _ = Resource { Marker: 42 }; return 42; }

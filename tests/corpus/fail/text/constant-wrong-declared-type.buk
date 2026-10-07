@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM322
+// expect-error: SEM322 @ 4:19
 module Main;
 const Text: i32 = "text";
 export func Main(): i32 { return 42; }

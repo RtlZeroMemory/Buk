@@ -45,6 +45,15 @@ type PrimitiveFamilyEvidenceAttribute(familyId: string, dimension: string, testI
 
 /// MIR phase transitions whose error is the verifier's text, for tests that assert on that text.
 /// Tests of rejection classification call Pipeline directly and match MirRejection.
+// A theory whose scenario exists only on Windows (it hooks a Win32 import). Elsewhere it is
+// reported as skipped, never as a vacuous pass.
+type WindowsOnlyTheoryAttribute() as this =
+    inherit Xunit.TheoryAttribute()
+
+    do
+        if not (OperatingSystem.IsWindows()) then
+            this.Skip <- "Windows-only scenario: it interposes the Win32 WriteFile import"
+
 module internal MirText =
     let instantiate body =
         Pipeline.instantiate body |> Result.mapError MirRejection.message

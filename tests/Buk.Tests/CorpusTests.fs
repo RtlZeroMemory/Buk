@@ -672,6 +672,48 @@ type CorpusHeaderTests() =
 
     static let error code (position: Corpus.Position option) = code, position
 
+    // The corpus header pins IDs and positions; the specs also fix these wordings: what is
+    // admitted, the failure type or obligation named, and the located Main diagnostic.
+    [<Theory>]
+    [<InlineData("fail/text/constant-local.buk",
+                 "SEM322",
+                 "text constants are admitted only at module and inherent scope")>]
+    [<InlineData("fail/text/constant-associated.buk", "SEM322", "associated StringView constants are not admitted")>]
+    [<InlineData("fail/text/constant-call.buk", "SEM322", "a text constant takes a single string literal")>]
+    [<InlineData("fail/text/constant-missing-type.buk", "SEM322", "requires an explicit StringView annotation")>]
+    [<InlineData("fail/patterns/alternative-binding-names.buk", "SEM047", "pattern alternatives must both bind 'left'")>]
+    [<InlineData("fail/patterns/alternative-binding-types.buk",
+                 "SEM047",
+                 "differ in type or take mode for binding 'value'")>]
+    [<InlineData("fail/control/discard-mustdrop.buk", "SEM167", "discard of 'Resource' would drop a MustDrop obligation")>]
+    [<InlineData("fail/control/fallible-main-mustdrop-no-cleanup.buk",
+                 "SEM138",
+                 "Main failure type 'Problem' has MustDrop obligations")>]
+    [<InlineData("fail/control/fallible-main-display-missing-platform.buk",
+                 "SEM005",
+                 "declare the Std.Platform dependency")>]
+    member _.``spec-mandated diagnostics keep their wording``(path: string, id: string, wording: string) =
+        let casePath = Path.Combine(Corpus.directory (), path)
+
+        let case =
+            match Corpus.parse (File.ReadAllText casePath) with
+            | Ok case -> case
+            | Error problem -> failwithf "%s: invalid corpus header: %s" path problem
+
+        Helpers.withArtifactRoot "corpus-wording" (fun root ->
+            let manifest = Corpus.writePackage root casePath case
+
+            match Service.build manifest (Path.Combine(root, "out")) with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(
+                    diagnostics,
+                    fun diagnostic ->
+                        diagnostic.Id = id
+                        && diagnostic.Range.IsSome
+                        && diagnostic.Message.Contains(wording, StringComparison.Ordinal)
+                )
+            | other -> failwithf "%s: expected %s, got %A" path id other)
+
     [<Fact>]
     member _.``exact directives and free-text comments parse``() =
         let header =
@@ -942,21 +984,20 @@ type EntryFailureNativeTests() =
             Assert.Equal("\u0000\t\n\r\\\"'λ", stdout)
             Assert.Equal("", stderr))
 
-    [<Theory;
+    [<WindowsOnlyTheory;
       InlineData("normal");
       InlineData("panic");
       InlineData("trap");
       InlineData("sink-failure");
       Trait("Category", "Native")>]
     member _.``startup reporting orders Main cleanup formatting and error cleanup``(scenario: string) =
-        if OperatingSystem.IsWindows() then
-            Helpers.withArtifactRoot "entry-order" (fun root ->
-                Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
-                Directory.CreateDirectory(Path.Combine(root, "vendor")) |> ignore
-                let target = Target.admittedHost () |> Helpers.get
+        Helpers.withArtifactRoot "entry-order" (fun root ->
+            Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+            Directory.CreateDirectory(Path.Combine(root, "vendor")) |> ignore
+            let target = Target.admittedHost () |> Helpers.get
 
-                let native =
-                    """
+            let native =
+                """
 __declspec(dllimport) void* __stdcall GetStdHandle(unsigned);
 __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
 __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
@@ -968,19 +1009,19 @@ int __stdcall WriteFile(void* handle, const void* text, unsigned count, unsigned
     return original()(handle, text, count, written, overlapped);
 }
 """
-                    |> fun text -> text.Replace("FAIL_SINK", (if scenario = "sink-failure" then "1" else "0"))
+                |> fun text -> text.Replace("FAIL_SINK", (if scenario = "sink-failure" then "1" else "0"))
 
-                NativeSupport.compileWindowsProbe target.Triple (Path.Combine(root, "vendor")) native
-                |> ignore
+            NativeSupport.compileWindowsProbe target.Triple (Path.Combine(root, "vendor")) native
+            |> ignore
 
-                let action =
-                    match scenario with
-                    | "panic" -> "panic;"
-                    | "trap" -> "trap;"
-                    | _ -> "writer.Write(\"owned\");"
+            let action =
+                match scenario with
+                | "panic" -> "panic;"
+                | "trap" -> "trap;"
+                | _ -> "writer.Write(\"owned\");"
 
-                let source =
-                    $"""@link(trace) module Main;
+            let source =
+                $"""@link(trace) module Main;
 import Std.Kernel.Format.{{DisplayFormat, TextWriter}};
 export extern unsafe func Mark(code: i32): i32 [noalloc, no_panic, no_trap];
 func Record(code: i32) [noalloc, no_panic, no_trap] {{ unsafe "the native test probe writes an ordering marker without acquiring ownership" {{ Mark(code); }} }}
@@ -990,19 +1031,19 @@ conform Problem to DisplayFormat {{ func Display[W](self, change writer: W) fail
 export func Main() fails Problem {{ use inside = Marker {{}}; fail Problem {{}}; }}
 """
 
-                File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
-                let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+            File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+            let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-                let dependency name =
-                    Path.GetRelativePath(root, Path.Combine(repository, "lib", name)).Replace('\\', '/')
+            let dependency name =
+                Path.GetRelativePath(root, Path.Combine(repository, "lib", name)).Replace('\\', '/')
 
-                let kernel = dependency "Std.Kernel"
-                let platform = dependency "Std.Platform"
-                let manifest = Path.Combine(root, "buk.toml")
+            let kernel = dependency "Std.Kernel"
+            let platform = dependency "Std.Platform"
+            let manifest = Path.Combine(root, "buk.toml")
 
-                File.WriteAllText(
-                    manifest,
-                    $"""[package]
+            File.WriteAllText(
+                manifest,
+                $"""[package]
 name = "entry-order"
 kind = "executable"
 root = "src"
@@ -1025,30 +1066,30 @@ order = [{{ input = "probe" }}]
 kind = "static-archive"
 path = "vendor/probe.lib"
 """
-                )
+            )
 
-                Service.grantResolvedAuthority manifest (Helpers.platformAuthorityPackages @ [ "entry-order" ])
-                |> Helpers.get
-                |> ignore
+            Service.grantResolvedAuthority manifest (Helpers.platformAuthorityPackages @ [ "entry-order" ])
+            |> Helpers.get
+            |> ignore
 
-                let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
-                let code, stdout, stderr = Corpus.execute artifact.ExecutablePath root
+            let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+            let code, stdout, stderr = Corpus.execute artifact.ExecutablePath root
 
-                let expected =
-                    match scenario with
-                    | "panic" -> "[M]error: [F][E]"
-                    | "trap" -> "[M]error: [F]"
-                    | "sink-failure" -> "[M][E]"
-                    | _ -> "[M]error: [F]owned\n[E]"
-
-                // Trap stays fatal without cleanup: the original error is never discharged.
+            let expected =
                 match scenario with
-                | "panic" -> Assert.Equal(101, code)
-                | "trap" -> Assert.DoesNotContain(code, [ 0; 1; 101 ])
-                | _ -> Assert.Equal(1, code)
+                | "panic" -> "[M]error: [F][E]"
+                | "trap" -> "[M]error: [F]"
+                | "sink-failure" -> "[M][E]"
+                | _ -> "[M]error: [F]owned\n[E]"
 
-                Assert.Equal("", stdout)
-                Assert.Equal(expected, stderr))
+            // Trap stays fatal without cleanup: the original error is never discharged.
+            match scenario with
+            | "panic" -> Assert.Equal(101, code)
+            | "trap" -> Assert.DoesNotContain(code, [ 0; 1; 101 ])
+            | _ -> Assert.Equal(1, code)
+
+            Assert.Equal("", stdout)
+            Assert.Equal(expected, stderr))
 
     [<Fact; Trait("Category", "Native")>]
     member _.``canonical prelude repair preserves unrelated imports and rechecks``() =
