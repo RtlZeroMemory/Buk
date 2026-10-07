@@ -197,10 +197,7 @@ func Add(change items: SmallList[Resource, 3], marker: i32)
 
                             let source =
                                 common
-                                    .Replace(
-                                        "{CapacityError, Option, Rejected}",
-                                        "{CapacityError, From, Option, Rejected}"
-                                    )
+                                    .Replace("{CapacityError, Rejected}", "{CapacityError, From, Rejected}")
                                     .Replace(
                                         "import Std.Kernel.{Discharge};",
                                         "import Std.Kernel.{Discharge}; import Std.Memory.{BoundsError};"

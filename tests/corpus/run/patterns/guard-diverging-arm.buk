@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 42
+// A guard that always diverges leaves its arm value unentered; the resource
+// moves only in the arm that runs.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) {} }
+func ConsumeMatched(take value: Resource): i32 { let marker = value.Marker; value.Close(); return marker; }
+func Run(choose: bool): i32
+{
+    use value = Resource { Marker: 42 };
+    let result = match choose { true if panic => 0, _ => ConsumeMatched(take value), };
+    return result;
+}
+export func Main(): i32 { return Run(false); }

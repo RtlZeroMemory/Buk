@@ -3808,6 +3808,8 @@ module internal MirLowering =
                             collecting (Some armLocals) (fun () -> declarePattern testBlock observedSubject arm.Pattern)
 
                         let valueStart = armBlock
+                        // The arm value is lowered only where some variant's guard can succeed.
+                        let valueEntered = ref false
 
                         branchVariants testBlock observedSubject arm.Pattern nextTest.Id (fun selected variant ->
                             let preview =
@@ -3839,7 +3841,11 @@ module internal MirLowering =
 
                             if commit.Terminator.IsNone then
                                 collecting (Some armLocals) (fun () -> commitPattern shared commit variant)
-                                commit.Terminator <- Some(MirGoto valueStart.Id))
+                                commit.Terminator <- Some(MirGoto valueStart.Id)
+                                valueEntered.Value <- true)
+
+                        if not valueEntered.Value then
+                            valueStart.Terminator <- Some MirUnreachable
 
                         // Every alternative lowers the guard once on its own path; its
                         // binding locals are shared, so each ends once at the arm's exits.
