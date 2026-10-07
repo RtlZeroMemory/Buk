@@ -57,12 +57,22 @@ Paved APIs are callback-scoped:
 
 ```buk
 mutex.WithLock(|change state: State| { state.Count += 1; });
+mutex.WithLock(|change queue: Jobs| queue.Push(take job));
 lock.WithRead(|State state| Observe(state));
 lock.WithWrite(|change state: State| Update(change state));
 ```
 
 The declaration-shaped callback parameter is scoped and nonescaping by default;
-its `[nonblocking]` ceiling also requires Direct execution. Success, typed
+its `[nonblocking]` ceiling also requires Direct execution. Every lock callback,
+and Once's initializer, is invoked at most once, so it is a one-shot
+`func take` parameter: it may consume and mutate captured caller state. The
+callee registers it for ordinary cleanup at entry (`use pending = take action;`),
+before acquisition, and invocation consumes it. When ordinary access to a
+poisoned lock panics before the callback runs, Panic cleanup releases the guard
+first and then runs the callback's verified cleanup. Repair invokes its action
+on poisoned state by design. When a Once is already Ready, GetOrInit runs its
+initializer's cleanup without invoking it. None of these APIs takes a
+Discharge parameter for the uninvoked callback. Success, typed
 failure, and controlled exit release normally; typed failure does not poison.
 Panic during exclusive mutation sets poison while exclusive ownership is held,
 then runs the guard's static release/unlock cleanup, then publishes the

@@ -425,10 +425,10 @@ union ServerRunError
 
 func RunServer(in storage: Allocator) fails ServerRunError
 {
+    let pools = [TaskPool { Bytes: 2048, Count: 1024 }];
     let config = RuntimeConfig.Create(
         workers: 1,
-        frameCapacity: 1024,
-        frameBytes: 2048,
+        taskPools: pools.AsSpan(),
         handleCapacity: 1024,
     ) catch { error => fail .Config(error), };
     return RuntimeHost.Run(

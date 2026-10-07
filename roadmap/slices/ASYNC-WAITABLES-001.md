@@ -1,56 +1,283 @@
-# ASYNC-WAITABLES-001: D: real waiters, channels and timers
+# ASYNC-WAITABLES-001: Sprint 4, waiting: time, synchronization, channels and selection
 
 | Field | Value |
 | --- | --- |
-| Lane | M (Era 3; compiler owners coordinated for A0/A1/B) |
+| Lane | M (compiler owners coordinated for entry plans) |
+| Sprint | 4 of 8 in the [async sprint plan](../async-sprint-plan.md) |
 | Minimum review tier | C |
-| Depends on | ASYNC-SCOPES-001; STD-SYS-001; STD-PLATFORM-001; STD-TIME-001; Std.Sync native mutex/condition/atomic evidence qualified in STD-PLATFORM-001 |
-| Decisions | AT1; existing SB6/SB8/SB11/SB15 |
-| Profile | advanced-concurrency (add exact target/provider lanes before support claims) |
-| Status | queued; accepted design, implementation not started by the design freeze |
+| Depends on | ASYNC-SCOPES-001; ASYNC-PROTOCOL-001 (models P5–P7); STD-TIME-001 (monotonic domains and Deadline); STD-PLATFORM-001 (qualified Std.Sync and the AT4 callback contracts); fixed resource-array ownership as Sprint 1's probe names it (for `Select.Any`) |
+| Unblocks | ASYNC-WORKERS-001 |
+| Decisions | AT1, AT3, AT4, AT7; SB6, SB8, SB11, SB15 |
+| Profile | advanced-concurrency |
+| Status | queued |
 
 ## Goal
 
-Shared bounded waiter machinery for runtime Mutex/Semaphore/Signal/Channel, retained signal cohorts and one settled-deadline heap node per task.
+Everything a task waits on, on one lane:
+- per-task timers and deadline sources;
+- `Runtime.WithDeadline` and `Shield`, with authenticated entry plans;
+- the runtime Mutex with grant/commit callback semantics;
+- Semaphore and ManualResetSignal cohorts;
+- the bounded Channel;
+- lossless selection (`Select.Two`, `TwoAndDrain`, `DrainSet`, `Select.Any`)
+  with rotation.
 
-## Scope and owners
+Every timeout is a matching-domain monotonic Deadline, and tests drive time with
+FakeMonotonic.
 
-FIFO grant/claim, cancel before/after commit, poison, channel payload disposition, signal cohort pool/cursor, shielding and minimum unsettled deadlines. Declares and implements the grant-kind `Semaphore.BeginAcquire` and `ManualResetSignal.BeginWait`, with one retained source settlement gate for each claim/grant record (machinery section 6).
+## Entry criteria
 
-The unique contract is [runtime machinery](../../std/runtime-machinery.md),
-with [Runtime](../../std/runtime-async.md), [async execution](../../language/async-execution.md),
-[Foundation](../../std/foundation-api.md), [MIR](../../compiler/mir.md) and
-[projection](../../compiler/projection-interface.md) as relevant canonical owners.
-[The plan](../async-threading-machinery-proposal-plan.md) fixes sequencing.
+- Sprint 3 has landed: operations, containment and scopes.
+- Sprint 1 models P5 (waitables), P6 (time) and P7 (selection) are clear.
+- STD-TIME-001 and STD-PLATFORM-001 have landed.
 
-## Acceptance and tests
+## Milestones and technical design
 
-Full/empty channel over arbitrarily many turns without extra frames; FIFO no bypass; permit handoff cancellation; MustDrop payload counts; Set/Reset delayed waiters, concurrent setters, last-waiter free while broadcaster paused; sole ungranted waiter cancels, its cohort is reused by another signal, then Set/register on the original signal; Select retargets a linked signal/semaphore/channel waiter while the source publishes; a grant is one source-gate transition, so an operation handed to another task, a Direct Abandon (returning the permit in the same transition) and Select classification all see Granted or ungranted, never a half-delivered unit; clock ties, shielded expiry once, timer removal before frame reuse.
+### M1. Time and control ([machinery §16, §7](../../std/runtime-machinery.md#16-timers-deadlines-and-blocking-jobs))
 
-Apply the machinery section-18 matrix: positive, negative, boundary, race,
-cleanup and source-free evidence. Record exact tests/targets and remaining
-limitations. Models require A0 mutation sensitivity; native execution cannot
-be replaced by compilation. Do not advance ledgers from design text.
+1. **Timer node.** Each task has one embedded indexed heap node in its home
+   lane's heap. It tracks the task's minimum unsettled deadline source: lexical
+   `WithDeadline` sources and explicit Until waits. Each source has a settled
+   bit in stable frame or task storage.
+2. **Expiry.**
+   - The lane settles every due source.
+   - A lexical source latches `CancellationReason.DeadlineElapsed`.
+   - An explicit source is marked due and its consumer notified. The consumer
+     checks or claims its source under the owning gate before choosing timeout,
+     so a committed grant or message wins.
+   - A settled source never rearms. Removing a wait or leaving a scope removes
+     its contribution before its storage dies.
+3. **Clocks.**
+   - The time sources are QueryUnbiasedInterruptTimePrecise on Windows and
+     CLOCK_MONOTONIC on Linux.
+   - Durations convert with overflow checks, and native relative waits round
+     up.
+   - A native timed wait rechecks the semantic clock when it returns, so a
+     deadline is never early.
+   - FakeMonotonic drives the same heap.
+4. **WithDeadline.**
+   - It combines matching-domain deadlines by the earliest value.
+   - It checks time at entry, at each real suspension boundary and at exit, and
+     invokes its committed action once, even when the deadline is already due.
+   - `outcomeDischarge` owns R or E when cancellation wins at exit.
+   - Children inherit the effective deadline value, never a frame pointer.
+5. **Shield.**
+   - `suspends always`.
+   - It masks cancellation observation, never budget, yielding or FrameBudget.
+   - Requests latch, and only the outermost exit observes them; inner Until
+     timeouts still return `DeadlineElapsed`.
+   - `outcomeDischarge` owns R or E when cancellation wins at exit.
+6. **Entry plans.** The compiler's authenticated control plans:
+   - establish Shield's mask before any observation;
+   - enter a committed root or deadline action before its first cancellable
+     boundary;
+   - forbid a caller-side poll that would skip either.
 
-### Follow-up self-review acceptance cases
+   They are verified source-free and never recognized by the function's name.
+7. **Root and Checkpoint.**
+   - Root cancellation maps to `RuntimeRunError.Cancelled(reason)` after drain;
+     FrameBudget keeps its Capacity mapping.
+   - Checkpoint's deadline-settlement step and Shield mask attach to the hooks
+     Sprint 2 left.
 
-Implement the explicit WithDeadline surface and always-suspending Shield,
-including already-due committed Direct actions, already-cancelled Shield
-entry, mandatory FrameBudget exit, nested shield masks, first
-reason retention, root Cancelled mapping, inherited child deadlines and wrong
-domain rejection. A due timer does not choose timeout before an already-granted
-permit/message scan. Unclaimed Select losers retain their source link and FIFO
-position; Abandon still disposes owned inputs. Keep signal cohort membership
-rights through observation/withdrawal.
+### M2. Synchronization ([machinery §9–§10](../../std/runtime-machinery.md#9-synchronization-and-channels))
 
-## Std use and adoption list
+1. **Mutex.** `Mutex[T,C]` with `Create` (`RuntimeMutexCreate`, which returns
+   the value on failure), `IntoInner` and `Release`.
+2. **Mutex callbacks** (AT4). `WithLock`, `WithLockUntil` and `Repair` take a
+   `func take` action registered for ordinary cleanup at entry.
+   - The gate protects the held and poison state and the FIFO waiter list.
+   - Release hands ownership to the oldest waiter (the grant), then notifies
+     outside the gate.
+   - Cancellation or the deadline is observed only before the grant commits; the
+     uninvoked action's cleanup then runs outside every gate.
+   - After the grant, the action runs exactly once and its outcome is delivered.
+   - Typed failure does not poison. Panic poisons, releases, then publishes.
+3. **Semaphore.** `Create` reports its four `SyncError` cases.
+   - `Acquire`, `AcquireUntil` and `BeginAcquire` are grant-kind.
+   - `Permit` is suspension-safe, and its cleanup returns capacity Directly.
+   - A return grants at most one successor under the gate.
+4. **ManualResetSignal.** Immutable cohorts, a cursor-batched `Set`, `Reset`,
+   and `Wait`, `WaitUntil` and `BeginWait` (grant-kind).
+   - The cohort pool is bounded by `totalRegions + operationCapacity`.
+   - Last-waiter reclamation follows the three-step order under the signal gate.
+   - Reset never revokes a grant.
 
-Delete recursive retries/poll loops and duplicate runtime mutex algorithms. Reuse temporal and Sync owners; preserve DeadlineOutcome and SendUntil ownership.
+### M3. Channels
 
-## Publication
+1. `Channel.Create[T,C](capacity:, runtime:, in:, discharge:)`, with the no-op
+   discharge only for obligation-free T.
+2. **Sender.** `Retain` is the only multi-producer claim. It also has `Send`,
+   `SendUntil` (which returns T on `DeadlineElapsed`), `TrySend`
+   (Sent/Full/Closed returning T), `SendBlocking` (Blocking, only off runtime
+   lanes) and `Close`.
+3. **Receiver.** `Receive` returns None only when the channel is closed and
+   drained. It also has `ReceiveUntil`, `BeginReceive` (claim-kind), `Drain`
+   with a no-panic consumer, `Finish` and `Abandon`.
+4. **Waiters.** The FIFO waiter head owns the next claim opportunity. A
+   cancelled head wakes its successor, and `TryReceive` never bypasses admitted
+   receivers.
+5. **Payload ownership.** A pending send owns its payload until commit, a
+   returned failure or a drained containment transfer. Queued MustDrop payloads
+   are settled exactly once at the last sender's close and at receiver Finish.
+   Consumer and discharge callbacks run outside the gate.
 
-One writer, one production owner per mechanism, required tier-C independent
-reviews and matching S3 receipt through buk.ps1. Update the language/Std ledgers,
-architecture and primitive inventory only for facts this slice implements and
-tests. An upstream compiler prerequisite is repaired at its owner before the
-dependent Std export, never bypassed with an intrinsic or verifier exception.
+### M4. Selection ([machinery §11](../../std/runtime-machinery.md#11-selection-preserves-losers))
+
+1. `Select.Two` and `TwoAndDrain` take heterogeneous inputs. `Select.Any` takes a
+   positive static `[Operation[T]; N]`; N = 0 is rejected at compile time.
+   Both take `start: usize = 0`.
+2. **Scan.** It is cyclic from `start % N`, with overflow-free indices and
+   results in source positions. A deadline is chosen only after a full scan
+   finds nothing.
+3. **Classification** happens under each input's settlement gate:
+   - completion losers are cancel-requested and retained;
+   - an unclaimed claim or ungranted grant returns live, keeping its FIFO
+     position and source membership;
+   - a terminal loser returns its outcome.
+4. **DrainSet.**
+   - It owns every losing outcome or live operation.
+   - `Finish` returns the `LoserOutcome`s without discharging them.
+   - `DeferTo` and `DeferToRuntime` move them to containment under the captured
+     policies.
+   - There is no allocation and no `AllocationRejected`.
+5. **Inputs exercised:** channel `BeginReceive`, semaphore `BeginAcquire`, signal
+   `BeginWait`, Scope and ChildSet `BeginNext`, and ExternalCompletion operations
+   from the fake completion driver.
+
+## Out of scope
+
+- Multiple lanes and cross-lane wake-ups: Sprint 5 reruns these suites across
+  lanes.
+- Native IO operations as Select inputs (Sprints 6–7).
+- A Runtime Once.
+
+## Acceptance
+
+1. A due timer marks the source due. A grant or message committed before the
+   consumer's check wins over timeout, with both orders under hooks.
+2. A settled source never rearms, and a shielded expiry is settled once, with
+   no repeated wakes.
+3. WithDeadline combines nested deadlines by the earliest value.
+   - An already-due deadline still invokes the action once.
+   - `outcomeDischarge` owns the outcome when cancellation wins at exit.
+   - A child inherits the deadline value.
+4. Shield:
+   - an already-cancelled caller entering Shield still invokes the action;
+   - nested masks keep the first reason;
+   - inner Until timeouts return data;
+   - FrameBudget is never masked.
+5. The entry plans are verified source-free. A forged plan, or a caller-side
+   poll before entry, is rejected.
+6. Root cancellation returns `RuntimeRunError.Cancelled(reason)` after drain;
+   FrameBudget returns Capacity.
+7. A deadline is never early on either platform's clock, and a wrong domain is
+   rejected at compile time.
+8. Checkpoint settles a due deadline before observing; under Shield it does not
+   observe, but it still charges and yields.
+9. Mutex WithLock:
+   - cancellation or deadline before the grant cleans up the action once and
+     never invokes it;
+   - after the grant, the action runs once and its outcome is delivered without
+     another observation;
+   - a consuming capture and a mutating capture both work.
+10. Mutex poison: typed failure does not poison, Panic poisons, Repair clears on
+    success, and IntoInner reports Healthy or Poisoned.
+11. FIFO handoff has no bypass. Cancelling the waiter at the head passes the
+    grant to its successor.
+12. Semaphore grants exactly one permit per return. A cancel before the grant
+    unlinks; a cancel after it returns the permit once; a Permit held across
+    await is released once.
+13. Signal: Set grants every registered waiter, and Reset cannot revoke. A
+    delayed waiter, a paused cursor, last-waiter reclamation and cohort reuse by
+    another signal are all safe.
+14. Channel:
+    - capacity is enforced;
+    - each TrySend case returns the payload;
+    - SendUntil returns T on timeout;
+    - Receive returns None only after close and drain;
+    - claim semantics hold: losing or cancelling before the claim consumes
+      nothing.
+15. Channel MustDrop payloads are settled exactly once across pending send,
+    queue, cancel-after-claim, Drain, the last sender's close and Finish.
+16. Select:
+    - both inputs ready before the scan;
+    - readiness after an input was visited;
+    - deadline ties;
+    - an untouched losing channel message;
+    - an ungranted FIFO position kept;
+    - a nonterminating loser that does not delay the winner;
+    - rotation with start ≥ N and with N = 1;
+    - Any with N = 0 rejected.
+17. DrainSet Finish returns each `LoserOutcome` without discharge. DeferTo moves
+    them to containment, and exactly-once disposition holds on Panic and
+    cancellation exits.
+18. Every operation in this sprint keeps its storage and region retained until
+    drain.
+19. The ready path stays free of parks and queueing for ready claims and grants
+    (structural counters).
+20. Source-free parity holds for every new public declaration and entry plan.
+21. Recursive retries, poll loops, duplicate mutex algorithms, Select allocation,
+    `AllocationRejected` and silent loser discharge are removed, with callers
+    migrated.
+
+## Test plan
+
+| ID | Type | Scenario | Expected | Lanes |
+| --- | --- | --- | --- | --- |
+| T1 | DRT | due timer against a committed grant, both orders under hooks | grant wins | both |
+| T2 | DRT | shielded expiry followed by many turns (FakeMonotonic) | settled once; no rearm | both |
+| T3 | COR | WithDeadline nesting, already due, outcome at exit, child inheritance | as specified | both |
+| T4 | DRT | Shield entry when already cancelled, nested masks, inner Until, FrameBudget inside Shield | as specified | both |
+| T5 | UNIT | forged entry plan; caller-side poll before Shield entry | CodegenReady rejects | both |
+| T6 | DRT | root cancelled against FrameBudget | Cancelled against Capacity | both |
+| T7 | NAT | native clock rounding and lateness recheck | never early | Windows, Linux (`Platform` per OS) |
+| T8 | COR fail | Deadline from another domain | domain diagnostic | both |
+| T9 | DRT | Checkpoint with a due deadline; Checkpoint under Shield | order as specified | both |
+| T10 | DRT | WithLock cancellation and deadline racing the grant, with consuming captures | cleanup once before grant; outcome after | both |
+| T11 | COR | WithLock with consuming and mutating captures; await inside callback (fail) | run; rejection | both |
+| T12 | DRT | poison, Repair, IntoInner | as specified | both |
+| T13 | DRT | FIFO handoff, head cancel, no bypass | as specified | both |
+| T14 | DRT | semaphore grant, cancel before and after grant, Permit across await | exactly-once counts | both |
+| T15 | DRT | signal cohorts: delayed waiter, paused cursor, reclamation, cross-signal reuse | invariants hold | both |
+| T16 | COR | channel API matrix with obligation-free and MustDrop payloads | as specified; cleanup counts exact | both |
+| T17 | DRT | channel claim races and cancel-successor wake | nothing consumed by a loser | both |
+| T18 | DRT | Select matrix from A16 | as specified | both |
+| T19 | COR fail | `Select.Any` with N = 0 | diagnostic | both |
+| T20 | DRT | DrainSet Finish, DeferTo, Panic and cancel exits | exactly-once disposition | both |
+| T21 | FI | backing retention for pending waits and selections at cancel | no early free | both |
+| T22 | STR | ready claims and grants | no park or enqueue | both |
+| T23 | SF | source-free consumers of every new declaration | parity | both |
+| T24 | MEAS | signal broadcast of 10,000 waiters; channel throughput | recorded | Windows, Linux |
+
+## Review surfaces
+
+1. **Time and control.** Timer settlement, WithDeadline, Shield, entry plans,
+   Checkpoint integration and clocks.
+2. **Waitable, channel and selection protocols.** Grant and claim
+   classification, cohorts, payload ownership and rotation.
+3. **Evidence.** Determinism with fake time, matrix completeness, source-free
+   parity and removal of the old routes.
+
+## Greenfield
+
+- **Adds:** timers, WithDeadline, Shield, runtime Mutex, Semaphore, Signal,
+  Channel and selection.
+- **Deletes:** recursive retries and poll loops, duplicate runtime mutex
+  algorithms, Select allocation, `AllocationRejected` and silent loser discharge,
+  with every caller migrated.
+- **Keeps:** the `DeadlineOutcome` and `SendUntil` ownership shapes.
+
+## Evidence
+
+May add evidence to `std.async-core` and `std.bounded-n-way-selection`. The
+selection row may reach `implemented` only after the native input rows of
+Sprints 6–7.
+
+## Exit and stop conditions
+
+- A P5–P7 counterexample, or a contradiction found under fake time, stops the
+  sprint until the machinery contract is repaired.
+- If fixed resource-array ownership is unavailable, `Select.Any` waits for its
+  owner. The rest of the sprint still lands, and Any is recorded as a follow-up
+  with its blocker.

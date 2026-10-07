@@ -279,14 +279,17 @@ envelope to the observation owner before reclamation. Direct specialization
 deletes the suspension ABI for that call.
 
 After specialization, the final graph (including generated suspending adapters
-and exit-drain states) produces authenticated async-companion FrameDemand and
-MaxSlotBytes (including typed root output) for closed acyclic calls; cyclic/open dispatch requires an
-explicit task budget. Admission reserves the entire demand before invocation.
-Bounded tasks cannot exhaust frames in nested calls. Budget overrun drains and
-cancels only that task with FrameBudget; root admission/overrun becomes host
-Capacity. A terminal unobserved root retains one slot and credit. RuntimeHost
-preallocates aligned storage; no hidden heap, native-stack retention or
-hostwide nested-capacity cancellation remains in the accepted design.
+and exit-drain states) produces authenticated async-companion TaskBytes and
+ChainBytes for closed acyclic calls. They cover the root envelope with its typed
+output plus the largest live frame chain in bytes, with the per-target frame
+unit and alignment charges. Cyclic/open dispatch requires an explicit byte
+budget. Admission reserves one continuation region covering the logical size
+before invocation, and nested frames are bump-allocated inside it. Bounded
+tasks cannot exhaust storage in nested calls. Budget overrun drains and cancels
+only that task with FrameBudget; root admission/overrun becomes host Capacity.
+A terminal unobserved root retains its region. RuntimeHost preallocates aligned
+pools; no hidden heap, native-stack retention or hostwide nested-capacity
+cancellation remains in the accepted design.
 
 Authenticated cancellation-entry plans establish Shield's mask before a poll
 and invoke a committed root/deadline action before observing cancellation at

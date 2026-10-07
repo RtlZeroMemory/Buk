@@ -1,59 +1,217 @@
-# ASYNC-WINDOWS-001: F: Windows IOCP vertical
+# ASYNC-WINDOWS-001: Sprint 6, Windows IOCP backend
 
 | Field | Value |
 | --- | --- |
-| Lane | M (Era 3; compiler owners coordinated for A0/A1/B) |
+| Lane | M |
+| Sprint | 6 of 8 in the [async sprint plan](../async-sprint-plan.md); may run in parallel with Sprint 7 |
 | Minimum review tier | C |
-| Depends on | ASYNC-WORKERS-001 |
-| Decisions | AT1; existing SB6/SB8/SB11/SB15 |
-| Profile | advanced-concurrency (add exact target/provider lanes before support claims) |
-| Status | queued; accepted design, implementation not started by the design freeze |
+| Depends on | ASYNC-WORKERS-001; ASYNC-PROTOCOL-001 (model P8) |
+| Unblocks | STD-RUNTIME-001 |
+| Decisions | AT1, AT7; SB6, SB8, SB11, SB15 |
+| Profile | advanced-concurrency (the Windows cases carry `Platform=windows`) |
+| Status | queued |
 
 ## Goal
 
-Windows socket and explicit file/stdio adapters with stable request cores, IOCP publication and registration retirement.
+The Windows x64 native provider for the portable IO core:
+- one IOCP per execution lane;
+- stable request cores with packet, issuing and control rights;
+- socket readiness and completion operations;
+- explicit overlapped files on reserved blocking submission jobs;
+- stdio and console through the Blocking provider;
+- registration retirement;
+- native operations as Select inputs.
 
-## Scope and owners
+It implements only the Windows backend behind Sprint 5's registration,
+association and IO types.
 
-Packet/issuing/control rights, zero-byte stream readiness, completion writes/accept/connect/datagrams, offloaded overlapped file submission and transactional pool admission. Declares the concrete Windows byte Begin* entries using Foundation `IoStart`/`IoCompletion`, and implements the association protocol, including `QueuedAtAssociation` Direct starts and Faulted association.
+## Entry criteria
 
-The unique contract is [runtime machinery](../../std/runtime-machinery.md),
-with [Runtime](../../std/runtime-async.md), [async execution](../../language/async-execution.md),
-[Foundation](../../std/foundation-api.md), [MIR](../../compiler/mir.md) and
-[projection](../../compiler/projection-interface.md) as relevant canonical owners.
-[The plan](../async-threading-machinery-proposal-plan.md) fixes sequencing.
+- Sprint 5 has landed: the portable IO core, BlockingExecutor and lanes.
+- Sprint 1 model P8 (IOCP rights, zero-byte probe ownership) is clear.
 
-## Acceptance and tests
+## Milestones and technical design ([machinery §13](../../std/runtime-machinery.md#13-windows-iocp))
 
-Immediate success plus packet exactly once; pending; no-packet failure; packet-before-return; CancelIoEx success/not-found versus original completion; stale handle/batch; probe errors once; partial read/write; empty/truncated UDP; native association races and Faulted association code parity; idle-socket read cancel, then read, then Close with exactly one probe packet; queued file submission job cancelled before it runs; per-entry status via WSAGetOverlappedResult/GetOverlappedResult, including peer reset surfacing as ERROR_NETNAME_DELETED; error capture before ambient error state changes; pool full returns buffer; borrowed frame versus owned op drain; source-free/native x64 and each newly claimed triple.
+### M1. Ports, association and completion
 
-Apply the machinery section-18 matrix: positive, negative, boundary, race,
-cleanup and source-free evidence. Record exact tests/targets and remaining
-limitations. Models require A0 mutation sensitivity; native execution cannot
-be replaced by compilation. Do not advance ledgers from design text.
+1. **The port is the lane's wait source.**
+   - One IOCP per lane; only that lane dequeues it.
+   - `GetQueuedCompletionStatusEx` is the lane's wait.
+   - A posted control packet is the lane doorbell. It replaces the Sprint 2/5
+     event, so a lane has exactly one wait source.
+2. **Association.**
+   - Every handle is associated with its event home's port before its first
+     overlapped request.
+   - `SetFileCompletionNotificationModes` is never called with
+     `FILE_SKIP_COMPLETION_PORT_ON_SUCCESS`.
+   - Adopted handles whose mode cannot be established are rejected.
+3. **Rights and submission.**
+   - The issuing, original-packet and control rights are armed before each
+     call.
+   - Immediate success and `ERROR_IO_PENDING` both complete through IOCP.
+   - Only a documented no-packet immediate failure publishes locally and retires
+     the unused packet right.
+   - A packet may arrive before the submitting call returns; its consumer waits
+     for the issuing right.
+   - A per-API submit-result table is maintained in the tests.
+4. **Completion.**
+   - Each dequeued entry is normalized individually: `WSAGetOverlappedResult`
+     for Winsock and `GetOverlappedResult` for files and pipes, with
+     `fWait=false`, on the original issuing handle (the listener for AcceptEx).
+   - `OVERLAPPED_ENTRY.Internal` is never read.
+   - Errors are captured immediately at the failing call.
+   - A dequeue error with a non-null OVERLAPPED is an operation outcome; port
+     errors are separate.
+   - Status and count have separate validity: a failed
+     `WSAGetOverlappedResult` leaves the count unknown, never zero.
+5. **Cancellation.**
+   - `CancelIoEx` is a request only, and `ERROR_NOT_FOUND` does not prove that
+     no original packet remains.
+   - The control right covers the CancelIoEx return; the original packet right
+     covers the original IOCP event.
 
-### Follow-up self-review acceptance cases
+### M2. Sockets
 
-Test starts from a native thread that exits immediately, routing native socket
-issue to a long-lived host lane; file issue remains on reserved blocking jobs.
-Normalize using the original issuing handle (AcceptEx listener), fWait=false,
-and immediate error capture. On failed WSAGetOverlappedResult, poisoned/unchanged
-out-count storage must never become a valid zero count. Test documented packet
-counts versus unknown progress, initialized returned backing, truncation
-metadata validity, empty stream destination versus positive-length EOF, and
-probe packet-before-return/control-return retirement. Accepted sockets consume
-pre-reserved registration capacity, including canceled accepts. Qualify
-AcceptEx with no initial data, address padding, accept/connect context setup
-failures, positive-linger rejection and provider-owned file close.
+1. **Stream read.**
+   - A zero-byte `WSARecv` readiness probe, owned by the registration's read
+     direction core (one per registration), then a nonblocking `recv` claim.
+   - A probe error is stored and consumed once.
+   - Cancelling a read claim does not wait for the probe.
+   - Close cancels the probe and waits for its issuing, packet and control
+     rights.
+   - A zero-capacity read does no IO and does not establish EOF. A zero result
+     from a positive-length `recv` establishes EOF.
+2. **Stream write.** Completion-kind `WSASend` with owned or stable backing; a
+   partial count is returned.
+3. **Accept and connect.**
+   - AcceptEx with a receive length of zero, both address areas sized, and
+     `SO_UPDATE_ACCEPT_CONTEXT` before the socket is exposed. The child
+     registration slot and the native candidate are reserved before posting,
+     including for cancelled accepts.
+   - ConnectEx after the required bind, with `SO_UPDATE_CONNECT_CONTEXT`.
+   - Setup failures are owned terminal outcomes.
+4. **Datagrams.** `WSARecvFrom` keeps the buffer, flags, address and length
+   alive. An empty datagram is a real message. `WSAEMSGSIZE` keeps the
+   truncation and the initialized prefix. No overlapped `MSG_PEEK`.
+5. **Policy.**
+   - Native socket commands run on the long-lived event-home lane, including
+     starts from short-lived native threads.
+   - Positive `SO_LINGER` is rejected on this route.
 
-## Std use and adoption list
+### M3. Files, stdio and Select inputs
 
-Use Sys.Windows ABI and safe Platform handles; no ambient error reconstruction or completion suppression. Add exact API submit-result tables to maintained tests.
+1. **WindowsOverlapped files.**
+   - The provider submits `ReadFile` and `WriteFile` on a reserved
+     BlockingExecutor job (submission can block; see KB156932) and completes
+     through IOCP.
+   - Request storage and the job slot are reserved before Started. A full pool
+     rejects and returns the buffer.
+   - A queued submission job can be cancelled before it runs.
+   - Offsets are explicit, and flush, close and metadata calls stay on the
+     provider boundary.
+2. **Blocking route.** Console, redirected stdio and DNS use the Blocking
+   provider.
+3. **Select.** A socket read claim, write completion, accept, datagram and file
+   read act as Select inputs and losers. Completion losers return their buffer
+   and prefix.
+4. **Shutdown** with pending packets drains every right before freeing storage.
 
-## Publication
+## Out of scope
 
-One writer, one production owner per mechanism, required tier-C independent
-reviews and matching S3 receipt through buk.ps1. Update the language/Std ledgers,
-architecture and primitive inventory only for facts this slice implements and
-tests. An upstream compiler prerequisite is repaired at its owner before the
-dependent Std export, never bypassed with an intrinsic or verifier exception.
+- Linux and Darwin backends.
+- ARM64 Windows; it needs its own lane.
+- Bounded-server dogfood (Sprint 8).
+
+## Acceptance
+
+1. Immediate success yields exactly one packet; pending completes through IOCP;
+   a documented no-packet failure publishes locally with its packet right
+   retired.
+2. A packet that arrives before submit returns waits for the issuing right, and
+   no storage is freed early.
+3. CancelIoEx success and not-found, raced against the original completion,
+   settle once, and storage is kept until every right retires.
+4. A peer reset surfaces as `ERROR_NETNAME_DELETED` through the per-entry
+   normalization, and is mapped to the domain error. Errors are captured before
+   any ambient error state changes.
+5. A failed `WSAGetOverlappedResult` never yields a valid zero count; progress
+   is unknown.
+6. Zero-byte probe:
+   - one probe per registration;
+   - an idle-socket read cancel, then a read, then Close produce exactly one
+     probe packet;
+   - probe errors are consumed once.
+7. Stream EOF is distinguished from an empty destination. Partial reads and
+   writes report exact prefixes.
+8. Datagrams: an empty datagram, a truncated datagram (`WSAEMSGSIZE`) and
+   address validity behave as specified.
+9. AcceptEx with no initial data, address padding, setup failures and a
+   cancelled accept with its reserved slot all behave as specified. ConnectEx
+   context setup works.
+10. Native association races and a Faulted association report the same code on
+    every path.
+11. A stale handle or a copied batch never touches a reused registration.
+12. Starts from short-lived native threads issue on the event-home lane.
+13. Files:
+    - submission runs on reserved jobs;
+    - a full pool returns the buffer;
+    - a queued submission job cancels before running;
+    - completion arrives through IOCP;
+    - the provider owns file close.
+14. Positive linger is rejected.
+15. Borrowed-frame IO and owned Operations drain separately and correctly.
+16. Every native Select input behaves as a winner and as each kind of loser.
+17. Shutdown with pending packets drains every right, and the final handle
+    counts match the start.
+18. Source-free consumers of the Windows provider pass.
+
+## Test plan
+
+| ID | Type | Scenario | Expected | Lanes |
+| --- | --- | --- | --- | --- |
+| T1 | NAT | submit-result table per API (immediate success, pending, no-packet failure) | one packet or local publication as tabled | Windows |
+| T2 | FI | packet before submit returns, using a fixture that completes inline | issuing right respected | Windows |
+| T3 | NAT | CancelIoEx success and not-found against the original completion | settle once; storage kept | Windows |
+| T4 | NAT | peer reset; error capture order | `ERROR_NETNAME_DELETED` mapping; captured error | Windows |
+| T5 | FI | WSAGetOverlappedResult returning FALSE with a poisoned count | unknown progress | Windows |
+| T6 | NAT | zero-byte probe lifecycle (A6) | exactly one probe packet | Windows |
+| T7 | NAT | EOF, empty destination, partial read and write | as specified | Windows |
+| T8 | NAT | empty and truncated datagrams | as specified | Windows |
+| T9 | NAT | AcceptEx and ConnectEx matrix (A9) | as specified | Windows |
+| T10 | NAT | association races and Faulted parity | same code everywhere | Windows |
+| T11 | NAT | handle churn with copied batches | no stale mutation | Windows |
+| T12 | NAT | starts from exiting native threads | issued on the event home | Windows |
+| T13 | NAT | WindowsOverlapped file matrix (A13) | as specified | Windows |
+| T14 | COR fail | positive linger on a runtime socket | rejection | Windows |
+| T15 | NAT | borrowed against owned IO drain | separate correct drains | Windows |
+| T16 | NAT | native Select inputs (A16) | lossless losers | Windows |
+| T17 | NAT | shutdown with pending packets; handle counts | drained; counts match | Windows |
+| T18 | SF | source-free consumer of the provider surface | parity | Windows |
+| T19 | STR | syscall and wake counts for ready reads | no extra wakes | Windows |
+| T20 | MEAS | socket throughput and p50/p99 under load | recorded | Windows |
+
+## Review surfaces
+
+1. **IOCP protocol correctness.** Rights, normalization and cancellation against
+   the Microsoft API contracts cited in machinery section 13.
+2. **Socket and file semantics.** Probe ownership, accept and connect, datagrams
+   and the file provider.
+3. **Evidence.** Per-API tables, fault fixtures, Select inputs, shutdown and the
+   platform-trait coverage.
+
+## Greenfield
+
+- **Adds:** the Windows provider.
+- **Replaces:** the lane's event doorbell with the port's posted packet.
+- **Deletes:** every Windows path that ran blocking IO on an execution lane, and
+  every completion-suppression path.
+
+## Evidence
+
+Records Windows x64 native evidence only. ARM64 stays unadmitted.
+
+## Exit and stop conditions
+
+- A native behavior that contradicts machinery section 13 stops the sprint until
+  the contract and the P8 model are repaired.
+- An undocumented API result is never guessed: record it, and fail closed.

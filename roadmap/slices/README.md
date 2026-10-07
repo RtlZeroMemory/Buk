@@ -19,7 +19,7 @@ point. `land -Rebase` absorbs an advanced `origin/main` when it lands.
 | **L1: language surface and packages** | `src/Buk.SourceSyntax`, `src/Buk.Project`, binder statement/control paths, `language/grammar.md`, `language/control-patterns.md`, `language/failure.md`, `language/async-execution.md` | TEXT-CONST-001 → PRELUDE-RESULT-001 → SYNTAX-ERGO-001 → MODULES-003 → LOCK-PORTABLE-001 → TRY-MARKER-001 → EXEC-ERGO-001 → IMPORTED-MEMBER-PREREQ-DIAG-001 |
 | **L2: types and data** | scalar/type identities, conversions, derive, ABI/LLVM scalar lowering, `language/types.md`, `language/derivation.md` | PATTERN-ALTERNATIVE-001 → NEVER-VALUE-001 with NEVER-COERCE-001 → DIVERGING-LET-EXIT-001 → IS-BORROWED-OWNER-001 → IS-LOOP-RETIRE-001 → DERIVE-001 → ERROR-COMPOSE-001 → FLOAT-001 → INTERP-001 → ABI-INTEXT-001 |
 | **S: standard library in Buk** | `lib/` except lane M's packages, `std/*.md` except lane M's documents, Std corpus tests | TEXT-DEBUG-001 → STD-COLLECT-001 → STRING-001 → TEST-001 → ITER-TERMINAL-001 → PARSE-001 → UNICODE-001 → BYTES-001 → ITER-ADAPT-001 → HASH-001 → RAWSTORAGE-001 → HASHMAP-001 → ARENA-001 → MIGRATE-HEAP-001 → MIGRATE-HEAP-002 → QUEUE-001 → CELL-001 → STD-MINMAX-001 |
-| **M: Std system layer** | `lib/Std.Sys.*`, `lib/Std.Platform`, `lib/Std.IO`, `lib/Std.IO.Buffered`, `lib/Std.Sync`, `lib/Std.Thread`, `lib/Std.Runtime`, `std/platform-io.md`, `std/native-threading.md`, `std/synchronization.md`, `std/runtime-async.md`, `std/temporal.md` | FILE-ERROR-KIND-001 → STD-SYS-001 → STD-PLATFORM-001 → NATIVE-TEXT-001 → SYSTEM-ALLOC-001; STD-TIME-001 in Era 2; STD-RUNTIME-001 in Era 3 |
+| **M: Std system layer** | `lib/Std.Sys.*`, `lib/Std.Platform`, `lib/Std.IO`, `lib/Std.IO.Buffered`, `lib/Std.Sync`, `lib/Std.Thread`, `lib/Std.Runtime`, `std/platform-io.md`, `std/native-threading.md`, `std/synchronization.md`, `std/runtime-async.md`, `std/temporal.md` | FILE-ERROR-KIND-001 → STD-SYS-001 → STD-PLATFORM-001 → NATIVE-TEXT-001 → SYSTEM-ALLOC-001; STD-TIME-001 in Era 2; the eight async sprints (ASYNC-PROTOCOL-001 … STD-RUNTIME-001) in Era 3 |
 | **C: compiler core** | query/driver, verifiers, projection trust, diagnostics infrastructure, `compiler/*.md` | CALLABLE-THUNK-LINK-001 (PR63 prerequisites landed) → MEMORY-SAFETY-003 (VIEW-WRITE-001, VIEW-TOKEN-EDGE-001, RELATION-INFER-REASSIGN-001; the BM1 stories landed) → EDGE-RECLAIM-001 (SEM151 part) → CALLABLE-IDENTITY-EL1-001 → RELATION-ANY-SOURCE-002 → MUSTDROP-INLINE-TAKE-ARG-001 → GENERIC-PANIC-EDGE-001 → GRANT-SCOPE-001 (scope owner landed; acceptance cells open) → DIAG-003 → RAW-RECONSTRUCTION-DIAG-001 → FFI-SYMBOL-LINK-001 → RELATION-SOURCE-001 → VERIFY-CONSOLIDATE-001 → WARM-BUILD-002 → HIR-MATCH-COVERAGE-001 → QUERY-DRIVER-001 → HIR-COLLAPSE-001 → BINDER-SPLIT-001 → COMPILE-SCALE-003 (deferred by the owner); DEBUG-INFO-001 in Era 2 |
 | **G: generics and iterator foundation** | generic interface methods and defaults, static opaque results, default-witness projection identity, imported member resolution, builtin declarations in Std (`@builtin_representation`), the Allocator protocol, generators, `language/generics-interfaces.md`, `language/generators.md` | CONST-HEAD-DISPATCH-001 → OWNER-METHOD-ARGUMENTS-001 → STRUCTURAL-HEAD-PUBLICATION-001 → COHERENCE-OWNERSHIP-001 → PRIVATE-BOUND-MEMBER-PUBLICATION-001 → CAPSULE-TRANSITIVE-TYPE-001 → UNSAFE-CAPSULE-CALL-001 → BKI-ENCODING-001 → GENERIC-IFACE-001 → DECL-VIEWS-001 → DEFAULT-WITNESS-IDENTITY-001 → DECL-CONTAINERS-001 → ALLOC-PROTOCOL-001 → DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001 → IFACE-GENERIC-DEFAULT-001 → GENERIC-EFFECT-001 → CLOSURE-EXPR-CHANGE-EXIT-001; CORE-GENERATOR-001 first in Era 2 |
 | **H: harness, tests and tooling** | `tools/`, `tests/` infrastructure, `development/*.json`, CI | REVIEW-TIERS-001 → HARNESS-TRAIN-002 → NIGHTLY-001 → STD-LINT-001 → LEDGER-GEN-001 → TEST-PROJECT-SPLIT-001 → REF-ASSEMBLY-001 → FUZZ-001 → LINUX-LANE-001 → FORMAT-001 → DOC-LINT-001 |
@@ -56,12 +56,14 @@ lanes and the roadmap prerequisite table; current lane heads are unchanged.
 
 ## Slice lifecycle
 
-Era 3 runtime delivery follows the accepted
-[async implementation sequence](../async-threading-machinery-proposal-plan.md):
-ASYNC-PROTOCOL-001 → ASYNC-FRAMES-001 → ASYNC-OPERATIONS-001 → ASYNC-SCOPES-001 →
-ASYNC-WAITABLES-001 → ASYNC-WORKERS-001 → Windows/Linux provider verticals →
-ASYNC-SELECT-001 → STD-SELECT-N-001 → STD-RUNTIME-001 integration. Darwin admission
-is a separate exact-target gate. This does not change the current lane head.
+Era 3 runtime delivery follows the eight-sprint
+[async sprint plan](../async-sprint-plan.md):
+ASYNC-PROTOCOL-001 (verification foundation) → ASYNC-FRAMES-001 (task core) →
+ASYNC-SCOPES-001 (owned pending work) → ASYNC-WAITABLES-001 (waiting) →
+ASYNC-WORKERS-001 (lanes and portable IO) → {ASYNC-WINDOWS-001, ASYNC-LINUX-001}
+→ STD-RUNTIME-001 (integration). Each sprint is one slice built in milestones;
+Darwin admission (ASYNC-DARWIN-001) is hardware-gated. This does not change the
+current lane head.
 
 ```text
 pwsh ./tools/buk.ps1 slice-start -Slice <ID>      # new worktree + branch slice/<id> from origin/main

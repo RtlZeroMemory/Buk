@@ -1,11 +1,21 @@
 # Runtime machinery: accepted design
 
 Accepted on 25 September 2026 under the owner's explicit delegation to verify,
-repair and cement the async design. This is the implementation contract, not a
-claim that the mechanisms below already exist. The capability ledgers remain
-the evidence owners. [AT1](../development/decision-log.md#2026-09-25-async-and-threading-machinery)
-records acceptance; [the implementation plan](../roadmap/async-threading-machinery-proposal-plan.md)
-orders delivery and its gates.
+repair and cement the async design, and amended on 7 October 2026 after the
+GPT-6 Pro review and Astra's cross-check. This is the implementation contract,
+not a claim that the mechanisms below already exist. The capability ledgers
+remain the evidence owners. [AT1](../development/decision-log.md#2026-09-25-async-and-threading-machinery)
+records acceptance and [AT2–AT8](../development/decision-log.md#2026-10-07-async-review-reconciliation)
+the amendments:
+- per-task continuation regions;
+- `Runtime.Checkpoint` and the ready path;
+- one-shot lock callbacks;
+- child cancellation and the required adapters;
+- `ChildSet[T,E]`;
+- selection rotation.
+
+[The async sprint plan](../roadmap/async-sprint-plan.md) orders delivery and its
+gates.
 
 This document owns internal task, waiter, operation, driver and retirement
 protocols. [Async execution](../language/async-execution.md) owns language law;
@@ -33,8 +43,8 @@ Five objects have different jobs:
 
 | Object | Owns | Ends when |
 | --- | --- | --- |
-| Frame | One invocation's locals, cleanup state and at most one child continuation | Its result/control has moved out and dependent loans have drained |
-| Task | A root plus a linear chain of frames, home lane, cancellation, timer and ready link | Work has exited; its result owner may retain the root envelope longer |
+| Frame | One invocation's locals, cleanup state and at most one child continuation, placed in its task's region in call order | Its result/control has moved out and dependent loans have drained |
+| Task | A continuation region holding the root envelope and a linear chain of frames, plus its home lane, cancellation, timer and ready link | Work has exited; its result owner may retain the region longer |
 | Operation | One movable split-phase consumer obligation and its stable request record | One terminal disposition and all producer/native rights have retired |
 | Registration | A handle's event identity, direction waiters and native request accounting | Close, native retirement and copied-event retirement are complete |
 | Scope | Bounded child admission and observation records | Every child and deferred event is consumed or discharged |
@@ -48,7 +58,10 @@ they are not a universal wrapper for ordinary functions.
 `runtime.Local()` preserves the caller's execution context and native thread.
 `runtime.Workers()` admits a crossing and chooses a home lane before starting.
 Both keep that home for the task's entire life. Workers has no public placement
-order; the initial private policy is fewest live tasks, round-robin ties.
+order. The placement metric and tie-break are private policy, chosen by
+measurement in ASYNC-WORKERS-001 (candidates include live-task count,
+ready-queue depth and sampled two-choice); the initial placeholder is fewest
+live tasks with round-robin ties. Placement never relocates a started task.
 Crossing checks captures, results, failure values and discharge providers.
 Runtime task bodies, including Direct roots/children and cleanup on execution
 lanes, obey the existing nonblocking ceiling. Direct does not erase Blocking;
@@ -69,7 +82,7 @@ nothing internally.
 | --- | --- |
 | workers | Positive number of execution lanes; caller is lane zero |
 | workerStackBytes | Explicit reserve for additional execution workers; target minimum checked |
-| frameCapacity, frameBytes | Number and stride ceiling of stable continuation slots, including roots |
+| taskPools | One to `RuntimeConfig.MaxTaskPools` task pools, each `TaskPool { Bytes, Count }`: Count continuation regions of Bytes bytes. Bytes strictly increase and are multiples of the target's region alignment; every Count is positive. One pool is the paved configuration |
 | operationCapacity, operationBytes | Split-phase records, including terminal unobserved records; zero disables them |
 | handleCapacity | Registrations, including closing and retired-but-not-reusable records |
 | blockingWorkers, blockingStackBytes, blockingCapacity | Explicit pool and accepted queued/running/unobserved job limit; all counts zero disables it |
@@ -81,12 +94,15 @@ permits at most one outstanding queue entry. There is no independent ready
 allocation to fail. Timer nodes are embedded, one per task. Request cores live
 in the active callee frame for paved calls or the operation record for movable
 operations. Native command lists use those same nodes. A task has at most one
-active paved wait; Select attaches to existing Operations. The signal cohort
-pool therefore has `frameCapacity + operationCapacity` entries (section 10),
-allocated once at host startup. Its conservative frame term also covers Direct
-task roots. Scope/channel payload storage remains explicit at construction.
+active paved wait, including the transient reservation and return work charged
+to it; Select attaches to existing Operations. With `totalRegions` the sum of
+every pool's Count, the signal cohort pool therefore has
+`totalRegions + operationCapacity` entries (section 10), allocated once at host
+startup. Every task, Direct roots included, owns one region, so that term covers
+them. Scope/channel payload storage remains explicit at construction.
 
-Startup is a transaction: allocate backing, create wake/driver resources,
+Startup is a transaction: allocate backing (every pool and its dense header
+array), create wake/driver resources,
 create configured execution/blocking/provider threads, wait for their startup
 acknowledgments, then invoke the body. An error stops and joins every started
 thread, closes every acquired handle, returns backing and discharges the
@@ -94,58 +110,116 @@ uninvoked body. `RuntimeStartError` distinguishes Allocation, Platform with
 backend and native code, and Unsupported capability. No user callback runs on
 a partly initialized host.
 
-### Frame demand and root envelopes
+### Task regions and demand
 
-Specialization computes the maximum simultaneously live suspending chain, not
-the total number of calls made over time:
+Every admitted task (the host root, a child or a service, Direct work included)
+owns one contiguous **continuation region** from one task pool, from admission
+until reclamation. The typed **root envelope** sits at the region base. It
+contains the task metadata, the capture environment, typed result/control
+storage and, when needed, the root continuation. The root result can be much
+larger than any local in the function; it participates in admission.
+
+Nested suspending frames follow the root envelope in call order and are
+released in reverse. A task's frames form one linear chain (section 3), so the
+region is a bounded LIFO stack of continuation frames. A nested call or return
+moves a bump offset on the home lane; it takes no pool operation and no
+synchronization.
+
+Specialization computes, on the final specialized call graph and for the exact
+target layout, the largest simultaneously live chain in bytes, not the total
+number of calls made over time. The graph includes generated suspending
+adapters and exit-drain states.
 
 ```rust
-// Mechanism pseudocode; Direct functions have FrameDemand = 0.
-FrameDemand(f) = 1 + max(0, FrameDemand(g) for suspending callees g)
-TaskDemand(f) = max(1, FrameDemand(f))
-MaxSlotBytes(f) = max(RootEnvelopeBytes(f), all reachable nested FrameBytes)
+// Mechanism pseudocode. Unit is the target's frame unit (its maximum fundamental
+// alignment). RegionAlign is the alignment of every region base.
+Charge(g)     = RoundUp(FrameBytes(g), Unit) + max(0, FrameAlign(g) - Unit)
+ChainBytes(f) = max(0, max over suspending callees g of Charge(g) + ChainBytes(g))
+TaskBytes(w)  = RoundUp(RootEnvelopeBytes(w), Unit) + ChainBytes(w)
+// Direct callees contribute 0. A frame or root alignment above RegionAlign rejects.
 ```
 
-Every task, including Direct work passed to Spawn, owns a typed root envelope.
-It contains the permanent slot header, task metadata, capture environment,
-typed result/control storage and, when needed, the root continuation. The
-root result can be much larger than any local in the function; it participates
-in admission. A terminal Child whose result has not been observed retains one
-root slot and one reservation credit. Other unused credits return at task
-completion. The final root credit returns only with its storage.
+At run time, a push places frame g at `AlignUp(top, FrameAlign(g))` and
+advances `top` past it by `RoundUp(FrameBytes(g), Unit)`; a pop restores the
+exact earlier `top`. The charge bounds the padding, so an admitted chain always
+fits. All size, alignment and offset arithmetic is checked, and overflow
+rejects the work.
 
-An acyclic closed call graph gets a finite demand; sealed dispatch uses the
-maximum of all targets. A suspending cycle or open dynamic target set has
-Unbounded demand, with a diagnostic witness. `SpawnBudgeted(frames:, work)`
-and the optional `rootFrames:` host budget are required for that case. A
-positive budget includes the root. A zero budget, a budget larger than
-`frameCapacity`, or one smaller than a known finite TaskDemand is rejected
-before invocation or admission commitment:
-- for Spawn and Start, with `Capacity { Limit: Frames }`, returning the Work;
-- for the host root, with `RuntimeCapacityError.FrameSlotsExhausted`.
+Each region has a **logical end** distinct from its **physical end**:
+- the logical end is the base plus TaskBytes for finite demand, or the base plus
+  the explicit budget;
+- the physical end is the base plus the pool's `Bytes`.
 
-A bounded admission atomically reserves its
-entire demand and checks MaxSlotBytes before admission commitment. Its nested calls
-cannot exhaust the pool. A budgeted task exceeding depth or a dynamic frame
-size exits that task with `FrameBudget`, drains and cleans up; it does not
-cancel unrelated work. For the host root, admission failure and overrun
+Every runtime check uses the logical end, so pool rounding never becomes extra
+budget. A 3 KiB budget placed in a 4 KiB region still stops at 3 KiB.
+
+An acyclic closed call graph gets a finite TaskBytes; sealed dispatch uses the
+maximum over all targets. A suspending cycle or an open dynamic target set has
+Unbounded demand, with a diagnostic witness, and needs an explicit byte budget:
+`SpawnBudgeted(bytes:, work)`, `StartBudgeted(bytes:, service)` or the host's
+`rootBytes:`. The budget includes the root envelope.
+
+A budget is rejected before invocation or admission commitment when it is zero,
+larger than the largest pool region, smaller than a known finite TaskBytes, or
+smaller than the root envelope (even when the rest of the graph is Unbounded):
+- for Spawn and Start, with `Capacity { Limit: TaskBytes }`, returning the Work;
+- for the host root, with `RuntimeCapacityError.TaskTooLarge` when the budget
+  exceeds every pool, and `RootBudget` otherwise.
+
+Admission atomically reserves the scope or supervisor slot, if any, and one
+region from the smallest pool whose `Bytes` covers the logical size. It checks
+that the root envelope fits before admission commitment, so a committed entry
+never lacks root storage. There is no fallback to a larger pool: each pool's
+Count stays the predictable capacity for its size. Smallest fit is an admission
+policy, not a soundness requirement, and one pool is the paved configuration.
+
+A task admitted with finite demand cannot exhaust storage in nested calls.
+Pushes of statically admitted frames need no runtime check when the
+authenticated summary proves the chain. Dynamically dispatched frames and
+budgeted tasks check against the logical end.
+
+A budgeted task exits with `FrameBudget` when a push would pass its logical end,
+or when a dynamically dispatched frame needs an alignment above RegionAlign. It
+drains and cleans up, and does not cancel unrelated work. The failing push
+happens at a call site of an already-admitted frame. That frame's pre-reserved
+exit state disposes of staged Take arguments and begins the drain, so reporting
+exhaustion needs no new frame. For the host root, admission failure and overrun
 become `RuntimeRunError.Capacity`:
 
 | `RuntimeCapacityError` | Meaning |
 | --- | --- |
-| `FrameSlotsExhausted` | Root reservation budget was invalid/insufficient, or its demand could not be reserved |
-| `FrameTooLarge` | MaxSlotBytes, or a dynamically dispatched frame, exceeds `frameBytes` |
-| `RootFrameBudget` | A budgeted root exceeded `rootFrames` |
+| `RegionsExhausted` | The smallest pool that fits the root has no free region |
+| `TaskTooLarge` | The root's TaskBytes, explicit budget or required alignment exceeds every configured pool |
+| `RootBudget` | The explicit root budget is invalid (zero, below a known TaskBytes or below the root envelope), or a budgeted root ran past its logical end |
 
-Reservation credits count roots retained after completion, exiting frames and
-live tasks. The invariant is `physical slots in use <= reserved credits <=
-frameCapacity`. A terminal producer cannot return a root's credit while Child
-still owns its result. Source-free summaries and generic instantiation use the
-same computation; no second `.bki` estimate is allowed. Demand includes
-compiler-generated suspending adapters and exit-drain states; adapters sharing
-an existing frame do not add a slot. Compute on the final specialized call graph,
-not merely the source calls. A bounded explicit budget reserves the stated
-budget; an omitted budget reserves TaskDemand. There is no silent overcommit.
+**Reclamation.** A region returns to its pool only when all of these hold:
+1. the task's work has exited;
+2. every exit-drain obligation of its frames has settled: no operation, loan,
+   native request or containment record still refers to region storage;
+3. the root envelope's result or control has been transferred to its observer or
+   disposed (Join, deferred home-lane disposal including a late Defer, a ChildSet
+   transfer, or host return);
+4. no ready, disposal, timer, command or association list still links region
+   storage;
+5. its permanent header generation has advanced, so every earlier copied key is
+   a harmless hint.
+
+Within a live task, the bump offset rewinds past a frame only after that frame's
+exit-drain has settled; the frame is then the region's suffix. Regions in use
+never exceed a pool's Count. A terminal producer cannot return a region while a
+Child still owns its result.
+
+A terminal Child whose result has not been observed retains its whole region,
+so regions are not universally smaller than per-frame slots. Workloads that keep
+many completed children unjoined pay one region each, which ChildSet avoids
+(section 8). The implementing sprints measure retained completions and stranded
+pool capacity; no memory superiority is claimed here.
+
+Source-free summaries and generic instantiation use the same computation; no
+second `.bki` estimate is allowed. An adapter sharing an existing frame adds no
+bytes beyond its charge. Compute on the final specialized call graph, not merely
+the source calls. A bounded explicit budget reserves the stated budget; an
+omitted budget reserves TaskBytes. There is no silent overcommit.
 
 The host's taken body has already transferred to Run at its call boundary.
 Root admission rejection discharges that uninvoked body through bodyDischarge;
@@ -174,7 +248,7 @@ WorkerTurn(task):
     frame = task.leaf
     loop:
         match frame.Resume(context):
-            Call(child):
+            Call(child):                    // child placed at the region's bump offset
                 task.leaf = child
                 frame = child
             Complete:
@@ -183,7 +257,7 @@ WorkerTurn(task):
                     return
                 parent = frame.parent       // copy before releasing frame
                 MoveOutcome(frame, parent)
-                ReleaseNestedSlot(frame)
+                PopFrame(task, frame)       // exit-drain settled; restore the exact earlier offset
                 task.leaf = parent
                 frame = parent
             Parked: return CommitPark(task)
@@ -191,17 +265,19 @@ WorkerTurn(task):
 ```
 
 CompleteTask removes the task timer, proves its containment list empty and all
-exiting-frame obligations settled, returns all reservation credits except the
-root's, and makes the permanent scheduling header terminal. It then publishes
-through its result owner. It never treats root completion as nested-frame
-release. Nested completion copies the parent before freeing the child.
+exiting-frame obligations settled, and makes the permanent scheduling header
+terminal. It then publishes through its result owner. The region stays reserved
+until the reclamation conditions of section 2 hold, because the root envelope
+inside it still holds the result. It never treats root completion as
+nested-frame release. Nested completion copies the parent before releasing the
+child.
 
 Scope mode and outcome ownership are claimed under the scope gate. If the
 child remains joinable, the root envelope is transferred to the child record;
 publishing makes it available to Join/Defer. The producer subsequently touches
 neither root nor scope; only copied notification keys may be used. If deferred,
 the completing home lane claims disposal, releases the scope gate, discharges
-T there, then publishes E/status under the scope gate and releases the root.
+T there, then publishes E/status under the scope gate and releases the region.
 A racing late Defer claims the already-published result under that gate and
 schedules the same home-lane disposal path. It links the root envelope, which
 carries an embedded disposal link, into the child's home-lane disposal queue,
@@ -211,24 +287,46 @@ metadata gate. The scope record remains pinned until this path finishes.
 
 Every possible suspension point charges a cooperative turn budget before
 attempting the operation. Once exhausted, the next such point yields to the
-ready tail before committing anything. Direct loops still need explicit Yield
-if they should cooperate. Drivers and due timers are serviced between bounded
-batches of tasks. Batch sizes and the initial budget of 128 are private named
-policy constants, not a millisecond latency guarantee.
+ready tail before committing anything.
+
+**Ready path.** A possible suspension point continues in the same turn when its
+operation completes on the first attempt through a successful terminal
+observation or claim, with budget left and no unmasked cancellation to observe.
+It does not park, enqueue its task or allocate. A readiness hint alone is not a
+completion.
+
+Direct loops cooperate only through an explicit `Runtime.Checkpoint` or
+`Yield`:
+- **Checkpoint** settles the task's due lexical deadline sources, observes
+  unmasked cancellation and charges the shared budget once. It yields to the
+  ready tail only when the private fairness policy decides (initially, when the
+  budget is exhausted). After a yield it rechecks deadlines and cancellation
+  before returning, and a task that keeps calling it yields at least once per
+  budget period.
+- **Yield** always yields.
+
+Both are `suspends always`, so a caller becomes Suspending and NoSuspend values
+cannot be live across them. Shield masks cancellation observation only; the
+budget and yielding still apply.
+
+Drivers and due timers are serviced between bounded batches of tasks. Batch
+sizes and the initial budget of 128 are private named policy constants, not a
+millisecond latency guarantee.
 
 ## 4. Parking, queues and publication order
 
-Permanent slot headers exist for the entire host allocation, even when their
-payload is free or a nested frame. A task notification key contains slot and
-generation. Notify uses one atomic transition that checks generation, root
-kind and live phase. It never follows a pointer from an unchecked header.
+Permanent region headers exist for the entire host allocation: one per region,
+in a dense per-pool array separate from region payload, so initializing them
+touches no payload page. A task notification key contains pool, region index
+and generation. Notify uses one atomic transition that checks generation and
+live phase. It never follows a pointer from an unchecked header.
 
 | Phase | Notify action | Worker action |
 | --- | --- | --- |
 | Running | Set Notified | Before parking, observe notification and retry/requeue |
 | Parked | Change to Queued; winning notifier enqueues once | Dequeue changes Queued to Running |
 | Queued | Coalesce | Exactly one queue consumer owns this entry |
-| Terminal/free/non-root | Ignore | No resume is possible |
+| Terminal/free | Ignore | No resume is possible |
 
 Prepare-to-wait clears the old hint while Running, installs the waiter under
 the waitable/operation gate, then checks the durable predicate. Publication
@@ -240,10 +338,10 @@ that the operation has completed; each resume checks its predicate again.
 The baseline ready queue is an intrusive MPSC list protected by a lane
 LeafLock. Push and pop each change a fixed number of links. This deliberately
 avoids a second lock-free reclamation proof. A producer that won Queued retains
-its enqueue right until the link has been published; that right prevents slot
+its enqueue right until the link has been published; that right prevents region
 reuse. Only after winning that transition may the notifier read the root's
 home lane or ready-link payload. Reading home before the CAS can observe an
-old incarnation and enqueue a reused slot onto the wrong worker. A Running
+old incarnation and enqueue a reused region onto the wrong worker. A Running
 notification sets the atomic hint without reading task payload. The consumer
 cannot retire a queued entry behind the producer. Release
 unlock / acquire lock publishes links. Task-header CAS is acquire-release;
@@ -268,7 +366,9 @@ Generation wrap is permitted **only for harmless Notify hints**. A complete
 wrap may spuriously wake a new task; its predicate recheck is sufficient. A
 raw key cannot authorize cancellation, value access, unlink, close or native
 event mutation. Those require a retained owner, a gate-protected stable record
-or the event retirement protocol. No counter width is a memory-safety proof.
+or the event retirement protocol; `Child.Cancel` (section 8) acts through the
+Child's retained record for the same reason. No counter width is a
+memory-safety proof.
 
 ## 5. Metadata gates and memory model
 
@@ -489,7 +589,8 @@ Each task holds an intrusive containment list. Abandon is Direct/infallible:
 it transfers the request, backing, policy and loans to that list, never releases
 them. The compiler inserts an exit-drain state before any loan target can be
 cleaned, moved, reset, rewound or accessed incompatibly. The frame parks until
-the relevant operations are terminal; only then runs ordinary Direct cleanup.
+the relevant operations are terminal; only then does it run ordinary Direct
+cleanup, and only then may the task's bump offset rewind past the frame.
 Checks apply to intervening accesses as well as to final cleanup. Direct code
 that would need to suspend to preserve a caller-local loan is rejected.
 
@@ -517,10 +618,10 @@ hard termination use a process boundary.
 
 ## 8. Scopes and services
 
-Scope capacity means live child slots. Spawn reserves one scope slot, the
-child's full task demand and result envelope before consuming work. Capacity
-returns Work and Slots/Frames/FrameBytes; Closed returns Work without invoking
-it. Each child result T has its own discharge provider; E is shared by that
+Scope capacity means live child slots. Spawn reserves one scope slot and one
+continuation region (section 2), which holds the child's result envelope,
+before consuming work. Capacity returns Work and Slots/Regions/TaskBytes;
+Closed returns Work without invoking it. Each child result T has its own discharge provider; E is shared by that
 scope. Heterogeneous T does not require a public erased value or union.
 
 **A committed child or service body is always invoked**, on its home lane,
@@ -529,7 +630,9 @@ cancellation or shutdown. Cancellation is then observed at the body's first
 suspension point, and Direct work runs to completion. The captures therefore
 always leave through ordinary body cleanup. This is the same commitment rule
 as Shield. Spawn and Start need no uninvoked-Work discharge, unlike
-BlockingExecutor.Run, whose queued jobs may legitimately never start.
+BlockingExecutor.Run, whose queued jobs may legitimately never start. A body
+that must do nothing when it is already cancelled begins with
+`await runtime.Checkpoint()`.
 
 The scope gate serializes admission, completion publication, Join/Defer mode
 selection, failure closure and event consumption. Join consumes the child's
@@ -569,8 +672,11 @@ owns the undelivered-event backing until iteration/discharge finishes; Finish
 must not return an iterator into freed scope storage.
 
 FailFast closes admission under the gate at the first non-completed child
-outcome. The scope's stable record array is then walked outside the gate in
-fixed batches. Every initialized record has atomic cancellation and atomic hint
+outcome, in the same gate transition that publishes that outcome (to its
+joinable record or as a queued event). Only after that transition does the walk
+make sibling cancellation observable, so no induced cancellation outcome can be
+observed before the triggering outcome. The scope's stable record array is then
+walked outside the gate in fixed batches. Every initialized record has atomic cancellation and atomic hint
 key fields; the walker release-sets cancellation without a racy state test,
 copies its key and notifies. Closed forbids slot reuse until this walk finishes.
 The walker retains the scope. Completion/admission/Join do not invalidate its
@@ -580,9 +686,106 @@ continues other children. Both retain secondary errors; neither drops them.
 Supervisor uses the same admission, task and containment machinery. Each
 service has its concrete E and captured `Discharge[ServiceEvent[E]]`; there is
 no universal boxed error. Start returns Started or unstarted Work on Capacity/
-Closed. Stop consumes one handle, cancels and drains, then returns its typed
-outcome. Unobserved secondary service outcomes go to the explicitly selected
-policy. Supervisor finish drains all services; no automatic restart or detach.
+Closed; StartBudgeted takes a byte budget, and StartRequired is the required
+adapter below. Stop consumes one handle, cancels and drains, then returns its
+typed outcome. Unobserved secondary service outcomes go to the explicitly
+selected policy. Supervisor finish drains all services; no automatic restart or
+detach.
+
+### Child cancellation and required adapters
+
+`Child.Cancel(change self)` is request-only, Direct, infallible and idempotent.
+It acts through the Child's retained observation record, never through the
+reusable index or a notification key. Under that authority it release-sets the
+record's atomic cancellation request (first reason `Requested`), copies the
+hint key and notifies outside every gate, exactly like one step of the
+fail-fast walk. The child observes the request at its next suspension point,
+and Direct work runs to completion. The Child must still be joined or deferred,
+and a child that finished first still reports its actual outcome.
+
+Four required adapters call their primitive:
+- `Scope.SpawnRequired`;
+- `ChildSet.SpawnRequired`;
+- `Supervisor.StartRequired`;
+- `BlockingExecutor.RunRequired`.
+
+On Capacity, Closed or Disabled, an adapter registers the returned Work with
+`use` and lets its ordinary verified cleanup run on the caller's lane. The Work
+is never invoked or retried. The adapter then fails with
+`SpawnRejected { Capacity(SpawnLimit), Closed }` or
+`SubmitRejected { Capacity, Disabled }`. It captures no policy for rejected
+Work. The `using` providers for the child result, or for the blocking work and
+result, are selected where the Work is an argument, exactly as for the
+primitive, so the per-value default selection is unchanged. A caller who needs
+a different disposition uses the primitive and keeps the returned Work.
+
+`Child.JoinValue(take self): T fails E | ChildCancelled` maps each outcome:
+- Completed(t) returns t;
+- Failed(e) becomes `fail e`;
+- Cancelled(reason) becomes `fail ChildCancelled { Reason: reason }`;
+- Panicked(report) becomes `report.Resume()`: a Panic in the caller that keeps
+  the original report.
+
+A child's Cancelled outcome is data about another task, so adapting it leaves
+the caller's own cancellation untouched, and Panic never becomes typed failure.
+
+**Failure precedence.** An adapter propagates the first failure it observes.
+In a FailFast scope that can be a consequence of an earlier trigger:
+`ChildCancelled { Reason: ParentFailed }` from a cancelled sibling, or
+`SpawnRejected.Closed` from a Spawn that raced the closure. The trigger's own
+failure then reaches its Child handle or the scope's event policy and is never
+lost, but it is not the propagated error.
+
+Code that must report the primary failure stops admitting on Closed and
+collects the owned outcomes before choosing: it joins each handle, defers them
+and reads Finish's events, or uses ChildSet. MoveOnly errors cannot be shared,
+so no API derives the primary failure from completion order alone.
+
+### ChildSet: typed outcomes in completion order
+
+`ChildSet[T,E]` is the homogeneous companion of Scope. It shares Scope's
+non-generic admission, record, gate, fail-fast walk and containment core; only
+its typed outcome storage and delivery differ (SB15). Its children have no
+handles. `Next`, `TryNext` and `BeginNext` deliver every child's typed outcome
+in completion-publication order. Create allocates the records and `capacity`
+outcome slots of `ChildOutcome[T,E]` from its storage destination. Capacity
+bounds live, transferring and undelivered children together.
+
+**Transfer before publication.** A completing child's home lane takes four
+steps:
+1. Under the set gate, it claims its record's unique Transferring state and
+   retains the set backing and its own region.
+2. Outside the gate, it moves the initialized outcome from its root envelope
+   into the record's preallocated slot. Bounded copying never happens under a
+   gate.
+3. It retires every root-dependent obligation and releases its region. The
+   result contract of `scoped func take` work forbids T and E from borrowing the
+   destroyed environment or the child's frames, and the compiler's relation
+   facts must prove that independence. Without that proof the region is
+   retained until delivery.
+4. Under the set gate, it enqueues the completed slot. For the first
+   non-completed outcome under FailFast, it closes admission in that same
+   transition. After unlocking it uses only copied notification keys.
+
+A Transferring record counts against capacity and keeps `Next` from returning
+None. Abandon and Finish wait for it and cannot steal its disposition. `Next`
+returns None only when no record is live, transferring or undelivered.
+
+There is one event consumer (`Next` or `BeginNext`) at a time, exactly as for
+Scope:
+- `BeginNext` coexists with Spawn and with child completion;
+- a second consumer reports DirectionBusy before commitment;
+- Finish and Abandon cannot consume a set that a live consumer operation
+  retains.
+
+`Cancel(change self)` closes admission and requests cancellation of every live
+child through the fixed-batch walk. `Finish` returns an owned collection of the
+undelivered outcomes. `outcomeDischarge` disposes only of outcomes abandoned at
+cleanup, on the set owner's lane.
+
+Outcome types must prove Send, as for Scope children (SEM297). A Send result
+does not make its provider or allocator transferable, and a Direct, noalloc
+Discharge is not thereby nonblocking.
 
 ## 9. Synchronization and channels
 
@@ -592,12 +795,24 @@ family according to ambient context. Runtime waiters are intrusive and FIFO;
 OS mutex fairness is unspecified.
 
 Mutex's gate protects held/poison state and a FIFO waiter list. Release hands
-ownership to the oldest eligible waiter under that gate, then notifies outside
-it. Cancellation before grant unlinks; after grant it releases or enters the
-scoped Direct callback according to the already-committed control state. No
-callback awaits or runs under the metadata gate. Panic poisons while exclusive
-ownership remains, then releases, then publishes Panic. Typed failure does not
-poison. NoSuspend guards and borrowed protected views remain explicit.
+ownership to the oldest eligible waiter under that gate (the grant), then
+notifies outside it. WithLock's action is a one-shot `func take` callback, which
+the callee registers for ordinary cleanup at entry.
+
+Cancellation, and for WithLockUntil the deadline, is observed only before the
+grant commits. The waiter is then unlinked under the gate, the uninvoked
+action's verified cleanup runs on the waiter's lane outside every gate, and
+cancellation propagates or DeadlineElapsed returns.
+
+Once the grant commits, the action is invoked exactly once on the waiter's home
+lane. WithLock returns its R or propagates its E without observing cancellation
+again; a pending request is observed at the caller's next suspension point.
+Acquisition is never made non-cancellable implicitly: a Direct callback need
+not terminate, and Shield already expresses a stronger commitment.
+
+No callback awaits or runs under the metadata gate. Panic poisons while
+exclusive ownership remains, then releases, then publishes Panic. Typed failure
+does not poison. NoSuspend guards and borrowed protected views remain explicit.
 
 Semaphore grants transfer exactly one permit; cancellation before grant unlinks,
 after grant returns the permit once. Permit cleanup is Direct and infallible.
@@ -682,8 +897,12 @@ or AllocationRejected variant exists. This does not erase the input operations'
 own admission failures. Each operation has one consumer/selector.
 
 Register the selector key under each input's immutable settlement gate without
-nesting gates (section 6). The home task scans in source
-order (or explicit rotation). Completion requires terminality. Observing a
+nesting gates (section 6). The home task scans cyclically from `start % N`
+(N = 2 for Two), visiting each input once. The index arithmetic never
+overflows: `start` is reduced first, and the wrap subtracts N instead of adding
+past it. Results keep source positions: Two's First/Second and Any's array
+index never move with rotation. `start` defaults to 0, and a long-running
+multiplexer advances it after each winner. Completion requires terminality. Observing a
 committed grant first retires its source membership/right under its settlement
 gate, then requires all remaining rights to be retired. Claim performs one TryClaim, which can legitimately fail
 after a stale hint. The first successful observation/claim wins. Only when the
@@ -691,8 +910,8 @@ entire scan found nothing does it read the clock and choose DeadlineElapsed.
 This is an observation order, not an atomic snapshot of all devices. An input
 that becomes ready after its visited position may lose to a later input.
 
-The winner is visible immediately. The typed `DrainSet[A,B]` contains optional
-loser records for each side; the winner side is absent, both are present on a
+The winner is visible immediately. The typed `DrainSet[A,B]` owns every losing
+outcome or still-live operation: optional loser records for each side; the winner side is absent, both are present on a
 deadline. A losing uncommitted claim or ungranted grant returns as
 `Unclaimed(Operation[T])`, without cancellation and without losing FIFO
 position. A terminal loser returns its outcome. An in-flight completion loser
@@ -748,7 +967,7 @@ independent of any request that may cancel while association is in flight.
    under the registration gate in QueuedAtAssociation state. Direct Begin
    returns Started immediately after admission; a paved call can park. This
    list uses the settlement gate and is bounded by already-admitted cores
-   (frameCapacity + operationCapacity), with one reader and writer per stream.
+   (totalRegions + operationCapacity), with one reader and writer per stream.
    A Windows file core additionally reserves its blocking submission slot
    before admission. There is no unbudgeted per-handle request pool.
 3. The event home performs association outside the gate: IOCP association,
@@ -1020,7 +1239,7 @@ For B tickets provision SQ and CQ capacity at least 2B, require NODROP, and
 check the actual kernel-returned sizes/features. Each ticket covers one
 single-shot original and at most one cancel command; it remains occupied until
 both rights retire. The queue of accepted requests without a ticket uses their
-own stable core links, bounded by frameCapacity + operationCapacity. It neither
+own stable core links, bounded by totalRegions + operationCapacity. It neither
 drops a completion nor cancels a whole host on transient ring pressure.
 
 The pump serializes Queued, Staged, Accepted and Terminal submission states.
@@ -1114,7 +1333,8 @@ metadata gates, so deep lexical nesting cannot create an unbounded lock region.
 
 Runtime.WithDeadline installs an explicit lexical cancellation deadline. It
 commits to invoking its one-shot action once, even if already due, as Shield
-does; Direct action runs to completion. It checks time at entry, each real
+does; Direct action runs to completion. An action that must do nothing when the
+deadline is already due begins with `await runtime.Checkpoint()`. It checks time at entry, each real
 suspension boundary and exit. The effective deadline is the earliest of the
 new deadline and inherited deadlines in the same Runtime domain. Shield
 masks observation, not this minimum; newly admitted children inherit the
@@ -1174,15 +1394,15 @@ own raw target ABI. No new intrinsic merely because a Std implementation needs
 a missing ordinary language capability; repair that compiler owner first.
 
 HIR retains operation backing/consumer/producer facts and cancellation exits.
-Instantiated/Specialized resolve callable execution, target set and frame demand.
+Instantiated/Specialized resolve callable execution, target set and task bytes.
 Primitive elaborates one continuation route. CodegenReady rejects unresolved
-Selectable dispatch, unsupported frame layout, missing drain state, illegal
+Selectable dispatch, unsupported frame layout or alignment, missing drain state, illegal
 crossing, unpaired producer rights and unverified LeafLock regions before LLVM.
 Cleanup/borrow, `.bki` and native codegen are separate evidence layers.
 
 Source-free contracts carry execution and existing Blocking facts, closed/open
-dispatch and symbolic frame demand, typed root/nested size/alignment when
-downstream-relevant, callable capture/result crossing, retained loans, discharge,
+dispatch and symbolic TaskBytes/ChainBytes with the typed root and frame sizes
+and alignments when downstream-relevant, callable capture/result crossing, retained loans, discharge,
 operation kind, nonescaping generative domain and containment authority.
 Target layouts are recomputed/verified for the exact target; a publisher's
 host stride is not copied to another ABI. Body-derived demand/layout belongs
@@ -1210,7 +1430,7 @@ failure, crossing or selection changes require a new recorded decision.
 
 ## 18. Required proof and test matrix
 
-The A0 protocol gate is required **before** production scheduler/operation
+The A0 protocol gate (async Sprint 1, ASYNC-PROTOCOL-001) is required **before** production scheduler/operation
 implementation. It turns the transitions above into executable models, named
 invariant assertions, weak-memory litmus tests and mutation checks. Small SC
 models supplied during review are useful counterexample checks, not completion
@@ -1219,8 +1439,8 @@ it does not assert that proof or native qualification has run.
 
 | Layer | Required evidence |
 | --- | --- |
-| State models | No lost wake, duplicate enqueue/disposition, freed live record, lost grant, credit leak, resurrection or orphaned owner; explicit liveness assumptions |
-| Counterexample sensitivity | Broken old root order, missing issuing ref, late cancel ref, readiness tick wrap, stale mutating key, reset-revoked grant and relaxed sleep handshake must fail |
+| State models | No lost wake, duplicate enqueue/disposition, freed live record, lost grant, region leak or early region reuse, resurrection or orphaned owner; logical-end checks; explicit liveness assumptions |
+| Counterexample sensitivity | Broken old root order, missing issuing ref, late cancel ref, readiness tick wrap, stale mutating key, reset-revoked grant, relaxed sleep handshake, premature bump rewind, class-slack overrun, queued-disposal region reuse, Child.Cancel through a stale key, an induced cancellation published before its trigger and ChildSet publication before transfer must fail |
 | Memory model | Release/acquire payload publication, task CAS, queue+sleep handshake, native ring barriers; at least x86_64 and ARM64 reasoning/litmus |
 | Parser and semantic corpus | Accepted declarations/examples; redundant await; Direct erasure; NoSend/ThreadLocal/NoSuspend, missing budget, illegal backing transfer and wrong deadline-domain negatives |
 | HIR/MIR/verifiers | Root envelope sizes; child-before-parent cleanup; exit-drain on success/failure/cancel/Panic; reject malformed authority/layout; single native resume activation |
@@ -1228,7 +1448,8 @@ it does not assert that proof or native qualification has run.
 | Deterministic runtime | Fake clock and fake driver; controllable pause at every publish/park/retire transition; smallest capacities and repeated reuse |
 | Native providers | Windows IOCP, Linux epoll+selected file providers, Darwin kqueue for each admitted triple; real pending IO and cancellation |
 | Application pressure | Bounded server fan-out, connection churn, slow/stalled clients, high idle count, partial reads/writes, full pools, graceful shutdown and overload rejection |
-| Resource/performance | Allocation trace, RSS/stack/frame budgets, wake/park/syscall counts, throughput and p50/p99 latency; limits recorded, no unmeasured performance guarantee |
+| Structural performance | A ready claim needs no park or queue round trip; a nested suspending call performs no pool operation; Checkpoint with budget left does not requeue; runtime bookkeeping allocates nothing after admission (explicit application and container construction stays allowed); cancellation never releases backing before quiescence |
+| Resource/performance | Allocation trace, RSS/stack/region budgets, retained completed regions and stranded pool capacity, wake/park/syscall counts, throughput and p50/p99 latency; limits recorded, no unmeasured performance guarantee |
 
 Mandatory adversarial cases include: publication before submit returns; original
 and cancel completion in both orders; cancel-before-queued-submit; dequeue while
@@ -1246,7 +1467,15 @@ scope fail-fast racing Spawn and slot reuse; shielded expired deadlines; no
 pending timer and a truly idle host; saturated generic blocking pool beside
 io_uring; partial SQ acceptance and fault-injected CQ overflow flushing; ordered write/flush;
 zero-byte stream EOF versus zero datagram; error capture before ambient error
-state changes; interrupted native waits and exact native start rollback.
+state changes; interrupted native waits and exact native start rollback; a
+budget smaller than its pool region stopping at its logical end; an Unbounded
+root budget below the root envelope; a FrameBudget push failure with staged Take
+arguments; a paused large ChildSet transfer against Cancel, Next, Finish,
+Abandon and immediate region reuse; a FailFast trigger racing Spawn and induced
+cancellation; Child.Cancel racing completion, Join and Defer; WithLock
+cancellation and deadline racing the grant, poison before invocation and
+exactly-once action cleanup; Checkpoint under Shield with a due deadline and an
+exhausted budget; selection with `start` at or above N, and N of one.
 
 Native tests require time-bounded harness watchdogs but may not call timeout
 success proof of cancellation. A stuck foreign operation test verifies retained
