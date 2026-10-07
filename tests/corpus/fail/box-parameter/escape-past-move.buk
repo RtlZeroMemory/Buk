@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:5
+// D19: a View returned from a Look Box parameter keeps the caller's Box borrowed.
+module Main;
+struct Cell { Value: i32; }
+func Leak(value: Box[Cell]): View[Cell] { return value.Get(); }
+func Consume(take value: Box[Cell]) { let inner = value.IntoInner(); }
+export func Main(in storage: Allocator): i32 {
+    let box = Box[Cell].Create(Cell { Value: 42 }) catch { _ => trap, };
+    let seen = Leak(box);
+    Consume(take box);
+    return seen.Value;
+}

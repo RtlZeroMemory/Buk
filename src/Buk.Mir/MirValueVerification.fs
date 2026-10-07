@@ -1437,11 +1437,12 @@ module internal MirValueVerification =
                                 |> Option.exists (fun definition -> definition.Kind = MirMutView payload)
                             then
                                 writable
-                            elif isCopy payload then
-                                value.Type = payload
                             else
-                                Map.tryFind value.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = MirView payload)
+                                // A Copy element reads by value; a generic Look read
+                                // specialized to a Copy element keeps its shared View.
+                                (isCopy payload && value.Type = payload)
+                                || (Map.tryFind value.Type typeDefinitions
+                                    |> Option.exists (fun definition -> definition.Kind = MirView payload))
 
                         if validResult then
                             verify left |> Result.bind (fun () -> verify right)

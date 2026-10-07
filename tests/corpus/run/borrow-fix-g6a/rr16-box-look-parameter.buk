@@ -1,0 +1,13 @@
+// Mirror of tests/borrow-matrix/g6a/rr16-box-look-parameter.buk.
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// D19: the former SEM149 shared Box parameter ban is removed; two shared reads leave the owner with the caller.
+module Main;
+struct Cell { Value: i32; }
+func Put(b: Box[Cell]): i32 { return b.Get().Value; }
+export func Main(in storage: Allocator): i32
+{
+    let boxed = Box[Cell].Create(Cell { Value: 21 }) catch { _ => trap, };
+    return Put(boxed) + Put(boxed);
+}

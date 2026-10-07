@@ -1,5 +1,15 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM153
+// expect-verdict: accept 42
+// D19: the former SEM153 ban on an exclusive Box interface-slot parameter is removed.
 module Main;
-interface Sink { func Put(self, change b: Box[u8]); }
-export func Main(): i32 { return 42; }
+struct Cell { Value: i32; }
+interface Sink { func Put(self, change b: Box[Cell]); }
+struct Writer { Value: i32; }
+conform Writer to Sink { func Put(self, change b: Box[Cell]) { let slot = b.GetMut(); slot.Value = self.Value; } }
+export func Main(in storage: Allocator): i32
+{
+    var boxed = Box[Cell].Create(Cell { Value: 1 }) catch { _ => trap, };
+    let writer = Writer { Value: 42 };
+    writer.Put(change boxed);
+    return boxed.Get().Value;
+}

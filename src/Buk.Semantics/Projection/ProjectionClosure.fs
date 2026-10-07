@@ -1118,6 +1118,19 @@ module internal ProjectionClosure =
 
                                         owners
 
+                                    // Applications of a builtin head (`Box[T]`, `List[T]`) have no package
+                                    // owner; like a builtin scalar head, the legal declaring package (the
+                                    // interface owner) publishes them.
+                                    let builtinHeadApplications =
+                                        typeApplications
+                                        |> List.filter (fun application ->
+                                            BuiltinTypeIdentity.tryParseStableKey (
+                                                StableKey.value application.TemplateKey
+                                            )
+                                            |> Option.isSome)
+                                        |> List.map _.TypeKey
+                                        |> Set.ofList
+
                                     // A package publishes only the conformances it declares.
                                     // An imported conformance (for example the producer's
                                     // `conform i32 to Show`) stays owned by its producer's
@@ -1143,7 +1156,8 @@ module internal ProjectionClosure =
                                              || (BuiltinTypeIdentity.tryParseStableKey (
                                                      StableKey.value conformance.TargetTypeKey
                                                  )
-                                                 |> Option.isSome))
+                                                 |> Option.isSome)
+                                             || builtinHeadApplications.Contains conformance.TargetTypeKey)
                                             && (exportedKeys.Contains conformance.InterfaceKey
                                                 || externalDeclarations
                                                    |> List.exists (fun declaration ->

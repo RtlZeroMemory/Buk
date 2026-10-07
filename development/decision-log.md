@@ -28,7 +28,7 @@ vacuous and rejected with a located selector-removal fix. Fieldless structs
 have meaningful Eq, Hash and Ord. These derives do not create intrinsic Never.
 
 DERIVE-001 additionally owns six conditional ordinary Eq/Hash/Ord conformances
-for Box and List in Std.Memory. Box observes its contained value; List observes
+for Box and List in Std.Memory (placement amended to Std.Kernel below). Box observes its contained value; List observes
 only its current logical sequence. Equality compares length and corresponding
 elements, ordering is lexicographic with the shorter equal prefix first, and
 hashing feeds the ordered values through the existing protocol so equal
@@ -36,8 +36,28 @@ contents hash equally. Address, capacity, allocator and spare or moved-out
 storage do not contribute. No hidden copy, allocation, consumption, privileged
 representation access, Kernel-to-Memory dependency, scalar Hash expansion or
 stable hash-number policy is authorized. First prove recursion with ordinary
-test-local conformances, then use the actual published Std.Memory wrappers in
+test-local conformances, then use the actual published wrappers in
 native and source-deleted acceptance. HASH-001 retains their Hash adoption.
+
+### D17 placement amendment (2026-10-07)
+
+Decided under delegation by the Claude coordinator on 7 October 2026 (PR70).
+The six Box/List Eq/Hash/Ord conformances are declared in **Std.Kernel**, the
+interface owner, not in Std.Memory. The canonical coherence rule
+([generics-interfaces](../language/generics-interfaces.md#package-ownership-and-coherence))
+admits only the interface owner or the head owner; the builtin Box and List
+heads have no package owner until DECL-CONTAINERS-001. The substance of D17 is
+unchanged: ordinary conditional conformances, Box delegates to its payload,
+List observes its current logical sequence, no Copy, allocation, consumption
+or Kernel-to-Memory dependency. Consequences: projection now publishes a
+conformance whose head is an application of a builtin template (`Box[T]`,
+`List[T]`) from its legal declaring package, as it already did for builtin
+scalar heads; the MIR element-index check admits a shared View result for a
+generic Look element read specialized to a Copy element (HIR already did).
+DECL-CONTAINERS-001 moves the conformances to Std.Memory once it is the
+nominal head owner; HASH-001 keeps their Hash adoption. Strict numeric policy
+over lib: mir work 4,516,524 before and 4,740,732 after (+224,208, +4.96%);
+imported bytes 12,830,903 to 13,052,781.
 
 ## 2026-10-07: ordinary Box parameter borrowing (D-2026-10-07-19)
 

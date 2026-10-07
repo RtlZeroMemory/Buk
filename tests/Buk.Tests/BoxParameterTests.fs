@@ -28,11 +28,13 @@ type BoxParameterTests() =
     member _.``ordinary shared and exclusive Box parameters bind``(body: string) = bind body |> Helpers.get |> ignore
 
     [<Theory>]
-    [<InlineData("func Invalid(value: Box[Cell]) { let payload = value.GetMut(); payload.Value = 42; }")>]
-    [<InlineData("func Invalid(value: Box[Cell]): Cell { return value.IntoInner(); }")>]
-    [<InlineData("func Invalid(change value: Box[Cell]): Cell { return value.IntoInner(); }")>]
-    member _.``borrowed Box parameters do not grant consumption or shared mutation``(body: string) =
+    [<InlineData("func Invalid(value: Box[Cell]) { let payload = value.GetMut(); payload.Value = 42; }", "SEM202")>]
+    [<InlineData("func Invalid(value: Box[Cell]): Cell { return value.IntoInner(); }", "SEM207")>]
+    [<InlineData("func Invalid(change value: Box[Cell]): Cell { return value.IntoInner(); }", "SEM207")>]
+    member _.``borrowed Box parameters do not grant consumption or shared mutation``(body: string, expected: string) =
         match bind body with
         | Error problems ->
-            Assert.DoesNotContain(problems, fun problem -> problem.Message.Contains("Box parameters require Take"))
+            let problem = Assert.Single problems
+            Assert.Equal(expected, problem.Id)
+            Assert.DoesNotContain("Box parameters require Take", problem.Message)
         | Ok _ -> failwith "borrowed Box authority was strengthened"

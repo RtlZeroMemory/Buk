@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// D19: a generic caller lends one Box exclusively, then shared, through interface slots;
+// the caller keeps the owner and its cleanup.
+module Main;
+struct Cell { Value: i32; }
+interface Sink { func Put(self, change b: Box[Cell]); func Read(self, b: Box[Cell]): i32; }
+struct Store { Bias: i32; }
+conform Store to Sink
+{
+    func Put(self, change b: Box[Cell]) { let p = b.GetMut(); p.Value = p.Value + self.Bias; }
+    func Read(self, b: Box[Cell]): i32 { return b.Get().Value; }
+}
+func Use[S](sink: S, change b: Box[Cell]): i32 requires S: Sink
+{
+    sink.Put(change b);
+    return sink.Read(b);
+}
+export func Main(in storage: Allocator): i32
+{
+    var box = Box[Cell].Create(Cell { Value: 40 }) catch { _ => trap, };
+    let seen = Use(Store { Bias: 2 }, change box);
+    if box.Get().Value != seen { return 1; }
+    return seen;
+}

@@ -4,15 +4,6 @@
 module Main;
 import Std.Kernel.{Eq, Ord, Ordering};
 
-conform[T] Box[T] to Eq requires T: Eq + MustDrop
-{
-    func Equals(self, other: Self): bool { return T.Equals(self.Get(), other.Get()); }
-}
-conform[T] Box[T] to Ord requires T: Ord + MustDrop
-{
-    func Compare(self, other: Self): Ordering { return T.Compare(self.Get(), other.Get()); }
-}
-
 @derive(Eq, Ord)
 union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
 

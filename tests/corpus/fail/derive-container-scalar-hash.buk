@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095 @ 13:18
+// D15/D17: scalar Hash stays absent (HASH-001), so List[i32] has no Hash.
+module Main;
+import Std.Kernel.{Hash, HashState};
+
+func HashOf[T](value: T): HashState requires T: Hash { return value.Hash(HashState.Seed(1)); }
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let values = try List[i32].Create(1);
+    let hashed = HashOf(values);
+    return 0;
+}
+export func Main(in storage: Allocator): i32 { return 0; }

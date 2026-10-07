@@ -99,6 +99,90 @@ export interface Ord requires Self: Eq
     func Compare(self, other: Self): Ordering [pure, noalloc];
 }
 
+// Box and List observe their logical contents through the comparison
+// protocols (decision D17; declared here by the interface owner, D17 placement
+// amendment, until DECL-CONTAINERS-001 gives the containers a package owner). Box delegates to its payload. List compares its
+// current elements in order: Eq by count and elements, Ord lexicographically
+// with a shorter prefix first, Hash by folding each element in order. The
+// allocator, address, capacity and spare storage are never observed, and no
+// element is copied, consumed or allocated.
+conform[T] Box[T] to Eq requires T: Eq + MustDrop
+{
+    func Equals(self, other: Self): bool
+    {
+        return T.Equals(self.Get(), other.Get());
+    }
+}
+
+conform[T] Box[T] to Hash requires T: Hash + MustDrop
+{
+    func Hash(self, state: HashState): HashState
+    {
+        return T.Hash(self.Get(), state);
+    }
+}
+
+conform[T] Box[T] to Ord requires T: Ord + MustDrop
+{
+    func Compare(self, other: Self): Ordering
+    {
+        return T.Compare(self.Get(), other.Get());
+    }
+}
+
+conform[T] List[T] to Eq requires T: Eq + MustDrop
+{
+    func Equals(self, other: Self): bool
+    {
+        let count = self.Count();
+        if count != other.Count() { return false; }
+        let left = self.AsSpan();
+        let right = other.AsSpan();
+        var index: usize = 0;
+        while index < count
+        {
+            if not T.Equals(left[index], right[index]) { return false; }
+            index = index + 1;
+        }
+        return true;
+    }
+}
+
+conform[T] List[T] to Hash requires T: Hash + MustDrop
+{
+    func Hash(self, state: HashState): HashState
+    {
+        let elements = self.AsSpan();
+        var folded = state;
+        var index: usize = 0;
+        while index < elements.Count()
+        {
+            folded = T.Hash(elements[index], folded);
+            index = index + 1;
+        }
+        return folded;
+    }
+}
+
+conform[T] List[T] to Ord requires T: Ord + MustDrop
+{
+    func Compare(self, other: Self): Ordering
+    {
+        let left = self.AsSpan();
+        let right = other.AsSpan();
+        var index: usize = 0;
+        while index < left.Count() and index < right.Count()
+        {
+            let order = T.Compare(left[index], right[index]);
+            if order != Ordering.Equal { return order; }
+            index = index + 1;
+        }
+        if left.Count() < right.Count() { return Ordering.Less; }
+        if left.Count() > right.Count() { return Ordering.Greater; }
+        return Ordering.Equal;
+    }
+}
+
 // Direct and suspending iteration share this single colorless protocol.
 export interface Iterator
 {
