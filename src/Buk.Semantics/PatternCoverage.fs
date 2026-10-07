@@ -28,9 +28,13 @@ type CoveragePattern =
     | CoverProduct of (FieldId * CoveragePattern) list
 
 type CoverageCase =
-    { CaseId: CaseId
-      Name: string
-      Payload: TypeId list }
+    {
+        CaseId: CaseId
+        Name: string
+        /// The member type a failure-set case carries, rendered as a type-ascribed arm.
+        Member: string option
+        Payload: TypeId list
+    }
 
 type CoverageField =
     { FieldId: FieldId
@@ -90,10 +94,22 @@ module PatternCoverage =
             | Some { Kind = MutViewType payload } -> definitionSpace builtins definition localOpaque payload
             | Some owner when owner.Kind = FlagsEnumType -> OpenSpace
             | Some owner when not owner.Cases.IsEmpty ->
+                let failureSet =
+                    match owner.Kind with
+                    | FailureSetType _ -> true
+                    | _ -> false
+
                 owner.Cases
                 |> List.map (fun case ->
                     { CaseId = case.CaseId
                       Name = case.Name
+                      Member =
+                        match case.Fields with
+                        | [ field ] when failureSet ->
+                            definition field.Type
+                            |> Option.map _.Name
+                            |> Option.filter (System.String.IsNullOrEmpty >> not)
+                        | _ -> None
                       Payload = case.Fields |> List.map _.Type })
                 |> CaseSpace
             | Some({ Kind = TupleType _ } as owner) -> ProductSpace(owner.Name, true, fields owner)
@@ -150,6 +166,7 @@ module PatternCoverage =
         | Piece(first, last) when first = last -> scalarText isRune first
         | Piece(first, last) -> $"{scalarText isRune first}..={scalarText isRune last}"
         | Truth value -> if value then "true" else "false"
+        | Case { Member = Some member' } -> $"error: {member'}"
         | Case case when witness.IsEmpty -> $".{case.Name}"
         | Case case -> $""".{case.Name}({String.concat ", " witness})"""
         | Product(_, true, _) -> $"""({String.concat ", " witness})"""

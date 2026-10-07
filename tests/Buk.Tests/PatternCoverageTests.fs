@@ -46,15 +46,21 @@ type PatternCoverageTests() =
             CaseSpace
                 [ { CaseId = wrap
                     Name = "Wrap"
+                    Member = None
                     Payload = [ inner ] }
                   { CaseId = other
                     Name = "Other"
+                    Member = None
                     Payload = [] } ]
         elif typeId = inner then
             CaseSpace
-                [ { CaseId = a; Name = "A"; Payload = [] }
+                [ { CaseId = a
+                    Name = "A"
+                    Member = None
+                    Payload = [] }
                   { CaseId = b
                     Name = "B"
+                    Member = None
                     Payload = [ i32Type ] } ]
         elif typeId = i32Type then
             ScalarSpace(false, [ -2147483648I, 2147483647I ])

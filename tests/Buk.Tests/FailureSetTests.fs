@@ -242,6 +242,80 @@ type FailureSetTests() =
         | Ok _ -> failwith "a forged typed-arm selection reached MIR"
 
     [<Fact>]
+    member _.``a missing set member is named as a type-ascribed arm``() =
+        match
+            Helpers.bindKernelFixture
+                (Helpers.semanticContext ())
+                "module Main; export union Never {} export union Result[T, E] { Ok(T), Err(E) } enum A { One } enum B { Two } func Classify(outcome: Result[i32, A | B]): i32 { return match outcome { .Ok(value) => value, .Err(error: A) => 10, }; } export func Main(): i32 { return 42; }"
+        with
+        | Error problems ->
+            let problem =
+                problems |> List.filter (fun problem -> problem.Id = "SEM065") |> Assert.Single
+
+            Assert.Equal("match is not exhaustive: missing .Err(error: B)", problem.Message)
+        | Ok _ -> failwith "a non-exhaustive member match was admitted"
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-deleted Result set arms select members in a consumer and a capsule``() =
+        let source =
+            "module Main; import Std.Kernel.{Result}; import Failures.{A, Read, Classify}; enum B { Two } func Local(outcome: Result[i32, A | B]): i32 { return match outcome { .Ok(value) => value, .Err(error: A) => 10, .Err(error: B) => 20, }; } export func Main(): i32 { let mixed: Result[i32, A | B] = attempt Read[B](false); return Local(attempt Read[B](true)) + Local(mixed) + Classify[B](attempt Read[B](true)) + Classify[B](attempt Read[B](false)); }"
+
+        let app = Helpers.tempKernelSourcePackage source
+        let root = Directory.GetParent(app).FullName
+        let library = Path.Combine(root, "failures")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "failures.buk"),
+            "module Failures; import Std.Kernel.{Result}; export enum A { One } export func Read[E](first: bool): i32 fails E | A { if first { fail A.One; } return 6; } export func Classify[E](outcome: Result[i32, E | A]): i32 { return match outcome { .Ok(value) => value, .Err(error: A) => 3, .Err(error: E) => 0, }; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"failure-sets\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(app, "buk.toml")
+        File.AppendAllText(manifest, "failures = { path = \"../failures\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        // Local arms: 10 + 6; capsule arms with E = B: 3 + 6.
+        Assert.Equal(25, Helpers.run artifact.ExecutablePath)
+        let written = File.ReadAllText(Path.Combine(app, "src", "main.buk"))
+
+        for path in
+            Path.Combine(app, "src", "main.buk")
+            :: Path.Combine(library, "src", "failures.buk")
+            :: Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
+            File.Delete path
+
+        let packages =
+            [ StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+              StableKey.create "failure-sets" |> Helpers.get, Path.Combine(output, "failure-sets.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes written)
+                packages
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(output, "source-free"))
+
+        Assert.Equal(25, Helpers.run executable)
+
+    [<Fact>]
     member _.``scalar failures inject into a containing set``() =
         let program =
             bind
