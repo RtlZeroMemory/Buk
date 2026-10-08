@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A loop body that retires an outer List through a Take call and restores it in the
+// same assignment (`chain = Bump(take chain)`) runs: the call completes before the store,
+// so the store reclaims nothing (A25, K41 repro A; was MIR032 "use of retired local").
+module Main;
+func Bump(take tail: List[i32]): List[i32] { return take tail; }
+export func Main(in storage: Allocator): i32
+{ var chain = List[i32].Create(1) catch { _ => panic, }; var i = 0;
+  while i < 10 { chain = Bump(take chain); i = i + 1; } return 42; }

@@ -163,6 +163,9 @@ type CrossingDemand =
 type SuspensionRequirement =
     | NoSuspendRequirement
     | RetainedSharedBackingRequirement
+    // A closure environment held across a suspension whose site runs again while an earlier
+    // environment from it is still held: one frame slot cannot hold both (MirClosureEnvironments).
+    | ClosureEnvironmentRequirement
     | ContextRequirement of CrossingFact
 
 type SuspensionResumePolicy =
@@ -923,6 +926,9 @@ module Relations =
             else
                 match demand.Requirement with
                 | NoSuspendRequirement -> errors.Add(NoSuspendAcrossSuspension(demand.Point, demand.Place))
+                // The async frame planner owns closure environment crossings; no borrow fact
+                // demands one, so a demand of it is invalid input.
+                | ClosureEnvironmentRequirement -> errors.Add(InvalidCrossingPoint demand.Point)
                 | ContextRequirement fact ->
                     let satisfied =
                         match input.SuspensionResumePolicy, fact with

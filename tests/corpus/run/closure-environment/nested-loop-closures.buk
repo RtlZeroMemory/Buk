@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Closures created in both levels of a 1000 x 1000 nested loop reuse one slot each.
+module Main;
+type Look = func(): i32;
+func Call(f: Look): i32 { return f(); }
+export func Main(): i32
+{
+    var outer = 0;
+    var total = 0;
+    while outer < 1000
+    {
+        let base = outer;
+        total = total + Call([copy base] || base) - outer;
+        var inner = 0;
+        while inner < 1000
+        {
+            let step = inner;
+            total = total + Call([copy step, copy base] || step + base) - inner - outer;
+            inner = inner + 1;
+        }
+        outer = outer + 1;
+    }
+    return 42 + total;
+}

@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// A Take closure owning a List, returned through a call, stays live across two awaits and
+// releases the List once when called (A24; exit 103, a leak trap, before).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Pass(take w: Work): Work { return w; }
+func Clobber(a: i32, b: i32, c: i32): i32 { let x = a + b; let y = x + c; return y; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    let w = Pass([take xs] || Sum(take xs));
+    await runtime.Yield();
+    let z = Clobber(1000, 2000, 3000);
+    await runtime.Yield();
+    return w() + z - 6000 + 40;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

@@ -101,11 +101,15 @@ type SemanticClosureTests() =
             |> Helpers.get
 
         // Kernel is split by concern (SB5, SB14): the canonical declarations stay in the root
-        // module, the scalar families are the generated Std.Kernel.Scalars.
+        // module, the scalar families are the generated Std.Kernel.Scalars, and the float
+        // operations and float text conversions (FLOAT-001) are Std.Kernel.Float and
+        // Std.Kernel.FloatText.
         let moduleOf (declarations: Map<'Id, string>) id = Map.find id declarations
 
         Assert.Equal<string list>(
             [ "Std.Kernel"
+              "Std.Kernel.Float"
+              "Std.Kernel.FloatText"
               "Std.Kernel.Format"
               "Std.Kernel.Functions"
               "Std.Kernel.Scalars"
@@ -121,10 +125,12 @@ type SemanticClosureTests() =
 
         for interface' in module'.Interfaces do
             let expected =
-                if interface'.Name = "TextWriter" || interface'.Name = "DisplayFormat" then
-                    "Std.Kernel.Format"
-                else
-                    "Std.Kernel"
+                match interface'.Name with
+                | "TextWriter"
+                | "DisplayFormat"
+                | "StaticFormatValue" -> "Std.Kernel.Format"
+                | "FloatValue" -> "Std.Kernel.Float"
+                | _ -> "Std.Kernel"
 
             Assert.Equal(expected, moduleOf module'.Modules.Interfaces interface'.InterfaceId)
 
@@ -137,8 +143,12 @@ type SemanticClosureTests() =
         Assert.Equal<string list>(
             [ "BinaryText"
               "CapacityError"
+              "DigitExtent"
               "DisjointIndexError"
               "FilterIterator"
+              "FormatPair"
+              "FormatSpecValue"
+              "FormatValue"
               "HashState"
               "HexText"
               "MapErrorIterator"
@@ -147,6 +157,7 @@ type SemanticClosureTests() =
               "NumericConversionError"
               "Option"
               "Ordering"
+              "PaddingPlan"
               "PanicReport"
               "Range"
               "RangeInclusive"
@@ -160,10 +171,12 @@ type SemanticClosureTests() =
             [ "Discharge"
               "DisplayFormat"
               "Eq"
+              "FloatValue"
               "From"
               "Hash"
               "Iterator"
               "Ord"
+              "StaticFormatValue"
               "TextWriter"
               "TryFrom" ],
             module'.Interfaces |> List.map _.Name |> List.sort
@@ -175,15 +188,15 @@ type SemanticClosureTests() =
         let from =
             module'.Interfaces |> List.find (fun interface' -> interface'.Name = "From")
 
-        // 62 checked integer pairs, generated into Std.Kernel.Scalars, plus Rune.TryFrom(u32)
-        // in Std.Kernel.Text.
+        // 62 checked integer pairs and 20 checked float-to-integer conversions (FLOAT-001), generated
+        // into Std.Kernel.Scalars, plus Rune.TryFrom(u32) in Std.Kernel.Text.
         let tryFromModules =
             module'.Conformances
             |> List.filter (fun conformance -> conformance.InterfaceId = tryFrom.InterfaceId)
             |> List.countBy (fun conformance -> moduleOf module'.Modules.Conformances conformance.ConformanceId)
             |> List.sort
 
-        Assert.Equal<(string * int) list>([ "Std.Kernel.Scalars", 62; "Std.Kernel.Text", 1 ], tryFromModules)
+        Assert.Equal<(string * int) list>([ "Std.Kernel.Scalars", 82; "Std.Kernel.Text", 1 ], tryFromModules)
 
         let ordinary =
             [ builtins.I8
@@ -256,7 +269,7 @@ type SemanticClosureTests() =
             |> Helpers.get
 
         Assert.Equal(
-            63,
+            83,
             projected.Conformances
             |> List.filter (fun conformance ->
                 StableKey.value conformance.InterfaceKey = AuthenticatedProtocolIdentity.stableKey TryFromProtocol)

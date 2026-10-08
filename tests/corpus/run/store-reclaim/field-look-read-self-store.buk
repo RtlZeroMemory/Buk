@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// `h.B = Pick(h.B, take y)` reads the field's old value inside the panic-free call that
+// produces its new value, lowered inline into the field store: the field's old storage is
+// reclaimed only after the call completed, never before it reads the list (6 + 15 + 21).
+module Main;
+import Std.Kernel.{Rejected};
+struct Bag { L: List[i32]; Seen: i32; }
+struct Holder { B: Bag; N: i32; }
+func At(values: List[i32], index: usize): i32
+{
+    return match values.AsSpan().GetChecked(index) { .None => 0, .Some(v) => v, };
+}
+func Pick(old: Bag, take next: List[i32]): Bag { let seen = At(old.L, 1); return Bag { L: take next, Seen: seen }; }
+export func Main(in storage: Allocator): i32
+{
+    var h = Holder { B: Bag { L: List[i32].Create(4) catch { _ => panic, }, Seen: 0 }, N: 0 };
+    h.B.L.Add(5) catch { _ => panic, };
+    h.B.L.Add(6) catch { _ => panic, };
+    var y = List[i32].Create(4) catch { _ => panic, };
+    y.Add(7) catch { _ => panic, };
+    y.Add(8) catch { _ => panic, };
+    h.B = Pick(h.B, take y);
+    return h.B.Seen + At(h.B.L, 0) + At(h.B.L, 1) + 21;
+}

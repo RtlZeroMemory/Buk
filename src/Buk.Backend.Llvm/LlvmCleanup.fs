@@ -101,8 +101,8 @@ module internal LlvmCleanup =
             if requiresChild payload then
                 if isList then
                     let count = builder.BuildExtractValue(value, 1u, "reclaim_element_count")
-                    let indexAddress = builder.BuildAlloca(context.Int64Type, "reclaim_index")
-                    let remainingAddress = builder.BuildAlloca(context.Int64Type, "reclaim_remaining")
+                    let indexAddress = entryAlloca builder context.Int64Type "reclaim_index"
+                    let remainingAddress = entryAlloca builder context.Int64Type "reclaim_remaining"
 
                     let owner =
                         unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = typeId)
@@ -202,7 +202,7 @@ module internal LlvmCleanup =
         let reclaimInline payload storageType capacity count storage =
             if capacity > 0UL then
                 let storageAddress =
-                    builder.BuildAlloca(llvmType storageType, "reclaim_inline_storage")
+                    entryAlloca builder (llvmType storageType) "reclaim_inline_storage"
 
                 builder.BuildStore(storage, storageAddress) |> ignore
                 let start = builder.InsertBlock

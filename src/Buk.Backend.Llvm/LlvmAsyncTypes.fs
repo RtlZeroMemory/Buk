@@ -84,7 +84,7 @@ module internal LlvmAsyncTypes =
         let asyncFrameTypes = Dictionary<FunctionId, LLVMTypeRef>()
         let asyncLocalIndexes = Dictionary<FunctionId * LocalId, uint32>()
         let asyncRetainedLocals = Dictionary<FunctionId, Set<LocalId>>()
-        let asyncClosureIndexes = Dictionary<FunctionId * BlockId * int, uint32>()
+        let asyncClosureIndexes = Dictionary<FunctionId * MirClosureSite, uint32>()
         let asyncInvokeIndexes = Dictionary<FunctionId * BlockId, uint32 * uint32>()
         let asyncAwaitPoints = Dictionary<FunctionId * BlockId, int>()
         let asyncInitializerTypes = Dictionary<FunctionId, LLVMTypeRef>()
@@ -121,8 +121,8 @@ module internal LlvmAsyncTypes =
 
                     match field.Role with
                     | RetainedLocal local -> asyncLocalIndexes.Add((function'.FunctionId, local), field.Field.Index)
-                    | ClosureEnvironment(block, instructionIndex) ->
-                        asyncClosureIndexes.Add((function'.FunctionId, block, instructionIndex), field.Field.Index)
+                    | ClosureEnvironment site ->
+                        asyncClosureIndexes.Add((function'.FunctionId, site), field.Field.Index)
                     | ResultArea -> ()
 
                     fields.Add(runtimePhysicalType field.Field.Type)

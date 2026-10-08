@@ -599,7 +599,6 @@ module internal MirFlowVerification =
         let genericParameterTypes = context.GenericParameterTypes
         let unresolvedSnapshotTypes = context.UnresolvedSnapshotTypes
         let storageReachableTypes = context.StorageReachableTypes
-        let executionByFunction = context.ExecutionByFunction
         let protectedOwnersByFunction = context.ProtectedOwnersByFunction
         let exactCleanupOwners = context.ExactCleanupOwners
         let retirementCopy = typeFacts.Copy.Bound
@@ -824,7 +823,7 @@ module internal MirFlowVerification =
                     not hasAwait && suspendPoints.IsEmpty
                 else
                     true)
-            && MirAsync.frameValid expectedPhase executionByFunction function'
+            && MirAsync.frameValid typeFacts.ClosureEnvironments expectedPhase function'
 
         let borrowedStorageParameters =
             function'.Parameters
@@ -2412,7 +2411,9 @@ module internal MirFlowVerification =
                                     |> Option.bind MirInstruction.store
                                     |> Option.exists (function
                                         | MirInstructionStore.Field(stored, [], value) ->
-                                            stored = local && value.Type = typeId
+                                            stored = local
+                                            && value.Type = typeId
+                                            && not (MirValue.readsLocal local value)
                                         | MirInstructionStore.WholeLocal _
                                         | MirInstructionStore.SnapshotLocal _
                                         | MirInstructionStore.Field _ -> false))
@@ -2428,8 +2429,13 @@ module internal MirFlowVerification =
                                 && (block.Instructions
                                     |> List.tryItem (instructionIndex + 1)
                                     |> Option.exists (function
+                                        // The stored value is complete before the reclaim:
+                                        // it reads nothing of the reclaimed owner.
                                         | MirStoreField(local, path, value) ->
-                                            local = place.Root && path = place.FieldPath && value.Type = place.Type
+                                            local = place.Root
+                                            && path = place.FieldPath
+                                            && value.Type = place.Type
+                                            && not (MirValue.readsLocal place.Root value)
                                         | _ -> false))
                                 ->
                                 ()

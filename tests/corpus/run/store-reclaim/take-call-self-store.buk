@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// `x = Bump(take x)` outside a loop keeps the moved list's elements: the store transfers
+// the call result after the call retired the old owner, and the list is reclaimed once.
+module Main;
+import Std.Kernel.{Rejected};
+func Bump(take tail: List[i32]): List[i32] { return take tail; }
+func At(values: List[i32], index: usize): i32
+{
+    return match values.AsSpan().GetChecked(index) { .None => 0, .Some(v) => v, };
+}
+export func Main(in storage: Allocator): i32
+{
+    var x = List[i32].Create(4) catch { _ => panic, };
+    x.Add(20) catch { _ => panic, };
+    x.Add(22) catch { _ => panic, };
+    x = Bump(take x);
+    x = Bump(take x);
+    return At(x, 0) + At(x, 1);
+}

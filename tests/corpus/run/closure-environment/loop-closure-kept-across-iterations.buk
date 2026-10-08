@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The previous iteration's closure is still called after the closure expression runs again,
+// so each execution keeps its own environment (prev() reads 0, 0, 10; then 20).
+module Main;
+type Look = func(): i32;
+export func Main(): i32
+{
+    var prev: Look = || 0;
+    var i = 0;
+    var total = 0;
+    while i < 3
+    {
+        let k = i * 10;
+        let current: Look = [copy k] || k;
+        total = total + prev();
+        prev = current;
+        i = i + 1;
+    }
+    return total + prev() + 12;
+}

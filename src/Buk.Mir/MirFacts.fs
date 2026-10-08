@@ -127,7 +127,9 @@ type internal MirTypeFacts =
       ValidTypes: Set<TypeId>
       Fields: Map<FieldId, TypeId * TypeId>
       EffectiveFunctions: MirFunction list
-      Signatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option> }
+      Signatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
+      // Closure environment placement facts, built on first use by an async frame check.
+      ClosureEnvironments: Lazy<ClosureEnvironmentTypes> }
 
 type internal MirCallFacts =
     { CleanupSafe: Map<FunctionId, bool>
@@ -1184,6 +1186,42 @@ module internal MirFacts =
             match definition.Kind with
             | MirCallable _ -> true
             | _ -> false)
+
+    /// The types through whose values a write can reach storage that other values also
+    /// reach: mutable views, shared and weak claims, atomics and raw pointers, and every
+    /// aggregate, container or view holding one (MirClosureEnvironments loses track of a
+    /// closure written through one).
+    let indirectWriteTypes
+        (checkWork: unit -> unit)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        =
+        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition _ ->
+            match definition.Kind with
+            | MirMutView _
+            | MirMutableSpan _
+            | MirShared _
+            | MirWeak _
+            | MirAtomic _
+            | MirRawPointer _ -> true
+            | MirTuple _
+            | MirView _
+            | MirSpan _
+            | MirList _
+            | MirSmallList _
+            | MirSmallListIterator _
+            | MirOwnedArray _
+            | MirBox _
+            | MirStruct
+            | MirViewStruct
+            | MirEnum
+            | MirFlagsEnum
+            | MirUnion
+            | MirFailureSet _
+            | MirOpaque _
+            | MirErasedInterface _
+            | MirCFunctionPointer _
+            | MirCallable _ -> false)
 
     /// The types whose values can hold a callable (and with it a closure's capture
     /// dependencies) or a value of a type parameter, which may carry a borrow once

@@ -1008,7 +1008,9 @@ type BackendTests() =
               "-Wl,--end-group"
               "-Wl,--whole-archive"
               "-lpthread"
-              "-Wl,--no-whole-archive" ],
+              "-Wl,--no-whole-archive"
+              // The float C ABI's libm goes last on Linux (FLOAT-001).
+              "-lm" ],
             plan.Arguments |> List.skip 4
         )
 

@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A closure created and consumed in every iteration of a 1,000,000-iteration loop reuses
+// one environment slot: the stack does not grow per iteration (A23; exit 127 before).
+module Main;
+type Work = func take(): i32;
+func Invoke(take work: Work): i32 { return work(); }
+func Twice(value: i32): i32 { return value * 2; }
+export func Main(): i32
+{
+    let seed = 1;
+    var i = 0;
+    var total = 0;
+    while i < 1000000
+    {
+        total = Invoke(|| Twice(seed)) - 2 + total;
+        i = i + 1;
+    }
+    return 42 + total;
+}

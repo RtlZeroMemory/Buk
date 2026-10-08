@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM349 @ 22:5
+// Closures from one closure expression kept in a List across a later await: their
+// environments would have to stay live across the await in one frame slot (before, they
+// lived on the resumed stack, wrong code).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Look = func(): i32;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32
+{
+    var closures = List[Look].Create(3) catch { _ => trap, };
+    var i = 0;
+    while i < 3
+    {
+        let k = i * 10;
+        let c: Look = [copy k] || k;
+        closures.AddReserved(c);
+        i = i + 1;
+    }
+    await runtime.Yield();
+    let first = closures.AsSpan()[0];
+    let third = closures.AsSpan()[2];
+    return first() + third() + 22;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM123 @ 9:3
+// A loop body that retires an outer binding and never restores it is rejected at the loop.
+module Main;
+func Consume(take tail: List[i32]) { }
+export func Main(in storage: Allocator): i32
+{ var chain = List[i32].Create(1) catch { _ => panic, }; var i = 0;
+  while i < 10 { Consume(take chain); i = i + 1; } return 42; }

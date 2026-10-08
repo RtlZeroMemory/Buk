@@ -284,6 +284,13 @@ module internal MirLowering =
         | HirLocal local -> local = root
         | _ -> HirExpression.children expression |> List.exists (mentionsRoot root)
 
+    // The locals an expression reads anywhere (a store target's root and the holders of
+    // any MutView carrier it reads through).
+    let rec private mentionedLocals (expression: HirExpression) =
+        match expression.Kind with
+        | HirLocal local -> Set.singleton local
+        | _ -> HirExpression.children expression |> List.map mentionedLocals |> Set.unionMany
+
     let rec private mayWriteRoot root (expression: HirExpression) =
         let rec placeIndices (place: HirExpression) =
             match place.Kind with
@@ -1064,6 +1071,35 @@ module internal MirLowering =
                 { value with
                     Kind = MirTransfer(true, origin, local) }
             | _ -> value
+
+        // A store's value is complete before the store begins: the storage-reclaim pass
+        // reclaims the destination's old owner immediately before a store (MirTransforms
+        // addReclaims), so a value that still reads a destination root inside the store
+        // instruction (`chain = Bump(take chain)` or `x = Pick(x, take y)` lowered inline,
+        // `h.L = Sum(h.L, take y)`) would observe reclaimed storage. Such a value with a
+        // cleanup obligation is evaluated into a hidden local of the statement first; the
+        // store then transfers that local, after the value retired or released the old owner.
+        let completedStoreValue origin (block: BlockDraft) (roots: Set<LocalId>) (value: MirValue) =
+            if
+                not (isCopy value.Type)
+                && requiresCleanupWith true value.Type
+                && (roots |> Set.exists (fun root -> MirValue.readsLocal root value))
+            then
+                let local = allocateLocal ()
+                addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
+                addSourceInstruction origin block (MirInitializeLocal(local, value))
+                declareInScope local
+
+                { Kind =
+                    MirTransfer(
+                        true,
+                        None,
+                        { Kind = MirLoadLocal local
+                          Type = value.Type }
+                    )
+                  Type = value.Type }
+            else
+                value
 
         // An owned temporary (a call result or an aggregate formed in place) that a
         // non-consuming use observes, a Look argument or a field read, is stored in a hidden
@@ -4648,11 +4684,14 @@ module internal MirLowering =
                             endStatement origin None
                             None, nextActive
                         else
+                            let value =
+                                completedStoreValue origin block (Set.singleton local) (transferOwnedLocal value)
+
                             let write =
                                 if blockResultLocals.Contains local then
-                                    MirInitializeLocal(local, transferOwnedLocal value)
+                                    MirInitializeLocal(local, value)
                                 else
-                                    MirStoreLocal(local, transferOwnedLocal value)
+                                    MirStoreLocal(local, value)
 
                             addSourceInstruction origin block write
                             endStatement origin (Some block)
@@ -4726,7 +4765,14 @@ module internal MirLowering =
                             endStatement origin None
                             None, nextActive
                         | None, Some(local, path) ->
-                            addSourceInstruction origin block (MirStoreField(local, path, transferOwnedLocal value))
+                            let value =
+                                completedStoreValue
+                                    origin
+                                    block
+                                    (mentionedLocals target |> Set.add local)
+                                    (transferOwnedLocal value)
+
+                            addSourceInstruction origin block (MirStoreField(local, path, value))
                             endStatement origin (Some block)
                             Some block, nextActive
                         | None, None -> invalidOp "verified HIR field assignment has no local place root"
@@ -5043,6 +5089,7 @@ module internal MirLowering =
               RuntimeLinkRole = body.RuntimeLinkRole
               Execution = body.ActualExecution
               PublishedExecution = body.PublishedExecution
+              PublishedPanic = false
               Frame = None
               Relations = body.Relations
               AccessSummary = body.AccessSummary
@@ -5851,9 +5898,20 @@ module internal MirLowering =
             |> List.map (fun (template, (function', points)) ->
                 template, (addGeneratedCleanupContracts function', points))
 
+        // A library publishes each non-generic function's HIR exit fact as its MayPanic, and its
+        // consumers call that exit (A27). The function keeps that Panic exit even where MIR
+        // proves the body cannot panic, so the library's ABI is the contract it publishes.
+        let publishesExits = not (Hir.requiresExecutableEntry verifiedHir)
+
         let loweredBodies =
             loweredBodies
-            |> List.map (fun (body, (function', points)) -> body, (addGeneratedCleanupContracts function', points))
+            |> List.map (fun (body, (function', points)) ->
+                let function' = addGeneratedCleanupContracts function'
+
+                body,
+                ({ function' with
+                    PublishedPanic = publishesExits && panicFunctions.Contains function'.FunctionId },
+                 points))
 
         let templateSnapshots =
             loweredTemplates

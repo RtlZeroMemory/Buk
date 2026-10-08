@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A break after the restoring assignment leaves the outer binding available on the
+// break edge, so the retire-then-restore body is accepted.
+module Main;
+func Bump(take tail: List[i32]): List[i32] { return take tail; }
+func Count(values: List[i32]): i32 { return i32.Truncate(values.Count()); }
+export func Main(in storage: Allocator): i32
+{
+    var chain = List[i32].Create(1) catch { _ => panic, };
+    var i = 0;
+    while true
+    {
+        chain = Bump(take chain);
+        i = i + 1;
+        if i == 42 { break; }
+    }
+    return i + Count(chain);
+}

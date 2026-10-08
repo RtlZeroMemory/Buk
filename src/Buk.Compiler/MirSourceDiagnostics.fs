@@ -354,6 +354,9 @@ module internal MirSourceDiagnostics =
                 | RetainedSharedBackingRequirement ->
                     $"{value} is borrowed across this await without a backing that stays valid while the function is suspended",
                     "end the borrow before the await, or borrow from a place that outlives the suspension"
+                | ClosureEnvironmentRequirement ->
+                    $"{value} holds a closure across this await whose environment is created again while an earlier one from the same closure expression is still held, so one frame slot cannot keep both",
+                    "finish using the earlier closures before the await, or create the closure once outside the loop"
                 | ContextRequirement fact ->
                     $"{value} {crossingText fact}, which this await does not guarantee",
                     "finish using the value before the await"
