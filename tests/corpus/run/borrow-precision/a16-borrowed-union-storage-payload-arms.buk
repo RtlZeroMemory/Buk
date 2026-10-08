@@ -1,0 +1,41 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// K35 A16: a match, `is` or derived Eq over a borrowed union (a Look parameter, a field of a
+// live local) binds its Box, List and Box-holding struct payloads as views. Each arm binds
+// a borrowed pattern local that owns nothing, so the join check must not count it as a
+// storage owner. Before the fix the Look-parameter forms were MIR043 ICEs: PR69 admitted
+// Box payloads in unions (main gave SEM150).
+module Main;
+import Std.Kernel.{Eq};
+union Chain { Nil, Cons(i32, Box[i32]) }
+union Bag { Empty, Items(List[i32]) }
+struct Holder { Item: Box[i32]; }
+struct Wrap { C: Chain; }
+union Held { None, Some(i32, Holder) }
+@derive(Eq) union U { A(i32), B(Box[i32]) }
+func Read(value: i32): i32 { return value; }
+func Length(chain: Chain): i32 { return match chain { .Nil => 0, .Cons(_, rest) => 1, }; }
+func Head(chain: Chain): i32 { return match chain { .Nil => 0, .Cons(n, rest) => n + Read(rest.Get()), }; }
+func Count(bag: Bag): i32 { return match bag { .Empty => 0, .Items(items) => i32.Truncate(items.AsSpan().Count()), }; }
+func Inner(held: Held): i32 { return match held { .None => 0, .Some(n, holder) => n + Read(holder.Item.Get()), }; }
+func IsCons(chain: Chain): i32 { if chain is .Cons(_, rest) { return Read(rest.Get()); } return 0; }
+export func Main(in storage: Allocator): i32
+{
+    let c = Chain.Cons(3, Box[i32].Create(4) catch { _ => trap, });
+    var items = List[i32].Create(2) catch { _ => trap, };
+    items.AddReserved(1);
+    items.AddReserved(1);
+    let bag = Bag.Items(take items);
+    let held = Held.Some(5, Holder { Item: Box[i32].Create(6) catch { _ => trap, } });
+    let w = Wrap { C: Chain.Cons(3, Box[i32].Create(9) catch { _ => trap, }) };
+    let local = match w.C { .Nil => 0, .Cons(n, rest) => n, };
+    let again = Length(w.C);
+    let x = U.B(Box[i32].Create(1) catch { _ => trap, });
+    let y = U.B(Box[i32].Create(1) catch { _ => trap, });
+    let z = U.A(1);
+    let same = if x == y { 1 } else { 0 };
+    let differ = if z == x { 0 } else { 1 };
+    // 1 + 7 + 2 + 11 + 4 + 3 + 1 + 1 + Length again 1 = 31; + 11 = 42
+    return Length(c) + Head(c) + Count(bag) + Inner(held) + IsCons(c) + local + same + differ + again + 11;
+}

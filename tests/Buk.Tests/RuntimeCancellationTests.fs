@@ -1284,6 +1284,103 @@ export func Main(in storage: Allocator): i32 {
              + exitHook)
             (RuntimeSupport.expectExit 42)
 
+    // PR69 review A9 and K35 A16 (EDGE-RECLAIM-001): storage bound by a pattern arm. An arm
+    // over a borrowed scrutinee (a Look parameter, a field of a live local) binds a view and
+    // reclaims nothing; the scrutinee's owner reclaims once. An arm over an owned scrutinee
+    // (match on a moved local, a catch binding) reclaims the payload once, also on return,
+    // break and continue out of the arm. Tag 1 marks each payload allocation.
+    [<Theory;
+      InlineData("borrowed-match", 1);
+      InlineData("borrowed-is", 1);
+      InlineData("borrowed-list", 1);
+      InlineData("borrowed-field", 1);
+      InlineData("owned-match", 1);
+      InlineData("owned-arm-return", 1);
+      InlineData("owned-arm-break", 1);
+      InlineData("owned-arm-continue", 3);
+      InlineData("owned-is-return", 1);
+      InlineData("catch-arm", 1);
+      InlineData("catch-arm-return", 1)>]
+    member _.``pattern-bound storage reclaims once in owned arms and never in borrowed arms``
+        (shape: string, ones: int)
+        =
+        let body =
+            match shape with
+            | "borrowed-match" ->
+                "let c = Make(); let n = Length(c); unsafe Q_borrowedQ { if frees(1) != 0 { return 1; } } return n + 41;"
+            | "borrowed-is" ->
+                "let c = Make(); let n = IsCons(c); unsafe Q_borrowedQ { if frees(1) != 0 { return 1; } } return n + 41;"
+            | "borrowed-list" ->
+                "let b = MakeBag(); let n = Count(b); unsafe Q_borrowedQ { if frees(1) != 0 { return 1; } } return n + 41;"
+            | "borrowed-field" ->
+                "let w = Wrap { C: Make() }; let n = match w.C { .Nil => 0, .Cons(k, rest) => k, }; unsafe Q_borrowedQ { if frees(1) != 0 { return 1; } } return n + Length(w.C) + 38;"
+            | "owned-match" ->
+                "let c = Make(); let n = match c { .Nil => 0, .Cons(k, rest) => k, }; unsafe Q_ownedQ { if frees(1) != 1 { return 1; } } return n + 39;"
+            | "owned-arm-return" ->
+                "let c = Make(); match c { .Nil => {}, .Cons(k, rest) => { if k == 3 { return 42; } }, }; return 0;"
+            | "owned-arm-break" ->
+                "while true { let c = Make(); match c { .Nil => {}, .Cons(k, rest) => { if k == 3 { break; } }, }; } return 42;"
+            | "owned-arm-continue" ->
+                "var i = 0; while i < 3 { i = i + 1; let c = Make(); match c { .Nil => {}, .Cons(k, rest) => { if k == 3 { continue; } }, }; return 0; } return 42;"
+            | "owned-is-return" -> "let c = Make(); if c is .Cons(k, rest) { if k == 3 { return 42; } } return 0;"
+            | "catch-arm" -> "let n = Fail() catch { problem => Read(problem.B.Get()) + 38, }; return n;"
+            | "catch-arm-return" ->
+                "let n = Fail() catch { problem => { if Read(problem.B.Get()) == 4 { return 42; } 0 }, }; return n;"
+            | other -> failwithf "unknown pattern storage fixture %s" other
+
+        let source =
+            """@link(test) module Main;
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+union Chain { Nil, Cons(i32, Box[i32]) }
+union Bag { Empty, Items(List[i32]) }
+struct Wrap { C: Chain; }
+struct Problem { B: Box[i32]; }
+func Read(value: i32): i32 { return value; }
+func Make(in storage: Allocator): Chain {
+    unsafe "tag the Box" { tag_next(1); }
+    return Chain.Cons(3, Box[i32].Create(4) catch { _ => trap, });
+}
+func MakeBag(in storage: Allocator): Bag {
+    unsafe "tag the list storage" { tag_next(1); }
+    var items = List[i32].Create(2) catch { _ => trap, };
+    items.AddReserved(1);
+    return Bag.Items(take items);
+}
+func Length(chain: Chain): i32 { return match chain { .Nil => 0, .Cons(_, rest) => 1, }; }
+func IsCons(chain: Chain): i32 { if chain is .Cons(_, rest) { return 1; } return 0; }
+func Count(bag: Bag): i32 { return match bag { .Empty => 0, .Items(items) => i32.Truncate(items.AsSpan().Count()), }; }
+func Fail(in storage: Allocator): i32 fails Problem {
+    unsafe "tag the failure's Box" { tag_next(1); }
+    fail Problem { B: Box[i32].Create(4) catch { _ => trap, } };
+}
+func Run(in storage: Allocator): i32 {
+    BODY
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run();
+    unsafe "every payload is reclaimed exactly once, by its owner" {
+        if result != 42 or frees(1) != ONES { return 2; }
+        if allocation_errors() != 0 or duplicate_frees() != 0 { return 3; }
+    }
+    return result;
+}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"pattern-storage-{shape}"
+            (source
+                .Replace(
+                    "BODY",
+                    body
+                        .Replace("Q_borrowedQ", "\"the borrowed arm reclaims nothing\"")
+                        .Replace("Q_ownedQ", "\"the owned arm reclaims its payload once\"")
+                )
+                .Replace("ONES", string ones))
+            (allocationOracle.Replace("tag <= 4", (if ones = 1 then "tag <= 1" else "tag <= 0")))
+            (RuntimeSupport.expectExit 42)
+
     [<Fact>]
     member _.``nested capacity failure cancels active owners in exact reverse order``() =
         let source =
