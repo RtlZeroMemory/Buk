@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM230 @ 12:67
+// expect-error: SEM230 @ 13:104
+// expect-error: SEM230 @ 14:67
+// expect-error: SEM230 @ 15:100
+// A call that may suspend still needs `await` when it is the receiver or an argument of a
+// named integer or float operation (`WrappingAdd`, `Sqrt`, `MulAdd`). The binder's await
+// validator once skipped these operands through a wildcard; the build then failed with the
+// internal HIR082 instead. Closure captures name places only, so they hold no call.
+module Main;
+interface Reader { func Read(self): i32 suspends; func Wide(self): f64 suspends; }
+func NamedReceiver[R](reader: R): i32 requires R: Reader { return R.Read(reader).WrappingAdd(1); }
+func NamedArgument[R](reader: R): i32 requires R: Reader { let base: i32 = 41; return base.WrappingAdd(R.Read(reader)); }
+func FloatReceiver[R](reader: R): f64 requires R: Reader { return R.Wide(reader).Sqrt(); }
+func FloatArgument[R](reader: R): f64 requires R: Reader { let base: f64 = 1.0; return base.MulAdd(R.Wide(reader), 0.0); }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// The valid twin of fail/exec-ergo-suspending-call-in-named-operation: each call that may
+// suspend is awaited inside the named integer or float operation, and the Direct instance
+// for `Fixed` runs (11 + 11 + 20; the floats 4.0 + 16.0 must be 20.0).
+module Main;
+interface Reader { func Read(self): i32 suspends; func Wide(self): f64 suspends; }
+struct Fixed { Value: i32; func Read(self): i32 { return self.Value; } func Wide(self): f64 { return 16.0; } }
+conform Fixed to Reader { }
+func NamedReceiver[R](reader: R): i32 requires R: Reader { return (await R.Read(reader)).WrappingAdd(1); }
+func NamedArgument[R](reader: R): i32 requires R: Reader { let base: i32 = 1; return base.WrappingAdd(await R.Read(reader)); }
+func FloatReceiver[R](reader: R): f64 requires R: Reader { return (await R.Wide(reader)).Sqrt(); }
+func FloatArgument[R](reader: R): f64 requires R: Reader { let base: f64 = 1.0; return base.MulAdd(await R.Wide(reader), 0.0); }
+export func Main(): i32
+{
+    let reader = Fixed { Value: 10 };
+    let floats = FloatReceiver(reader) + FloatArgument(reader);
+    if floats != 20.0 { return 1; }
+    return NamedReceiver(reader) + NamedArgument(reader) + 20;
+}
