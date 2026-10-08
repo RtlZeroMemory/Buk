@@ -1,10 +1,14 @@
 // corpus: fail
-// expect-error: SEM006 @ 7:21
-// expect-error: SEM006 @ 8:23
-// FB6: a finite decimal literal that rounds to infinity at its type is rejected.
+// expect-error: SEM006 @ 10:21
+// expect-error: SEM006 @ 11:23
+// expect-error: SEM006 @ 12:25
+// FB6 (proposed): a finite decimal literal that rounds to infinity at its type is
+// rejected. The exact f32 overflow midpoint 2^128 - 2^103 ties to even, which is 2^128,
+// so it overflows; one below it is the largest f32 (run/floats/literal-underflow-and-extremes).
 module Main;
 export func Main(): i32 {
     let wide: f64 = 1e309;
     let narrow: f32 = 3.5e38;
+    let midpoint: f32 = 340282356779733661637539395458142568448.0;
     return 42;
 }

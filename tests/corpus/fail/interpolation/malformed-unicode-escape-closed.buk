@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM209 @ 10:37
+// expect-error: SEM209 @ 11:30
+// A malformed Unicode escape in interpolation text that has its closing brace (`\u{zz}`)
+// runs to that brace, so the escape is rejected (SEM209 at the escape), never its brace
+// read as an unmatched hole delimiter (it was LEX006). Without a closing brace before a
+// hole the escape ends after its digits, as in a string literal.
+module Main;
+export func Main(): i32 { let a = $"\u{zz}] {1}"; return 42; }
+func Open(): i32 { let b = $"\u{zz {2}]"; return 42; }

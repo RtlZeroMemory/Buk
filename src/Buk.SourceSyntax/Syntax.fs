@@ -909,8 +909,25 @@ module Lexer =
                 while finish < text.Length && Char.IsAsciiHexDigit text[finish] do
                     finish <- finish + 1
 
-                if finish < text.Length && text[finish] = '}' then
-                    finish + 1
+                // A malformed escape (`\u{zz}`) still runs to its closing brace when one
+                // follows before the literal, a hole, another escape or the line ends, so
+                // the binder rejects the escape instead of the lexer reading its brace as
+                // an unmatched interpolation delimiter.
+                let mutable close = finish
+
+                while close < text.Length
+                      && not (
+                          text[close] = '}'
+                          || text[close] = '"'
+                          || text[close] = '{'
+                          || text[close] = '\\'
+                          || text[close] = '\r'
+                          || text[close] = '\n'
+                      ) do
+                    close <- close + 1
+
+                if close < text.Length && text[close] = '}' then
+                    close + 1
                 else
                     finish
             else

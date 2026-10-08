@@ -120,6 +120,63 @@ type MirVerifierTests() =
                 | _ -> false
         )
 
+    // C15 (PR68 review s2-F3): a fallible interface call before a reachable panic keeps
+    // `Fails` in the Panic set, so its caller keeps the panic edge beside the failure edge.
+    // Interface invoke terminators are dispatched to direct invokes before classification
+    // and bounded erased dispatch is an instruction-level call, so a classification that
+    // stops at interface invoke terminators (the base) passes this test too: the base
+    // under-approximation the review suspected is not reachable from source.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``a fallible interface invoke before a reachable panic keeps the caller's panic edge``() =
+        let bound =
+            Helpers.bind
+                "module Main; union E { Bad } interface Show { func Show(self): i32 fails E; } struct A { V: i32; } conform A to Show { func Show(self): i32 fails E { if self.V == 0 { fail E.Bad; } return self.V; } } func Fails[T](value: T): i32 fails E requires T: Show { let shown = try value.Show(); if shown == 7 { panic; } return shown; } export func Main(): i32 { let a = A { V: 42 }; return Fails(a) catch { _ => 1, }; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let ready =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+
+        let body = Pipeline.value ready
+
+        let failsBody =
+            body.Functions
+            |> List.find (fun function' ->
+                function'.Blocks
+                |> List.exists (fun block ->
+                    match block.Terminator with
+                    | Some MirPanic -> function'.FailureType.IsSome
+                    | _ -> false))
+
+        let terminators =
+            body.Functions
+            |> List.collect (fun function' -> function'.Blocks |> List.choose _.Terminator)
+
+        Assert.Contains(
+            terminators,
+            fun terminator ->
+                match terminator with
+                | MirInvokeFailurePanic(target, _, _, _, _) -> target = failsBody.FunctionId
+                | _ -> false
+        )
+
+        Assert.DoesNotContain(
+            terminators,
+            fun terminator ->
+                match terminator with
+                | MirInvoke(target, _, _, _) -> target = failsBody.FunctionId
+                | _ -> false
+        )
+
     // Semantic-generic verification materializes only the applications a root or a
     // materialized body targets (FB4). The reachable selection is exactly the needed
     // subset of materializing every application, in the same order, and it leaves out
