@@ -92,7 +92,10 @@ FakeMonotonic.
 1. **Mutex.** `Mutex[T,C]` with `Create` (`RuntimeMutexCreate`, which returns
    the value on failure), `IntoInner` and `Release`.
 2. **Mutex callbacks** (AT4). `WithLock`, `WithLockUntil` and `Repair` take a
-   `func take` action registered for ordinary cleanup at entry.
+   `func take` action registered for ordinary cleanup at entry. The action's
+   type is `must_drop func take ...` (decision CE7,
+   [CALLABLE-ENV-DROP-001](CALLABLE-ENV-DROP-001.md)), so a resource-owning
+   closure is admitted and an unmarked closure widens.
    - The gate protects the held and poison state and the FIFO waiter list.
    - Release hands ownership to the oldest waiter (the grant), then notifies
      outside the gate.
