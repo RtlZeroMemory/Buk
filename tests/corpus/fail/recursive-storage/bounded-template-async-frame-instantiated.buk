@@ -1,9 +1,12 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Runtime
-// expect-error: SEM150 @ 13:5
-// RECURSIVE-STORAGE-001 (RS2, amendment K42): the same hold, reached only by instantiating Hold at a
-// MustDrop Handle with no source syntax naming Tree[Handle]: the template rule still reports it at the
-// template's suspension (before K42 this program reached the LLVM003 backstop).
+// expect-error: SEM150 @ 16:5
+// expect-error: SEM150 @ 25:12
+// RECURSIVE-STORAGE-001 (RS2, amendment K42): the bounded-template-async-frame probe. Hold keeps its Tree[T]
+// parameter across an await, and Start passes a Tree[T] temporary to the awaited Hold (the caller's frame holds
+// that argument until Hold starts). Reached only by instantiating at a MustDrop Handle, with no source syntax
+// naming Tree[Handle]: the template rule reports both at the templates' suspensions (before K42 this program
+// reached the LLVM003 backstop).
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
 @must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }

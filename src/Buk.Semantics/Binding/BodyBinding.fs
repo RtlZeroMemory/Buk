@@ -1963,7 +1963,7 @@ module internal BodyBinding =
                         && not (bodyState.RepresentedPatternSubjects.Contains local.Id)
                         && not (bodyState.EnclosingFrameLocals.Contains local.Id)
                     then
-                        moduleState.SuspensionHolds.Add((local.Type, name, range))
+                        moduleState.SuspensionHolds.Add((local.Type, $"'{name}'", range))
 
             let requiresIncomingDisposition failureEdge (parameter: BoundParameter) =
                 parameter.Mode = Take

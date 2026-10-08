@@ -1688,36 +1688,59 @@ module Binding =
 
                             // RS2 after body binding: applications that bodies requested, and the
                             // template rule's Box constructions and suspension holds in template
-                            // bodies.
-                            let boxConstructions =
-                                Seq.append functions (functionTemplates |> Seq.map _.Function)
-                                |> Seq.collect (fun function' ->
-                                    let pending =
-                                        Stack<BoundExpression>(
-                                            function'.Body.Statements |> List.collect BoundFlow.statementExpressions
-                                        )
+                            // bodies. One walk over each body finds the Box constructions and the
+                            // arguments of each awaited call (amendment K42): the caller's frame
+                            // holds them until the callee starts, so a cancellation at that
+                            // suspension reclaims them; an `await for` step's call holds the loop's
+                            // iterator. A place read lends its binding, whose availability the
+                            // binder records. An owned operand evaluated before an await in an
+                            // enclosing call or construction is already SEM173 (an owning transfer
+                            // must follow every operation that can exit) or SEM166.
+                            let boxConstructions = ResizeArray<TypeId * TextRange>()
+                            let argumentHolds = ResizeArray<TypeId * string * TextRange>()
 
-                                    let found = ResizeArray<TypeId * TextRange>()
+                            let rec placeRead (expression: BoundExpression) =
+                                match expression.Kind with
+                                | BoundLocal _ -> true
+                                | BoundField(inner, _) -> placeRead inner
+                                | BoundPass(_, mode, _, _, inner) when mode <> Take -> placeRead inner
+                                | _ -> false
 
-                                    while pending.Count > 0 do
-                                        let expression = pending.Pop()
+                            for function' in Seq.append functions (functionTemplates |> Seq.map _.Function) do
+                                let pending =
+                                    Stack<BoundExpression>(
+                                        function'.Body.Statements |> List.collect BoundFlow.statementExpressions
+                                    )
 
-                                        match expression.Kind with
-                                        | BoundBoxCreate(payload, _, _) when
-                                            not (SyntheticOrigin.isSynthetic expression.Origin)
-                                            ->
-                                            found.Add((payload, expression.Origin))
-                                        | _ -> ()
+                                while pending.Count > 0 do
+                                    let expression = pending.Pop()
 
-                                        for child in BoundFlow.expressionChildren expression do
-                                            pending.Push child
+                                    match expression.Kind with
+                                    | BoundBoxCreate(payload, _, _) when
+                                        not (SyntheticOrigin.isSynthetic expression.Origin)
+                                        ->
+                                        boxConstructions.Add((payload, expression.Origin))
+                                    | BoundAwait(site, operand) ->
+                                        for argument in BoundFlow.expressionChildren operand do
+                                            match site with
+                                            | AwaitForProtocol _ ->
+                                                argumentHolds.Add((argument.Type, "the 'await for' iterator", expression.Origin))
+                                            | ExplicitAwait when not (placeRead argument) ->
+                                                argumentHolds.Add(
+                                                    (argument.Type, "an argument of the awaited call", expression.Origin)
+                                                )
+                                            | ExplicitAwait -> ()
+                                    | _ -> ()
 
-                                    found :> seq<_>)
-                                |> Seq.toList
+                                    for child in BoundFlow.expressionChildren expression do
+                                        pending.Push child
 
                             errors.AddRange(
                                 TypeDefinitions.recursiveTypeProblems (
-                                    recursiveTypeFacts definitionsById boxConstructions (List.ofSeq suspensionHolds)
+                                    recursiveTypeFacts
+                                        definitionsById
+                                        (List.ofSeq boxConstructions)
+                                        (List.ofSeq suspensionHolds @ List.ofSeq argumentHolds)
                                 )
                             )
 

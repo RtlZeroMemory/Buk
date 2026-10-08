@@ -1013,9 +1013,11 @@ module internal TypeDefinitions =
           MustDropScopes: (TextRange * Set<TypeId>) list
           // Box construction sites in source bodies: the payload and the expression.
           BoxConstructions: (TypeId * TextRange) list
-          // Owned locals and Take parameters still available at a suspension point (an
-          // `await`, or the implicit await of each `await for` step): the binding's type
-          // and name, and the suspension. A cancelled frame reclaims them implicitly.
+          // The values a frame holds at a suspension point (an `await`, or the implicit
+          // await of each `await for` step), which a cancelled frame reclaims implicitly:
+          // owned bindings still available there, the awaited call's arguments and the
+          // operands evaluated before it. Each is its type, a label for the message (a
+          // quoted binding name or a description) and the suspension.
           SuspensionHolds: (TypeId * string * TextRange) list
           Describe: TypeId -> string }
 
@@ -1363,8 +1365,6 @@ module internal TypeDefinitions =
 
             found
 
-        let reportedHolds = HashSet<TextRange * string>()
-
         let templateReport (syntax: TextRange) (subject: string) payload =
             match scopeOf syntax with
             | Some permitted when not permitted.IsEmpty && not (reportedSyntaxes.Contains syntax) ->
@@ -1392,22 +1392,30 @@ module internal TypeDefinitions =
         for payload, syntax in facts.BoxConstructions do
             templateReport syntax $"constructing 'Box[{facts.Describe payload}]'" payload
 
-        // One report per held binding and suspension, located at the suspension.
-        for typeId, name, suspension in facts.SuspensionHolds do
+        // One report per suspension, located there, naming every value it holds whose
+        // storage carries an obligation (amendment K42).
+        for suspension, holds in facts.SuspensionHolds |> List.groupBy (fun (_, _, range) -> range) do
             match scopeOf suspension with
-            | Some permitted when not permitted.IsEmpty && not (reportedHolds.Contains((suspension, name))) ->
-                match reachedObligation permitted typeId with
-                | Some(root, path) ->
-                    reportedHolds.Add((suspension, name)) |> ignore
+            | Some permitted when not permitted.IsEmpty ->
+                let offending =
+                    holds
+                    |> List.distinctBy (fun (typeId, label, _) -> label, typeId)
+                    |> List.choose (fun (typeId, label, _) ->
+                        reachedObligation permitted typeId
+                        |> Option.map (fun found -> $"{label} ({facts.Describe typeId})", found))
+
+                match offending with
+                | (_, (root, path)) :: _ ->
+                    let held = offending |> List.map fst |> String.concat ", "
 
                     errors.Add(
                         diagnostic
                             "SEM150"
                             facts.Tree
                             suspension
-                            $"holding '{name}' ({facts.Describe typeId}) across this suspension in a template whose type parameter may carry a cleanup obligation would leave its recursive storage to the frame's implicit reclaim on cancellation, and that storage carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                            $"holding {held} across this suspension in a template whose type parameter may carry a cleanup obligation would leave its recursive storage to the frame's implicit reclaim on cancellation, and that storage carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
                     )
-                | None -> ()
+                | [] -> ()
             | _ -> ()
 
         errors

@@ -1,9 +1,10 @@
 // corpus: run
 // deps: Std.Kernel, Std.Memory, Std.Sync, Std.Runtime
 // expect-exit: 42
-// RECURSIVE-STORAGE-001 (RS2, amendment K42 twin): the same template consumes its Tree[T] before the await, and
-// a template's Look parameter of the recursive type is only borrowed across its await, so both are admitted. Run
-// at a MustDrop Handle, the handle's cleanup runs once (41 + 1) and the program exits natively.
+// RECURSIVE-STORAGE-001 (RS2, amendment K42 twin): the templates consume their Tree[T] (a parameter in Hold, a
+// temporary in Start) before their await, which then holds only T, and a template's Look parameter of the
+// recursive type is only borrowed across its await, so all are admitted. Run at a MustDrop Handle, the handle's
+// cleanup runs once (41 + 1) and the program exits natively; a non-template passes a Tree[i32] to an awaited Hold.
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
 import Std.Sync.{LoadOrder, RmwOrder};
@@ -32,23 +33,28 @@ func Depth[T, C](runtime: Runtime[C], tree: Tree[T]): i32 requires T: MustDrop
     return match tree { .Leaf(_) => 1, .Branch(_) => 2, };
 }
 
+func Finish[T, C](runtime: Runtime[C], take value: T): T requires T: MustDrop
+{
+    await runtime.Yield();
+    return take value;
+}
+
 func Hold[T, C](runtime: Runtime[C], take tree: Tree[T]): T requires T: MustDrop
 {
-    let value = Consume(take tree);
-    await runtime.Yield();
-    return value;
+    return await Finish(runtime, Consume(take tree));
 }
 
 func Start[T, C](runtime: Runtime[C], take value: T): T requires T: MustDrop
 {
-    return await Hold(runtime, .Leaf(take value));
+    return await Finish(runtime, Consume(.Leaf(take value)));
 }
 
 func Serve[C](runtime: Runtime[C], flag: Shared[Flag]): i32
 {
     use handle = await Start(runtime, Handle { F: flag.Retain() });
-    let sample: Tree[i32] = .Branch(Box[Tree[i32]].Create(.Leaf(7)) catch { _ => panic, });
-    return await Depth(runtime, sample) - 2;
+    let five = await Hold(runtime, Tree[i32].Leaf(5));
+    let sample: Tree[i32] = .Leaf(7);
+    return await Depth(runtime, sample) - 1 + five - 5;
 }
 
 export func Main(in storage: Allocator): i32
