@@ -416,9 +416,7 @@ type ProjectionExecutionTests() =
                     |> List.min
 
                 let sharedImports =
-                    consumerSource
-                        .Substring(0, consumerSource.IndexOf("struct Cell", StringComparison.Ordinal))
-                        .Replace(" ", "")
+                    consumerSource.Substring(0, consumerSource.IndexOf("struct Cell", StringComparison.Ordinal))
 
                 let source = sharedImports + source.Substring(declarationStart)
 

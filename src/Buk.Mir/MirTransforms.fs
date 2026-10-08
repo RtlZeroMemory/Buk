@@ -619,6 +619,20 @@ module internal MirTransforms =
                     FailureType = function'.FailureType |> Option.map eraseType
                     Blocks = blocks }))
         |> Result.map (fun functions ->
+            // A block that panics by itself: a checked fixed-array index or a scratch allocator.
+            let blockPanics block =
+                blockHasCheckedIndex
+                    (fun typeId ->
+                        Map.tryFind typeId fixedArrays
+                        |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                    block
+                || (block.Instructions
+                    |> List.exists (function
+                        | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                                   { Kind = MirScratchAllocator _ })) ->
+                            true
+                        | _ -> false))
+
             let reachesPanic (panicFunctions: Set<FunctionId>) (function': MirFunction) =
                 checkWork ()
 
@@ -638,19 +652,7 @@ module internal MirTransforms =
                     checkWork ()
                     let block = blocks[pending.Dequeue()]
 
-                    if
-                        blockHasCheckedIndex
-                            (fun typeId ->
-                                Map.tryFind typeId fixedArrays
-                                |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
-                            block
-                        || (block.Instructions
-                            |> List.exists (function
-                                | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
-                                                                                                           { Kind = MirScratchAllocator _ })) ->
-                                    true
-                                | _ -> false))
-                    then
+                    if blockPanics block then
                         panics <- true
                     else
                         match block.Terminator with

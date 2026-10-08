@@ -519,7 +519,8 @@ module internal FactProducerGateAllowlist =
               "resolveInterfaceCalls/instruction", 1, leaves
               "resolveInterfaceCalls/terminator", 1, leaves
               "resolveInterfaceCalls/blocks/terminator", 1, leaves
-              "resolveInterfaceCalls/reachesPanic", 2, absent
+              "resolveInterfaceCalls/blockPanics", 1, absent
+              "resolveInterfaceCalls/reachesPanic", 1, absent
               "instantiateWithWork/instantiated/concreteValue", 1, accepts
               "instantiateWithWork/instantiated/concreteInstruction", 1, accepts
               "instantiateWithWork/instantiated/concreteTerminator", 1, accepts

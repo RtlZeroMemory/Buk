@@ -353,12 +353,14 @@ type StructuralFingerprintTests() =
             // PR56 added InstantiationOrigin to the generic application record.
             // Its None participates in the complete root; later phases erase it.
             // FLOAT-001 adds the f32/f64 builtin identities and float MIR cases, which
-            // every sealed root contains from the generic phase on.
-            [ "dfa3d35c59dbbd57f8dab02222b5de5b0158b0aa29ea65251e2c51f71a5d9644"
-              "317dc73e02a6e90f5cdf673f8291bd87460aadaa4c3f9111e6dbdf2ee8f3bb78"
-              "b2fafdc53ced5d8416dcc4cd2dd1b2cccf6ab1daf4f49afa537fd8e636d41baf"
-              "a128dafdf084ff46fa400c7b0775416690531eebb5b880fc5cfa2d1d3f37c5b9"
-              "68b83d532a95abff71859932c20631d141fefd2b6d9fa9e290d76232dd5b2333" ]
+            // every sealed root contains from the generic phase on. The ERA1 integration
+            // recaptured them from the combined roots: PR67's startup identities and value
+            // forms, PR68's float and formatting identities and PR69's MIR facts.
+            [ "b116d2dd3b590567614effd201c1a26780c47922e4952927c045500d58e586cd"
+              "711d88a2a268ae327cd14e2ff04d0da3d811abddcb7633248820a4d509e09f9c"
+              "13a7a0484d6a329a88d4635c608fac6e96fe7556a4fea26a1a7384ae0aa3818d"
+              "778fef2d95a36c66c5a9026467a44ab1a615fc5e8bab5060eaef9dd46026ec2e"
+              "a03bf8f67f375034581e305108b3b48647df3a3d66f36352aa3b1e34d6f0cc99" ]
 
         if actual <> expected then
             let captured = String.concat "|" actual
