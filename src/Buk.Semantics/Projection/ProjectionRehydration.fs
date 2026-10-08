@@ -336,6 +336,31 @@ module internal ProjectionRehydration =
             | "failure.from", [ key ], [], [], [], [] ->
                 required resolveFunction "function" key
                 |> Result.map (HirFailureFrom >> HirPropagate)
+            | "failure.set", [ source; target ], [], [], [], members when not members.IsEmpty ->
+                required resolveType "failure source" source
+                |> Result.bind (fun source ->
+                    required resolveType "failure target" target
+                    |> Result.bind (fun target ->
+                        members
+                        |> List.map (fun member' ->
+                            match
+                                member'.Kind,
+                                member'.Keys,
+                                member'.Numbers,
+                                member'.Flags,
+                                member'.Texts,
+                                member'.Children
+                            with
+                            | "failure.member", conversions, [], [], [], [] when conversions.Length <= 1 ->
+                                required resolveType "failure member" member'.NodeTypeKey
+                                |> Result.bind (fun typeId ->
+                                    conversions
+                                    |> List.map (required resolveFunction "failure conversion")
+                                    |> collect
+                                    |> Result.map (fun conversions -> typeId, List.tryHead conversions))
+                            | _ -> Error(VerificationFailed "BKI229 malformed generic HIR failure-set member"))
+                        |> collect
+                        |> Result.map (fun members -> HirPropagate(HirFailureSetConversion(source, target, members)))))
             | _ -> Error(VerificationFailed "BKI229 malformed generic HIR failure")
 
         and expression node =
@@ -913,27 +938,40 @@ module internal ProjectionRehydration =
                             |> Result.bind (fun subject ->
                                 arms
                                 |> List.map (fun arm ->
-                                    match arm.Kind, arm.Keys, arm.Numbers, arm.Flags, arm.Texts, arm.Children with
-                                    | "match-arm", [], [], [ false ], [], [ patternNode; value ] ->
-                                        pattern patternNode
-                                        |> Result.bind (fun pattern ->
-                                            expression value
-                                            |> Result.map (fun value ->
-                                                { Pattern = pattern
-                                                  Condition = None
-                                                  Value = value
-                                                  Origin = origin }))
-                                    | "match-arm", [], [], [ true ], [], [ patternNode; condition; value ] ->
-                                        pattern patternNode
-                                        |> Result.bind (fun pattern ->
-                                            expression condition
-                                            |> Result.bind (fun condition ->
+                                    let selection =
+                                        match arm.Keys with
+                                        | [] -> Ok None
+                                        | [ selection ] ->
+                                            required resolveType "arm selection" selection |> Result.map Some
+                                        | _ -> Error(VerificationFailed "BKI229 malformed generic HIR match arm")
+
+                                    match arm.Kind, arm.Numbers, arm.Flags, arm.Texts, arm.Children with
+                                    | "match-arm", [], [ false ], [], [ patternNode; value ] ->
+                                        selection
+                                        |> Result.bind (fun selection ->
+                                            pattern patternNode
+                                            |> Result.bind (fun pattern ->
                                                 expression value
                                                 |> Result.map (fun value ->
                                                     { Pattern = pattern
-                                                      Condition = Some condition
+                                                      Selection = selection
+                                                      Condition = None
                                                       Value = value
                                                       Origin = origin })))
+                                    | "match-arm", [], [ true ], [], [ patternNode; condition; value ] ->
+                                        selection
+                                        |> Result.bind (fun selection ->
+                                            pattern patternNode
+                                            |> Result.bind (fun pattern ->
+                                                expression condition
+                                                |> Result.bind (fun condition ->
+                                                    expression value
+                                                    |> Result.map (fun value ->
+                                                        { Pattern = pattern
+                                                          Selection = selection
+                                                          Condition = Some condition
+                                                          Value = value
+                                                          Origin = origin }))))
                                     | _ -> Error(VerificationFailed "BKI229 malformed generic HIR match arm"))
                                 |> collect
                                 |> Result.bind (fun arms ->

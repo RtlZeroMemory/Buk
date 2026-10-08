@@ -85,6 +85,25 @@ module internal BoundFlow =
     let statementParts = BoundParts.statementParts
     let expressionParts = BoundParts.expressionParts
 
+    let failureDisposition (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundCall(_, _, failure, _)
+        | BoundCallableCall(_, _, failure, _)
+        | BoundInterfaceCall(_, _, _, _, failure, _, _) -> failure
+        | BoundBoxCreate(_, failure, _)
+        | BoundListReserve(_, _, failure)
+        | BoundListAdd(_, _, _, _, _, _, failure)
+        | BoundSmallListSet(_, _, _, _, _, _, failure)
+        | BoundMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
+        | BoundFail(_, _, _, failure)
+        | BoundTryResult(_, _, _, _, _, _, _, failure) -> Some failure
+        | _ -> None
+
+    let conversionTargets expression =
+        match failureDisposition expression with
+        | Some(BoundPropagate conversion) -> BoundFailureConversion.targets conversion
+        | _ -> []
+
     // Demand collectors: each form contributes its own targets and every
     // operand is reached through expressionChildren, so a call nested under a
     // callable call, a list operation or a box creation is demanded as well.
@@ -93,11 +112,11 @@ module internal BoundFlow =
             match expression.Kind with
             | BoundCall(target, _, _, _)
             | BoundClosedThunk(target, _, _, _) -> [ target ]
-            | BoundFail(_, _, _, BoundPropagate(BoundFailureFrom conversion))
-            | BoundTryResult(_, _, _, _, _, _, _, BoundPropagate(BoundFailureFrom conversion)) -> [ conversion ]
             | _ -> []
 
-        own @ (expressionParts expression |> List.collect partCalls)
+        own
+        @ conversionTargets expression
+        @ (expressionParts expression |> List.collect partCalls)
 
     // Each statement contributes its own cleanup targets; its operands and nested
     // statements are reached once through statementParts.
@@ -160,6 +179,55 @@ module internal BoundFlow =
         match part with
         | BoundPart.Expression expression -> expressionParts expression |> List.collect partDeferredTargets
         | BoundPart.Statement statement -> statementDeferredTargets statement
+
+    let executionDependencies (function': BoundFunction) =
+        let rec expressions value =
+            value :: (expressionChildren value |> List.collect expressions)
+
+        let values =
+            function'.Body.Statements
+            |> List.collect statementExpressions
+            |> List.collect expressions
+
+        let calls =
+            values
+            |> List.choose (fun value ->
+                match value.Kind with
+                | BoundCall(target, _, _, _) -> Some(ExecutionCall.Ordinary target)
+                | BoundInterfaceCall(subject, interfaceId, slot, _, _, _, arguments) ->
+                    Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot))
+                | _ -> None)
+
+        let hostEntry = function'.ConcurrencyPrimitive = Some RuntimeHostEntry
+
+        { Calls = if hostEntry then [] else calls |> List.distinct
+          Demands =
+            (function'.Body.Statements
+             |> List.collect statementCalls
+             |> List.map ExecutionCall.Ordinary)
+            @ (function'.Body.Statements
+               |> List.collect statementInterfaceCalls
+               |> List.map ExecutionCall.Interface)
+            |> List.distinct
+          CallableTypes =
+            if hostEntry then
+                []
+            else
+                values
+                |> List.choose (fun value ->
+                    match value.Kind with
+                    | BoundCallableCall(callable, _, _, _) -> Some callable.Type
+                    | _ -> None)
+                |> List.distinct
+          Types = values |> List.map _.Type |> List.distinct
+          Intrinsic =
+            if hostEntry then
+                Direct
+            else
+                function'.CompilerPrimitive
+                |> Option.map CompilerPrimitive.execution
+                |> Option.defaultValue Direct
+          EntersRuntimeHost = hostEntry }
 
     let rec expressionDrainTargets (expression: BoundExpression) =
         match expression.Kind with
@@ -285,11 +353,6 @@ module internal BoundFlow =
         | BoundCatch(_, _, handler, _) -> (capturedFailures allocErrorType) handler
         | BoundAttempt _ -> []
         | _ -> []
-
-    let capturedFailure allocErrorType expression =
-        match (capturedFailures allocErrorType) expression |> List.distinct with
-        | [ failureType ] -> Some failureType
-        | _ -> None
 
 
     // This conservative storage-exit fact is deliberately different from certain

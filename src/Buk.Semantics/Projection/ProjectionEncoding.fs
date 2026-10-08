@@ -162,12 +162,7 @@ module internal ProjectionCodec =
             |> Result.map Array.toList
 
     let encodeEffectContract (value: EffectContract) =
-        (value.Domains |> List.map EffectDomain.name |> String.concat ",")
-        + ":"
-        + (match value.Blocking with
-           | BlockingPolicy.NonBlocking -> "n"
-           | BlockingPolicy.Blocking -> "b"
-           | BlockingPolicy.BlockingUnknown -> "u")
+        StableIdentity.effectIdentity value.Domains value.Blocking
 
     let decodeEffectContract value =
         splitDelimited ':' 2 "BKI156 invalid effect contract" value
@@ -206,58 +201,9 @@ module internal ProjectionCodec =
                                   Blocking = blocking }))
             | _ -> Error(Malformed "BKI156 invalid effect contract"))
 
-    let relationPlace (place: BoundaryPlace) =
-        let root =
-            match place.Root with
-            | ReceiverRoot -> "r"
-            | EnvironmentRoot -> "e"
-            | ResultRoot -> "o"
-            | ParameterRoot index -> $"p{index}"
-
-        String.concat "/" (root :: (place.Path |> List.map encodeText))
-
-    let relationEvent (event: BoundaryEvent) =
-        match event with
-        | NextChange place -> "n:" + relationPlace place
-        | Reset place -> "s:" + relationPlace place
-        | Rewind place -> "w:" + relationPlace place
-        | Release place -> "l:" + relationPlace place
-
-    let relationAtom (relation: BoundaryRelation) =
-        match relation with
-        | Owned place -> "owned|" + relationPlace place
-        | SharedBorrow(place, sources) ->
-            "shared|"
-            + relationPlace place
-            + "|"
-            + (sources |> List.map relationPlace |> String.concat ",")
-        | ExclusiveBorrow(place, sources) ->
-            "exclusive|"
-            + relationPlace place
-            + "|"
-            + (sources |> List.map relationPlace |> String.concat ",")
-        | BackedBy(place, sources) ->
-            "backed|"
-            + relationPlace place
-            + "|"
-            + (sources |> List.map relationPlace |> String.concat ",")
-        | InvalidatedBy(place, event) -> "invalidated|" + relationPlace place + "|" + relationEvent event
-        | RetainedUntil(place, event) -> "retained|" + relationPlace place + "|" + relationEvent event
-        | GenerationBound(place, source) -> "generation|" + relationPlace place + "|" + relationPlace source
-        | Disjoint(left, right) -> "disjoint|" + relationPlace left + "|" + relationPlace right
-        | NoSuspendWhileLive place -> "nosuspend|" + relationPlace place
-        | CrossingRequirement(place, fact) ->
-            let value =
-                match fact with
-                | ShareRequired -> "share"
-                | SendRequired -> "send"
-                | SyncRequired -> "sync"
-                | ThreadLocalRequired -> "thread-local"
-                | NoSendRequired -> "no-send"
-                | NoSuspendRequired -> "no-suspend"
-                | StableAddressRequired -> "stable"
-
-            "crossing|" + relationPlace place + "|" + value
+    let relationPlace = StableIdentity.relationPlace
+    let relationEvent = StableIdentity.relationEvent
+    let relationAtom = StableIdentity.relationAtom
 
     let parsePlace (value: string) =
         splitDelimited '/' 256 "BKI141 boundary place depth exceeds limit" value
@@ -754,6 +700,7 @@ module internal ProjectionCodec =
             | EnumContract -> "e"
             | FlagsEnumContract -> "f"
             | UnionContract -> "u"
+            | FailureSetContract members -> "failure-set:" + items StableKey.value members
             | TupleContract elements -> "j:" + items StableKey.value elements
             | OpaqueContract payload -> "o:" + StableKey.value payload
             | OpaqueInlineContract -> "oi"
@@ -1162,6 +1109,7 @@ module internal ProjectionCodec =
             | [| "e" |] -> Ok EnumContract
             | [| "f" |] -> Ok FlagsEnumContract
             | [| "u" |] -> Ok UnionContract
+            | [| "failure-set"; members |] -> parseItems key members |> Result.map FailureSetContract
             | [| "j"; elements |] -> parseItems key elements |> Result.map TupleContract
             | [| "o"; payload |] -> key payload |> Result.map OpaqueContract
             | [| "oi" |] -> Ok OpaqueInlineContract
@@ -2290,11 +2238,7 @@ module internal ProjectionCodec =
         |> canonicalRows
         |> utf8.GetBytes
 
-    let relationHash descriptor =
-        { Hash = ContentHash.ofString ""
-          Descriptor = descriptor }
-        |> encodeRelation
-        |> ContentHash.ofBytes
+    let relationHash = StableIdentity.relationHash
 
     let decodeRelation (bytes: byte array) =
         decodeRows bytes

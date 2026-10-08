@@ -130,6 +130,7 @@ module internal SemanticIdentity =
         | CFunctionPointerType(convention, values, result) ->
             CFunctionPointerType(convention, List.map (typeId maps) values, typeId maps result)
         | CallableType value -> CallableType(callable maps value)
+        | FailureSetType members -> FailureSetType(List.map (typeId maps) members)
 
     let definition maps (value: SemanticTypeDefinition) =
         let mappedId = typeId maps value.TypeId

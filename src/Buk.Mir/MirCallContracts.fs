@@ -493,7 +493,8 @@ module internal MirCallContracts =
                         | None -> analyzeValue (failurePayloadLocal = Some local) value
                     | MirUnary(MirOwnedArrayFromList,
                                { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal source }) })
-                    | MirUnary(MirBoxIntoInner, { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
+                    | MirUnary((MirBoxIntoInner | MirFailureSetCast),
+                               { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
                         source = parameterLocal
                         ->
                         // Match the authenticated cleanup of the transferred payload.

@@ -769,6 +769,7 @@ module internal MirFacts =
         | MirEnum
         | MirFlagsEnum
         | MirUnion
+        | MirFailureSet _
         | MirTuple _
         | MirCallable _
         | MirCFunctionPointer _ -> DeclaredRepresentation
@@ -1091,6 +1092,7 @@ module internal MirFacts =
         | MirEnum
         | MirFlagsEnum
         | MirUnion
+        | MirFailureSet _
         | MirOpaque _
         | MirErasedInterface _
         | MirRawPointer _
@@ -1119,6 +1121,7 @@ module internal MirFacts =
             | MirEnum
             | MirFlagsEnum
             | MirUnion
+            | MirFailureSet _
             | MirTuple _
             | MirOpaque _
             | MirErasedInterface _
@@ -1273,18 +1276,17 @@ module internal MirFacts =
 
     let conformanceRows (MirConformanceIndex(rows, _)) = rows
 
-    let selectExactConformanceWithConstraints
+    let private conformanceQuery
         (constructors: Map<TypeId, MirTypeConstructor>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (MirConformanceIndex(_, conformances))
         available
-        (actual: TypeId)
-        (interfaceId: InterfaceId)
-        (interfaceArguments: TypeId list)
+        (substitute: Map<TypeId, TypeId> -> TypeId -> TypeId)
         =
         let mutable matchingWork = 0
+        let prerequisiteWitnesses = HashSet<ConformanceId>()
 
         let chargeMatch () =
             matchingWork <- matchingWork + 1
@@ -1371,10 +1373,7 @@ module internal MirFacts =
         let requirements bindings (constraints: MirConstraint list) =
             constraints
             |> List.map (fun value ->
-                Map.tryFind value.Subject bindings |> Option.defaultValue value.Subject,
-                value.InterfaceId,
-                value.Arguments
-                |> List.map (fun typeId -> Map.tryFind typeId bindings |> Option.defaultValue typeId))
+                substitute bindings value.Subject, value.InterfaceId, value.Arguments |> List.map (substitute bindings))
 
         let prerequisitesSatisfied bindings constraints =
             let candidates (subject, requiredInterface, arguments: TypeId list) =
@@ -1382,45 +1381,91 @@ module internal MirFacts =
                 |> List.choose (fun (candidate, parameters) ->
                     matchConformance subject arguments (candidate, parameters)
                     |> Option.map (fun bindings ->
+                        prerequisiteWitnesses.Add candidate.ConformanceId |> ignore
+
                         candidate.ConformanceId,
                         candidate.ParentConformanceId,
                         requirements bindings candidate.Constraints))
 
+            // MustDrop is a permission every subject satisfies (decision BF-G3),
+            // exactly as the binder's TypeNormalization proof admits it.
             Specialization.provesPrerequisites
-                (fun requirement -> List.contains requirement available)
+                (fun ((_, interfaceId, arguments) as requirement) ->
+                    GenericBounds.isMustDropRow interfaceId arguments
+                    || List.contains requirement available)
                 candidates
                 (requirements bindings constraints)
 
-        let matching =
-            candidates interfaceId interfaceArguments.Length
-            |> List.choose (fun (conformance, parameters) ->
-                matchConformance actual interfaceArguments (conformance, parameters)
-                |> Option.filter (fun bindings ->
-                    // Exact interned generic targets already own their associated
-                    // bindings. Empty available cannot re-prove I: Iterator /
-                    // Error: From on a generic MapIterator, but those associated
-                    // Item/Error parameters are still this conformance's.
-                    conformance.TargetTypeId = actual
-                    || available.IsEmpty
-                    || prerequisitesSatisfied bindings conformance.Constraints)
-                |> Option.map (fun bindings -> conformance, bindings))
+        let select actual interfaceId (interfaceArguments: TypeId list) =
+            let matching =
+                candidates interfaceId interfaceArguments.Length
+                |> List.choose (fun (conformance, parameters) ->
+                    matchConformance actual interfaceArguments (conformance, parameters)
+                    |> Option.filter (fun bindings ->
+                        // Dispatch may use a previously admitted exact head;
+                        // prerequisite verification always calls proves below.
+                        conformance.TargetTypeId = actual
+                        || available.IsEmpty
+                        || prerequisitesSatisfied bindings conformance.Constraints)
+                    |> Option.map (fun bindings -> conformance, bindings))
 
-        let matchingById =
-            matching
-            |> List.map (fun (conformance, bindings) -> conformance.ConformanceId, (conformance, bindings))
-            |> Map.ofList
+            let matchingById =
+                matching
+                |> List.map (fun (conformance, bindings) -> conformance.ConformanceId, (conformance, bindings))
+                |> Map.ofList
 
-        match matching with
-        | [] -> NoExactConformance
-        | _ ->
-            Specialization.selectMostSpecific
-                (fun conformanceId ->
-                    Map.tryFind conformanceId matchingById
-                    |> Option.bind (fst >> _.ParentConformanceId))
-                (matchingById |> Map.keys |> Seq.toList)
-            |> Option.bind (fun conformanceId -> Map.tryFind conformanceId matchingById)
-            |> Option.map ExactConformance
-            |> Option.defaultValue AmbiguousExactConformance
+            match matching with
+            | [] -> NoExactConformance
+            | _ ->
+                Specialization.selectMostSpecific
+                    (fun conformanceId ->
+                        Map.tryFind conformanceId matchingById
+                        |> Option.bind (fst >> _.ParentConformanceId))
+                    (matchingById |> Map.keys |> Seq.toList)
+                |> Option.bind (fun conformanceId -> Map.tryFind conformanceId matchingById)
+                |> Option.map ExactConformance
+                |> Option.defaultValue AmbiguousExactConformance
+
+        select, prerequisitesSatisfied, (fun () -> Set.ofSeq prerequisiteWitnesses)
+
+    let selectExactConformanceWithConstraints
+        constructors
+        applications
+        definitions
+        arrays
+        conformances
+        available
+        actual
+        interfaceId
+        arguments
+        =
+        let select, _, _ =
+            conformanceQuery constructors applications definitions arrays conformances available (fun bindings typeId ->
+                Map.tryFind typeId bindings |> Option.defaultValue typeId)
+
+        select actual interfaceId arguments
+
+    // Instantiation retains the raw producers visited by the same strict proof.
+    // Its final verifier still checks proof success; retaining rows is no proof.
+    let conformancePrerequisiteDependencies
+        constructors
+        applications
+        definitions
+        arrays
+        conformances
+        (available: MirConstraint list)
+        substitute
+        (required: MirConstraint list)
+        =
+        let available =
+            available
+            |> List.map (fun value -> value.Subject, value.InterfaceId, value.Arguments)
+
+        let _, proves, witnesses =
+            conformanceQuery constructors applications definitions arrays conformances available substitute
+
+        proves Map.empty required |> ignore
+        witnesses ()
 
     let selectExactConformance
         constructors

@@ -1220,6 +1220,7 @@ module ImportedDeclarations =
                   FixedArrays = catalog.FixedArrays
                   Functions = importedFunctions
                   FunctionTemplates = importedTemplates
+                  ExecutionBodies = Map.empty
                   FunctionApplications =
                     importedHirApplications
                     |> List.map (fun application ->

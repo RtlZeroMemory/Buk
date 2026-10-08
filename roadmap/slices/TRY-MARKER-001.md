@@ -56,6 +56,14 @@ source. Buk already marks mutation (`change`), transfer (`take`) and suspension
 
 ## Scope
 
+Design gate settled by D-2026-10-07-13: explicit fail marks its originating edge,
+including in catch arms, while calls computing its operand obey the ordinary
+marker rule. A selected contract proven fails Never at body checking needs no
+try. Judge redundancy on the visible selected contract at body/template checking;
+an unresolved generic failure parameter stays potentially failing and later
+Never substitution introduces no new warning. D12's re-entry and closure rules
+remain unchanged.
+
 Parser, binder rule and diagnostic with a fix-it, `bukc fix` (or the existing
 canonical-fix service) applying fixes to a package. Migrate all first-party Buk:
 - `lib/`, `dogfood/` and `tests/fixtures/`;

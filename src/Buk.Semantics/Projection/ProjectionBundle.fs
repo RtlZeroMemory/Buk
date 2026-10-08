@@ -250,7 +250,7 @@ module internal ProjectionBundle =
         |> List.map (fun (declaration: DeclarationContract) ->
             Map.tryFind declaration.DeclarationKey byKey |> Option.defaultValue declaration)
 
-    let emit (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
+    let private emitAdmitted (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
         let targetTypes =
             tryPublicAbiTypeKeys input.Declarations input.TypeApplications input.FixedArrays
 
@@ -442,6 +442,13 @@ module internal ProjectionBundle =
     // Reads one archive into a private image in a single bounded read. A file that is missing,
     // oversized or changes length while it is read is rejected; the image and its identity are
     // then the only bytes any later step of this bundle's admission observes.
+
+    // Raw scalar recipes are admitted under their whole-recipe budget before any
+    // type index walks them (the index helpers assume admitted graphs).
+    let emit (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
+        scalarDeclarationBudget input.Declarations
+        |> Result.bind (fun _ -> emitAdmitted signer path input)
+
     let readImage (path: string) =
         try
             let info = FileInfo path

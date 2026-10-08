@@ -1118,6 +1118,20 @@ module internal ProjectionClosure =
 
                                         owners
 
+                                    // Applications of a builtin head (`Box[T]`, `List[T]`) have no package
+                                    // owner; like a builtin scalar head, only the package of the interface
+                                    // or of a nominal interface argument may declare (SEM414) and
+                                    // therefore publish them.
+                                    let builtinHeadApplications =
+                                        typeApplications
+                                        |> List.filter (fun application ->
+                                            BuiltinTypeIdentity.tryParseStableKey (
+                                                StableKey.value application.TemplateKey
+                                            )
+                                            |> Option.isSome)
+                                        |> List.map _.TypeKey
+                                        |> Set.ofList
+
                                     // A package publishes only the conformances it declares.
                                     // An imported conformance (for example the producer's
                                     // `conform i32 to Show`) stays owned by its producer's
@@ -1155,10 +1169,18 @@ module internal ProjectionClosure =
                                                  && ProjectionIdentity.ownedByPackage
                                                      package
                                                      conformance.InterfaceKey)
-                                             || (BuiltinTypeIdentity.tryParseStableKey (
-                                                     StableKey.value conformance.TargetTypeKey
-                                                 )
-                                                 |> Option.isSome))
+                                             || ((BuiltinTypeIdentity.tryParseStableKey (
+                                                      StableKey.value conformance.TargetTypeKey
+                                                  )
+                                                  |> Option.isSome
+                                                  || builtinHeadApplications.Contains conformance.TargetTypeKey)
+                                                 && (ProjectionIdentity.ownedByPackage
+                                                         package
+                                                         conformance.InterfaceKey
+                                                     || conformance.InterfaceArguments
+                                                        |> List.exists (
+                                                            ProjectionIdentity.ownedByPackage package
+                                                        ))))
                                             && (exportedKeys.Contains conformance.InterfaceKey
                                                 || externalDeclarations
                                                    |> List.exists (fun declaration ->

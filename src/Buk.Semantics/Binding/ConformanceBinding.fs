@@ -720,24 +720,6 @@ module internal ConformanceBinding =
 
                 ownerPrefix @ methodArguments)
 
-    let prerequisiteSatisfied
-        (conformances: seq<SemanticConformance>)
-        (declared: SemanticConstraint list)
-        subject
-        interfaceId
-        arguments
-        =
-        conformances
-        |> Seq.exists (fun candidate ->
-            candidate.TargetTypeId = subject
-            && candidate.InterfaceId = interfaceId
-            && candidate.InterfaceArguments = arguments)
-        || (declared
-            |> List.exists (fun constraint' ->
-                constraint'.Subject = subject
-                && constraint'.InterfaceId = interfaceId
-                && constraint'.Arguments = arguments))
-
     // Construct the already-admitted private default-Noop witness from IDs the
     // module allocated after merging ordinary bodies. The Take payload is safely
     // disposable by the prior conformance admission; this body returns Unit and

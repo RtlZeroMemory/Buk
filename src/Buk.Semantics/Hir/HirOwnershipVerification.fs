@@ -792,7 +792,20 @@ module internal HirOwnershipVerification =
         | HirSumCase(_, _, values) -> values |> fold (Ok available)
         | HirIs(subject, _, _, _, _) -> ownershipExpression deferred required locals available subject
         | HirMatch(subject, _, arms, _) ->
-            ownershipExpression deferred required locals available subject
+            let borrowedLocals =
+                HirExpressionVerification.borrowedPatternLocalsWithFacts context verifyingBody
+
+            let borrowedSubject =
+                expressionRoot subject |> Option.exists borrowedLocals.Contains
+
+            (if
+                 borrowedSubject
+                 && (arms
+                     |> List.exists (fun arm -> HirExpressionVerification.patternHasTake arm.Pattern))
+             then
+                 Error "HIR027 a borrowed match subject cannot give explicit Take authority"
+             else
+                 ownershipExpression deferred required locals available subject)
             |> Result.bind (fun initial ->
                 match subject.Kind with
                 | HirLocal local when not (isCopy subject.Type) ->
@@ -802,6 +815,7 @@ module internal HirOwnershipVerification =
                             (match definition.Kind with
                              | HirStruct
                              | HirUnion
+                             | HirFailureSet _
                              | HirTuple _ -> true
                              | _ -> false)
                             && not (
@@ -817,7 +831,7 @@ module internal HirOwnershipVerification =
                         | Some(HirMutView _) -> true
                         | _ -> false
 
-                    if observesAggregate || throughView then
+                    if observesAggregate || throughView || borrowedSubject then
                         Ok initial
                     else
                         retireOwnedLocal initial local
@@ -851,8 +865,9 @@ module internal HirOwnershipVerification =
                         let armOwners =
                             addedArmLocals
                             |> Set.filter (fun local ->
-                                Map.tryFind local armLocals
-                                |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
+                                not (borrowedLocals.Contains local)
+                                && (Map.tryFind local armLocals
+                                    |> Option.exists (fun (typeId, _) -> isMustDrop typeId)))
 
                         let afterCondition =
                             match arm.Condition with
@@ -884,7 +899,11 @@ module internal HirOwnershipVerification =
                             valueLocals
                             |> Map.toSeq
                             |> Seq.choose (fun (local, (typeId, _)) ->
-                                if not (locals.ContainsKey local) && isMustDrop typeId then
+                                if
+                                    not (locals.ContainsKey local)
+                                    && not (borrowedLocals.Contains local)
+                                    && isMustDrop typeId
+                                then
                                     Some local
                                 else
                                     None)
@@ -2317,8 +2336,7 @@ module internal HirOwnershipVerification =
             |> List.exists (fun parameter ->
                 (parameter.Role <> Ordinary && parameter.Mode <> Look)
                 || (parameter.Type = builtins.Allocator
-                    && (parameter.Role = UsingCapability || parameter.Mode <> Look))
-                || HirTypes.boxParameterNeedsTakeWithFacts typeDefinitions parameter.Type parameter.Mode)
+                    && (parameter.Role = UsingCapability || parameter.Mode <> Look)))
         then
             Error "HIR025 invalid using parameter"
         elif

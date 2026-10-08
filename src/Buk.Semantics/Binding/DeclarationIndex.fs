@@ -493,7 +493,8 @@ module internal DeclarationIndex =
                         | ViewStructType -> ViewStructDeclaration
                         | EnumType -> EnumDeclaration
                         | FlagsEnumType -> FlagsEnumDeclaration
-                        | UnionType -> UnionDeclaration
+                        | UnionType
+                        | FailureSetType _ -> UnionDeclaration
                         | _ -> OpaqueDeclaration
                       Name = None
                       GenericParameters = []

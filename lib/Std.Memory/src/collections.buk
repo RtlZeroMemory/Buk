@@ -21,7 +21,7 @@ export union StringMapAddError
 {
     export func Create(capacity: usize, in storage: Allocator): StringMap[V] fails AllocError
     {
-        return StringMap[V] { Value: List[StringMapEntry[V]].Create(capacity) };
+        return StringMap[V] { Value: try List[StringMapEntry[V]].Create(capacity) };
     }
 
     export func Count(self): usize
@@ -43,7 +43,7 @@ export union StringMapAddError
 
     export func Reserve(change self, additional: usize) fails AllocError
     {
-        self.Value.Reserve(additional);
+        try self.Value.Reserve(additional);
     }
 
     export func Add(change self, take key: String, take value: V)

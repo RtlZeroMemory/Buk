@@ -28,7 +28,7 @@ func Count[I, Error](change it: I): i32 fails Error
     var more = true;
     while more
     {
-        let next = await I.Next(change it);
+        let next = try await I.Next(change it);
         if next is .Some(v) { n = n + 1; } else { more = false; }
     }
     return n;
@@ -37,6 +37,6 @@ func Run(): i32
 {
     var g = Gen { Remaining: 3 };
     var it = g.Map(|h| 1);
-    return (await Count[MapIterator[Gen, i32, Never, Never], CountError](change it) catch { _ => 0, }) + 39;
+    return (Count[MapIterator[Gen, i32, Never], CountError](change it) catch { _ => 0, }) + 39;
 }
 export func Main(): i32 { return Run(); }

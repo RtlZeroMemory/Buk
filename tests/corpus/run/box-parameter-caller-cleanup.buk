@@ -1,0 +1,32 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Discharge};
+struct Counter { Count: i32; }
+@must_drop struct Resource {
+    Counter: MutView[Counter];
+    Marker: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        let count = self.Counter.Count;
+        self.Counter.Count = count.WrappingAdd(1);
+    }
+}
+enum Policy { Resource }
+conform Policy to Discharge[Resource] {
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); }
+}
+func Read(value: Box[Resource]): i32 { return value.Get().Marker; }
+func ObserveAndClose(take value: Box[Resource]) {
+    if Read(value) != 42 or Read(value) != 42 { trap; }
+    use payload = value.IntoInner();
+}
+func Run(using policy: Policy, in storage: Allocator): i32 {
+    var counter = Box[Counter].Create(Counter { Count: 0 }) catch { _ => trap, };
+    ObserveAndClose(Box[Resource].Create(Resource { Counter: counter.GetMut(), Marker: 42 }) catch { _ => trap, });
+    return counter.Get().Count + 41;
+}
+export func Main(in storage: Allocator): i32 {
+    let policy = Policy.Resource;
+    return Run(policy: policy);
+}

@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM293 @ 10:1
+// expect-error: SEM293 @ 11:1
+// Proposed BH1 keeps (type, interface, arguments) unique: two rows for u64 From[Meters]
+// overlap and the existing overlap check rejects both.
+module Main;
+import Std.Kernel.{From};
+struct Meters { Value: i32; }
+conform u64 to From[Meters] { func From(take value: Meters): u64 { return 1; } }
+conform u64 to From[Meters] { func From(take value: Meters): u64 { return 2; } }
+export func Main(): i32 { return 42; }

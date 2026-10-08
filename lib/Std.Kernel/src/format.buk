@@ -413,14 +413,14 @@ export func WriteRune[W](change writer: W, rune: Rune) fails W.Error
     requires W: TextWriter
 {
     var buffer: [u8; Utf8MaximumSequenceBytes] = [0; Utf8MaximumSequenceBytes];
-    W.Write(change writer, RuneText(rune, change buffer));
+    try W.Write(change writer, RuneText(rune, change buffer));
 }
 
 conform bool to DisplayFormat
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
-        if self { W.Write(change writer, "true"); } else { W.Write(change writer, "false"); }
+        if self { try W.Write(change writer, "true"); } else { try W.Write(change writer, "false"); }
     }
 }
 
@@ -428,7 +428,7 @@ conform StringView to DisplayFormat
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
-        W.Write(change writer, self);
+        try W.Write(change writer, self);
     }
 }
 
@@ -437,7 +437,7 @@ conform Rune to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; Utf8MaximumSequenceBytes] = [0; Utf8MaximumSequenceBytes];
-        W.Write(change writer, RuneText(self, change buffer));
+        try W.Write(change writer, RuneText(self, change buffer));
     }
 }
 
@@ -464,7 +464,7 @@ conform i8 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, SignedText(i64.From(self), change buffer));
+        try W.Write(change writer, SignedText(i64.From(self), change buffer));
     }
 }
 
@@ -473,7 +473,7 @@ conform i16 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, SignedText(i64.From(self), change buffer));
+        try W.Write(change writer, SignedText(i64.From(self), change buffer));
     }
 }
 
@@ -482,7 +482,7 @@ conform i32 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, SignedText(i64.From(self), change buffer));
+        try W.Write(change writer, SignedText(i64.From(self), change buffer));
     }
 }
 
@@ -491,7 +491,7 @@ conform i64 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, SignedText(self, change buffer));
+        try W.Write(change writer, SignedText(self, change buffer));
     }
 }
 
@@ -500,7 +500,7 @@ conform isize to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, SignedText(i64.From(self), change buffer));
+        try W.Write(change writer, SignedText(i64.From(self), change buffer));
     }
 }
 
@@ -509,7 +509,7 @@ conform u8 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
+        try W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
     }
 }
 
@@ -518,7 +518,7 @@ conform u16 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
+        try W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
     }
 }
 
@@ -527,7 +527,7 @@ conform u32 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
+        try W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
     }
 }
 
@@ -536,7 +536,7 @@ conform u64 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, UnsignedText(self, DecimalRadix, change buffer));
+        try W.Write(change writer, UnsignedText(self, DecimalRadix, change buffer));
     }
 }
 
@@ -545,7 +545,7 @@ conform usize to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
+        try W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
     }
 }
 
@@ -571,7 +571,7 @@ conform HexText to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, UnsignedText(self.Value, HexadecimalRadix, change buffer));
+        try W.Write(change writer, UnsignedText(self.Value, HexadecimalRadix, change buffer));
     }
 }
 
@@ -580,6 +580,6 @@ conform BinaryText to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
-        W.Write(change writer, UnsignedText(self.Value, BinaryRadix, change buffer));
+        try W.Write(change writer, UnsignedText(self.Value, BinaryRadix, change buffer));
     }
 }

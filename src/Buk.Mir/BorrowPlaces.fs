@@ -21,7 +21,7 @@ module internal BorrowPlaces =
         mutableLocals.Contains local
         && (Map.tryFind local localTypes
             |> Option.bind (fun typeId -> Map.tryFind typeId definitions)
-            |> Option.exists (fun definition -> definition.Kind = MirUnion))
+            |> Option.exists (fun definition -> MirTypeKind.isUnion definition.Kind))
 
     open MirFacts
 
@@ -187,7 +187,7 @@ module internal BorrowPlaces =
                 |> List.tryFind (fun field -> field.Name = name)
                 |> Option.bind (fun field ->
                     appendProjections typeDefinitions field.Type rest (projections @ [ FieldProjection field.FieldId ]))
-            | Some definition when definition.Kind = MirUnion || definition.Kind = MirEnum ->
+            | Some definition when MirTypeKind.isUnion definition.Kind || definition.Kind = MirEnum ->
                 definition.Cases
                 |> List.tryFind (fun case -> case.Name = name)
                 |> Option.bind (fun case ->

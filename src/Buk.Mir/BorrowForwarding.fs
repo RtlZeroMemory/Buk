@@ -143,7 +143,7 @@ module internal BorrowForwarding =
         not (context.Recovery.MutableLocals.Contains local)
         || (Map.tryFind local context.State.LocalTypes
             |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-            |> Option.exists (fun definition -> definition.Kind = MirViewStruct || definition.Kind = MirUnion))
+            |> Option.exists (fun definition -> definition.Kind = MirViewStruct || MirTypeKind.isUnion definition.Kind))
 
     let private carrierPropagation (context: ForwardingContext) : CarrierPropagation =
         let storeOwners = elementStoreOwners context.Origins context.Entries

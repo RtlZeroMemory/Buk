@@ -6,6 +6,103 @@ or development process. It is the single place where a session looks up
 development documents) carry the resulting normative text; this file records the
 decision, its rationale and its implementation slice.
 
+## 2026-10-07: worker C derive and propagation gates (D-2026-10-07-13)
+
+Proposed at 10:57 UTC by the ERROR-COMPOSE-001 worker and accepted by the
+coordinator under the human's delegated design authority on 7 October 2026.
+
+| ID | Recommended default | Status | Blocked members |
+| --- | --- | --- | --- |
+| EC1 | Reject a vacuous `@derive(From)` that has no eligible unary case, with a located canonical fix removing only `From` from a mixed derive list. An eligible generic producer is not vacuous because an instance lacks its requirements. Tag-only and multi-payload cases are skipped when other eligible cases exist, as already required by `language/derivation.md`. Intrinsic enum Eq/Hash replacement remains a conflict under `language/types.md`; represented-enum Ord uses numeric discriminants. | decided under owner delegation (D-2026-10-07-13) | DERIVE-001 |
+| EC2 | `fail` marks the failure it originates and needs no surrounding `try`, including inside catch arms; calls computing its operand still obey the ordinary marker rule. A selected call contract proven `Never` at body checking has no marker obligation. Judge redundant `try` from the visible selected contract when checking the body/template: an unresolved generic failure parameter remains potentially failing, with no new warning when an instance substitutes `Never`. Preserve D12's two-step Result re-entry and closure boundary. | decided under owner delegation (D-2026-10-07-13) | TRY-MARKER-001 |
+
+## 2026-10-07: derive composition boundaries (D-2026-10-07-15, D-2026-10-07-17)
+
+Accepted by the coordinator under the human's delegated design authority.
+Worker A owns the grammar-context repair for empty product construction.
+Worker C keeps fieldless-struct native acceptance pending that integration.
+Scalar Hash remains SC8/HASH-001 work; derive must diagnose missing field Hash.
+
+Zero-case unions remain admitted types, but every current derive selector is
+vacuous and rejected with a located selector-removal fix. Fieldless structs
+have meaningful Eq, Hash and Ord. These derives do not create intrinsic Never.
+
+DERIVE-001 additionally owns six conditional ordinary Eq/Hash/Ord conformances
+for Box and List in Std.Memory (placement amended to Std.Kernel below). Box observes its contained value; List observes
+only its current logical sequence. Equality compares length and corresponding
+elements, ordering is lexicographic with the shorter equal prefix first, and
+hashing feeds the ordered values through the existing protocol so equal
+contents hash equally. Address, capacity, allocator and spare or moved-out
+storage do not contribute. No hidden copy, allocation, consumption, privileged
+representation access, Kernel-to-Memory dependency, scalar Hash expansion or
+stable hash-number policy is authorized. First prove recursion with ordinary
+test-local conformances, then use the actual published wrappers in
+native and source-deleted acceptance. HASH-001 retains their Hash adoption.
+
+### D17 placement amendment (2026-10-07)
+
+Decided under delegation by the Claude coordinator on 7 October 2026 (PR70).
+The six Box/List Eq/Hash/Ord conformances are declared in **Std.Kernel**, the
+interface owner, not in Std.Memory. The canonical coherence rule
+([generics-interfaces](../language/generics-interfaces.md#package-ownership-and-coherence))
+admits only the interface owner or the head owner; the builtin Box and List
+heads have no package owner until DECL-CONTAINERS-001. The substance of D17 is
+unchanged: ordinary conditional conformances, Box delegates to its payload,
+List observes its current logical sequence, no Copy, allocation, consumption
+or Kernel-to-Memory dependency. Consequences: projection now publishes a
+conformance whose head is an application of a builtin template (`Box[T]`,
+`List[T]`) from its legal declaring package, as it already did for builtin
+scalar heads; the MIR element-index check admits a shared View result for a
+generic Look element read specialized to a Copy element (HIR already did).
+Declaration and publication share one ownership predicate (SEM414); its
+interface-argument clause is the separate proposed entry BH1 below.
+DECL-CONTAINERS-001 moves the conformances to Std.Memory once it is the
+nominal head owner; HASH-001 keeps their Hash adoption. Strict numeric policy
+over lib: mir work 4,516,524 before and 4,740,732 after (+224,208, +4.96%);
+imported bytes 12,830,903 to 13,052,781.
+
+## 2026-10-07: builtin-head conformance ownership through an interface argument (BH1)
+
+Opened by the PR70 writer at the coordinator's request.
+
+| ID | Recommended default | Status | Blocked members |
+| --- | --- | --- | --- |
+| BH1 | A builtin head (scalar, builtin template application such as `Box[T]` or `List[T]`, tuple, callable, fixed array) has no package owner. Besides the interface's package, the package that owns the **outermost nominal head of an interface argument** may conform a builtin head to that interface instantiation: `conform u64 to From[Meters]` from the package of `Meters`. A local type nested inside a foreign head (`From[List[Meters]]`, `From[Option[Meters]]`) is not ownership. Uniqueness holds through the conformance identity (type, interface, arguments): only the argument's owner can declare that row, and the existing overlap check rejects a duplicate row (SEM293). Declaration (SEM414) and projection publication use this one predicate. Landed corpus already relies on it: `tests/corpus/run/text/hex-user-conversion.buk` and `tests/corpus/run/interfaces/scalar-conversion-through-bound.buk`. A cross-package overlap pair is not constructible today: user packages cannot declare generic interfaces (SEM108), and Kernel declares no blanket builtin-head row over an argument parameter. | proposed — owner ratification requested (public coherence semantics) | none (the implemented predicate preserves landed behavior) |
+
+## 2026-10-07: generic now-duplicate typed arms (PR70 writer, routine)
+
+Routine choices within the settled ERROR-COMPOSE-001 contract (IT3), made by the
+PR70 writer.
+
+| ID | Choice | Status | Blocked members |
+| --- | --- | --- | --- |
+| EC3 | A source type-ascribed `catch`/`match` arm keeps its selected member as an arm-level fact (`Selection` on Bound and HIR arms, projected as the generic-IR `match-arm` key; HIR re-proves it from the pattern, HIR087). An application that normalizes two explicit selections to one member reports SEM415 at the later arm for a source template and at the consumer call for a source-free capsule; an earlier conditioned arm does not count. Generated forwarding arms have no selection. MIR materialization drops the owner retirement marker of a failure set that the application collapses to one member, because the member projection already became the whole owner. Generic IR stays in this PR's `generic-ir-9` cohort (not yet on main). | decided (routine, reversible) | ERROR-COMPOSE-001 |
+
+## 2026-10-07: set-valued generic failure members (PR70, coordinator ruling option A)
+
+Routine implementation choice under ERROR-COMPOSE-001 and IT1, approved by the
+Claude coordinator under delegation on 2026-10-07.
+
+| ID | Choice | Status | Blocked members |
+| --- | --- | --- | --- |
+| EC4 | A generic template cannot expand per-member control flow for a symbolic member `E` whose member count is known only at instantiation, so MIR has two operations parametric in a set's shape, encoded as unary operators: `MirFailureSetCast` (consumes its source and moves its payload between flattened sets whose member lists nest; a single member type is its one-member set) and `MirFailureSetTest(members)` (membership of the active member). The cast is the single MIR route for identity-member subset widening and narrowing: MirLowering emits it for identity-only set-to-set conversions (per-member direct `From` stays ordinary dispatch) and MirMaterialization emits the cast/test when a set member is substituted by a set, dropping the source owner's retirement marker that the move replaces. Verification: MIR084 (endpoints do not nest), MIR085 (test members not distinct members of the operand set), MIR086 (a narrowing not selected by a dominating test of members of its target, through empty forwarding blocks). LLVM maps tags by member identity and moves each shared member's element; set aggregates keep one element per member. Generic IR is unchanged (capsules carry HIR). These are IR operations, not inventory primitives: `status/compiler-primitives.json` governs source-visible builtin, authenticated and trusted identities, and ordinary MIR operators such as `MirCaseTest` and `MirViewReplace` have no rows; failure sets are generated sums with no builtin identity family, so the rationale and MIR084-MIR086 rules live here and in `status/compiler-architecture.json` (coordinator ruling on condition 5). | decided (coordinator ruling, option A) | ERROR-COMPOSE-001 |
+| EC5 | Await elision (D2, EXEC-ERGO-001) never crosses a deliberate execution ceiling at a package boundary. A call to an imported function, or to an application of an imported generic template, whose published execution differs from its actual execution (a deliberate `suspends` ceiling over a Direct or narrower body) requires `await` by the published ceiling; SEM230 then names "its published Selectable execution ceiling". Calls inside the defining package, and imported callees whose published execution equals their actual one, elide by the selected execution for the available arguments. Rationale: `language/evolution.md` makes execution ceilings public API and lets deliberate ceilings pin guarantees, and the EXEC-ERGO-001 design note forbids caller-side elision from changing the callee's public contract; eliding by the projected actual execution would let a body edit inside the ceiling break consumers without an API-diff change. Source-built and source-free consumers agree because both bind imports from the projection. Reversible: relaxing later only turns required awaits into redundant-await warnings. | decided (routine, reversible; follows evolution.md) | EXEC-ERGO-001 |
+| EC6 | A RuntimeHost body that cannot fail instantiates the outcome at `E = Never` (an inferred infallible callable, ERROR-COMPOSE-001 normalization `fails Never` = no failure). The runtime plan (RuntimePlan, ABI020 owner) takes the authenticated Never type as the Body case payload, requires the body invocation to have no failure edge, and gives the runtime program a Never failure slot that no completion reaches. Before the fix this compiled to an ABI020 infrastructure failure. | decided (routine, reversible) | ERROR-COMPOSE-001 |
+
+## 2026-10-07: ordinary Box parameter borrowing (D-2026-10-07-19)
+
+Accepted by the coordinator under the human's delegated design authority.
+Worker C owns removal of the temporary Box-only Look/Change parameter bans,
+using the existing checked-place, relation, cleanup and ABI owners. Look grants
+shared access; Change grants exclusive access without transfer. A borrowed
+parameter never reclaims the caller's Box. No implicit Copy/Take, derived-code
+privilege, new intrinsic/API or alternate relation algorithm is authorized.
+Other disposal, failure-type and pattern restrictions remain. The borrow
+precision worker owns the separate nested-storage SEM150 repair; recursive
+derive acceptance depends on its integration. Direct/shared read, Change,
+interface/generic/source-deleted use, rejected consumption/mutation and live
+access/escape conflicts, and caller cleanup exactly once are required evidence.
+
 ## How decisions are made
 
 - Anyone (owner, coordinator, implementation session, reviewer) may open a

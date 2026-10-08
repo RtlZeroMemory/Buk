@@ -1,0 +1,66 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// IT4: private bare fails infers normalized sets, through recursion, an empty set
+// (no marker at its callers) and an inferring closure; member arms handle them.
+module Main;
+
+enum ReadError { Missing }
+enum ParseError { Bad }
+
+func ReadA(code: i32): i32 fails ReadError
+{
+    if code < 0 { fail ReadError.Missing; }
+    return code;
+}
+
+func ParseB(code: i32): i32 fails ParseError
+{
+    if code > 100 { fail ParseError.Bad; }
+    return code;
+}
+
+// Infers ReadError | ParseError.
+func Both(code: i32): i32 fails
+{
+    let read = try ReadA(code);
+    return try ParseB(read);
+}
+
+// Recursion: infers ReadError | ParseError through itself.
+func Countdown(code: i32, depth: i32): i32 fails
+{
+    if depth == 0 { return try Both(code); }
+    return try Countdown(code, depth - 1);
+}
+
+// Infers the empty set: callable without a marker.
+func Plain(code: i32): i32 fails
+{
+    return code + 1;
+}
+
+func Outcome(code: i32): i32
+{
+    return Countdown(code, 3) catch
+    {
+        error: ReadError => match error { ReadError.Missing => 10, },
+        error: ParseError => match error { ParseError.Bad => 20, },
+    };
+}
+
+func Apply[E](take callback: (func (i32): i32 fails E), value: i32): i32 fails E
+{
+    return try callback(value);
+}
+
+export func Main(): i32
+{
+    let viaClosure = Apply(|value| try ReadA(value) + try ParseB(value), 1) catch
+    {
+        error: ReadError => 0,
+        error: ParseError => 0,
+    };
+    // 10 + 20 + 7 + 2 + 3 = 42
+    return Outcome(-1) + Outcome(500) + Outcome(7) + viaClosure + Plain(2);
+}

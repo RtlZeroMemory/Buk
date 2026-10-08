@@ -66,7 +66,9 @@ None beyond the declarations: Std code already calls these methods.
 
 ## Adoption list
 
-None.
+- Move the six Box/List Eq/Hash/Ord conformances that Std.Kernel declares
+  (D17 placement amendment in the decision log) to Std.Memory once Std.Memory
+  becomes the nominal head owner of Box and List.
 
 ## Documents and ledgers to update
 

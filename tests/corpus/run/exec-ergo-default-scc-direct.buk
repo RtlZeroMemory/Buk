@@ -1,0 +1,37 @@
+// corpus: run
+// expect-exit: 42
+// EXEC-ERGO-001: a concrete Direct selection needs no await through an
+// interface default method and through a mutually recursive Direct SCC.
+// Twice is a default body over the open Read slot; Counter's Read is Direct,
+// so Run[Counter] and the Even/Odd cycle that reaches it are Direct.
+module Main;
+
+interface Reader
+{
+    func Read(self): i32 suspends;
+    func Twice(self): i32 suspends { return 2 * (await self.Read()); }
+}
+
+struct Counter { Value: i32; }
+
+conform Counter to Reader { func Read(self): i32 { return self.Value; } }
+
+func Run[R](reader: R): i32 requires R: Reader { return await reader.Twice(); }
+
+func Even(n: i32, reader: Counter): i32
+{
+    if n == 0 { return Run(reader); }
+    return Odd(n - 1, reader);
+}
+
+func Odd(n: i32, reader: Counter): i32
+{
+    if n == 0 { return 0; }
+    return Even(n - 1, reader);
+}
+
+export func Main(): i32
+{
+    let reader = Counter { Value: 21 };
+    return Even(4, reader);
+}

@@ -24,6 +24,14 @@ module Binding =
 
     open SignatureBinding
 
+    /// Syntax-owned rejection fixes survive even when a declaration cannot bind.
+    let derivationFixCandidates tree = (CompilerDerivation.expand tree).Fixes
+
+    // Each IT4 inference round adds at least one member to some inferred set;
+    // a group that still grows after this many rounds is rejected (SEM413).
+    [<Literal>]
+    let private InferredFailureRoundLimit = 64
+
     let private runPreparedDefinition prepare header =
         let run = prepare header
         run ()
@@ -38,6 +46,8 @@ module Binding =
         (context: SemanticContext)
         (tree: SyntaxTree)
         =
+        let derivation = CompilerDerivation.expand tree
+        let tree = derivation.Tree
         let importedTypes = imports.Types
         let importedTypeTemplates = imports.TypeTemplates
         let importedTypeApplications = imports.TypeApplications
@@ -60,6 +70,13 @@ module Binding =
             | [] -> Error [ packageDiagnostic "SEM007" "module declaration is missing" ]
             | modulePath ->
                 let moduleName = modulePath |> List.map _.Text |> String.concat "."
+                // Standalone compilation has no publishable package. Its source
+                // declarations still need allocation-independent local identities.
+                let identityPackage =
+                    if String.IsNullOrWhiteSpace rawFfiPackage then
+                        "buk.source"
+                    else
+                        rawFfiPackage
 
                 // RawFfi authority is module-exact: the module that declares an extern or imports
                 // a raw FFI function needs it.
@@ -84,6 +101,8 @@ module Binding =
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
                 let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
+                errors.AddRange derivation.Problems
+                canonicalFixCandidates.AddRange derivation.Fixes
 
                 // The module path claims its first segment as a namespace; `C` is the
                 // compiler's C ABI namespace.
@@ -216,9 +235,73 @@ module Binding =
                 let fixedArrays = SemanticTypeCatalog.fixedArrays typeCatalog
                 let foreignFunctionTypes = SemanticTypeCatalog.foreignDefinitions typeCatalog
                 let callableTypes = SemanticTypeCatalog.callableDefinitions typeCatalog
-                let tupleTypes = SemanticTypeCatalog.tupleDefinitions typeCatalog
+                let structuralAggregates = SemanticTypeCatalog.aggregateDefinitions typeCatalog
 
                 DeclarationIndex.registerParameters typeCatalog imports names
+
+                for identity, _ in BuiltinTypeIdentity.all do
+                    SemanticTypeCatalog.registerStableTypeKey
+                        typeCatalog
+                        (BuiltinTypes.id builtins identity)
+                        (StableKey.create (BuiltinTypeIdentity.stableKey identity)
+                         |> Result.defaultWith invalidOp)
+
+                for KeyValue(identity, key) in imports.DeclarationKeys.Types do
+                    SemanticTypeCatalog.registerStableTypeKey
+                        typeCatalog
+                        identity
+                        (StableKey.create key |> Result.defaultWith invalidOp)
+
+                for KeyValue(identity, key) in imports.DeclarationKeys.Interfaces do
+                    SemanticTypeCatalog.registerStableInterfaceKey
+                        typeCatalog
+                        identity
+                        (StableKey.create key |> Result.defaultWith invalidOp)
+
+                let registerParameters owner (parameters: SemanticGenericParameter list) =
+                    parameters
+                    |> List.iter (fun parameter ->
+                        SemanticTypeCatalog.registerStableTypeKey
+                            typeCatalog
+                            parameter.TypeId
+                            (StableIdentity.nestedKey owner "parameter" parameter.Name))
+
+                for header in uniqueHeaders do
+                    let key =
+                        StableIdentity.declarationKey
+                            identityPackage
+                            (moduleAt header.Syntax.Range)
+                            "type"
+                            header.Name
+
+                    SemanticTypeCatalog.registerStableTypeKey typeCatalog header.TypeId key
+                    registerParameters key header.Parameters
+
+                for header in uniqueAliasHeaders do
+                    registerParameters
+                        (StableIdentity.declarationKey
+                            identityPackage
+                            (moduleAt header.Syntax.Range)
+                            "alias"
+                            header.Name)
+                        header.Parameters
+
+                for header in uniqueInterfaceHeaders do
+                    let key =
+                        StableIdentity.declarationKey
+                            identityPackage
+                            (moduleAt header.Syntax.Range)
+                            "interface"
+                            header.Name
+
+                    SemanticTypeCatalog.registerStableInterfaceKey typeCatalog header.InterfaceId key
+
+                    SemanticTypeCatalog.registerStableTypeKey
+                        typeCatalog
+                        header.SelfTypeId
+                        (StableKey.create $"{StableKey.value key}/Self" |> Result.defaultWith invalidOp)
+
+                    registerParameters key header.Parameters
 
                 for definition in importedTypes do
                     TypeDefinitions.importedBuiltinApplication importedTypeApplications definition
@@ -325,6 +408,34 @@ module Binding =
 
                 currentContext <- functionContext
 
+                for declaration in functionDeclarations do
+                    match declaration.Syntax.Name with
+                    | Some name ->
+                        let owner =
+                            match declaration.Owner with
+                            | Some owner ->
+                                StableIdentity.nestedKey
+                                    (SemanticTypeCatalog.stableTypeKey typeCatalog owner.TypeId)
+                                    "member"
+                                    name.Text
+                            | None ->
+                                StableIdentity.declarationKey
+                                    identityPackage
+                                    (moduleAt declaration.Syntax.Range)
+                                    "function"
+                                    name.Text
+
+                        let ownerParameters =
+                            declaration.Owner
+                            |> Option.map (_.Parameters >> List.map _.TypeId >> Set.ofList)
+                            |> Option.defaultValue Set.empty
+
+                        registerParameters
+                            owner
+                            (declaration.ExplicitParameters
+                             |> List.filter (fun parameter -> not (ownerParameters.Contains parameter.TypeId)))
+                    | None -> ()
+
                 let importedHeaders =
                     FunctionSignatures.importedHeaders importedFunctions importedTemplates
 
@@ -380,6 +491,8 @@ module Binding =
                       TypeCatalog = typeCatalog
                       Normalization = normalization
                       TypeSyntax = typeSyntax
+                      DerivedTypeReferences = derivation.TypeReferences
+                      DerivedRequirements = derivation.Requirements
                       FunctionApplications = functionApplicationState
                       ApplicationDefinitions = applicationDefinitions
                       ImportedDefinitionsById = importedDefinitionsById
@@ -615,7 +728,131 @@ module Binding =
                                 (appliedHeader template application.Arguments application.FunctionId application.BodyId)
                         | None -> FunctionApplications.addInterface functionApplicationState application
 
-                    for syntax in tree.Conformances do
+                    // Ordinary heads are available before derive requirement inference.
+                    // Generated heads remain finite equations until this fixed point
+                    // finishes; they are then admitted by the same completion loop.
+                    for syntax in tree.Conformances |> List.filter (derivation.Structural.ContainsKey >> not) do
+                        match completeConformance syntax with
+                        | Ok _ -> ()
+                        | Error problems -> errors.AddRange problems
+
+                    let deriveEquations =
+                        derivation.Structural
+                        |> Seq.choose (fun entry ->
+                            let target, selector = entry.Value
+
+                            let protocol =
+                                match selector with
+                                | "Eq" -> EqProtocol
+                                | "Hash" -> HashProtocol
+                                | _ -> OrdProtocol
+
+                            let definition =
+                                allDefinitions
+                                |> List.tryFind (fun (header, _) -> obj.ReferenceEquals(header.Syntax, target))
+
+                            match definition, Map.tryFind protocol authenticatedProtocols with
+                            | Some(header, definition), Some interfaceId ->
+                                let targetType =
+                                    if header.Parameters.IsEmpty then
+                                        header.TypeId
+                                    else
+                                        DeclarationCompletion.requestApplication
+                                            declarationState
+                                            header
+                                            (header.Parameters |> List.map _.TypeId)
+
+                                let fields =
+                                    [ yield! definition.Fields |> List.map (fun field -> field.Name, field.Type)
+                                      yield!
+                                          definition.Cases
+                                          |> List.collect (fun case ->
+                                              case.Fields
+                                              |> List.map (fun field -> case.Name + "." + field.Name, field.Type)) ]
+
+                                let operations =
+                                    fields
+                                    |> List.map (fun (path, typeId) ->
+                                        path,
+                                        { Subject = typeId
+                                          InterfaceId = interfaceId
+                                          Arguments = [] })
+
+                                let operations =
+                                    if selector = "Eq" then
+                                        operations
+                                    else
+                                        match Map.tryFind EqProtocol authenticatedProtocols with
+                                        | Some eq ->
+                                            ("Self",
+                                             { Subject = targetType
+                                               InterfaceId = eq
+                                               Arguments = [] })
+                                            :: operations
+                                        | None -> operations
+
+                                let equation: CompilerDerivation.RequirementEquation =
+                                    { Syntax = entry.Key
+                                      Target = targetType
+                                      Parameters = header.Parameters
+                                      Interface = interfaceId
+                                      Operations = operations }
+
+                                Some equation
+                            | _ -> None)
+                        |> Seq.toList
+
+                    let deriveRules =
+                        [ yield!
+                              importedConformances
+                              |> List.map (fun conformance ->
+                                  let rule: TypeNormalization.ConformanceRule =
+                                      { ConformanceId = conformance.ConformanceId
+                                        Parent = conformance.ParentConformanceId
+                                        Parameters = conformance.Parameters
+                                        Target = conformance.TargetTypeId
+                                        InterfaceId = conformance.InterfaceId
+                                        Arguments = conformance.InterfaceArguments
+                                        Prerequisites = conformance.Constraints
+                                        AssociatedTypes = Some conformance.AssociatedTypes }
+
+                                  rule)
+                          yield!
+                              ConformanceDeclarations.drafts conformanceDeclarations
+                              |> Seq.map (fun draft ->
+                                  let rule: TypeNormalization.ConformanceRule =
+                                      { ConformanceId = draft.ConformanceId
+                                        Parent = None
+                                        Parameters = draft.Parameters
+                                        Target = draft.TargetTypeId
+                                        InterfaceId = draft.Interface.InterfaceId
+                                        Arguments = draft.InterfaceArguments
+                                        Prerequisites = draft.Constraints
+                                        AssociatedTypes = None }
+
+                                  rule) ]
+
+                    CompilerDerivation.synthesizeRequirements
+                        checkInferenceWork
+                        typeCatalog
+                        (fun bindings typeId ->
+                            DeclarationCompletion.substituteType declarationState bindings Set.empty typeId)
+                        deriveRules
+                        deriveEquations
+                        derivation
+                    |> List.iter (fun (syntax, path, requirement) ->
+                        let requiredInterface =
+                            (InterfaceBinding.definitions interfaceCompletions).[requirement.InterfaceId].Name
+
+                        errors.Add(
+                            diagnostic
+                                "SEM384"
+                                tree
+                                syntax.Range
+                                $"derived '{syntax.Interface.Name.Value.Text}' field '{path}' lacks {requiredInterface} for {DeclarationCompletion.typeDisplay declarationState requirement.Subject}"
+                        ))
+
+                    for syntax in tree.Conformances |> List.filter derivation.Structural.ContainsKey do
                         match completeConformance syntax with
                         | Ok _ -> ()
                         | Error problems -> errors.AddRange problems
@@ -627,6 +864,7 @@ module Binding =
                             typeCatalog
                             importedConformances
                             tree
+                            derivation.FromCases
                     )
 
                     let resolveAssociatedTypes =
@@ -738,7 +976,7 @@ module Binding =
                               TypeDefinitions.templates typeDefinitions
                               (TypeDefinitions.applications applicationDefinitions)
                               callableTypes
-                              tupleTypes ]
+                              structuralAggregates ]
                         |> Seq.map (fun definition -> definition.TypeId, definition)
                         |> Map.ofSeq
 
@@ -746,7 +984,7 @@ module Binding =
                         TypeDefinitions.generativeFacts
                             definitionsById
                             callableTypes
-                            tupleTypes
+                            structuralAggregates
                             applicationsById
                             fixedArrays
 
@@ -774,7 +1012,7 @@ module Binding =
                                 generativeFacts
                                 definitionsById
                                 callableTypes
-                                tupleTypes
+                                structuralAggregates
                                 header
                         )
 
@@ -827,9 +1065,7 @@ module Binding =
                         )
 
                     for header in headers do
-                        errors.AddRange(
-                            TypeDefinitions.headerStorageProblems tree builtins definitionsById applicationsById header
-                        )
+                        errors.AddRange(TypeDefinitions.headerStorageProblems tree builtins definitionsById header)
 
                     let genericParameterIds =
                         (uniqueHeaders |> List.collect _.Parameters |> List.map _.TypeId)
@@ -863,7 +1099,7 @@ module Binding =
                         @ (callableTypes
                            |> Seq.map (fun definition -> definition.TypeId, definition)
                            |> Seq.toList)
-                        @ (tupleTypes
+                        @ (structuralAggregates
                            |> Seq.map (fun definition -> definition.TypeId, definition)
                            |> Seq.toList)
                         |> Map.ofList
@@ -1098,6 +1334,78 @@ module Binding =
                                 |> Seq.map (fun function' -> function'.FunctionId)
                                 |> Set.ofSeq
 
+                            // IT4: private bare-`fails` bodies infer their normalized failure
+                            // sets before any body binds against those contracts. Each round
+                            // rebinds every inferred body under the current provisional
+                            // contracts; members only accumulate, so the rounds reach a fixed
+                            // point for recursive and mutually recursive groups.
+                            let inferredFailures =
+                                headers
+                                |> Seq.filter (fun header -> header.Syntax.InferredFailure.IsSome)
+                                |> Seq.map _.FunctionId
+                                |> Seq.toList
+
+                            if not inferredFailures.IsEmpty then
+                                let catalog = declarationState.TypeCatalog
+                                let rejected = HashSet<FunctionId>()
+                                let mutable changed = true
+                                let mutable rounds = 0
+
+                                while changed && rounds < InferredFailureRoundLimit do
+                                    changed <- false
+                                    rounds <- rounds + 1
+
+                                    for functionId in inferredFailures do
+                                        if not (rejected.Contains functionId) then
+                                            let index = headers.FindIndex(fun header -> header.FunctionId = functionId)
+                                            let header = headers[index]
+
+                                            match BodyBinding.inferFailureMembers bodyModule bindInitializer header with
+                                            | Error _ -> rejected.Add functionId |> ignore
+                                            | Ok(members, next) ->
+                                                declarationState.Context <-
+                                                    SemanticContext.merge declarationState.Context next
+
+                                                let previous =
+                                                    header.FailureType
+                                                    |> Option.map (fun failure ->
+                                                        SemanticTypeCatalog.tryFailureSet catalog failure
+                                                        |> Option.defaultValue [ failure ])
+                                                    |> Option.defaultValue []
+
+                                                let failure =
+                                                    match List.distinct (previous @ members) with
+                                                    | [] -> None
+                                                    | values ->
+                                                        Some(
+                                                            DeclarationCompletion.requestFailureSet
+                                                                declarationState
+                                                                values
+                                                        )
+
+                                                if failure <> header.FailureType then
+                                                    changed <- true
+                                                    let updated = { header with FailureType = failure }
+                                                    headers[index] <- updated
+
+                                                    FunctionSignatures.replaceInferredFailure
+                                                        declarationState.FunctionSignatures
+                                                        updated
+
+                                if changed then
+                                    for functionId in inferredFailures do
+                                        let header = headers.Find(fun header -> header.FunctionId = functionId)
+
+                                        header.Syntax.InferredFailure
+                                        |> Option.iter (fun range ->
+                                            errors.Add(
+                                                diagnostic
+                                                    "SEM413"
+                                                    tree
+                                                    range
+                                                    $"bare 'fails' inference of '{header.Name}' does not reach a fixed point within {InferredFailureRoundLimit} rounds"
+                                            ))
+
                             for header in
                                 headers
                                 |> Seq.filter (fun header ->
@@ -1178,8 +1486,18 @@ module Binding =
                                 |> Seq.map (fun template -> template.Function.FunctionId, template.Function)
                                 |> Map.ofSeq
 
-                            let syntheticHeadersByFunctionId =
-                                syntheticHeaders
+                            let dependencyBodies =
+                                templatesByFunctionId
+                                |> Map.fold
+                                    (fun bodies identity body ->
+                                        Map.add identity (BoundFlow.executionDependencies body) bodies)
+                                    imports.ExecutionBodies
+
+                            let templateHeadersByFunctionId =
+                                Seq.concat
+                                    [ headers :> seq<FunctionHeader>
+                                      syntheticHeaders :> seq<FunctionHeader>
+                                      importedTemplateHeaders ]
                                 |> Seq.map (fun header -> header.FunctionId, header)
                                 |> Map.ofSeq
 
@@ -1253,17 +1571,16 @@ module Binding =
                                     FunctionApplications.item functionApplicationState functionApplicationIndex
 
                                 if caller.Arguments.Length = caller.Template.GenericParameters.Length then
-                                    match Map.tryFind caller.Template.FunctionId templatesByFunctionId with
+                                    match Map.tryFind caller.Template.FunctionId dependencyBodies with
                                     | None -> ()
-                                    | Some template ->
+                                    | Some dependencies ->
                                         DeclarationCompletion.completeFunctionApplicationDependencies
                                             declarationState
                                             bindInitializer
                                             caller
-                                            template
-                                            templatesByFunctionId
-                                            functionTemplates
-                                            syntheticHeadersByFunctionId
+                                            dependencies
+                                            (Map.tryFind caller.Template.FunctionId templatesByFunctionId)
+                                            templateHeadersByFunctionId
                                             semanticInterfacesById
                                             semanticConformances
 
@@ -1293,7 +1610,7 @@ module Binding =
                                       (TypeDefinitions.applications applicationDefinitions)
                                       foreignFunctionTypes
                                       callableTypes
-                                      tupleTypes
+                                      structuralAggregates
                                       syntheticTypes
                                       (DeclarationContracts.erasedDrafts boundaryContracts)
                                       |> Seq.map DeclarationContracts.definitionForErased ]
@@ -1442,9 +1759,19 @@ module Binding =
                                               collectionCleanupHeaders :> seq<FunctionHeader>
                                               syntheticHeaders :> seq<FunctionHeader> ]
                                       Applications = FunctionApplications.drafts functionApplicationState
+                                      SelectedCalls = FunctionApplications.executionCalls functionApplicationState
+                                      SubstituteType =
+                                        fun substitution typeId ->
+                                            DeclarationCompletion.substituteType
+                                                declarationState
+                                                substitution
+                                                Set.empty
+                                                typeId
+                                      CanonicalFixCandidates = canonicalFixCandidates
                                       FunctionsById = functionsById
                                       Imports = allImportedFunctions
                                       ImportedTemplates = importedTemplates
+                                      ImportedBodies = imports.ExecutionBodies
                                       Interfaces = semanticInterfaces
                                       InterfacesById = semanticInterfacesById
                                       Conformances = semanticConformances }
@@ -1519,6 +1846,9 @@ module Binding =
                                             modulePath.Head.Range.Start
                                             (TextRange.finish (List.last modulePath).Range - modulePath.Head.Range.Start)
                                       ImportedKeys = imports.DeclarationKeys
+                                      StableTypeKeys =
+                                        SemanticTypeCatalog.stableTypeKeys typeCatalog
+                                        |> Map.map (fun _ key -> StableKey.value key)
                                       Modules =
                                         { Members = tree.Modules |> List.map PackageModules.name
                                           Functions = Map.empty
@@ -1551,7 +1881,7 @@ module Binding =
                                         @ (syntheticTypes |> Seq.toList)
                                         @ (foreignFunctionTypes |> Seq.toList)
                                         @ (callableTypes |> Seq.toList)
-                                        @ (tupleTypes |> Seq.toList)
+                                        @ (structuralAggregates |> Seq.toList)
                                       TypeTemplates = templates @ (syntheticTypeTemplates |> Seq.toList)
                                       TypeApplications =
                                         applications
@@ -1678,7 +2008,7 @@ module Binding =
                                         |> Map.ofSeq
 
                                     let structural =
-                                        [ foreignFunctionTypes; callableTypes; tupleTypes ]
+                                        [ foreignFunctionTypes; callableTypes; structuralAggregates ]
                                         |> Seq.concat
                                         |> Seq.map _.TypeId
                                         |> Set.ofSeq

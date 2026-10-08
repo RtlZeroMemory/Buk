@@ -55,6 +55,11 @@ module ImportedGenericHir =
         { prepared with
             Imports =
                 { prepared.Imports with
+                    ExecutionBodies =
+                        importedHirTemplates
+                        |> List.map (fun template ->
+                            template.Body.FunctionId, HirFacts.executionDependencies template.Body)
+                        |> Map.ofList
                     ClosureEnvironmentTemplates = importedEnvironmentTemplates } }
 
     let context (prepared: PreparedImportedDeclarations) = prepared.Context
@@ -74,6 +79,24 @@ module ImportedGenericHir =
 
         program.Module.Types
         |> List.iter (SemanticTypeCatalog.registerDefinition typeCatalog)
+
+        let identityKeys =
+            Map.fold
+                (fun keys identity key -> Map.add identity key keys)
+                program.Module.StableTypeKeys
+                prepared.Imports.DeclarationKeys.Types
+
+        for KeyValue(identity, key) in identityKeys do
+            SemanticTypeCatalog.registerStableTypeKey
+                typeCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
+        for KeyValue(identity, key) in prepared.Imports.DeclarationKeys.Interfaces do
+            SemanticTypeCatalog.registerStableInterfaceKey
+                typeCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
 
         for template in prepared.Imports.TypeTemplates @ program.Module.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate typeCatalog template.Definition.TypeId
@@ -356,6 +379,8 @@ module ImportedGenericHir =
             // HIR representation; normal HIR verification remains later.
             for product in TypeNormalization.takeRepresentedProducts reconstruction do
                 match product with
+                | TypeNormalization.FailureSetInstance definition ->
+                    generatedTypes.Add(HirLowering.lowerTypeDefinition definition)
                 | TypeNormalization.CallableInstance(source, typeId, contract) ->
                     let definition, _ = callableTypesById[source]
 
@@ -493,6 +518,13 @@ module ImportedGenericHir =
             function
             | HirFailureFrom target -> HirFailureFrom(canonicalFunction target)
             | HirFailureIdentity -> HirFailureIdentity
+            | HirFailureSetConversion(source, target, members) ->
+                HirFailureSetConversion(
+                    source,
+                    target,
+                    members
+                    |> List.map (fun (member', conversion) -> member', Option.map canonicalFunction conversion)
+                )
 
         let callFailure =
             function
@@ -904,6 +936,50 @@ module ImportedGenericHir =
 
                 None
 
+        // A capsule keeps each explicit type-ascribed arm's selection; an application that
+        // normalizes two of them to one member is rejected at the consumer call that
+        // started the chain (ERROR-COMPOSE-001). Generated arms carry no selection.
+        let duplicateSelectionsReported = HashSet<FunctionId>()
+
+        let checkDuplicateSelections (outer: HirFunctionApplication) (template: HirFunctionTemplate) substitution =
+            let duplicate =
+                HirFacts.bodyExpressions template.Body
+                |> List.tryPick (fun value ->
+                    match value.Kind with
+                    | HirMatch(_, _, arms, _) ->
+                        arms
+                        |> List.fold
+                            (fun (selected: Set<TypeId>, found) arm ->
+                                match found, arm.Selection with
+                                | Some _, _
+                                | None, None -> selected, found
+                                | None, Some written ->
+                                    let member' = substituteType substitution written
+
+                                    if selected.Contains member' then selected, Some member'
+                                    elif arm.Condition.IsNone then selected.Add member', None
+                                    else selected, None)
+                            (Set.empty, None)
+                        |> snd
+                    | _ -> None)
+
+            match duplicate with
+            | Some member' when duplicateSelectionsReported.Add outer.FunctionId ->
+                growthDiagnostics.Add
+                    { Id = "SEM415"
+                      Category = Semantic
+                      Stage = "binding"
+                      FileId = Some program.Module.FileId
+                      Range =
+                        match origins.TryGetValue outer.FunctionId with
+                        | true, origin -> Some origin
+                        | _ -> None
+                      Message =
+                        $"type-ascribed arm selects '{renderType member'}', which an earlier arm already selects when '{template.Body.ModuleName}.{template.Body.Name}' is instantiated with [{renderArguments outer.Arguments}]"
+                      Related = []
+                      Notes = [] }
+            | _ -> ()
+
         let recordGrowth (outer: HirFunctionApplication) site (application: HirFunctionApplication) size =
             InstantiationGrowth.record
                 growth
@@ -938,6 +1014,7 @@ module ImportedGenericHir =
                     |> Map.ofList
 
                 Hir.bodyTypes template.Body |> List.iter (substituteType substitution >> ignore)
+                checkDuplicateSelections outer template substitution
 
                 Hir.bodyClosureFields template.Body
                 |> List.choose (fun field -> Map.tryFind field closureFieldOwners)
@@ -1183,6 +1260,9 @@ module ImportedGenericHir =
                 Context = applicationContext
                 Types = hir.Types @ (generatedTypes |> Seq.toList) |> List.distinctBy _.TypeId
                 TypeModules = HirTypeModules.withImported prepared.Imports.DeclarationKeys hir.TypeModules
+                StableTypeKeys =
+                    SemanticTypeCatalog.stableTypeKeys typeCatalog
+                    |> Map.map (fun _ key -> StableKey.value key)
                 TypeApplications = typeApplications
                 Bodies = hir.Bodies
                 FunctionTemplates =

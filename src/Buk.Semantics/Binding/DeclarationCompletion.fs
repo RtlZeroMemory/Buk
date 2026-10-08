@@ -73,6 +73,9 @@ module internal DeclarationCompletion =
           TypeCatalog: SemanticTypeCatalog.Catalog
           Normalization: TypeNormalization.State
           TypeSyntax: TypeSyntaxBinding.State
+          DerivedTypeReferences: IReadOnlyDictionary<TypeSyntax, AuthenticatedTypeIdentity>
+          DerivedRequirements:
+              IReadOnlyDictionary<ConformanceSyntax, SemanticGenericParameter list * SemanticConstraint list>
           FunctionApplications: FunctionApplications.State
           ApplicationDefinitions: TypeDefinitions.ApplicationState
           ImportedDefinitionsById: Map<TypeId, SemanticTypeDefinition>
@@ -259,6 +262,8 @@ module internal DeclarationCompletion =
         =
         match FunctionSignatures.headerName tree syntax with
         | Error problem -> Error problem
+        | Ok _ when (FunctionSignatures.inferredFailureProblem tree conformanceId syntax).IsSome ->
+            Error((FunctionSignatures.inferredFailureProblem tree conformanceId syntax).Value)
         | Ok name ->
             let parameterTypes =
                 syntax.Parameters
@@ -356,6 +361,17 @@ module internal DeclarationCompletion =
     let requestTupleType (state: State) elements =
         let typeId, next =
             SemanticTypeCatalog.requestTuple state.TypeCatalog state.Context elements
+
+        state.Context <- next
+        typeId
+
+    let requestFailureSet (state: State) members =
+        let typeId, next =
+            SemanticTypeCatalog.requestFailureSet
+                state.TypeCatalog
+                state.Context
+                (Map.tryFind NeverType state.Names.AuthenticatedTypes)
+                members
 
         state.Context <- next
         typeId
@@ -710,7 +726,8 @@ module internal DeclarationCompletion =
         =
         match TypeSyntaxBinding.classifyTokens state.Tree tokens with
         | Error problem -> Error problem
-        | Ok(TypeSyntaxBinding.CallableTokens tokens) ->
+        | Ok(TypeSyntaxBinding.CallableTokens tokens)
+        | Ok(TypeSyntaxBinding.FailureSetTokens tokens) ->
             let parsed, syntax = Parser.parseTypeTokens state.Tree.FileId tokens
 
             match syntaxDiagnostics parsed with
@@ -848,6 +865,21 @@ module internal DeclarationCompletion =
                 |> TypeSyntaxBinding.collectResults
                 |> Result.bind (TypeSyntaxBinding.aliasTupleElements prepared)
                 |> Result.map ((requestTupleType state) >> Some)
+            | TypeSyntaxBinding.AliasFailureSet members ->
+                members
+                |> List.map (substitute visiting)
+                |> TypeSyntaxBinding.collectResults
+                |> Result.bind (TypeSyntaxBinding.aliasTupleElements prepared)
+                |> Result.map (fun members ->
+                    let identity, next =
+                        SemanticTypeCatalog.requestFailureSet
+                            state.TypeCatalog
+                            state.Context
+                            (Map.tryFind NeverType state.Names.AuthenticatedTypes)
+                            members
+
+                    state.Context <- next
+                    Some identity)
             | TypeSyntaxBinding.AliasCallable contract ->
                 TypeSyntaxBinding.aliasCallableMembers contract
                 |> List.map (substitute visiting)
@@ -986,7 +1018,21 @@ module internal DeclarationCompletion =
         =
         (withTypeDiagnostics state) (fun () ->
             (atNormalizationSite state (syntax |> Option.map _.Range)) (fun () ->
-                (resolveTypeCore state bindInitializer constraints) constantScope substitution syntax))
+                match syntax with
+                | Some syntax when state.DerivedTypeReferences.ContainsKey syntax ->
+                    let identity = state.DerivedTypeReferences[syntax]
+
+                    match Map.tryFind identity state.Names.AuthenticatedTypes with
+                    | Some typeId -> Ok typeId
+                    | None ->
+                        Error(
+                            diagnostic
+                                "SEM040"
+                                state.Tree
+                                syntax.Range
+                                $"derive requires canonical '{syntax.Name.Value.Text}'"
+                        )
+                | _ -> (resolveTypeCore state bindInitializer constraints) constantScope substitution syntax))
 
     and resolveTypeCore
         (state: State)
@@ -999,6 +1045,24 @@ module internal DeclarationCompletion =
         TypeSyntaxBinding.prepareTypeRequest state.Tree syntax
         |> Result.bind (function
             | TypeSyntaxBinding.UnitRequest -> Ok state.Builtins.Unit
+            | TypeSyntaxBinding.FailureSetRequest(_, members) ->
+                members
+                |> List.map (fun member' ->
+                    (resolveTypeWithConstraints state bindInitializer constraints)
+                        constantScope
+                        substitution
+                        (Some member'))
+                |> TypeSyntaxBinding.collectResults
+                |> Result.map (fun members ->
+                    let typeId, context =
+                        SemanticTypeCatalog.requestFailureSet
+                            state.TypeCatalog
+                            state.Context
+                            (Map.tryFind NeverType state.Names.AuthenticatedTypes)
+                            members
+
+                    state.Context <- context
+                    typeId)
             | TypeSyntaxBinding.FixedArrayRequest(element, length) ->
                 (resolveConstantExtentWithConstraints state bindInitializer constraints)
                     constantScope
@@ -2283,9 +2347,21 @@ module internal DeclarationCompletion =
                     (resolveType state bindInitializer) Map.empty substitution syntax.ReturnType
 
                 let failureType =
-                    syntax.FailureType
-                    |> Option.map (fun syntax ->
-                        (resolveType state bindInitializer) Map.empty substitution (Some syntax))
+                    match syntax.InferredFailure with
+                    | Some range ->
+                        Some(
+                            Error(
+                                diagnostic
+                                    "SEM412"
+                                    state.Tree
+                                    range
+                                    "bare 'fails' is only admitted on private body-bearing functions; an interface method spells its failure type"
+                            )
+                        )
+                    | None ->
+                        syntax.FailureType
+                        |> Option.map (fun syntax ->
+                            (resolveType state bindInitializer) Map.empty substitution (Some syntax))
 
                 let prepared, next =
                     InterfaceBinding.prepareResolvedMethod
@@ -2415,6 +2491,7 @@ module internal DeclarationCompletion =
                                 | StructType
                                 | ViewStructType
                                 | UnionType
+                                | FailureSetType _
                                 | TupleType _ ->
                                     not definition.Fields.IsEmpty
                                     || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
@@ -3137,7 +3214,7 @@ module internal DeclarationCompletion =
                         Seq.concat
                             [ (SemanticTypeCatalog.foreignDefinitions state.TypeCatalog)
                               (SemanticTypeCatalog.callableDefinitions state.TypeCatalog)
-                              (SemanticTypeCatalog.tupleDefinitions state.TypeCatalog)
+                              (SemanticTypeCatalog.aggregateDefinitions state.TypeCatalog)
                               state.SyntheticTypes ]
                         |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
                         |> Option.orElseWith (fun () ->
@@ -3157,7 +3234,7 @@ module internal DeclarationCompletion =
         || TypeDefinitions.hasStructuralRepresentation
             (SemanticTypeCatalog.foreignDefinitions state.TypeCatalog)
             (SemanticTypeCatalog.callableDefinitions state.TypeCatalog)
-            (SemanticTypeCatalog.tupleDefinitions state.TypeCatalog)
+            (SemanticTypeCatalog.aggregateDefinitions state.TypeCatalog)
             typeId
 
     // A type parameter outside every MustDrop scope has no obligation here: the call check
@@ -3377,7 +3454,7 @@ module internal DeclarationCompletion =
                 Seq.concat
                     [ (SemanticTypeCatalog.foreignDefinitions state.TypeCatalog)
                       (SemanticTypeCatalog.callableDefinitions state.TypeCatalog)
-                      (SemanticTypeCatalog.tupleDefinitions state.TypeCatalog) ]
+                      (SemanticTypeCatalog.aggregateDefinitions state.TypeCatalog) ]
                 |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
 
     and tryObligationDefinition
@@ -4332,8 +4409,8 @@ module internal DeclarationCompletion =
     // Generic adapter methods stay templates until the call site. A concrete
     // Cursor.Map uses the conformance target when it overrides; otherwise the
     // default body. I: Iterator is enough when no nominal draft exists.
-    // Example: Cursor.Map infers Self from the receiver and Error from
-    // MergeFailure, not from an expected MapIterator[..., E] result.
+    // Example: Cursor.Map infers Self from the receiver; its Error is the
+    // normalized set I.Error | CallbackError, never an expected result.
     and findInterfaceDefaultHeader
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
@@ -4652,8 +4729,26 @@ module internal DeclarationCompletion =
         substitution
         arguments
         =
+        // A substituted available row whose subject is concrete (`i32: MustDrop`
+        // after `Item = i32`) permits nothing: that type keeps its exact cleanup
+        // shape and must not become an assumed-obligation MustDrop root.
+        let concrete typeId =
+            OwnershipObligations.isCopyScalar state.Builtins typeId
+            || (SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId).IsSome
+            || (SemanticTypeCatalog.tryTuple state.TypeCatalog typeId).IsSome
+            || (SemanticTypeCatalog.tryCallable state.TypeCatalog typeId).IsSome
+            || (match (findDefinition state bindInitializer) typeId with
+                | Ok(Some _) -> true
+                | _ -> false)
+
+        let permittingConstraints =
+            availableConstraints
+            |> Seq.filter (fun (constraint': SemanticConstraint) ->
+                not (GenericBounds.isMustDropRow constraint'.InterfaceId constraint'.Arguments)
+                || not (concrete constraint'.Subject))
+
         let carries =
-            (isMustDropUnder state bindInitializer) ((mustDropScope state) availableConstraints)
+            (isMustDropUnder state bindInitializer) ((mustDropScope state) permittingConstraints)
 
         match
             (firstUnpermittedObligation state carries)
@@ -5056,6 +5151,32 @@ module internal DeclarationCompletion =
         | Error problem, _
         | _, Error problem -> ConformanceDeclarations.addProblem draft problem
         | Ok targetTypeId, Ok(interface', interfaceArguments) ->
+            // Package ownership (generics-interfaces "Package ownership and coherence"):
+            // a builtin head (scalar, builtin template application, tuple, callable or
+            // fixed array) has no package owner, so only the package of the interface
+            // or of a nominal interface argument may declare its conformance.
+            // Projection publishes by the same predicate.
+            let builtinHead =
+                (BuiltinTypeIdentity.all
+                 |> List.exists (fun (identity, _) -> BuiltinTypes.id state.Builtins identity = targetTypeId))
+                || (match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue targetTypeId with
+                    | true, { Template = BuiltinTemplate _ } -> true
+                    | _ -> false)
+                || (SemanticTypeCatalog.tryTuple state.TypeCatalog targetTypeId).IsSome
+                || (SemanticTypeCatalog.tryCallable state.TypeCatalog targetTypeId).IsSome
+                || (SemanticTypeCatalog.tryFixedArray state.TypeCatalog targetTypeId).IsSome
+
+            let localInterface =
+                Map.containsKey interface'.InterfaceId (InterfaceBinding.headers state.InterfaceCompletions)
+
+            // A generic interface's identity includes its arguments (`From[Meters]`):
+            // a nominal argument this package declares makes the row this package's.
+            let localNominal typeId =
+                state.Names.LocalTypeIds.Contains typeId
+                || (match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+                    | true, { Template = DeclaredTemplate header } -> state.Names.LocalTypeIds.Contains header
+                    | _ -> false)
+
             if
                 FloatOperation.isFloat state.Builtins targetTypeId
                 && (state.AuthenticatedProtocols
@@ -5070,6 +5191,18 @@ module internal DeclarationCompletion =
                         state.Tree
                         syntax.Range
                         "IEEE floats cannot conform to Eq or Ord; use Float.TotalCompare for total order")
+            elif
+                builtinHead
+                && not localInterface
+                && not (List.exists localNominal interfaceArguments)
+            then
+                ConformanceDeclarations.addProblem
+                    draft
+                    (diagnostic
+                        "SEM414"
+                        state.Tree
+                        syntax.Target.Range
+                        $"a builtin head has no package owner: only the package declaring '{interface'.Name}' or one of its interface arguments may declare this conformance")
 
             match (findDefinition state bindInitializer) targetTypeId, interface'.Name, interfaceArguments with
             | Ok(Some definition), _, [] when
@@ -5098,8 +5231,46 @@ module internal DeclarationCompletion =
 
             state.Context <- next
 
+            let identityPackage =
+                if System.String.IsNullOrWhiteSpace state.RawFfiPackage then
+                    "buk.source"
+                else
+                    state.RawFfiPackage
+
+            let conformanceKey =
+                SemanticTypeCatalog.conformanceKey
+                    state.TypeCatalog
+                    (identityPackage + "/" + state.ModuleAt syntax.Range)
+                    interface'.InterfaceId
+                    targetTypeId
+                    interfaceArguments
+                    (ConformanceDeclarations.parameters draft)
+
+            for parameter in ConformanceDeclarations.parameters draft do
+                SemanticTypeCatalog.registerStableTypeKey
+                    state.TypeCatalog
+                    parameter.TypeId
+                    (StableIdentity.nestedKey conformanceKey "parameter" parameter.Name)
+
             let resolvedConstraints =
                 (resolveConstraints state bindInitializer) (Map.add "Self" targetTypeId substitution) syntax.Constraints
+                |> Result.map (fun constraints ->
+                    match state.DerivedRequirements.TryGetValue syntax with
+                    | true, (parameters, requirements) ->
+                        let bindings =
+                            parameters
+                            |> List.map (fun parameter -> parameter.TypeId, substitution[parameter.Name])
+                            |> Map.ofList
+
+                        constraints
+                        @ (requirements
+                           |> List.map (fun requirement ->
+                               { requirement with
+                                   Subject = (substituteType state) bindings Set.empty requirement.Subject
+                                   Arguments =
+                                       requirement.Arguments |> List.map ((substituteType state) bindings Set.empty) }))
+                        |> List.distinct
+                    | _ -> constraints)
 
             let constraints =
                 ConformanceDeclarations.completeTarget
@@ -5126,6 +5297,21 @@ module internal DeclarationCompletion =
                         state.Context
 
                 state.Context <- next
+
+                methodSyntax.Name
+                |> Option.iter (fun name ->
+                    let methodKey = StableIdentity.nestedKey conformanceKey "member" name.Text
+
+                    for parameter in allParameters do
+                        if
+                            ConformanceDeclarations.parameters draft
+                            |> List.exists (fun owner -> owner.TypeId = parameter.TypeId)
+                            |> not
+                        then
+                            SemanticTypeCatalog.registerStableTypeKey
+                                state.TypeCatalog
+                                parameter.TypeId
+                                (StableIdentity.nestedKey methodKey "parameter" parameter.Name))
 
                 let allocate () =
                     let functionId, next = SemanticContext.addFunction state.Context
@@ -6233,11 +6419,68 @@ module internal DeclarationCompletion =
         elif Map.tryFind NeverType state.Names.AuthenticatedTypes = Some source then
             Ok BoundFailureIdentity
         else
-            selectProtocolConversion state bindInitializer constraints authenticatedProtocols FromProtocol source target
-            |> Result.bind (function
-                | Some candidate ->
-                    MemberBinding.resolveFailureConversion state.Tree source target range (Some candidate)
-                | None -> resolveConstrainedFromConversion state constraints authenticatedProtocols source target range)
+            let direct source =
+                if
+                    source = target
+                    || Map.tryFind NeverType state.Names.AuthenticatedTypes = Some source
+                then
+                    Ok BoundFailureIdentity
+                else
+                    selectProtocolConversion
+                        state
+                        bindInitializer
+                        constraints
+                        authenticatedProtocols
+                        FromProtocol
+                        source
+                        target
+                    |> Result.bind (function
+                        | Some candidate ->
+                            MemberBinding.resolveFailureConversion state.Tree source target range (Some candidate)
+                        | None ->
+                            resolveConstrainedFromConversion
+                                state
+                                constraints
+                                authenticatedProtocols
+                                source
+                                target
+                                range)
+
+            let sourceMembers = SemanticTypeCatalog.tryFailureSet state.TypeCatalog source
+            let targetMembers = SemanticTypeCatalog.tryFailureSet state.TypeCatalog target
+
+            match sourceMembers, targetMembers with
+            | _, Some targetMembers ->
+                let members = sourceMembers |> Option.defaultValue [ source ]
+
+                match
+                    members
+                    |> List.tryFind (fun member' -> not (List.contains member' targetMembers))
+                with
+                | Some missing ->
+                    Error(
+                        diagnostic
+                            "SEM385"
+                            state.Tree
+                            range
+                            $"failure set is missing member '{(typeDisplay state) missing}'; include that member in the target failure set"
+                    )
+                | None -> Ok(BoundFailureSet(source, target, members |> List.map (fun member' -> member', None)))
+            | Some members, None ->
+                members
+                |> List.map (fun member' ->
+                    direct member'
+                    |> Result.map (function
+                        | BoundFailureIdentity -> member', None
+                        | BoundFailureFrom functionId -> member', Some functionId
+                        | BoundFailureSet _ -> invalidOp "direct failure conversion returned a set plan")
+                    |> Result.mapError (fun problem ->
+                        { problem with
+                            Message =
+                                $"failure-set member '{(typeDisplay state) member'}' needs one direct From conversion to '{(typeDisplay state) target}'; add a unary derived From case to that nominal error" }))
+                |> TypeSyntaxBinding.collectResults
+                |> Result.map (fun members -> BoundFailureSet(source, target, members))
+            | None, None -> direct source
 
     let resolveNumericConversion
         (state: State)
@@ -6577,6 +6820,7 @@ module internal DeclarationCompletion =
         try
             ExpressionInference.inferArguments
                 state.CheckInferenceWork
+                (TypeNormalization.neverType state.Normalization)
                 rigidTypes
                 state.TypeCatalog
                 (DeclarationIndex.applicationsById state.SourceApplications)
@@ -6649,6 +6893,7 @@ module internal DeclarationCompletion =
         try
             ExpressionInference.inferEquations
                 state.CheckInferenceWork
+                (TypeNormalization.neverType state.Normalization)
                 rigidTypes
                 state.TypeCatalog
                 (DeclarationIndex.applicationsById state.SourceApplications)
@@ -6757,7 +7002,7 @@ module internal DeclarationCompletion =
     // a default application recipe); its arguments are substituted by the
     // conformance bindings and method arguments, so a generic conformance's
     // inherited default is demanded exactly like any other implementation.
-    let completeInterfaceCallDependencies
+    let private completeInterfaceDependencies
         (state: State)
         bindInitializer
         (owner: FunctionId)
@@ -6765,7 +7010,8 @@ module internal DeclarationCompletion =
         (ownerRange: TextRange)
         (substitution: Map<TypeId, TypeId>)
         (availableConstraints: SemanticConstraint list)
-        (statements: BoundStatement list)
+        (calls: (TypeId * InterfaceId * TypeId list * FunctionId) list)
+        (originAt: TypeId -> FunctionId -> TextRange option)
         (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
         (semanticConformances: seq<SemanticConformance>)
         =
@@ -6784,8 +7030,6 @@ module internal DeclarationCompletion =
 
         let conformancePrerequisitesSatisfied =
             conformancePrerequisitesSatisfied state bindInitializer
-
-        let calls = statements |> List.collect BoundFlow.statementInterfaceCalls
 
         // Most bodies make no interface call; index the slots only when one does.
         let interfaceApplicationsById =
@@ -6868,21 +7112,20 @@ module internal DeclarationCompletion =
                                     methodArguments
                                 |> Option.map (fun arguments -> candidate, arguments))
 
-                    implementation
-                    |> Option.iter (fun (candidate, arguments) ->
+                    match implementation with
+                    | None ->
+                        FunctionApplications.recordExecutionCall
+                            functionApplicationState
+                            (caller |> Option.defaultValue owner)
+                            (ExecutionCall.Interface(subject, interfaceId, interfaceArguments, slot))
+                            target
+                    | Some(candidate, arguments) ->
                         let site: FunctionApplications.GrowthSite =
                             { Caller = owner
                               Target = slot
                               Subject = Some subject }
 
-                        let origin =
-                            siteOrigin statements (fun value ->
-                                match value.Kind with
-                                | BoundInterfaceCall(candidateSubject, _, candidateSlot, _, _, _, _)
-                                | BoundInterfaceMethodAddress(candidateSubject, _, candidateSlot, _) ->
-                                    candidateSubject = subject && candidateSlot = slot
-                                | _ -> false)
-                            |> Option.defaultValue ownerRange
+                        let origin = originAt subject slot |> Option.defaultValue ownerRange
 
                         match
                             requestBoundedApplication
@@ -6894,8 +7137,45 @@ module internal DeclarationCompletion =
                                 candidate
                                 arguments
                         with
-                        | Ok _ -> ()
-                        | Error problem -> errors.Add problem))))
+                        | Ok(Some header) ->
+                            FunctionApplications.recordExecutionCall
+                                functionApplicationState
+                                (caller |> Option.defaultValue owner)
+                                (ExecutionCall.Interface(subject, interfaceId, interfaceArguments, slot))
+                                header.FunctionId
+                        | Ok None -> ()
+                        | Error problem -> errors.Add problem)))
+
+    let completeInterfaceCallDependencies
+        state
+        bindInitializer
+        owner
+        caller
+        ownerRange
+        substitution
+        availableConstraints
+        (statements: BoundStatement list)
+        semanticInterfacesById
+        semanticConformances
+        =
+        completeInterfaceDependencies
+            state
+            bindInitializer
+            owner
+            caller
+            ownerRange
+            substitution
+            availableConstraints
+            (statements |> List.collect BoundFlow.statementInterfaceCalls)
+            (fun subject slot ->
+                siteOrigin statements (fun value ->
+                    match value.Kind with
+                    | BoundInterfaceCall(candidateSubject, _, candidateSlot, _, _, _, _)
+                    | BoundInterfaceMethodAddress(candidateSubject, _, candidateSlot, _) ->
+                        candidateSubject = subject && candidateSlot = slot
+                    | _ -> false))
+            semanticInterfacesById
+            semanticConformances
 
 
     // Complete the selected template's nested ordinary calls, then its interface
@@ -6906,10 +7186,9 @@ module internal DeclarationCompletion =
         (state: State)
         bindInitializer
         (caller: FunctionApplicationDraft)
-        (template: BoundFunction)
-        (templatesByFunctionId: Map<FunctionId, BoundFunction>)
-        (functionTemplates: seq<SemanticFunctionTemplate>)
-        (syntheticHeadersByFunctionId: Map<FunctionId, FunctionHeader>)
+        (dependencies: ExecutionBodyDependencies)
+        (sourceBody: BoundFunction option)
+        (templateHeadersByFunctionId: Map<FunctionId, FunctionHeader>)
         (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
         (semanticConformances: seq<SemanticConformance>)
         =
@@ -6933,13 +7212,56 @@ module internal DeclarationCompletion =
             | false, _ -> None
 
         atNormalizationSite state origin (fun () ->
-            let rec demand (value: BoundExpression) =
-                substituteType substitution Set.empty value.Type |> ignore
-                BoundFlow.expressionChildren value |> List.iter demand
+            dependencies.Types
+            |> List.iter (fun typeId -> substituteType substitution Set.empty typeId |> ignore))
+
+        // Two explicit type-ascribed arms that this instantiation normalizes to one
+        // member make the later one a now-duplicate (ERROR-COMPOSE-001). Generated
+        // forwarding arms select nothing and may become unreachable silently.
+        sourceBody
+        |> Option.iter (fun template ->
+            let describe = typeDisplay state
+
+            let rendered () =
+                caller.Arguments |> List.map describe |> String.concat ", "
+
+            let rec expression (value: BoundExpression) =
+                match value.Kind with
+                | BoundMatch(_, _, arms, _) ->
+                    arms
+                    |> List.fold
+                        (fun (selected: Set<TypeId>) arm ->
+                            match arm.Selection with
+                            | Some written ->
+                                let member' =
+                                    atNormalizationSite state (Some arm.Origin) (fun () ->
+                                        substituteType substitution Set.empty written)
+
+                                if selected.Contains member' then
+                                    let problem =
+                                        diagnostic
+                                            "SEM415"
+                                            state.Tree
+                                            arm.Origin
+                                            $"type-ascribed arm selects '{describe member'}', which an earlier arm already selects when '{caller.Template.Name}' is instantiated with [{rendered ()}]"
+
+                                    if not (errors.Exists(fun existing -> existing = problem)) then
+                                        errors.Add problem
+
+                                if arm.Condition.IsNone then
+                                    selected.Add member'
+                                else
+                                    selected
+                            | None -> selected)
+                        Set.empty
+                    |> ignore
+                | _ -> ()
+
+                BoundFlow.expressionChildren value |> List.iter expression
 
             template.Body.Statements
             |> List.collect BoundFlow.statementExpressions
-            |> List.iter demand)
+            |> List.iter expression)
 
         let availableConstraints =
             caller.Template.Constraints
@@ -6963,11 +7285,13 @@ module internal DeclarationCompletion =
                   Subject = None }
 
             let origin =
-                siteOrigin template.Body.Statements (fun value ->
-                    match value.Kind with
-                    | BoundCall(candidate, _, _, _)
-                    | BoundClosedThunk(candidate, _, _, _) -> candidate = target
-                    | _ -> false)
+                sourceBody
+                |> Option.bind (fun template ->
+                    siteOrigin template.Body.Statements (fun value ->
+                        match value.Kind with
+                        | BoundCall(candidate, _, _, _)
+                        | BoundClosedThunk(candidate, _, _, _) -> candidate = target
+                        | _ -> false))
                 |> Option.defaultValue caller.Template.Syntax.Range
 
             match
@@ -6980,32 +7304,33 @@ module internal DeclarationCompletion =
                     header
                     arguments
             with
-            | Ok _ -> ()
+            | Ok(Some header) ->
+                FunctionApplications.recordExecutionCall
+                    functionApplicationState
+                    caller.FunctionId
+                    (ExecutionCall.Ordinary target)
+                    header.FunctionId
+            | Ok None -> ()
             | Error problem -> errors.Add problem
 
-        template.Body.Statements
-        |> List.collect BoundFlow.statementCalls
+        dependencies.Demands
+        |> List.choose (function
+            | ExecutionCall.Ordinary target -> Some target
+            | _ -> None)
         |> List.iter (fun target ->
-            match Map.tryFind target applicationsByFunctionId, Map.tryFind target templatesByFunctionId with
+            match Map.tryFind target applicationsByFunctionId, Map.tryFind target templateHeadersByFunctionId with
             | Some nested, _ ->
                 let arguments = nested.Arguments |> List.map (substituteType substitution Set.empty)
                 requestAt target nested.Template arguments
-            | None, Some nestedTemplate ->
-                let nestedParameters =
-                    functionTemplates
-                    |> Seq.find (fun nested -> nested.Function.FunctionId = target)
-                    |> _.Parameters
-
+            | None, Some nestedTemplate when not nestedTemplate.GenericParameters.IsEmpty ->
                 let arguments =
-                    nestedParameters
+                    nestedTemplate.GenericParameters
                     |> List.map (fun parameter -> substituteType substitution Set.empty parameter.TypeId)
 
-                match Map.tryFind nestedTemplate.FunctionId syntheticHeadersByFunctionId with
-                | Some nestedHeader -> requestAt target nestedHeader arguments
-                | None -> ()
+                requestAt target nestedTemplate arguments
             | _ -> ())
 
-        completeInterfaceCallDependencies
+        completeInterfaceDependencies
             state
             bindInitializer
             caller.Template.FunctionId
@@ -7013,7 +7338,20 @@ module internal DeclarationCompletion =
             caller.Template.Syntax.Range
             substitution
             availableConstraints
-            template.Body.Statements
+            (dependencies.Demands
+             |> List.choose (function
+                 | ExecutionCall.Interface(subject, interfaceId, arguments, slot) ->
+                     Some(subject, interfaceId, arguments, slot)
+                 | _ -> None))
+            (fun subject slot ->
+                sourceBody
+                |> Option.bind (fun template ->
+                    siteOrigin template.Body.Statements (fun value ->
+                        match value.Kind with
+                        | BoundInterfaceCall(candidateSubject, _, candidateSlot, _, _, _, _)
+                        | BoundInterfaceMethodAddress(candidateSubject, _, candidateSlot, _) ->
+                            candidateSubject = subject && candidateSlot = slot
+                        | _ -> false)))
             semanticInterfacesById
             semanticConformances
 
@@ -7681,7 +8019,7 @@ module internal DeclarationCompletion =
                 let declared =
                     conformanceConstraints
                     |> Map.tryFind conformance.ConformanceId
-                    |> Option.defaultValue []
+                    |> Option.defaultValue conformance.Constraints
 
                 for prerequisite in interface'.Constraints do
                     let subject = substituteType substitution Set.empty prerequisite.Subject
@@ -7690,12 +8028,15 @@ module internal DeclarationCompletion =
                         prerequisite.Arguments |> List.map (substituteType substitution Set.empty)
 
                     let satisfied =
-                        ConformanceBinding.prerequisiteSatisfied
-                            semanticConformances
+                        TypeNormalization.provesPrerequisites
+                            state.Normalization
+                            state.Context
                             declared
-                            subject
-                            prerequisite.InterfaceId
-                            arguments
+                            Map.empty
+                            [ { Subject = subject
+                                InterfaceId = prerequisite.InterfaceId
+                                Arguments = arguments } ]
+                        |> finishNormalization state
 
                     if not satisfied then
                         errors.Add(

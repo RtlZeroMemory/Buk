@@ -222,7 +222,6 @@ module HirVerification =
                 bodiesById,
                 boundaryApplicationTemplates,
                 builtins,
-                callExecutions,
                 callableTypesById,
                 callableTypesByShape,
                 constructors,

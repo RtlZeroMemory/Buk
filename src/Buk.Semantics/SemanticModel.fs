@@ -574,6 +574,15 @@ module FloatOperation =
 type BoundFailureConversion =
     | BoundFailureIdentity
     | BoundFailureFrom of FunctionId
+    | BoundFailureSet of source: TypeId * target: TypeId * members: (TypeId * FunctionId option) list
+
+[<RequireQualifiedAccess>]
+module BoundFailureConversion =
+    let targets =
+        function
+        | BoundFailureIdentity -> []
+        | BoundFailureFrom target -> [ target ]
+        | BoundFailureSet(_, _, members) -> members |> List.choose snd
 
 type BoundCallFailure =
     | BoundPropagate of BoundFailureConversion
@@ -830,10 +839,16 @@ type CleanupTarget =
     | CallableEnvironmentCleanupTarget of TypeId
 
 type BoundMatchArm =
-    { Pattern: BoundPattern
-      Condition: BoundExpression option
-      Value: BoundExpression
-      Origin: TextRange }
+    {
+        Pattern: BoundPattern
+        /// The member a source type-ascribed arm selects (`error: ParseError =>`), kept as
+        /// written so an instantiation that normalizes two selections to one member is
+        /// diagnosed (ERROR-COMPOSE-001). Generated and ordinary arms have None.
+        Selection: TypeId option
+        Condition: BoundExpression option
+        Value: BoundExpression
+        Origin: TextRange
+    }
 
 and BoundExpressionKind =
     | BoundConstantParameter of TypeId
@@ -2177,6 +2192,7 @@ type SemanticTypeKind =
     | EnumType
     | FlagsEnumType
     | UnionType
+    | FailureSetType of TypeId list
     | TupleType of TypeId list
     | OpaqueType of TypeId
     | ErasedInterfaceType of InterfaceId
@@ -2195,6 +2211,14 @@ type SemanticTypeKind =
     | RawPointerType of CPointerKind * TypeId
     | CFunctionPointerType of CCallingConvention * TypeId list * TypeId
     | CallableType of CallableContract
+
+[<RequireQualifiedAccess>]
+module SemanticTypeKind =
+    let isUnion =
+        function
+        | UnionType
+        | FailureSetType _ -> true
+        | _ -> false
 
 type FiniteScalarKind =
     | RepresentedEnum
@@ -2545,6 +2569,23 @@ type SemanticFunctionTemplate =
       GenerativeParameter: TypeId option
       Constraints: SemanticConstraint list }
 
+[<RequireQualifiedAccess>]
+type ExecutionCall =
+    | Ordinary of FunctionId
+    | Interface of TypeId * InterfaceId * TypeId list * FunctionId
+
+// A structural dependency view of an admitted body. Imports derive it from the
+// existing authenticated generic capsule; it carries no selected implementation
+// or trusted execution result. Declaration completion resolves the same demands
+// as a source body and the independent HIR owner checks the completed graph.
+type ExecutionBodyDependencies =
+    { Calls: ExecutionCall list
+      Demands: ExecutionCall list
+      CallableTypes: TypeId list
+      Types: TypeId list
+      Intrinsic: ExecutionKind
+      EntersRuntimeHost: bool }
+
 type SemanticFunctionApplication =
     { FunctionId: FunctionId
       BodyId: BodyId
@@ -2750,6 +2791,7 @@ type BoundModule =
       NativeDependencies: string list
       UnsafeOperations: UnsafeOperation list
       Types: SemanticTypeDefinition list
+      StableTypeKeys: Map<TypeId, string>
       TypeTemplates: SemanticTypeTemplate list
       TypeApplications: SemanticTypeApplication list
       TypeConstructors: SemanticTypeConstructor list
@@ -2950,6 +2992,7 @@ module SemanticBorrowTypes =
             | ViewStructType -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
             | StructType
             | UnionType
+            | FailureSetType _
             | EnumType -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
             | TupleType elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
             | OpaqueType representation ->

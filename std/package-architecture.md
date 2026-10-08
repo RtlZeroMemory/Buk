@@ -37,7 +37,11 @@ use `Std.*`.
 
 **Kernel** holds the language-adjacent vocabulary: Unit, Never, Option, Result,
 Rejected, Ordering and ranges; scalar conformances; the Eq, Hash, Ord, From,
-TryFrom, Discharge and Iterator protocols; `FromIterator`; the Allocator
+TryFrom, Discharge and Iterator protocols; the conditional Eq, Hash and Ord
+conformances of the builtin Box and List heads, which have no package head
+owner yet, so the interface owner declares them (D17 placement amendment in the
+[decision log](../development/decision-log.md); DECL-CONTAINERS-001 moves them
+to Std.Memory once it owns those heads); `FromIterator`; the Allocator
 protocol with `Layout`, `Allocation` and `AllocError` (SB12; System, Arena and
 Pool are Memory conformances of it); text output
 (`TextWriter`, `DisplayFormat`); and the declarations of the builtin views

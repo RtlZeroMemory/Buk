@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM414 @ 10:12
+// expect-error: SEM414 @ 14:12
+// Package ownership: Box and List heads have no package owner, so a package that owns
+// neither the interface (Kernel's From) nor a nominal interface argument cannot declare
+// these conformances; Kernel's own Box/List conformances stay the only published ones.
+module Main;
+import Std.Kernel.{From};
+conform[T] Box[T] to From[i32] requires T: MustDrop
+{
+    func From(take value: i32): Box[T] { trap; }
+}
+conform[T] List[T] to From[bool] requires T: MustDrop
+{
+    func From(take value: bool): List[T] { trap; }
+}
+export func Main(): i32 { return 42; }

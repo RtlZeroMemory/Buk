@@ -176,6 +176,9 @@ module internal TypeDisplay =
                     SemanticTypeCatalog.tryApplicationById facts.Catalog typeId
                     |> Option.map (fun application -> applied application.TemplateTypeId application.Arguments))
                 |> Option.orElseWith (fun () ->
+                    SemanticTypeCatalog.tryFailureSet facts.Catalog typeId
+                    |> Option.map (fun members -> members |> List.map (spell visiting) |> String.concat " | "))
+                |> Option.orElseWith (fun () ->
                     SemanticTypeCatalog.tryTuple facts.Catalog typeId
                     |> Option.map (fun elements -> $"({spellList elements})"))
                 |> Option.orElseWith (fun () ->

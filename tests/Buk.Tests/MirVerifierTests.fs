@@ -1250,6 +1250,178 @@ type MirVerifierTests() =
         Assert.True(replaced >= 1)
         Assert.Equal(admitted, forgedMir |> Result.isOk)
 
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``failure-set casts and membership tests reject malformed shapes``() =
+        // E = B | Third widens into A | B | Third and is selected back by a typed arm.
+        let bound =
+            Helpers.bind
+                "module Main; export union Never {} enum A { One } enum B { Two } enum Third { Three } func ReadSet(): i32 fails B | Third { fail Third.Three; } func ReadAll(): i32 fails A | B | Third { fail Third.Three; } func Forward[E](func read(): i32 fails E): i32 fails E | A { return try read(); } func Pick[E](error: E): i32 { return 5; } func Wide[E](func read(): i32 fails E | A): i32 { return read() catch { error: A => 1, other: E => Pick[E](other), }; } export func Main(): i32 { let injected = Forward[B | Third](ReadSet) catch { _ => 37, }; return injected + Wide[B | Third](ReadAll); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let instantiated =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Helpers.get
+
+        let rec rewrite (forge: MirValue -> MirValue option) (value: MirValue) =
+            match forge value with
+            | Some replaced -> replaced
+            | None ->
+                match value.Kind with
+                | MirTransfer(retires, cleanup, nested) ->
+                    { value with
+                        Kind = MirTransfer(retires, cleanup, rewrite forge nested) }
+                | MirUnary(operation, nested) ->
+                    { value with
+                        Kind = MirUnary(operation, rewrite forge nested) }
+                | _ -> value
+
+        let mutable admitted: UncheckedMir option = None
+
+        let admit forge =
+            Pipeline.tryAdmitInstantiatedUnchecked
+                (fun program ->
+                    admitted <- Some program
+
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirInitializeLocal(local, value) ->
+                                                            MirInitializeLocal(local, rewrite forge value)
+                                                        | MirStoreLocal(local, value) ->
+                                                            MirStoreLocal(local, rewrite forge value)
+                                                        | instruction -> instruction)
+                                                Terminator =
+                                                    block.Terminator
+                                                    |> Option.map (function
+                                                        | MirBranch(condition, success, failure) ->
+                                                            MirBranch(rewrite forge condition, success, failure)
+                                                        | MirFail value -> MirFail(rewrite forge value)
+                                                        | MirReturn value -> MirReturn(rewrite forge value)
+                                                        | terminator -> terminator) }) }) })
+                instantiated
+
+        let rejects (code: string) forge =
+            match admit forge with
+            | Error problem -> Assert.StartsWith(code, problem)
+            | Ok _ -> failwithf "malformed failure-set MIR was admitted (expected %s)" code
+
+        admit (fun _ -> None) |> Helpers.get |> ignore
+        let program = admitted.Value
+
+        let rec values (value: MirValue) =
+            value :: (MirValue.children value |> List.collect values)
+
+        let all =
+            program.Functions
+            |> List.collect (fun function' ->
+                function'.Blocks
+                |> List.collect (fun block ->
+                    (block.Instructions |> List.collect MirInstruction.values)
+                    @ (block.Terminator |> Option.toList |> List.collect MirTerminator.values)))
+            |> List.collect values
+
+        // The widening injection and the narrowing selection both use the one set cast,
+        // and the selection is guarded by a membership test.
+        Assert.True(
+            (all
+             |> List.filter (fun value ->
+                 match value.Kind with
+                 | MirUnary(MirFailureSetCast, _) -> true
+                 | _ -> false)
+             |> List.length)
+            >= 2
+        )
+
+        Assert.Contains(
+            all,
+            fun value ->
+                match value.Kind with
+                | MirUnary(MirFailureSetTest _, _) -> true
+                | _ -> false
+        )
+
+        // The widened set. The pre-C21 stale form put the whole set-valued payload in one of
+        // its member cases; the verifier rejects that payload (MIR020).
+        let staleCase =
+            program.Types
+            |> List.pick (fun (definition: MirTypeDefinition) ->
+                match definition.Kind with
+                | MirFailureSet members when members.Length = 3 ->
+                    Some(definition.TypeId, definition.Cases.Head.CaseId)
+                | _ -> None)
+
+        // A cast whose target's members do not nest with its source's.
+        rejects "MIR084" (fun value ->
+            match value.Kind with
+            | MirUnary(MirFailureSetCast, operand) when operand.Type = fst staleCase ->
+                Some
+                    { value with
+                        Kind =
+                            MirUnary(
+                                MirFailureSetCast,
+                                { Kind = MirInt32Constant 1
+                                  Type = builtins.I32 }
+                            ) }
+            | _ -> None)
+
+        // A membership test repeating a member, and one naming nothing.
+        rejects "MIR085" (fun value ->
+            match value.Kind with
+            | MirUnary(MirFailureSetTest members, operand) ->
+                Some
+                    { value with
+                        Kind = MirUnary(MirFailureSetTest(members.Head :: members), operand) }
+            | _ -> None)
+
+        // A test admitting a member outside the narrowed target selects nothing sound.
+        rejects "MIR086" (fun value ->
+            match value.Kind with
+            | MirUnary(MirFailureSetTest members, operand) ->
+                Some
+                    { value with
+                        Kind = MirUnary(MirFailureSetTest(builtins.I32 :: members), operand) }
+            | _ -> None)
+
+        rejects "MIR085" (fun value ->
+            match value.Kind with
+            | MirUnary(MirFailureSetTest _, operand) ->
+                Some
+                    { value with
+                        Kind = MirUnary(MirFailureSetTest [], operand) }
+            | _ -> None)
+
+        // A narrowing that no membership test selects.
+        rejects "MIR086" (fun value ->
+            match value.Kind with
+            | MirUnary(MirFailureSetTest _, _) ->
+                Some
+                    { value with
+                        Kind = MirBooleanConstant true }
+            | _ -> None)
+
+        rejects "MIR020" (fun value ->
+            match value.Kind with
+            | MirUnary(MirFailureSetCast, operand) when value.Type = fst staleCase ->
+                Some
+                    { value with
+                        Kind = MirSumCase(fst staleCase, snd staleCase, [ operand ]) }
+            | _ -> None)
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); HostileTestId("S20-OPAQUE-CHANGE-ROW")>]
     member _.``MIR Change pass requires imported opaque Change operation``(invoking: bool) =
         let source =

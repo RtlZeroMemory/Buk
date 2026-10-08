@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERROR-COMPOSE-001: a typed arm next to a residual binding arm, and try re-entry of
+// Result[T, A | B] into the wider set A | B | Third.
+module Main;
+import Std.Kernel.{Result};
+enum A { One }
+enum B { Two }
+enum Third { Three }
+func Read(first: bool): i32 fails A | B {
+    if first { fail A.One; }
+    fail B.Two;
+}
+func Partial(outcome: Result[i32, A | B]): i32 {
+    return match outcome {
+        .Err(error: B) => 20,
+        .Err(other) => 1,
+        .Ok(value) => value,
+    };
+}
+func Reenter(outcome: Result[i32, A | B]): i32 fails A | B | Third {
+    return try outcome;
+}
+export func Main(): i32 {
+    let reentered = Reenter(attempt Read(true)) catch { error: A => 7, error: B => 0, error: Third => 0, };
+    return Partial(attempt Read(true)) + Partial(attempt Read(false)) + reentered + 14;
+}

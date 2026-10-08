@@ -286,6 +286,7 @@ module Projection =
 
     let realizedFixedArrayKeys = ProjectionTypeIndex.realizedFixedArrayKeys
     let tryPublicAbiTypeKeys = ProjectionTypeIndex.tryPublicAbiTypeKeys
+    let trySymbolicTypeKeys = ProjectionTypeIndex.trySymbolicTypeKeys
     let publicAbiTypeKeys = ProjectionTypeIndex.publicAbiTypeKeys
     let internal tryResolvedTypeShape = ProjectionTypeIndex.tryResolvedTypeShape
     let internal validBoundaryPlacePaths = ProjectionIndexVerify.validBoundaryPlacePaths
@@ -354,4 +355,5 @@ module Projection =
     let semanticDiff = ProjectionApiDiff.semanticDiff
     let semanticPackageDiff = ProjectionApiDiff.semanticPackageDiff
     let synthesizeDeclaration = ProjectionPresentation.synthesizeDeclaration
+    let failureSets = ProjectionPresentation.failureSets
     let describeRelation = ProjectionPresentation.describeRelation

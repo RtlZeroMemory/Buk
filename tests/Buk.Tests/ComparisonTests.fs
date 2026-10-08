@@ -360,3 +360,219 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         link.WaitForExit()
         Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
         Assert.Equal(42, Helpers.run executable)
+
+    [<Fact>]
+    member _.``vacuous derive selectors get one diagnostic each and a selector-removal fix``() =
+        let check source =
+            let root = Helpers.tempKernelSourcePackage source
+
+            let report: SemanticReportV1 =
+                Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+            File.ReadAllText(Path.Combine(root, "src", "main.buk")), report
+
+        let repair (source: string) (fixes: SemanticFixV1 list) =
+            let fix = fixes |> List.filter (fun fix -> fix.Id = "CAN014") |> Assert.Single
+
+            Service.applySemanticFix (Encoding.UTF8.GetBytes source) fix
+            |> Helpers.get
+            |> Encoding.UTF8.GetString
+
+        // D15: every selector on a zero-case union is vacuous; the fix removes the attribute.
+        let zeroCase =
+            "module Main; import Std.Kernel.{Eq, From, Hash, Ord}; @derive(Eq, Hash, Ord, From) union Nothing {} export func Main(): i32 { return 42; }"
+
+        let zeroCase, report = check zeroCase
+
+        Assert.Equal(
+            4,
+            report.Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id = "SEM382")
+            |> List.length
+        )
+
+        let repaired = repair zeroCase report.Fixes
+        Assert.DoesNotContain("@derive", repaired)
+        Assert.Contains("union Nothing {}", repaired)
+
+        Assert.Empty(
+            (snd (check repaired)).Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id.StartsWith "SEM")
+        )
+
+        // EC1: a mixed list keeps every meaningful selector and removes only From.
+        let mixed =
+            "module Main; import Std.Kernel.{Eq, From}; @derive(Eq, From) union Tags { First, Second(i32, bool) } export func Main(): i32 { return 42; }"
+
+        let mixed, report = check mixed
+
+        Assert.Single(report.Diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM382"))
+        |> ignore
+
+        let repaired = repair mixed report.Fixes
+        Assert.Contains("@derive(Eq) union Tags", repaired)
+
+        Assert.Empty(
+            (snd (check repaired)).Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id.StartsWith "SEM")
+        )
+
+        // An eligible generic producer is not vacuous, whatever an instance later supplies.
+        let generic =
+            "module Main; import Std.Kernel.{From}; @derive(From) union Wrap[T] { Value(T) } export func Main(): i32 { return 42; }"
+
+        Assert.Empty(
+            (snd (check generic)).Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id.StartsWith "SEM")
+        )
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Native")>]
+    member _.``published Kernel Box and List comparisons execute with all sources deleted``() =
+        // D17 (Kernel placement amendment): the consumer reaches the published
+        // Box/List Eq/Hash/Ord conformances only through Buk.Std.Kernel's bundle.
+        let consumer =
+            """module Main;
+import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering};
+
+@derive(Ord)
+enum Tag { First, Second, Third }
+
+// Non-Copy element: comparison must observe through Look, never copy or consume.
+@move_only @derive(Eq, Ord)
+struct Key { Tag: Tag; }
+
+func HashOf[T](value: T, seed: u32): HashState requires T: Hash
+{
+    return value.Hash(HashState.Seed(seed));
+}
+
+func Keys(tags: [Tag; 3], count: usize, capacity: usize, in storage: Allocator): List[Key] fails AllocError
+{
+    var keys = try List[Key].Create(capacity);
+    var index: usize = 0;
+    while index < count
+    {
+        try keys.Reserve(1);
+        keys.AddReserved(Key { Tag: tags[index] });
+        index = index + 1;
+    }
+    return take keys;
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let abc = [Tag.First, Tag.Second, Tag.Third];
+    let abb = [Tag.First, Tag.Second, Tag.Second];
+    // Same contents in independent allocations with different capacities.
+    let left = try Keys(abc, 3, 3);
+    let same = try Keys(abc, 3, 64);
+    let lower = try Keys(abb, 3, 3);
+    let prefix = try Keys(abc, 2, 8);
+    let empty = try Keys(abc, 0, 0);
+    if left != same { return 1; }
+    if left == lower or not (lower < left) { return 2; }
+    if not (prefix < left) or not (empty < prefix) or empty != try Keys(abb, 0, 16) { return 3; }
+    if left.Compare(same) != Ordering.Equal or left.Compare(prefix) != Ordering.Greater { return 4; }
+    // The owners stay usable after every comparison.
+    if left.Count() != 3 or same.Count() != 3 { return 5; }
+
+    let boxed = try Box[Key].Create(Key { Tag: Tag.Second });
+    let boxedSame = try Box[Key].Create(Key { Tag: Tag.Second });
+    let boxedHigher = try Box[Key].Create(Key { Tag: Tag.Third });
+    if boxed != boxedSame or not (boxed < boxedHigher) { return 6; }
+    if boxed.Get().Tag != Tag.Second { return 7; }
+
+    var tags = try List[Tag].Create(2);
+    tags.AddReserved(Tag.First);
+    tags.AddReserved(Tag.Third);
+    let listHash = HashOf(tags, 7);
+
+    // Copy elements read by value through the same generic Look path.
+    var small = try List[i32].Create(4);
+    var large = try List[i32].Create(32);
+    var index: i32 = 0;
+    while index < 3
+    {
+        try small.Reserve(1);
+        small.AddReserved(index * 10);
+        try large.Reserve(1);
+        large.AddReserved(index * 10);
+        index = index + 1;
+    }
+    if small != large { return 8; }
+    try large.Reserve(1);
+    large.AddReserved(5);
+    if not (small < large) or small == large { return 9; }
+    var other = try List[i32].Create(3);
+    try other.Reserve(1);
+    other.AddReserved(0);
+    try other.Reserve(1);
+    other.AddReserved(11);
+    // [0, 10, 20] < [0, 11]: the second element decides before the length.
+    if not (small < other) { return 10; }
+
+    let boxHash = (try Box[Tag].Create(Tag.Second)).Hash(HashState.Seed(7));
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 0, };
+}
+"""
+
+        let app = Helpers.tempKernelSourcePackage consumer
+        let root = Directory.GetParent(app).FullName
+        let manifest = Path.Combine(app, "buk.toml")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        for path in
+            Path.Combine(app, "src", "main.buk")
+            :: Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let packages =
+            [ StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let host = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) packages
+            |> Helpers.get
+
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        let consumerObject = Path.Combine(output, "containers-source-free" + extension)
+        File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
+        let executable = Path.Combine(output, "containers-source-free.exe")
+
+        let plan =
+            Buk.Compiler.Service.createLinkPlanMany
+                host
+                (Helpers.nativeLinker ())
+                [ consumerObject; Path.Combine(output, "Buk.Std.Kernel" + extension) ]
+                executable
+            |> Buk.Compiler.Service.verifyLinkPlan
+            |> Helpers.get
+            |> LinkPlan.value
+
+        let start =
+            ProcessStartInfo(
+                plan.LinkerPath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        plan.Arguments |> List.iter start.ArgumentList.Add
+        use link = Process.Start start
+        link.WaitForExit()
+        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+        Assert.Equal(42, Helpers.run executable)

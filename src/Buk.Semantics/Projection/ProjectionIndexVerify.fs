@@ -310,35 +310,21 @@ module internal ProjectionIndexVerify =
         (relationHashes: string list)
         (accesses: BoundaryAccess list)
         =
-        let accessIdentity (value: BoundaryAccess) =
-            let kind =
-                match value.AccessKind with
-                | AccessLook -> "l"
-                | AccessChange -> "c"
-                | AccessTake -> "t"
-                | AccessInvalidate -> "i"
-                | AccessRetain -> "r"
-
-            kind + ":" + ProjectionCodec.relationPlace value.Target
-
-        String.concat
-            "|"
-            [ string unsafeCallerObligation
-              string scoped
-              string escaping
-              string noAlloc
-              string nonBlocking
-              string noPanic
-              string noTrap
-              string invocation
-              String.concat "," (parameterModes |> List.map string)
-              String.concat "," (referencedTypes |> List.map StableKey.value)
-              execution
-              ProjectionCodec.encodeEffectContract effects
-              String.concat "," (relationHashes |> List.sort)
-              String.concat "," (accesses |> List.map accessIdentity |> List.sort) ]
-        |> ContentHash.ofString
-        |> ContentHash.value
+        StableIdentity.callableTypeIdentity
+            unsafeCallerObligation
+            scoped
+            escaping
+            noAlloc
+            nonBlocking
+            noPanic
+            noTrap
+            invocation
+            parameterModes
+            referencedTypes
+            execution
+            (StableIdentity.effectIdentity effects.Domains effects.Blocking)
+            relationHashes
+            accesses
 
     let callableExecutionIdentity =
         function
@@ -1241,6 +1227,7 @@ module internal ProjectionIndexVerify =
         | CFunctionPointerContract(convention, parameters, result) ->
             declarationKey = cFunctionPointerTypeKey convention parameters result
         | TupleContract elements -> declarationKey = tupleTypeKey elements
+        | FailureSetContract members -> declarationKey = StableIdentity.failureSetKey members
         | _ -> true
 
     let tryExactProjectedOwner (owners: Set<StableKey>) (declaration: DeclarationContract) =
@@ -1721,6 +1708,7 @@ module internal ProjectionIndexVerify =
                         match type'.Kind with
                         | CallableTypeContract _
                         | CFunctionPointerContract _
+                        | FailureSetContract _
                         | TupleContract _ -> declaredType key
                         | _ -> false
                     | _ -> false)
@@ -2338,6 +2326,26 @@ module internal ProjectionIndexVerify =
                                 |> List.mapi (fun index (element, field) ->
                                     field.Name <> string index || field.TypeKey <> element)
                                 |> List.contains true)
+                        | FailureSetContract members ->
+                            not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
+                            || members.Length < 2
+                            || (members |> List.distinct).Length <> members.Length
+                            || members
+                               <> (members
+                                   |> List.sortWith (fun left right ->
+                                       StringComparer.Ordinal.Compare(StableKey.value left, StableKey.value right)))
+                            || members.Length <> type'.Cases.Length
+                            || not type'.Fields.IsEmpty
+                            || type'.Representation.IsSome
+                            || type'.InlineOpaque
+                            || (members |> List.exists (validType declaration >> not))
+                            || (members.Length = type'.Cases.Length
+                                && List.exists2
+                                    (fun member' (case: CaseContract) ->
+                                        case.Fields |> List.map (fun (field: FieldContract) -> field.TypeKey)
+                                        <> [ member' ])
+                                    members
+                                    type'.Cases)
                         | CFunctionPointerContract(_, parameters, result) ->
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
                             || not (validType declaration result)
@@ -2881,6 +2889,7 @@ module internal ProjectionIndexVerify =
             match declaration.Shape with
             | TypeDeclaration { Kind = ScalarConstantArgumentContract _ }
             | TypeDeclaration { Kind = TupleContract _ }
+            | TypeDeclaration { Kind = FailureSetContract _ }
             | TypeDeclaration { Kind = CallableTypeContract _ }
             | TypeDeclaration { Kind = CFunctionPointerContract _ } -> true
             | TypeDeclaration shape ->
@@ -2935,6 +2944,7 @@ module internal ProjectionIndexVerify =
                     match declaration.Shape with
                     | TypeDeclaration { Kind = ScalarConstantArgumentContract _ }
                     | TypeDeclaration { Kind = TupleContract _ }
+                    | TypeDeclaration { Kind = FailureSetContract _ }
                     | TypeDeclaration { Kind = CallableTypeContract _ }
                     | TypeDeclaration { Kind = CFunctionPointerContract _ } -> true
                     | _ -> false
@@ -3193,7 +3203,14 @@ module internal ProjectionIndexVerify =
                                     | None ->
                                         match Map.tryFind parameter constantParameterTypes with
                                         | Some expected -> constantType argument = Some expected
-                                        | None -> concreteType argument))
+                                        | None ->
+                                            conformanceType argument
+                                            && not (
+                                                conformance.ConstructorParameters |> List.exists (fst >> (=) argument)
+                                            )
+                                            && not (
+                                                conformance.ConstantParameters |> List.exists (fst >> (=) argument)
+                                            )))
 
                         if not selfKindValid then
                             Some "conformance target type is not declared"

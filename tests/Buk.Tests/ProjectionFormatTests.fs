@@ -3159,8 +3159,8 @@ type ProjectionFormatTests() =
         | [ Changed(key, [ "conformance" ]) ] -> Assert.Equal(beforeConformance.Head.ConformanceKey, key)
         | changes -> failwithf "unexpected conformance API diff: %A" changes
 
-        let typeText = Projection.synthesizeDeclaration [] before.Head
-        let interfaceText = Projection.synthesizeDeclaration [] before[1]
+        let typeText = Projection.synthesizeDeclaration [] [] before.Head
+        let interfaceText = Projection.synthesizeDeclaration [] [] before[1]
         Assert.Contains("Value: i32", typeText)
         Assert.Contains("ItemRelation", interfaceText)
         Assert.Contains("change", interfaceText)
@@ -3206,7 +3206,7 @@ type ProjectionFormatTests() =
               GenericCapsule = None
               CodeSymbol = None }
 
-        let rendered = Projection.synthesizeDeclaration arrays declaration
+        let rendered = Projection.synthesizeDeclaration arrays [] declaration
         Assert.Contains("u8", rendered)
         Assert.Equal(12000, rendered |> Seq.filter ((=) '[') |> Seq.length)
 

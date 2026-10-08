@@ -169,6 +169,10 @@ module internal PackageCompilation =
 
         let declarationKey (definition: SemanticTypeDefinition) =
             match definition.Kind, Map.tryFind definition.TypeId bound.ImportedKeys.Types with
+            | FailureSetType _, _ ->
+                Map.tryFind definition.TypeId bound.StableTypeKeys
+                |> Option.bind (StableKey.create >> Result.toOption)
+                |> Option.filter projectedKeys.Contains
             | (TupleType _ | CallableType _ | CFunctionPointerType _), _ -> Map.tryFind definition.Name structuralKeys
             | _, Some key when SyntheticOrigin.isSynthetic definition.Origin ->
                 StableKey.create key |> Result.toOption |> Option.filter projectedKeys.Contains
@@ -355,6 +359,10 @@ module internal PackageCompilation =
         Projection.tryPublicAbiTypeKeys projection.Declarations projection.TypeApplications projection.FixedArrays
         |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}")
         |> Result.bind (fun required ->
+            Projection.trySymbolicTypeKeys projection.Declarations projection.TypeApplications projection.FixedArrays
+            |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}")
+            |> Result.map (fun symbolic -> required, symbolic))
+        |> Result.bind (fun (required, symbolic) ->
 
             let concreteLayouts =
                 (unit.Layout.Types
@@ -407,36 +415,8 @@ module internal PackageCompilation =
             let concreteKeys = concreteLayouts |> List.map fst |> Set.ofList
 
             let symbolicLayouts =
-                (projection.Declarations
-                 |> List.choose (fun declaration ->
-                     match declaration.Shape with
-                     | TypeDeclaration { Kind = OpaqueContract _ } -> None
-                     | TypeDeclaration type' when
-                         not type'.GenericParameters.IsEmpty
-                         && not (concreteKeys.Contains declaration.DeclarationKey)
-                         ->
-                         Some declaration.DeclarationKey
-                     | _ -> None))
-                @ (bound.TypeApplications
-                   |> List.choose (fun application ->
-                       match keys.TryGetValue application.TypeId with
-                       | true, key when
-                           required.Contains key
-                           && not application.Concrete
-                           && not (concreteKeys.Contains key)
-                           ->
-                           Some key
-                       | _ -> None))
-                @ (projection.TypeApplications
-                   |> List.choose (fun application ->
-                       if
-                           not (required.Contains application.TypeKey)
-                           || concreteKeys.Contains application.TypeKey
-                       then
-                           None
-                       else
-                           Some application.TypeKey))
-                |> List.distinct
+                Set.difference (Set.intersect required symbolic) concreteKeys
+                |> Set.toList
                 |> List.map (fun key -> key, { Size = 0; Alignment = 1 })
 
             let layouts = concreteLayouts @ symbolicLayouts

@@ -1892,7 +1892,10 @@ module internal SourceFreeDependencies =
 
     let dependencyHover declaration dependency =
         let synthesize contract =
-            Projection.synthesizeDeclaration (Projection.fixedArrays dependency.Bundle) contract
+            Projection.synthesizeDeclaration
+                (Projection.fixedArrays dependency.Bundle)
+                (Projection.declarations dependency.Bundle)
+                contract
 
         Projection.findDeclaration declaration dependency.Bundle
         |> Option.bind (fun contract ->
@@ -1918,7 +1921,10 @@ module internal SourceFreeDependencies =
 
     let dependencyDefinition declaration toolingHash dependency =
         let synthesize contract =
-            Projection.synthesizeDeclaration (Projection.fixedArrays dependency.Bundle) contract
+            Projection.synthesizeDeclaration
+                (Projection.fixedArrays dependency.Bundle)
+                (Projection.declarations dependency.Bundle)
+                contract
 
         Projection.findDeclaration declaration dependency.Bundle
         |> Option.map (fun contract ->

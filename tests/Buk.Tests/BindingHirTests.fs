@@ -1705,6 +1705,7 @@ type BindingHirTests() =
                     subject,
                     LocalId.create 998,
                     [ { Pattern = HirWildcard
+                        Selection = None
                         Condition = None
                         Value = value
                         Origin = origin } ],

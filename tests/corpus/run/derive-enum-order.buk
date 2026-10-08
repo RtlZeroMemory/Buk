@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Ord};
+@derive(Ord)
+enum Explicit: i32 { First = 40, Second = 2, Third = -1 }
+@derive(Ord)
+enum Implicit { First, Second, Third }
+export func Main(): i32
+{
+    if not (Explicit.Third < Explicit.Second and Explicit.Second < Explicit.First) { return 1; }
+    if not (Implicit.First < Implicit.Second and Implicit.Second < Implicit.Third) { return 2; }
+    return 42;
+}

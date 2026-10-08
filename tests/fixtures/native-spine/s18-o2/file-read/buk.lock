@@ -10,14 +10,14 @@
       "version": "0.1.0",
       "manifest": "../../../../../lib/Std.IO/buk.toml",
       "manifestHash": "0c2d44ee71c1b5288f39f5389b1ef95e32b7d314660330e624cd2794adc2e72f",
-      "sourceHash": "f368e49d3e116b99f1b0fee9bdd87de8c4c3ec7fe6394fc785dda2768645fb0d",
+      "sourceHash": "ff2bbb61cd3294f8192605fbcdbf399301a7f6d29183471b3234cb9354eca354",
       "sources": [
         {
           "path": "../../../../../lib/Std.IO/src/io.buk",
-          "hash": "f112ff2bafe7f0cb8d36f739452cecd31ddc3915c08fc507e5cbf6235e2d00fb"
+          "hash": "eabdcc4ca71ddd9f7d05d25fafd14af25f6f9c5e47c66886f7fc62f695d0b81b"
         }
       ],
-      "identity": "0afbbd65c81bc121fcd61baaf6d8bef62a244a0f0a192bbdf0bc13b57f6ed38c",
+      "identity": "0d08029bcb063dd7bd2b01209948b39b7977fe30bbb44dfbc7911c324bdeb43b",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],
@@ -29,7 +29,7 @@
       "version": "0.1.0",
       "manifest": "../../../../../lib/Std.Kernel/buk.toml",
       "manifestHash": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
-      "sourceHash": "2dbe763ab4b5a4fa8dbc6897c5d59111cc2b1b8d1826056d12b285ee78bd70a8",
+      "sourceHash": "97dd7ea7188b8a69b0efd680cca51306bb2f80c76837611959725bcc40bfd99c",
       "sources": [
         {
           "path": "../../../../../lib/Std.Kernel/src/float-text.buk",
@@ -41,7 +41,7 @@
         },
         {
           "path": "../../../../../lib/Std.Kernel/src/format.buk",
-          "hash": "46cc1e452438872f4b1c1dac91b9dccf822c9a3e4283621781cee513faf896aa"
+          "hash": "f43f07bd8ba30a3f262428ef02dae8bdc3a044eca5326b94bea799c92d725fa0"
         },
         {
           "path": "../../../../../lib/Std.Kernel/src/functions.buk",
@@ -49,7 +49,7 @@
         },
         {
           "path": "../../../../../lib/Std.Kernel/src/kernel.buk",
-          "hash": "f04d7738b10fd75bc151603cc5772693191a70e69990860e4db05f0b4229bc7b"
+          "hash": "d3895d9920c26ded9d91d795b39257cac9eefce9514eb6db02680cc51f127db6"
         },
         {
           "path": "../../../../../lib/Std.Kernel/src/scalars.buk",
@@ -60,7 +60,7 @@
           "hash": "6e5db3ae82f79093b9ba1c2088dc18b02d87e61417fdf6917d957969a89fb8e8"
         }
       ],
-      "identity": "799e5f121da0eacf4200487d2ccc2b2744816078a8fd3c6fc8d943f3689b4552",
+      "identity": "a2fc2ca05f8ae98bff5cc45ed0951f2ba894a767f717cb2377e4a63cc354a80e",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],
@@ -72,26 +72,26 @@
       "version": "0.1.0",
       "manifest": "../../../../../lib/Std.Platform/buk.toml",
       "manifestHash": "b813133d0094494ccbc8e28c035751e6908269b9641e07c2a31e2f457ff3a825",
-      "sourceHash": "805bb9663bddcc1744ebfdc6ac2ae6af3a1cf61de1d9f361972cafed22dd89f0",
+      "sourceHash": "d0cb660714717098b8269117d1eebc555ae8c43b5bd0ec0eb743ad30b592aa11",
       "sources": [
         {
           "path": "../../../../../lib/Std.Platform/src/windows.buk",
-          "hash": "9c1931d0ba60b0c6b63c6fa5cbaca77075ab8f86e503e5a6be7815481867f074"
+          "hash": "8f136d887d8b61ee1795bc0ba17a29071c671ef3514ee4584b094972577b7e07"
         }
       ],
-      "identity": "fdcdb1ac9a816ac3f0ffdd6e75c756c1d08612d4dee9bc41c7b05f080e0be0f7",
+      "identity": "f83b80cbe33ab8fe3d89defe90e763fc2fe3fd06160f32f7dddea76e1daeb6b0",
       "dependencies": [
         {
           "alias": "arguments",
           "name": "Buk.Std.Sys.Arguments",
           "version": "0.1.0",
-          "identity": "9eb2008ceaa1dfb268f2fcb6777de70d444bb6fbc82ab91e40e031d384769904"
+          "identity": "d0862a55f6ba26309e9fd03f4d9ea8aa44d14385ed9f83cdb4df244ba11df488"
         },
         {
           "alias": "console",
           "name": "Buk.Std.Sys.Console",
           "version": "0.1.0",
-          "identity": "ac3f69b8bd10878c753bbc627f05f961abbb5d47039e7ef353b4c269fe712c16"
+          "identity": "265ab2c20bb4018b5c6c5215ff6bf27729cc4f77e62bdb9641b58d83a934d271"
         },
         {
           "alias": "environment",
@@ -103,25 +103,25 @@
           "alias": "files",
           "name": "Buk.Std.Sys.Files",
           "version": "0.1.0",
-          "identity": "75d30022741116ed7af7593ecfda4e7a6fbafd8681ac1d29d5627c0f46f1d557"
+          "identity": "6aadf3c382478a15da29591212cf9405df7f6d793eeae32717d579d2e2a81750"
         },
         {
           "alias": "io",
           "name": "Buk.Std.IO",
           "version": "0.1.0",
-          "identity": "0afbbd65c81bc121fcd61baaf6d8bef62a244a0f0a192bbdf0bc13b57f6ed38c"
+          "identity": "0d08029bcb063dd7bd2b01209948b39b7977fe30bbb44dfbc7911c324bdeb43b"
         },
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
           "version": "0.1.0",
-          "identity": "799e5f121da0eacf4200487d2ccc2b2744816078a8fd3c6fc8d943f3689b4552"
+          "identity": "a2fc2ca05f8ae98bff5cc45ed0951f2ba894a767f717cb2377e4a63cc354a80e"
         },
         {
           "alias": "process",
           "name": "Buk.Std.Sys.Process",
           "version": "0.1.0",
-          "identity": "2e7c97572887d3741fdccea285b0023f72eb14d1ae9ce8942d9637cc74059623"
+          "identity": "1998b91ef2420597d74ef9c496afa39c8182a0c68a01576c31033c1cf3bb1b8c"
         },
         {
           "alias": "time",
@@ -147,13 +147,13 @@
           "hash": "0fcd6ddea0a78c2310e7af26d34e86313b72b01506f5e5b9f5290167e0fbaf8f"
         }
       ],
-      "identity": "9eb2008ceaa1dfb268f2fcb6777de70d444bb6fbc82ab91e40e031d384769904",
+      "identity": "d0862a55f6ba26309e9fd03f4d9ea8aa44d14385ed9f83cdb4df244ba11df488",
       "dependencies": [
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
           "version": "0.1.0",
-          "identity": "799e5f121da0eacf4200487d2ccc2b2744816078a8fd3c6fc8d943f3689b4552"
+          "identity": "a2fc2ca05f8ae98bff5cc45ed0951f2ba894a767f717cb2377e4a63cc354a80e"
         }
       ],
       "nativeInputs": [],
@@ -173,13 +173,13 @@
           "hash": "7f0d2266312905b4c2d2192e00c35bddf933987a2909410bc71adefdad9033e3"
         }
       ],
-      "identity": "ac3f69b8bd10878c753bbc627f05f961abbb5d47039e7ef353b4c269fe712c16",
+      "identity": "265ab2c20bb4018b5c6c5215ff6bf27729cc4f77e62bdb9641b58d83a934d271",
       "dependencies": [
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
           "version": "0.1.0",
-          "identity": "799e5f121da0eacf4200487d2ccc2b2744816078a8fd3c6fc8d943f3689b4552"
+          "identity": "a2fc2ca05f8ae98bff5cc45ed0951f2ba894a767f717cb2377e4a63cc354a80e"
         }
       ],
       "nativeInputs": [
@@ -244,13 +244,13 @@
           "hash": "ca4d0ee3bfc286511580e56a448665eeba86b64b5be38f1bdb4ff8461ad71a2c"
         }
       ],
-      "identity": "75d30022741116ed7af7593ecfda4e7a6fbafd8681ac1d29d5627c0f46f1d557",
+      "identity": "6aadf3c382478a15da29591212cf9405df7f6d793eeae32717d579d2e2a81750",
       "dependencies": [
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
           "version": "0.1.0",
-          "identity": "799e5f121da0eacf4200487d2ccc2b2744816078a8fd3c6fc8d943f3689b4552"
+          "identity": "a2fc2ca05f8ae98bff5cc45ed0951f2ba894a767f717cb2377e4a63cc354a80e"
         }
       ],
       "nativeInputs": [
@@ -283,13 +283,13 @@
           "hash": "fa97afd6f33a987576b33a5989ec54263569dbe1f354bb2433a3682b8045683a"
         }
       ],
-      "identity": "2e7c97572887d3741fdccea285b0023f72eb14d1ae9ce8942d9637cc74059623",
+      "identity": "1998b91ef2420597d74ef9c496afa39c8182a0c68a01576c31033c1cf3bb1b8c",
       "dependencies": [
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
           "version": "0.1.0",
-          "identity": "799e5f121da0eacf4200487d2ccc2b2744816078a8fd3c6fc8d943f3689b4552"
+          "identity": "a2fc2ca05f8ae98bff5cc45ed0951f2ba894a767f717cb2377e4a63cc354a80e"
         }
       ],
       "nativeInputs": [
@@ -354,19 +354,19 @@
           "hash": "568acd0e909d2138f2f7429413fa33880b900347eb2090784bcbe0226670f395"
         }
       ],
-      "identity": "689b35c2c631439fca0b71252c88603eb3d5f087c3ee17a7644b8e4c0f37a6d0",
+      "identity": "30901f032e8f945e00f087f138c3a5d32a0350fb2e884c291b216dd8dd4a3be6",
       "dependencies": [
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
           "version": "0.1.0",
-          "identity": "799e5f121da0eacf4200487d2ccc2b2744816078a8fd3c6fc8d943f3689b4552"
+          "identity": "a2fc2ca05f8ae98bff5cc45ed0951f2ba894a767f717cb2377e4a63cc354a80e"
         },
         {
           "alias": "platform",
           "name": "Buk.Std.Platform",
           "version": "0.1.0",
-          "identity": "fdcdb1ac9a816ac3f0ffdd6e75c756c1d08612d4dee9bc41c7b05f080e0be0f7"
+          "identity": "f83b80cbe33ab8fe3d89defe90e763fc2fe3fd06160f32f7dddea76e1daeb6b0"
         }
       ],
       "nativeInputs": [],

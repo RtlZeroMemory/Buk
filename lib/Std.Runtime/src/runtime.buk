@@ -500,7 +500,7 @@ func DrainIoBytes(take bytes: OwnedArray[u8])
 {
     export func Register(capacity: usize, in storage: Allocator): IoBuffer fails AllocError
     {
-        let bytes = OwnedArray[u8].Create(capacity, |index| EmptyIoByte);
+        let bytes = try OwnedArray[u8].Create(capacity, |index| EmptyIoByte);
         return IoBuffer { Value: take bytes };
     }
 
@@ -619,7 +619,7 @@ func ExtractRuntimeMutex[T](take storage: RuntimeMutexStorage[T]): RuntimeMutexI
         }
         defer { self.Value.Native.Unlock(); }
         self.Value.Poisoned = true;
-        let result = repair(change self.Value.Value);
+        let result = try repair(change self.Value.Value);
         self.Value.Poisoned = false;
         return result;
     }
@@ -710,7 +710,7 @@ export union PermitUntil[C]
             Available: Atomic[usize].Create(initial),
             Maximum: maximum,
         };
-        use shared = Shared[SemaphoreControl].Create(take control);
+        use shared = try Shared[SemaphoreControl].Create(take control);
         return Semaphore[C] { Control: take shared };
     }
 
@@ -796,7 +796,7 @@ export union SignalWaitUntil { Set, DeadlineElapsed }
 
     export func Create(initiallySet: bool, in storage: Allocator): ManualResetSignal[C] fails AllocError
     {
-        use shared = Shared[SignalControl].Create(
+        use shared = try Shared[SignalControl].Create(
             SignalControl { Set: Atomic[bool].Create(initiallySet) },
         );
         return ManualResetSignal[C] { Control: take shared };
@@ -1189,7 +1189,7 @@ export struct Channel
         if capacity == EmptyChannelCapacity { trap; }
         let discharge = ChannelSlotDischarge[T].Value;
         let dischargeValue: noalloc no_panic no_trap func(take T) = |take value| D.Discharge(take value);
-        var slots = OwnedArray[ChannelSlot[T]].Create(
+        var slots = try OwnedArray[ChannelSlot[T]].Create(
             capacity,
             |index| ChannelSlot[T] {
                 Value: Option[T].None,
@@ -1223,7 +1223,7 @@ export struct Channel
             },
             Discharge: dischargeValue,
         };
-        use receiverControl = Shared[ChannelControl[T]].Create(take control);
+        use receiverControl = try Shared[ChannelControl[T]].Create(take control);
         use senderControl = receiverControl.Retain();
         return ChannelEndpoints[T,C] {
             Sender: Sender[T,C] { Control: take senderControl },

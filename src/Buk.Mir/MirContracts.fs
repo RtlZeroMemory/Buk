@@ -47,6 +47,7 @@ type internal MirStructuralMetadataFacts =
 
 type internal MirProgramMetadataChecks =
     { InvalidTransferPlacement: FunctionId option
+      InvalidFailureSetNarrowing: bool
       InvalidGenericMetadata: bool
       InvalidSourceMetadata: string option
       InvalidAccessMetadata: bool
@@ -1415,6 +1416,7 @@ module internal MirContracts =
                 |> List.tryFind (fun field -> field.Name = name)
                 |> Option.exists (fun field -> validBoundaryPath boundaryTypes field.Type rest)
             | MirUnion
+            | MirFailureSet _
             | MirEnum
             | MirFlagsEnum ->
                 definition.Cases
@@ -2875,12 +2877,7 @@ module internal MirContracts =
                                            | _ -> false)))
                             || List.zip3 method'.ParameterTypes method'.ParameterRoles method'.ParameterModes
                                |> List.exists (fun (typeId, role, mode) ->
-                                   (typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
-                                   // A Box parameter must be taken (SEM153); a List is lent like
-                                   // any other owner.
-                                   || (mode <> Take
-                                       && (Map.tryFind typeId typeDefinitions
-                                           |> Option.exists (fun definition -> definition.Kind.IsMirBox))))
+                                   typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
                             || (method'.ParameterTypes |> List.exists (validTypes.Contains >> not))))))
             || (body.Conformances
                 |> List.exists (fun conformance ->
@@ -2947,16 +2944,12 @@ module internal MirContracts =
                                 let arguments = prerequisite.Arguments |> List.map (substituteType substitution)
 
                                 not (
-                                    (conformance.Constraints
-                                     |> List.exists (fun available ->
-                                         available.Subject = subject
-                                         && available.InterfaceId = prerequisite.InterfaceId
-                                         && available.Arguments = arguments))
-                                    || (body.Conformances
-                                        |> List.exists (fun candidate ->
-                                            candidate.TargetTypeId = subject
-                                            && candidate.InterfaceId = prerequisite.InterfaceId
-                                            && candidate.InterfaceArguments = arguments))
+                                    MirMaterialization.prerequisitesSatisfied
+                                        dispatch.Substitution
+                                        conformance.Constraints
+                                        [ { Subject = subject
+                                            InterfaceId = prerequisite.InterfaceId
+                                            Arguments = arguments } ]
                                 )))
                         || (List.zip interface'.AssociatedConsts conformance.AssociatedConsts
                             |> List.exists (fun ((_, typeId, _), value) ->
@@ -3241,16 +3234,12 @@ module internal MirContracts =
                                 let arguments = prerequisite.Arguments |> List.map (substituteType substitution)
 
                                 if
-                                    (conformance.Constraints
-                                     |> List.exists (fun available ->
-                                         available.Subject = subject
-                                         && available.InterfaceId = prerequisite.InterfaceId
-                                         && available.Arguments = arguments))
-                                    || (body.Conformances
-                                        |> List.exists (fun candidate ->
-                                            candidate.TargetTypeId = subject
-                                            && candidate.InterfaceId = prerequisite.InterfaceId
-                                            && candidate.InterfaceArguments = arguments))
+                                    MirMaterialization.prerequisitesSatisfied
+                                        dispatch.Substitution
+                                        conformance.Constraints
+                                        [ { Subject = subject
+                                            InterfaceId = prerequisite.InterfaceId
+                                            Arguments = arguments } ]
                                 then
                                     None
                                 else
@@ -3536,6 +3525,16 @@ module internal MirContracts =
              || definition.Cases.IsEmpty
              || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
          | MirUnion -> not definition.Fields.IsEmpty
+         | MirFailureSet members ->
+             not definition.Fields.IsEmpty
+             || members.Length < 2
+             || members.Length <> (members |> List.distinct).Length
+             || members.Length <> definition.Cases.Length
+             || (members.Length = definition.Cases.Length
+                 && List.exists2
+                     (fun member' (case: MirCaseDefinition) -> case.Fields |> List.map _.Type <> [ member' ])
+                     members
+                     definition.Cases)
          | MirOpaque representation when definition.InlineOpaque ->
              definition.Fields.IsEmpty
              || representation <> builtins.Unit
@@ -3752,6 +3751,8 @@ module internal MirContracts =
 
             Error
                 $"MIR056 invalid storage transfer placement in {body.ModuleName}, function#{FunctionId.value invalidTransferPlacement.Value}, source offset {origin}"
+        elif checks.InvalidFailureSetNarrowing then
+            Error "MIR086 failure-set narrowing is not selected by its membership test"
         elif invalidTakeDispositions then
             Error "MIR057 invalid fallible Take disposition"
         elif invalidGenericMetadata then

@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERROR-COMPOSE-001 (IT3): match over Result[T, A | B] selects members with type-ascribed
+// arms; attempt materializes the set; a callable contract carries the set.
+module Main;
+import Std.Kernel.{Result};
+enum A { One }
+enum B { Two }
+func Read(first: bool): i32 fails A | B {
+    if first { fail A.One; }
+    fail B.Two;
+}
+func Classify(outcome: Result[i32, A | B]): i32 {
+    return match outcome {
+        .Ok(value) => value,
+        .Err(error: A) => 10,
+        .Err(error: B) => 20,
+    };
+}
+func Apply(flag: bool, func read(flag: bool): i32 fails A | B): i32 {
+    return read(flag) catch { error: A => 4, error: B => 8, };
+}
+export func Main(): i32 {
+    let first = attempt Read(true);
+    let second = attempt Read(false);
+    let closure = Apply(true, |flag| try Read(flag)) + Apply(false, |flag| try Read(flag));
+    return Classify(first) + Classify(second) + closure;
+}

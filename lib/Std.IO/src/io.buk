@@ -19,7 +19,7 @@ export func ReadUpTo[R](change input: R, change buffer: MutableSpan[u8]): usize 
     {
         var borrowed = buffer.Mut();
         let (prefix, remaining) = borrowed.SplitAtMut(filled);
-        let count = input.Read(change remaining);
+        let count = try input.Read(change remaining);
         if count > capacity - filled { panic; }
         if count == NoProgressCount { return filled; }
         filled = filled + count;

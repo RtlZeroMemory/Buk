@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 11:5
+// D19: an ordinary shared loan conflicts with a live exclusive view of the same Box.
+module Main;
+struct Cell { Value: i32; }
+func Read(value: Box[Cell]): i32 { return value.Get().Value; }
+export func Main(in storage: Allocator): i32 {
+    var box = Box[Cell].Create(Cell { Value: 1 }) catch { _ => trap, };
+    let payload = box.GetMut();
+    let seen = Read(box);
+    payload.Value = 42;
+    return seen;
+}

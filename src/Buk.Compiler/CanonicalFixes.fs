@@ -15,45 +15,135 @@ open Buk.SourceSyntax
 module internal CanonicalFixes =
     open SemanticServices
 
-    let sourceCanonicalFixes fingerprint (source: string) (tree: SyntaxTree) (program: ExecutableProgram) =
-        let expressionRange =
-            function
-            | IntegerExpression token
-            | FloatExpression token
-            | CharacterExpression token
-            | StringExpression token
-            | BooleanExpression(token, _)
-            | NameExpression token -> token.Range
-            | CaseExpression(_, range)
-            | InterpolationExpression(_, range)
-            | PassingExpression(_, _, range)
-            | WithUpdateExpression(_, _, _, range)
-            | FailExpression(_, range)
-            | CatchExpression(_, _, range)
-            | AttemptExpression(_, range)
-            | TryExpression(_, range)
-            | AwaitExpression(_, range)
-            | UnsafeExpression(_, _, range)
-            | PanicExpression range
-            | TrapExpression range
-            | LabeledExpression(_, _, range)
-            | UnaryExpression(_, _, range)
-            | BinaryExpression(_, _, _, range)
-            | RangeExpression(_, _, _, range)
-            | GroupedExpression(_, range)
-            | BracketExpression(_, _, range)
-            | CallExpression(_, _, range)
-            | MemberExpression(_, _, range)
-            | TupleExpression(_, range)
-            | ProductExpression(_, _, range)
-            | FixedArrayExpression(_, range)
-            | FixedArrayRepeatExpression(_, _, range)
-            | MatchExpression(_, _, range)
-            | ArmBlockExpression(_, _, range)
-            | IsExpression(_, _, _, range)
-            | ClosureExpression(_, _, _, range)
-            | InvalidExpression range -> range
+    let expressionRange =
+        function
+        | IntegerExpression token
+        | FloatExpression token
+        | CharacterExpression token
+        | StringExpression token
+        | BooleanExpression(token, _)
+        | NameExpression token -> token.Range
+        | CaseExpression(_, range)
+        | InterpolationExpression(_, range)
+        | PassingExpression(_, _, range)
+        | WithUpdateExpression(_, _, _, range)
+        | FailExpression(_, range)
+        | CatchExpression(_, _, range)
+        | AttemptExpression(_, range)
+        | TryExpression(_, range)
+        | AwaitExpression(_, range)
+        | UnsafeExpression(_, _, range)
+        | PanicExpression range
+        | TrapExpression range
+        | LabeledExpression(_, _, range)
+        | UnaryExpression(_, _, range)
+        | BinaryExpression(_, _, _, range)
+        | RangeExpression(_, _, _, range)
+        | GroupedExpression(_, range)
+        | BracketExpression(_, _, range)
+        | CallExpression(_, _, range)
+        | MemberExpression(_, _, range)
+        | TupleExpression(_, range)
+        | ProductExpression(_, _, range)
+        | FixedArrayExpression(_, range)
+        | FixedArrayRepeatExpression(_, _, range)
+        | MatchExpression(_, _, range)
+        | ArmBlockExpression(_, _, range)
+        | IsExpression(_, _, _, range)
+        | ClosureExpression(_, _, _, range)
+        | InvalidExpression range -> range
 
+    // A rejected call supplies the semantic proof; parsed ancestry chooses the
+    // insertion site. In particular, a call under await is marked before await.
+    let rejectedSourceFixes fingerprint sources (tree: SyntaxTree) (diagnostics: Diagnostic list) =
+        let rejected =
+            diagnostics
+            |> List.choose (fun problem ->
+                if problem.Id <> "SEM410" then
+                    None
+                else
+                    problem.Range
+                    |> Option.map (fun range ->
+                        let start =
+                            problem.FileId
+                            |> Option.bind (fun fileId -> PackageSources.tryMemberByFileId fileId sources)
+                            |> Option.map (fun member' -> member'.Base + range.Start)
+                            |> Option.defaultValue range.Start
+
+                        TextRange.create start range.Length))
+            |> Set.ofList
+
+        let fixes = ResizeArray<CanonicalFixCandidate>()
+
+        let rec expression awaiting value =
+            let range = expressionRange value
+
+            if rejected.Contains range then
+                fixes.Add
+                    { Id = "CAN019"
+                      Range = TextRange.create (awaiting |> Option.defaultValue range.Start) 0
+                      Replacement = "try "
+                      Message = "mark the selected native failure propagation with try"
+                      Facts = [ "proof", "SEM410-selected-inhabited-failure-contract" ] }
+
+            match value with
+            | AwaitExpression(operand, range) -> expression (Some range.Start) operand
+            | ClosureExpression(_, _, body, _) ->
+                match body with
+                | ClosureExpressionBody value -> expression None value
+                | ClosureBlockBody values -> values |> List.iter statement
+            // Every other form, value blocks and interpolation holes included, is walked
+            // through the one syntax child split (SyntaxParts).
+            | _ -> SyntaxParts.expression value |> List.iter (part awaiting)
+
+        // A statement starts its own propagation; an await does not reach into it.
+        and statement value =
+            SyntaxParts.statement value |> List.iter (part None)
+
+        and part awaiting =
+            function
+            | SyntaxPart.Expression value -> expression awaiting value
+            | SyntaxPart.Statement value -> statement value
+
+        tree.Functions
+        @ (tree.Types |> List.collect _.Methods)
+        @ (tree.Interfaces |> List.collect _.Methods)
+        @ (tree.Conformances |> List.collect _.Methods)
+        |> List.collect _.Body
+        |> List.iter statement
+
+        // A failure-set member without a direct From into a local deriving union carries
+        // the exact insertion its binder proved (a related span); CAN022 applies it.
+        for problem in diagnostics do
+            for related in problem.Related do
+                let prefix = "add the derived From case `"
+
+                if
+                    related.Label.StartsWith(prefix, System.StringComparison.Ordinal)
+                    && related.Label.EndsWith("` here", System.StringComparison.Ordinal)
+                    && related.Span.Length = 0
+                then
+                    let case' =
+                        related.Label.Substring(prefix.Length, related.Label.Length - prefix.Length - "` here".Length)
+
+                    let start =
+                        problem.FileId
+                        |> Option.bind (fun fileId -> PackageSources.tryMemberByFileId fileId sources)
+                        |> Option.map (fun member' -> member'.Base + related.Span.Start)
+                        |> Option.defaultValue related.Span.Start
+
+                    fixes.Add
+                        { Id = "CAN022"
+                          Range = TextRange.create start 0
+                          Replacement = ", " + case'
+                          Message = "add a derived From case for the missing failure-set member"
+                          Facts = [ "proof", "missing-failure-set-member-conversion"; "case", case' ] }
+
+        (Binding.derivationFixCandidates tree @ List.ofSeq fixes)
+        |> List.distinct
+        |> List.map (semanticFix fingerprint)
+
+    let sourceCanonicalFixes fingerprint (source: string) (tree: SyntaxTree) (program: ExecutableProgram) =
         let patternRange = PatternSyntax.range
 
         let mutable booleanMatches = Set.empty<TextRange>

@@ -142,6 +142,14 @@ multi-payload cases do not invent conversions. Generic cases generate only when
 ordinary normalized constraints make the direct conformance coherent and
 projectable.
 
+A From derive with no eligible unary payload case is rejected as vacuous, with
+a located canonical fix removing only From from a mixed derive list
+([D-2026-10-07-13](../development/decision-log.md#2026-10-07-worker-c-derive-and-propagation-gates-d-2026-10-07-13)).
+An eligible generic producer is not vacuous merely because an instantiation
+does not satisfy its requirements. Intrinsic enum Eq/Hash replacement conflicts
+under [finite scalar enums](types.md#finite-scalar-enums); represented-enum Ord
+derivation uses numeric discriminants.
+
 The generated source parameter is Take and case construction transfers the
 entire payload unchanged. Owned non-Copy and resource payloads are supported
 when ordinary construction, backing and disposition proofs succeed; their

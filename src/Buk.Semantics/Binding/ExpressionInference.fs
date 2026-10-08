@@ -25,6 +25,7 @@ module internal ExpressionInference =
     // A self equation leaves its slot open rather than claiming a concrete solution.
     let inferEquations
         (checkWork: unit -> unit)
+        (neverType: TypeId option)
         rigidTypes
         catalog
         (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
@@ -52,6 +53,10 @@ module internal ExpressionInference =
 
         let tryTuple typeId =
             SemanticTypeCatalog.tryTuple catalog typeId
+
+        // An infallible callable argument for `fails E` is evidence only when no
+        // other equation determines E: it then contributes the empty failure.
+        let absentFailures = HashSet<TypeId>()
 
         let rec infer visiting expected actual =
             checkWork ()
@@ -97,7 +102,36 @@ module internal ExpressionInference =
                       match expectedCallable.FailureType, actualCallable.FailureType with
                       | Some nestedExpected, Some nestedActual ->
                           yield! infer (Set.add expected visiting) nestedExpected nestedActual
+                      | Some nestedExpected, None when genericIds.Contains nestedExpected ->
+                          absentFailures.Add nestedExpected |> ignore
                       | _ -> () ]
+                | _ when (SemanticTypeCatalog.tryFailureSet catalog expected).IsSome ->
+                    // A set is unordered: identical members match by identity and the one
+                    // remaining generic member takes the remaining actual members. An empty
+                    // remainder is evidence only like an infallible callable (Never).
+                    let expectedMembers = (SemanticTypeCatalog.tryFailureSet catalog expected).Value
+
+                    let actualMembers =
+                        SemanticTypeCatalog.tryFailureSet catalog actual
+                        |> Option.defaultValue [ actual ]
+
+                    let shared = Set.intersect (Set.ofList expectedMembers) (Set.ofList actualMembers)
+
+                    match
+                        expectedMembers |> List.filter (shared.Contains >> not),
+                        actualMembers |> List.filter (shared.Contains >> not)
+                    with
+                    | [ parameter ], [] when genericIds.Contains parameter ->
+                        absentFailures.Add parameter |> ignore
+                        []
+                    | [ parameter ], [ single ] when genericIds.Contains parameter -> [ parameter, single ]
+                    | [ parameter ], several when genericIds.Contains parameter ->
+                        let set, next =
+                            SemanticTypeCatalog.requestFailureSet catalog context.Value neverType several
+
+                        context.Value <- next
+                        [ parameter, set ]
+                    | _ -> []
                 | _ ->
                     match applications.TryGetValue expected, applications.TryGetValue actual with
                     | (true, ({ Template = ParameterTemplate parameter } as expectedApplication)),
@@ -240,13 +274,20 @@ module internal ExpressionInference =
             inferred
             |> List.exists (snd >> List.map snd >> List.distinct >> List.length >> (<) 1)
 
+        let absentClasses = absentFailures |> Seq.map representative |> Set.ofSeq
+
         let arguments =
             genericParameters
             |> List.map (fun parameter ->
                 inferred
                 |> List.tryFind (fst >> (=) (representative parameter.TypeId))
                 |> Option.bind (snd >> List.tryHead)
-                |> Option.map snd)
+                |> Option.map snd
+                |> Option.orElseWith (fun () ->
+                    if absentClasses.Contains(representative parameter.TypeId) then
+                        neverType
+                    else
+                        None))
 
         if conflict then
             // Keep the first exact candidate with the conflict. Discovery may use it
@@ -259,6 +300,7 @@ module internal ExpressionInference =
     // Selected aggregate owners can supply field/payload equations directly above.
     let inferArguments
         checkWork
+        neverType
         rigidTypes
         catalog
         applications
@@ -281,6 +323,7 @@ module internal ExpressionInference =
 
         inferEquations
             checkWork
+            neverType
             rigidTypes
             catalog
             applications
@@ -326,11 +369,16 @@ module internal ExpressionInference =
                            match SemanticTypeCatalog.tryFixedArray catalog current with
                            | Some array -> contains (Set.add current visiting) array.ElementTypeId
                            | None ->
-                               match applications.TryGetValue current with
-                               | true, application ->
-                                   genericIds.Contains((SemanticTypeCatalog.templateId builtins) application.Template)
-                                   || (application.Arguments |> List.exists (contains (Set.add current visiting)))
-                               | _ -> false)
+                               match SemanticTypeCatalog.tryFailureSet catalog current with
+                               | Some members -> members |> List.exists (contains (Set.add current visiting))
+                               | None ->
+                                   match applications.TryGetValue current with
+                                   | true, application ->
+                                       genericIds.Contains(
+                                           (SemanticTypeCatalog.templateId builtins) application.Template
+                                       )
+                                       || (application.Arguments |> List.exists (contains (Set.add current visiting)))
+                                   | _ -> false)
 
         contains Set.empty typeId
 
@@ -516,6 +564,7 @@ module internal ExpressionInference =
                         queries.CheckWork
                         queries.Definition
                         queries.View
+                        (queries.ResolveAnnotation masked.RuntimeNames masked.Constants)
                         locals.Types
                         subjectType
                         pattern }

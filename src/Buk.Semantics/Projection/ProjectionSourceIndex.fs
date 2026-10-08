@@ -70,6 +70,7 @@ module internal ProjectionSourceIndex =
           ForeignFunctionTypes: Map<TypeId, CCallingConvention * TypeId list * TypeId>
           CallableTypes: Map<TypeId, CallableContract>
           TupleTypes: Map<TypeId, TypeId list>
+          FailureSets: Map<TypeId, TypeId list>
           HirTypesById: Map<TypeId, HirTypeDefinition>
           ConstantInterfaceKeys: Map<InterfaceId, StableKey>
           ConstantArguments: Map<TypeId, SemanticConstantArgument>
@@ -208,19 +209,24 @@ module internal ProjectionSourceIndex =
                 | DependentExtent key -> [ key ])
         | _, _, Some constructor -> constructor.TemplateTypeId :: (constructor.Arguments |> List.choose id)
         | _ ->
-            match
-                Map.tryFind typeId foreignFunctionTypes, Map.tryFind typeId tupleTypes, Map.tryFind typeId callableTypes
-            with
-            | Some(_, parameters, result), _, _ -> parameters @ [ result ]
-            | _, Some elements, _ -> elements
-            | _, _, Some contract ->
-                contract.ParameterTypes
-                @ [ contract.ResultType ]
-                @ (contract.FailureType |> Option.toList)
-            | _ ->
-                Map.tryFind typeId preparation.ConstantArguments
-                |> Option.map (fun argument -> scalarChildren argument.Term)
-                |> Option.defaultValue []
+            match Map.tryFind typeId preparation.FailureSets with
+            | Some members -> members
+            | None ->
+                match
+                    Map.tryFind typeId foreignFunctionTypes,
+                    Map.tryFind typeId tupleTypes,
+                    Map.tryFind typeId callableTypes
+                with
+                | Some(_, parameters, result), _, _ -> parameters @ [ result ]
+                | _, Some elements, _ -> elements
+                | _, _, Some contract ->
+                    contract.ParameterTypes
+                    @ [ contract.ResultType ]
+                    @ (contract.FailureType |> Option.toList)
+                | _ ->
+                    Map.tryFind typeId preparation.ConstantArguments
+                    |> Option.map (fun argument -> scalarChildren argument.Term)
+                    |> Option.defaultValue []
 
     let private resolvePreparedType (preparation: TypePreparation) root =
         let typeKeys = preparation.TypeKeys
@@ -243,6 +249,7 @@ module internal ProjectionSourceIndex =
             || foreignFunctionTypes.ContainsKey typeId
             || callableTypes.ContainsKey typeId
             || tupleTypes.ContainsKey typeId
+            || preparation.FailureSets.ContainsKey typeId
             || preparation.ConstantArguments.ContainsKey typeId
 
 
@@ -273,6 +280,8 @@ module internal ProjectionSourceIndex =
                     match
                         Map.tryFind typeId applications, Map.tryFind typeId fixedArrays, Map.tryFind typeId constructors
                     with
+                    | _ when preparation.FailureSets.ContainsKey typeId ->
+                        Ok(StableIdentity.failureSetKey (preparation.FailureSets[typeId] |> List.map value))
                     | Some application, _, _ ->
                         Ok(
                             typeApplicationKey
@@ -577,6 +586,14 @@ module internal ProjectionSourceIndex =
             |> List.map (fun definition -> definition.TypeId, definition)
             |> Map.ofList
 
+        let failureSets =
+            hirProgram.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | HirFailureSet members -> Some(definition.TypeId, members)
+                | _ -> None)
+            |> Map.ofList
+
         let builtinTypes =
             BuiltinTypeIdentity.all
             |> List.map (fun (identity, _) -> BuiltinTypes.id builtins identity, BuiltinTypeIdentity.stableKey identity)
@@ -591,6 +608,7 @@ module internal ProjectionSourceIndex =
                           foreignFunctionTypes.ContainsKey definition.TypeId
                           || callableTypes.ContainsKey definition.TypeId
                           || tupleTypes.ContainsKey definition.TypeId
+                          || failureSets.ContainsKey definition.TypeId
                       )
                   then
                       match importedTypeKey definition with
@@ -750,6 +768,7 @@ module internal ProjectionSourceIndex =
                   ForeignFunctionTypes = foreignFunctionTypes
                   CallableTypes = callableTypes
                   TupleTypes = tupleTypes
+                  FailureSets = failureSets
                   HirTypesById = hirTypesById
                   ConstantInterfaceKeys = constantInterfaceKeys
                   ConstantArguments =
@@ -786,6 +805,7 @@ module internal ProjectionSourceIndex =
                     yield! foreignFunctionTypes |> Map.keys
                     yield! tupleTypes |> Map.keys
                     yield! callableTypes |> Map.keys
+                    yield! failureSets |> Map.keys
 
                     for typeId in
                         Seq.concat
@@ -794,7 +814,8 @@ module internal ProjectionSourceIndex =
                               constructors |> Map.keys
                               foreignFunctionTypes |> Map.keys
                               tupleTypes |> Map.keys
-                              callableTypes |> Map.keys ] do
+                              callableTypes |> Map.keys
+                              failureSets |> Map.keys ] do
                         yield! typeChildren typeId
                 }
                 |> Set.ofSeq
@@ -833,6 +854,7 @@ module internal ProjectionSourceIndex =
                             | HirCFunctionPointer(convention, parameters, result) ->
                                 Some(CFunctionPointerType(convention, parameters, result))
                             | HirTuple elements -> Some(TupleType elements)
+                            | HirFailureSet members -> Some(FailureSetType members)
                             | _ -> None
 
                         kind
@@ -856,7 +878,21 @@ module internal ProjectionSourceIndex =
                                       Name = field.Name
                                       Type = field.Type
                                       Origin = Buk.SourceSyntax.SyntheticOrigin.range })
-                              Cases = []
+                              Cases =
+                                definition.Cases
+                                |> List.map (fun case ->
+                                    { CaseId = case.CaseId
+                                      Name = case.Name
+                                      Fields =
+                                        case.Fields
+                                        |> List.map (fun field ->
+                                            { FieldId = field.FieldId
+                                              Name = field.Name
+                                              Type = field.Type
+                                              Origin = Buk.SourceSyntax.SyntheticOrigin.range })
+                                      DiscriminantBits = case.DiscriminantBits
+                                      FlagsRole = case.FlagsRole
+                                      Origin = Buk.SourceSyntax.SyntheticOrigin.range })
                               FiniteScalar = None
                               Origin = Buk.SourceSyntax.SyntheticOrigin.range }))
 
@@ -868,7 +904,8 @@ module internal ProjectionSourceIndex =
                     match definition.Kind with
                     | HirCallable _
                     | HirCFunctionPointer _
-                    | HirTuple _ -> Some definition.TypeId
+                    | HirTuple _
+                    | HirFailureSet _ -> Some definition.TypeId
                     | _ -> None)
                 |> Set.ofList
 
@@ -883,214 +920,41 @@ module internal ProjectionSourceIndex =
             let stableOwners =
                 interfaceKeys
                 |> Result.bind (fun interfaceKeys ->
-                    let mutable stableShapeWork = 0L
+                    let identityCatalog =
+                        SemanticTypeCatalog.create
+                            typeDefinitions
+                            (fixedArrays |> Map.values |> Seq.toList)
+                            (constructors |> Map.values |> Seq.toList)
 
-                    let chargeStableShape amount =
-                        stableShapeWork <- stableShapeWork + int64 amount
+                    for KeyValue(identity, key) in typeKeys do
+                        SemanticTypeCatalog.registerStableTypeKey identityCatalog identity key
 
-                        if stableShapeWork > 1048576L then
-                            invalidOp "BND001 projection stable type shape exceeds the admitted work budget"
+                    for KeyValue(identity, key) in interfaceKeys do
+                        SemanticTypeCatalog.registerStableInterfaceKey identityCatalog identity key
+
+                    for KeyValue(_, application) in applications do
+                        SemanticTypeCatalog.registerApplication
+                            identityCatalog
+                            { TypeId = application.TypeId
+                              TemplateTypeId = application.TemplateTypeId
+                              Arguments = application.Arguments }
+
+                    for argument in hirProgram.ConstantArguments do
+                        SemanticTypeCatalog.registerConstantArgument identityCatalog argument
 
                     let conformanceKey (conformance: SemanticConformance) =
                         match conformance.DeclarationKey, Map.tryFind conformance.InterfaceId interfaceKeys with
                         | Some imported, _ -> stable imported
                         | None, None -> Error(VerificationFailed "BKI212 conformance interface has no stable owner")
-                        | None, Some interfaceKey ->
-                            if conformance.Parameters.IsEmpty then
-                                resolveType conformance.TargetTypeId
-                                |> Result.bind (fun target ->
-                                    conformance.InterfaceArguments
-                                    |> List.map resolveType
-                                    |> collect
-                                    |> Result.bind (fun arguments ->
-                                        let head =
-                                            StableKey.value target
-                                            + ":"
-                                            + StableKey.value interfaceKey
-                                            + "["
-                                            + (arguments |> List.map StableKey.value |> String.concat ",")
-                                            + "]"
-
-                                        stable
-                                            $"{conformancePrefix prefixes conformance.ConformanceId}/conformance/{ContentHash.value (hashText head)}"))
-                            else
-                                let parameters =
-                                    conformance.Parameters
-                                    |> List.indexed
-                                    |> List.map (fun (index, parameter) -> parameter.TypeId, (index, parameter))
-                                    |> Map.ofList
-
-                                let shapes = Dictionary<TypeId, string>()
-                                let active = HashSet<TypeId>()
-
-                                let typeShape root =
-                                    let pending = Stack<TypeId * bool>()
-                                    let mutable failure = None
-                                    pending.Push(root, false)
-
-                                    let value typeId = shapes[typeId]
-
-                                    while pending.Count > 0 && failure.IsNone do
-                                        let typeId, expanded = pending.Pop()
-                                        chargeStableShape 1
-
-                                        if shapes.ContainsKey typeId then
-                                            ()
-                                        elif expanded then
-                                            active.Remove typeId |> ignore
-
-                                            let rendered =
-                                                match Map.tryFind typeId parameters with
-                                                | Some(index, parameter) ->
-                                                    match parameter.Kind with
-                                                    | ConcreteTypeKind -> $"${index}:type"
-                                                    | ConstructorKind arity -> $"${index}:constructor:{arity}"
-                                                    | ConstKind valueType -> $"${index}:const:{value valueType}"
-                                                | None ->
-                                                    match typeKeys.TryGetValue typeId with
-                                                    | true, key -> StableKey.value key
-                                                    | false, _ ->
-                                                        match
-                                                            Map.tryFind typeId applications,
-                                                            Map.tryFind typeId fixedArrays,
-                                                            Map.tryFind typeId constructors
-                                                        with
-                                                        | Some application, _, _ ->
-                                                            let arguments =
-                                                                application.Arguments
-                                                                |> List.map value
-                                                                |> String.concat ","
-
-                                                            $"application({value application.TemplateTypeId};{arguments})"
-                                                        | None, Some array, _ ->
-                                                            $"array({value array.ElementTypeId};{match array.Length with
-                                                                                                 | KnownExtent length -> string length
-                                                                                                 | DependentExtent key -> value key})"
-                                                        | None, None, Some constructor ->
-                                                            let arguments =
-                                                                constructor.Arguments
-                                                                |> List.map (
-                                                                    Option.map value >> Option.defaultValue "_"
-                                                                )
-                                                                |> String.concat ","
-
-                                                            $"constructor({value constructor.TemplateTypeId};{arguments})"
-                                                        | None, None, None ->
-                                                            match Map.tryFind typeId foreignFunctionTypes with
-                                                            | Some(convention, parameterTypes, resultType) ->
-                                                                let parameters =
-                                                                    parameterTypes
-                                                                    |> List.map value
-                                                                    |> String.concat ","
-
-                                                                $"c-function({convention};{parameters};{value resultType})"
-                                                            | None ->
-                                                                match Map.tryFind typeId tupleTypes with
-                                                                | Some elements ->
-                                                                    let elements =
-                                                                        elements
-                                                                        |> List.map value
-                                                                        |> String.concat ","
-
-                                                                    $"tuple({elements})"
-                                                                | None ->
-                                                                    match Map.tryFind typeId callableTypes with
-                                                                    | Some contract ->
-                                                                        let referenced =
-                                                                            contract.ParameterTypes
-                                                                            @ [ contract.ResultType ]
-                                                                            @ (contract.FailureType |> Option.toList)
-                                                                            |> List.map value
-
-                                                                        let identity =
-                                                                            [ string contract.UnsafeCallerObligation
-                                                                              string contract.Scoped
-                                                                              string contract.Escaping
-                                                                              string contract.NoAlloc
-                                                                              string contract.NonBlocking
-                                                                              string contract.NoPanic
-                                                                              string contract.NoTrap
-                                                                              string contract.Invocation
-                                                                              String.concat
-                                                                                  ","
-                                                                                  (contract.ParameterModes
-                                                                                   |> List.map string)
-                                                                              String.concat "," referenced
-                                                                              string contract.Execution ]
-                                                                            |> String.concat "|"
-
-                                                                        $"callable({identity})"
-                                                                    | None ->
-                                                                        match
-                                                                            Map.tryFind
-                                                                                typeId
-                                                                                resolution.ConstantArguments
-                                                                        with
-                                                                        | Some argument ->
-                                                                            // Positional parameter spelling is hashed into valid temporary keys solely for canonical shape rendering.
-                                                                            let shapeKey typeId =
-                                                                                StableKey.create (
-                                                                                    "buk.shape/"
-                                                                                    + (ContentHash.ofString (
-                                                                                        value typeId
-                                                                                       )
-                                                                                       |> ContentHash.value)
-                                                                                )
-                                                                                |> Result.defaultWith invalidOp
-
-                                                                            scalarContract
-                                                                                shapeKey
-                                                                                (fun id -> interfaceKeys[id])
-                                                                                argument.Term
-                                                                            |> scalarConstantShape
-                                                                        | None -> ""
-
-                                            if String.IsNullOrEmpty rendered then
-                                                failure <-
-                                                    Some(
-                                                        VerificationFailed "BKI211 semantic type has no stable owner"
-                                                    )
-                                            else
-                                                chargeStableShape rendered.Length
-                                                shapes[typeId] <- rendered
-                                        else
-                                            match typeKeys.TryGetValue typeId with
-                                            | true, key -> shapes[typeId] <- StableKey.value key
-                                            | false, _ when not (active.Add typeId) ->
-                                                failure <- Some(VerificationFailed "BKI210 cyclic stable type shape")
-                                            | false, _ ->
-                                                let children =
-                                                    match Map.tryFind typeId parameters with
-                                                    | Some(_, { Kind = ConstKind valueType }) -> [ valueType ]
-                                                    | Some _ -> []
-                                                    | None -> typeChildren typeId
-
-                                                pending.Push(typeId, true)
-
-                                                for child in List.rev children do
-                                                    if not (shapes.ContainsKey child) then
-                                                        pending.Push(child, false)
-
-                                    match failure with
-                                    | Some error -> Error error
-                                    | None -> Ok shapes[root]
-
-                                typeShape conformance.TargetTypeId
-                                |> Result.bind (fun target ->
-                                    conformance.InterfaceArguments
-                                    |> List.map typeShape
-                                    |> collect
-                                    |> Result.bind (fun arguments ->
-                                        let head =
-                                            target
-                                            + ":"
-                                            + StableKey.value interfaceKey
-                                            + "["
-                                            + String.concat "," arguments
-                                            + "]"
-
-                                        stable
-                                            $"{conformancePrefix prefixes conformance.ConformanceId}/conformance/{ContentHash.value (hashText head)}"))
+                        | None, Some _ ->
+                            SemanticTypeCatalog.conformanceKey
+                                identityCatalog
+                                (conformancePrefix prefixes conformance.ConformanceId)
+                                conformance.InterfaceId
+                                conformance.TargetTypeId
+                                conformance.InterfaceArguments
+                                conformance.Parameters
+                            |> Ok
 
                     boundModule.Conformances
                     |> List.map (fun conformance ->

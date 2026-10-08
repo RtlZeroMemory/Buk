@@ -798,19 +798,21 @@ module internal ClosureBinding =
 
         failures |> Seq.distinct |> Seq.toList
 
-    // Only failures matching the closure result become identity propagation.
+    // The ordinary boundary owner supplies each direct conversion into the
+    // closure's normalized result. No independent conversion search runs here.
     // Catch operands, attempts and closed thunks retain their own boundaries.
-    let propagateFailure allocError closureFailureType statements =
+    let propagateFailure allocError closureFailureType conversions statements =
         let rec propagateReturnedFailure (expression: BoundExpression) =
             let many values =
                 values |> List.map propagateReturnedFailure
 
-            let propagate source = closureFailureType = Some source
+            let propagate source = Map.containsKey source conversions
+            let disposition source = BoundPropagate conversions[source]
 
             let kind =
                 match expression.Kind with
                 | BoundCall(target, failure, Some BoundCapture, arguments) when failure |> Option.exists propagate ->
-                    BoundCall(target, failure, Some(BoundPropagate BoundFailureIdentity), many arguments)
+                    BoundCall(target, failure, failure |> Option.map disposition, many arguments)
                 | BoundCall(target, failure, disposition, arguments) ->
                     BoundCall(target, failure, disposition, many arguments)
                 | BoundCallableCall(callable, failure, Some BoundCapture, arguments) when
@@ -819,7 +821,7 @@ module internal ClosureBinding =
                     BoundCallableCall(
                         propagateReturnedFailure callable,
                         failure,
-                        Some(BoundPropagate BoundFailureIdentity),
+                        failure |> Option.map disposition,
                         many arguments
                     )
                 | BoundCallableCall(callable, failure, disposition, arguments) ->
@@ -836,7 +838,7 @@ module internal ClosureBinding =
                         interfaceId,
                         target,
                         failure,
-                        Some(BoundPropagate BoundFailureIdentity),
+                        failure |> Option.map disposition,
                         many arguments,
                         interfaceArguments
                     )
@@ -851,13 +853,13 @@ module internal ClosureBinding =
                         interfaceArguments
                     )
                 | BoundBoxCreate(payload, BoundCapture, arguments) when propagate allocError ->
-                    BoundBoxCreate(payload, BoundPropagate BoundFailureIdentity, many arguments)
+                    BoundBoxCreate(payload, disposition allocError, many arguments)
                 | BoundBoxCreate(payload, failure, arguments) -> BoundBoxCreate(payload, failure, many arguments)
                 | BoundListReserve(receiver, additional, BoundCapture) when propagate allocError ->
                     BoundListReserve(
                         propagateReturnedFailure receiver,
                         propagateReturnedFailure additional,
-                        BoundPropagate BoundFailureIdentity
+                        disposition allocError
                     )
                 | BoundListReserve(receiver, additional, failure) ->
                     BoundListReserve(propagateReturnedFailure receiver, propagateReturnedFailure additional, failure)
@@ -869,7 +871,7 @@ module internal ClosureBinding =
                         rejected,
                         ok,
                         error,
-                        BoundPropagate BoundFailureIdentity
+                        disposition rejected
                     )
                 | BoundListAdd(reserved, receiver, added, rejected, ok, error, failure) ->
                     BoundListAdd(
@@ -889,7 +891,7 @@ module internal ClosureBinding =
                         rejected,
                         ok,
                         error,
-                        BoundPropagate BoundFailureIdentity
+                        disposition rejected
                     )
                 | BoundSmallListSet(receiver, index, added, rejected, ok, error, failure) ->
                     BoundSmallListSet(
@@ -902,7 +904,12 @@ module internal ClosureBinding =
                         failure
                     )
                 | BoundFail(local, value, failure, BoundCapture) when propagate failure ->
-                    BoundFail(local, propagateReturnedFailure value, failure, BoundPropagate BoundFailureIdentity)
+                    BoundFail(
+                        local,
+                        propagateReturnedFailure value,
+                        closureFailureType |> Option.get,
+                        disposition failure
+                    )
                 | BoundFail(local, value, failure, disposition) ->
                     BoundFail(local, propagateReturnedFailure value, failure, disposition)
                 | BoundTryResult(value, ok, okField, error, errorField, local, failure, BoundCapture) when
@@ -916,7 +923,7 @@ module internal ClosureBinding =
                         errorField,
                         local,
                         failure,
-                        BoundPropagate BoundFailureIdentity
+                        disposition failure
                     )
                 | BoundTryResult(value, ok, okField, error, errorField, local, failure, disposition) ->
                     BoundTryResult(
@@ -1275,27 +1282,14 @@ module internal ClosureBinding =
                 None
 
 
-    // Keep the first captured failure even when reporting multiple inferred
-    // failures; the ordinary body driver continues collecting diagnostics.
-    let failureType
-        tree
-        closureRange
-        owner
-        inferFailureType
-        expectedFailureType
-        (failures: TypeId list)
-        (errors: ResizeArray<Diagnostic>)
-        =
-        let closureFailureType =
-            if inferFailureType then
-                failures |> List.tryHead
-            else
-                failures |> List.tryHead |> Option.orElse expectedFailureType
-
-        if inferFailureType && failures.Length > 1 then
-            errors.Add(diagnostic "SEM128" tree closureRange $"{owner} callback has multiple unhandled failure types")
-
-        closureFailureType
+    // An inferring callback's contract is the normalized set of its captured
+    // failures (IT1/IT4, already requested by the caller); a contextual callback
+    // without captures keeps its expected contract.
+    let failureType inferFailureType expectedFailureType (captured: TypeId option) =
+        if inferFailureType then
+            captured
+        else
+            captured |> Option.orElse expectedFailureType
 
     let rec repeatableGeneration loopDepth (expression: BoundExpression) =
         match expression.Kind with

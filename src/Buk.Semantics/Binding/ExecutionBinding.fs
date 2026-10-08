@@ -24,153 +24,29 @@ module internal ExecutionBinding =
           Catalog: SemanticTypeCatalog.Catalog
           Headers: seq<FunctionHeader>
           Applications: seq<FunctionApplicationDraft>
+          SelectedCalls: Map<FunctionId * ExecutionCall, FunctionId>
+          SubstituteType: Map<TypeId, TypeId> -> TypeId -> TypeId
+          CanonicalFixCandidates: ResizeArray<CanonicalFixCandidate>
           FunctionsById: Map<FunctionId, BoundFunction>
           Imports: ImportedFunction list
           ImportedTemplates: ImportedGenericFunction list
+          ImportedBodies: Map<FunctionId, ExecutionBodyDependencies>
           Interfaces: seq<SemanticInterface>
           InterfacesById: Map<InterfaceId, SemanticInterface>
           Conformances: seq<SemanticConformance> }
 
-    let rec expressionCallableFacts (catalog: SemanticTypeCatalog.Catalog) (expression: BoundExpression) =
-        let join (leftExecution, leftHost) (rightExecution, rightHost) =
-            Execution.join leftExecution rightExecution, leftHost || rightHost
-
-        let many values =
-            values
-            |> List.fold (fun facts value -> join facts (expressionCallableFacts catalog value)) (Direct, false)
-
-        match expression.Kind with
-        | BoundCallableCall(callable, _, _, arguments) ->
-            let contract = SemanticTypeCatalog.tryCallable catalog callable.Type
-
-            let callableFacts =
-                contract
-                |> Option.map (fun value -> value.Execution, value.EntersRuntimeHost)
-                |> Option.defaultValue (Direct, false)
-
-            join callableFacts (many (callable :: arguments))
-        | BoundCall(_, _, _, values)
-        | BoundInterfaceCall(_, _, _, _, _, values, _)
-        | BoundAtomicOperation(_, _, values)
-        | BoundFloatOperation(_, values)
-        | BoundIntegerNamed(_, values)
-        | BoundBoxCreate(_, _, values)
-        | BoundSumCase(_, _, values)
-        | BoundFixedArray values -> many values
-        | BoundClosedThunk(_, captures, _, _) -> captures |> List.map snd |> many
-        | BoundListReserve(left, right, _)
-        | BoundBinary(left, _, right)
-        | BoundCatch(left, _, right, _) -> many [ left; right ]
-        | BoundListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
-        | BoundSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
-        | BoundTransfer(_, _, value)
-        | BoundPass(_, _, _, _, value)
-        | BoundOpaquePack(_, value)
-        | BoundErasedPack(_, _, value)
-        | BoundUnary(_, value)
-        | BoundField(value, _)
-        | BoundIs(value, _, _, _, _)
-        | BoundFail(_, value, _, _)
-        | BoundAttempt(value, _, _, _, _)
-        | BoundTryResult(value, _, _, _, _, _, _, _)
-        | BoundAwait(_, value)
-        | BoundFixedArrayRepeat(value, _) -> expressionCallableFacts catalog value
-        | BoundProduct(_, fields) -> fields |> List.map snd |> many
-        | BoundMatch(subject, _, arms, _) ->
-            subject
-            :: (arms
-                |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-            |> many
-        // A value block's statements are ordinary statements: their operand
-        // expressions carry the callable facts.
-        | BoundBlockValue(statements, tail) -> List.collect BoundFlow.statementExpressions statements @ [ tail ] |> many
-        | _ -> Direct, false
-
-    // Caller supplies completed access/effect bodies and the same ordered live
-    // declaration facts. No mutation occurs between solving and publication here.
     let finalize (inputs: Inputs) (functions: BoundFunction list) (templates: SemanticFunctionTemplate list) =
+        let selectedCall owner site fallback =
+            Map.tryFind (owner, site) inputs.SelectedCalls |> Option.defaultValue fallback
+
+        let normalizer (application: FunctionApplicationDraft) =
+            FunctionApplications.appliedSubstitution application.Template application.Arguments
+            |> inputs.SubstituteType
+
         let executionHeaders =
             inputs.Headers
             |> Seq.map (fun header -> header.FunctionId, header.ExecutionCeiling)
             |> Map.ofSeq
-
-        let rec expressionCalls (expression: BoundExpression) =
-            let many values = values |> List.collect expressionCalls
-
-            match expression.Kind with
-            | BoundCall(target, _, _, values) -> target :: many values
-            | BoundClosedThunk(_, captures, _, _) -> captures |> List.map snd |> many
-            | BoundInterfaceCall(_, _, target, _, _, values, _) -> target :: many values
-            | BoundAtomicOperation(_, _, values) -> many values
-            | BoundBoxCreate(_, _, values)
-            | BoundSumCase(_, _, values)
-            | BoundFixedArray values -> many values
-            | BoundListReserve(left, right, _)
-            | BoundBinary(left, _, right)
-            | BoundCatch(left, _, right, _) -> many [ left; right ]
-            | BoundListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
-            | BoundSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
-            | BoundTransfer(_, _, value)
-            | BoundPass(_, _, _, _, value)
-            | BoundOpaquePack(_, value)
-            | BoundErasedPack(_, _, value)
-            | BoundUnary(_, value)
-            | BoundField(value, _)
-            | BoundIs(value, _, _, _, _)
-            | BoundFail(_, value, _, _)
-            | BoundAttempt(value, _, _, _, _)
-            | BoundTryResult(value, _, _, _, _, _, _, _)
-            | BoundAwait(_, value) -> expressionCalls value
-            | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionCalls)
-            | BoundFixedArrayRepeat(value, _) -> expressionCalls value
-            | BoundMatch(subject, _, arms, _) ->
-                expressionCalls subject
-                @ (arms
-                   |> List.collect (fun arm ->
-                       (arm.Condition |> Option.toList |> List.collect expressionCalls)
-                       @ expressionCalls arm.Value))
-            | BoundBlockValue(statements, tail) -> List.collect statementCalls statements @ expressionCalls tail
-            | _ -> []
-
-        and statementCalls statement =
-            match statement with
-            | BoundLocalDeclaration(_, _, value, _)
-            | BoundAssignment(_, value, _)
-            | BoundExpressionStatement(value, _)
-            | BoundReturn(_, value, _)
-            | BoundUse(_, _, _, value, _) -> expressionCalls value
-            | BoundFieldAssignment(left, right, _) -> expressionCalls left @ expressionCalls right
-            | BoundIf(condition, yes, no, _) -> expressionCalls condition @ ((yes @ no) |> List.collect statementCalls)
-            | BoundWhile(condition, body, _) -> expressionCalls condition @ (body |> List.collect statementCalls)
-            | BoundLoop(body, _)
-            | BoundAwaitFor(body, _)
-            | BoundBlock(body, _) -> body |> List.collect statementCalls
-            | BoundDefer(_, target, _, _) -> [ target ]
-            | _ -> []
-
-        let rec statementCallableFacts statement =
-            let join (leftExecution, leftHost) (rightExecution, rightHost) =
-                Execution.join leftExecution rightExecution, leftHost || rightHost
-
-            let many statements =
-                statements
-                |> List.fold (fun facts statement -> join facts (statementCallableFacts statement)) (Direct, false)
-
-            match statement with
-            | BoundLocalDeclaration(_, _, value, _)
-            | BoundAssignment(_, value, _)
-            | BoundExpressionStatement(value, _)
-            | BoundReturn(_, value, _)
-            | BoundUse(_, _, _, value, _) -> expressionCallableFacts inputs.Catalog value
-            | BoundFieldAssignment(left, right, _) ->
-                join (expressionCallableFacts inputs.Catalog left) (expressionCallableFacts inputs.Catalog right)
-            | BoundIf(condition, yes, no, _) ->
-                join (expressionCallableFacts inputs.Catalog condition) (many (yes @ no))
-            | BoundWhile(condition, body, _) -> join (expressionCallableFacts inputs.Catalog condition) (many body)
-            | BoundLoop(body, _)
-            | BoundAwaitFor(body, _)
-            | BoundBlock(body, _) -> many body
-            | _ -> Direct, false
 
         let externalExecutions = Dictionary<FunctionId, ExecutionKind>()
         let externalRuntimeHosts = Dictionary<FunctionId, bool>()
@@ -195,44 +71,57 @@ module internal ExecutionBinding =
 
         let allEffectFinalized = functions @ (templates |> List.map _.Function)
 
+        let dependencyBodies =
+            allEffectFinalized
+            |> List.fold
+                (fun bodies body -> Map.add body.FunctionId (BoundFlow.executionDependencies body) bodies)
+                inputs.ImportedBodies
+
+        let equation identity ceiling normalizeType (body: ExecutionBodyDependencies) =
+            let callableExecution, callableHost =
+                body.CallableTypes
+                |> List.fold
+                    (fun (execution, host) typeId ->
+                        match SemanticTypeCatalog.tryCallable inputs.Catalog (normalizeType typeId) with
+                        | Some contract ->
+                            Execution.join execution contract.Execution, host || contract.EntersRuntimeHost
+                        | None -> execution, host)
+                    (Direct, false)
+
+            { FunctionId = identity
+              Ceiling = ceiling
+              Calls =
+                body.Calls
+                |> List.map (fun site ->
+                    let fallback =
+                        match site with
+                        | ExecutionCall.Ordinary target
+                        | ExecutionCall.Interface(_, _, _, target) -> target
+
+                    selectedCall identity site fallback)
+                |> List.distinct
+              Intrinsic = Execution.join body.Intrinsic callableExecution
+              EntersRuntimeHost = body.EntersRuntimeHost || callableHost }
+
         let equations =
             (allEffectFinalized
              |> List.map (fun function' ->
-                 let callableExecution, callableRuntimeHost =
-                     function'.Body.Statements
-                     |> List.fold
-                         (fun (execution, entersHost) statement ->
-                             let nestedExecution, nestedEntersHost = statementCallableFacts statement
-
-                             Execution.join execution nestedExecution, entersHost || nestedEntersHost)
-                         (Direct, false)
-
-                 { FunctionId = function'.FunctionId
-                   Ceiling =
-                     Map.tryFind function'.FunctionId executionHeaders
-                     |> Option.defaultValue Inferred
-                   Calls =
-                     if function'.ConcurrencyPrimitive = Some RuntimeHostEntry then
-                         []
-                     else
-                         function'.Body.Statements |> List.collect statementCalls |> List.distinct
-                   Intrinsic =
-                     if function'.ConcurrencyPrimitive = Some RuntimeHostEntry then
-                         Direct
-                     else
-                         Execution.join
-                             (function'.CompilerPrimitive
-                              |> Option.map CompilerPrimitive.execution
-                              |> Option.defaultValue Direct)
-                             callableExecution
-                   EntersRuntimeHost = function'.ConcurrencyPrimitive = Some RuntimeHostEntry || callableRuntimeHost }))
+                 equation
+                     function'.FunctionId
+                     (Map.tryFind function'.FunctionId executionHeaders
+                      |> Option.defaultValue Inferred)
+                     id
+                     dependencyBodies[function'.FunctionId]))
             @ (inputs.Applications
                |> Seq.map (fun application ->
-                   { FunctionId = application.FunctionId
-                     Ceiling = Inferred
-                     Calls = [ application.Template.FunctionId ]
-                     Intrinsic = Direct
-                     EntersRuntimeHost = false })
+                   match Map.tryFind application.Template.FunctionId dependencyBodies with
+                   | Some body -> equation application.FunctionId Inferred (normalizer application) body
+                   | None ->
+                       { FunctionId = application.FunctionId
+                         Ceiling = Inferred
+                         Calls = [ application.Template.FunctionId ]
+                         Intrinsic = Direct
+                         EntersRuntimeHost = false })
                |> Seq.toList)
 
         let inferredExecutions =
@@ -415,16 +304,57 @@ module internal ExecutionBinding =
                         )
                 | None -> ()
 
-        let rec validateAwaitExpression awaitFor awaited (expression: BoundExpression) =
-            let many values =
-                values |> List.iter (validateAwaitExpression awaitFor None)
+        let selectedExecutions =
+            Seq.append
+                (externalExecutions |> Seq.map (fun pair -> pair.Key, pair.Value))
+                (inferredExecutions
+                 |> Map.toSeq
+                 |> Seq.map (fun (identity, (execution, _)) -> identity, execution))
+            |> Map.ofSeq
 
-            let validateCall target =
-                let execution = Map.tryFind target publishedExecutions |> Option.defaultValue Direct
+        // A package boundary exposes only the published execution ceiling: a
+        // deliberate `suspends` on an imported function (or on the template of
+        // an imported generic application) pins the await requirement, so a
+        // later body edit within that ceiling cannot break a consumer. Calls
+        // inside the defining package elide by the selected actual execution.
+        let importedTemplates =
+            inputs.ImportedTemplates
+            |> List.map (fun template -> template.Function.FunctionId, template.Function)
+            |> Map.ofList
+
+        let importedCeilings =
+            Seq.append
+                (inputs.Imports
+                 |> Seq.filter (fun function' -> function'.Execution <> function'.ActualExecution)
+                 |> Seq.map (fun function' -> function'.FunctionId, function'.Execution))
+                (inputs.Applications
+                 |> Seq.choose (fun application ->
+                     Map.tryFind application.Template.FunctionId importedTemplates
+                     |> Option.filter (fun template -> template.Execution <> template.ActualExecution)
+                     |> Option.map (fun template -> application.FunctionId, template.Execution)))
+            |> Map.ofSeq
+
+        let awaitExecution target =
+            match Map.tryFind target importedCeilings with
+            | Some ceiling -> ceiling, $"its published {ceiling} execution ceiling"
+            | None ->
+                let execution = Map.tryFind target selectedExecutions |> Option.defaultValue Direct
+                execution, $"{execution} execution for the available arguments"
+
+        let redundantAwait range =
+            Execution.redundantAwaitFix range
+            |> Option.iter inputs.CanonicalFixCandidates.Add
+
+        let rec validateAwaitExpression owner awaitFor awaited (expression: BoundExpression) =
+            let many values =
+                values |> List.iter (validateAwaitExpression owner awaitFor None)
+
+            let validateCall sourceTarget target =
+                let execution, reason = awaitExecution target
 
                 let loopAwait =
                     match awaited with
-                    | Some(AwaitForProtocol selected) -> awaitFor && selected = target
+                    | Some(AwaitForProtocol selected, _) -> Option.isSome awaitFor && selected = sourceTarget
                     | _ -> false
 
                 let selectedAwait = awaited.IsSome
@@ -435,16 +365,13 @@ module internal ExecutionBinding =
                             "SEM230"
                             inputs.Tree
                             expression.Origin
-                            $"call to {executionName target} has {execution} execution and requires source await"
+                            $"call to {executionName target} may suspend ({reason}); add await"
                     )
-                elif execution = Direct && selectedAwait && not loopAwait then
-                    inputs.Errors.Add(
-                        diagnostic
-                            "SEM231"
-                            inputs.Tree
-                            expression.Origin
-                            $"call to {executionName target} is Direct and cannot suspend"
-                    )
+                elif execution = Direct && selectedAwait then
+                    if loopAwait then
+                        awaitFor |> Option.iter redundantAwait
+                    else
+                        awaited |> Option.iter (snd >> redundantAwait)
 
             match expression.Kind with
             | BoundAwait(site, value) ->
@@ -452,7 +379,7 @@ module internal ExecutionBinding =
                     (match site with
                      | AwaitForProtocol _ -> true
                      | _ -> false)
-                    && not awaitFor
+                    && Option.isNone awaitFor
                 then
                     inputs.Errors.Add(
                         diagnostic
@@ -465,7 +392,7 @@ module internal ExecutionBinding =
                 match value.Kind with
                 | BoundCall _
                 | BoundCallableCall _
-                | BoundInterfaceCall _ -> validateAwaitExpression awaitFor (Some site) value
+                | BoundInterfaceCall _ -> validateAwaitExpression owner awaitFor (Some(site, expression.Origin)) value
                 | _ ->
                     inputs.Errors.Add(
                         diagnostic
@@ -475,9 +402,9 @@ module internal ExecutionBinding =
                             "await requires one selected callable operation"
                     )
 
-                    validateAwaitExpression awaitFor None value
+                    validateAwaitExpression owner awaitFor None value
             | BoundCall(target, _, _, values) ->
-                validateCall target
+                validateCall target (selectedCall owner (ExecutionCall.Ordinary target) target)
                 many values
             | BoundCallableCall(callable, _, _, values) ->
                 let execution =
@@ -494,14 +421,18 @@ module internal ExecutionBinding =
                             $"callable has {execution} execution and requires source await"
                     )
                 elif execution = Direct && awaited.IsSome then
-                    inputs.Errors.Add(
-                        diagnostic "SEM231" inputs.Tree expression.Origin "Direct callable cannot suspend"
-                    )
+                    awaited |> Option.iter (snd >> redundantAwait)
 
-                validateAwaitExpression awaitFor None callable
+                validateAwaitExpression owner awaitFor None callable
                 many values
-            | BoundInterfaceCall(_, _, target, _, _, values, _) ->
-                validateCall target
+            | BoundInterfaceCall(subject, interfaceId, target, _, _, values, interfaceArguments) ->
+                validateCall
+                    target
+                    (selectedCall
+                        owner
+                        (ExecutionCall.Interface(subject, interfaceId, interfaceArguments, target))
+                        target)
+
                 many values
             | BoundBoxCreate(_, _, values)
             | BoundAtomicOperation(_, _, values)
@@ -510,7 +441,7 @@ module internal ExecutionBinding =
             // Runtime Scope.Spawn runs its closed work to completion inside Spawn
             // (compiler/borrow-solver.md), so that work must be Direct.
             | BoundBinary(left, BoundScopeSpawn _, ({ Kind = BoundClosedThunk(work, _, _, _) } as right)) ->
-                if Map.tryFind work publishedExecutions |> Option.exists ((<>) Direct) then
+                if Map.tryFind work selectedExecutions |> Option.exists ((<>) Direct) then
                     inputs.Errors.Add(
                         diagnostic
                             "SEM231"
@@ -534,47 +465,53 @@ module internal ExecutionBinding =
             | BoundIs(value, _, _, _, _)
             | BoundFail(_, value, _, _)
             | BoundAttempt(value, _, _, _, _)
-            | BoundTryResult(value, _, _, _, _, _, _, _) -> validateAwaitExpression awaitFor None value
-            | BoundProduct(_, fields) -> fields |> List.iter (snd >> validateAwaitExpression awaitFor None)
-            | BoundFixedArrayRepeat(value, _) -> validateAwaitExpression awaitFor None value
+            | BoundTryResult(value, _, _, _, _, _, _, _) -> validateAwaitExpression owner awaitFor None value
+            | BoundProduct(_, fields) -> fields |> List.iter (snd >> validateAwaitExpression owner awaitFor None)
+            | BoundFixedArrayRepeat(value, _) -> validateAwaitExpression owner awaitFor None value
             | BoundMatch(subject, _, arms, _) ->
-                validateAwaitExpression awaitFor None subject
+                validateAwaitExpression owner awaitFor None subject
 
                 arms
                 |> List.iter (fun arm ->
-                    arm.Condition |> Option.iter (validateAwaitExpression awaitFor None)
-                    validateAwaitExpression awaitFor None arm.Value)
+                    arm.Condition |> Option.iter (validateAwaitExpression owner awaitFor None)
+                    validateAwaitExpression owner awaitFor None arm.Value)
             | BoundBlockValue(statements, tail) ->
-                statements |> List.iter (validateAwaitStatement awaitFor)
-                validateAwaitExpression awaitFor None tail
-            | _ -> ()
+                statements |> List.iter (validateAwaitStatement owner awaitFor)
+                validateAwaitExpression owner awaitFor None tail
+            // Every other form (scalar operations, closure captures, callback scopes,
+            // disjoint element access) checks the calls among its operands.
+            | _ -> BoundFlow.expressionChildren expression |> List.iter (validateAwaitExpression owner awaitFor None)
 
-        and validateAwaitStatement awaitFor statement =
+        and validateAwaitStatement owner awaitFor statement =
             match statement with
             | BoundLocalDeclaration(_, _, value, _)
             | BoundAssignment(_, value, _)
             | BoundExpressionStatement(value, _)
             | BoundReturn(_, value, _)
-            | BoundUse(_, _, _, value, _) -> validateAwaitExpression awaitFor None value
+            | BoundUse(_, _, _, value, _) -> validateAwaitExpression owner awaitFor None value
             | BoundFieldAssignment(left, right, _) ->
-                validateAwaitExpression awaitFor None left
-                validateAwaitExpression awaitFor None right
+                validateAwaitExpression owner awaitFor None left
+                validateAwaitExpression owner awaitFor None right
             | BoundIf(condition, yes, no, _) ->
-                validateAwaitExpression awaitFor None condition
-                (yes @ no) |> List.iter (validateAwaitStatement awaitFor)
+                validateAwaitExpression owner awaitFor None condition
+                (yes @ no) |> List.iter (validateAwaitStatement owner awaitFor)
             | BoundWhile(condition, body, _) ->
-                validateAwaitExpression awaitFor None condition
-                body |> List.iter (validateAwaitStatement awaitFor)
+                validateAwaitExpression owner awaitFor None condition
+                body |> List.iter (validateAwaitStatement owner awaitFor)
             | BoundLoop(body, _)
-            | BoundBlock(body, _) -> body |> List.iter (validateAwaitStatement awaitFor)
-            | BoundAwaitFor(body, _) -> body |> List.iter (validateAwaitStatement true)
+            | BoundBlock(body, _) -> body |> List.iter (validateAwaitStatement owner awaitFor)
+            | BoundAwaitFor(body, range) -> body |> List.iter (validateAwaitStatement owner (Some range))
             | _ -> ()
 
         finalizedFunctions
-        |> List.iter (fun function' -> function'.Body.Statements |> List.iter (validateAwaitStatement false))
+        |> List.iter (fun function' ->
+            function'.Body.Statements
+            |> List.iter (validateAwaitStatement function'.FunctionId None))
 
         finalizedFunctionTemplates
-        |> List.iter (fun template -> template.Function.Body.Statements |> List.iter (validateAwaitStatement false))
+        |> List.iter (fun template ->
+            template.Function.Body.Statements
+            |> List.iter (validateAwaitStatement template.Function.FunctionId None))
 
 
         finalizedFunctions, finalizedFunctionTemplates

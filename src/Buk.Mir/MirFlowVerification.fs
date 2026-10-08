@@ -910,6 +910,7 @@ module internal MirFlowVerification =
                            | MirUnary(MirListIntoIter, { Kind = MirTransfer(true, _, _) })
                            | MirUnary(MirSmallListIntoIter, { Kind = MirTransfer(true, _, _) })
                            | MirUnary(MirBoxIntoInner, { Kind = MirTransfer(true, _, _) })
+                           | MirUnary(MirFailureSetCast, { Kind = MirTransfer(true, _, _) })
                            | MirUnary(MirSharedRetain, _)
                            | MirUnary(MirSharedDowngrade, _)
                            | MirUnary(MirWeakUpgrade, _)
@@ -963,12 +964,7 @@ module internal MirFlowVerification =
                     not (validTypes.Contains parameter.Type)
                     || (parameter.Role <> Ordinary && parameter.Mode <> Look)
                     || (parameter.Type = builtins.Allocator
-                        && (parameter.Role = UsingCapability || parameter.Mode <> Look))
-                    || (Map.tryFind parameter.Type typeDefinitions
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | MirBox _ -> parameter.Mode <> Take
-                            | _ -> false))))
+                        && (parameter.Role = UsingCapability || parameter.Mode <> Look))))
         then
             Error(InvariantViolation "MIR025 invalid parameters")
         elif
@@ -1742,7 +1738,8 @@ module internal MirFlowVerification =
                         | MirErasedPack _
                         | MirClosedThunk _ when requiresDisposition value.Type && not consumes -> false
                         | MirPass(_, mode, _, _, nested) -> claimInvokeOwners (mode = Take) nested
-                        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner), nested) ->
+                        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner | MirFailureSetCast),
+                                   nested) ->
                             (consumes || not (requiresDisposition value.Type))
                             && claimInvokeOwners true nested
                         | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),

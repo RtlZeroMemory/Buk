@@ -206,6 +206,7 @@ module internal ConstantBinding =
                   Parameters = []
                   ReturnType = None
                   FailureType = None
+                  InferredFailure = None
                   Execution = None
                   Effects = []
                   Constraints = []

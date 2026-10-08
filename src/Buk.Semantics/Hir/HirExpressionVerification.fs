@@ -126,7 +126,7 @@ module internal HirExpressionVerification =
 
         isWriteToken value.Type && owner value false
 
-    let rec private patternHasTake (pattern: HirPattern) =
+    let rec patternHasTake (pattern: HirPattern) =
         match pattern with
         | HirBinding(_, true, _) -> true
         | HirCasePattern(_, _, payload) -> payload |> List.exists patternHasTake
@@ -421,7 +421,13 @@ module internal HirExpressionVerification =
                     application.TemplateTypeId
                 | _ -> typeId
 
-    let validConversionWithFacts (context: HirBodyVerificationContext) verifyingFunctionId source target conversion =
+    let rec validConversionWithFacts
+        (context: HirBodyVerificationContext)
+        verifyingFunctionId
+        source
+        target
+        conversion
+        =
 
         match conversion with
         | HirFailureIdentity -> source = target || isNeverType context source
@@ -429,6 +435,34 @@ module internal HirExpressionVerification =
             validConstrainedFromConversion context verifyingFunctionId source target functionId
             || (Map.tryFind functionId context.CallSignatures = Some([ Take ], [ source ], target, None)
                 && selectedConversionWithFacts context source target functionId)
+        | HirFailureSetConversion(declaredSource, declaredTarget, members) ->
+            let setMembers typeId =
+                Map.tryFind typeId context.TypeDefinitions
+                |> Option.bind (fun definition ->
+                    match definition.Kind with
+                    | HirFailureSet members -> Some members
+                    | _ -> None)
+
+            declaredSource = source
+            && declaredTarget = target
+            && (members |> List.map fst) = (setMembers source |> Option.defaultValue [ source ])
+            && (match setMembers target with
+                | Some targetMembers ->
+                    members
+                    |> List.forall (fun (member', conversion) ->
+                        conversion.IsNone && List.contains member' targetMembers)
+                | None ->
+                    (setMembers source).IsSome
+                    && (members
+                        |> List.forall (fun (member', conversion) ->
+                            validConversionWithFacts
+                                context
+                                verifyingFunctionId
+                                member'
+                                target
+                                (conversion
+                                 |> Option.map HirFailureFrom
+                                 |> Option.defaultValue HirFailureIdentity))))
 
 
     let validSourceConversionWithFacts (context: HirBodyVerificationContext) verifyingFunctionId source conversion =
@@ -436,6 +470,9 @@ module internal HirExpressionVerification =
 
         match conversion with
         | HirFailureIdentity -> true
+        | HirFailureSetConversion(declaredSource, target, _) ->
+            declaredSource = source
+            && validConversionWithFacts context verifyingFunctionId source target conversion
         | HirFailureFrom functionId ->
             match Map.tryFind functionId callSignatures with
             | Some([ Take ], [ parameter ], target, None) ->
@@ -519,9 +556,13 @@ module internal HirExpressionVerification =
     let capturedFailureWithFacts (context: HirBodyVerificationContext) expression =
         let capturedFailures = capturedFailuresWithFacts (context)
 
-        match capturedFailures expression |> List.distinct with
-        | [ failureType ] -> Some failureType
-        | _ -> None
+        match capturedFailures expression with
+        | [] -> None
+        | members ->
+            SemanticTypeCatalog.tryNormalizedFailureType
+                context.ActiveAssociatedSubstitutions.Catalog
+                (Map.tryFind NeverType context.Program.AuthenticatedTypes)
+                members
 
 
     let crossingFactTableWithFacts (context: HirBodyVerificationContext) root =
@@ -561,6 +602,7 @@ module internal HirExpressionVerification =
                         | HirEnum
                         | HirFlagsEnum
                         | HirUnion
+                        | HirFailureSet _
                         | HirOpaque _ when not fields.IsEmpty ->
                             Some(CrossingAggregate(noSend, noSuspend, fields |> List.map _.Type))
                         | HirOpaque representation -> Some(CrossingPayload(noSend, noSuspend, representation))
@@ -3284,6 +3326,29 @@ module internal HirExpressionVerification =
                         Error "HIR085 scalar match does not cover its subject domain"
                     | _ -> Ok()
 
+                // A type-ascribed arm's selection is re-proved from its pattern: the whole
+                // (viewed) subject bound by name, or the failure-set member case carrying it.
+                let selectionAdmitted (arm: HirMatchArm) =
+                    let patternSubjectType =
+                        match Map.tryFind subject.Type typeDefinitions |> Option.map _.Kind with
+                        | Some(HirView payload)
+                        | Some(HirMutView payload) -> payload
+                        | _ -> subject.Type
+
+                    match arm.Selection, arm.Pattern with
+                    | None, _ -> true
+                    | Some selected, HirBinding _ -> selected = patternSubjectType
+                    | Some selected, HirCasePattern(owner, caseId, [ HirBinding _ ]) ->
+                        owner = patternSubjectType
+                        && (match Map.tryFind owner typeDefinitions |> Option.map _.Kind with
+                            | Some(HirFailureSet members) -> List.contains selected members
+                            | _ -> false)
+                        && (match Map.tryFind caseId cases with
+                            | Some(caseOwner, case) ->
+                                caseOwner = owner && (case.Fields |> List.map _.Type) = [ selected ]
+                            | None -> false)
+                    | Some _, _ -> false
+
                 verifyExpression locals subject
                 |> Result.bind scalarCoverage
                 |> Result.bind (fun () ->
@@ -3295,6 +3360,8 @@ module internal HirExpressionVerification =
                                 && Map.tryFind NeverType program.AuthenticatedTypes <> Some arm.Value.Type)
                         then
                             Error "HIR017 invalid match arm"
+                        elif not (selectionAdmitted arm) then
+                            Error "HIR087 type-ascribed arm selection does not match its pattern"
                         else
                             verifyPattern subject.Type locals arm.Pattern
                             |> Result.bind (fun armLocals ->
@@ -3741,14 +3808,6 @@ module internal HirExpressionVerification =
                 context
                 (importedBodyWithFacts context verifyingBody)
                 (importedGenericBodyWithFacts context verifyingBody)
-
-        let rec patternHasTake (pattern: HirPattern) =
-            match pattern with
-            | HirBinding(_, true, _) -> true
-            | HirCasePattern(_, _, payload) -> payload |> List.exists patternHasTake
-            | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasTake)
-            | HirAlternativePattern members -> List.exists patternHasTake members
-            | _ -> false
 
         let rec subjectRoot (candidate: HirExpression) =
             match candidate with

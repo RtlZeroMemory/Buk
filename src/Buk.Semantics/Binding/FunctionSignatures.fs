@@ -215,6 +215,46 @@ module internal FunctionSignatures =
         |> Option.iter (fun type' ->
             problems.Add(diagnostic "SEM180" tree type'.Range "erased interface cannot be a typed failure payload"))
 
+    // IT4: bare `fails` infers a private body's normalized failure set. Public
+    // (internal or exported), bodyless, interface/conformance, trusted, foreign
+    // and unsafe boundaries spell their failure type.
+    let inferredFailureProblem tree (conformanceId: ConformanceId option) (syntax: FunctionSyntax) =
+        syntax.InferredFailure
+        |> Option.bind (fun range ->
+            let attribute name =
+                syntax.Attributes
+                |> List.exists (fun attribute ->
+                    attribute.Text = name
+                    || attribute.Text.StartsWith(name + "(", StringComparison.Ordinal))
+
+            let boundary =
+                if attribute "extern" then
+                    Some "a foreign function"
+                elif attribute "trusted" then
+                    Some "a trusted function"
+                elif attribute "unsafe" then
+                    Some "an unsafe function"
+                elif syntax.Visibility.IsSome then
+                    Some "a public or exported function"
+                elif conformanceId.IsSome then
+                    Some "a conformance method"
+                elif syntax.DeclarationOnly then
+                    Some "a bodyless function"
+                else
+                    None
+
+            boundary
+            |> Option.map (fun boundary ->
+                diagnostic
+                    "SEM412"
+                    tree
+                    range
+                    $"bare 'fails' is only admitted on private body-bearing functions; {boundary} spells its failure type"))
+
+    /// Publishes a private bare-`fails` function's inferred failure contract.
+    let replaceInferredFailure (state: State) (header: FunctionHeader) =
+        state.Results[header.FunctionId] <- Ok header
+
     // Local errors precede diagnostics captured from dependent declarations.
     let finishDeclaration draft completedHeader dependencyProblems =
         draft.Problems.AddRange dependencyProblems
@@ -527,6 +567,7 @@ module internal FunctionSignatures =
           Parameters = []
           ReturnType = None
           FailureType = None
+          InferredFailure = None
           Execution = None
           Effects = []
           Constraints = []

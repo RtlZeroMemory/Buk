@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM230 @ 18:12
+// EXEC-ERGO-001: a concrete call whose selected execution genuinely suspends
+// still needs await. Later yields to the runtime, so it is Suspending for
+// every runtime context.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+func Later[C](runtime: Runtime[C], n: i32): i32
+{
+    await runtime.Yield();
+    return n;
+}
+
+func Serve[C](runtime: Runtime[C]): i32
+{
+    return Later(runtime, 42);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, };
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

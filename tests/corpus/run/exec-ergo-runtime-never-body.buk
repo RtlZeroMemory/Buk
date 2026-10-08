@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// EXEC-ERGO-001 / ERROR-COMPOSE-001: a RuntimeHost body that cannot fail
+// instantiates RuntimeRunError[Never]; its Body case carries Never and the
+// body invocation has no failure edge. The recursive Count genuinely
+// suspends, so every call to it keeps its await.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func Count[C](runtime: Runtime[C], n: i32): i32
+{
+    if n == 0
+    {
+        await runtime.Yield();
+        return 42;
+    }
+    return await Count(runtime, n - 1);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Count(runtime, 4), in: storage) catch { _ => 0, };
+}

@@ -45,6 +45,17 @@ type ExecutionTelemetry =
 
 [<RequireQualifiedAccess>]
 module Execution =
+    let redundantAwaitFix range =
+        if Buk.SourceSyntax.SyntheticOrigin.isSynthetic range then
+            None
+        else
+            Some
+                { Id = "CAN021"
+                  Range = TextRange.create range.Start "await".Length
+                  Replacement = ""
+                  Message = "await selects a Direct operation that cannot suspend"
+                  Facts = [ "proof", "selected-execution-direct" ] }
+
     let join left right =
         match left, right with
         | Suspending, _

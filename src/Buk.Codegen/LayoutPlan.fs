@@ -179,7 +179,8 @@ module internal LayoutPlanning =
                         match definition.FiniteScalar with
                         | Some facts -> [ facts.IntegerType ]
                         | None -> [ builtins.I32 ]
-                    | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
+                    | MirUnion
+                    | MirFailureSet _ -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                     | MirOpaque _ when definition.InlineOpaque -> definition.Fields |> List.map _.Type
                     | MirOpaque representation -> [ representation ]
                     | MirSmallListIterator owner -> [ owner ]
@@ -529,7 +530,8 @@ module internal LayoutPlanning =
                     match definition.FiniteScalar with
                     | Some facts -> [ facts.IntegerType ]
                     | None -> [ builtins.I32 ]
-                | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
+                | MirUnion
+                | MirFailureSet _ -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                 | MirOpaque _ when definition.InlineOpaque -> definition.Fields |> List.map _.Type
                 | MirOpaque representation -> [ representation ]
                 | MirSmallListIterator owner -> [ owner ]

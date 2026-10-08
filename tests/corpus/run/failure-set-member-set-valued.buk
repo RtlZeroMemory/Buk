@@ -1,0 +1,38 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERROR-COMPOSE-001/IT1 (C21) regressions: a generic set member instantiated by a set.
+// Injection of E = B | Third into E | A was MIR021 (stale member case); a typed arm and a
+// residual forwarding arm selecting E = B | Third miscompiled (native exit 3). The source
+// set B | Third and the target A | B | Third order their tags differently.
+module Main;
+import Std.Kernel.{Result};
+enum A { One }
+enum B { Two }
+enum Third { Three }
+func ReadSet(): i32 fails B | Third { fail Third.Three; }
+func ReadAll(): i32 fails A | B | Third { fail Third.Three; }
+func ReadB(): i32 fails A | B | Third { fail B.Two; }
+func Forward[E](func read(): i32 fails E): i32 fails E | A { return try read(); }
+func Partial[E](func read(): i32 fails E | A): i32 fails E {
+    return try (read() catch { error: A => 20, });
+}
+func Wide[E](func read(): i32 fails E | A): i32 {
+    return read() catch { error: A => 1, other: E => Pick[E](other), };
+}
+func Pick[E](error: E): i32 { return 5; }
+func Classify[E](outcome: Result[i32, E | A]): i32 {
+    return match outcome {
+        .Ok(value) => value,
+        .Err(error: A) => 3,
+        .Err(other: E) => Pick[E](other),
+    };
+}
+export func Main(): i32 {
+    let injected = Forward[B | Third](ReadSet) catch { error: B => 0, error: Third => 10, error: A => 0, };
+    let residual = Partial[B | Third](ReadB) catch { error: B => 11, error: Third => 0, };
+    let selected = Wide[B | Third](ReadAll);
+    let nested = Classify[B | Third](attempt ReadAll());
+    let inferred = Wide(ReadAll);
+    return injected + residual + selected + nested + inferred + 6;
+}

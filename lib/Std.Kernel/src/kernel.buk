@@ -74,7 +74,7 @@ export func GetDisjointMut[T, const K: usize](change span: MutableSpan[T], indic
         }
         outer = outer + 1;
     }
-    return span.GetDisjointMut(indices);
+    return try span.GetDisjointMut(indices);
 }
 
 export enum Ordering { Less, Equal, Greater }
@@ -99,6 +99,90 @@ export interface Ord requires Self: Eq
     func Compare(self, other: Self): Ordering [pure, noalloc];
 }
 
+// Box and List observe their logical contents through the comparison
+// protocols (decision D17; declared here by the interface owner, D17 placement
+// amendment, until DECL-CONTAINERS-001 gives the containers a package owner). Box delegates to its payload. List compares its
+// current elements in order: Eq by count and elements, Ord lexicographically
+// with a shorter prefix first, Hash by folding each element in order. The
+// allocator, address, capacity and spare storage are never observed, and no
+// element is copied, consumed or allocated.
+conform[T] Box[T] to Eq requires T: Eq + MustDrop
+{
+    func Equals(self, other: Self): bool
+    {
+        return T.Equals(self.Get(), other.Get());
+    }
+}
+
+conform[T] Box[T] to Hash requires T: Hash + MustDrop
+{
+    func Hash(self, state: HashState): HashState
+    {
+        return T.Hash(self.Get(), state);
+    }
+}
+
+conform[T] Box[T] to Ord requires T: Ord + MustDrop
+{
+    func Compare(self, other: Self): Ordering
+    {
+        return T.Compare(self.Get(), other.Get());
+    }
+}
+
+conform[T] List[T] to Eq requires T: Eq + MustDrop
+{
+    func Equals(self, other: Self): bool
+    {
+        let count = self.Count();
+        if count != other.Count() { return false; }
+        let left = self.AsSpan();
+        let right = other.AsSpan();
+        var index: usize = 0;
+        while index < count
+        {
+            if not T.Equals(left[index], right[index]) { return false; }
+            index = index + 1;
+        }
+        return true;
+    }
+}
+
+conform[T] List[T] to Hash requires T: Hash + MustDrop
+{
+    func Hash(self, state: HashState): HashState
+    {
+        let elements = self.AsSpan();
+        var folded = state;
+        var index: usize = 0;
+        while index < elements.Count()
+        {
+            folded = T.Hash(elements[index], folded);
+            index = index + 1;
+        }
+        return folded;
+    }
+}
+
+conform[T] List[T] to Ord requires T: Ord + MustDrop
+{
+    func Compare(self, other: Self): Ordering
+    {
+        let left = self.AsSpan();
+        let right = other.AsSpan();
+        var index: usize = 0;
+        while index < left.Count() and index < right.Count()
+        {
+            let order = T.Compare(left[index], right[index]);
+            if order != Ordering.Equal { return order; }
+            index = index + 1;
+        }
+        if left.Count() < right.Count() { return Ordering.Less; }
+        if left.Count() > right.Count() { return Ordering.Greater; }
+        return Ordering.Equal;
+    }
+}
+
 // Direct and suspending iteration share this single colorless protocol.
 export interface Iterator
 {
@@ -109,26 +193,25 @@ export interface Iterator
     func Next(change self): Option[Self.Item] fails Self.Error suspends
        [applies(Self.ItemRelation, result.Some, self)];
 
-    func Map[Item, CallbackError, Error](
+    func Map[Item, CallbackError](
         take self,
         take transform: (func change(Self.Item): Item fails CallbackError),
-    ): MapIterator[Self, Item, CallbackError, Error]
-        requires Item: MustDrop, Error: From[Self.Error], Error: From[CallbackError]
+    ): MapIterator[Self, Item, CallbackError]
+        requires Item: MustDrop
     {
-        return MapIterator[Self, Item, CallbackError, Error]
+        return MapIterator[Self, Item, CallbackError]
         {
             Source: take self,
             Transform: take transform,
         };
     }
 
-    func Filter[CallbackError, Error](
+    func Filter[CallbackError](
         take self,
         take keep: (func change(Self.Item): bool fails CallbackError),
-    ): FilterIterator[Self, CallbackError, Error]
-        requires Error: From[Self.Error], Error: From[CallbackError]
+    ): FilterIterator[Self, CallbackError]
     {
-        return FilterIterator[Self, CallbackError, Error]
+        return FilterIterator[Self, CallbackError]
         {
             Source: take self,
             Keep: take keep,
@@ -148,34 +231,34 @@ export interface Iterator
         };
     }
 
-    func Collect[Error, D](
+    func Collect[D](
         change self,
         using discharge: D,
         in storage: Allocator,
-    ): List[Self.Item] fails Error suspends
-        requires D: Discharge[Self.Item], Error: From[Self.Error], Error: From[AllocError]
+    ): List[Self.Item] fails Self.Error | AllocError suspends
+        requires D: Discharge[Self.Item]
     {
-        return await CollectIntoList[Self, Error, D](change self, discharge: discharge, in: storage);
+        return try await CollectIntoList[Self, D](change self, discharge: discharge, in: storage);
     }
 }
 
-@move_only export struct MapIterator[I, Item, CallbackError, Error]
+@move_only export struct MapIterator[I, Item, CallbackError]
     requires I: Iterator
 {
     Source: I;
     Transform: (func change(I.Item): Item fails CallbackError);
 }
 
-conform[I, Item, CallbackError, Error]
-    MapIterator[I, Item, CallbackError, Error] to Iterator
-    requires I: Iterator, Item: MustDrop, Error: From[I.Error], Error: From[CallbackError]
+conform[I, Item, CallbackError]
+    MapIterator[I, Item, CallbackError] to Iterator
+    requires I: Iterator, Item: MustDrop
 {
     type Item = Item;
-    type Error = Error;
+    type Error = I.Error | CallbackError;
 
-    func Next(change self): Option[Item] fails Error
+    func Next(change self): Option[Item] fails I.Error | CallbackError
     {
-        return match (await I.Next(change self.Source))
+        return try match (await I.Next(change self.Source))
         {
             .None => .None,
             .Some(item) => .Some(InvokeMapTransform(change self.Transform, item)),
@@ -189,31 +272,31 @@ func InvokeMapTransform[SourceItem,Item,Error](
 ): Item fails Error
     requires Item: MustDrop
 {
-    return transform(item);
+    return try transform(item);
 }
 
-@move_only export struct FilterIterator[I, CallbackError, Error]
+@move_only export struct FilterIterator[I, CallbackError]
     requires I: Iterator
 {
     Source: I;
     Keep: (func change(I.Item): bool fails CallbackError);
 }
 
-conform[I, CallbackError, Error]
-    FilterIterator[I, CallbackError, Error] to Iterator
-    requires I: Iterator, Error: From[I.Error], Error: From[CallbackError]
+conform[I, CallbackError]
+    FilterIterator[I, CallbackError] to Iterator
+    requires I: Iterator
 {
     type Item = I.Item;
-    type Error = Error;
+    type Error = I.Error | CallbackError;
 
-    func Next(change self): Option[I.Item] fails Error
+    func Next(change self): Option[I.Item] fails I.Error | CallbackError
     {
         loop
         {
-            let candidate = await I.Next(change self.Source);
+            let candidate = try await I.Next(change self.Source);
             if candidate is .Some(item)
             {
-                if InvokeFilterPredicate(change self.Keep, item)
+                if try InvokeFilterPredicate(change self.Keep, item)
                 {
                     return .Some(item);
                 }
@@ -231,7 +314,7 @@ func InvokeFilterPredicate[SourceItem,Error](
     item: SourceItem,
 ): bool fails Error
 {
-    return keep(item);
+    return try keep(item);
 }
 
 @move_only export struct MapErrorIterator[I, Error]
@@ -270,32 +353,32 @@ func InvokeMapErrorConvert[SourceError,Error](
     return convert(take error);
 }
 
-func CollectStep[I, Error](
+func CollectStep[I](
     change iterator: I,
     change items: List[I.Item],
-): bool fails Error
-    requires I: Iterator + MustDrop, Error: From[I.Error]
+): bool fails I.Error
+    requires I: Iterator + MustDrop
 {
-    return match (await I.Next(change iterator))
+    return try match (await I.Next(change iterator))
     {
         .None => false,
         .Some(item) => { items.AddReserved(take item); true },
     };
 }
 
-func CollectIntoList[I, Error, D](
+func CollectIntoList[I, D](
     change iterator: I,
     using discharge: D,
     in storage: Allocator,
-): List[I.Item] fails Error
-    requires I: Iterator + MustDrop, D: Discharge[I.Item], Error: From[I.Error], Error: From[AllocError]
+): List[I.Item] fails I.Error | AllocError
+    requires I: Iterator + MustDrop, D: Discharge[I.Item]
 {
-    var items = List[I.Item].Create(0, discharge: discharge);
+    var items = try List[I.Item].Create(0, discharge: discharge);
     var more = true;
     while more
     {
-        items.Reserve(1);
-        more = await CollectStep[I, Error](change iterator, change items);
+        try items.Reserve(1);
+        more = try await CollectStep[I](change iterator, change items);
     }
     return take items;
 }

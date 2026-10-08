@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{From};
+
+enum InputError { Missing }
+@derive(From)
+union Error { Input(InputError), Tag, Pair(i32, bool) }
+
+func Read(): i32 fails InputError { fail .Missing; }
+func Wrapped(): i32 fails Error { return try Read(); }
+
+export func Main(): i32
+{
+    return Wrapped() catch { .Input(.Missing) => 42, .Tag => 1, .Pair(_, _) => 2, };
+}

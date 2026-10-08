@@ -719,11 +719,17 @@ module RuntimePlan =
                     function'.FailureType
                     |> Option.defaultWith (fun () -> invalid "does not expose a typed runtime outcome")
 
+                // A body that cannot fail instantiates the outcome's Body case
+                // at the authenticated Never type (`fails Never` normalizes to
+                // no failure); its invocation then has no failure edge.
+                let bodyFailure =
+                    bodyContract.FailureType
+                    |> Option.orElse (Map.tryFind NeverType body.AuthenticatedTypes)
+                    |> Option.defaultWith (fun () -> invalid "body callable does not expose a failure type")
+
                 let (runErrorCases, capacityErrorType): RuntimeRunErrorCasePlan list * TypeId =
-                    match Map.tryFind runErrorType types, bodyContract.FailureType with
-                    | Some { Kind = MirUnion; Cases = cases }, Some bodyFailure when
-                        semanticRoles.RunErrorType = runErrorType
-                        ->
+                    match Map.tryFind runErrorType types with
+                    | Some { Kind = MirUnion; Cases = cases } when semanticRoles.RunErrorType = runErrorType ->
                         let byId = cases |> List.map (fun case' -> case'.CaseId, case') |> Map.ofList
 
                         let panicPayloadType =
@@ -831,8 +837,10 @@ module RuntimePlan =
                         | Some(MirGoto next) -> exactBodySuccess (Set.add blockId visiting) next
                         | _ -> false
 
-                if bodyFailureBlock |> Option.exists (exactBodyFailure Set.empty) |> not then
-                    invalid "does not wrap the body failure in the authenticated runtime Body carrier"
+                match bodyContract.FailureType, bodyFailureBlock with
+                | Some _, Some failure when exactBodyFailure Set.empty failure -> ()
+                | None, None -> ()
+                | _ -> invalid "does not wrap the body failure in the authenticated runtime Body carrier"
 
                 if not (exactBodySuccess Set.empty bodySuccessBlock) then
                     invalid "does not return the authenticated body success value unchanged"
@@ -893,8 +901,7 @@ module RuntimePlan =
                         dischargeType
                         builtins.Allocator
                         bodyContract.ResultType
-                        (bodyContract.FailureType
-                         |> Option.defaultWith (fun () -> invalid "body callable does not expose a failure type"))
+                        bodyFailure
                         builtins.AllocError
                         (runErrorCases |> List.find (_.Role >> (=) PanicError) |> _.PayloadType)
                         semanticRoles
@@ -1028,7 +1035,8 @@ module RuntimePlan =
                             | MirViewStruct -> "view-struct"
                             | MirEnum -> "enum"
                             | MirFlagsEnum -> "flags"
-                            | MirUnion -> "union"
+                            | MirUnion
+                            | MirFailureSet _ -> "union"
                             | MirTuple elements -> "tuple:" + (elements |> List.map nested |> String.concat ",")
                             | MirOpaque representation -> "opaque:" + nested representation
                             | MirErasedInterface _ -> "erased-interface"

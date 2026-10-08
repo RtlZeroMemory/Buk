@@ -1154,6 +1154,116 @@ module internal LlvmPrimitives =
                 "list_span_count"
             )
         | MirUnary(MirListIntoIter, operand) -> emitValue functionState operand
+        // A failure-set value is {tag, one element per member payload}; a cast maps the
+        // tag through the member identities and moves each shared member's element.
+        | MirUnary(MirFailureSetCast, operand) ->
+            let memberCases typeId =
+                match Map.tryFind typeId mirTypes with
+                | Some({ Kind = MirFailureSet _ } as definition) ->
+                    definition.Cases
+                    |> List.map (fun case ->
+                        match case.Fields with
+                        | [ field ] -> Some(field.Type, (case.CaseId, field.FieldId))
+                        | _ -> None)
+                    |> List.choose id
+                    |> Some
+                | _ -> None
+
+            let source = emitValue functionState operand
+
+            let tag caseId =
+                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false)
+
+            match memberCases operand.Type, memberCases value.Type with
+            | Some sourceCases, Some targetCases ->
+                let sourceTag =
+                    builder.BuildExtractValue(source, tagIndexes[operand.Type], "set_tag")
+
+                // Narrowing leaves the unselected source tags unreachable (MIR086).
+                let mappedTag =
+                    sourceCases
+                    |> List.fold
+                        (fun mapped (member', (sourceCase, _)) ->
+                            match List.tryFind (fun (candidate, _) -> candidate = member') targetCases with
+                            | Some(_, (targetCase, _)) ->
+                                builder.BuildSelect(
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntEQ,
+                                        sourceTag,
+                                        tag sourceCase,
+                                        "set_member"
+                                    ),
+                                    tag targetCase,
+                                    mapped,
+                                    "set_cast_tag"
+                                )
+                            | None -> mapped)
+                        (LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false))
+
+                targetCases
+                |> List.fold
+                    (fun target (member', (_, targetField)) ->
+                        match List.tryFind (fun (candidate, _) -> candidate = member') sourceCases with
+                        | Some(_, (_, sourceField)) ->
+                            builder.BuildInsertValue(
+                                target,
+                                builder.BuildExtractValue(source, fieldIndexes[sourceField], "set_payload"),
+                                fieldIndexes[targetField],
+                                "set_cast_payload"
+                            )
+                        | None -> target)
+                    (builder.BuildInsertValue(
+                        (llvmType value.Type).Undef,
+                        mappedTag,
+                        tagIndexes[value.Type],
+                        "set_cast"
+                    ))
+            | None, Some targetCases ->
+                let targetCase, targetField =
+                    targetCases |> List.find (fun (member', _) -> member' = operand.Type) |> snd
+
+                builder.BuildInsertValue(
+                    builder.BuildInsertValue(
+                        (llvmType value.Type).Undef,
+                        tag targetCase,
+                        tagIndexes[value.Type],
+                        "set_cast"
+                    ),
+                    source,
+                    fieldIndexes[targetField],
+                    "set_cast_payload"
+                )
+            | Some sourceCases, None ->
+                let _, sourceField =
+                    sourceCases |> List.find (fun (member', _) -> member' = value.Type) |> snd
+
+                builder.BuildExtractValue(source, fieldIndexes[sourceField], "set_cast_member")
+            | None, None -> invalidOp "verified failure-set cast has no set endpoint"
+        | MirUnary(MirFailureSetTest members, operand) ->
+            match Map.tryFind operand.Type mirTypes with
+            | Some({ Kind = MirFailureSet _ } as definition) ->
+                let sourceTag =
+                    builder.BuildExtractValue(emitValue functionState operand, tagIndexes[operand.Type], "set_tag")
+
+                definition.Cases
+                |> List.filter (fun case ->
+                    match case.Fields with
+                    | [ field ] -> List.contains field.Type members
+                    | _ -> false)
+                |> List.fold
+                    (fun selected case ->
+                        builder.BuildOr(
+                            selected,
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntEQ,
+                                sourceTag,
+                                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[case.CaseId], false),
+                                "set_member"
+                            ),
+                            "set_test"
+                        ))
+                    (LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false))
+            | _ -> invalidOp "verified failure-set test has no set operand"
         | MirUnary(MirSmallListIntoIter, operand) ->
             builder.BuildInsertValue(
                 (llvmType value.Type).Undef,

@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERROR-COMPOSE-001: a partial catch over `E | A` with E = A collapses the set to
+// the move-only member; its payload becomes the whole owner (no aggregate retire).
+module Main;
+@move_only struct A { Value: i32; }
+enum B { Two }
+func Read[E](): i32 fails E | A { fail A { Value: 20 }; }
+func Partial[E](): i32 fails E {
+    return try (Read[E]() catch { error: A => error.Value, });
+}
+export func Main(): i32 {
+    let collapsed = Partial[A]() catch { error => 1, };
+    let open = Partial[B]() catch { _ => 1, };
+    return collapsed + open + 2;
+}

@@ -27,6 +27,15 @@ module internal ProjectionGenericBody =
     let rec expressionFacts (functions: HashSet<FunctionId>) (types: HashSet<TypeId>) (expression: BoundExpression) =
         types.Add expression.Type |> ignore
 
+        BoundFlow.conversionTargets expression
+        |> List.iter (fun target -> functions.Add target |> ignore)
+
+        match BoundFlow.failureDisposition expression with
+        | Some(BoundPropagate(BoundFailureSet(source, target, members))) ->
+            source :: target :: List.map fst members
+            |> List.iter (fun typeId -> types.Add typeId |> ignore)
+        | _ -> ()
+
         let nested = expressionFacts functions types
 
         match expression.Kind with
@@ -393,6 +402,22 @@ module internal ProjectionGenericBody =
             | HirPropagate(HirFailureFrom functionId) ->
                 functionKey functionId
                 |> Result.map (fun key -> node "failure.from" unitKey [ key ] [] [] [] [])
+            | HirPropagate(HirFailureSetConversion(source, target, members)) ->
+                [ source; target ]
+                |> List.map resolveType
+                |> collect
+                |> Result.bind (fun keys ->
+                    members
+                    |> List.map (fun (member', conversion) ->
+                        resolveType member'
+                        |> Result.bind (fun memberKey ->
+                            match conversion with
+                            | None -> Ok(node "failure.member" memberKey [] [] [] [] [])
+                            | Some target ->
+                                functionKey target
+                                |> Result.map (fun key -> node "failure.member" memberKey [ key ] [] [] [] [])))
+                    |> collect
+                    |> Result.map (fun members -> node "failure.set" unitKey keys [] [] [] members))
 
         let rec pattern value =
             match value with
@@ -801,20 +826,24 @@ module internal ProjectionGenericBody =
                     |> List.map (fun arm ->
                         pattern arm.Pattern
                         |> Result.bind (fun pattern ->
-                            (match arm.Condition with
-                             | Some condition -> expression condition |> Result.map List.singleton
+                            (match arm.Selection with
+                             | Some selection -> resolveType selection |> Result.map List.singleton
                              | None -> Ok [])
-                            |> Result.bind (fun condition ->
-                                expression arm.Value
-                                |> Result.map (fun value ->
-                                    node
-                                        "match-arm"
-                                        unitKey
-                                        []
-                                        []
-                                        [ arm.Condition.IsSome ]
-                                        []
-                                        (pattern :: condition @ [ value ])))))
+                            |> Result.bind (fun selection ->
+                                (match arm.Condition with
+                                 | Some condition -> expression condition |> Result.map List.singleton
+                                 | None -> Ok [])
+                                |> Result.bind (fun condition ->
+                                    expression arm.Value
+                                    |> Result.map (fun value ->
+                                        node
+                                            "match-arm"
+                                            unitKey
+                                            selection
+                                            []
+                                            [ arm.Condition.IsSome ]
+                                            []
+                                            (pattern :: condition @ [ value ]))))))
                     |> collect
                     |> Result.bind (fun arms ->
                         typed' "match" [] [ local subjectLocal; local resultLocal ] [] [] (subject :: arms)))

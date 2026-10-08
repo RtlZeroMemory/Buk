@@ -43,6 +43,9 @@ type internal BodyBindingState =
       mutable BodyIsCleanup: bool
       mutable Context: SemanticContext
       mutable CaptureFailure: bool
+      mutable HandlingFailure: bool
+      mutable PropagationAllowed: bool
+      mutable PropagationEdges: int
       mutable ExpectedType: TypeId option
       mutable ExpectedOrigin: TextRange option
       mutable ResultOrigin: TextRange option
@@ -97,6 +100,9 @@ module internal BodyState =
           BodyIsCleanup = header.IsCleanup
           Context = initialContext
           CaptureFailure = false
+          HandlingFailure = false
+          PropagationAllowed = false
+          PropagationEdges = 0
           ExpectedType = None
           ExpectedOrigin = None
           ResultOrigin = header.Syntax.ReturnType |> Option.map _.Range
@@ -260,6 +266,7 @@ module internal BodyState =
     type CaptureScope =
         private
             { PreviousFailure: bool
+              PreviousHandling: bool
               PreviousStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
               PreviousOwners: Set<LocalId>
               States: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> }
@@ -270,16 +277,20 @@ module internal BodyState =
         let previousOwners = bodyState.CapturedPatternOwners
         let states = ResizeArray()
         bodyState.CaptureFailure <- true
+        let previousHandling = bodyState.HandlingFailure
+        bodyState.HandlingFailure <- true
         bodyState.CapturedStates <- Some states
         bodyState.CapturedPatternOwners <- bodyState.PatternOwners
 
         { PreviousFailure = previous
+          PreviousHandling = previousHandling
           PreviousStates = previousStates
           PreviousOwners = previousOwners
           States = states }
 
     let leaveCaptured (bodyState: BodyBindingState) scope =
         bodyState.CaptureFailure <- scope.PreviousFailure
+        bodyState.HandlingFailure <- scope.PreviousHandling
         bodyState.CapturedStates <- scope.PreviousStates
         bodyState.CapturedPatternOwners <- scope.PreviousOwners
         Seq.toList scope.States
@@ -416,6 +427,9 @@ module internal BodyState =
         { AmbientFailureType: TypeId option
           CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
           CaptureFailure: bool
+          HandlingFailure: bool
+          PropagationAllowed: bool
+          PropagationEdges: int
           ExpectedType: TypeId option
           ExpectedOrigin: TextRange option
           ResultOrigin: TextRange option
@@ -437,6 +451,9 @@ module internal BodyState =
         { AmbientFailureType = state.AmbientFailureType
           CapturedStates = state.CapturedStates
           CaptureFailure = state.CaptureFailure
+          HandlingFailure = state.HandlingFailure
+          PropagationAllowed = state.PropagationAllowed
+          PropagationEdges = state.PropagationEdges
           ExpectedType = state.ExpectedType
           ExpectedOrigin = state.ExpectedOrigin
           ResultOrigin = state.ResultOrigin
@@ -461,6 +478,9 @@ module internal BodyState =
         state.CapturedStates <- None
         state.AmbientFailureType <- failureType
         state.CaptureFailure <- inferFailure
+        state.HandlingFailure <- false
+        state.PropagationAllowed <- false
+        state.PropagationEdges <- 0
         state.BodyResultType <- resultType
         state.ResultOrigin <- None
         state.ExpectedOrigin <- None
@@ -484,6 +504,9 @@ module internal BodyState =
         state.AmbientFailureType <- saved.AmbientFailureType
         state.CapturedStates <- saved.CapturedStates
         state.CaptureFailure <- saved.CaptureFailure
+        state.HandlingFailure <- saved.HandlingFailure
+        state.PropagationAllowed <- saved.PropagationAllowed
+        state.PropagationEdges <- saved.PropagationEdges
         state.ExpectedType <- saved.ExpectedType
         state.ExpectedOrigin <- saved.ExpectedOrigin
         state.ResultOrigin <- saved.ResultOrigin

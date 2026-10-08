@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Eq, Hash, Ord};
+
+@derive(Eq, Ord)
+struct Key { First: i32; Second: bool; }
+@derive(Eq, Hash, Ord)
+struct Empty { }
+@derive(Eq, Ord)
+struct Generic[T] { Item: T; }
+@derive(Eq, Ord)
+union Choice[T] { Empty, One(T), Pair(T, bool) }
+enum Tag { First, Second }
+@derive(Eq, Hash)
+struct Hashed { Item: Tag; }
+
+export func Main(): i32
+{
+    let first = Key { First: 1, Second: false };
+    let same = Key { First: 1, Second: false };
+    let second = Key { First: 1, Second: true };
+    if first != same or not (first < second) { return 1; }
+    let a = Generic { Item: first };
+    let b = Generic { Item: second };
+    if not (a < b) { return 3; }
+    let one: Choice[i32] = .One(2);
+    let pair: Choice[i32] = .Pair(1, false);
+    let pair2: Choice[i32] = .Pair(1, true);
+    if not (one < pair and pair < pair2) or pair == pair2 { return 4; }
+    return 42;
+}

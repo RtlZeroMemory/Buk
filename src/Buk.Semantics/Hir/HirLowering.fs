@@ -16,6 +16,7 @@ module internal HirLowering =
         match conversion with
         | BoundFailureIdentity -> HirFailureIdentity
         | BoundFailureFrom functionId -> HirFailureFrom functionId
+        | BoundFailureSet(source, target, members) -> HirFailureSetConversion(source, target, members)
 
     let private lowerCallFailure failure =
         match failure with
@@ -270,6 +271,7 @@ module internal HirLowering =
                     arms
                     |> List.map (fun arm ->
                         { Pattern = lowerPattern arm.Pattern
+                          Selection = arm.Selection
                           Condition = arm.Condition |> Option.map lowerExpression
                           Value = lowerExpression arm.Value
                           Origin = arm.Origin }),
@@ -332,7 +334,7 @@ module internal HirLowering =
         | BoundAwaitFor(body, origin) -> HirAwaitFor(List.map lowerStatement body, origin)
         | BoundBlock(body, origin) -> HirBlock(List.map lowerStatement body, origin)
 
-    let private lowerTypeDefinition (definition: SemanticTypeDefinition) =
+    let lowerTypeDefinition (definition: SemanticTypeDefinition) =
         { TypeId = definition.TypeId
           Name = definition.Name
           Representation = definition.Representation
@@ -351,6 +353,7 @@ module internal HirLowering =
             | EnumType -> HirEnum
             | FlagsEnumType -> HirFlagsEnum
             | UnionType -> HirUnion
+            | FailureSetType members -> HirFailureSet members
             | OpaqueType representation -> HirOpaque representation
             | ErasedInterfaceType interfaceId -> HirErasedInterface interfaceId
             | BoxType payload -> HirBox payload
@@ -553,6 +556,7 @@ module internal HirLowering =
           MainFunctionId = program.Main |> Option.map _.FunctionId
           CExports = program.Module.CExports
           Types = program.Module.Types |> List.map lowerTypeDefinition
+          StableTypeKeys = program.Module.StableTypeKeys
           TypeTemplates =
             program.Module.TypeTemplates
             |> List.map (fun template ->
@@ -766,6 +770,7 @@ module internal HirLowering =
           MainFunctionId = Some main
           CExports = []
           Types = types
+          StableTypeKeys = Map.empty
           TypeTemplates = []
           TypeApplications = []
           TypeConstructors = []

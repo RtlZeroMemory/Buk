@@ -373,10 +373,9 @@ pin behavior; matching callable contracts do not justify removing that choice.
 `From[Source]` consumes its source under [failure](failure.md). It is the sole
 implicit typed-failure conversion edge: one visible selected safe Direct,
 pure/noalloc/infallible/no_panic/no_trap edge. Ordinary assignments, arguments
-and constructor applications gain no implicit conversion. Unannotated iterator
-merging and Collect retain their strict contracts; the explicit per-operation
-error-target experiment in [iteration](iteration.md) requires its separate
-admission gate and never authorizes common-error search.
+and constructor applications gain no implicit conversion. Iterator adapters and
+Collect compose errors as failure sets ([iteration](iteration.md)); there is no
+common-error search.
 Adding a public From conformance is a semantic API addition that can make
 previously invalid source valid; removal or weakened eligibility is breaking.
 An exported nongeneric body need not project an internally selected From edge,
@@ -455,7 +454,15 @@ outermost nominal head constructor. A local argument inside a foreign head is
 not ownership of that head; a type alias does not change ownership. A local
 opaque wrapper is a new owned nominal head. Structural heads have no local
 nominal constructor, so only the interface owner or the existing compiler-known
-intrinsic owner may supply their conformances. Blanket bare-parameter heads
+intrinsic owner may supply their conformances. A builtin head (a scalar, a
+builtin template application such as `Box[T]` or `List[T]`, a tuple, callable
+or fixed array) has no package owner either; besides the interface owner, the
+package that owns the outermost nominal head of an interface argument may
+declare it for that instantiation (`conform u64 to From[Meters]` in the package
+of `Meters`, not `From[List[Meters]]`), as proposed in
+[BH1](../development/decision-log.md#2026-10-07-builtin-head-conformance-ownership-through-an-interface-argument-bh1).
+Any other declaration is rejected (SEM414), and projection publishes by the same
+rule. Blanket bare-parameter heads
 remain absent. Derives follow the same rules as handwritten declarations.
 
 Legal ownership is necessary but does not prove uniqueness. Reject duplicate

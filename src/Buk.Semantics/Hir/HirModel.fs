@@ -83,6 +83,15 @@ type HirUnaryOperator =
 type HirFailureConversion =
     | HirFailureIdentity
     | HirFailureFrom of FunctionId
+    | HirFailureSetConversion of source: TypeId * target: TypeId * members: (TypeId * FunctionId option) list
+
+[<RequireQualifiedAccess>]
+module HirFailureConversion =
+    let targets =
+        function
+        | HirFailureIdentity -> []
+        | HirFailureFrom target -> [ target ]
+        | HirFailureSetConversion(_, _, members) -> members |> List.choose snd
 
 type HirCallFailure =
     | HirPropagate of HirFailureConversion
@@ -163,10 +172,14 @@ module HirPattern =
         | HirAlternativePattern members -> CoverAlternative(List.map coverage members)
 
 type HirMatchArm =
-    { Pattern: HirPattern
-      Condition: HirExpression option
-      Value: HirExpression
-      Origin: TextRange }
+    {
+        Pattern: HirPattern
+        /// A source type-ascribed arm's selected member; verified against the pattern.
+        Selection: TypeId option
+        Condition: HirExpression option
+        Value: HirExpression
+        Origin: TextRange
+    }
 
 and HirExpressionKind =
     | HirConstantParameter of TypeId
@@ -438,6 +451,25 @@ module HirValueIf =
 // or interpreting calls, ownership or effects.
 [<RequireQualifiedAccess>]
 module HirExpression =
+    let failureDisposition (expression: HirExpression) =
+        match expression.Kind with
+        | HirCall(_, _, failure, _)
+        | HirCallableCall(_, _, failure, _)
+        | HirInterfaceCall(_, _, _, _, failure, _, _) -> failure
+        | HirBoxCreate(_, failure, _)
+        | HirListReserve(_, _, failure)
+        | HirListAdd(_, _, _, _, _, _, failure)
+        | HirSmallListSet(_, _, _, _, _, _, failure)
+        | HirMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
+        | HirFail(_, _, _, failure)
+        | HirTryResult(_, _, _, _, _, _, _, failure) -> Some failure
+        | _ -> None
+
+    let conversionTargets expression =
+        match failureDisposition expression with
+        | Some(HirPropagate conversion) -> HirFailureConversion.targets conversion
+        | _ -> []
+
     let rec statementRoots =
         function
         | HirLocalDeclaration(_, _, value, _)
@@ -590,6 +622,7 @@ type HirTypeKind =
     | HirEnum
     | HirFlagsEnum
     | HirUnion
+    | HirFailureSet of TypeId list
     | HirTuple of TypeId list
     | HirOpaque of TypeId
     | HirErasedInterface of InterfaceId
@@ -608,6 +641,14 @@ type HirTypeKind =
     | HirRawPointer of CPointerKind * TypeId
     | HirCFunctionPointer of CCallingConvention * TypeId list * TypeId
     | HirCallable of CallableContract
+
+[<RequireQualifiedAccess>]
+module HirTypeKind =
+    let isUnion =
+        function
+        | HirUnion
+        | HirFailureSet _ -> true
+        | _ -> false
 
 type HirCaseDefinition =
     { CaseId: CaseId
@@ -670,6 +711,7 @@ module HirTypeDefinition =
         | HirEnum
         | HirFlagsEnum
         | HirUnion
+        | HirFailureSet _
         | HirTuple _
         | HirCallable _
         | HirCFunctionPointer _ -> DeclaredRepresentation
@@ -721,7 +763,7 @@ module HirTypeDefinition =
         =
         fixedArrays.ContainsKey typeId
         || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-            | Some(HirStruct | HirViewStruct | HirUnion | HirTuple _ | HirOpaque _ | HirSmallList _ | HirSmallListIterator _ | HirAtomic _) ->
+            | Some(HirStruct | HirViewStruct | HirUnion | HirFailureSet _ | HirTuple _ | HirOpaque _ | HirSmallList _ | HirSmallListIterator _ | HirAtomic _) ->
                 true
             | _ -> false)
 
@@ -754,6 +796,7 @@ module HirTypeDefinition =
         | HirViewStruct -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
         | HirStruct
         | HirUnion
+        | HirFailureSet _
         | HirEnum -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
         | HirTuple elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
         | HirOpaque representation ->
@@ -1105,6 +1148,7 @@ type HirProgram =
       EntryFailureReports: Map<FunctionId, EntryFailureReport>
       CExports: (FunctionId * string) list
       Types: HirTypeDefinition list
+      StableTypeKeys: Map<TypeId, string>
       // The declaring module of each named type: a source type's module record (MD1), an imported
       // type's `<package>/<module>` from the key its import resolved. Names are unique per module.
       TypeModules: Map<TypeId, string>

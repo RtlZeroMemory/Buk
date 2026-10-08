@@ -29,20 +29,20 @@ struct Counter
 
 conform Counter to Iterator;
 
-func First(take mapped: MapIterator[Counter, i32, Never, Never]): i32
+func First(take mapped: MapIterator[Counter, i32, Never]): i32
 {
     var source = mapped;
-    return match (await source.Next()) { .None => 0, .Some(value) => value, };
+    return match ( source.Next()) { .None => 0, .Some(value) => value, };
 }
 
 func Written(in storage: Allocator): bool fails AllocError
 {
-    var builder = StringBuilder.Create(0);
-    WriteRune(change builder, 'k');
+    var builder = try StringBuilder.Create(0);
+    try WriteRune(change builder, 'k');
     let digits: u8 = 255;
-    Hex(digits).Display(change builder);
+    try Hex(digits).Display(change builder);
     let value: u16 = 300;
-    value.Display(change builder);
+    try value.Display(change builder);
     let text = builder.Build();
     return TextEquals(text.AsView(), "kff300");
 }
@@ -51,8 +51,8 @@ func Written(in storage: Allocator): bool fails AllocError
 
 func Mapped(in storage: Allocator): bool fails AllocError
 {
-    var map = StringMap[i32].Create(1);
-    let key = String.ToOwned("answer");
+    var map = try StringMap[i32].Create(1);
+    let key = try String.ToOwned("answer");
     map.Add(take key, 42) catch { _ => {}, };
     return match map.Get("answer") { .None => false, .Some(value) => value == 42, };
 }
@@ -60,9 +60,9 @@ func Mapped(in storage: Allocator): bool fails AllocError
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: 3 };
-    if await First(counter.Map(|value| value * 10)) != 30 { return 1; }
-    if not Written() { return 2; }
-    if not Mapped() { return 3; }
+    if  First(counter.Map(|value| value * 10)) != 30 { return 1; }
+    if not try Written() { return 2; }
+    if not try Mapped() { return 3; }
     if not TextStartsWith("kernel", "ker") { return 4; }
     if not TextContains("kernel", "rne") { return 5; }
     let byte: u8 = 1;
@@ -76,5 +76,5 @@ func Run(in storage: Allocator): i32 fails AllocError
 
 export func Main(in storage: Allocator): i32
 {
-    return await Run() catch { _ => 8, };
+    return  Run() catch { _ => 8, };
 }

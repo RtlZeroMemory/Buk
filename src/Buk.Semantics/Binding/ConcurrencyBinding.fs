@@ -236,7 +236,7 @@ module internal ConcurrencyBinding =
     // Ordinary for binding has completed. Mark its protocol Next call at the
     // generated loop condition; descend through wrapping blocks, not loop bodies,
     // so nested iteration retains its own independently bound await behavior.
-    let awaitFor range statement =
+    let awaitFor range (fixes: ResizeArray<CanonicalFixCandidate>) statement =
         let markNext (expression: BoundExpression) =
             match expression.Kind with
             | BoundIs(next, pattern, patternLocalIds, bindings, negated) ->
@@ -259,7 +259,11 @@ module internal ConcurrencyBinding =
                                 bindings,
                                 negated
                             ) }
-                | _ -> expression
+                | _ ->
+                    // Builtin range/span iteration has a Direct primitive Next;
+                    // no callable protocol site is introduced by its lowering.
+                    Execution.redundantAwaitFix range |> Option.iter fixes.Add
+                    expression
             | _ -> expression
 
         let rec markLoop (statement: BoundStatement) =

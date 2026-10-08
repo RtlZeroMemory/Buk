@@ -48,7 +48,8 @@ attribute_segment = name | "export" ;
 
 function      = [ "extern" ], [ "unsafe" ], "func", name,
                 [ generic_params ], parameters, [ ":", type ],
-                [ "fails", [ type ] ], function_tail ;
+                [ "fails", [ failure_type ] ], function_tail ;
+failure_type  = type, { "|", type } ;
 function_tail = [ execution ], [ facts ], [ requires_clause ], ";" |
                 [ execution ], [ facts ], [ requires_clause ],
                 ( block | "=", expression, ";" ) ;
@@ -62,7 +63,7 @@ parameter     = receiver | storage_destination | using_parameter |
 callback_parameter = "func", [ passing_mode ], parameter_name,
                 "(", [ callable_parameter,
                 { ",", callable_parameter }, [ "," ] ], ")",
-                [ ":", type ], [ "fails", type ], [ execution ],
+                [ ":", type ], [ "fails", failure_type ], [ execution ],
                 [ callback_facts ] ;
 callback_facts = "[", callback_fact, { ",", callback_fact }, "]" ;
 callback_fact = "noalloc" | "nonblocking" | "no_panic" | "no_trap" ;
@@ -195,10 +196,12 @@ scratch_stmt    = "scratch", expression, "as", name, block ;
 pattern         = or_pattern ;
 or_pattern      = bind_pattern, { "|", bind_pattern } ;
 bind_pattern    = [ name, "@" ], primary_pattern ;
-primary_pattern = "_" | binding_pattern | pattern_literal | tuple_pattern |
+primary_pattern = "_" | binding_pattern | typed_pattern | pattern_literal |
+                  tuple_pattern |
                   case_path, [ product_pattern | tuple_pattern ] |
                   range_pattern | quote_pattern ;
 binding_pattern = [ "take" ], name ;
+typed_pattern   = [ "take" ], name, ":", type ;
 
 expression      = assignment ;
 assignment      = catch_expr, [ assign_op, assignment ] ;
@@ -311,6 +314,12 @@ another block that may end with a value): there an `if … else …` whose branc
 yield a value and that closes the block is the block's `conditional_expression`
 tail. In statement position an `if` is always a statement, so its branch blocks
 have no tail.
+
+A `failure_type` written with `|` is a failure set
+([failure](failure.md)); `|` there is the set separator, distinct from the
+or-pattern `|` of `or_pattern`. A `typed_pattern` (`error: ParseError`) selects
+the failure-set member of that type in a `catch` or `match` arm and binds it;
+over a subject of exactly that type it binds the whole subject.
 
 ## Meta grammar completion
 
@@ -496,8 +505,9 @@ lane admits named free/inherent/interface-default bodies; source conformance
 method generators reject until separately admitted. Generated result
 conformances do not widen that source grammar scope.
 `yields T` and `: Return` are mutually exclusive; extern/compile-time-only/bodyless/expression
-bodies reject. Bare `fails` inference is not added for generators: absent means
-Never, otherwise the Error type is written (possibly an ordinary generic).
+bodies reject. A private generator may write bare `fails`, inferring the
+normalized failure set of its escaping failures (IT4); otherwise absent means
+Never and the Error type is written (possibly an ordinary generic or a set).
 `yield` is a statement scoped to the nearest generator body; return-with-value
 rejects. In the first alternative, next is reserved contextually at the start
 of the yield operand for the second alternative; parentheses disambiguate a

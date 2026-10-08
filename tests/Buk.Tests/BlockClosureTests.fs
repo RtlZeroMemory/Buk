@@ -30,13 +30,15 @@ type BlockClosureTests() =
         | Ok _ -> failwith "generic callback changed the required failure contract"
 
     [<Fact; Trait("Category", "Callable")>]
-    member _.``generic callback failure inference requires one native error type``() =
+    member _.``generic callback failure inference normalizes distinct failures into one set``() =
+        // IT1/IT4 replaced the former one-native-type rule: the callback's
+        // contract is bool | i32 and the generic E receives that set.
         let source =
-            "module Main; func First(): i32 fails i32 { fail 1; } func Second(): i32 fails bool { fail true; } func With[E](func action(): i32 fails E): i32 fails E { return action(); } export func Main(): i32 { return With(|| { First(); return Second(); }) catch { _ => 42, }; }"
+            "module Main; func First(): i32 fails i32 { fail 1; } func Second(): i32 fails bool { fail true; } func With[E](func action(): i32 fails E): i32 fails E { return try action(); } export func Main(): i32 { return With(|| { let first = try First(); return try Second(); }) catch { error: i32 => 40, error: bool => 42, }; }"
 
         match Helpers.bind source with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM128")
-        | Ok _ -> failwith "ambiguous native failure types were inferred"
+        | Ok _ -> ()
+        | Error diagnostics -> failwithf "expected the callback set to bind, got %A" diagnostics
 
     [<Theory; InlineData("Failing()"); InlineData("{ return Failing(); }"); Trait("Category", "Callable")>]
     member _.``outer catch cannot widen an infallible callback contract``(body: string) =

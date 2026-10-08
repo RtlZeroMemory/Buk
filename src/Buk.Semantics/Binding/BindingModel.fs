@@ -252,6 +252,7 @@ type BindingImports =
       FixedArrays: SemanticFixedArray list
       Functions: ImportedFunction list
       FunctionTemplates: ImportedGenericFunction list
+      ExecutionBodies: Map<FunctionId, ExecutionBodyDependencies>
       FunctionApplications: SemanticFunctionApplication list
       Interfaces: SemanticInterface list
       Conformances: SemanticConformance list
@@ -277,6 +278,7 @@ module BindingImports =
           FixedArrays = []
           Functions = []
           FunctionTemplates = []
+          ExecutionBodies = Map.empty
           FunctionApplications = []
           Interfaces = []
           Conformances = []

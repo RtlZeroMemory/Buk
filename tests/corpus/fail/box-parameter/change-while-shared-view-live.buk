@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 11:5
+// D19: an exclusive loan conflicts with a live shared view of the same Box.
+module Main;
+struct Cell { Value: i32; }
+func Set(change value: Box[Cell]) { let payload = value.GetMut(); payload.Value = 42; }
+export func Main(in storage: Allocator): i32 {
+    var box = Box[Cell].Create(Cell { Value: 1 }) catch { _ => trap, };
+    let shared = box.Get();
+    Set(change box);
+    return shared.Value;
+}

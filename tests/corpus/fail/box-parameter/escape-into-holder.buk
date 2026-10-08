@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 14:5
+// D19: a View stored from a Look Box parameter keeps the Box borrowed while the holder lives.
+module Main;
+struct Cell { Value: i32; }
+struct Holder { Seen: View[Cell]; }
+func Keep(value: Box[Cell]): Holder { return Holder { Seen: value.Get() }; }
+export func Main(in storage: Allocator): i32 {
+    var box = Box[Cell].Create(Cell { Value: 42 }) catch { _ => trap, };
+    let held = Keep(box);
+    let payload = box.GetMut();
+    payload.Value = 1;
+    return held.Seen.Value;
+}

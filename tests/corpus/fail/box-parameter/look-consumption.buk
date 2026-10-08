@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207 @ 7:47
+// D19: a Look Box parameter never transfers the caller's owner.
+module Main;
+struct Cell { Value: i32; }
+func Invalid(value: Box[Cell]): Cell { return value.IntoInner(); }
+export func Main(): i32 { return 42; }
