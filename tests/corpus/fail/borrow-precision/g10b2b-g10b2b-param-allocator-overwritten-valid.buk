@@ -1,6 +1,9 @@
-// corpus: run
+// corpus: fail
 // deps: Std.Kernel
-// expect-exit: 42
+// expect-error: SEM329 @ 18:50
+// A3 (PR69 review, ruling REJECT): the replacement's allocation can Panic inside the scratch
+// block while 'outer' still holds the scratch-allocated list, whose drop would then use
+// the freed scratch allocator. Formerly a run case.
 // Exact surviving probe: tests/borrow-matrix/g10b2b/g10b2b-param-allocator-overwritten-valid.buk
 module Main;
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

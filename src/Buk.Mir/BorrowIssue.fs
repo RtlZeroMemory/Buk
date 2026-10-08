@@ -2059,6 +2059,131 @@ module internal BorrowIssue =
                 | _ -> ()
             | _ -> ()
 
+    // A return, failure or Panic exit taken inside a scratch block ends that scratch region
+    // before the owners declared outside the block are dropped (after it, by this frame's
+    // cleanups or by a caller). An outer owner (or Change parameter) that still holds
+    // storage allocated in the region would be dropped through the freed scratch allocator
+    // (G10B2's drop-after-region rule, ruling A3), exactly as on the normal path at the
+    // block's end (SEM329). Trap runs no cleanup, so it is no such exit.
+    let private rejectExitScratchHolders (context: LoanIssueContext) =
+        let recovery = context.Recovery
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+        let scratchLocals = (MirFacts.functionStructures () recovery.Function).ScratchLocals
+
+        let instructionAt point =
+            match Map.tryFind point graph.Entries with
+            | Some(instruction, _) -> instruction
+            | None -> None
+
+        // Points reachable from the successors of `starts` without entering a point that
+        // `blocks` names: one bounded worklist.
+        let reachableAvoiding (starts: PointId seq) blocks =
+            let seen = HashSet<PointId>()
+            let pending = Queue<PointId>()
+            let mutable work = 0
+
+            for start in starts do
+                for next in Map.tryFind start graph.FlowSuccessors |> Option.defaultValue [] do
+                    pending.Enqueue next
+
+            while pending.Count > 0 do
+                work <- work + 1
+
+                if work > QueryLimits.defaults.MaxMirWork then
+                    RecoveryProblem.set recovery.Problem
+                    <| Some "MIR061 scratch exit recovery exceeds the bounded work limit"
+
+                    pending.Clear()
+                else
+                    let current = pending.Dequeue()
+
+                    if not (blocks current) && seen.Add current then
+                        for next in Map.tryFind current graph.FlowSuccessors |> Option.defaultValue [] do
+                            pending.Enqueue next
+
+            seen
+
+        let declarationPoints local =
+            graph.Entries
+            |> Map.toSeq
+            |> Seq.choose (fun (point, (instruction, _)) ->
+                instruction
+                |> Option.bind MirInstruction.declaration
+                |> Option.filter (fun (declared, _, _) -> declared = local)
+                |> Option.map (fun _ -> point))
+            |> Seq.toList
+
+        let exits =
+            recovery.Function.Blocks
+            |> List.choose (fun block ->
+                match block.Terminator with
+                | Some(MirReturn _)
+                | Some(MirFail _)
+                | Some MirPanic ->
+                    match recovery.PointIds.TryGetValue((block.Id, block.Instructions.Length)) with
+                    | true, point -> Some(block, point)
+                    | _ -> None
+                | _ -> None)
+
+        if not exits.IsEmpty then
+            for scratch in scratchLocals do
+                let ends point =
+                    instructionAt point |> Option.bind MirInstruction.storageEnd = Some scratch
+
+                // The scratch region's extent: every point reachable from its declaration
+                // before its lexical end.
+                let region = reachableAvoiding (declarationPoints scratch) ends
+
+                let insideRegion local =
+                    declarationPoints local |> List.exists region.Contains
+
+                let regionEnds = graph.Entries |> Map.keys |> Seq.filter ends |> Seq.toList
+
+                // Every (holder, held points) pair of the region's backing loans on holders
+                // declared outside it: the holder keeps the stored value until it is wholly
+                // replaced, moved away or its own storage ends.
+                let holdings =
+                    [ for issue, carriers in context.State.Issues do
+                          if issue.Kind = BackingLoan && issue.Place.Root = scratch then
+                              for carrier in carriers do
+                                  let holder = carrier.Root
+
+                                  if holder <> scratch && not (insideRegion holder) then
+                                      let releases point =
+                                          match instructionAt point with
+                                          | Some instruction ->
+                                              MirInstruction.wholeDefinition instruction
+                                              |> Option.exists (fun (local, _) -> local = holder)
+                                              || MirInstruction.retiredLocal instruction = Some holder
+                                              || MirInstruction.storageEnd instruction = Some holder
+                                          | None -> false
+
+                                      yield holder, reachableAvoiding [ issue.Point ] releases ]
+
+                // A holder that still holds the storage at the block's lexical end is the
+                // normal path's scope-end conflict (SEM329 there); the exit rule adds only
+                // the holders that every normal path releases in time.
+                let normalEndHolders =
+                    holdings
+                    |> List.filter (fun (_, held) -> regionEnds |> List.exists held.Contains)
+                    |> List.map fst
+                    |> Set.ofList
+
+                for holder, held in holdings do
+                    if not (normalEndHolders.Contains holder) then
+                        exits
+                        |> List.tryFind (fun (_, point) -> region.Contains point && held.Contains point)
+                        |> Option.iter (fun (block, _) ->
+                            if recovery.Problem.Rule.IsNone then
+                                RecoveryProblem.setRule
+                                    recovery.Problem
+                                    { BorrowRecoveryFacts.violation
+                                          recovery
+                                          ScratchRegionExitHolder
+                                          (Some(block.Id, block.Instructions.Length)) with
+                                        SourceLocal = Some holder }
+                                    "MIR061 an owner holding scratch storage outlives its region on an exit")
+
     // The loans one value issues for the carrier it is stored into (LoanCarrier):
     // capture loans, held write-token reborrows, partitions, compiler-known views and
     // borrowing call results, recovered through every local the value loads.
@@ -2332,6 +2457,8 @@ module internal BorrowIssue =
         issuePartitionAliases context
 
         rejectExitScratchBacking context
+
+        rejectExitScratchHolders context
 
         addAliasAuthorities context
 

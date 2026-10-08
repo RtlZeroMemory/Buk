@@ -457,6 +457,7 @@ module internal MirSourceDiagnostics =
 
             let backing = quoted "what it borrows from" (nameIn tokens sourced.SourceOrigin)
             let lentArgument = quoted "an argument" (nameIn tokens sourced.SourceOrigin)
+            let holder = quoted "an owner" (nameIn tokens sourced.SourceOrigin)
 
             let id, message, advice =
                 match sourced.Violation.Rule with
@@ -476,6 +477,10 @@ module internal MirSourceDiagnostics =
                     "SEM351",
                     $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
                     "return or store an owned value instead of the borrowed one"
+                | ScratchRegionExitHolder ->
+                    "SEM329",
+                    $"this exit from a scratch block in {functionName} ends its scratch region while {holder} still holds storage allocated in it; dropping that owner later would use the freed scratch allocator",
+                    "replace, move or release the owner before this exit, or allocate it outside the scratch region"
                 | FrameEnvironmentEscape ->
                     "SEM351",
                     $"a closure in {functionName} escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame",

@@ -1,0 +1,47 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A3 twins (PR69 review): the region's exits are rejected only for an owner declared outside
+// the block that still holds scratch storage. Valid here: an outer owner replaced before
+// the block ends (no exit between), an inner owner dropped before its region ends on an
+// early return, and a Trap exit, which runs no cleanup. Adopt cannot Panic, so storing
+// the scratch list into the outer owner opens no Panic exit.
+module Main;
+func Adopt(change out: List[u32], take value: List[u32]) [noalloc, no_panic] { out = value; }
+func Inner(flag: bool, in storage: Allocator): i32
+{
+    scratch 256 as temp
+    {
+        var inner = List[u32].Create(1) catch { _ => trap, };
+        let values = List[u32].Create(4, in: temp) catch { _ => trap, };
+        Adopt(change inner, take values);
+        if flag { return 20; }
+    }
+    return 0;
+}
+func Trapping(flag: bool, in storage: Allocator): i32
+{
+    var outer = List[u32].Create(1) catch { _ => trap, };
+    var spare = List[u32].Create(1) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        let values = List[u32].Create(4, in: temp) catch { _ => trap, };
+        Adopt(change outer, take values);
+        if flag { trap; }
+        outer = spare;
+    }
+    return 10;
+}
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[u32].Create(1) catch { _ => trap, };
+    var spare = List[u32].Create(1) catch { _ => trap, };
+    scratch 256 as temp
+    {
+        let values = List[u32].Create(4, in: temp) catch { _ => trap, };
+        Adopt(change outer, take values);
+        // Replaced without an allocation (no exit) before the block ends.
+        outer = spare;
+    }
+    return Inner(true) + Trapping(false) + 12;
+}

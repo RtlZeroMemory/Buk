@@ -1771,6 +1771,9 @@ type MirSourceRule =
     /// A borrowed value escapes into storage, a result or a failure without an authenticated
     /// relation to what it borrows from.
     | BorrowedResultEscape
+    /// A return, failure or Panic exit leaves a scratch block while an owner declared
+    /// outside it still holds storage allocated in the region (SEM329 on that exit).
+    | ScratchRegionExitHolder
     /// A callable whose captured environment lives in this function's frame escapes into
     /// storage, a result or a failure that outlives the frame (G12).
     | FrameEnvironmentEscape
