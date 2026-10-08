@@ -210,6 +210,7 @@ Dispositions of the 23 rows of run 5dd0dd70 (all pass in b7c605fa):
 | Census refresh | manifest.json | done | `census-g6-head` (1074ae46 bukc): 45/74 match; rr11 re-dispositioned (obsolete-oracle, SEM351) |
 | Evidence claims for the four new ledger evidence IDs | `evidence-claims.json` | done | F# test names only (corpus names move with the shard index); each passed in b7c605fa and in a0761998 |
 | Final full affected selection (`test -Affected -AllowFullSuite`, authorized once; stack-size variables, no DOTNET_PROCESSOR_COUNT) | b123f2c1 | done | run `a0761998`: 8030/8030 passed, 0 failed, in 14 m 53 s: 3977 corpus rows (CorpusTests0-15), BorrowMatrixSampleShard0-3Tests 4/4, the BorrowMatrix tool, engine and snapshot tests, and every evidence-claims test |
+| `check` on d5b66c8a failed: "implementation group compile order differs for src/Buk.Mir/MirMaterialization.fs". The 556a41dc checkpoint reordered Buk.Mir.fsproj (MirRelationInference after BorrowRecovery; BorrowPlaces and MirStoreRecovery first) and added MirRelationCatalog.fs without updating the mir group of status/compiler-architecture.json | status/compiler-architecture.json | done (24384c13): the group follows the compile order, classifies MirRelationCatalog and names both new owners in its state lifetime. No F# test reads the ledger (test-affinity), so run a0761998 stands | `check` on the final candidate |
 
 ## Handoff items and umbrella requirements
 
