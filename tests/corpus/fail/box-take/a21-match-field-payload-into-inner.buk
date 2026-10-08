@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM207 @ 13:69
+// K37 A21: a match over a field of a taken struct keeps borrowing the field (BA10), so
+// Box.IntoInner on its payload binding is rejected at the call instead of the former
+// infrastructure HIR054. Its moving spelling is a field transfer, then a match.
+module Main;
+union Maybe { Nothing, Some(Box[i32]) }
+struct Node { Value: i32; Next: Maybe; }
+func Pop(take node: Node): i32
+{
+    let value = node.Value;
+    return match node.Next { .Nothing => value, .Some(b) => value + b.IntoInner(), };
+}
+export func Main(in storage: Allocator): i32
+{
+    let node = Node { Value: 2, Next: Maybe.Some(Box[i32].Create(40) catch { _ => trap, }) };
+    return Pop(take node);
+}

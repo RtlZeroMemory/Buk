@@ -8988,6 +8988,12 @@ module internal BodyBinding =
                                         range
                                         "Box.IntoInner requires ownership of its receiver"
                                 )
+                            // A read through a local's view (a BA10 field alias of a borrowed
+                            // match or `is` payload) lends its Box, as a View local does.
+                            elif (PlaceBinding.viewReadOfLocal receiver).IsSome then
+                                Error(
+                                    diagnostic "SEM207" bodyTree range "Box.IntoInner cannot take a Box through a view"
+                                )
                             else
                                 Ok
                                     { Kind =
@@ -10613,9 +10619,13 @@ module internal BodyBinding =
                                                 let local = bodyState.Locals[name.Text]
 
                                                 // A BA10 exclusive alias is matched in place
-                                                // through its MutView (aliasSubject); it stays.
+                                                // through its MutView (aliasSubject); it stays. A
+                                                // borrowed subject (a Look parameter) lends its
+                                                // payloads and is never retired by the match.
                                                 if
-                                                    local.Available && not (bodyState.FieldAliases.Contains local.Id)
+                                                    local.Available
+                                                    && not (bodyState.FieldAliases.Contains local.Id)
+                                                    && not (borrowedBound subject)
                                                 then
                                                     retire local |> ignore
 

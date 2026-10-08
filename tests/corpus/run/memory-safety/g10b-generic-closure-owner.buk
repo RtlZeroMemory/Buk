@@ -5,8 +5,8 @@
 // RuntimeCancellationTests "Box payload storage owners reclaim payload and Box exactly once"
 // counts each payload and Box reclaim natively.
 // Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-generic-closure-owner.buk.
-// G10R2 probe routed to G10B: the owner twin of g10b-generic-closure-scalar; Box of an owner
-// payload is not supported yet (SEM150), never an internal error.
+// G10R2 probe routed to G10B: the owner twin of g10b-generic-closure-scalar. A Box of an
+// owner payload was SEM150 before PR69 (BF-G10R2); it now runs (decision BP-NESTED-STORAGE).
 module Main;
 func Hold[T](take value: T, in storage: Allocator): i32
 {

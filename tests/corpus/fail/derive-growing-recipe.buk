@@ -1,9 +1,11 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM080
+// expect-error: SEM080 @ 12:1
+// expect-error: SEM150 @ 12:1
 // C11 / GR1 (ERROR-COMPOSE-001): a derived type whose recursive field instantiates
 // itself at a strictly larger argument (G[T] holds G[Box[T]]) has no finite
-// instantiation; it is a located error, never a hang or an internal error.
+// instantiation; it is a located error, never a hang or an internal error. PR69 review A11:
+// each problem is reported once at the template (SEM080 was duplicated, SEM150 tripled).
 module Main;
 import Std.Kernel.{Eq};
 

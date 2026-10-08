@@ -79,7 +79,7 @@ marks done; the last four rows are its gated follow-ups.
 | Overwritten carrier/target loan lifetime and reassignment origins | [RELATION-INFER-REASSIGN-001](slices/RELATION-INFER-REASSIGN-001.md); trim its umbrella overlap before assigning the survivors |
 | Scalar nested-argument over-retention | f09 / FR08 in the [borrow backlog](assessments/borrow-backlog-2026-09.md) |
 | Indexed element/token alias precision | i13 / FR25 and related holder/affine rows in the backlog and qualification; VIEW-TOKEN-EDGE-001 overlap first |
-| Surviving nested storage, temporary Box and complete-product loop restrictions | qualification's nested-storage and Box rows; [EDGE-RECLAIM-001](slices/EDGE-RECLAIM-001.md) where its remaining SEM151 owner applies; BOX-TAKE-PAYLOAD-001 itself is landed |
+| Surviving complete-product loop restrictions | qualification's complete-product rows. PR69 closed the nested-storage, SEM151 ([EDGE-RECLAIM-001](slices/EDGE-RECLAIM-001.md)) and temporary-Box rows and admitted Box payloads that own storage (decision BP-NESTED-STORAGE); recursive storage stays SEM150 |
 | Callable diagnostic clarity and constant-index effect precision | [DIAG-003](slices/DIAG-003.md), [CALLABLE-IDENTITY-EL1-001](slices/CALLABLE-IDENTITY-EL1-001.md) and the qualification's deferred diagnostic/effect rows |
 | Diagnostic columns of inline calls and BA13 panic-free operations | [DIAG-INLINE-ORIGIN-001](slices/DIAG-INLINE-ORIGIN-001.md) (queued; restores the columns PR69 relabelled) |
 | Views stored into fields of local holders | [FIELD-STORE-LOAN-001](slices/FIELD-STORE-LOAN-001.md) (queued; the six PR69 gated field-store rows) |

@@ -58,6 +58,8 @@ pinned at today's conservative outcome, with a header that names this slice.
 | fail/borrow-precision/box-take-assign-field-valid | SEM351 @16:5 | back to run/, exit 42 |
 | fail/borrow-precision/field-carrier-source-still-live | SEM351 @13:5 | SEM202 at the write `a[0] = 7` |
 | fail/borrow-precision/carrier-change-rearranges-field-live | SEM351 @16:5 | SEM202 at the later conflicting write |
+| roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var | SEM351 (census) | exit 42 |
+| roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh | SEM351 (census) | exit 42 |
 
 ## Negatives that must stay rejected
 

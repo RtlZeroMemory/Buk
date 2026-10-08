@@ -1,7 +1,8 @@
 // corpus: run
 // deps: Std.Kernel, Std.Memory
 // expect-exit: 42
-// A catch arm that binds an owned List from the failure and leaves it unmoved is rejected.
+// A catch arm that binds an owned List from the failure and leaves it unmoved reclaims it at
+// the arm's end (EDGE-RECLAIM-001's SEM151 part, landed in PR69; formerly rejected).
 module Main;
 
 union Holder { Full(List[u32]), Empty }
