@@ -1013,6 +1013,10 @@ module internal TypeDefinitions =
           MustDropScopes: (TextRange * Set<TypeId>) list
           // Box construction sites in source bodies: the payload and the expression.
           BoxConstructions: (TypeId * TextRange) list
+          // Owned locals and Take parameters still available at a suspension point (an
+          // `await`, or the implicit await of each `await for` step): the binding's type
+          // and name, and the suspension. A cancelled frame reclaims them implicitly.
+          SuspensionHolds: (TypeId * string * TextRange) list
           Describe: TypeId -> string }
 
     // RS3: whether a type has a finite value, as a formula over other types.
@@ -1320,11 +1324,13 @@ module internal TypeDefinitions =
                     | _ -> ()
 
         // RS2's template rule: in a function or conformance template whose `T` may carry a
-        // cleanup obligation, a collection payload and a Box construction would reclaim
-        // implicitly, so a storage-recursive component they reach must stay obligation-free
-        // with `T` counted as a root. Every other position (a local or parameter of the
-        // recursive type, IntoInner, conformance heads, Look-only derived methods) disposes
-        // explicitly under the existing MustDrop rules.
+        // cleanup obligation, a collection payload, a Box construction and a value held
+        // across a suspension point (whose frame a cancellation reclaims; amendment K42)
+        // would reclaim implicitly, so a storage-recursive component they reach must stay
+        // obligation-free with `T` counted as a root. Every other position (a local or
+        // parameter of the recursive type, IntoInner, conformance heads, Look-only derived
+        // methods) disposes explicitly under the existing MustDrop rules, and MP1 leaves no
+        // implicit cleanup on a Panic edge.
         let scopeOf (syntax: TextRange) =
             facts.MustDropScopes
             |> List.filter (fun (range, _) ->
@@ -1357,6 +1363,8 @@ module internal TypeDefinitions =
 
             found
 
+        let reportedHolds = HashSet<TextRange * string>()
+
         let templateReport (syntax: TextRange) (subject: string) payload =
             match scopeOf syntax with
             | Some permitted when not permitted.IsEmpty && not (reportedSyntaxes.Contains syntax) ->
@@ -1383,6 +1391,24 @@ module internal TypeDefinitions =
 
         for payload, syntax in facts.BoxConstructions do
             templateReport syntax $"constructing 'Box[{facts.Describe payload}]'" payload
+
+        // One report per held binding and suspension, located at the suspension.
+        for typeId, name, suspension in facts.SuspensionHolds do
+            match scopeOf suspension with
+            | Some permitted when not permitted.IsEmpty && not (reportedHolds.Contains((suspension, name))) ->
+                match reachedObligation permitted typeId with
+                | Some(root, path) ->
+                    reportedHolds.Add((suspension, name)) |> ignore
+
+                    errors.Add(
+                        diagnostic
+                            "SEM150"
+                            facts.Tree
+                            suspension
+                            $"holding '{name}' ({facts.Describe typeId}) across this suspension in a template whose type parameter may carry a cleanup obligation would leave its recursive storage to the frame's implicit reclaim on cancellation, and that storage carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                    )
+                | None -> ()
+            | _ -> ()
 
         errors
         |> Seq.sortBy (fun problem -> problem.Range |> Option.map _.Start |> Option.defaultValue -1)

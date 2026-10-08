@@ -101,6 +101,7 @@ module Binding =
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
                 let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
+                let suspensionHolds = ResizeArray<TypeId * string * TextRange>()
                 errors.AddRange derivation.Problems
                 canonicalFixCandidates.AddRange derivation.Fixes
 
@@ -529,7 +530,8 @@ module Binding =
                       ExpressionInferenceFacts = expressionInferenceFacts
                       UnsafeOperations = unsafeOperations
                       PatternCallChecks = patternCallChecks
-                      SyntheticTypeTemplates = syntheticTypeTemplates }
+                      SyntheticTypeTemplates = syntheticTypeTemplates
+                      SuspensionHolds = suspensionHolds }
 
                 // Preparation returns before recursive constants execute. This is
                 // the sole reverse edge from declaration completion into bodies;
@@ -1100,7 +1102,11 @@ module Binding =
                         | true, { Template = DeclaredTemplate template } -> Some template
                         | _ -> None
 
-                    let recursiveTypeFacts definitions boxConstructions : TypeDefinitions.RecursiveTypeFacts =
+                    let recursiveTypeFacts
+                        definitions
+                        boxConstructions
+                        suspensionHolds
+                        : TypeDefinitions.RecursiveTypeFacts =
                         { Tree = tree
                           Builtins = builtins
                           Definitions = definitions
@@ -1149,9 +1155,10 @@ module Binding =
                                     Some(header.Syntax.Range, permitted))
                             |> Seq.toList
                           BoxConstructions = boxConstructions
+                          SuspensionHolds = suspensionHolds
                           Describe = DeclarationCompletion.typeDisplay declarationState }
 
-                    errors.AddRange(TypeDefinitions.recursiveTypeProblems (recursiveTypeFacts definitionsById []))
+                    errors.AddRange(TypeDefinitions.recursiveTypeProblems (recursiveTypeFacts definitionsById [] []))
 
                     let definitionsById =
                         (definitionsById |> Map.toList)
@@ -1680,7 +1687,8 @@ module Binding =
                                 |> Map.ofSeq
 
                             // RS2 after body binding: applications that bodies requested, and the
-                            // template rule's Box constructions in template bodies.
+                            // template rule's Box constructions and suspension holds in template
+                            // bodies.
                             let boxConstructions =
                                 Seq.append functions (functionTemplates |> Seq.map _.Function)
                                 |> Seq.collect (fun function' ->
@@ -1708,7 +1716,9 @@ module Binding =
                                 |> Seq.toList
 
                             errors.AddRange(
-                                TypeDefinitions.recursiveTypeProblems (recursiveTypeFacts definitionsById boxConstructions)
+                                TypeDefinitions.recursiveTypeProblems (
+                                    recursiveTypeFacts definitionsById boxConstructions (List.ofSeq suspensionHolds)
+                                )
                             )
 
                             let closureEnvironmentTemplates =

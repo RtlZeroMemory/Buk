@@ -694,13 +694,56 @@ module internal LlvmCleanup =
         builder.BuildBr(complete) |> ignore
         builder.PositionAtEnd complete
 
+    // RS7: how DischargeRemaining and SmallList.Clear dispose of one remaining element. A
+    // non-zero dispatch word is the collection's discharge policy and runs unchanged. A zero
+    // word is the default no-op policy, which only an obligation-free payload carries; when
+    // that payload owns storage, the element's storage is still reclaimed, through the
+    // recursive reclaim routine where one applies (StorageReclaim, not semantic discharge).
+    let private disposeRemainingElement
+        (context: LLVMContextRef)
+        (builder: LLVMBuilderRef)
+        reclaimOwnedValue
+        (storagePayload: bool)
+        (dispatchWord: LLVMValueRef)
+        (zero64: LLVMValueRef)
+        (dispatchType: LLVMTypeRef)
+        (dispatch: LLVMValueRef)
+        payload
+        (element: LLVMValueRef)
+        (prefix: string)
+        =
+        if storagePayload then
+            let functionValue = builder.InsertBlock.Parent
+            let policy = context.AppendBasicBlock(functionValue, $"{prefix}_policy")
+            let reclaim = context.AppendBasicBlock(functionValue, $"{prefix}_reclaim")
+            let disposed = context.AppendBasicBlock(functionValue, $"{prefix}_disposed")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, dispatchWord, zero64, $"{prefix}_storage_only"),
+                reclaim,
+                policy
+            )
+            |> ignore
+
+            builder.PositionAtEnd policy
+            builder.BuildCall2(dispatchType, dispatch, [| element |], "") |> ignore
+            builder.BuildBr(disposed) |> ignore
+            builder.PositionAtEnd reclaim
+            (reclaimOwnedValue builder) payload element
+            builder.BuildBr(disposed) |> ignore
+            builder.PositionAtEnd disposed
+        else
+            builder.BuildCall2(dispatchType, dispatch, [| element |], "") |> ignore
+
     let dischargeSmallList
         (context: LLVMContextRef)
+        (unit: CodegenUnit)
         (mirTypes: Map<TypeId, MirTypeDefinition>)
         (unitType: LLVMTypeRef)
         (llvmType: TypeId -> LLVMTypeRef)
         (pointerType: LLVMTypeRef)
         (zero64: LLVMValueRef)
+        reclaimOwnedValue
         (addressOf: AddressOf)
         (functionState: FunctionState)
         prefix
@@ -745,11 +788,19 @@ module internal LlvmCleanup =
         let empty =
             builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, count, zero64, $"{prefix}_empty")
 
-        let trivial =
-            builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, dispatchWord, zero64, $"{prefix}_trivial")
+        let storagePayload = unit.Layout.Cleanup.StorageTypes.Contains payload
 
-        builder.BuildCondBr(builder.BuildOr(empty, trivial, $"{prefix}_skip"), doneBlock, loopBlock)
-        |> ignore
+        let skip =
+            if storagePayload then
+                empty
+            else
+                builder.BuildOr(
+                    empty,
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, dispatchWord, zero64, $"{prefix}_trivial"),
+                    $"{prefix}_skip"
+                )
+
+        builder.BuildCondBr(skip, doneBlock, loopBlock) |> ignore
 
         builder.PositionAtEnd loopBlock
         let remaining = builder.BuildPhi(context.Int64Type, $"{prefix}_remaining")
@@ -774,7 +825,19 @@ module internal LlvmCleanup =
         let element =
             builder.BuildLoad2(llvmType payload, elementAddress, $"{prefix}_element")
 
-        builder.BuildCall2(dispatchType, dispatch, [| element |], "") |> ignore
+        disposeRemainingElement
+            context
+            builder
+            reclaimOwnedValue
+            storagePayload
+            dispatchWord
+            zero64
+            dispatchType
+            dispatch
+            payload
+            element
+            prefix
+
         let loopTail = builder.InsertBlock
 
         builder.BuildCondBr(
@@ -798,6 +861,7 @@ module internal LlvmCleanup =
         (llvmType: TypeId -> LLVMTypeRef)
         (pointerType: LLVMTypeRef)
         (zero64: LLVMValueRef)
+        reclaimOwnedValue
         (addressOf: AddressOf)
         (functionState: FunctionState)
         prefix
@@ -843,11 +907,19 @@ module internal LlvmCleanup =
         let empty =
             builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, count, zero64, $"{prefix}_empty")
 
-        let trivial =
-            builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, dispatchWord, zero64, $"{prefix}_trivial")
+        let storagePayload = unit.Layout.Cleanup.StorageTypes.Contains payload
 
-        builder.BuildCondBr(builder.BuildOr(empty, trivial, $"{prefix}_skip"), doneBlock, loopBlock)
-        |> ignore
+        let skip =
+            if storagePayload then
+                empty
+            else
+                builder.BuildOr(
+                    empty,
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, dispatchWord, zero64, $"{prefix}_trivial"),
+                    $"{prefix}_skip"
+                )
+
+        builder.BuildCondBr(skip, doneBlock, loopBlock) |> ignore
 
         builder.PositionAtEnd loopBlock
         let remaining = builder.BuildPhi(context.Int64Type, $"{prefix}_remaining")
@@ -870,7 +942,19 @@ module internal LlvmCleanup =
                 $"{prefix}_element"
             )
 
-        builder.BuildCall2(dispatchType, dispatch, [| element |], "") |> ignore
+        disposeRemainingElement
+            context
+            builder
+            reclaimOwnedValue
+            storagePayload
+            dispatchWord
+            zero64
+            dispatchType
+            dispatch
+            payload
+            element
+            prefix
+
         let loopTail = builder.InsertBlock
 
         builder.BuildCondBr(

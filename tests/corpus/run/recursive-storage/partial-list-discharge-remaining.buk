@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS7): a reserved List consumed past its first element (cursor > 0), then discharged:
+// the discharge reclaims only the live elements, so nothing leaks and nothing is freed twice. Leak detection
+// only; the exactly-once claim is the oracle row of the same name.
+module Main;
+
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[List[u8]].Create(3) catch { _ => panic, };
+    outer.AddReserved(List[u8].Create(4) catch { _ => panic, });
+    outer.AddReserved(List[u8].Create(8) catch { _ => panic, });
+    outer.AddReserved(List[u8].Create(16) catch { _ => panic, });
+    var it = outer.IntoIter();
+    var first: usize = 0;
+    if it.Next() is .Some(take list) { first = list.Capacity(); }
+    if first != 4 { return 1; }
+    it.DischargeRemaining();
+    return 42;
+}

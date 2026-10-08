@@ -680,22 +680,23 @@ module internal MirFlowVerification =
         // share; a generic owner's cleanup that nothing else specializes is absent, so it
         // fails closed here too. Storage owners discharge their payload recursively;
         // reclaiming their backing does not satisfy an unhandled MustDrop root.
+        // One walk judges each reachable type once, so a recursive back edge or a shared
+        // descendant adds nothing (RS5) and the walk is linear.
         let dischargeLosesObligation root =
-            let rec loses visiting typeId =
-                if Set.contains typeId visiting || exactCleanupOwners.Contains typeId then
-                    false
+            let discharged typeId =
+                if exactCleanupOwners.Contains typeId then
+                    Some []
                 else
-                    let visiting = Set.add typeId visiting
-
                     match Map.tryFind typeId fixedArrays with
-                    | Some array -> loses visiting array.ElementTypeId
+                    | Some array -> Some [ array.ElementTypeId ]
                     | None ->
                         match Map.tryFind typeId typeDefinitions with
-                        | None -> false
+                        | None -> Some []
                         | Some definition ->
                             match definition.Kind with
-                            | MirBox payload -> loses visiting payload
-                            | MirOpaque representation -> definition.MustDropRoot || loses visiting representation
+                            | MirBox payload -> Some [ payload ]
+                            | MirOpaque _ when definition.MustDropRoot -> None
+                            | MirOpaque representation -> Some [ representation ]
                             | MirList _
                             | MirOwnedArray _
                             | MirShared _
@@ -703,13 +704,12 @@ module internal MirFlowVerification =
                             | MirErasedInterface _
                             | MirCallable _
                             | MirSmallList _
-                            | MirSmallListIterator _ -> false
+                            | MirSmallListIterator _ -> Some []
+                            | _ when definition.MustDropRoot -> None
                             | _ ->
-                                definition.MustDropRoot
-                                || (definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                    |> List.exists (fun field -> loses visiting field.Type))
+                                Some(definition.Fields @ (definition.Cases |> List.collect _.Fields) |> List.map _.Type)
 
-            isMustDrop root && loses Set.empty root
+            isMustDrop root && not (GraphComponents.allReachable discharged root)
 
         let ownsStorage typeId = storageReachableTypes.Contains typeId
 
@@ -723,34 +723,36 @@ module internal MirFlowVerification =
         // bound its published disposition rows are derived under (IE-04).
         let contextualCopy = typeFacts.Copy.Bound
 
-        let rec retirable visiting typeId =
-            if contextualCopy typeId then
-                true
-            elif Set.contains typeId visiting || isMustDrop typeId then
-                false
-            else
-                let visiting = Set.add typeId visiting
-
-                match Map.tryFind typeId fixedArrays with
-                | Some array -> retirable visiting array.ElementTypeId
-                | None ->
-                    match Map.tryFind typeId typeDefinitions with
-                    | None -> false
-                    | Some definition ->
-                        match definition.Kind with
-                        | MirShared _
-                        | MirWeak _
-                        | MirErasedInterface _
-                        | MirCallable _ -> false
-                        | MirBox payload
-                        | MirList payload
-                        | MirOwnedArray payload
-                        | MirOpaque payload
-                        | MirSmallList(payload, _, _)
-                        | MirSmallListIterator payload -> retirable visiting payload
-                        | _ ->
-                            definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                            |> List.forall (fun field -> retirable visiting field.Type)
+        // Each reachable type is judged once (GraphComponents.allReachable): a recursive back
+        // edge adds nothing, so a storage-recursive type is retirable exactly when its
+        // finite member set is (RS5).
+        let retirable typeId =
+            typeId
+            |> GraphComponents.allReachable (fun typeId ->
+                if contextualCopy typeId then
+                    Some []
+                elif isMustDrop typeId then
+                    None
+                else
+                    match Map.tryFind typeId fixedArrays with
+                    | Some array -> Some [ array.ElementTypeId ]
+                    | None ->
+                        match Map.tryFind typeId typeDefinitions with
+                        | None -> None
+                        | Some definition ->
+                            match definition.Kind with
+                            | MirShared _
+                            | MirWeak _
+                            | MirErasedInterface _
+                            | MirCallable _ -> None
+                            | MirBox payload
+                            | MirList payload
+                            | MirOwnedArray payload
+                            | MirOpaque payload
+                            | MirSmallList(payload, _, _)
+                            | MirSmallListIterator payload -> Some [ payload ]
+                            | _ ->
+                                Some(definition.Fields @ (definition.Cases |> List.collect _.Fields) |> List.map _.Type))
 
         let validIntrinsicCleanup = MirFacts.validIntrinsicCleanup typeDefinitions
 
@@ -2239,7 +2241,7 @@ module internal MirFlowVerification =
                                         |> Option.exists (fun root -> validPath root path)
                                         |> not)
                                     || value.Type = builtins.Allocator
-                                    || (not emptyUpdate && not (retirable Set.empty value.Type))
+                                    || (not emptyUpdate && not (retirable value.Type))
                                     || ((expectedPhase = Primitive || expectedPhase = CodegenReady)
                                         && ownsStorage value.Type
                                         && (block.Instructions |> List.tryItem (instructionIndex - 1)

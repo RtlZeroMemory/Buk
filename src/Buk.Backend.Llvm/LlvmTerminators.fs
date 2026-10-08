@@ -1440,9 +1440,26 @@ module internal LlvmTerminators =
             let dispatchWord =
                 builder.BuildExtractValue(listValue, owner.DischargeWordIndex.Value, "list_add_dispatch")
 
+            // RS7: a zero dispatch word is the no-op policy of an obligation-free payload;
+            // a payload that owns storage still has that storage reclaimed before the Panic
+            // edge (StorageReclaim, through the recursive reclaim routine where one applies).
+            let storageOnly =
+                if ownsStorage Set.empty payload.Type then
+                    let reclaim =
+                        context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_reclaim")
+
+                    let current = builder.InsertBlock
+                    builder.PositionAtEnd reclaim
+                    (reclaimValue builder) payload.Type payloadValue
+                    builder.BuildBr blocks[panic] |> ignore
+                    builder.PositionAtEnd current
+                    reclaim
+                else
+                    blocks[panic]
+
             builder.BuildCondBr(
                 builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, dispatchWord, zero64, "list_add_trivial"),
-                blocks[panic],
+                storageOnly,
                 discharge
             )
             |> ignore

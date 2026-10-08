@@ -1,15 +1,20 @@
 // What this file is:
-// The one strongly-connected-component algorithm of the compiler.
+// The one strongly-connected-component algorithm of the compiler, and its one
+// whole-reachable-set judgment.
 // What it does:
 // Splits a finite directed graph, given as its nodes and a successor function, into its
 // strongly connected components. Each component comes after every component it reaches,
-// and its members are sorted.
+// and its members are sorted. `allReachable` judges every node reachable from a root once.
 // Why and how:
 // Iterative Tarjan over an explicit work stack of (node, successors not yet visited), so a
 // long chain never recurses once per node (fsharp-code-standards, worklists). Successors
 // outside the node set are ignored. The call-graph schedulers (MirSummaryScheduler,
 // Execution), the binder's type-graph classification (recursive storage, RS1) and the
 // backend cleanup plan share this one owner, so their component membership agrees.
+// `allReachable` is the shared walk of the retire and discharge judgments over owned
+// storage (binder, HIR and MIR readings): one visited set, so a recursive back edge or a
+// shared descendant adds nothing and a storage-recursive type is judged by its finite
+// member set (RS5) in time linear in its edges.
 namespace Buk.Base
 
 open System.Collections.Generic
@@ -73,3 +78,26 @@ module GraphComponents =
                 visit node
 
         result |> Seq.toList
+
+    /// Whether every node reachable from `root` is admitted. `admit` judges one node: `None`
+    /// rejects it, and `Some successors` admits it and names the nodes the walk must also
+    /// judge. Each node is judged once: a revisit (a cycle's back edge or a shared
+    /// descendant) adds nothing, so the answer is the greatest fixed point over the
+    /// reachable set, computed with an explicit work stack.
+    let allReachable (admit: 'Node -> 'Node list option) (root: 'Node) : bool =
+        let visited = HashSet<'Node>()
+        let pending = Stack<'Node>()
+        let mutable admitted = true
+        pending.Push root
+
+        while admitted && pending.Count > 0 do
+            let node = pending.Pop()
+
+            if visited.Add node then
+                match admit node with
+                | None -> admitted <- false
+                | Some successors ->
+                    for successor in successors do
+                        pending.Push successor
+
+        admitted

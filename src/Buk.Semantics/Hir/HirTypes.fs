@@ -1244,36 +1244,36 @@ module internal HirTypes =
         =
         let isMustDrop = isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
-        let rec safe visited typeId =
-            if Set.contains typeId visited || isMustDrop typeId then
-                false
+        // The binder's retire rule over HIR facts: every type reachable through owned
+        // storage is judged once, so a recursive back edge adds nothing (RS5).
+        typeId
+        |> GraphComponents.allReachable (fun typeId ->
+            if isMustDrop typeId then
+                None
             else
-                let visited = Set.add typeId visited
-
                 match Map.tryFind typeId fixedArrays with
-                | Some array -> ConstantExtent.isZero array.Length || safe visited array.ElementTypeId
+                | Some array when ConstantExtent.isZero array.Length -> Some []
+                | Some array -> Some [ array.ElementTypeId ]
                 | None ->
                     match Map.tryFind typeId typeDefinitions with
-                    | None -> isCopy typeId
+                    | None -> if isCopy typeId then Some [] else None
                     | Some definition ->
                         match definition.Kind with
                         | HirCallable _
                         | HirShared _
                         | HirWeak _
-                        | HirErasedInterface _ -> false
+                        | HirErasedInterface _ -> None
                         | HirBox payload
                         | HirList payload
                         | HirOwnedArray payload
-                        | HirOpaque payload -> safe visited payload
-                        | HirSmallList(payload, _, _) -> safe visited payload
-                        | HirSmallListIterator representation -> safe visited representation
+                        | HirOpaque payload
+                        | HirSmallList(payload, _, _)
+                        | HirSmallListIterator payload -> Some [ payload ]
                         | _ ->
-                            (definition.Fields |> List.forall (fun field -> safe visited field.Type))
-                            && (definition.Cases
-                                |> List.forall (fun case ->
-                                    case.Fields |> List.forall (fun field -> safe visited field.Type)))
-
-        safe Set.empty typeId
+                            Some(
+                                (definition.Fields |> List.map _.Type)
+                                @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+                            ))
 
 
     let validResultApplicationWithFacts
