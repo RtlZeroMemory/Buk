@@ -122,3 +122,15 @@ SEM356 there only because P3b could not derive it. The corpus and matrix twins
 - a stated `.SharedLend` preset stays the ceiling, and the same caller is SEM202;
 - the published conformance contract is the normalized `.Independent`, never a bare
   `.Forwarded` (BorrowRelationTests).
+
+## K35 and K37 wave must-fixes
+
+| Item | Commit | Owner and decision | Evidence |
+| --- | --- | --- | --- |
+| A9 | 8dadc962, ab89b57a | Native counters: a Box whose payload owns storage reclaims payload and Box once on typed failure, Panic, break and continue, and as a struct field or union payload, including overwrite. Pattern-bound storage reclaims once in owned arms and never in borrowed ones. | RuntimeCancellationTests 12/12 and 11/11 |
+| A16 | 8dadc962, ab89b57a | The MIR043 join check (`MirFlowVerification.mergeIncoming`) compares only storage-owning locals that are not borrowed pattern locals (`MirCleanupVerification.borrowedOwnershipLocals`), as the exit check and the reclaim transform already do. PR69 admitted Box payloads in unions (main: SEM150), so a match over a Look-borrowed union with a Box, List or Box-holding struct payload ICEd. | run a16-borrowed-union-storage-payload-arms; fail a16-borrowed-payload-take |
+| A17 | 6e6fa7ad (WIP tests) | `MirLowering` HirListAdd: a Take argument that holds an invoke result is moved into a temporary before the capacity reserve, so the owned result is disposed in its success block. Main rejects the only main spelling with SEM129, so this is ERROR-COMPOSE territory. | probe exits 42; native theory: 1 of 3 cells passes, 2 need their C hook fixed |
+| A20, A21 | open | K37: an obligation-carrying closure in a struct field bypasses SEM321 (pre-existing); HIR054 on `is .Some(b)` + `IntoInner` of a taken struct's Box field (new with PR69). | see the PR69 matrix |
+
+Pre-existing defect reported, not fixed: `==` on storage-owning struct temporaries (user or derived Eq) is an
+infrastructure HIR048 error on main 1a694005 too.
