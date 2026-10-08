@@ -154,6 +154,45 @@ func Build(
 - no System/default allocator is synthesized;
 - the replaced allocator-specific `using` path has no compatibility alias.
 
+## Recursive storage and the native stack
+
+StorageReclaim of a [recursive structure](types.md#recursive-types) walks every
+owned allocation, so its cost is linear in their number, even for grouped Arena
+or Scratch backing whose per-allocation reclaim is a no-op
+([ownership](ownership.md#storagereclaim-of-recursive-owners)). Its native
+stack use follows this model:
+- **Visit order.** Within one node, the reclaim visits the recursive owners in a
+  depth-first pre-order over the node's inline representation: struct fields in
+  declaration order, the fields of the active union case, and the elements of a
+  fixed array, `SmallList`, `List` or `OwnedArray` in index order, at that
+  member's position.
+- **Occupied owners.** An owner is *occupied* when it is in the active union
+  case and is a `Box` with a payload, or a `List` or `OwnedArray` whose
+  remaining count, from its cursor, is greater than zero. An allocated but empty
+  collection, reserved or drained, is not occupied; its backing is reclaimed on
+  the spot.
+- **Iteration and recursion.** The reclaim follows the last occupied owner in
+  that order iteratively, in constant native stack, and reclaims every other
+  occupied owner through bounded native recursion. The stack used is
+  proportional to the largest number of non-last occupied owners on any
+  root-to-leaf path. Singly linked lists, cons lists, degenerate binary trees in
+  either direction, chains whose nodes also hold empty child collections, and
+  trees whose deep branch is the last child are reclaimed in constant stack.
+- An implementation may use less stack, for example by pointer reversal; it
+  may never use more.
+
+Stack exhaustion stays environmental fatal exhaustion, as for any deep
+recursion. A program that holds adversarially deep structures whose depth runs
+through a non-last owner dismantles them explicitly before scope exit: it moves
+the deep children out with `IntoInner` in a loop, so that no pending reclaim
+remains on the stack.
+
+Derived `Eq`, `Hash` and `Ord` ([derivation](derivation.md#recursive-targets))
+are ordinary recursive code: the native stack grows with the compared depth, at
+one or two frames per level. They are guaranteed to a depth of 800 levels for
+nodes of up to 128 bytes on a 1 MiB main-thread stack under the default build
+profile. An implementation may support more.
+
 ## Declaration spelling migration
 
 CORE-DECLARATIONS-001 changed the StorageDestination declaration spelling from

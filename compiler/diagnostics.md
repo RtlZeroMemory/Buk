@@ -58,6 +58,24 @@ The binder owns these codes; each names one distinct error.
 | `SEM396` | An interface-qualified call naming a member the interface does not declare |
 | `SEM398` | A `break` or `continue` written in a `while` condition (inside a value block there) that would leave an enclosing loop; nested loops and closures in the condition keep their own exits (decision SE-W1) |
 
+### Recursive types
+
+The binder owns these codes ([recursive types](../language/types.md#recursive-types)).
+Every report is ordered by module path, then source offset.
+
+| Code | Error | Location and multiplicity |
+| --- | --- | --- |
+| `SEM044` | An inline-only cycle: a type contains itself through fields, case payloads, tuples, opaque representations, or fixed-array and SmallList elements of any extent, zero included. The message names the inline member and suggests storing it through Box, List or OwnedArray | each member declaration of the inline-recursive component in the current package; applications and types that only reach the component get no report |
+| `SEM150` | A storage-recursive component that carries a cleanup obligation root: "type 'Node' owns storage recursively and carries a cleanup obligation through field 'File' (Handle); recursive storage must be obligation-free". The root is a cleanup obligation, a Shared or Weak claim, an erased interface owner, or an obligation the walk cannot prove absent | each declaration whose own member introduces the root; each source syntax that requests an obligation-carrying concrete application (written or inferred, inherited by consequence applications, never the template's copied origin); in a function or conformance template with a MustDrop-permitted parameter, each collection payload syntax, owner construction site and suspension point that would reclaim such an application implicitly, the suspension form naming every held value |
+| `SEM417` | A storage-recursive component without a finite value; the message names the members and suggests `Option[Box[...]]` or a collection | once per component, at its first member declaration |
+
+Precedence: SEM044 suppresses SEM150 and SEM417 for the same component; SEM150
+and SEM417 are independent. GR1's SEM080 suppresses SEM044 for a growing
+application, because no inline cycle is materialized for it. The backend keeps
+two fail-closed backstops that no admitted program reaches:
+`LLVM003 inline recursive cleanup graph` (plan time) and
+`LLVM003 obligation-carrying recursive cleanup graph` (at the reclaim cut).
+
 ### MIR rejection classification
 
 MIR admission rejects a body with a `MirRejection`. The producer classifies it by

@@ -321,6 +321,108 @@ only through explicit AtOffset or TimeZone.Map. Period has structural Eq/Hash
 but no Ord; OffsetDateTime/ZonedDateTime timeline ordering is explicit through
 their Instant.
 
+## Recursive types
+
+A type may own values of its own type, directly or through other types, only
+through separately allocated storage:
+
+```buk
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+struct Tree { Label: i32; Children: List[Tree]; }
+union Expr { Literal(i64), Add(Box[Expr], Box[Expr]), Call(List[Expr]) }
+@derive(Eq, Ord) union Chain[T] { Nil, Cons(T, Box[Chain[T]]) }
+```
+
+**Edges.** The type graph has two kinds of edge:
+- a *storage edge* is the payload edge of a separately allocated storage owner:
+  `Box[T]`, `List[T]` and `OwnedArray[T]`;
+- an *inline edge* is every other containment: struct fields, union case
+  payload fields, tuple elements, the representation of an opaque type, and the
+  element of `[T; N]` and of `SmallList[T, N]` whatever the extent (nonzero,
+  zero or dependent). `SmallList` never spills to separate storage, so it is
+  never a storage edge, and a zero extent still counts as an edge.
+
+**Membership.** A type is *storage-recursive* when it is a member of a strongly
+connected component of the type graph that contains at least one storage edge.
+Membership is the rule: a type that only reaches such a component, such as
+`struct App { Count: i32; Root: Tree; }` or a `@must_drop` holder of a `Tree`,
+is ordinary and follows the ordinary rules. Mutual recursion
+(`Forest { Trees: List[Tree] }` with `Tree { Sub: Option[Box[Forest]] }`),
+recursion through fixed arrays and `SmallList` of storage owners
+(`[Option[Box[Node]]; 2]`, `SmallList[Box[Node], 4]`), through an opaque
+wrapper of a collection, and generic recursion are all legal, subject to the
+two rules below. Recursion through `Shared[T]` or `Weak[T]` claims is not
+storage recursion; claims are MustDrop roots released explicitly.
+
+**Inline-only cycles (SEM044).** A component whose cycles consist of inline
+edges alone has no finite size: `struct Node { Items: [Node; 2]; }`,
+`struct Node { Items: SmallList[Node, 0]; }` and `opaque Bad: Node;` with
+`struct Node { B: Bad; }` are SEM044 at each member declaration. Types that
+only reach the component are not reported again. The message names the inline
+member and suggests `Box`, `List` or `OwnedArray` for it.
+
+**Recursive storage is obligation-free (SEM150).** No member of a
+storage-recursive component may reach an obligation root, following inline and
+storage edges alike, so a `List[Handle]` field is a root path. The roots are:
+- a `@must_drop` type, or one that owns an exact `@cleanup`;
+- a `Shared[T]` or `Weak[T]` claim;
+- an erased interface owner, whose reclaim would run a stored discharge;
+- a MustDrop-permitted type parameter, in the generic function positions that
+  [generics](generics-interfaces.md) names;
+- a missing definition or an exhausted walk, which fail closed.
+
+A cycle back edge contributes nothing, and the declaration's own type
+parameters are unbounded, not roots; a concrete application such as
+`Tree[Handle]` is checked where it is requested. The non-owning `Allocator`
+capability is not a root. Callable members are not roots: a repeatable callable
+is obligation-free, and an ownership-bearing closure environment cannot be
+stored in a field, case payload or element (SEM321). SEM150 is reported at each
+declaration whose own member introduces a root, naming the member and the path
+to the root, and at each source syntax that requests an obligation-carrying
+concrete application, ordered by module path and then source offset. A
+resource held by a recursive structure lives in a non-recursive owner, for
+example a `List[File]` indexed from the nodes, or in a holder that only reaches
+the recursive part.
+
+**Recursive types need a finite value (SEM417).** A storage-recursive
+declaration that safe Buk cannot construct is SEM417:
+`struct Node { Next: Box[Node]; }`, `struct Pair { Items: [Box[Pair]; 2]; }` and
+`struct Stream[T] { Head: T; Tail: Box[Stream[T]]; }` have no finite value. The
+inhabitation rules apply at declarations, with the declaration's own type
+parameters assumed inhabited:
+- a struct or tuple is inhabited when every member is; a union when some case
+  has every payload inhabited (a case without payload counts);
+- `Box[T]`, `Shared[T]` and `Weak[T]` are inhabited exactly when `T` is, and
+  so is `[T; N]` with a nonzero or dependent `N`;
+- `List`, `OwnedArray`, `SmallList` and `[T; 0]` are always inhabited;
+- `Never` and zero-case unions are uninhabited; every other type is inhabited.
+
+SEM417 is reported only when the cycle itself is the cause (the least fixed
+point of these rules marks a member uninhabited and the greatest fixed point
+marks it inhabited), once per component, at its first member declaration by
+module path and source offset. A member that is uninhabited for a reason
+outside the cycle, such as a `Never` field, keeps its ordinary meaning.
+Applications are not rechecked after instantiation, so `Tree[Never]` is not
+reported. The message names the cycle's members and suggests
+`Option[Box[...]]` or a collection.
+
+**Precedence.** SEM044 suppresses SEM150 and SEM417 for the same component.
+SEM150 and SEM417 are independent: a component that is both obligation-carrying
+and uninhabited gets both, each at its own location. A growing application that
+GR1 rejects with SEM080 is not also reported as an inline cycle.
+
+**Generic recursion.** Generic recursive types are checked at their
+declarations and at their concrete applications. A type whose members
+instantiate one of its own templates with strictly growing arguments, directly
+or through mutually recursive templates, is SEM080 under GR1
+([generics](generics-interfaces.md)).
+
+Recursive owners are ordinary owners: moves, `IntoInner`, assignment over an
+occupied place, `Replace`, views, patterns and every exit follow the ordinary
+ownership and borrowing rules. Their StorageReclaim is specified in
+[ownership](ownership.md#storagereclaim-of-recursive-owners) and its native
+stack model in [memory](memory-allocation.md#recursive-storage-and-the-native-stack).
+
 ## Inherent scalar constants
 
 Struct/view-struct, enum/union and opaque bodies may own ordinary

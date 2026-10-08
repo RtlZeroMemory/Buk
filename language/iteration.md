@@ -189,7 +189,9 @@ iterator Error and List construction/growth AllocError, with Never/E reductions.
 There is no distinct public `CollectError` type. The partial target and the residual
 source are disposed as the next paragraph states; every mechanism it admits is
 Direct, infallible, panic-free and trap-free. No anonymous union, implicit
-conversion, or hidden recursive element destruction is introduced.
+conversion, or hidden recursive semantic discharge or resource cleanup of
+elements is introduced; storage reclaim of nested and recursive owned backing
+still applies.
 
 `Collect` consumes its source (`take self`). A `use`-bound source may be
 passed: the take-self call disarms the caller's cleanup on that path, as for

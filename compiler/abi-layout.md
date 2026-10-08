@@ -14,8 +14,8 @@ looked up as an absent nominal layout. Other types consume their admitted
 LayoutPlan. Backend sizing does not add a second builtin width policy.
 
 `ModeledTypeLayout(TypeDefinitionId, TargetIdentity)` is a separate early query
-over a fully resolved add-only declaration shape. It rejects recursive shapes
-or layout depending on current expansion output. Specialization/meta may consume
+over a fully resolved add-only declaration shape. It rejects recursive unsized
+(inline) shapes or layout depending on current expansion output. Specialization/meta may consume
 it; final `LayoutPlan(CodegenReadyMirIdentity, TargetIdentity)` remains
 post-lowering and cannot be a specialization input.
 
@@ -87,6 +87,27 @@ environment's size, ownership or lifetime. The environment has its own verified
 layout, backing/storage and cleanup plan. ABI/service explanations distinguish
 descriptor bytes from environment placement and reclamation; moving or boxing
 the descriptor cannot extend borrowed capture backing.
+
+The layout plan's `CleanupDependencyPlan` (`LayoutPlanning.cleanupPlan`) carries
+the exact cleanup targets, the transitive `StorageTypes` and `DischargeTypes`,
+the `MustDropTypes` whose collection elements only a captured Discharge policy
+disposes, and the recursive components of the cleanup graph
+(`RecursiveCleanupPlan`). The components come from the shared iterative SCC
+helper (`Buk.Base`) over `cleanupChildren`, whose edges agree with the binder's
+type graph: every fixed-array element and SmallList payload is an edge whatever
+its extent. A component whose cycles all pass through a Box, List or OwnedArray
+payload is a recursive component with a deterministic `Id`, its members and its
+owners. A cycle that survives without those payload edges is the internal
+`LLVM003 inline recursive cleanup graph`; the binder's SEM044 makes it
+unreachable for admitted programs. A component that reaches a cleanup
+obligation root (a MustDrop root, a Shared or Weak claim, an erased interface
+owner other than the builtin Allocator) is *blocked*: no reclaim routine is
+planned for it, and emission that reaches its owners fails closed. Callable
+members are not roots. Depth admission (at most 512) runs over the
+condensation, weighing a recursive component by its longest inline path once its
+owner-to-payload edges are removed. Construction asserts that components are
+disjoint, that every listed owner belongs to its component and that every
+unblocked component is obligation-free; Codegen admission replans and compares.
 
 AbiPlan records parameter/return lowering, ownership transfer at call entry,
 typed success/failure/Panic exits, per-edge Take disposition, aggregate passing, cleanup responsibility,

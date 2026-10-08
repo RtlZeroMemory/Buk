@@ -117,6 +117,11 @@ machine addresses may alias; ownership/borrow identity uses typed places, never
 raw pointer-bit equality. A zero-length array carries no initialized element
 obligation.
 
+Inline recursion through `[T; N]` or `SmallList[T, N]`, of any extent including
+zero, has no finite size: a type that contains itself through such elements
+alone is rejected, and recursion goes through `Box`, `List` or `OwnedArray`
+([recursive types](types.md#recursive-types)).
+
 Copy/MoveOnly/MustDrop facts are structural and account for both T and N. For a
 nonempty array, Copy requires T: Copy; MoveOnly/semantic resource obligations
 propagate from the contained elements. Moving an array moves its inline element

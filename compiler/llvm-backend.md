@@ -160,6 +160,54 @@ a same-profile compiler speedup. Runtime and cleanup qualification use the same
 optimization matrix, with per-policy fresh/reused parity required.
 
 
+## Storage reclaim emission
+
+`LlvmCleanup` emits StorageReclaim from the layout plan's
+`CleanupDependencyPlan`; it plans nothing of its own.
+- **Owner reader.** The words of a Box, List or OwnedArray owner (backing,
+  count, cursor, provider and context) are read through
+  `unit.Layout.StorageOwners`, never through hard-coded indices.
+- **The cut.** `reclaimValue`, `dischargeOwnedValue` and `reclaimOwnedValue`
+  ask first whether a value or child is an owner of a recursive component, at
+  the wrapper's root as well as at child owners. For an unblocked component the
+  owner is stored to an entry-block slot and reclaimed by a call to the
+  component's routine. For a blocked component emission fails closed with the
+  backend limit `LLVM003 obligation-carrying recursive cleanup graph`, so an
+  expansion never runs past the component's inline weight. Binder rules make
+  this unreachable for admitted programs; a forged plan fails Codegen
+  admission first (LLVM001). Asking for the routine of a blocked component
+  fails closed the same way (`LLVM003 reclaim routine requested for an
+  obligation-carrying recursive component`); the cut never asks.
+- **Reclaim routines.** Each unblocked component has one routine per LLVM
+  module, `buk_reclaim_recursive_<id>(i32 owner, ptr value)`: private linkage,
+  created on first use with a fresh builder and function state, cached in the
+  helper caches by component `Id`, so its name is stable across compilations.
+  It visits the node an owner holds in pre-order over its inline
+  representation (fields and the active union case in declaration order,
+  elements in index order), expands the component's non-owner members inline,
+  reclaims storage outside the component inline, and offers each owner of the
+  component. An empty owner (a Box without payload, a collection with no
+  remaining element) is reclaimed on the spot. Every occupied owner but the
+  last is reclaimed by a bounded recursive call, and the last one becomes the
+  next iteration of the routine's loop, so list-shaped data is reclaimed in
+  constant native stack ([memory](../language/memory-allocation.md#recursive-storage-and-the-native-stack)).
+  Another component's owner cuts to that component's routine. The routine
+  asserts that every member it visits is obligation-free. A callable member
+  has no environment reclaim yet (CALLABLE-ENV-DROP-001 owns it), so the
+  routine treats it as a no-op.
+- **Remaining elements.** `DischargeRemaining`, the implicit discharge of a
+  SmallList or of a dropped SmallList iterator, `SmallList.Clear` and the
+  `MirListAddReserved` overflow Panic edge reclaim each remaining element's
+  storage, over `[cursor, cursor + count)`, through `reclaimOwnedValue` when the
+  dispatch word is zero and the payload owns storage. A payload in
+  `MustDropTypes` is disposed only through its captured policy; no element
+  storage reclaim is emitted for it, and a zero policy word traps.
+- **Emission work.** Entry-block slots keep reclaim inside loops and routines
+  from growing the stack. The module-wide `EmissionWork` budget counts each
+  routine body once; exceeding it is the backend limit
+  `LLVM003 value cleanup emission exceeds the admitted backend work`, reported through
+  `BackendLimitFailure` rather than as an invariant failure.
+
 ## Planned source-debug emission
 
 The accepted [debug-information contract](debug-information.md) owns the

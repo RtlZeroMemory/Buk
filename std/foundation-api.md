@@ -9,7 +9,12 @@ Optional zero provider counts explicitly disable a capability; they do not
 select an ambient allocator, pool or backend.
 
 ```rust
+// Structural Eq and Ord: case-wise equality; order by case, then payload, so
+// None < Some(x) and Ok(x) < Err(e). Requirements are synthesized (T: Eq, E: Eq).
+// Hash for Option and Result comes with HASH-001.
+@derive(Eq, Ord)
 export union Option[T] { None, Some(T) }
+@derive(Eq, Ord)
 export union Result[T,E] { Ok(T), Err(E) }
 export struct Rejected[T,E] { Value: T; Error: E; }
 
