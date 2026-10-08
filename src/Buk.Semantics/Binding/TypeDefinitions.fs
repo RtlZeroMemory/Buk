@@ -1564,6 +1564,18 @@ module internal TypeDefinitions =
         |> Option.exists (fun definition ->
             definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)
 
+    // A bare Box or List value has no owner provenance on a failure channel (SEM153).
+    // Function headers, interface methods and closure literals share this rule (A42);
+    // storage held inside a failure aggregate is ordinary owned data.
+    let storageFailureDiagnostic tree range storageName =
+        diagnostic "SEM153" tree range $"{storageName} failure type requires owner provenance"
+
+    let storageFailureName (kind: SemanticTypeKind) =
+        match kind with
+        | BoxType _ -> Some "Box"
+        | ListType _ -> Some "List"
+        | _ -> None
+
     // Signature storage checks use the completed definition snapshot.
     // Diagnostics are returned in
     // declaration order, with no normalization or declaration demand between them.
@@ -1575,22 +1587,16 @@ module internal TypeDefinitions =
         =
         let errors = ResizeArray<Diagnostic>()
 
-        let isBoxType typeId =
-            Map.tryFind typeId definitionsById
-            |> Option.exists (fun definition ->
-                match definition.Kind with
-                | BoxType _
-                | ListType _ -> true
-                | _ -> false)
-
         if
             header.ResultType = builtins.Allocator
             || header.FailureType = Some builtins.Allocator
         then
             errors.Add(diagnostic "SEM148" tree header.Syntax.Range "Allocator cannot be returned or failed")
 
-        if header.FailureType |> Option.exists isBoxType then
-            errors.Add(diagnostic "SEM153" tree header.Syntax.Range "Box failure type requires owner provenance")
+        header.FailureType
+        |> Option.bind (fun failure -> Map.tryFind failure definitionsById)
+        |> Option.bind (fun definition -> storageFailureName definition.Kind)
+        |> Option.iter (storageFailureDiagnostic tree header.Syntax.Range >> errors.Add)
 
         if
             List.zip3 header.ParameterTypes header.ParameterRoles header.ParameterModes

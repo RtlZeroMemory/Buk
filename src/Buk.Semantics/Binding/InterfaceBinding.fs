@@ -775,15 +775,14 @@ module internal InterfaceBinding =
             then
                 addProblem draft (diagnostic "SEM148" tree syntax.Range "Allocator cannot be returned or failed")
 
-            if
-                failureType
-                |> Option.bind Result.toOption
-                |> Option.exists (fun typeId ->
-                    match applicationsById.TryGetValue typeId with
-                    | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                    | _ -> false)
-            then
-                addProblem draft (diagnostic "SEM153" tree syntax.Range "Box failure type requires owner provenance")
+            failureType
+            |> Option.bind Result.toOption
+            |> Option.bind (fun typeId ->
+                match applicationsById.TryGetValue typeId with
+                | true, { Template = BuiltinTemplate BuiltinBox } -> Some "Box"
+                | true, { Template = BuiltinTemplate BuiltinList } -> Some "List"
+                | _ -> None)
+            |> Option.iter (TypeDefinitions.storageFailureDiagnostic tree syntax.Range >> addProblem draft)
 
             let functionId, next = SemanticContext.addFunction context
 

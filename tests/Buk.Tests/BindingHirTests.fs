@@ -651,6 +651,35 @@ type BindingHirTests() =
             Assert.Equal(message, diagnostic.Message)
         | Ok _ -> failwith "a storage owner without an owning binding was admitted"
 
+    // ERA1 A42: SEM153 names the storage kind it rejects, and a closure literal's failure
+    // type obeys the header rule (before A42 a List was called "Box", and a closure failing
+    // with its List capture reached the infrastructure error HIR049).
+    [<Theory; Trait("Category", "Semantics")>]
+    [<InlineData("func Fail(take xs: List[i32]): i32 fails List[i32] { fail xs; }",
+                 "List failure type requires owner provenance")>]
+    [<InlineData("func Fail(take box: Box[i32]): i32 fails Box[i32] { fail box; }",
+                 "Box failure type requires owner provenance")>]
+    [<InlineData("interface Bad { func Fail(value: Self): i32 fails List[i32]; }",
+                 "List failure type requires owner provenance")>]
+    [<InlineData("func Call[E](take f: func take(): i32 fails E): i32 { return f() catch { _ => 1, }; } func Run(take xs: List[i32]): i32 { return Call([take xs] || { fail xs; }); }",
+                 "List failure type requires owner provenance")>]
+    [<InlineData("func Call(take f: func take(): i32 fails List[i32]): i32 { return f() catch { _ => 1, }; }",
+                 "List match subject requires owner provenance")>]
+    member _.``SEM153 names the storage kind of a failure without owner provenance``
+        (declarations: string, message: string)
+        =
+        match
+            $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+        with
+        | Error diagnostics ->
+            let diagnostic =
+                Assert.Single(diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM153"))
+
+            Assert.Equal(message, diagnostic.Message)
+        | Ok _ -> failwith "a storage failure without owner provenance was admitted"
+
     [<Theory; Trait("Category", "Semantics")>]
     [<InlineData("module C;")>]
     [<InlineData("module C.Tools;")>]

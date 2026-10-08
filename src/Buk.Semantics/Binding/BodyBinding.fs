@@ -1871,6 +1871,13 @@ module internal BodyBinding =
                     | OwnedArrayType _ -> true
                     | _ -> false)
 
+            // The storage kind an `isBox` owner-provenance message names (SEM152, SEM153; A42).
+            let storageName typeId =
+                match tryDefinition typeId |> Option.map _.Kind with
+                | Some(ListType _) -> "List"
+                | Some(OwnedArrayType _) -> "OwnedArray"
+                | _ -> "Box"
+
             // The shared storage-owner root rule (OwnershipObligations.storageOwnerRoot, the
             // twin of MirStorageOwners.isRoot): Box, List, OwnedArray and an unmarked
             // `func take` callable. A bare statement discard of one has no reclaim point
@@ -3516,6 +3523,16 @@ module internal BodyBinding =
                                                      DeclarationCompletion.requestFailureSet declarationState members)
                                              ))
 
+                                // A closure's failure type obeys the header rule (A42): a bare
+                                // Box or List failure has no owner provenance (SEM153).
+                                closureFailureType
+                                |> Option.bind tryDefinition
+                                |> Option.bind (fun definition -> TypeDefinitions.storageFailureName definition.Kind)
+                                |> Option.iter (
+                                    TypeDefinitions.storageFailureDiagnostic bodyTree closureRange
+                                    >> bodyState.Errors.Add
+                                )
+
                                 let failureConversions =
                                     failures
                                     |> List.choose (fun source ->
@@ -3741,7 +3758,13 @@ module internal BodyBinding =
                                 diagnostic "SEM206" bodyTree range "non-Copy View field cannot bind an owning pattern"
                             )
                         elif isBox subject.Type then
-                            Error(diagnostic "SEM153" bodyTree range "Box pattern subject requires owner provenance")
+                            Error(
+                                diagnostic
+                                    "SEM153"
+                                    bodyTree
+                                    range
+                                    $"{storageName subject.Type} pattern subject requires owner provenance"
+                            )
                         else
                             let isBorrowingView typeId =
                                 match tryDefinition typeId |> Option.map _.Kind with
@@ -7333,7 +7356,7 @@ module internal BodyBinding =
                                             "SEM152"
                                             bodyTree
                                             range
-                                            "Box-valued catch requires owner provenance"
+                                            $"{storageName operand.Type}-valued catch requires owner provenance"
                                     )
                                 | Ok() ->
                                     let resultLocal, next = SemanticContext.addLocal bodyState.Context
@@ -10150,7 +10173,13 @@ module internal BodyBinding =
                     match bindWithoutExpected bindExpression subject with
                     | Error problem -> Error problem
                     | Ok subject when isBox subject.Type ->
-                        Error(diagnostic "SEM153" bodyTree range "Box pattern subject requires owner provenance")
+                        Error(
+                            diagnostic
+                                "SEM153"
+                                bodyTree
+                                range
+                                $"{storageName subject.Type} pattern subject requires owner provenance"
+                        )
                     | Ok subject ->
                         (if externalSealedPattern subject.Type && patternExtractsPayloadTake pattern then
                              Error(
@@ -10220,7 +10249,13 @@ module internal BodyBinding =
                     with
                     | Error problem -> Error problem
                     | Ok(subject, _) when isBox subject.Type ->
-                        Error(diagnostic "SEM153" bodyTree range "Box match subject requires owner provenance")
+                        Error(
+                            diagnostic
+                                "SEM153"
+                                bodyTree
+                                range
+                                $"{storageName subject.Type} match subject requires owner provenance"
+                        )
                     | Ok(subject, exclusive) ->
                         let boundArms = ResizeArray<int * BoundMatchArm>()
                         // Every arm whose pattern bound, whatever its condition or value did:
@@ -10804,7 +10839,11 @@ module internal BodyBinding =
                                     // Diverging arms never yield a second Box owner; fail-only catch
                                     // uses this match only to bind the error local.
                                     Error(
-                                        diagnostic "SEM152" bodyTree range "Box-valued match requires owner provenance"
+                                        diagnostic
+                                            "SEM152"
+                                            bodyTree
+                                            range
+                                            $"{storageName resultType}-valued match requires owner provenance"
                                     )
                                 else
                                     let aggregateOwner =
