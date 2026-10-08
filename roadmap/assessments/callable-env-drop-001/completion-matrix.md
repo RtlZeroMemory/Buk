@@ -1,6 +1,6 @@
 # CALLABLE-ENV-DROP-001 completion matrix
 
-Status of 8 October 2026, third writer, Phase A green checkpoint. Nothing here is a landing
+Status of 8 October 2026, third writer, Phase B checkpoint at rotation. Nothing here is a landing
 claim. "Base" means the slice's base: integration `19ad0512` merged into the slice
 (`384a0288`), built in a separate worktree (`ced-base-384a`) and run with the same
 selections as the branch.
@@ -12,6 +12,80 @@ every step except one architecture gate, OwnershipDefinitionGateTests "the effec
 classify operators only through the primitive effect table" (`BoundFlow.fs`, which this
 slice does not touch), which fails on the base identically. `test -Affected` cannot
 narrow (`Syntax.fs` and the integration base's Std.Kernel edits require the full suite).
+
+## Phase B checkpoint (third writer, at rotation)
+
+**Merges and Step 0.** The branch merged `origin/slice/era1-integration-001` twice (merge
+commits): at `8ce6c44e` (A23/A24 placement, A25, A27; commit `3e1dedb6`) and at `a709a625`
+(A12-A14, A28-A33, A33 included; commit `cc644aa1`). Step 0's prerequisite re-run on the
+first merged base (probes `.buk/impl-probes/s0*.buk`, the appendix A shapes as written):
+A-1 42, A-2 42, A-3 42, A-4 SEM349 @ 27:9 at the `await` (A24's located rejection), A-5 42,
+P15 42, P16 42. Phase B is unblocked.
+
+**Phase B implemented (commits `b6469340`, `694f5bbd`).**
+- Step 2: `classifyType` makes an unmarked `func take` StorageReclaim and a repeatable callable
+  none; `CallableEnvironmentObligation` is deleted. The CE5 value proof
+  (`OwnershipObligations.expressionObligationFree`) uses the CE4 classifier (a type parameter
+  fails closed in DeclarationCompletion, which has no MustDrop scope).
+- Step 3: SEM321 deleted with its machinery (`requireDischarge`, `storedClosureProblem`,
+  `storedClosureResult`, `owningClosureEnvironment`, `BoundFlow.owningClosureCandidates`/
+  `movedLocal`/`storedComponents`, `LocalBinding.CallableEnvironmentObligation`, A31's
+  `binaryStoresOperand` whose one consumer it was); `canImplicitlyRetire` admits unmarked
+  callables in the binder, `HirTypes` and MIR (`retirable`); CE5 by type in
+  `ensureDefaultNoopConformance` and in `ProjectionConformanceVerify`'s default-noop check.
+- Step 4: `MirStorageOwners` (moved from MirModel into MirFacts.fs) gains the callable root
+  (`CallableContract.storageRoot`); `MirFacts.storageReachableTypes` (the verifiers' set),
+  MirTransforms, MIR042 and LayoutPlan's `StorageTypes` read it; closure plans reclaim an
+  unmarked callable capture (`Reclaims`) and keep an action for a `must_drop` one; MIR079
+  rejects a semantic action in an unmarked closure's plan and accepts an unmarked callable
+  capture either reclaimed or disposed of by a moved `use` registration (one of the two).
+  MirAsync cancellation reclaims follow `storageOwnerTypes`; T9 holds through
+  `retiredByActions` (a rollback `MirCallableCleanup` retires the operand).
+- Step 5: `LlvmCleanup.reclaimValueWith` reclaims a callable through
+  `dischargeCallableEnvironment` (the one route; `emitClosureCleanup`'s inline copy deleted);
+  LayoutPlan's cleanup children skip empty fixed arrays, as the shared closure does.
+- Found and fixed in the feature: MIR057 internal error for a `use`-bound Take callable on a
+  failure edge (`MirCallContracts` now reads the expanded `MirCallableDischarge`); before,
+  `failure-edge-use` was MIR057 on the base and on Phase A.
+- Partial moves: the binder rejects moving `h.W` out of a Holder with a storage sibling
+  (SEM124, BF-G4A), pinned by the fail cell `invoke-field-sibling`; `h.W()` is not callable
+  syntax (SEM105).
+
+**Early review folds (impl-early-s1/s2/s3).** Done: SEM418 checks every capture for a
+canonical cleanup first and fails closed on a missing capture record (s1 F1, s2 F5.5; cells
+`cleanup-order-*`); parameter and struct-field origins for SEM418's note (s1 F2, s2 F6; tests
+pending); no doubled note prefix; `callableStart` looks ahead for `func` (s1 F3; the
+identifier cell extension is pending); CE9 at projection admission (s2 F4; forgery test
+pending); projected callable roots from the contract (s2 F5.1); one reaching closure for
+LayoutPlan (s2 F5.2); MirStorageOwners in MirFacts (s2 F5.3); the witness comment (s2
+F5.4); `CallableIdentityFlags` replaces eight positional bools (s2 F5.6); the five Std run
+cells (s3 F1: `thread-spawn-resource`, `thread-scope-child-resource`, `discharge-default`,
+`runtime-host-policy`; `thread-spawn-not-started` is covered by ThreadNativeFixtureTests
+"Thread rejected Work cleans captured resource without invoking body", which counts the
+cleanup on platform and allocation start failures, since a corpus run cannot force a start
+failure); a counted cleanup cell (`must-drop-counted-cleanup`, Shared/Atomic counter); B3's
+List instance; the A33 cell `must-drop-use-across-panic`. Pending: see the handoff
+(`.buk/rotation/handoff-g4.md`).
+
+**Phase B cells.** 57 run and 56 fail cells under `callable-env-drop/` pass (run
+`fa2fb7d6`, 113/113, before `must-drop-use-across-panic`, which ran 42 as a probe). "Before"
+for every cell on the Phase A state (`ced-base-3e1d` = `3e1dedb6`, run `ebdc4e91`):
+`.buk/impl-evidence/phase-b-cells-before.txt`. K39 shapes exited 103 there (`param-drop`,
+`param-drop-nested`, `param-conditional-false`, `holder-field`, `call-result-unused`,
+`discard`, `var-overwrite`, `generic-drop`, `generic-container`, `generic-take-capture-list`);
+A20 shapes and the storage variants were SEM321; `failure-edge-use` MIR057 and
+`cleanup-order-resource-first` MIR079 (internal errors); `cleanup-order-thread-spawn`
+compiled (a capture without canonical cleanup was admitted into Thread work);
+`discharge-default` SEM144. The Std cells, the async Copy cells and
+`async-call-result-storage` already passed on the Phase A state. `erased-interface-owner` is
+N/A: `Box[erased I]` is unimplemented (only borrowed `erased I` parameters exist), so no
+owned erased interface value can hold a callable; B9 likewise N/A unless erased callable
+types parse (unchecked).
+
+**Last comparison.** Broad focused selection (callable/closure/MIR/projection/foundation
+F# classes and the closure corpus dirs) on the Phase B core: branch `4fa675f0` against base
+`08dda8ed` (`ced-base-3e1d`): 0 branch-only failures after the note-prefix test update
+(compare.py and compare_corpus.py).
 
 ## Phase A items (spec "Two phases", amendments s2-N1, ced-final F1, K43a, K44)
 
@@ -68,7 +142,9 @@ narrow (`Syntax.fs` and the integration base's Std.Kernel edits require the full
 | panic-edge cells | A | done: `run/panic-edge/implicit-take-capture-consumed-first.buk` 42; `fail/panic-edge/implicit-take-capture-across-call.buk` SEM170 moved from 22:59 to 22:69, the same `PanicBefore(flag)` token (the line gained `must_drop `) |
 | g12 cells and their three borrow-matrix mirrors | A | done: `type Work = must_drop ...`; `Pass` forwards with `return take work;` (the MustDrop return law, SEM120 otherwise, as for a `@must_drop` struct on base); `return-mustdrop-ownedarray-capture` uses `use w: Work = ...`; the two run cells stop at the base's C19 SEM416 as on base; mirrors byte-identical apart from headers |
 | `fail/closure-obligation/a20-struct-field.buk` | A | moved to `fail/callable-env-drop/a20-struct-field.buk`: SEM418 at the `take items` entry (base: SEM321 @ 23:25) |
-| The six A20 Box cells, the A20 run cell, the SEM321 carve-out, `Reclaims` plan assertions, MirAsyncTests "Take nested closures across await ...", CE5's by-type row | B | pending (Phase B) |
+| The six A20 Box cells and the A20 run cell | B | done: moved to `run/callable-env-drop/a20-*.buk` (exit 42; SEM321 before), `closure-obligation/` deleted |
+| SemanticFoundationTests "generic lexical conformance ..." invocation-mode row | B | done: CE5 admits a repeatable payload by type, so the row now asks the provider question in the other direction (a repeatable provider does not serve a `must_drop` Take payload, SEM144); a by-type row binds |
+| The `Reclaims` plan assertions (MirAsyncTests "Take nested closures across await ...", MirBorrowTests storage variant), MirAsyncTests repeatable storage twin, MirVerifierTests "constructor storage transfer ..." comment, CE5's by-type ProjectionExecutionTests row | B | pending (handoff g4) |
 
 ## Acceptance cells
 
