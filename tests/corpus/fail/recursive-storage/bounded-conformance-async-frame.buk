@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM150 @ 22:21
+// RECURSIVE-STORAGE-001 (RS2, amendment K42): the suspension position in a conformance template. Holder[T]'s
+// conformance member keeps `self`, which reaches Tree[T], across an await; with `T: MustDrop` permitted, a
+// cancellation would reclaim it implicitly, so SEM150 at the await names 'self'.
+module Main;
+import Std.Runtime.{Operation};
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+struct Holder[T] { Tree: Tree[T]; }
+interface Pump[R] { func Pump(take self, take operation: Operation[i32]): R; }
+func Consume[T](take tree: Tree[T]): T requires T: MustDrop
+{
+    return match tree { .Leaf(take value) => value, .Branch(take inner) => Consume(inner.IntoInner()), };
+}
+func Close[T](take holder: Holder[T]): T requires T: MustDrop
+{
+    return match holder { Holder { Tree: take tree } => Consume(take tree), };
+}
+conform[T] Holder[T] to Pump[T] requires T: MustDrop
+{
+    func Pump(take self, take operation: Operation[i32]): T
+    {
+        let marker = await operation.Await();
+        return Close(take self);
+    }
+}
+export func Main(): i32 { return 42; }

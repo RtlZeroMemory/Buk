@@ -681,7 +681,7 @@ module internal MirFlowVerification =
         // fails closed here too. Storage owners discharge their payload recursively;
         // reclaiming their backing does not satisfy an unhandled MustDrop root.
         // One walk judges each reachable type once, so a recursive back edge or a shared
-        // descendant adds nothing (RS5) and the walk is linear.
+        // descendant adds nothing (RS1, Step 5) and the walk is linear.
         let dischargeLosesObligation root =
             let discharged typeId =
                 if exactCleanupOwners.Contains typeId then
@@ -725,7 +725,7 @@ module internal MirFlowVerification =
 
         // Each reachable type is judged once (GraphComponents.allReachable): a recursive back
         // edge adds nothing, so a storage-recursive type is retirable exactly when its
-        // finite member set is (RS5).
+        // finite member set is (RS1, Step 5).
         let retirable typeId =
             typeId
             |> GraphComponents.allReachable (fun typeId ->

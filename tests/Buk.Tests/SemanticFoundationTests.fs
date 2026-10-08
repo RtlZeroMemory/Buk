@@ -356,19 +356,22 @@ type SemanticFoundationTests() =
 
         Assert.Equal("BND001 semantic type containment exceeds the admitted work budget", problem.Message)
 
+    // RS1/RS8 (RECURSIVE-STORAGE-001): an inline cycle is reported at its members; a type
+    // that only reaches the cycle (`Outer`) is not reported again.
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
-    member _.``value cycle classification includes mutual cycles and their wrappers``() =
+    member _.``value cycle classification reports mutual cycles at their members only``() =
         let source =
             "module Main; struct A { Value: B; } struct B { Value: A; } struct Outer { Value: A; } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics ->
-            Assert.Equal(
-                3,
+            let starts =
                 diagnostics
                 |> List.filter (fun diagnostic -> diagnostic.Id = "SEM044")
-                |> List.length
-            )
+                |> List.map (fun diagnostic -> diagnostic.Range.Value.Start)
+                |> List.sort
+
+            Assert.Equal<int list>([ source.IndexOf("struct A"); source.IndexOf("struct B") ], starts)
         | Ok _ -> failwith "mutual recursive value layouts were admitted"
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]

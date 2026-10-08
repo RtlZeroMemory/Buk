@@ -75,7 +75,8 @@ type OwnershipRepresentation<'typeId> =
 type RecursiveObligationRoot =
     /// A `@must_drop` type, or one that owns an exact `@cleanup` target.
     | MustDrop
-    | SharedClaim
+    /// A `Shared` or `Weak` claim: its release is a reference-count transition.
+    | Claim
     /// Every callable value, Copy callables included: its contract cannot prove that the
     /// environment of every value its slot admits is obligation-free.
     | Callable
@@ -649,7 +650,7 @@ module OwnershipObligations =
                             | Some definition ->
                                 match definition.Kind with
                                 | SharedType _
-                                | WeakType _ -> Some RecursiveObligationRoot.SharedClaim, []
+                                | WeakType _ -> Some RecursiveObligationRoot.Claim, []
                                 | CallableType _ -> Some RecursiveObligationRoot.Callable, []
                                 | ErasedInterfaceType _ -> Some RecursiveObligationRoot.ErasedInterface, []
                                 | _ when definition.MustDropRoot -> Some RecursiveObligationRoot.MustDrop, []

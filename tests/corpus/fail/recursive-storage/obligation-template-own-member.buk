@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM150 @ 7:1
+// RECURSIVE-STORAGE-001 (RS2): a template whose own member introduces the root is reported once at its declaration,
+// independently of its type arguments, and not again at the Tree[i32] application that a body requests.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Tree[T] { H: Handle; Value: T; Kids: List[Tree[T]]; }
+func Count(tree: Tree[i32]): i32 { return tree.Value; }
+export func Main(): i32 { return 42; }

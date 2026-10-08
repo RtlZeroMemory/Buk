@@ -1629,7 +1629,7 @@ module internal BodyBinding =
             // owned storage needs a disposition or is a reference count, erased owner or
             // callable. One walk judges each reachable type once (GraphComponents.allReachable),
             // so a recursive back edge adds nothing: a storage-recursive type is retirable
-            // exactly when its finite member set is (RS5).
+            // exactly when its finite member set is (RS1, Step 5).
             let canImplicitlyRetire typeId =
                 typeId
                 |> GraphComponents.allReachable (fun typeId ->

@@ -1188,7 +1188,7 @@ module internal TypeDefinitions =
         let describeRoot root =
             match root with
             | RecursiveObligationRoot.MustDrop -> "a cleanup obligation"
-            | RecursiveObligationRoot.SharedClaim -> "a Shared claim"
+            | RecursiveObligationRoot.Claim -> "a Shared or Weak claim"
             | RecursiveObligationRoot.Callable -> "a callable value whose environment may carry obligations"
             | RecursiveObligationRoot.ErasedInterface -> "an erased interface owner"
             | RecursiveObligationRoot.Unproven -> "an obligation it cannot prove absent"

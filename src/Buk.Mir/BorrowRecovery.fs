@@ -1055,8 +1055,9 @@ module internal BorrowRecovery =
     // A definition cycle through a recursive type (a loop that follows `cursor = node.Next`)
     // comes back to a load already on the walk with its selection extended by the cycle's
     // path, again on every turn, so the walk would not end. Such an extension leads from the
-    // local's type back to that type, which only storage recursion allows (RS5); a
-    // non-recursive revisit with a longer selection ends by itself and is not one.
+    // local's type back to that type, which only storage recursion allows (RS1, the walker
+    // audit of RECURSIVE-STORAGE-001 Step 5); a non-recursive revisit with a longer selection
+    // ends by itself and is not one.
     let private growthCycle
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)

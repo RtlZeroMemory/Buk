@@ -110,7 +110,19 @@ no-op, so the SmallList cells use the implicit discharge at scope end.
 
 ## Derives (run, Step 9) and Option/Result (Step 8)
 
-Todo. The AST-scale program (`.buk/impl-probes/ast.buk`, six-type SCC with derived
+Step 8 started (uncommitted at rotation, then committed as WIP):
+- `@derive(Eq, Ord)` on `Option` and `Result` in `lib/Std.Kernel/src/kernel.buk`; probe
+  `.buk/impl-probes/opt1` (None < Some, Some(1) < Some(2), Ok < Err, Compare) runs 42.
+- `locks -Apply` regenerated the dogfood (bsum, Rift, Weave) and four s18-o2 fixture locks;
+  `grants` passed (strict numeric policy compliant, 39 sources, 0 violations).
+- SB15 numeric-policy session numbers (`.buk/impl-probes/numeric-policy-{before,after}.json`):
+  before mirWork 9,757,663 and importedBytes 13,500,167; after mirWork 9,948,205
+  (+190,542) and importedBytes 13,730,481 (+230,314). importedBytes is 10.7% of
+  MaxImportedBytes (128 MiB). mirWork is 99.5% of MaxMirWork (10,000,000) if the policy
+  run is one query request: report to the coordinator (pre-existing 97.6%).
+- The six Option/Result cells and R11 are todo.
+
+Step 9 todo. The AST-scale program (`.buk/impl-probes/ast.buk`, six-type SCC with derived
 `Eq`) builds in about 5 s and exits 42 as a probe; its F# test is todo.
 
 ## Rejections (fail)
@@ -125,7 +137,15 @@ Todo. The AST-scale program (`.buk/impl-probes/ast.buk`, six-type SCC with deriv
 | obligation-field, -shared-field, -callable-field, -copy-callable-field, -list-of-resource | pass |
 | obligation-concrete-application, -inherited-application | pass |
 | obligation-inferred-application | pass |
-| obligation-two-requests | pass (two syntaxes in one module); the two-module ordering needs an F# test (todo) |
+| obligation-two-requests | pass (two syntaxes in one module) |
+| modules-obligation-two-requests (package case, review F4.1) | written, not run: SEM150 at src/alpha.buk:3:30 and src/zeta.buk:3:30 |
+| obligation-weak-field (F7) | probe: SEM150 at 7:1; message said "a Shared claim", renamed root `Claim` ("a Shared or Weak claim"), unbuilt |
+| obligation-erased-field (F7) | probe: SEM180 at 8:21 alone; source cannot store an erased owner |
+| allocator-member (F7) | probe: SEM148 alone (Allocator is not a root) |
+| obligation-generic-wrapper-once (F7, A11 property) | probe: SEM150 once at Node (10:1) |
+| obligation-template-own-member (F7) | FAIL (probe): SEM150 at the declaration 7:1 AND again at `Tree[i32]` 8:18; spec says once at the declaration. Open defect |
+| bounded-template-async-let (F4.3) | probe: SEM166 at 17:5 (a `let` of Tree[T] cannot exist in the template) |
+| bounded-conformance-async-frame (F7, K42 in a conformance) | FAIL (probe): SEM108, generic interfaces are outside the admitted subset; rewrite with a non-generic interface |
 | obligation-template-container (5 positions) | pass |
 | obligation-template-box-create | pass |
 | bounded-template-capture | pass (SEM321 at the binding) |
@@ -201,6 +221,23 @@ dependency(CALLABLE-ENV-DROP-001), as briefed.
   above.
 - **A21.** The moving spelling is coordinator-approved. Spec appendix R5 still needs
   that correction (Step 10).
+
+## Early review batch 1 (impl-early-s3.md) at rotation
+
+- F1 migrated, unbuilt: SemanticFoundationTests value-cycle test renamed "value cycle
+  classification reports mutual cycles at their members only" (SEM044 at A and B only);
+  ThreadCrossingTests "uninhabited recursive Box node is rejected before Thread crossing
+  classification" (SEM417, no SEM150) and new "inhabited recursive Box node crosses into
+  Spawn and runs".
+- F2 done: deep-chain-empty-kids declares `Kids` after `Next` (not rerun).
+- F3 pending: pre-fix evidence for smalllist-iterator-discharge-remaining (observed 103 on
+  the b5171950 build, not recorded in a file).
+- F4: 4.1 package case written; 4.2 disposition: a pattern binding never first requests an
+  application (probe pat1: reports land on the calls); 4.3 cell written; 4.4 disposition: a
+  Branch cannot be built at a Handle instance (Box.Create in the template is SEM150, a
+  concrete Tree[Handle] is SEM150).
+- F5 pending (Step 10 text). F6 done (comments cite RS1/Step 5, unbuilt). F7 cells written
+  (see Rejections).
 
 ## Flagship (P3)
 

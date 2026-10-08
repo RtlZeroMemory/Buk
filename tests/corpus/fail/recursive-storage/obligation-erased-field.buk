@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM180 @ 8:21
+// RECURSIVE-STORAGE-001 (RS2 boundary): an erased interface owner is an obligation root, but source cannot store
+// one in a user type at all: the field is rejected as an erased type outside a verified dispatch boundary, and no
+// SEM150 follows. The root covers compiler-built definitions (OwnershipObligations.recursiveStorageObligation).
+module Main;
+interface Hook { func Fire(self): i32; }
+struct Node { Hook: erased Hook; Kids: List[Node]; }
+export func Main(): i32 { return 42; }

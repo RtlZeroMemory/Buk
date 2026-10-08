@@ -14,7 +14,7 @@
 // `allReachable` is the shared walk of the retire and discharge judgments over owned
 // storage (binder, HIR and MIR readings): one visited set, so a recursive back edge or a
 // shared descendant adds nothing and a storage-recursive type is judged by its finite
-// member set (RS5) in time linear in its edges.
+// member set (RS1, Step 5) in time linear in its edges.
 namespace Buk.Base
 
 open System.Collections.Generic

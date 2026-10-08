@@ -1245,7 +1245,7 @@ module internal HirTypes =
         let isMustDrop = isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
         // The binder's retire rule over HIR facts: every type reachable through owned
-        // storage is judged once, so a recursive back edge adds nothing (RS5).
+        // storage is judged once, so a recursive back edge adds nothing (RS1, Step 5).
         typeId
         |> GraphComponents.allReachable (fun typeId ->
             if isMustDrop typeId then

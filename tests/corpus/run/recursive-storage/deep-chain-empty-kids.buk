@@ -3,10 +3,12 @@
 // expect-exit: 42
 // RECURSIVE-STORAGE-001 (RS4 stack model): a 1,000,000-node chain through `Next`, where every node also owns an
 // empty `List[Node]` created with capacity 4. An empty collection is not an occupied owner, so its backing is
-// reclaimed on the spot and the chain still iterates in constant stack.
+// reclaimed on the spot and the chain still iterates in constant stack. `Kids` is declared after `Next`, so it
+// is offered last: were an allocated empty list taken as occupied, it would become the tail and `Next` would be
+// reclaimed by a recursion 1,000,000 deep.
 module Main;
 
-struct Node { Value: i32; Kids: List[Node]; Next: Option[Box[Node]]; }
+struct Node { Value: i32; Next: Option[Box[Node]]; Kids: List[Node]; }
 
 export func Main(in storage: Allocator): i32
 {
@@ -15,7 +17,7 @@ export func Main(in storage: Allocator): i32
     while i < 1000000
     {
         let kids = List[Node].Create(4) catch { _ => panic, };
-        let node = Box[Node].Create(Node { Value: i, Kids: take kids, Next: take head }) catch { _ => panic, };
+        let node = Box[Node].Create(Node { Value: i, Next: take head, Kids: take kids }) catch { _ => panic, };
         head = .Some(take node);
         i = i + 1;
     }
