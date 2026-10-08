@@ -1,0 +1,17 @@
+// corpus: run
+// expect-exit: 42
+// A1 (PR69 review): a Box of an OwnedArray bound in a loop body has one allocation identity
+// per iteration for both allocations (was MIR061).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var total = 0;
+    var i = 0;
+    while i < 3
+    {
+        let boxed = Box[OwnedArray[u8]].Create(OwnedArray[u8].Create(2, |j| 1) catch { _ => trap, }) catch { _ => trap, };
+        if boxed.Get().Count() == 2 { total = total + 14; }
+        i = i + 1;
+    }
+    return total;
+}

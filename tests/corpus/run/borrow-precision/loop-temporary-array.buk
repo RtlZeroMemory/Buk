@@ -1,0 +1,17 @@
+// corpus: run
+// expect-exit: 42
+// A1 (PR69 review): an OwnedArray temporary observed in a loop statement is a fresh hidden
+// owner on each iteration, with one allocation identity per iteration (was MIR061; this
+// form already failed before PR69).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var total = 0;
+    var i = 0;
+    while i < 3
+    {
+        if (OwnedArray[u8].Create(1, |j| 42) catch { _ => trap, }).Count() == 1 { total = total + 14; }
+        i = i + 1;
+    }
+    return total;
+}

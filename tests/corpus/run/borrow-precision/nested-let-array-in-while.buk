@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// A1 (PR69 review): a storage `let` initialized by OwnedArray.Create inside a while body is a
+// fresh owner on each iteration, reclaimed at the iteration's end. Its allocation has one
+// stable identity per iteration (was MIR061 "repeated allocation cannot establish stable
+// backing identity").
+module Main;
+func Fill(i: usize): u8 { return 1; }
+export func Main(in storage: Allocator): i32
+{
+    var total = 0;
+    var i = 0;
+    while i < 3
+    {
+        let row = OwnedArray[u8].Create(4, Fill) catch { _ => trap, };
+        if row.Count() == 4 { total = total + 14; }
+        i = i + 1;
+    }
+    return total;
+}

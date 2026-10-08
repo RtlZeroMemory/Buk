@@ -965,6 +965,48 @@ module internal BorrowRecovery =
             repeated
 
 
+    // Whether every repetition of `producer` first passes the declaration or the lexical
+    // storage end (MirStorageDead) of `owner`, the stable owner local the allocation
+    // resolves to: a storage `let` or statement temporary in a loop body is a fresh local
+    // on each iteration, so its allocation has one stable identity per iteration. A loan of
+    // it reaching the next iteration conflicts with that local's re-initialization, as a
+    // nested `let` outside a loop does at its scope end (EDGE-RECLAIM-001, BP-NESTED-STORAGE).
+    let private retiredBeforeRepeat (recoveryProblem: BorrowRecoveryProblem) (graph: BorrowStoreGraph) producer owner =
+        let ends point =
+            match Map.tryFind point graph.Entries with
+            | Some(Some instruction, _) ->
+                MirInstruction.storageEnd instruction = Some owner
+                || (MirInstruction.declaration instruction
+                    |> Option.exists (fun (local, _, _) -> local = owner))
+            | _ -> false
+
+        let pending =
+            Queue<PointId>(Map.tryFind producer graph.Predecessors |> Option.defaultValue [])
+
+        let visited = HashSet<PointId>()
+        let mutable repeated = false
+        let mutable work = 0
+
+        while pending.Count > 0 && not repeated do
+            work <- work + 1
+
+            if work > QueryLimits.defaults.MaxMirWork then
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 stable backing cycle recovery exceeds the bounded work limit"
+
+                repeated <- true
+            else
+                let current = pending.Dequeue()
+
+                if current = producer then
+                    repeated <- true
+                elif not (ends current) && visited.Add current then
+                    Map.tryFind current graph.Predecessors
+                    |> Option.defaultValue []
+                    |> List.iter pending.Enqueue
+
+        not repeated
+
     // The field value a product holds on a selected path, with the rest of the path.
     let private selectedProductField (fields: (FieldId * MirValue) list) selection =
         match selection with
@@ -1091,7 +1133,16 @@ module internal BorrowRecovery =
                 match Map.tryFind value.Type typeDefinitions, block.Terminator with
                 | Some { Kind = MirOwnedArray _ }, Some(MirBoxCreate _)
                 | Some { Kind = MirOwnedArray _ }, Some(MirSystemBoxAllocate _) when selection.IsEmpty ->
-                    if allocationRepeats graph (point predecessor block.Instructions.Length) then
+                    let producer = point predecessor block.Instructions.Length
+
+                    if
+                        allocationRepeats graph producer
+                        && not (
+                            fallback
+                            |> Option.exists (fun source ->
+                                retiredBeforeRepeat recoveryProblem graph producer source.Root)
+                        )
+                    then
                         if recoveryProblem.Problem.IsNone then
                             RecoveryProblem.set recoveryProblem
                             <| Some "MIR061 repeated allocation cannot establish stable backing identity"

@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A1 (PR69 review): the for-loop form of a per-iteration storage `let`, with a closure
+// initializer, reads each iteration's own array (was MIR061).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var total = 0;
+    for i in 0..3
+    {
+        let row = OwnedArray[u8].Create(4, |j| 2) catch { _ => trap, };
+        if row.Count() == 4 { total = total + 14; }
+    }
+    return total;
+}
