@@ -599,7 +599,6 @@ module internal MirFlowVerification =
         let genericParameterTypes = context.GenericParameterTypes
         let unresolvedSnapshotTypes = context.UnresolvedSnapshotTypes
         let storageReachableTypes = context.StorageReachableTypes
-        let executionByFunction = context.ExecutionByFunction
         let protectedOwnersByFunction = context.ProtectedOwnersByFunction
         let exactCleanupOwners = context.ExactCleanupOwners
         let retirementCopy = typeFacts.Copy.Bound
@@ -824,7 +823,7 @@ module internal MirFlowVerification =
                     not hasAwait && suspendPoints.IsEmpty
                 else
                     true)
-            && MirAsync.frameValid expectedPhase executionByFunction function'
+            && MirAsync.frameValid typeFacts.ClosureEnvironments expectedPhase function'
 
         let borrowedStorageParameters =
             function'.Parameters

@@ -889,6 +889,21 @@ type MirParameter =
       Mode: PassingMode
       Type: TypeId }
 
+/// One closure environment site: the `Ordinal`-th MirClosedThunk, in preorder over the
+/// canonical value traversal, of the values at `Position` of `Block` (an instruction index,
+/// or the instruction count for the terminator). MirClosureEnvironments owns the numbering.
+type MirClosureSite =
+    { Block: BlockId
+      Position: int
+      Ordinal: int }
+
+/// The type facts closure environment placement reads (MirClosureEnvironments): the types
+/// whose values can hold a closure, and the receivers through which a write reaches storage
+/// that other values also reach.
+type ClosureEnvironmentTypes =
+    { HoldsClosure: TypeId -> bool
+      WritesThrough: TypeId -> bool }
+
 type MirAwaitPoint =
     { Point: int
       BlockId: BlockId
@@ -896,7 +911,7 @@ type MirAwaitPoint =
       InvokeBlockId: BlockId option
       LiveLocals: LocalId list
       PendingLiveLocals: LocalId list
-      FrameClosureStores: (BlockId * int) list
+      FrameClosureSites: MirClosureSite list
       Cancellation: MirCancellationPlan
       InvokeCancellation: MirCancellationPlan option }
 

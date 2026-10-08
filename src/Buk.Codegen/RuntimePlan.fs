@@ -1093,7 +1093,11 @@ module RuntimePlan =
         let planFunction (function': MirFunction) =
             let awaits = function'.Frame |> Option.map _.AwaitPoints |> Option.defaultValue []
 
-            let frameClosureStores = awaits |> List.collect _.FrameClosureStores |> Set.ofList
+            let frameClosureSites =
+                awaits
+                |> List.collect _.FrameClosureSites
+                |> List.distinct
+                |> List.sortBy (fun site -> BlockId.value site.Block, site.Position, site.Ordinal)
 
             let retained =
                 [ yield! function'.Parameters |> List.map _.LocalId
@@ -1125,35 +1129,26 @@ module RuntimePlan =
                           | _ -> None) ]
                 |> List.distinctBy fst
 
+            // A frame field per closure site whose environment stays live across a suspension.
             let closureTypes =
-                function'.Blocks
-                |> List.collect (fun block ->
-                    block.Instructions
-                    |> List.indexed
-                    |> List.map (fun (index, instruction) -> block.Id, index, instruction))
-                |> List.choose (fun (block, index, instruction) ->
-                    match instruction with
-                    | MirSnapshotLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) })
-                    | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) | MirStoreLocal(_,
-                                                                                                              { Kind = MirClosedThunk(_,
-                                                                                                                                      captures,
-                                                                                                                                      _,
-                                                                                                                                      _,
-                                                                                                                                      _) })) when
-                        Set.contains (block, index) frameClosureStores
-                        ->
-                        let physicalType =
-                            captures
-                            |> List.map (fun (_, capture) ->
-                                match capture.Kind with
-                                | MirPass(_, (Look | Change), _, _, _) -> RuntimePointer
-                                | MirPass _ -> RuntimeValue capture.Type
-                                | _ -> invalidOp "verified closure capture lacks a passing mode")
-                            |> RuntimeStruct
+                frameClosureSites
+                |> List.map (fun site ->
+                    let captures =
+                        match MirClosureEnvironments.thunkAt function' site |> Option.map _.Kind with
+                        | Some(MirClosedThunk(_, captures, _, _, _)) -> captures
+                        | _ -> invalidOp "verified frame closure site names no closure"
 
-                        let _, alignment = physicalLayout physicalType
-                        Some(block, index, physicalType, alignment)
-                    | _ -> None)
+                    let physicalType =
+                        captures
+                        |> List.map (fun (_, capture) ->
+                            match capture.Kind with
+                            | MirPass(_, (Look | Change), _, _, _) -> RuntimePointer
+                            | MirPass _ -> RuntimeValue capture.Type
+                            | _ -> invalidOp "verified closure capture lacks a passing mode")
+                        |> RuntimeStruct
+
+                    let _, alignment = physicalLayout physicalType
+                    site, physicalType, alignment)
 
             let resultTypes =
                 function'.Blocks
@@ -1190,8 +1185,7 @@ module RuntimePlan =
             |> List.iter (fun (local, physicalType) -> add (RetainedLocal local) physicalType 1)
 
             closureTypes
-            |> List.iter (fun (block, index, physicalType, alignment) ->
-                add (ClosureEnvironment(block, index)) physicalType alignment)
+            |> List.iter (fun (site, physicalType, alignment) -> add (ClosureEnvironment site) physicalType alignment)
 
             if not resultTypes.IsEmpty then
                 let size = resultTypes |> List.map (valueLayout >> fst) |> List.max

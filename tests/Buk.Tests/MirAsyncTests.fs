@@ -123,7 +123,7 @@ type MirAsyncTests() =
               InvokeBlockId = None
               LiveLocals = []
               PendingLiveLocals = []
-              FrameClosureStores = []
+              FrameClosureSites = []
               Cancellation = plan
               InvokeCancellation = Some plan }
 
@@ -827,7 +827,14 @@ type MirAsyncTests() =
                     else
                         Some(MirGoto(BlockId.create (blockCount - index - 2))) })
 
-        MirAsync.plan { template with Blocks = blocks } |> Helpers.get |> ignore
+        // Every type may hold a closure here: the synthetic chain's carriers are typed i32.
+        let anyHolder =
+            { HoldsClosure = (fun _ -> true)
+              WritesThrough = (fun _ -> false) }
+
+        MirAsync.plan anyHolder { template with Blocks = blocks }
+        |> Helpers.get
+        |> ignore
 
         let moveChain count =
             let closureLocals = List.init count (fun index -> LocalId.create (index + 1))
@@ -871,9 +878,9 @@ type MirAsyncTests() =
                                     Type = template.ResultType }
                           ) } ] }
 
-        MirAsync.plan (moveChain 12000) |> Helpers.get |> ignore
+        MirAsync.plan anyHolder (moveChain 12000) |> Helpers.get |> ignore
 
-        match MirAsync.plan (moveChain 16385) with
+        match MirAsync.plan anyHolder (moveChain 16385) with
         | Error problem -> Assert.Equal("MIR065 closure planning exceeded its bounded graph budget", problem)
         | Ok _ -> failwith "closure-flow construction exceeded its node budget"
 
@@ -896,6 +903,7 @@ type MirAsyncTests() =
 
         match
             MirAsync.plan
+                anyHolder
                 { highFact with
                     Blocks =
                         { head with
@@ -999,7 +1007,7 @@ type MirAsyncTests() =
         Assert.Contains("SEM227", failure.Message)
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
-    member _.``CodegenReady rejects captured closure environments outside frame-backed locals``() =
+    member _.``CodegenReady rejects closure frame plans that disagree with the closure flow``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
@@ -1012,113 +1020,44 @@ type MirAsyncTests() =
             valid.Functions
             |> List.collect _.Blocks
             |> List.collect _.Instructions
-            |> List.pick (function
-                | (MirInitializeLocal(_, ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) | (MirInitializeLocal(_,
-                                                                                                                           ({ Kind = MirClosedThunk(_,
-                                                                                                                                                    captures,
-                                                                                                                                                    _,
-                                                                                                                                                    _,
-                                                                                                                                                    _) } as value)) | MirStoreLocal(_,
-                                                                                                                                                                                    ({ Kind = MirClosedThunk(_,
-                                                                                                                                                                                                             captures,
-                                                                                                                                                                                                             _,
-                                                                                                                                                                                                             _,
-                                                                                                                                                                                                             _) } as value)))) when
-                    not captures.IsEmpty
-                    ->
+            |> List.pick (fun instruction ->
+                match MirInstruction.wholeDefinition instruction with
+                | Some(_, ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) when not captures.IsEmpty ->
                     Some value
                 | _ -> None)
 
         let expectAsyncRejection description rewrite =
-            let forged = rewrite valid
-
-            match Pipeline.tryAdmitUnchecked builtins forged with
+            match Pipeline.tryAdmitUnchecked builtins (rewrite valid) with
             | Error problem -> Assert.Contains("MIR051", problem)
-            | Ok _ -> failwith $"CodegenReady admitted captured closure environment through {description}"
+            | Ok _ -> failwith $"CodegenReady admitted a closure frame plan with {description}"
 
-        expectAsyncRejection "a nested fixed-array value" (fun body ->
+        // The planned frame sites must equal those the closure flow derives at each marker.
+        expectAsyncRejection "a dropped frame site" (fun body ->
             { body with
                 Functions =
                     body.Functions
                     |> List.map (fun function' ->
                         { function' with
-                            Blocks =
-                                function'.Blocks
-                                |> List.map (fun block ->
-                                    { block with
-                                        Instructions =
-                                            block.Instructions
-                                            |> List.map (function
-                                                | (MirInitializeLocal(local,
-                                                                      ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) | (MirInitializeLocal(local,
-                                                                                                                                                        ({ Kind = MirClosedThunk(_,
-                                                                                                                                                                                 captures,
-                                                                                                                                                                                 _,
-                                                                                                                                                                                 _,
-                                                                                                                                                                                 _) } as value)) | MirStoreLocal(local,
-                                                                                                                                                                                                                 ({ Kind = MirClosedThunk(_,
-                                                                                                                                                                                                                                          captures,
-                                                                                                                                                                                                                                          _,
-                                                                                                                                                                                                                                          _,
-                                                                                                                                                                                                                                          _) } as value)))) when
-                                                    not captures.IsEmpty
-                                                    ->
-                                                    MirStoreLocal(
-                                                        local,
-                                                        { Kind = MirFixedArrayValue [ value ]
-                                                          Type = value.Type }
-                                                    )
-                                                | instruction -> instruction) }) }) })
+                            Frame =
+                                function'.Frame
+                                |> Option.map (fun frame ->
+                                    { frame with
+                                        AwaitPoints =
+                                            frame.AwaitPoints
+                                            |> List.map (fun point -> { point with FrameClosureSites = [] }) }) }) })
 
-        expectAsyncRejection "a field store" (fun body ->
-            { body with
-                Functions =
-                    body.Functions
-                    |> List.map (fun function' ->
-                        { function' with
-                            Blocks =
-                                function'.Blocks
-                                |> List.map (fun block ->
-                                    { block with
-                                        Instructions =
-                                            block.Instructions
-                                            |> List.map (function
-                                                | (MirInitializeLocal(local,
-                                                                      ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) | (MirInitializeLocal(local,
-                                                                                                                                                        ({ Kind = MirClosedThunk(_,
-                                                                                                                                                                                 captures,
-                                                                                                                                                                                 _,
-                                                                                                                                                                                 _,
-                                                                                                                                                                                 _) } as value)) | MirStoreLocal(local,
-                                                                                                                                                                                                                 ({ Kind = MirClosedThunk(_,
-                                                                                                                                                                                                                                          captures,
-                                                                                                                                                                                                                                          _,
-                                                                                                                                                                                                                                          _,
-                                                                                                                                                                                                                                          _) } as value)))) when
-                                                    not captures.IsEmpty
-                                                    ->
-                                                    MirStoreField(local, [], value)
-                                                | instruction -> instruction) }) }) })
-
-        expectAsyncRejection "a terminator return" (fun body ->
+        // A capturing closure leaving a suspending function would outlive its frame slot.
+        expectAsyncRejection "a returned capturing closure" (fun body ->
             { body with
                 Functions =
                     body.Functions
                     |> List.map (fun function' ->
                         if
                             function'.Execution = Suspending
-                            && (function'.Blocks
-                                |> List.exists (fun block ->
-                                    block.Instructions
-                                    |> List.exists (function
-                                        | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) | MirStoreLocal(_,
-                                                                                                                                  { Kind = MirClosedThunk(_,
-                                                                                                                                                          captures,
-                                                                                                                                                          _,
-                                                                                                                                                          _,
-                                                                                                                                                          _) })) ->
-                                            not captures.IsEmpty
-                                        | _ -> false)))
+                            && function'.Frame
+                               |> Option.exists (fun frame ->
+                                   frame.AwaitPoints
+                                   |> List.exists (fun point -> not point.FrameClosureSites.IsEmpty))
                         then
                             { function' with
                                 Blocks =
@@ -1236,7 +1175,7 @@ type MirAsyncTests() =
 
         let point = run.Frame.Value.AwaitPoints |> List.exactlyOne
 
-        Assert.Equal(2, point.FrameClosureStores.Length)
+        Assert.Equal(2, point.FrameClosureSites.Length)
 
         let cancellationActions =
             [ point.Cancellation.Actions.Length
@@ -1276,86 +1215,82 @@ type MirAsyncTests() =
             | Ok _ -> failwith $"{description} loop admitted aliased closure environment generations"
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
-    member _.``CodegenReady permits cyclic closure storage only after the prior generation retires``() =
+    member _.``a frame closure site may run again only after its earlier environment is no longer used``() =
         let source =
-            "module Main; type Work = scoped func take(): i32; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { var index = 0; while index < 2 { let snapshot = index; let current: Work = [take snapshot] || snapshot; let resumed = await waiter.Wait(); resumed; let discarded = current(); index = index + 1; } return 42; } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Look = scoped func(): i32; func Run(waiter: erased Waiter): i32 { var index = 0; var total = 0; while index < 3 { let k = index; let current: Look = [k] || k; let resumed = await waiter.Wait(); total = total + current() + resumed; index = index + 1; } return total; } export func Main(): i32 { return 42; }"
 
-        let ready = Helpers.codegenReadySource source
-        let body = Pipeline.value ready
+        let body = Helpers.codegenReadySource source |> Pipeline.value
+        let types = lazy (MirClosureEnvironments.types body.Types body.FixedArrays)
 
-        let closureLocal =
+        let run =
             body.Functions
-            |> List.collect _.Blocks
+            |> List.find (fun function' ->
+                function'.Frame
+                |> Option.exists (fun frame ->
+                    frame.AwaitPoints
+                    |> List.exists (fun point -> not point.FrameClosureSites.IsEmpty)))
+
+        // Each iteration's closure is used before the expression runs again: one frame slot.
+        Assert.True(MirAsync.frameValid types CodegenReady run)
+
+        let site =
+            run.Frame.Value.AwaitPoints
+            |> List.collect _.FrameClosureSites
+            |> List.exactlyOne
+
+        let closureLocal, closureType =
+            run.Blocks
+            |> List.find (fun block -> block.Id = site.Block)
+            |> _.Instructions
+            |> List.item site.Position
+            |> MirInstruction.wholeDefinition
+            |> Option.map (fun (local, value) -> local, value.Type)
+            |> Option.get
+
+        let keep =
+            run.Blocks
             |> List.collect _.Instructions
-            |> List.pick (function
-                | (MirInitializeLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) | (MirInitializeLocal(local,
-                                                                                                                    { Kind = MirClosedThunk(_,
-                                                                                                                                            captures,
-                                                                                                                                            _,
-                                                                                                                                            _,
-                                                                                                                                            _) }) | MirStoreLocal(local,
-                                                                                                                                                                  { Kind = MirClosedThunk(_,
-                                                                                                                                                                                          captures,
-                                                                                                                                                                                          _,
-                                                                                                                                                                                          _,
-                                                                                                                                                                                          _) }))) when
-                    not captures.IsEmpty
-                    ->
-                    Some local
-                | _ -> None)
+            |> List.choose MirInstruction.declaration
+            |> List.map (fun (local, _, _) -> LocalId.value local)
+            |> List.max
+            |> (+) 1
+            |> LocalId.create
 
-        let mutable changed = false
+        let load local =
+            { Kind = MirLoadLocal local
+              Type = closureType }
 
-        let retain (value: MirValue) =
-            match value.Kind with
-            | MirTransfer(true, cleanup, ({ Kind = MirLoadLocal local } as loaded)) when local = closureLocal ->
-                changed <- true
+        // A copy kept in a local declared before the loop, read after the closure expression
+        // runs again and then replaced, holds the previous iteration's environment there.
+        let forged =
+            { run with
+                Blocks =
+                    run.Blocks
+                    |> List.mapi (fun index block ->
+                        let instructions =
+                            block.Instructions
+                            |> List.mapi (fun position instruction ->
+                                if block.Id = site.Block && position = site.Position then
+                                    [ instruction; MirEvaluate(load keep); MirStoreLocal(keep, load closureLocal) ]
+                                else
+                                    [ instruction ])
+                            |> List.concat
 
-                { value with
-                    Kind = MirTransfer(false, cleanup, loaded) }
-            | MirPass(index, Take, true, cleanup, ({ Kind = MirLoadLocal local } as loaded)) when local = closureLocal ->
-                changed <- true
+                        let instructions =
+                            if index = 0 then
+                                MirDeclareLocal(keep, true, closureType) :: instructions
+                            else
+                                instructions
 
-                { value with
-                    Kind = MirPass(index, Take, false, cleanup, loaded) }
-            | _ -> value
+                        match block.Terminator with
+                        | Some(MirReturn _) ->
+                            { block with
+                                Instructions = instructions @ [ MirEvaluate(load keep) ] }
+                        | _ ->
+                            { block with
+                                Instructions = instructions }) }
 
-        let forge (body: UncheckedMir) =
-            { body with
-                Functions =
-                    body.Functions
-                    |> List.map (fun function' ->
-                        { function' with
-                            Blocks =
-                                function'.Blocks
-                                |> List.map (fun block ->
-                                    { block with
-                                        Instructions =
-                                            block.Instructions
-                                            |> List.map (function
-                                                | MirEvaluate value -> MirEvaluate(retain value)
-                                                | (MirInitializeLocal(local, value) | (MirInitializeLocal(local, value) | MirStoreLocal(local,
-                                                                                                                                        value))) ->
-                                                    MirStoreLocal(local, retain value)
-                                                | instruction -> instruction)
-                                        Terminator =
-                                            block.Terminator
-                                            |> Option.map (function
-                                                | MirCallableInvoke(callable, arguments, success, failure, panic) ->
-                                                    MirCallableInvoke(
-                                                        retain callable,
-                                                        arguments,
-                                                        success,
-                                                        failure,
-                                                        panic
-                                                    )
-                                                | terminator -> terminator) }) }) }
-
-        match Pipeline.tryAdmitCodegenReadyUnchecked forge ready with
-        | Error problem ->
-            Assert.True(changed)
-            Assert.Contains("MIR051", problem)
-        | Ok _ -> failwith "CodegenReady admitted a retained closure generation across its backedge"
+        Assert.False(MirAsync.frameValid types CodegenReady forged)
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``async frame rejects conflicting retained closure layouts``() =

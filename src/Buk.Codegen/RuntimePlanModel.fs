@@ -83,7 +83,7 @@ type RuntimeSchedulerField =
 
 type AsyncFrameFieldRole =
     | RetainedLocal of LocalId
-    | ClosureEnvironment of BlockId * instructionIndex: int
+    | ClosureEnvironment of MirClosureSite
     | ResultArea
 
 type AsyncFrameField =

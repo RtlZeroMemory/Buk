@@ -31,11 +31,11 @@ module internal LlvmCallables =
 
         match classification.Passing with
         | Buk.Semantics.CAbiIndirect _ ->
-            let storage = builder.BuildAlloca(llvmType typeId, "ffi_indirect_argument")
+            let storage = entryAlloca builder (llvmType typeId) "ffi_indirect_argument"
             builder.BuildStore(logical, storage) |> ignore
             storage
         | Buk.Semantics.CAbiDirect _ when physicalType <> llvmType typeId ->
-            let storage = builder.BuildAlloca(llvmType typeId, "ffi_direct_argument")
+            let storage = entryAlloca builder (llvmType typeId) "ffi_direct_argument"
             builder.BuildStore(logical, storage) |> ignore
             builder.BuildLoad2(physicalType, storage, "ffi_direct_bits")
         | Buk.Semantics.CAbiDirect _ -> logical
@@ -55,7 +55,7 @@ module internal LlvmCallables =
         if physicalType = llvmType typeId then
             physical
         else
-            let storage = builder.BuildAlloca(llvmType typeId, "ffi_direct_result")
+            let storage = entryAlloca builder (llvmType typeId) "ffi_direct_result"
             builder.BuildStore(physical, storage) |> ignore
             builder.BuildLoad2(llvmType typeId, storage, "ffi_result_bits")
 
@@ -222,7 +222,7 @@ module internal LlvmCallables =
                     Locals = Dictionary<LocalId, LLVMValueRef>()
                     Blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
                     InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
-                    ClosureEnvironment = None
+                    ClosureEnvironments = noClosureEnvironmentSlots ()
                     CheckedRefCountPanic = None }
 
             let entry = context.AppendBasicBlock(cleanupFunction, "entry")
@@ -581,7 +581,7 @@ module internal LlvmCallables =
                     context.GetStructType(captured |> List.map _.TypeOf |> List.toArray, false)
 
                 let environment =
-                    functionState.ClosureEnvironment
+                    closureEnvironmentSlot functionState value
                     |> Option.defaultWith (fun () -> builder.BuildAlloca(environmentType, "async_callable_environment"))
 
                 captured
@@ -685,7 +685,7 @@ module internal LlvmCallables =
                     context.GetStructType(captured |> List.map _.TypeOf |> List.toArray, false)
 
                 let environment =
-                    functionState.ClosureEnvironment
+                    closureEnvironmentSlot functionState value
                     |> Option.defaultWith (fun () -> builder.BuildAlloca(environmentType, "callable_environment"))
 
                 captured

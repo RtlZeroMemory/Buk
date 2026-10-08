@@ -3639,7 +3639,7 @@ module internal MirTransforms =
             functions
             |> List.rev
             |> List.map addReclaims
-            |> MirAsync.primitive
+            |> MirAsync.primitive (MirClosureEnvironments.types body.Types body.FixedArrays)
             |> Result.map (fun (functions, origins) ->
                 { body with
                     Phase = Primitive

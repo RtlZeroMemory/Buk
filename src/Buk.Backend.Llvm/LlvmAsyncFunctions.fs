@@ -614,7 +614,7 @@ module internal LlvmAsyncFunctions =
                       InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
                       ScratchSlots = Dictionary<LocalId, LLVMValueRef * LLVMValueRef * uint64>()
                       ScratchPanicFlag = None
-                      ClosureEnvironment = None
+                      ClosureEnvironments = noClosureEnvironmentSlots ()
                       CheckedRefCountPanic = None }
 
                 List.zip function'.Parameters unit.Abi.ParameterPassing[function'.FunctionId]
