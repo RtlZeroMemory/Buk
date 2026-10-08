@@ -1,0 +1,49 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS5, Step 9): a derived Eq and Ord over a tree with List[Tree] children: equal 3-level
+// trees are == and Equal; trees differing only in the deepest label are != and ordered by it; a node with
+// children [x] is Less than the same node with [x, y].
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+@derive(Eq, Ord) struct Tree { Label: i32; Children: List[Tree]; }
+
+func Leaf(label: i32, in storage: Allocator): Tree
+{
+    return Tree { Label: label, Children: List[Tree].Create(0) catch { _ => trap, } };
+}
+
+func Three(deepest: i32, in storage: Allocator): Tree
+{
+    var middle = Leaf(2);
+    middle.Children = List[Tree].Create(1) catch { _ => trap, };
+    middle.Children.AddReserved(Leaf(deepest));
+    var root = Leaf(1);
+    root.Children = List[Tree].Create(1) catch { _ => trap, };
+    root.Children.AddReserved(take middle);
+    return root;
+}
+
+func Rank(order: Ordering): i32 { return match order { .Less => 1, .Equal => 2, .Greater => 3, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    let left = Three(5);
+    let same = Three(5);
+    let deeper = Three(6);
+    if not (left == same) { return 1; }
+    if Rank(left.Compare(same)) != 2 { return 2; }
+    if left == deeper { return 3; }
+    if not (left < deeper) { return 4; }
+    var one = Leaf(9);
+    one.Children = List[Tree].Create(1) catch { _ => trap, };
+    one.Children.AddReserved(Leaf(3));
+    var two = Leaf(9);
+    two.Children = List[Tree].Create(2) catch { _ => trap, };
+    two.Children.AddReserved(Leaf(3));
+    two.Children.AddReserved(Leaf(1));
+    if not (one < two) { return 5; }
+    if Rank(two.Compare(one)) != 3 { return 6; }
+    return 42;
+}

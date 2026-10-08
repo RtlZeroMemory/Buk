@@ -1,0 +1,44 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS5, Step 9): derived Eq and Ord over mutually recursive Forest and Tree: equal values are
+// == and Equal; a difference in the deepest label orders by it; a forest with trees [x] is Less than [x, y].
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+@derive(Eq, Ord) struct Forest { Trees: List[Tree]; }
+@derive(Eq, Ord) struct Tree { Label: i32; Sub: Option[Box[Forest]]; }
+
+func Single(take tree: Tree, in storage: Allocator): Forest
+{
+    var forest = Forest { Trees: List[Tree].Create(1) catch { _ => trap, } };
+    forest.Trees.AddReserved(take tree);
+    return forest;
+}
+
+func Nest(deepest: i32, in storage: Allocator): Forest
+{
+    let inner = Single(Tree { Label: deepest, Sub: .None });
+    let boxed = Box[Forest].Create(take inner) catch { _ => trap, };
+    return Single(Tree { Label: 1, Sub: .Some(take boxed) });
+}
+
+func Rank(order: Ordering): i32 { return match order { .Less => 1, .Equal => 2, .Greater => 3, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    let left = Nest(4);
+    let same = Nest(4);
+    let higher = Nest(8);
+    if not (left == same) { return 1; }
+    if Rank(left.Compare(same)) != 2 { return 2; }
+    if left == higher { return 3; }
+    if Rank(higher.Compare(left)) != 3 { return 4; }
+    let one = Single(Tree { Label: 3, Sub: .None });
+    var two = Single(Tree { Label: 3, Sub: .None });
+    two.Trees = List[Tree].Create(2) catch { _ => trap, };
+    two.Trees.AddReserved(Tree { Label: 3, Sub: .None });
+    two.Trees.AddReserved(Tree { Label: 0, Sub: .None });
+    if not (one < two) { return 5; }
+    return 42;
+}
