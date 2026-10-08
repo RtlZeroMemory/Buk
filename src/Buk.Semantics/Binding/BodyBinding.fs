@@ -35,7 +35,10 @@ module internal BodyBinding =
           SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate>
           // RS2's suspension position (amendment K42): the owned bindings available at
           // each suspension point, checked by `TypeDefinitions.recursiveTypeProblems`.
-          SuspensionHolds: ResizeArray<TypeId * string * TextRange> }
+          SuspensionHolds: ResizeArray<TypeId * string * TextRange>
+          // A suspension point's cancellation-exit reports (decision EI-CANCEL-MUSTDROP),
+          // emitted after K42's suspension check so that a SEM150 there is the one report.
+          CancellationEdges: ResizeArray<Diagnostic> }
 
     /// Where an ordinary transfer's value goes.
     type private TransferDestination =
@@ -50,6 +53,16 @@ module internal BodyBinding =
         | LocalPlace of name: string * range: TextRange
         /// The field or element place of an assignment statement.
         | ProjectedPlace
+
+    /// Where the exit-edge report of an implicit closure Take capture goes once inference
+    /// proves the capture.
+    type private EdgeReport =
+        /// A call's Panic edge, known once the callee's effect summary is.
+        | AtCall of FunctionId
+        /// A Panic edge known at the operation.
+        | AtOperation
+        /// A suspension point's cancellation exit.
+        | AtSuspension
 
     // Observation follows the existing field/index/view place spine to its owner.
     // A held place lends its value; a fresh MustDrop root must be bound with use
@@ -221,6 +234,7 @@ module internal BodyBinding =
         let closureAuthorityFacts = moduleState.ClosureAuthorityFacts
         let unsafeOperations = moduleState.UnsafeOperations
         let patternCallChecks = moduleState.PatternCallChecks
+        let cancellationEdges = moduleState.CancellationEdges
         let syntheticTypeTemplates = moduleState.SyntheticTypeTemplates
 
         let firstProblem = errors.Count
@@ -2037,12 +2051,23 @@ module internal BodyBinding =
                     range
                     $"Change parameter '{parameter.Name}' was moved out and is not restored {exit}"
 
-            let panicEdgeDiagnostics range =
+            let exitEdgeDiagnostics edge range =
+                // A NoSuspend value may not be held across a suspension at all, registered or
+                // not: MIR reports it there (SEM349), which is that site's one report.
+                let cancellationObliged typeId =
+                    isMustDrop typeId
+                    && not (bodyCrossingFacts typeId |> Set.contains NoSuspendRequired)
+
                 let owners =
                     PatternBinding.pendingOwners bodyState bodyState.PatternOwners None
                     |> Seq.choose (fun (name, local) ->
-                        if requiresConsistentOwnership local then
-                            Some(PatternBinding.panicEdgeDiagnostic bodyTree range name local.Origin)
+                        let obliged =
+                            match edge with
+                            | PatternBinding.PanicEdge -> requiresConsistentOwnership local
+                            | PatternBinding.CancellationEdge -> cancellationObliged local.Type
+
+                        if obliged then
+                            Some(PatternBinding.exitEdgeDiagnostic edge bodyTree range name local.Origin)
                         else
                             None)
 
@@ -2053,19 +2078,32 @@ module internal BodyBinding =
                         bodyState.BodyParameters
                         |> Seq.filter (fun parameter ->
                             requiresIncomingDisposition false parameter
-                            && PatternBinding.pendingParameter bodyState parameter)
+                            && PatternBinding.pendingParameter bodyState parameter
+                            && (match edge with
+                                | PatternBinding.PanicEdge -> true
+                                | PatternBinding.CancellationEdge -> cancellationObliged parameter.Type))
                         |> Seq.map (fun parameter ->
-                            PatternBinding.panicEdgeDiagnostic bodyTree range parameter.Name (Some parameter.Origin))
+                            PatternBinding.exitEdgeDiagnostic
+                                edge
+                                bodyTree
+                                range
+                                parameter.Name
+                                (Some parameter.Origin))
 
+                // A moved Change parameter is the Panic edge's own obligation (decision GC4).
                 let changes =
-                    movedChangeParameters ()
-                    |> Seq.map (fun parameter -> changeExitDiagnostic range parameter "where this operation may panic")
+                    match edge with
+                    | PatternBinding.PanicEdge ->
+                        movedChangeParameters ()
+                        |> Seq.map (fun parameter ->
+                            changeExitDiagnostic range parameter "where this operation may panic")
+                    | PatternBinding.CancellationEdge -> Seq.empty
 
                 // One report per owner at one operation: nested operators that share
                 // a start (`a + b + c`) would otherwise repeat the same diagnostic.
                 Seq.concat [ owners; parameters; changes ]
                 |> Seq.filter (fun (problem: Diagnostic) ->
-                    bodyState.Errors
+                    Seq.append bodyState.Errors cancellationEdges
                     |> Seq.exists (fun (known: Diagnostic) ->
                         known.Id = problem.Id
                         && known.FileId = problem.FileId
@@ -2080,19 +2118,35 @@ module internal BodyBinding =
             // once inference proves an owner a Take capture, the same Panic-edge
             // diagnostic is reported (deferred for calls, like the owners above).
             let closureTakeCandidates =
-                Stack<Set<LocalId> * ResizeArray<LocalId * FunctionId option * Diagnostic>>()
+                Stack<Set<LocalId> * ResizeArray<LocalId * EdgeReport * Diagnostic>>()
 
-            let recordClosureTakeCandidates target range =
+            let recordClosureTakeCandidates report range =
                 if closureTakeCandidates.Count > 0 then
                     let outerOwners, candidates = closureTakeCandidates.Peek()
+
+                    let edge =
+                        match report with
+                        | AtCall _
+                        | AtOperation -> PatternBinding.PanicEdge
+                        | AtSuspension -> PatternBinding.CancellationEdge
 
                     for KeyValue(name, local) in bodyState.Locals do
                         if outerOwners.Contains local.Id && local.Available then
                             candidates.Add(
                                 local.Id,
-                                target,
-                                PatternBinding.panicEdgeDiagnostic bodyTree range name local.Origin
+                                report,
+                                PatternBinding.exitEdgeDiagnostic edge bodyTree range name local.Origin
                             )
+
+            // A suspension point is a cancellation exit (decision EI-CANCEL-MUSTDROP): the
+            // MustDrop owners live there, which no registration covers, are reported like a
+            // Panic edge's. The reports wait in the module, so that K42's SEM150 at the same
+            // suspension, which `use` cannot fix, is the one report there.
+            let recordCancellationEdge range =
+                exitEdgeDiagnostics PatternBinding.CancellationEdge range
+                |> List.iter cancellationEdges.Add
+
+                recordClosureTakeCandidates AtSuspension range
 
             // A primitive operation is a Panic edge exactly when the canonical
             // PrimitiveEffect table says it may panic (BA4, MP1); an expression or an
@@ -2106,8 +2160,10 @@ module internal BodyBinding =
                         expression.Kind
                     |> Option.exists PrimitiveEffect.mayPanic
                 then
-                    panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
-                    recordClosureTakeCandidates None expression.Origin
+                    exitEdgeDiagnostics PatternBinding.PanicEdge expression.Origin
+                    |> List.iter bodyState.Errors.Add
+
+                    recordClosureTakeCandidates AtOperation expression.Origin
 
             // A Change parameter lends its place: a value that is not proven Copy may be moved
             // out only when the place is restored before every exit (decision GC4).
@@ -3117,7 +3173,7 @@ module internal BodyBinding =
                                 borrowed
                                 (outer |> List.map (fun (_, binding) -> binding.Id) |> Set.ofList)
 
-                            let takeCandidates = ResizeArray<LocalId * FunctionId option * Diagnostic>()
+                            let takeCandidates = ResizeArray<LocalId * EdgeReport * Diagnostic>()
 
                             closureTakeCandidates.Push(
                                 outer
@@ -3256,11 +3312,12 @@ module internal BodyBinding =
                                         if demand.Mode = Take then
                                             takenCaptures.Add binding
 
-                                            for owner, target, problem in takeCandidates do
+                                            for owner, report, problem in takeCandidates do
                                                 if owner = pair.Key then
-                                                    match target with
-                                                    | Some target -> bodyRecordPatternCall (target, problem)
-                                                    | None -> bodyState.Errors.Add problem
+                                                    match report with
+                                                    | AtCall target -> bodyRecordPatternCall (target, problem)
+                                                    | AtOperation -> bodyState.Errors.Add problem
+                                                    | AtSuspension -> cancellationEdges.Add problem
 
                                         ClosureBinding.appendInferredCapture
                                             parameters
@@ -3812,10 +3869,10 @@ module internal BodyBinding =
                         match expression.Kind with
                         | BoundCall(target, _, _, _)
                         | BoundInterfaceCall(_, _, target, _, _, _, _) ->
-                            panicEdgeDiagnostics expression.Origin
+                            exitEdgeDiagnostics PatternBinding.PanicEdge expression.Origin
                             |> List.iter (fun problem -> bodyRecordPatternCall (target, problem))
 
-                            recordClosureTakeCandidates (Some target) expression.Origin
+                            recordClosureTakeCandidates (AtCall target) expression.Origin
                         | BoundCallableCall(callable, _, _, _) when
                             tryDefinition callable.Type
                             |> Option.exists (fun definition ->
@@ -3823,8 +3880,10 @@ module internal BodyBinding =
                                 | CallableType contract -> not contract.NoPanic
                                 | _ -> false)
                             ->
-                            panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
-                            recordClosureTakeCandidates None expression.Origin
+                            exitEdgeDiagnostics PatternBinding.PanicEdge expression.Origin
+                            |> List.iter bodyState.Errors.Add
+
+                            recordClosureTakeCandidates AtOperation expression.Origin
                         | _ -> primitivePanicEdge expression
                     | Error _ -> ()
 
@@ -6492,6 +6551,7 @@ module internal BodyBinding =
                         bindExpression operand
                         |> Result.map (fun value ->
                             recordSuspensionHolds range
+                            recordCancellationEdge range
 
                             { Kind = BoundAwait(ExplicitAwait, value)
                               Type = value.Type
@@ -6855,7 +6915,7 @@ module internal BodyBinding =
                     Error(diagnostic "SEM141" bodyTree range "argument label is only valid in a call")
                 | PanicExpression _ ->
                     validateMustDropExit false range
-                    recordClosureTakeCandidates None range
+                    recordClosureTakeCandidates AtOperation range
 
                     Ok
                         { Kind = BoundPanic
@@ -11290,8 +11350,10 @@ module internal BodyBinding =
                                         (BoundScratchAllocator(local, extent))
                                     |> Option.exists PrimitiveEffect.mayPanic
                                 then
-                                    panicEdgeDiagnostics range |> List.iter bodyState.Errors.Add
-                                    recordClosureTakeCandidates None range
+                                    exitEdgeDiagnostics PatternBinding.PanicEdge range
+                                    |> List.iter bodyState.Errors.Add
+
+                                    recordClosureTakeCandidates AtOperation range
 
                                 let previousScratch = bodyState.ActiveScratch
                                 bodyState.ActiveScratch <- Set.add local previousScratch
@@ -12316,6 +12378,7 @@ module internal BodyBinding =
                     bindStatement loopDepth (ForStatement(pattern, source, body, tryMarked, range))
                     |> Option.map (fun statement ->
                         recordSuspensionHolds range
+                        recordCancellationEdge range
                         ConcurrencyBinding.awaitFor range canonicalFixCandidates statement)
                 | ForStatement(pattern, source, body, tryMarked, range) ->
                     let isRangeOrIteratorType typeId =
@@ -12787,6 +12850,7 @@ module internal BodyBinding =
         let patternChecks = state.PatternCallChecks.Count
         let templates = state.SyntheticTypeTemplates.Count
         let suspensionHolds = state.SuspensionHolds.Count
+        let cancellationEdges = state.CancellationEdges.Count
 
         let result =
             match (prepareDefinition state bindInitializer true header None) () with
@@ -12804,6 +12868,7 @@ module internal BodyBinding =
         truncate state.PatternCallChecks patternChecks
         truncate state.SyntheticTypeTemplates templates
         truncate state.SuspensionHolds suspensionHolds
+        truncate state.CancellationEdges cancellationEdges
         result
 
     let prepareInitializer state bindInitializer (request: InitializerRequest) =

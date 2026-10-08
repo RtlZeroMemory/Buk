@@ -131,6 +131,16 @@ for such an owner on Panic, so the program is rejected at that operation;
 consuming the owner first or registering it with `use retained = take owner;`
 admits it.
 
+A suspension point is a cancellation exit by the same rule (decision
+EI-CANCEL-MUSTDROP): cancellation is structured diverging control (see
+[async execution](async-execution.md)), and only registrations run on it. Such
+an owner must not be live at an `await` (an awaited call included) or an
+`await for` step; the program is rejected at the suspension (SEM170). A value
+with an exact `@cleanup` can be registered with `use retained = take owner;`;
+one without (a Finish-only MustDrop value, a MustDrop-permitted generic `T`)
+must be consumed before the suspension. A `take` argument of the awaited call
+is not live there: the invocation's cancellation rollback owns it.
+
 Defer registers an arbitrary synchronous infallible, noalloc, panic-free, trap-free Unit
 action. It cannot await, fail, or transfer control. Use and defer share one
 compile-time registration stack and run in reverse order on controlled exits,

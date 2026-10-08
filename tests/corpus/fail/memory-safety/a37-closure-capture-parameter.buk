@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM170 @ 15:49
+// ERA1 A37 (decision EI-CANCEL-MUSTDROP): as a37-closure-capture-local, with the callable
+// awaited through a Take parameter (the A35 parameter form).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+type Work = func take(): i32 suspends;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Await(take w: Work): i32 { return await w(); }
+func Serve[C](runtime: Runtime[C]): i32
+{
+    use resource = Resource { Value: 7 };
+    let w: Work = [take resource, runtime] || { await runtime.Yield(); resource.Close(); return 21; };
+    return await Await(take w) + 21;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

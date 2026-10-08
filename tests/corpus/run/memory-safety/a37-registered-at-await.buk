@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// ERA1 A37 (decision EI-CANCEL-MUSTDROP): the twin of the a37 fail cells. Each owner live at a
+// suspension is registered with `use`, so a cancellation there closes it; on completion the
+// registration closes it at scope end (RuntimeCancellationTests "an awaited Take callable is
+// discharged once on completion and cancellation" counts both natively). 10 + 11 + 21.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+type Work = func take(): i32 suspends;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Body[C](take resource: Resource, runtime: Runtime[C]): i32
+{
+    use held = take resource;
+    await runtime.Yield();
+    return held.Value + 3;
+}
+func Serve[C](runtime: Runtime[C]): i32
+{
+    use first = Resource { Value: 7 };
+    use second = Resource { Value: 4 };
+    let w: Work = [take second, runtime] || { use held = take second; await runtime.Yield(); return held.Value + 7; };
+    return await Body(take first, runtime) + await w() + 21;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM170 @ 14:17
+// ERA1 A37 (decision EI-CANCEL-MUSTDROP): a MustDrop parameter lent to the awaited call is still
+// the caller's owner while the call is suspended, so the awaited call is a cancellation exit
+// for it. A `take` argument is different: the awaited call's rollback owns it (A35).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Inspect[C](resource: Resource, runtime: Runtime[C]): i32 { await runtime.Yield(); return resource.Value; }
+func Body[C](take resource: Resource, runtime: Runtime[C]): i32
+{
+    let value = await Inspect(resource, runtime);
+    resource.Close();
+    return value + 14;
+}
+func Serve[C](runtime: Runtime[C]): i32 { use resource = Resource { Value: 7 }; return await Body(take resource, runtime) + 21; }
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

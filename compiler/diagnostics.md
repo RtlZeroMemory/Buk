@@ -71,7 +71,13 @@ offset, like every other binder diagnostic.
 | `SEM417` | A storage-recursive component without a finite value; the message names the members and suggests `Option[Box[...]]` or a collection | once per component, at its first member declaration |
 
 Precedence: SEM044 suppresses SEM150 and SEM417 for the same component; SEM150
-and SEM417 are independent. GR1's SEM080 suppresses SEM044 for a growing
+and SEM417 are independent. At a suspension point, SEM150 (amendment K42)
+suppresses the cancellation exit's SEM170 for that suspension (decision
+EI-CANCEL-MUSTDROP: a MustDrop owner live at a suspension and not registered),
+because `use` cannot register recursive storage without an exact cleanup; the
+binder's cancellation reports are emitted after the K42 check. A NoSuspend value
+(a lock guard) held at a suspension is MIR's SEM349 there, never the binder's
+SEM170. GR1's SEM080 suppresses SEM044 for a growing
 application, because no inline cycle is materialized for it. The backend keeps
 two fail-closed backstops that no admitted program reaches:
 `LLVM003 inline recursive cleanup graph` (plan time) and

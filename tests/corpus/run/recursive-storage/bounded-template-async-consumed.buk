@@ -5,6 +5,8 @@
 // temporary in Start) before their await, which then holds only T, and a template's Look parameter of the
 // recursive type is only borrowed across its await, so all are admitted. Run at a MustDrop Handle, the handle's
 // cleanup runs once (41 + 1) and the program exits natively; a non-template passes a Tree[i32] to an awaited Hold.
+// The awaited Finish returns its value without suspending: a MustDrop-permitted T held across a suspension of its
+// own is SEM170 since ERA1 A37 (EI-CANCEL-MUSTDROP; fail/memory-safety/a37-generic-mustdrop-held-at-await).
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
 import Std.Sync.{LoadOrder, RmwOrder};
@@ -35,7 +37,6 @@ func Depth[T, C](runtime: Runtime[C], tree: Tree[T]): i32 requires T: MustDrop
 
 func Finish[T, C](runtime: Runtime[C], take value: T): T requires T: MustDrop
 {
-    await runtime.Yield();
     return take value;
 }
 

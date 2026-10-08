@@ -68,6 +68,10 @@ breaking API change. ExternalCompleter[T] holds the one-shot producer authority.
 Cancellation is structured diverging control, not typed failure. Catch and
 attempt do not intercept it. A request is followed by terminal drain; loans,
 buffers, children, and registrations remain live until drain completes.
+Every suspension point is therefore a cancellation exit on which only `use` and
+`defer` registrations run: a MustDrop owner live there and not registered is
+rejected, exactly as on a Panic edge ([ownership](ownership.md), decision
+EI-CANCEL-MUSTDROP).
 
 Select uses source-order decision scans, with ready completion/claim before
 deadline at each scan. Only in-flight completion losers are cancel-requested.

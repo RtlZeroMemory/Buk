@@ -300,22 +300,27 @@ export func Main(in storage: Allocator): i32 {
             allocationOracle
             (RuntimeSupport.expectExit 42)
 
-    // ERA1 A35 (K56): an awaited Take callable invocation is a cancellation point whose rollback
-    // owns the taken callable. The callable's environment owns a Resource that its body closes
-    // after one suspension. With too few frame slots for the callable's own frame, the caller's
-    // rollback discharges the taken callable, and so its environment, once; with eight slots
-    // the body completes and closes it once. The named-function rows are the control: the
-    // same Resource passed as a `take` argument rolls back the same way. Cancellation at the
-    // suspension inside the body is A37 (a MustDrop owner live there is not discharged, for a
-    // named function as for a closure), so it has no row here yet.
+    // ERA1 A35 (K56) and A37 (decision EI-CANCEL-MUSTDROP): an awaited Take callable
+    // invocation is a cancellation point whose rollback owns the taken callable, and a
+    // suspension inside its body is a cancellation exit. The callable's environment owns a
+    // Resource that its body registers with `use` before one suspension. Too few frame slots
+    // for the callable's own frame: the caller's rollback discharges the taken callable, and
+    // so its environment. One more: the suspension inside the body is refused, and the body's
+    // registration closes the Resource. Eight: the body completes and its registration closes
+    // it. The named-function rows are the control, with the Resource as a `take` argument.
+    // Every path closes the Resource exactly once.
     [<Theory;
       InlineData("function", 2, 0, 0, 21);
+      InlineData("function", 3, 1, 0, 21);
       InlineData("function", 8, 1, 1, 42);
       InlineData("local", 2, 0, 0, 21);
+      InlineData("local", 3, 1, 0, 21);
       InlineData("local", 8, 1, 1, 42);
       InlineData("parameter", 3, 0, 0, 21);
+      InlineData("parameter", 4, 1, 0, 21);
       InlineData("parameter", 8, 1, 1, 42);
       InlineData("use", 2, 0, 0, 21);
+      InlineData("use", 3, 1, 0, 21);
       InlineData("use", 8, 1, 1, 42)>]
     member _.``an awaited Take callable is discharged once on completion and cancellation``
         (form: string, slots: int, body: int, after: int, result: int)
@@ -324,10 +329,10 @@ export func Main(in storage: Allocator): i32 {
         // control form.
         let suspendingBody =
             """{
+        use held = take resource;
         unsafe "the body started" { mark_body(); }
         await runtime.Yield();
         unsafe "the body resumed" { mark_after(); }
-        resource.Close();
         return 21;
     }"""
 

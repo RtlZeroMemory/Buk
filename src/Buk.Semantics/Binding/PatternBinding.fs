@@ -736,14 +736,25 @@ module internal PatternBinding =
         && (state.Locals.Values
             |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available))
 
-    // A MustDrop owner live at an operation that may panic: nothing reclaims it on the
-    // Panic edge, because only `use`/`defer` registrations run there.
-    let panicEdgeDiagnostic tree range owner (introduced: TextRange option) =
-        { diagnostic
-              "SEM170"
-              tree
-              range
-              $"MustDrop owner '{owner}' is still live where this operation may panic; consume it first or register it with `use retained = take {owner};`" with
+    /// The diverging exits on which only `use`/`defer` registrations run: an operation that
+    /// may panic (decision MP1) and a suspension point, where a cancellation exits (decision
+    /// EI-CANCEL-MUSTDROP).
+    type ExitEdge =
+        | PanicEdge
+        | CancellationEdge
+
+    // A MustDrop owner live on a diverging exit edge: nothing reclaims it there, because
+    // only `use`/`defer` registrations run on the edge. A value without an exact @cleanup
+    // cannot be registered (SEM165), so it must be consumed before the edge.
+    let exitEdgeDiagnostic edge tree range owner (introduced: TextRange option) =
+        let message =
+            match edge with
+            | PanicEdge ->
+                $"MustDrop owner '{owner}' is still live where this operation may panic; consume it first or register it with `use retained = take {owner};`"
+            | CancellationEdge ->
+                $"MustDrop owner '{owner}' is still live at this suspension, where a cancellation exits; consume it before the suspension or, when its type has an exact @cleanup, register it with `use retained = take {owner};`"
+
+        { diagnostic "SEM170" tree range message with
             Related =
                 introduced
                 |> Option.map (fun span ->

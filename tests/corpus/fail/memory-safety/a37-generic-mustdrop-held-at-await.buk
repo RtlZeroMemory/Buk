@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM170 @ 11:5
+// ERA1 A37 (decision EI-CANCEL-MUSTDROP): a MustDrop-permitted generic value has no exact @cleanup, so
+// `use` cannot register it (SEM165); held across a suspension it is rejected there and must be consumed
+// first. This was the awaited Finish of run/recursive-storage/bounded-template-async-consumed before A37.
+module Main;
+import Std.Runtime.{Runtime};
+func Finish[T, C](runtime: Runtime[C], take value: T): T requires T: MustDrop
+{
+    await runtime.Yield();
+    return take value;
+}
+export func Main(): i32 { return 42; }

@@ -102,6 +102,7 @@ module Binding =
                 let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
                 let suspensionHolds = ResizeArray<TypeId * string * TextRange>()
+                let cancellationEdges = ResizeArray<Diagnostic>()
                 errors.AddRange derivation.Problems
                 canonicalFixCandidates.AddRange derivation.Fixes
 
@@ -531,7 +532,8 @@ module Binding =
                       UnsafeOperations = unsafeOperations
                       PatternCallChecks = patternCallChecks
                       SyntheticTypeTemplates = syntheticTypeTemplates
-                      SuspensionHolds = suspensionHolds }
+                      SuspensionHolds = suspensionHolds
+                      CancellationEdges = cancellationEdges }
 
                 // Preparation returns before recursive constants execute. This is
                 // the sole reverse edge from declaration completion into bodies;
@@ -1737,14 +1739,26 @@ module Binding =
                                     for child in BoundFlow.expressionChildren expression do
                                         pending.Push child
 
-                            errors.AddRange(
+                            let recursiveProblems =
                                 TypeDefinitions.recursiveTypeProblems (
                                     recursiveTypeFacts
                                         definitionsById
                                         (List.ofSeq boxConstructions)
                                         (List.ofSeq suspensionHolds @ List.ofSeq argumentHolds)
                                 )
-                            )
+
+                            errors.AddRange recursiveProblems
+
+                            // One report per suspension point (decision EI-CANCEL-MUSTDROP): K42's
+                            // SEM150 there takes precedence over the cancellation exit's SEM170,
+                            // because `use` cannot register recursive storage without an exact
+                            // cleanup.
+                            let recursiveSites = recursiveProblems |> List.choose _.Range |> Set.ofList
+
+                            cancellationEdges
+                            |> Seq.filter (fun problem ->
+                                problem.Range |> Option.forall (recursiveSites.Contains >> not))
+                            |> errors.AddRange
 
                             let closureEnvironmentTemplates =
                                 Seq.append

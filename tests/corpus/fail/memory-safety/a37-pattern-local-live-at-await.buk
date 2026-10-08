@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM170 @ 17:13
+// ERA1 A37 (decision EI-CANCEL-MUSTDROP): an owned pattern binding of a MustDrop payload still
+// live at a suspension point is rejected there, naming the binding.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Body[C](take slot: Option[Resource], runtime: Runtime[C]): i32
+{
+    return match slot
+    {
+        .None => 0,
+        .Some(take resource) =>
+        {
+            await runtime.Yield();
+            resource.Close();
+            21
+        },
+    };
+}
+func Serve[C](runtime: Runtime[C]): i32 { return await Body(.Some(Resource { Value: 7 }), runtime) + 21; }
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

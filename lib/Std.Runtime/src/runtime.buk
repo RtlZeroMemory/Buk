@@ -279,24 +279,29 @@ func TakeOperationValue[T](take storage: OperationStorage[T]): T
         }
     }
 
+    // The completed value, consuming the operation.
+    func TakeValue(take self): T
+    {
+        return TakeOperationValue[T](take self.Value);
+    }
+
+    // A cancellation at the suspension abandons the registered operation (its cleanup), so
+    // it keeps one owner on every exit; completion consumes it after the drain.
     export func Await(take self): T
     {
+        use operation = take self;
         await SuspendExecutionOnce(SchedulerResumeValue);
-        return TakeOperationValue[T](take self.Value);
+        return operation.TakeValue();
     }
 
     export func CancelAndDrain(take self): CancellationOutcome[T]
     {
+        use operation = take self;
         await SuspendExecutionOnce(SchedulerResumeValue);
-        if match self.Value.State
+        if operation.IsReady()
         {
-            .Ready => true,
-            _ => false,
+            return CancellationOutcome[T].Completed(operation.TakeValue());
         }
-        {
-            return CancellationOutcome[T].Completed(TakeOperationValue[T](take self.Value));
-        }
-        self.Abandon();
         return CancellationOutcome[T].Cancelled(CancellationReason.Requested);
     }
 
@@ -346,10 +351,19 @@ export union ChildOutcome[T,E]
 
 @move_only @must_drop export opaque Child[T,E]: ChildOutcome[T,E]
 {
+    // The joined outcome, consuming the handle.
+    func TakeOutcome(take self): ChildOutcome[T,E]
+    {
+        return take self.Value;
+    }
+
+    // A cancellation at the suspension defers the registered child to its scope (its
+    // cleanup); completion consumes the handle after the join.
     export func Join(take self): ChildOutcome[T,E]
     {
+        use child = take self;
         await SuspendExecutionOnce(SchedulerResumeValue);
-        return take self.Value;
+        return child.TakeOutcome();
     }
 
     @cleanup export func DeferToScope(take self)
@@ -394,12 +408,13 @@ export union ScopeSpawn[T,E,W]
         trap;
     }
 
+    // The registered scope is abandoned (its cleanup) once, after the drain or at a
+    // cancellation of it.
     export func Finish(take self): ScopeOutcome[E]
     {
+        use scope = take self;
         await SuspendExecutionOnce(SchedulerResumeValue);
-        let accepted = self.Accepted;
-        self.Abandon();
-        return ScopeOutcome[E] { Accepted: accepted };
+        return ScopeOutcome[E] { Accepted: scope.Accepted };
     }
 
     @cleanup export func Abandon(take self)
@@ -439,12 +454,13 @@ export struct BlockingExecutor[C]
         self.Value = PendingDrainCount;
     }
 
+    // The registered set is abandoned (its cleanup) once, after the drain or at a
+    // cancellation of it.
     export func Finish(take self): usize
     {
+        use drain = take self;
         await SuspendExecutionOnce(SchedulerResumeValue);
-        let pending = self.Value;
-        self.Abandon();
-        return pending;
+        return drain.Value;
     }
 
     @cleanup export func Abandon(take self)
@@ -473,19 +489,21 @@ export struct Select
 {
     export func Two[A,B](take first: Operation[A], take second: Operation[B]): Selected[A,B]
     {
+        // The losing operation stays registered across the winner's suspension, so it is
+        // abandoned (its cleanup) once on completion and at a cancellation alike.
         if first.IsReady()
         {
             use draining = DrainSet.Empty();
             if second.IsReady() { } else { draining.MarkPending(); }
+            use loser = take second;
             let value = await first.Await();
-            second.Abandon();
             let outcome = SelectOutcome[A,B].First(take value);
             return Selected[A,B] { Outcome: take outcome, Draining: take draining };
         }
         use draining = DrainSet.Empty();
         if first.IsReady() { } else { draining.MarkPending(); }
+        use loser = take first;
         let value = await second.Await();
-        first.Abandon();
         let outcome = SelectOutcome[A,B].Second(take value);
         return Selected[A,B] { Outcome: take outcome, Draining: take draining };
     }

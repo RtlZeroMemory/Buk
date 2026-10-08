@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM170 @ 15:49
+// ERA1 A37 (decision EI-CANCEL-MUSTDROP): a closure body is a frame of its own; a Take-captured
+// MustDrop value still live at its suspension is rejected there. The callable is awaited from
+// a local (the A35 local form).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+type Work = func take(): i32 suspends;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Serve[C](runtime: Runtime[C]): i32
+{
+    use resource = Resource { Value: 7 };
+    let w: Work = [take resource, runtime] || { await runtime.Yield(); resource.Close(); return 21; };
+    return await w() + 21;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}
