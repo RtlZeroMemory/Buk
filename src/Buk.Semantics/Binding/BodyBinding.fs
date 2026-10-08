@@ -2119,6 +2119,14 @@ module internal BodyBinding =
             // authority. Every other member keeps the view as its receiver.
             let viewedStorageOwner typeId (memberName: string) (arguments: ExpressionSyntax list) =
                 match tryDefinition typeId |> Option.map _.Kind with
+                // A checked element access of a viewed fixed array (`h[i].GetChecked(j)`)
+                // reads through the element's view, as AsSpan does (FR25, A6).
+                | Some(ViewType payload) when
+                    memberName = "GetChecked"
+                    && arguments.Length = 1
+                    && (bodyTryFixedArray payload).IsSome
+                    ->
+                    Some payload
                 | Some(ViewType payload) when arguments.IsEmpty ->
                     match tryDefinition payload |> Option.map _.Kind, memberName with
                     | Some(BoxType _), "Get" -> Some payload
@@ -8759,9 +8767,11 @@ module internal BodyBinding =
                     let bindReceiver =
                         match methodName.Text with
                         | "AsSpan"
-                        | "Iter" -> bindPlace false
+                        | "Iter"
+                        | "GetChecked" -> bindPlace false
                         | "AsMutableSpan"
-                        | "Mut" -> bindPlace true
+                        | "Mut"
+                        | "GetMutChecked" -> bindPlace true
                         | _ -> bindWithoutExpected bindExpression
 
                     bindReceiver receiverSyntax
@@ -8769,6 +8779,16 @@ module internal BodyBinding =
                         let receiver, mutableReceiver =
                             match viewedStorageOwner receiver.Type methodName.Text arguments with
                             | Some owner -> PlaceBinding.readView receiver owner, false
+                            // An indexed element bound as a mutable place view keeps the
+                            // element's address for its exclusive borrowing members (A6).
+                            | None when
+                                (match tryDefinition receiver.Type |> Option.map _.Kind, methodName.Text with
+                                 | Some(MutViewType payload), ("AsMutableSpan" | "Mut" | "GetMutChecked") ->
+                                     (bodyTryFixedArray payload).IsSome
+                                 | _ -> false)
+                                ->
+                                let payload = patternOwnerType receiver.Type
+                                PlaceBinding.readView receiver payload, true
                             | None ->
                                 receiver, PlaceBinding.mutableReceiver bodyState tryDefinition receiverSyntax receiver
 

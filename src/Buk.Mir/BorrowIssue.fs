@@ -1918,12 +1918,18 @@ module internal BorrowIssue =
 
         // An allocator passed to an ordinary parameter has no relation that states
         // what the result keeps of it (only a StorageDestination's does), so a scratch
-        // allocator there conservatively backs the whole result.
-        let ordinaryAllocatorArguments value (call: _ * _ * _ * _ * MirValue list) =
+        // allocator there conservatively backs the whole result, when the result can
+        // carry backing at all: a view or what can hold one, an allocation-backed owner
+        // or a callable (canCarryLoan, as callRetentions reads it). A scalar result keeps nothing.
+        let ordinaryAllocatorArguments (value: MirValue) (call: _ * _ * _ * _ * MirValue list) =
             let _, _, _, _, callArguments = call
 
             match resolvedParameterRoles origins value with
-            | Some roles when roles.Length = callArguments.Length ->
+            | Some roles when
+                roles.Length = callArguments.Length
+                && (canCarryLoan recovery Set.empty value.Type
+                    || recovery.CallableTypes.Contains value.Type)
+                ->
                 List.zip roles callArguments
                 |> List.filter (fun (role, argument) ->
                     role <> StorageDestination && argument.Type = recovery.Builtins.Allocator)

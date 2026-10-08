@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// A4 (PR69 review): a call that takes a scratch allocator by an ordinary parameter backs
+// only a result that can carry backing. A scalar result keeps nothing of the region, in
+// every spelling: returned directly, assigned to an outer local, or bound by let (the
+// first two were a false SEM351 and SEM329).
+module Main;
+func Probe(a: Allocator): i32 { return 7; }
+func Returned(in storage: Allocator): i32 { scratch 256 as temp { return Probe(temp); } }
+func Assigned(in storage: Allocator): i32
+{
+    var n = 0;
+    scratch 256 as temp { n = Probe(temp); }
+    return n;
+}
+func Bound(in storage: Allocator): i32
+{
+    scratch 256 as temp { let n = Probe(temp); return n + 21; }
+}
+export func Main(in storage: Allocator): i32 { return Returned() + Assigned() + Bound(); }

@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM202
+// A6 negative: GetMutChecked on an indexed element needs a mutable array; an immutable
+// local's element offers no exclusive access.
+module Main;
+export func Main(): i32
+{
+    let h: [[u8; 2]; 2] = [[40; 2]; 2];
+    var slot = match h[1].GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    slot.Set(42);
+    return 42;
+}
