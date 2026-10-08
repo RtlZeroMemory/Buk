@@ -633,12 +633,33 @@ module internal DeclarationCompletion =
 
         outcome.Value
 
+    // A source request of a type requests every application the type contains: the type
+    // itself when it is one, and those reached through its components (application
+    // arguments, tuple and fixed-array elements, callable contracts). A written type adopts
+    // each nested application at its own syntax; an inferred one, such as the call result
+    // `(Tree[Handle], i32)` of a generic function, may contain applications adopted earlier
+    // without a request, so each is recorded at this site too (RS2: the expression or
+    // binding whose type requested it). A seen set bounds the walk on recursive arguments.
+    let private recordContainedRequests (state: State) typeId =
+        if state.ApplicationDemand.RecordsRequests && state.NormalizationSites.Count > 0 then
+            let drafts = DeclarationIndex.applicationsById state.SourceApplications
+            let seen = HashSet<TypeId>()
+            let pending = Stack<TypeId>([ typeId ])
+
+            while pending.Count > 0 do
+                let current = pending.Pop()
+
+                if seen.Add current then
+                    match drafts.TryGetValue current with
+                    | true, application -> recordRequest state application
+                    | _ -> ()
+
+                    for child in growthChildren state current do
+                        pending.Push child
+
     let finishTypeNormalization state outcome =
         let typeId: TypeId = finishNormalization state outcome
-
-        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
-        | true, application -> recordRequest state application
-        | _ -> ()
+        recordContainedRequests state typeId
 
         if state.NormalizationSites.Count > 0 then
             let origin = state.NormalizationSites.Peek()
