@@ -634,11 +634,14 @@ type MirVerifierTests() =
         | Error message -> Assert.StartsWith("MIR056", message)
         | Ok _ -> failwith "borrowed view read acquired allocation ownership"
 
+    // A constructor's storage transfer must follow every operand that can exit. Source
+    // can no longer store a storage-capturing closure in a field (SEM321, K37 A20), so the
+    // product carries the owner itself; the forged MIR places a call after its transfer.
     [<Fact; Trait("Category", "MIR")>]
-    member _.``constructor capture transfer must follow call operands``() =
+    member _.``constructor storage transfer must follow call operands``() =
         let bound =
             Helpers.bind
-                "module Main; struct Output { Work: func take(): usize; Tag: i32; } func Later(divisor: i32): i32 { return 42; } func Invoke(take action: func take(): usize): usize { return action(); } func Make(take incoming: OwnedArray[i32]): usize { let tag = Later(1); let output = Output { Work: [take incoming] || incoming.Count(), Tag: tag }; output.Tag; return Invoke(take output.Work); } export func Main(): i32 { return 42; }"
+                "module Main; struct Output { Data: OwnedArray[i32]; Tag: i32; } func Later(divisor: i32): i32 { return 42; } func Make(take incoming: OwnedArray[i32]): usize { let tag = Later(1); let output = Output { Data: take incoming, Tag: tag }; output.Tag; return output.Data.Count(); } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -662,12 +665,12 @@ type MirVerifierTests() =
                     | MirProduct(typeId, fields) when typeId = output.TypeId ->
                         changed <- changed + 1
 
-                        let rec containsCapture (value: MirValue) =
+                        let rec containsTransfer (value: MirValue) =
                             match value.Kind with
-                            | MirPass(_, Take, true, _, _) -> true
-                            | _ -> MirValue.children value |> List.exists containsCapture
+                            | MirTransfer(true, _, _) -> true
+                            | _ -> MirValue.children value |> List.exists containsTransfer
 
-                        Assert.True(fields |> List.exists (snd >> containsCapture))
+                        Assert.True(fields |> List.exists (snd >> containsTransfer))
 
                         let fields =
                             fields

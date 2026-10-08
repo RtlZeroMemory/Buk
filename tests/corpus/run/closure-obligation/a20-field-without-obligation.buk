@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// K37 A20 valid twin: a closure whose environment carries no ownership (capture-free, or
+// a Look capture of a Copy local) may be stored in a struct field, a case payload and a
+// tuple element, taken back out and invoked. The ownership-bearing closure of the same
+// type stays usable when it is handed straight to a call that invokes it.
+module Main;
+type Work = func take(): i32;
+struct Holder { W: Work; Id: i32; }
+union Slot { Empty, Full(Work) }
+func Read(take b: Box[i32]): i32 { return b.IntoInner(); }
+func Twice(value: i32): i32 { return value * 2; }
+func Invoke(take w: Work): i32 { return w(); }
+export func Main(in storage: Allocator): i32
+{
+    let seed = 3;
+    let h = Holder { W: || Twice(seed), Id: 1 };
+    let id = h.Id;
+    let s = Slot.Full(|| 4);
+    let t: (Work, i32) = (|| 5, 2);
+    let w = h.W;
+    let fromSlot = match s { .Empty => 0, .Full(work) => work(), };
+    let (fromTuple, two) = t;
+    let b = Box[i32].Create(10) catch { _ => trap, };
+    let owned = Invoke([take b] || Read(take b));
+    // 6 + 4 + 5 + 2 + 10 + 1 + 14
+    return w() + fromSlot + fromTuple() + two + owned + id + 14;
+}
