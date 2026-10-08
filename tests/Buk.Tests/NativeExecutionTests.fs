@@ -877,22 +877,22 @@ struct Cell {{ Value: i32; }}
 func Dispatch[T](must_drop func take action(T): i32 fails i32, value: T): i32 fails i32 {{ return try action(value); }}
 func FailCell(): Cell fails i32 {{ fail 21; }}
 func Work(take owner: Resource): i32 fails i32 {{
-    return {application}(action: |item| {{ owner.Close(); return item.Value; }}, value: try FailCell());
+    return try {application}(action: |item| {{ owner.Close(); return item.Value; }}, value: try FailCell());
 }}
 export func Main(): i32 {{ return Work(Resource {{ Value: 42 }}) catch {{ error => error, }}; }}"""
 
-        let bound = Helpers.bind source |> Helpers.get
+        // The `must_drop` closure owns `owner` (CALLABLE-ENV-DROP-001), so its transfer
+        // before the failing argument is the binder's SEM173 at the inferred call; the
+        // MIR SEM352 (MIR057) tripwire behind it is no longer reachable from source.
+        match Helpers.bind source with
+        | Error diagnostics ->
+            let problem = diagnostics |> List.find (fun problem -> problem.Id = "SEM173")
 
-        Hir.lower bound
-        |> Hir.verify (Helpers.builtins bound.Module.Context)
-        |> Helpers.get
-        |> ignore
-
-        let root = Helpers.tempSourcePackage source
-
-        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM352" "'Work'" diagnostics
-        | result -> failwithf "expected unprotected pre-entry ownership rejection, got %A" result
+            Assert.Equal(
+                $"{application}(action: |item| {{ owner.Close(); return item.Value; }}, value: try FailCell())",
+                source.Substring(problem.Range.Value.Start, problem.Range.Value.Length)
+            )
+        | Ok _ -> failwith "expected unprotected pre-entry ownership rejection"
 
     [<Theory;
       InlineData(false);

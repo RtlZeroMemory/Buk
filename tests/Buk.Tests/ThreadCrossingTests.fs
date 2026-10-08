@@ -65,16 +65,18 @@ type ThreadCrossingTests() =
         let source =
             "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(must_drop func take action(): i32 fails i32, seed: i32): i32 fails i32 { return try action(); } func Fail(): i32 fails i32 { fail 21; } func Work(take owner: Resource): i32 fails i32 { return try Dispatch(|| { owner.Close(); return 42; }, try Fail()); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
 
-        let bound = Helpers.bind source |> Helpers.get
+        // The `must_drop` block owns `owner` (CALLABLE-ENV-DROP-001), so its transfer before
+        // the failing argument is the binder's SEM173 at the call; the MIR SEM352 (MIR057)
+        // tripwire behind it is no longer reachable from source.
+        match Helpers.bind source with
+        | Error diagnostics ->
+            let problem = diagnostics |> List.find (fun problem -> problem.Id = "SEM173")
 
-        Buk.Semantics.Hir.lower bound
-        |> Buk.Semantics.Hir.verify (Helpers.builtins bound.Module.Context)
-        |> Helpers.get
-        |> ignore
-
-        match RuntimeSupport.buildThread "block-before-entry" source with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM352" "'Work'" diagnostics
-        | result -> failwithf "expected pre-entry ownership rejection, got %A" result
+            Assert.Equal(
+                "Dispatch(|| { owner.Close(); return 42; }, try Fail())",
+                source.Substring(problem.Range.Value.Start, problem.Range.Value.Length)
+            )
+        | Ok _ -> failwith "expected pre-entry ownership rejection"
 
     // RS3 (RECURSIVE-STORAGE-001): a node that can only hold another node has no finite value,
     // so it is SEM417 at its declaration before any Thread crossing classification; it carries

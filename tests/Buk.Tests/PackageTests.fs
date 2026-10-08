@@ -359,6 +359,8 @@ type PackageTests() =
         // Kernel is split by concern (SB5, SB14); every member module loads with the package.
         Assert.Equal<string list>(
             [ "Std.Kernel"
+              "Std.Kernel.Float"
+              "Std.Kernel.FloatText"
               "Std.Kernel.Format"
               "Std.Kernel.Functions"
               "Std.Kernel.Scalars"

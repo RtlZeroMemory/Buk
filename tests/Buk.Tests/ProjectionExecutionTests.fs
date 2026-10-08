@@ -2325,7 +2325,7 @@ export func Snapshot[T](ignored: T): i32
                 [ 26,
                   "module Main; import Model.Core.{CopyArray, E}; func Probe(): i32 fails E { let value: [i32; 1] = [42]; return try CopyArray[i32](take value, 0); } export func Main(): i32 { return 42; }"
                   27,
-                  "module Main; import Model.Core.{E, EmptyOwnedArray}; func Probe(): i32 fails E { let value: [Box[i32]; 0] = []; return EmptyOwnedArray[i32](take value, 0); } export func Main(): i32 { return 42; }" ] do
+                  "module Main; import Model.Core.{E, EmptyOwnedArray}; func Probe(): i32 fails E { let value: [Box[i32]; 0] = []; return try EmptyOwnedArray[i32](take value, 0); } export func Main(): i32 { return 42; }" ] do
                 let fixedArrayConsumer =
                     Service.compileSourceFreeConsumer
                         (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
@@ -2389,7 +2389,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 4)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{AddReserved, Cell, Exclusive, Mutable, Shared, Slice}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; import Model.Core.{AddReserved, Cell, Exclusive, Mutable, Shared, Slice}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = try Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = try List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2433,7 +2433,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 6)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{Borrow, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; import Model.Core.{Borrow, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = try Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
             with
             | Error(ConsumerDiagnostics diagnostics) ->
@@ -2445,7 +2445,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 9)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{Borrow, BorrowFallible, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; import Model.Core.{Borrow, BorrowFallible, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = try Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
             with
             // The nested fallible call is a computed final argument with its own point
@@ -2677,7 +2677,7 @@ export func Snapshot[T](ignored: T): i32
                   "module Main; import Model.Core.{Earlier, Snapshot}; export func Main(): i32 { if Earlier(41, 42) != 41 { return 1; } if Earlier(false, true) { return 2; } if Snapshot(1) != 42 { return 3; } return Snapshot(true); }",
                   42
                   "reservation-panic",
-                  "module Main; import Model.Core.{AddReserved}; func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(0); AddReserved(change values); return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }",
+                  "module Main; import Model.Core.{AddReserved}; func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(0); AddReserved(change values); return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }",
                   101 ] do
                 let compiled =
                     Service.compileSourceFreeConsumer

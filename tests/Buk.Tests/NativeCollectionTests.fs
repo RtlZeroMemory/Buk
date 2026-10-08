@@ -758,7 +758,10 @@ export func Main(): i32
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
-    [<InlineData("values[0] = Reset(change values);", "SEM202|SEM117")>]
+    // The indexed store lends its reserved element as the write's receiver and the
+    // stored value as its argument (A13 receiver/argument window): a value that
+    // changes the reserved array conflicts at the store (SEM125), like `Set` below.
+    [<InlineData("values[0] = Reset(change values);", "SEM125")>]
     // The nested Change of the reserved array is rejected at the argument binder.
     [<InlineData("Set(change values[0], Reset(change values));", "SEM125")>]
     [<InlineData("values[0] = Consume(take values);", "SEM202|SEM117")>]
@@ -1235,9 +1238,9 @@ export func Main(in storage: Allocator): i32
     member _.``owned collections reclaim nested storage owners``() =
         let sources =
             [ "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var outer = try List[List[i32]].Create(3); var first = try List[i32].Create(1); first.AddReserved(42); var second = try List[i32].Create(1); second.AddReserved(1); var third = try List[i32].Create(1); third.AddReserved(2); outer.AddReserved(take first); outer.AddReserved(take second); outer.AddReserved(take third); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
-              "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var source = List[List[i32]].Create(3); var first = List[i32].Create(1); first.AddReserved(42); var second = List[i32].Create(1); second.AddReserved(1); var third = List[i32].Create(1); third.AddReserved(2); source.AddReserved(take first); source.AddReserved(take second); source.AddReserved(take third); var outer = OwnedArray[List[i32]].FromList(take source); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+              "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var source = try List[List[i32]].Create(3); var first = try List[i32].Create(1); first.AddReserved(42); var second = try List[i32].Create(1); second.AddReserved(1); var third = try List[i32].Create(1); third.AddReserved(2); source.AddReserved(take first); source.AddReserved(take second); source.AddReserved(take third); var outer = OwnedArray[List[i32]].FromList(take source); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
               "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var outer = SmallList[List[i32], 2].Create(); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
-              "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { let first = List[i32].Create(1); let second = List[i32].Create(1); let outer: [List[i32]; 2] = [take first, take second]; return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }" ]
+              "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { let first = try List[i32].Create(1); let second = try List[i32].Create(1); let outer: [List[i32]; 2] = [take first, take second]; return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }" ]
 
         for index, source in sources |> List.indexed do
             let root = Helpers.tempSourcePackage source
@@ -1249,7 +1252,7 @@ export func Main(in storage: Allocator): i32
 
             let marker =
                 if index < 2 then
-                    "reclaim_element_remaining"
+                    "reclaim_element_value"
                 else
                     "reclaim_inline_element"
 

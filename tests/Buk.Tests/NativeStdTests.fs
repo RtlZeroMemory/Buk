@@ -314,17 +314,17 @@ func Run(in storage: Allocator): i32 fails LauncherError
     let executableText = try RequiredArgument(arguments, 1);
     let ownedExecutableText = try OsString.ToOwned(executableText);
     let executable = try Path.FromOsString(ownedExecutableText.AsView());
-    var command = Process.Command(executable.AsView());
+    var command = try Process.Command(executable.AsView());
     var index: usize = 3;
     while index < 9
     {
-        command.ArgNative(RequiredArgument(arguments, index));
+        try command.ArgNative(RequiredArgument(arguments, index));
         index = index + 1;
     }
 
-    use child = command.Spawn();
-    let first = child.Wait();
-    let second = child.Wait();
+    use child = try command.Spawn();
+    let first = try child.Wait();
+    let second = try child.Wait();
     if first != 42 { return 0; }
     if second != 42 { return 0; }
 

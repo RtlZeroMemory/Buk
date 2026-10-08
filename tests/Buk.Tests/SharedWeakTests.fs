@@ -867,7 +867,7 @@ int HeapFree(void* heap, DWORD flags, void* value) {
                     target
                     (SourceFileId.create 95)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import SharedApi.{Payload}; func Make(in storage: Allocator): Box[Payload] fails AllocError { let value = Box[Payload].Create(Payload { Value: 42 }); return value; } export func Main(in storage: Allocator): i32 { return 42; }")
+                        "module Main; import SharedApi.{Payload}; func Make(in storage: Allocator): Box[Payload] fails AllocError { let value = try Box[Payload].Create(Payload { Value: 42 }); return value; } export func Main(in storage: Allocator): i32 { return 42; }")
                     dependency
             with
             | Error(ConsumerDiagnostics diagnostics) ->

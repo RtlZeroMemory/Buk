@@ -845,16 +845,21 @@ type FfiTests() =
             if scenario = "move" then
                 let program = Pipeline.value ready
 
-                let owner, allocation =
+                let owner, allocation, failure =
                     program.Functions
                     |> List.pick (fun body ->
                         body.Blocks
                         |> List.tryPick (fun block ->
                             match block.Terminator with
-                            | Some(MirBoxCreate _)
-                            | Some(MirSystemBoxAllocate _) -> Some(body.FunctionId, block.Id)
+                            | Some(MirBoxCreate(_, _, _, _, failure, _))
+                            | Some(MirSystemBoxAllocate(_, _, _, _, failure, _)) ->
+                                Some(body.FunctionId, block.Id, failure)
                             | _ -> None))
 
+                // A1 gives an allocation whose stable owner is declared again on every
+                // repetition one identity per iteration, so a loop back from the success
+                // path is admitted. Retrying from the failure edge repeats the allocation
+                // without declaring its owner again: one owner, two generations.
                 let repeatAllocation (body: MirFunction) =
                     if body.FunctionId <> owner then
                         body
@@ -863,12 +868,11 @@ type FfiTests() =
                             Blocks =
                                 body.Blocks
                                 |> List.map (fun block ->
-                                    match block.Terminator with
-                                    | Some(MirReturn value) ->
+                                    if block.Id = failure then
                                         { block with
-                                            Instructions = block.Instructions @ [ MirEvaluate value ]
                                             Terminator = Some(MirGoto allocation) }
-                                    | _ -> block) }
+                                    else
+                                        block) }
 
                 match
                     Pipeline.tryAdmitCodegenReadyUnchecked

@@ -4796,13 +4796,8 @@ module internal BodyBinding =
                                         |> Option.map (fun fact ->
                                             fact.Evidence
                                             |> List.choose (fun (role, span) ->
-                                                if role = "integer default: i32" then
-                                                    Some
-                                                        { Span = span
-                                                          Label =
-                                                            "integer literal defaulted to i32 before this conflict" }
-                                                else
-                                                    None))
+                                                ExpressionInference.numericDefaultNote role
+                                                |> Option.map (fun label -> { Span = span; Label = label })))
                                         |> Option.defaultValue []
 
                                     { problem with

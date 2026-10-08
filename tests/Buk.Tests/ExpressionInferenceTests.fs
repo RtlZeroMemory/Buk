@@ -143,6 +143,28 @@ type ExpressionInferenceTests() =
             Assert.Equal(defaults.Length, defaults |> List.map _.Span |> List.distinct |> List.length)
         | Ok _ -> failwith "bind-only fixed result was retyped after defaults"
 
+    // The float twin: a float literal default cited by the later SEM019 derives its note
+    // from the same evidence role owner as the integer default.
+    [<Fact; Trait("Category", "Inference")>]
+    member _.``bind only array conflicts retain actual float default origins``() =
+        let source =
+            "module Main; func Pick[T](values: [T; 3], seed: T): T requires T: Copy { return seed; } export func Main(): i32 { let work: func(f32): f32 = |value| value; let result = Pick([work(1.0), 2.5, 3.5], 4.5); return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            let problem = diagnostics |> List.find (fun problem -> problem.Id = "SEM019")
+
+            let defaults =
+                problem.Related
+                |> List.filter (fun related -> related.Label.Contains("float literal defaulted to f64"))
+
+            let start = source.IndexOf(", 2.5, 3.5], 4.5);", System.StringComparison.Ordinal)
+
+            Assert.Equal<int list>([ start + 2; start + 7; start + 13 ], defaults |> List.map _.Span.Start |> List.sort)
+            Assert.Equal<int list>([ 3; 3; 3 ], defaults |> List.map _.Span.Length)
+            Assert.DoesNotContain(problem.Related, fun related -> related.Label.Contains("defaulted to i32"))
+        | Ok _ -> failwith "bind-only fixed float result was retyped after defaults"
+
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     [<InlineData("var", "change action", true)>]
     [<InlineData("var", "action", false)>]
@@ -355,7 +377,12 @@ type ExpressionInferenceTests() =
             |> List.collect _.Evidence
             |> List.filter (fun (role, _) -> role = "expected result")
 
-        Assert.Empty origins
+        // The selected slot owns its expected type: its origin is the callee's
+        // parameter declaration (CALLABLE-ENV-DROP-001), never `let result: i32`.
+        Assert.NotEmpty origins
+
+        for _, range in origins do
+            Assert.Equal("value: Option[bool]", source.Substring(range.Start, range.Length))
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
     member _.``source ordered product admission still rejects duplicate typed field identities``() =

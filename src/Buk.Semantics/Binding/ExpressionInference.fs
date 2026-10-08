@@ -382,6 +382,20 @@ module internal ExpressionInference =
 
         contains Set.empty typeId
 
+    // A delayed literal default is recorded as inference evidence under one role
+    // per literal kind. Every conflict that cites the default (SEM083 here, the
+    // later SEM019 in argument binding) derives its related note from that role.
+    let private integerDefaultRole = "integer default: i32"
+    let private floatDefaultRole = "float default: f64"
+
+    let numericDefaultNote role =
+        if role = integerDefaultRole then
+            Some "integer literal defaulted to i32 before this conflict"
+        elif role = floatDefaultRole then
+            Some "float literal defaulted to f64 before this conflict"
+        else
+            None
+
     let completeArguments tree (target: FunctionHeader) (arguments: TypeId option list) =
         let missing: string list =
             List.zip target.GenericParameters arguments
@@ -688,7 +702,7 @@ module internal ExpressionInference =
                 |> Option.filter (NumericBinding.isInteger queries.Builtins)
                 |> Option.orElseWith (fun () ->
                     if allowIntegerDefault then
-                        numericDefaults[token.Range] <- "integer literal defaulted to i32 before this conflict"
+                        numericDefaults[token.Range] <- integerDefaultRole
                         Some queries.Builtins.I32
                     else
                         None)
@@ -697,7 +711,7 @@ module internal ExpressionInference =
                 |> Option.filter (NumericBinding.isFloat queries.Builtins)
                 |> Option.orElseWith (fun () ->
                     if allowIntegerDefault then
-                        numericDefaults[token.Range] <- "float literal defaulted to f64 before this conflict"
+                        numericDefaults[token.Range] <- floatDefaultRole
                         Some queries.Builtins.F64
                     else
                         None)
@@ -1365,7 +1379,9 @@ module internal ExpressionInference =
                         let defaults =
                             if error.Id = "SEM083" then
                                 defaultsIn range
-                                |> Seq.map (fun item -> { Span = item.Key; Label = item.Value })
+                                |> Seq.choose (fun item ->
+                                    numericDefaultNote item.Value
+                                    |> Option.map (fun label -> { Span = item.Key; Label = label }))
                                 |> Seq.toList
                             else
                                 []

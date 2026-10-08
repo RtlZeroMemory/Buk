@@ -6183,7 +6183,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 builtins
                 { ready with
                     Types = ready.Types @ [ forgedMirScalar ] }
-            |> Result.isError
+            |> Result.isError,
+            "forged scalar identity reached verified MIR"
         )
 
         Assert.True(
@@ -6191,7 +6192,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 builtins
                 { ready with
                     Types = ready.Types @ [ holder ] }
-            |> Result.isError
+            |> Result.isError,
+            "forged Box holder reached verified MIR"
         )
 
         let duplicate = LocalId.create 999
@@ -6251,7 +6253,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
 
         let authorityGeneric =
             Helpers.parse
-                "module Main; interface Owner { func Observe(value: Self, take box: Box[i32]): i32; } export func Main(): i32 { return 42; }"
+                "module Main; union E { Bad } func Release(take box: Box[i32]) { } interface Owner { func Observe(value: Self, take box: Box[i32]): i32 fails E; } struct Cell { Value: i32; func Observe(value: Self, take box: Box[i32]): i32 fails E { Release(take box); fail E.Bad; } } conform Cell to Owner { } export func Main(): i32 { return 42; }"
             |> Binding.bindModule authorityContext
             |> Result.bind (EntryPoint.validateExecutable authorityBuiltins)
             |> Helpers.get
@@ -6276,9 +6278,17 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                                 | Take -> Look
                                                 | mode -> mode) }) }) }
 
+        // Look and Change Box parameters are ordinary since D19, so the forged Look slot is
+        // rejected by its sealed fallible Take disposition, which no longer names a Take.
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked id authorityGeneric |> Result.isOk,
+            "the unforged interface was rejected"
+        )
+
         Assert.True(
             Pipeline.tryAdmitSemanticGenericUnchecked forgeAuthority authorityGeneric
-            |> Result.isError
+            |> Result.isError,
+            "forged interface Take mode reached verified MIR"
         )
 
         let secondOwner = LocalId.create 995
@@ -6316,7 +6326,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
 
         let returning =
             Helpers.codegenReadySource
-                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Make(in storage: Allocator): Box[i32] fails AllocError { let box = Box[i32].Create(42); return box; } func Run(in storage: Allocator): i32 fails AllocError { let box = Make(); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Make(in storage: Allocator): Box[i32] fails AllocError { let box = try Box[i32].Create(42); return box; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Make(); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let returningBoxType =
