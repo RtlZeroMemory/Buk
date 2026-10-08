@@ -3679,6 +3679,36 @@ type BorrowRelationTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM198")
         | Ok _ -> failwith "unrecognized relation descriptor reached semantics"
 
+    // K34 (C06): `.Forwarded` over an Owned member normalizes to the exact .Independent
+    // relation in the contracts a projection publishes, never a bare Forwarded tag
+    // (iteration.md); a stated .SharedLend preset stays the published ceiling.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``Forwarded over an Owned member publishes Independent and a stated preset stays``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let published (preset: string) =
+            let verified =
+                "module Main; union Option[T] { None, Some(T) } view struct TestView { Value: i32; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { Current: TestView; Tag: i32; func Next(change self): Option[TestView] { return Option[TestView].Some(TestView { Value: 42 }); } } conform Cursor to Iterator { type Item = TestView; relation ItemRelation = PRESET; } export func Main(): i32 { return 42; }"
+                    .Replace("PRESET", preset)
+                |> Helpers.parse
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+                |> Helpers.get
+
+            (Helpers.contracts builtins verified).Conformances[(Hir.value verified).Conformances.Head.ConformanceId]
+
+        match published ".Forwarded" with
+        | [ "ItemRelation", ExactRelation descriptor ] -> Assert.Empty(RelationDescriptor.relations descriptor)
+        | other -> failwithf "Forwarded did not normalize to Independent: %A" other
+
+        match published ".SharedLend" with
+        | [ "ItemRelation", ExactRelation descriptor ] -> Assert.NotEmpty(RelationDescriptor.relations descriptor)
+        | other -> failwithf "the stated SharedLend preset was not published: %A" other
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``function relation contracts bind authority and survive MIR``() =
         let context = Helpers.semanticContext ()

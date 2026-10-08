@@ -109,8 +109,14 @@ Each behavioural fix has a regression that fails before the fix, plus its valid 
 | A6 | 21136a26 | `BodyBinding` binds GetChecked/GetMutChecked receivers as places; checked element access on nested arrays (was MIR071). | run fr25-checked-element-access; fail fr25-checked-element-immutable |
 | A7 | (A7 commit) | Ruling K33: 9 of PR69's 17 `absent` rows are closed as deriveBoundaryLoans/originFacts selects, recoverValue [byOther; fallsBack; selects; delegates; typeGuarded], callbackViewOrigins/view fallsBack, invokedClosure/callable [fallsBack; selects], invokedClosure/literal fallsBack, inferFrom/allocationFactsAt delegates, retentionInputsAt [fallsBack; delegates], freshProjection/root rejects and bindStatement/scratchBacking delegates. The other 8 were pre-existing at 1a694005 and are kept with citations in the allowlist: passedLocalRoot, viewedStep/viewed (viewedPlace/viewed), placeWith, affineValueFor (moved from BorrowAffine), storeChangedAt/unknownCaptures (storesReaching/unknownCaptures), rootLocal, knownBody (adoptsKnownBody/known), and the Provenance verifyFunction absent arm; PR69's added `Map.empty` arm there fails closed. PR69 adds 0 new open rows. | FactProducerGateTests 28/28 |
 
-C06 consequence (662cd057): with `refinesContract` reading an Owned member against an empty
-preset, P3b derives `.Independent` for a `.Forwarded` conformance whose member result is
-Owned. G2B1 pinned that as SEM356 only because P3b could not derive it. The corpus and matrix
-twins `generic-forwarded-owned-next` and `nongeneric-forwarded-owned-next` now run (exit 42,
-native), and the g2b1 matrix directory is ok 48/48.
+C06 consequence (662cd057, decision EI-FORWARDED-DERIVES, rulings K34 and K34 amended):
+`refinesContract` now reads an Owned member against an empty preset, so P3b derives
+`.Independent` for a `.Forwarded` conformance whose member result is Owned. G2B1 had pinned
+SEM356 there only because P3b could not derive it. The corpus and matrix twins
+`generic-forwarded-owned-next` and `nongeneric-forwarded-owned-next` now run natively and exit
+42; the g2b1 matrix directory is ok 48/48. Contract twins:
+- a generic caller `Keep[I]` that keeps an item across the next `Next` runs with the
+  `.Forwarded` conformance, generic and non-generic;
+- a stated `.SharedLend` preset stays the ceiling, and the same caller is SEM202;
+- the published conformance contract is the normalized `.Independent`, never a bare
+  `.Forwarded` (BorrowRelationTests).
