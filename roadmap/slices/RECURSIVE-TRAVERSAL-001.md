@@ -34,9 +34,11 @@ func Last(list: Node): i32
 
 After RECURSIVE-STORAGE-001, user code can traverse a recursive structure only
 by recursion, so its native stack grows with depth. Derived `Eq`, `Hash` and
-`Ord` are claimed safe to N = 1,000 levels. Reclaim already runs in constant
-stack on list-shaped data, and user traversal and derived comparison should be
-able to as well.
+`Ord` are guaranteed to N = 800 levels (RS5 as amended by K49). On the 1 MiB
+main thread an `Option[Box[Node]]` list compares to 1,500 levels and overflows
+at 1,750, and the mutually recursive Forest/Tree pair compares to 890 levels and
+overflows at 900. Reclaim already runs in constant stack on list-shaped data,
+and user traversal and derived comparison should be able to as well.
 
 ## Scope sketch (to be refined into acceptance)
 
@@ -65,3 +67,23 @@ give the current failures.
 
 Every item reuses the existing owners: BodyBinding pattern binding, place facts
 and relation inference. No new source syntax.
+
+## Acceptance additions from RECURSIVE-STORAGE-001 (K49)
+
+The coordinator assigned the deep derive cells here instead of filing a
+separate DERIVE-DEPTH-001:
+- a mutual Forest/Tree derive cell nested 1,000 or more levels
+  (`derive-mutual-depth-1000`): equal, deepest-difference and prefix
+  assertions for `Eq` and `Ord`, and `Hash` completing over a chain of the same
+  depth;
+- a list-spine derive cell of 10,000 or more nodes through `Option[Box[Node]]`
+  with the same assertions, which item 5's spine loop must pass in constant
+  stack;
+- raise RS5's normative depth N in [derivation](../../language/derivation.md)
+  and [memory](../../language/memory-allocation.md) once these pass.
+
+**Frame size.** Derived Look methods take their aggregate operands by value, so
+each recursion level holds copies of both nodes in its frame (two copies per
+frame, RECURSIVE-STORAGE-001 appendix P12); stack use per level grows with node
+size. Passing the operands by reference should be measured here before the spine
+loop, because it raises the depth of every non-spine recursion as well.

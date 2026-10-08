@@ -8,7 +8,7 @@
 | Unblocks | Owned trees, linked lists, syntax trees and document values in user code, Std and the flagship; the recursive acceptance of [DERIVE-001](DERIVE-001.md); `Eq` and `Ord` for Std.Kernel's `Option` and `Result`; [RECURSIVE-TRAVERSAL-001](RECURSIVE-TRAVERSAL-001.md); [RECURSIVE-RESOURCE-001](RECURSIVE-RESOURCE-001.md) |
 | Decisions | RS1–RS9 (accepted by the coordinator under owner delegation, 8 October 2026). Supersedes in part BF-G10R2 and the clause "recursive storage stays SEM150" of BP-NESTED-STORAGE. Builds on BF-G3, BA12, GR1, D17 (ERA1 integration, landing with PR70) and OD2. |
 | Profile | stdlib-core |
-| Status | designed (8 October 2026; design review rounds 1 and 2 applied, zero extents ruled an edge). A separate writer implements it. |
+| Status | landed (implemented 8 October 2026 under the coordinator-approved amendments K42, K46 and K49, see [Implementation amendments](#implementation-amendments); integrated with the ERA1 wave). Designed 8 October 2026; design review rounds 1 and 2 applied, zero extents ruled an edge. |
 
 ## Goal
 
@@ -35,6 +35,91 @@ Today every such type is SEM150 in `TypeDefinitions.storageProblems`, because
 the backend cleanup plan must be acyclic: `LayoutPlanning.cleanupPlan` raises
 LLVM003 "recursive value cleanup graph", and `LlvmCleanup` expands nested
 reclaim inline. So Buk cannot express a linked list or an owned tree.
+
+## Implementation amendments
+
+The coordinator approved these amendments during implementation (8 October
+2026). The contract sections below are updated in place; the
+[decision log](../../development/decision-log.md) RS rows carry the same text,
+and the [completion matrix](../assessments/recursive-storage-001/completion-matrix.md)
+records the cells and runs.
+
+- **K42: a third template position (RS2, section 2).** Probe
+  `bounded-template-async-frame` showed that a bounded async template could hold
+  a `Tree[T]` local across an `await`, where cancellation reclaims the frame
+  implicitly (and the instantiated form reached LLVM003). In a function or
+  conformance template with a MustDrop-permitted parameter, the owned bindings
+  available at a suspension point (an `await`, and every `await for` step), the
+  awaited call's arguments and an `await for` step's iterator are SEM150 when
+  their storage reaches an obligation, one report per suspension naming every
+  held value. A value consumed or moved before the suspension stays admitted
+  (`bounded-template-async-consumed`). An operand evaluated before an await in
+  an enclosing call or construction is already SEM173 or SEM166. A Panic edge
+  needs no position: MP1 forbids an unregistered MustDrop owner across a Panic
+  edge, and `use` needs an exact `@cleanup`, which a storage-recursive
+  application over `T` never has. Generator `yield` does not exist yet. The
+  `await for` iterator hold is implemented but has no source trigger: a generic
+  type cannot conform to the Kernel `Iterator` (SEM096, SEM100), so no iterator
+  can own a `Tree[T]`; the parameter-held form is `bounded-template-await-for`.
+- **K46: callables are no root; MustDrop element disposal is policy-only (RS2,
+  section 2).** A callable member is not an RS2 root. A repeatable callable is
+  obligation-free (SEM227). A `func take` value that can reach a recursive node
+  is either an admitted unbounded type argument (BF-G3's value proof) or rejected
+  where it is stored in a field, case payload or element (SEM321), so it is
+  obligation-free too. Before [CALLABLE-ENV-DROP-001](CALLABLE-ENV-DROP-001.md)
+  no callable environment is reclaimed, so the reclaim routine treats a callable
+  member as a no-op (the K39 environment leak, which that slice fixes); the
+  closure-environment row of the evidence plan is recorded as
+  dependency(CALLABLE-ENV-DROP-001), never as passed. Boundary note: when
+  CALLABLE-ENV-DROP-001 lands, its `must_drop` callables become MustDrop roots,
+  which BF-G3 already bars from unbounded parameters (SEM095), and unmarked
+  callable members get environment reclaim through the callable descriptor.
+  Erased interface owners stay roots. Route (B): the element storage of a
+  MustDrop payload is never reclaimed implicitly; the collection's captured
+  Discharge policy consumes each element (`CleanupDependencyPlan.MustDropTypes`),
+  so composed MustDrop templates no longer reach the cut, and a zero policy word
+  traps (fail closed). The two callable-field fail cells were deleted; their run
+  successors are `callable-field-node`, `owned-callable-field-node`,
+  `unbounded-template-copy-callable`, `unbounded-template-copy-closure` and
+  `composed-template-policy-discharge`, and the `closure-boundary-*` fail cells
+  pin the rejections.
+- **K49: the derive depth guarantee is N = 800 (RS5, section 7).** The measured
+  overflow thresholds were below 2N for N = 1,000: an `Option[Box[Node]]` list
+  compares to 1,500 levels and overflows at 1,750; the mutual Forest/Tree pair
+  compares to 890 and overflows at 900; Hash over a List-children chain completes
+  at 2,000. The normative guarantee is therefore 800 levels, pinned by
+  `derive-depth-800` and `derive-mutual-depth-800`; `derive-depth-1000` pins the
+  current list behaviour above the guarantee. No DERIVE-DEPTH-001 is filed:
+  [RECURSIVE-TRAVERSAL-001](RECURSIVE-TRAVERSAL-001.md) gains the deep cells and
+  the frame-size note.
+- **Source-free reconstruction (RS6, section 6).** No ledger hook is added to
+  source-free import reconstruction. A growing producer template is SEM080 at
+  the producer, and a consumer that grows through imported templates is judged
+  by its own binder ledger (CapsuleDispatchTests "a consumer growing through
+  imported templates is refused source-free in bounded time").
+- **SEM080 precedence (RS8, section 8).** SEM080 suppresses SEM044 for a growing
+  application: GR1 refuses it, so no materialized inline cycle remains to report
+  (`fail/generics/recursion-growing-type-field`, `growing-mutual-inline`). An
+  unbounded declaration parameter is no SEM150 root, so `derive-growing-recipe`
+  is SEM080 alone (PR69 A11 had pinned SEM150 too).
+- **Remaining-element operations (RS7, section 9).** SmallList has a source
+  `DischargeRemaining` only for a MustDrop payload, whose policy is never the
+  no-op, so the RS7 SmallList cases are its implicit discharge at scope end, a
+  dropped SmallList iterator and `SmallList.Clear`.
+- **OwnedArray initializers cannot fail.** An OwnedArray initializer admits no
+  `try` (SEM127), so the partial-initialization failure row of the evidence plan
+  is the backing allocation failure; the Panic row stays.
+- **Blocked routine lookup.** Asking for the routine of a blocked component
+  fails closed with the backend limit `LLVM003 reclaim routine requested for an
+  obligation-carrying recursive component` instead of an assertion.
+- **A21 spelling (appendix R5).** The moving spelling of a Box payload taken
+  from a field of a taken struct is `if node.Next is .Some(take b)`; the
+  non-moving `is .Some(b)` binds a BA10 field alias, which `Box.IntoInner`
+  rejects with SEM207.
+- **Ledger disposition.** DERIVE-001's promised `lang.compiler-known-derive`
+  row does not exist after the ERA1 integration, so the recursive derive
+  evidence binds to `lang.recursive-storage` only; this slice does not create
+  that row.
 
 ## Contract
 
@@ -113,12 +198,10 @@ obligation".
 - a type with the MustDrop root flag (`@must_drop`), or one that owns an exact
   `@cleanup` target;
 - a `Shared[T]` or `Weak[T]` claim;
-- every member of a callable type (the `CallableType` kind), Copy callables
-  included: an owned closure value, a function type such as
-  `type F = func(i32): i32;`, or any member that the classifier marks
-  `CallableEnvironmentObligation`. Its environment may carry Take captures,
-  and a callable's contract type alone cannot prove it obligation-free
-  ([ownership](../../language/ownership.md));
+- *(amended by K46: a callable member is no root.)* A repeatable callable is
+  obligation-free (SEM227), and a `func take` value that could carry an
+  obligation is rejected where it is stored in a field, case payload or element
+  (SEM321) or carries BF-G3's value proof as an unbounded argument;
 - an erased interface owner (the `ErasedInterfaceType` kind), such as an
   erased callable box: its reclaim runs the stored capture-discharge thunk.
   Non-owning capabilities are not roots, even where the classifier groups
@@ -142,14 +225,16 @@ parameters and missing definitions alike into `UnknownObligation`:
 - "unknown" means only a missing definition or an exhausted walk, and only
   those fail closed.
 
-**Classifying a callable or an erased-interface owner inside a recursive
-node:** it is always a root. That gives SEM150, whatever the closure's actual
-captures, because the type cannot prove obligation-freedom for every value its
-slot admits. This includes capture-free Copy callables: exempting them would
-need a second, capture-aware classification of callable types, and a Copy
-function value in a recursive node can be replaced by an index or an enum.
-The rule is a deliberate fail-closed choice that
-[RECURSIVE-RESOURCE-001](RECURSIVE-RESOURCE-001.md) may relax.
+**Classifying an erased-interface owner inside a recursive node:** it is
+always a root, because its reclaim runs the stored capture-discharge thunk.
+*Amended by K46:* the design first made every callable member a root as well.
+Implementation showed that a stored callable is obligation-free by the existing
+rules (SEM227 for repeatable callables, SEM321 for a stored ownership-bearing
+environment), so callables are ordinary members. Until
+[CALLABLE-ENV-DROP-001](CALLABLE-ENV-DROP-001.md) lands, no callable environment
+is reclaimed, and the reclaim routine treats a callable member as a no-op; when
+it lands, its `must_drop` callables become MustDrop roots and unmarked callables
+get environment reclaim through the descriptor.
 
 **Where SEM150 is reported:**
 - **Declarations** (template declarations included): at each declaration whose
@@ -181,6 +266,12 @@ The rule is a deliberate fail-closed choice that
   - **Owner construction sites:** at each `Box.Create`, `List.Create`,
     `OwnedArray.Create` or `SmallList.Create` whose payload reaches the
     application. Their failure paths discharge the payload.
+  - **Suspension points** (amendment K42): at each `await` and each
+    `await for` step where an owned binding, an argument of the awaited call or
+    the `await for` iterator holds such an application, because a cancellation
+    reclaims the frame implicitly. One report per suspension names every held
+    value; a value consumed before the suspension is admitted. A Panic edge
+    needs no position (MP1, and `use` needs an exact `@cleanup`).
 
   Every other position is still admitted:
   - a local or parameter of type `Tree[T]` is a MustDrop root in the template,
@@ -222,8 +313,11 @@ instantiation, so such types are admitted. Codegen handles them like this:
   reaches the cut within the component's inline weight, which depth admission
   bounds. It never exhausts the EmissionWork budget and never recurses through
   the compiler's own stack.
-- Looking up a reclaim routine for a blocked component is an internal error
-  and asserts.
+- Looking up a reclaim routine for a blocked component fails closed with
+  LLVM003 as well; the cut never asks for one.
+- Route (B), amendment K46: a collection never reclaims the element storage of
+  a MustDrop payload; its captured Discharge policy consumes each element, and a
+  zero policy word traps.
 
 **Why that LLVM003 is unreachable for programs the binder admits:**
 - every concrete obligation-carrying application requested by source is SEM150;
@@ -233,11 +327,12 @@ instantiation, so such types are admitted. Codegen handles them like this:
 - BF-G3 rejects an implicit Box or Shared reclaim of a payload without an exact
   `@cleanup`;
 - MP1 forbids implicit Panic cleanup of unregistered owners;
-- in a bounded template, a Take capture of a `Tree[T]` and an async frame local
-  of that type that a cancellation would discharge are MustDrop roots without
-  an exact cleanup, so the existing MustDrop rules reject leaving either to an
-  implicit discharge (fail cells `bounded-template-capture` and
-  `bounded-template-async-frame`).
+- in a bounded template, a Take capture of a `Tree[T]` is a MustDrop root
+  without an exact cleanup, so the existing MustDrop rules reject leaving it to
+  an implicit discharge (fail cell `bounded-template-capture`, SEM321);
+- a `Tree[T]` held across a suspension point is SEM150 by the third template
+  position (amendment K42; fail cells `bounded-template-async-frame`,
+  `-instantiated`, `-local`, `-argument` and `bounded-template-await-for`).
 
 The positive cell `bounded-template-explicit-disposal` and the backend unit
 test pin this. If that cell ever reaches the LLVM003, a binder route has been
@@ -367,7 +462,8 @@ Recursive owners follow the ordinary ownership, borrowing and pattern rules:
   - Box allocation failure;
   - OwnedArray partial initialization;
   - the last `Shared` release;
-  - callable environments;
+  - callable environments, once [CALLABLE-ENV-DROP-001](CALLABLE-ENV-DROP-001.md)
+    reclaims them (amendment K46; until then no environment is reclaimed);
   - async frames.
 
 The relation catalog, MIR fact fixpoints, projection and crossing facts
@@ -408,8 +504,10 @@ when the templates are only declared and never instantiated. Two examples:
 - Extend the existing GR1 owner, `InstantiationGrowth`, from function
   instances to type applications.
 - Record, for each interned application, the application that demanded it, the
-  request site and the size. Do this in the binder's application worklist and
-  in source-free import reconstruction.
+  request site and the size, in the binder's application worklist. Source-free
+  import reconstruction needs no hook of its own (implementation amendment): a
+  growing producer template is SEM080 at the producer, and a consumer that grows
+  through imported templates is judged by its own binder ledger.
 - Report SEM080 when `tryGrowingAncestor` finds a same-template ancestor with
   strictly smaller arguments.
 - Remove the `Set.singleton applicationTemplate` seed of the
@@ -433,13 +531,16 @@ ordinary structural code:
 calls. The native stack therefore grows with the compared depth, at one or two
 frames per level. Derived Look methods take their aggregate operands by value,
 so a frame holds copies of both nodes (appendix P12).
-- **The claim.** Derived `Eq`, `Hash` and `Ord` are safe to a depth of
-  **N = 1,000** levels on the default 1 MiB main thread, under the default
-  build profile, for nodes of up to 128 bytes. The cells
-  `derive-depth-1000` and `derive-mutual-depth-1000` pin it.
-- **Measurement.** The implementer measures the actual overflow threshold
-  (binary search, outside the suite) and records it in the completion matrix.
-  If it is below 2N, report it to the coordinator before landing.
+- **The claim (amended by K49).** Derived `Eq`, `Hash` and `Ord` are safe to
+  a depth of **N = 800** levels on the default 1 MiB main thread, under the
+  default build profile, for nodes of up to 128 bytes. Implementations may do
+  better. The cells `derive-depth-800` and `derive-mutual-depth-800` pin it;
+  `derive-depth-1000` pins the current list behaviour above the guarantee.
+- **Measurement.** The measured thresholds (binary search, outside the suite)
+  were below 2N for the first claim of N = 1,000: an `Option[Box[Node]]` list
+  compares to 1,500 levels and overflows at 1,750, the mutual Forest/Tree pair to
+  890 and overflows at 900, and Hash over a List-children chain completes at
+  2,000. The coordinator therefore set N = 800 (K49).
 
 Constant-stack derived comparison of list spines is NEW work. It needs the
 traversal surface of section 5, and a compiler-owned compare would break
@@ -466,15 +567,20 @@ so source can run a derived `Hash` but cannot compare its result. HASH-001 owns
 
 **Precedence:** SEM044 suppresses SEM150 and SEM417 for the same SCC. SEM150
 and SEM417 are independent: an SCC that is both obligation-carrying and
-uninhabited gets both, each at its own location. All reports are ordered by
+uninhabited gets both, each at its own location. SEM080 suppresses SEM044 for a
+growing application, because GR1 refuses it and no materialized inline cycle
+remains (implementation amendment, review F5). All reports are ordered by
 module path, then source offset.
 
 ### 9. Remaining-element storage (RS7)
 
 Some operations dispose of a collection's remaining elements without a dispatch
 policy, because the payload is obligation-free:
-- `DischargeRemaining` on `List`, `OwnedArray`, `SmallList` and the SmallList
-  iterator (`MirListDischargeRemaining`, `MirSmallListDischargeRemaining`);
+- `DischargeRemaining` on `List` and `OwnedArray`
+  (`MirListDischargeRemaining`); SmallList has a source `DischargeRemaining`
+  only for a MustDrop payload, whose policy is never the no-op, so for
+  SmallList the operations are its implicit discharge and that of a dropped
+  SmallList iterator (`MirSmallListDischargeRemaining`);
 - `SmallList.Clear`.
 
 When the payload owns storage, these reclaim each remaining element's storage
@@ -600,9 +706,9 @@ elaboration that source, HIR and MIR cannot forge, like `buk_callable_cleanup_N`
   - a mode that also descends into storage payloads;
   - it answers section 2's reachability question with section 2's defaults: a
     cycle back edge contributes nothing, the declaration's own parameters are
-    unbounded and not roots, an `ErasedInterfaceType` owner and every
-    `CallableType` are roots, `Allocator` is not, and "unknown" is only a
-    missing definition or an exhausted walk;
+    unbounded and not roots, an `ErasedInterfaceType` owner is a root (a
+    `CallableType` is not, amendment K46), `Allocator` is not, and "unknown" is
+    only a missing definition or an exhausted walk;
   - it returns the first member path to a root, using the root set of
     section 2;
   - it keeps the existing node and edge limits, and exhaustion counts as a
@@ -723,7 +829,8 @@ today, and from the routine. Never hard-code word indices.
     graph".
 - Apply the cut at each wrapper's root value as well as at its child owners, so
   an expansion from any member reaches it within the component's inline
-  weight. Looking up a routine for a blocked component asserts.
+  weight. Looking up a routine for a blocked component fails closed with
+  LLVM003 (implementation amendment).
 - Every caller passes through these three wrappers:
   - `MirStorageReclaim` (`LlvmFunctions.fs`, `LlvmAsyncFunctions.fs`);
   - Box allocation failure (`LlvmTerminators.fs`);
@@ -845,7 +952,7 @@ Follow the [evidence plan](#evidence-plan) and the
    on failure explicitly.
 3. **No iterative traversal yet** (section 5). Traverse in tests with recursive
    functions over Look parameters. Keep recursive *traversal* depth in tests at
-   or below N = 1,000; the reclaim-depth tests need no traversal.
+   or below N = 800 (K49); the reclaim-depth tests need no traversal.
 4. **Mutual growth hangs** (P10), even for templates that are only declared.
    Land Step 3 and its guard test before any `growing-mutual*` corpus case.
 5. **No F# recursion over the type graph** in new code: components,
@@ -978,8 +1085,9 @@ values and `Hash` for scalars, `Option` and `Result`.
 | `run/recursive-storage/derive-generic-option.buk` | `@derive(Eq, Ord) struct Chain[T] { Head: T; Tail: Option[Box[Chain[T]]]; }` at `i32` and at a derived struct key: lexicographic order and the prefix rule |
 | `run/derive-recursive-box.buk` | Appendix B, the one explicit-union cell: `Tree[Tag]` through `Box` with `Eq`, `Hash` and `Ord`. Equal trees are `==`; differing leaves are `!=`; `Leaf < Branch` by case order; `Hash` completes on both |
 | `run/recursive-storage/derive-hash-completes.buk` | `@derive(Eq, Hash, Ord) struct HTree { Label: Tag; Children: List[HTree]; }` and its mutual twin: `Hash` completes on equal and on unequal 3-level trees (HASH-001 owns value assertions) |
-| `run/recursive-storage/derive-depth-1000.buk` | two 1,000-node `Node` lists (the `Option[Box[Node]]` shape): equal, so `==` and `Equal`. A pair differing at the last node: `!=`, and `Less` where the last value is lower. A 999-node prefix is `Less` than the 1,000-node list |
-| `run/recursive-storage/derive-mutual-depth-1000.buk` | the mutual pair nested 1,000 levels: the same equal, last-difference and prefix assertions. A 1,000-node `HTree` chain: `Hash` completes |
+| `run/recursive-storage/derive-depth-800.buk` | (K49) two 800-node `Node` lists (the `Option[Box[Node]]` shape): equal, so `==` and `Equal`. A pair differing at the last node: `!=`, and `Less` where the last value is lower. A 799-node prefix is `Less` than the 800-node list |
+| `run/recursive-storage/derive-mutual-depth-800.buk` | (K49) the mutual pair nested 800 levels: the same equal, last-difference and prefix assertions. An 800-node `HTree` chain: `Hash` completes |
+| `run/recursive-storage/derive-depth-1000.buk` | the list cell at 1,000 levels: current behaviour above the guarantee, not the guarantee |
 
 ### Option and Result comparisons (run and fail)
 
@@ -1041,8 +1149,7 @@ does the following:
 | `fail/recursive-storage/no-finite-value-mutual.buk` | `A { B: Box[B] }`, `B { A: Box[A] }`: one SEM417, at `A`, the first member by offset |
 | `fail/recursive-storage/obligation-field.buk` | a `@must_drop` Handle field in a `Node` with `Option[Box[Node]]`: SEM150 at `Node`, naming the field |
 | `fail/recursive-storage/obligation-shared-field.buk` | `Node { Label: Shared[i32]; Kids: List[Node] }`: SEM150 |
-| `fail/recursive-storage/obligation-callable-field.buk` | `type Work = func take(): i32;` with `struct Node { W: Work; Next: Option[Box[Node]]; }`: SEM150 |
-| `fail/recursive-storage/obligation-copy-callable-field.buk` | `type F = func(i32): i32;` with `struct Node { F: F; Next: Option[Box[Node]]; }`: SEM150. Every `CallableType` member is a root, Copy callables included (section 2); the admitted Copy-callable twin that design review proposed becomes this fail cell under that rule |
+| ~~`fail/recursive-storage/obligation-callable-field.buk`~~, ~~`obligation-copy-callable-field.buk`~~ | deleted by K46 (a callable is no root); the run cells `callable-field-node` and `owned-callable-field-node` replace them, and `closure-boundary-node-field`, `-case-payload` and `-list-element` pin SEM321 for an ownership-bearing environment stored in a node |
 | `fail/recursive-storage/obligation-list-of-resource.buk` | `Node { Files: List[Handle]; Kids: List[Node] }`: SEM150 (through a storage payload outside the cycle) |
 | `fail/recursive-storage/obligation-concrete-application.buk` | generic `Tree[T]`, with a concrete `Tree[Handle]` field in another type: SEM150 at that type syntax |
 | `fail/recursive-storage/obligation-inherited-application.buk` | `Wrapper[T] { T2: Tree[T] }` used as `Wrapper[Handle]`: SEM150 at the `Wrapper[Handle]` syntax |
@@ -1051,7 +1158,7 @@ does the following:
 | `fail/recursive-storage/obligation-template-container.buk` | `func F[T](take v: T) requires T: MustDrop` that names `List[Tree[T]]`, then `List[Wrapper[T]]`, `List[Box[Tree[T]]]`, `OwnedArray[Tree[T]]` and `SmallList[Tree[T], 2]`: one SEM150 at each |
 | `fail/recursive-storage/obligation-template-box-create.buk` | `Box[Tree[T]].Create(...)` in that template: SEM150 at the construction |
 | `fail/recursive-storage/bounded-template-capture.buk` | in `func F[T](take t: T) requires T: MustDrop`, a closure that takes a `Tree[T]` and is then dropped without being called: a located rejection at the capture or the drop, never LLVM003. The implementer pins the exact code (section 2) |
-| `fail/recursive-storage/bounded-template-async-frame.buk` | a bounded async template that holds a `Tree[T]` local across `await` with no explicit disposal on the cancellation path: a located rejection, never LLVM003. The implementer pins the exact code (section 2) |
+| `fail/recursive-storage/bounded-template-async-frame.buk` | a bounded async template that holds a `Tree[T]` local across `await` with no explicit disposal on the cancellation path: SEM150 at the await (K42), never LLVM003 |
 | `fail/recursive-storage/precedence-inline-obligation.buk` | an inline-recursive SCC that also holds a Handle: SEM044 only |
 | `fail/recursive-storage/precedence-obligation-uninhabited.buk` | `struct Node { H: Handle; Next: Box[Node]; }`: SEM150 and SEM417 |
 | `fail/recursive-storage/growing-through-box.buk` | `Chain[T] { Next: Option[Box[Chain[Holder[T]]]] }`: SEM080 (pins today's behavior) |
@@ -1059,6 +1166,19 @@ does the following:
 | `fail/recursive-storage/growing-mutual-template-only.buk` | the same, never instantiated: SEM080 (hangs today) |
 | `fail/recursive-storage/growing-mutual-inline.buk` | the inline form: SEM080 at the growing application, plus SEM044 if the inline cycle is also reported, as `fail/generics/recursion-growing-type-field.buk` reports both. The implementer pins the exact set |
 | `fail/derive-growing-recipe.buk` | unchanged: SEM080 |
+
+Cells added during implementation (the completion matrix gives each one's
+state): the K42 cells `bounded-template-async-frame-instantiated`,
+`-async-local`, `-async-argument`, `-async-operand`, `-async-let`,
+`bounded-template-await-for`, `bounded-conformance-async-frame` and the run twin
+`bounded-template-async-consumed`; the K46 cells listed above and
+`closure-boundary-mustdrop-template`, `-mustdrop-capture` and
+`-erased-argument`; the review cells `obligation-weak-field`,
+`obligation-erased-field`, `allocator-member`,
+`obligation-generic-wrapper-once`, `obligation-template-own-member`,
+`modules-obligation-two-requests` (a package case), `dense-scc-stable-owner`
+and `deep-stable-source-loan`; and the PR69 A11 successors
+`generic-wrapper-cycle` and `recursive-template-applications`.
 
 Three old cases under `fail/borrow-precision/` are retired:
 - `recursive-box-storage` becomes `no-finite-value-box`;
@@ -1095,9 +1215,11 @@ Corpus headers check only the code and position.
        at its 32-entry limit, and the payload subtree is freed once;
      - OwnedArray partial initialization: backing allocation failure, and an
        initializer that panics part-way, so the subtrees already built are
-       freed once;
+       freed once (an initializer cannot fail: it admits no `try`, SEM127);
      - the last `Shared[Tree]` release;
-     - a closure environment that takes a Tree and is then dropped;
+     - a closure environment that takes a Tree and is then dropped:
+       dependency(CALLABLE-ENV-DROP-001) under K39 and K46, never claimed as
+       passed;
      - an async frame holding a recursive value across `await`, both on normal
        completion and on typed failure;
      - `Replace` on a recursive field, and `MutView.Set` through `GetMut()` on
@@ -1188,6 +1310,8 @@ Corpus headers check only the code and position.
    | `RECURSIVESTORAGE001.ast-scale-native` | the AST-scale test |
    | `RECURSIVESTORAGE001.derive-depth-native` | the derive cells |
    | `RECURSIVESTORAGE001.option-result-compare-corpus` | the Option and Result comparison cells, including the `Hash`-limit fail cell, bound to the `std.kernel` row of `status/stdlib-capabilities.json` |
+   | `RECURSIVESTORAGE001.classification-fixed-points` | the SemanticFoundationTests fixed-point and member-only cycle tests, and the two ThreadCrossingTests cases (added at implementation) |
+   | `RECURSIVESTORAGE001.reclaim-routines-backend` | the BackendTests routine-count, forged-plan and emission-limit tests (added at implementation) |
 
    Plus one `state:implemented` claim for the new `lang.recursive-storage` row.
 10. **Performance.**
@@ -1270,7 +1394,7 @@ Normative text only: no ticket IDs or dates in `language/`.
     - the evidence IDs above;
     - blockers:
       - "RECURSIVE-RESOURCE-001: obligation-carrying recursive storage is SEM150";
-      - "RECURSIVE-TRAVERSAL-001: derived Eq/Hash/Ord recurse to depth N = 1,000; no iterative traversal surface";
+      - "RECURSIVE-TRAVERSAL-001: derived Eq/Hash/Ord recurse to depth N = 800 (K49); no iterative traversal surface";
       - "non-tail reclaim uses bounded native recursion (RS4)".
   - **Recursive derive evidence:** add it to `lang.compiler-known-derive`, the
     row that DERIVE-001's documents list names, if that row exists after the
@@ -1350,7 +1474,11 @@ Round 2 added `zarr`, `zsl`, `zbox` and `cbcopy` (s2).
   `struct Leaf { Value: i32; } struct Node { Value: i32; Next: Option[Box[Leaf]]; }`,
   the body `if node.Next is .Some(b) { let inner = b.IntoInner(); return inner.Value; }`
   in `Pop(take node: Node)` gives "infrastructure: HIR054 invalid
-  Box.IntoInner". The move-then-match idiom runs 42.
+  Box.IntoInner". The move-then-match idiom runs 42. *Corrected by A21
+  (coordinator-approved):* `is .Some(b)` on a field of a taken struct binds a
+  BA10 field alias, so `b.IntoInner()` is now SEM207 "Box.IntoInner cannot
+  take a Box through a view" instead of HIR054. The moving spelling is
+  `if node.Next is .Some(take b)`, or a field transfer followed by a match.
 - **R6** (traversal):
   - `if node.Next is .Some(b) { found = .Some(b.Get()); }` with `found`
     declared outside gives SEM202, because the view borrows the binding;

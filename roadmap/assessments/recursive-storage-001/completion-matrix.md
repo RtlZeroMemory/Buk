@@ -13,6 +13,17 @@ State legend:
 - **todo**: the cell is not written yet.
 
 Last focused runs, all on branch `slice/recursive-storage-001`:
+- **At e4458013 (merged integration c0104ffa, the final evidence before READY)**, one selection of the
+  slice's corpus directories and F# tests (`.buk/impl-probes/focused-filter.txt`: the corpus filter below
+  plus RuntimeCancellationTests, ComparisonTests, CapsuleDispatchTests, BackendTests,
+  SemanticFoundationTests and ThreadCrossingTests on their recursive-storage names, and
+  SummaryProductionTests): 1,234 of 1,283 passed (TRX `5ed833f2…/…19_32_18`). Of the 49 failures, 47
+  involve the integration-only SEM416; CapsuleDispatchTests "growing instantiation through a library
+  generic is a located diagnostic on both paths" is the known integration-side failure; and
+  `derive-option-list` failed on its header (a wrapped comment line read as the directive
+  `structurally:`), fixed in this commit and rerun green (TRX `3e38d9f4…`). X1 passes with the merged
+  compiler: ComparisonTests `two-package-crossing` and the other three source-free cells pass (TRX
+  `edeba5e1…`).
 - At 7d2b07b9 (merged integration bca74555),
   `test -Filter "Category=Corpus&(DisplayName~recursive-storage|DisplayName~derive|DisplayName~recursion-growing|DisplayName~store-reclaim|DisplayName~borrow|DisplayName~std-kernel)"`:
   1,137 of 1,185 passed. 47 failures involve the integration-only SEM416 (try markers not yet
@@ -27,10 +38,10 @@ Last focused runs, all on branch `slice/recursive-storage-001`:
   generic is a located diagnostic on both paths" (constant growth rendering, fails identically at bca74555).
 
 Integration-side findings (reported, not fixed here):
-- **X1**: a library's derived Eq over a generic derived union (Kernel `Option[i32]` or a user `MyOpt[T]`),
-  called from another package, panics (exit 101). It reproduces with the bca74555 base compiler and passes
-  with the integration compiler at 1b9b4d17, so the next integration merge should fix it
-  (`.buk/impl-probes/pkgs/xpkg*`).
+- **X1** (resolved by the integration): a library's derived Eq over a generic derived union (Kernel
+  `Option[i32]` or a user `MyOpt[T]`), called from another package, panicked (exit 101) with the bca74555
+  base compiler. After merging c0104ffa (which carries A27, EI-PUBLISHED-PANIC) the ComparisonTests
+  `two-package-crossing` cell passes (`.buk/impl-probes/pkgs/xpkg*`).
 - **F5, A26 family**: p4, p4n and p4nr (`.buk/impl-probes/p4-classification.txt`), forwarded under A26.
 
 ## Prerequisites (Step 0)
@@ -252,13 +263,13 @@ SemanticFoundationTests "recursive storage diagnostics state their rule".
 | 2 RuntimeCancellationTests | pass: exactly-once theory (4 shapes x normal, failure, Panic, break, continue); cut callers (Box allocation failure, OwnedArray backing failure, OwnedArray initializer Panic, last Shared release, MutView.Set, MutView.Replace); RS7 rows (partial-list, add-overflow-panic); async frame normal, failure and cancellation; deep counting oracle at 1,000,000 (list, left chain) |
 | 2 closure environment row | dependency(CALLABLE-ENV-DROP-001), K39: probe k39 (a closure that takes a Node, dropped uninvoked in a callee) exits 103; k39b (invoked) exits 42. k46a and k46h (a List-capturing closure through an unbounded template, recursive or not) exit 103. Never marked passed |
 | 2 OwnedArray initializer failure | an initializer cannot fail (SEM127: no try inside it); the failure row is the backing allocation failure |
-| 3 ComparisonTests source-free | pass: generic producer, consumer Tree[Handle] SEM150, Option/Result; two-package crossing is blocked by X1 (it passes with the newer integration compiler) |
+| 3 ComparisonTests source-free | pass (e4458013): generic producer, two-package crossing, consumer Tree[Handle] SEM150, Option/Result |
 | 4 CapsuleDispatchTests GR1 guard | pass: Box and inline growth, template-only and instantiated, child compiler killed after 60 s; source-free consumer growth |
 | 5 BackendTests | pass: one stable routine per component; forged recursive plans fail admission (LLVM001), so the LLVM003 cut is a backstop no admitted plan reaches; AST scale (one routine, under 120 s, MIR work within twice 165,465) |
 | 6 SemanticFoundationTests | pass: fixed points (mutual, union escape and its uninhabited twin, List escape, Wrap substitution, Never outside the cycle) and the SEM044, SEM150, K42 and SEM417 texts |
 | 7 ThreadCrossingTests | pass (see Changed and retired) |
-| 9 evidenceClaims | at READY |
-| 10 bsum size | todo |
+| 9 evidenceClaims | generated from the e4458013 TRX by `.buk/impl-probes/evidence_claims.py` into `.buk/reviews/recursive-storage-001/evidence-claims.json`; the corpus shard class names must be regenerated from the S3 TRX (the shards follow the ordered case list), which the script does |
+| 10 bsum size | BSUM-SIZE |
 
 Source-free import reconstruction (review s2-F4): no ledger hook is added there. A growing producer
 template is SEM080 at the producer, and a consumer that grows through imported templates is judged by its
@@ -290,6 +301,42 @@ records the exemption at Step 10.
   removed. F4: exemption above. F5: A26 family.
 - s1: F1 and F2 per K46; F3 as s2-F2; F4 package case.
 
+## Ledgers and documents (Step 10)
+
+- `status/language-capabilities.json`: new row `lang.recursive-storage` (implemented, phase 2) with the
+  ten planned evidence IDs and two added at implementation (`classification-fixed-points`,
+  `reclaim-routines-backend`); `lang.storage-reclaim-system-allocation` gains
+  `RECURSIVESTORAGE001.remaining-storage-corpus`. `status/stdlib-capabilities.json` `std.kernel` gains
+  `RECURSIVESTORAGE001.option-result-compare-corpus`.
+- **`lang.compiler-known-derive` disposition.** The row that DERIVE-001's documents list promises exists
+  neither on main nor after the ERA1 integration (c0104ffa), so the recursive derive evidence
+  (`RECURSIVESTORAGE001.derive-depth-native`) binds to `lang.recursive-storage` only. For the owner:
+  DERIVE-001's promised `lang.compiler-known-derive` ledger row is still missing; this slice does not
+  create it (note added to DERIVE-001).
+- Language: types (Recursive types), ownership (StorageReclaim of recursive owners and the line-234
+  sentence), iteration (line 192), memory-allocation (Recursive storage and the native stack), arrays,
+  derivation (Recursive targets, N = 800), generics-interfaces (the SEM150 exception, the template
+  positions including K42, GR1 over type applications). Constitution unchanged (spec section 4).
+- Std: package-architecture (Kernel tier), foundation-api (`@derive(Eq, Ord)` on Option and Result),
+  memory-storage (nested and recursive reclaim, RS7). Compiler: abi-layout (recursive unsized shapes, the
+  cleanup plan's components), mir (StorageReclaim), llvm-backend (Storage reclaim emission), diagnostics
+  (Recursive types table).
+- Decision log: RS1–RS9 statuses (implemented), RS-A21, BP-NESTED-STORAGE and BF-G10R2 supersession
+  notes. Spec: status landed, Implementation amendments (K42, K46, K49 and the rest), appendix R5.
+  RECURSIVE-TRAVERSAL-001: the K49 acceptance additions and the frame-size note. DERIVE-001: delivery
+  note. Roadmap and slices README lane C rows, CONTEXT.md lane C row.
+
 ## Flagship (P3)
 
-Not checked yet.
+Waiver: no natural use in flagship or dogfood. Checked at e4458013:
+- **bsum** (`dogfood/bsum`, five modules): `Summary`, `Scanner`, `FileRow`, `Widths` and the CLI unions
+  (`Command`, `UsageProblem`, `Flag`, `RowName`) are flat; rows are a flat `List[FileRow]`. The candidates
+  considered were a tree of sections (bsum summarizes flat line/field statistics and has no nesting) and a
+  recursive command model (the CLI has one level of options). Neither is natural.
+- **Rift** (`dogfood/Rift`): directory comparison already recurses through the file system
+  (`CompareDirectories` over `Directory.Open` entries) and streams; the candidate was an in-memory directory
+  tree compared with a derived `Eq`. It would materialize both trees, need sorted children to compare
+  structurally, and replace a streaming comparison that needs neither, so it is not natural.
+- **Weave** (`dogfood/Weave`): a fixed graph of eight nodes with edges in fixed arrays and a generic
+  `Frontier` over policies. The graph is cyclic, so it is indexed, not owned; the candidate was an owned
+  spanning tree of the traversal, which the program does not need.

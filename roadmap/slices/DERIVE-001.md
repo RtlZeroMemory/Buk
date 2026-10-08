@@ -89,7 +89,13 @@ later derive slice that is not yet filed), and user-defined derives (Meta).
   (`Box[Tree]`, `List[Tree]`), and a pair of mutually recursive types, derive
   `Eq`, `Hash` and `Ord`. Requirement synthesis terminates (no unbounded
   `requires` expansion), and comparing and hashing two deep values works at
-  run time.
+  run time. *Delivered by [RECURSIVE-STORAGE-001](RECURSIVE-STORAGE-001.md)*
+  (decision RS5, 8 October 2026), which made recursive storage legal: its derive
+  cells (`run/derive-recursive-box` restored, `run/recursive-storage/derive-*`,
+  depth guaranteed to 800 levels by K49) are evidence
+  `RECURSIVESTORAGE001.derive-depth-native`. That evidence is bound to
+  `lang.recursive-storage`, because the `lang.compiler-known-derive` row named
+  below does not exist yet; RECURSIVE-STORAGE-001 did not create it.
 - Source-free: a derived conformance in a library is usable by a consumer with
   source deleted.
 - Explain output lists the generated conformances.
