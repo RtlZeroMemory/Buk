@@ -50,6 +50,11 @@ module internal BorrowPlaces =
                 && current <= System.Int64.MaxValue - int64 offset
                 ->
                 Some(AffineLocalPlusConstant(local, current + int64 offset))
+            // A local whose initializer is a constant resolves to that constant, so
+            // `a[i + 1]` beside `a[i]` folds to two constants (rr26); a sum that would
+            // wrap names no place and stays unknown.
+            | Some(AffineConstant left), Some(AffineConstant right) when left <= System.UInt64.MaxValue - right ->
+                Some(AffineConstant(left + right))
             | _ -> None
         | _ -> None
 

@@ -537,12 +537,15 @@ module internal SourceFreeCompilationHost =
                    Contracts = contracts
                    Modules = DependencyImports.projectedModules package (Projection.modules dependency.Bundle)
                    CompilerKnown =
-                     DependencyImports.compilerKnownKeys (fun identity ->
+                     DependencyImports.compilerKnownKeys
+                         (fun identity ->
+                             contracts
+                             |> List.tryFind (fun contract ->
+                                 contract.Name = BuiltinProtocolIdentity.name identity
+                                 && dependency.AuthenticatedTypeKeys.Contains contract.DeclarationKey)
+                             |> Option.map _.DeclarationKey)
+                         dependency.AuthenticatedTypeKeys
                          contracts
-                         |> List.tryFind (fun contract ->
-                             contract.Name = BuiltinProtocolIdentity.name identity
-                             && dependency.AuthenticatedTypeKeys.Contains contract.DeclarationKey)
-                         |> Option.map _.DeclarationKey)
                    Unexported =
                      fun path member' -> $"module {path} of package '{package}' does not export '{member'.Text}'" }
                 : DependencyImports.Dependency))

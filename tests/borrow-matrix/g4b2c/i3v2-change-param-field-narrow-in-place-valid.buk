@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 7
-// known-failure: false-rejection SEM351 base parity: the forwarding check reads an exclusive subslice stored back into its own Change-parameter field as an escape (the G4B2C store rule itself excludes this overwrite)
 // G4B2C item 3 valid neighbour: narrowing a Change parameter's token field in place replaces the token it reads, so no second copy remains.
 module Main;
 import Std.Kernel.{Range};

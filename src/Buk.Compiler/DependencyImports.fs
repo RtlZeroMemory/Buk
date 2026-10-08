@@ -50,9 +50,34 @@ module internal DependencyImports =
     let compilerKnown =
         [ BuiltinProtocolIdentity.Option; BuiltinProtocolIdentity.Never ]
 
-    /// A dependency's compiler-known declarations, each authenticated by the caller's route.
-    let compilerKnownKeys (authenticate: BuiltinProtocolIdentity -> StableKey option) =
-        compilerKnown |> List.choose authenticate
+    /// The authenticated types whose values the compiler produces from syntax that names no
+    /// type: a range expression's Range or RangeInclusive and a range iteration's RangeIter
+    /// (decision MN8). The dependency that owns one supplies it whatever the imports name; it
+    /// stays nameless (decision M10).
+    let producedTypes = [ RangeType; RangeInclusiveType; RangeIterType ]
+
+    /// A dependency's compiler-known declarations: the prelude, each authenticated by the caller's
+    /// route, and each produced type it declares under an authenticated key.
+    let compilerKnownKeys
+        (authenticate: BuiltinProtocolIdentity -> StableKey option)
+        (authenticatedTypeKeys: Set<StableKey>)
+        (contracts: DeclarationContract list)
+        =
+        let produced identity =
+            let key = AuthenticatedTypeIdentity.stableKey identity
+
+            contracts
+            |> List.tryPick (fun contract ->
+                if
+                    StableKey.value contract.DeclarationKey = key
+                    && authenticatedTypeKeys.Contains contract.DeclarationKey
+                then
+                    Some contract.DeclarationKey
+                else
+                    None)
+
+        (compilerKnown |> List.choose authenticate)
+        @ (producedTypes |> List.choose produced)
 
     /// The module paths of a dependency's projected module list (`<package>/<module>` keys).
     let projectedModules (package: string) (modules: StableKey list) =

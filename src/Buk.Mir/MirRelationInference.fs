@@ -101,13 +101,44 @@ module internal MirRelationInference =
                           | Some root -> yield local, root
                           | None -> ()
                       | (MirInitializeLocal(local, stored) | MirStoreLocal(local, stored)) ->
-                          match MirFacts.checkedPredecessorValue blocks stored |> Option.defaultValue stored with
+                          let rec unwrapped (value: MirValue) =
+                              match value.Kind with
+                              | MirTransfer(_, _, nested)
+                              | MirPass(_, _, _, _, nested) -> unwrapped nested
+                              | _ -> value
+
+                          match
+                              MirFacts.checkedPredecessorValue blocks stored
+                              |> Option.defaultValue stored
+                              |> unwrapped
+                          with
                           | { Kind = MirBinary(_, MirFixedArrayIndex, _) } as address when
                               (match Map.tryFind address.Type typeDefinitions with
                                | Some { Kind = MirMutView _ } -> true
                                | _ -> false)
                               ->
                               match rootLocal address with
+                              | Some root -> yield local, root
+                              | None -> ()
+                          // An exclusive view of a local's storage, a checked element token
+                          // of it and a token bound out of such a local's case payload
+                          // (`match alias.GetMutChecked(0) { .Some(x) => x, ... }`) write
+                          // into that local, as the borrow check's viewed chain names them
+                          // (BorrowIssue.viewedStep).
+                          | { Kind = MirBinary(operand, (MirFixedArrayGetMutChecked | MirMutableSpanGetMutChecked), _) }
+                          | { Kind = MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan),
+                                              operand) } ->
+                              match rootLocal (unwrapped operand) with
+                              | Some root -> yield local, root
+                              | None -> ()
+                          | { Kind = MirLoadLocal other } as token when
+                              MirParameterPassing.writeToken typeDefinitions token.Type
+                              ->
+                              yield local, other
+                          | { Kind = MirCasePayload(operand, _, _, _) } as payload when
+                              MirParameterPassing.writeToken typeDefinitions payload.Type
+                              ->
+                              match rootLocal (unwrapped operand) with
                               | Some root -> yield local, root
                               | None -> ()
                           | _ -> ()

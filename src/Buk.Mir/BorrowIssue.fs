@@ -172,6 +172,13 @@ module internal BorrowIssue =
                 checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
 
             match value.Kind with
+            // A write token bound out of a local's case payload (`match
+            // holders.GetMutChecked(0) { .Some(item) => item, ... }`) views what that
+            // local's token views.
+            | MirCasePayload({ Kind = MirLoadLocal local }, _, _, _) when
+                MirParameterPassing.writeToken typeDefinitions value.Type
+                ->
+                Some { Root = local; Projections = [] }
             | MirPass(_, _, _, _, nested)
             | MirTransfer(_, _, nested)
             | MirCasePayload(nested, _, _, _) -> viewed nested
@@ -243,9 +250,12 @@ module internal BorrowIssue =
                     (affineValueFor origins.Blocks origins.Affine Set.empty)
                     [])
 
+        // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
+        // `slot` a MutView) writes the referent every alias of that view shares, as a
+        // payload write does: each alias carries the retained value.
         let retained point issuePoint (signature: BoundarySignature, pairs, arguments: MirValue list) =
             pairs
-            |> List.choose (fun (target, source) ->
+            |> List.collect (fun (target, source) ->
                 match
                     boundaryPlace signature arguments target
                     |> Option.orElseWith (fun () ->
@@ -258,12 +268,13 @@ module internal BorrowIssue =
                     && (BoundarySignature.item signature.HasReceiver target arguments
                         |> Option.exists (fun argument -> canHold argument.Type))
                     ->
-                    Some
+                    viewedAliases origins targetPlace
+                    |> List.map (fun alias ->
                         { Point = point
                           IssuePoint = issuePoint
-                          Target = viewedPlace origins targetPlace
-                          Value = value }
-                | _ -> None)
+                          Target = alias
+                          Value = value })
+                | _ -> [])
 
         let payloadRetained point issuePoint roots =
             [ for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do

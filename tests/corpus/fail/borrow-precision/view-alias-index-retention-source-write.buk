@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 23:5
+// The same through an indexed field store of a local MutableSpan alias.
+module Main;
+struct Holder { S: MutableSpan[u8]; }
+func Store(take token: MutableSpan[u8], change slots: [Holder; 1])
+{
+    var alias = slots.AsMutableSpan();
+    alias[0].S = token;
+}
+func Observe(holder: Holder): u8
+{
+    return match holder.S.GetChecked(0) { .Some(value) => value, .None => 0, };
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var h = Holder { S: a.AsMutableSpan() };
+    var slots: [Holder; 1] = [Holder { S: b.AsMutableSpan() }];
+    Store(take h.S, change slots);
+    a[0] = 7;
+    return i32.From(Observe(slots[0]));
+}

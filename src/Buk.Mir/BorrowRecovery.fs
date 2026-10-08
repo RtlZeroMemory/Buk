@@ -62,6 +62,7 @@ module internal BorrowRecovery =
     // selected child lies within every matching carrier; otherwise what it inherits,
     // with its own place unless a matching carrier is exactly that place.
     let private reborrowedSources
+        (captureGuard: LoanIssue -> bool)
         (current: LoanIssue)
         siblingKinds
         (matching: (LoanIssue * ResizeArray<Place>) list)
@@ -74,7 +75,8 @@ module internal BorrowRecovery =
 
         if
             (current.Kind = SharedLoan
-             && (matching |> List.exists (fun (issue, _) -> issue.Kind = ExclusiveLoan)))
+             && (matching
+                 |> List.exists (fun (issue, _) -> issue.Kind = ExclusiveLoan && not (captureGuard issue))))
             || (current.Kind = BackingLoan
                 && not (
                     siblingKinds
@@ -98,6 +100,13 @@ module internal BorrowRecovery =
             inherited
         else
             source :: inherited
+
+    // An exclusive closure capture loan a shared read through the closure's place
+    // inherits (BA1, BA2, K18): the read keeps the captured place borrowed shared, as a
+    // reborrow under the capture's authority (expandLoanSources pairs them).
+    let private isCaptureGuard (expansion: SourceExpansion) (issue: LoanIssue) =
+        expansion.CaptureGuards
+        |> List.exists (fun (guard, _) -> guard.Loan = issue.Loan)
 
     // Recover original sources with a cache scoped to this forwarding pass. Cache hits
     // are valid only when their dependencies avoid the caller's active loan path.
@@ -185,7 +194,11 @@ module internal BorrowRecovery =
                 upstream
                 |> List.filter (fun (issue, _) ->
                     preserves issue.Kind current.Kind
-                    && not (current.Kind = SharedLoan && issue.Kind = ExclusiveLoan))
+                    && not (
+                        current.Kind = SharedLoan
+                        && issue.Kind = ExclusiveLoan
+                        && not (isCaptureGuard expansion issue)
+                    ))
                 |> List.fold
                     (fun (sources, dependencies, complete) (issue, carriers) ->
                         let nested, nestedDependencies, nestedComplete =
@@ -274,7 +287,9 @@ module internal BorrowRecovery =
                         complete && nestedComplete)
                     ([], Set.singleton current.Loan, complete)
 
-            List.distinct (reborrowedSources current siblingKinds matching inherited source), dependencies, complete
+            List.distinct (reborrowedSources (isCaptureGuard expansion) current siblingKinds matching inherited source),
+            dependencies,
+            complete
 
     // A loan of a place that owns storage (a collection, owner or claim that carries
     // the loans of what it holds, CARRIED-LOAN-CONTAINERS-001) borrows that storage
@@ -292,6 +307,7 @@ module internal BorrowRecovery =
         (guards: (LoanIssue * ResizeArray<Place>) list)
         (upstreamGuards: (LoanIssue * ResizeArray<Place>) list)
         (descriptors: Map<LoanId, Place>)
+        (sameAuthority: ResizeArray<LoanId * LoanId>)
         initialNextLoan
         initialProblem
         =
@@ -316,8 +332,22 @@ module internal BorrowRecovery =
         for issue, carriers in imported do
             let carriers = carriers |> Seq.toList
 
-            let sources, _, _ =
+            let sources, dependencies, _ =
                 originalSources expansion (Set.singleton issue.Loan) issue carriers issue.Place
+
+            // A shared loan's source inherited from an exclusive capture loan is a reborrow
+            // under that capture's authority: the two never conflict with each other, and
+            // each still conflicts with every other loan and access (Relations).
+            let guardOf source =
+                if issue.Kind = SharedLoan then
+                    upstreamGuards
+                    |> List.filter (fun (guard: LoanIssue, _) ->
+                        guard.Kind = ExclusiveLoan
+                        && Set.contains guard.Loan dependencies
+                        && (carries guard.Place source || carries source guard.Place))
+                    |> List.map (fun (guard, _) -> guard.Loan)
+                else
+                    []
 
             for index, source in sources |> List.indexed do
                 let issue =
@@ -348,6 +378,9 @@ module internal BorrowRecovery =
                             Loan = loan
                             Origin = OriginId.create (LoanId.value loan)
                             Place = source }
+
+                for guard in guardOf source do
+                    sameAuthority.Add(guard, issue.Loan)
 
                 issues.Add(issue, ResizeArray carriers)
 

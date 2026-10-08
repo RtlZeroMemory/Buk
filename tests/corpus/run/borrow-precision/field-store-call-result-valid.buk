@@ -1,0 +1,18 @@
+// corpus: run
+// expect-exit: 42
+// A borrowing call result stored into a local owning holder's field carries its loans on that field (an owning container of borrowed values still borrows their backing): admitted while the source is unchanged, and a result relation is inferred for a holder built and returned the same way.
+module Main;
+view struct TestView { Value: i32; }
+struct Holder { Item: TestView; }
+struct Cell { Value: i32; }
+func Borrow(source: Cell): TestView [borrows(result, source)] { return TestView { Value: source.Value }; }
+func Edit(change source: Cell) { source.Value = 5; }
+func Make(source: Cell): Holder { var h = Holder { Item: TestView { Value: 0 } }; h.Item = Borrow(source); return h; }
+export func Main(): i32
+{
+    let cell = Cell { Value: 21 };
+    var holder = Holder { Item: TestView { Value: 0 } };
+    holder.Item = Borrow(cell);
+    let made = Make(cell);
+    return holder.Item.Value + made.Item.Value;
+}

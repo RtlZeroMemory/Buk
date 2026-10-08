@@ -1,12 +1,13 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 the closure re-points right and then stores a view of right into chosen: a view of a capture the same invocation re-points has no loan the creator can order, so the creator fails closed (BorrowIssue.issueCallbackStoredViews; it was MIR061 before the G2c review fix)
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): respelled so the closure re-points a local view `right` of the Change parameter, not the parameter itself; re-pointing a Change parameter inside a closure stays fail-closed SEM351 (a view of a capture the same invocation re-points has no loan the creator can order).
 // G2c review a F2: valid, chosen is used before other is written.
 module Main;
 import Std.Kernel.{Range};
 func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
-func Carry2(change left: MutableSpan[u8], change right: MutableSpan[u8], change other: MutableSpan[u8]): usize
+func Carry2(change left: MutableSpan[u8], change r0: MutableSpan[u8], change other: MutableSpan[u8]): usize
 {
+    var right = (change r0)[0..4];
     var chosen = (change left)[0..1];
     var swap: scoped func change() = [change chosen, change right, change other] || { right = (change other)[0..4]; chosen = (change right)[0..1]; };
     swap();

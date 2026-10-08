@@ -1,12 +1,13 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: wrong-diagnostic SEM351 the closure re-points right and then stores a view of right into chosen: the creator fails closed (SEM351) where SEM202 is the aim; rejected either way
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): respelled with a local view `right`, as the valid twin; the conflict is SEM202 at the write of other.
 // G2c review a F2 twin: other is written while chosen is live.
 module Main;
 import Std.Kernel.{Range};
 func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
-func Carry2(change left: MutableSpan[u8], change right: MutableSpan[u8], change other: MutableSpan[u8]): usize
+func Carry2(change left: MutableSpan[u8], change r0: MutableSpan[u8], change other: MutableSpan[u8]): usize
 {
+    var right = (change r0)[0..4];
     var chosen = (change left)[0..1];
     var swap: scoped func change() = [change chosen, change right, change other] || { right = (change other)[0..4]; chosen = (change right)[0..1]; };
     swap();
