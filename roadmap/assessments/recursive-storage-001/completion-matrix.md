@@ -21,7 +21,9 @@ Last focused runs, all on branch `slice/recursive-storage-001`:
   involve the integration-only SEM416; CapsuleDispatchTests "growing instantiation through a library
   generic is a located diagnostic on both paths" is the known integration-side failure; and
   `derive-option-list` failed on its header (a wrapped comment line read as the directive
-  `structurally:`), fixed in this commit and rerun green (TRX `3e38d9f4…`). X1 passes with the merged
+  `structurally:`), fixed at 552b562b and rerun green (TRX `3e38d9f4…`). `check` then found
+  `BorrowRecovery.stableOwnerSources/resolve` over the 60-line ceiling of FactProducerGateTests (the
+  Step 5 growth cut had grown it); the load case moved into `resolveLoad`, with no behaviour change. X1 passes with the merged
   compiler: ComparisonTests `two-package-crossing` and the other three source-free cells pass (TRX
   `edeba5e1…`).
 - At 7d2b07b9 (merged integration bca74555),
@@ -140,6 +142,8 @@ Step 8:
   9,757,663; HEAD before Step 8 9,757,663 (the slice's compiler work adds 0); after Step 8 9,948,205
   (+190,542, all from the Kernel derives); 7d2b07b9 9,948,205. importedBytes 13,500,167 to 13,730,481.
   Reported to the coordinator; no limit raised (`.buk/impl-probes/numeric-policy-*.json`).
+- Rebased on the integration at c0104ffa: base 9,441,660, merged e4458013 9,632,202 (+190,542, the same
+  Kernel-derive delta); importedBytes 13,500,167 to 13,730,481; strict, 0 violations, compliant.
 - R11 (A16): the non-recursive `@derive(Eq, Ord) struct Node { V: i32; Next: Option[Box[Leaf]]; }`
   compared with `==` runs 42 (probe r11).
 
@@ -269,7 +273,7 @@ SemanticFoundationTests "recursive storage diagnostics state their rule".
 | 6 SemanticFoundationTests | pass: fixed points (mutual, union escape and its uninhabited twin, List escape, Wrap substitution, Never outside the cycle) and the SEM044, SEM150, K42 and SEM417 texts |
 | 7 ThreadCrossingTests | pass (see Changed and retired) |
 | 9 evidenceClaims | generated from the e4458013 TRX by `.buk/impl-probes/evidence_claims.py` into `.buk/reviews/recursive-storage-001/evidence-claims.json`; the corpus shard class names must be regenerated from the S3 TRX (the shards follow the ordered case list), which the script does |
-| 10 bsum size | BSUM-SIZE |
+| 10 bsum size | `bukc build --locked dogfood/bsum/buk.toml` (default profile) with the integration compiler at c0104ffa (before) and the merged compiler at e4458013 (after): `Buk.Bsum.exe` is 237,568 bytes both times, and the two binaries are byte-identical (bsum has no recursive type and compares no Option or Result) |
 
 Source-free import reconstruction (review s2-F4): no ledger hook is added there. A growing producer
 template is SEM080 at the producer, and a consumer that grows through imported templates is judged by its

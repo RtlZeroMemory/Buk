@@ -66,7 +66,7 @@ records the cells and runs.
   obligation-free (SEM227). A `func take` value that can reach a recursive node
   is either an admitted unbounded type argument (BF-G3's value proof) or rejected
   where it is stored in a field, case payload or element (SEM321), so it is
-  obligation-free too. Before [CALLABLE-ENV-DROP-001](CALLABLE-ENV-DROP-001.md)
+  obligation-free too. Before CALLABLE-ENV-DROP-001
   no callable environment is reclaimed, so the reclaim routine treats a callable
   member as a no-op (the K39 environment leak, which that slice fixes); the
   closure-environment row of the evidence plan is recorded as
@@ -231,7 +231,7 @@ always a root, because its reclaim runs the stored capture-discharge thunk.
 Implementation showed that a stored callable is obligation-free by the existing
 rules (SEM227 for repeatable callables, SEM321 for a stored ownership-bearing
 environment), so callables are ordinary members. Until
-[CALLABLE-ENV-DROP-001](CALLABLE-ENV-DROP-001.md) lands, no callable environment
+CALLABLE-ENV-DROP-001 lands, no callable environment
 is reclaimed, and the reclaim routine treats a callable member as a no-op; when
 it lands, its `must_drop` callables become MustDrop roots and unmarked callables
 get environment reclaim through the descriptor.
@@ -462,7 +462,7 @@ Recursive owners follow the ordinary ownership, borrowing and pattern rules:
   - Box allocation failure;
   - OwnedArray partial initialization;
   - the last `Shared` release;
-  - callable environments, once [CALLABLE-ENV-DROP-001](CALLABLE-ENV-DROP-001.md)
+  - callable environments, once CALLABLE-ENV-DROP-001
     reclaims them (amendment K46; until then no environment is reclaimed);
   - async frames.
 

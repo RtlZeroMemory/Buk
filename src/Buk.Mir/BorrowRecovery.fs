@@ -1198,28 +1198,7 @@ module internal BorrowRecovery =
                         growthCycle typeDefinitions context.Boundary.FixedArrays visiting at local value.Type selection
                     )
                     ->
-                    let source =
-                        { Root = local
-                          Projections = selection }
-
-                    let definitions, _, incoming, _, exact = storesReaching graph at local selection
-
-                    if not exact then
-                        None
-                    else
-                        definitions
-                        |> List.map (fun (definedAt, initializer, path) ->
-                            if startsWith path selection then
-                                resolve
-                                    (Set.add (at, local, selection) visiting)
-                                    definedAt
-                                    (Some source)
-                                    (List.skip path.Length selection)
-                                    initializer
-                            else
-                                None)
-                        |> List.fold (Option.map2 (@)) (Some(if incoming then [ source ] else []))
-                        |> Option.map List.distinct
+                    resolveLoad visiting at selection local
                 | MirInvokeSuccess predecessor -> resolveAllocation visiting fallback selection value predecessor
                 | MirUnary(MirSharedRetain, operand) -> resolve visiting at fallback selection operand
                 // A value the body cannot see into (a call result, an operation) owns
@@ -1227,6 +1206,33 @@ module internal BorrowRecovery =
                 // local it is stored in is its stable owner, as for an allocation (WC-13).
                 | MirLoadLocal _ -> None
                 | _ -> fallback |> Option.map List.singleton
+
+        // A load of `local` on `selection` at `at`: the union of what each reaching
+        // definition's initializer resolves to on the rest of the path, plus the load itself
+        // when the value the local holds at function entry reaches it (a parameter).
+        and resolveLoad visiting at selection local =
+            let source =
+                { Root = local
+                  Projections = selection }
+
+            let definitions, _, incoming, _, exact = storesReaching graph at local selection
+
+            if not exact then
+                None
+            else
+                definitions
+                |> List.map (fun (definedAt, initializer, path) ->
+                    if startsWith path selection then
+                        resolve
+                            (Set.add (at, local, selection) visiting)
+                            definedAt
+                            (Some source)
+                            (List.skip path.Length selection)
+                            initializer
+                    else
+                        None)
+                |> List.fold (Option.map2 (@)) (Some(if incoming then [ source ] else []))
+                |> Option.map List.distinct
 
         // An allocation's result is stable backing when it is allocated once and stored
         // into one immutable local; a boxed or retained value resolves its payload.
