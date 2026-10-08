@@ -196,6 +196,29 @@ module internal CapsuleChains =
         )
         |> Result.bind Projection.verify
 
+    // Runs `bukc` with `arguments` in a child process and returns its standard output and
+    // error, failing when it has not ended after 60 s. A compile that expands without bound
+    // (GR1) is killed here instead of exhausting the shared test host.
+    let boundedCompiler (label: string) (arguments: string list) =
+        let start =
+            Diagnostics.ProcessStartInfo(
+                Helpers.compilerPath (),
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        arguments |> List.iter start.ArgumentList.Add
+        use child = Diagnostics.Process.Start start
+        let output = child.StandardOutput.ReadToEndAsync()
+        let errors = child.StandardError.ReadToEndAsync()
+
+        if not (child.WaitForExit 60000) then
+            child.Kill true
+            failwith $"{label}: the compile did not end within 60 s"
+
+        output.Result + errors.Result
+
 [<Trait("Slice", "native")>]
 type CapsuleDispatchTests() =
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Query"); Trait("Category", "Native")>]
@@ -1376,12 +1399,12 @@ type CapsuleDispatchTests() =
             if Directory.Exists root then
                 Directory.Delete(root, true)
 
-    // RECURSIVE-STORAGE-001 evidence item 4 (RS6, GR1): a type application that grows through
-    // its own recursive member is refused (SEM080) and the check ends. Each shape runs in a
-    // child compiler killed after 60 s, so a regression to unbounded expansion fails here
-    // instead of hanging: growth through Box and through an inline mutual pair, as a template
-    // only and instantiated at i32. The source-free variant grows a consumer template through
-    // templates imported from a published package whose sources are deleted.
+    // RECURSIVE-STORAGE-001 evidence item 4 (RS6, GR1): mutually recursive templates that grow
+    // their arguments through each other (P10: A[T] holds B[Holder[T]], which holds A[T]) are
+    // refused (SEM080) and the check ends, through Box and inline, as templates only and
+    // instantiated at i32. Before RS6 every form hung the compiler, the template-only Box form
+    // too. Each shape runs in a child compiler killed after 60 s, so a regression to unbounded
+    // expansion fails here instead of hanging the test host.
     [<Theory;
       Trait("Category", "Query");
       InlineData("box-template-only");
@@ -1392,9 +1415,9 @@ type CapsuleDispatchTests() =
         let declarations =
             match shape with
             | "box-template-only" ->
-                "struct Holder[T] { V: T; } struct Chain[T] { Value: i32; Next: Option[Box[Chain[Holder[T]]]]; }"
+                "struct Holder[T] { V: T; } struct A[T] { Value: T; Next: Option[Box[B[Holder[T]]]]; } struct B[T] { Value: T; Next: Option[Box[A[T]]]; }"
             | "box-instantiated" ->
-                "struct Holder[T] { V: T; } struct Chain[T] { Value: i32; Next: Option[Box[Chain[Holder[T]]]]; } func Use(chain: Chain[i32]): i32 { return chain.Value; }"
+                "struct Holder[T] { V: T; } struct A[T] { Value: T; Next: Option[Box[B[Holder[T]]]]; } struct B[T] { Value: T; Next: Option[Box[A[T]]]; } func Use(a: A[i32]): i32 { return a.Value; }"
             | "inline-template-only" ->
                 "struct Holder[T] { V: T; } struct A[T] { Value: T; Next: B[Holder[T]]; } struct B[T] { Value: T; Next: Option[A[T]]; }"
             | "inline-instantiated" ->
@@ -1410,28 +1433,19 @@ type CapsuleDispatchTests() =
         |> Helpers.get
         |> ignore
 
-        let start =
-            Diagnostics.ProcessStartInfo(
-                Helpers.compilerPath (),
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
+        Assert.Contains("\"SEM080\"", CapsuleChains.boundedCompiler shape [ "facts"; "check"; manifest ])
 
-        [ "facts"; "check"; manifest ] |> List.iter start.ArgumentList.Add
-        use child = Diagnostics.Process.Start start
-        let output = child.StandardOutput.ReadToEndAsync()
-
-        if not (child.WaitForExit 60000) then
-            child.Kill true
-            failwith $"{shape}: the check did not end within 60 s"
-
-        Assert.Contains("\"SEM080\"", output.Result)
-
+    // The source-free form: a consumer's own template grows through a template it imports
+    // from a library. `bukc build` compiles the library from source and the consumer only
+    // against the library's published interface (the source-free import reconstruction), in a
+    // child process killed after 60 s, so unbounded expansion during reconstruction or
+    // consumer binding fails here instead of hanging the test host.
     [<Fact; Trait("Category", "Projection")>]
     member _.``a consumer growing through imported templates is refused source-free in bounded time``() =
-        let app =
-            Helpers.tempKernelSourcePackage "module Main; import Wraplib.{Wrap}; export func Main(): i32 { return 42; }"
+        let consumer =
+            "module Main; import Wraplib.{Wrap}; struct Grow[T] { Value: i32; Next: Wrap[Grow[Box[T]]]; } export func Main(): i32 { return 42; }"
+
+        let app = Helpers.tempKernelSourcePackage consumer
 
         let root = Directory.GetParent(app).FullName
         let model = Path.Combine(root, "Wraplib")
@@ -1455,32 +1469,14 @@ type CapsuleDispatchTests() =
         |> Helpers.get
         |> ignore
 
-        let output = Path.Combine(root, "out")
-        Service.build manifest output |> Helpers.get |> ignore
+        let report =
+            CapsuleChains.boundedCompiler
+                "source-free consumer"
+                [ "build"
+                  manifest
+                  "--out"
+                  Path.Combine(root, "out")
+                  "--diagnostics"
+                  "json" ]
 
-        for path in modelSource :: Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
-            File.Delete path
-
-        let packages =
-            [ "Buk.Std.Kernel"; "wraplib" ]
-            |> List.map (fun package ->
-                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), true)
-
-        let host = Buk.Project.Target.admittedHost () |> Helpers.get
-
-        let consumer =
-            "module Main; import Wraplib.{Wrap}; struct Grow[T] { Value: i32; Next: Wrap[Grow[Box[T]]]; } export func Main(): i32 { return 42; }"
-
-        let check =
-            Threading.Tasks.Task.Run(fun () ->
-                Service.compilePublishedSourceFree
-                    host
-                    (SourceFileId.create 1)
-                    (Encoding.UTF8.GetBytes consumer)
-                    packages)
-
-        Assert.True(check.Wait 60000, "the source-free check did not end within 60 s")
-
-        match check.Result with
-        | Ok _ -> failwith "a growing consumer application was admitted source-free"
-        | Error problem -> Assert.Contains("SEM080", sprintf "%A" problem)
+        Assert.Contains("SEM080", report)

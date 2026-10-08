@@ -625,10 +625,18 @@ export func Main(in storage: Allocator): i32
 
     // RECURSIVE-STORAGE-001 evidence item 3: recursive storage and the Kernel's derived
     // Option/Result comparisons work from published interfaces with the producer's sources
-    // deleted. A generic producer's Chain[T] is instantiated, compared and reclaimed by the
-    // consumer; a recursive Node built in one package is compared and reclaimed in another;
-    // a consumer's own Tree[Handle] over an imported template is SEM150 source-free too; and
-    // Option and Result compare through an imported generic Ord function.
+    // deleted.
+    // - generic-producer: the producer's derived Eq, Hash and Ord Chain[T] is instantiated at
+    //   the producer's Tag, compared, hashed to completion (hash values wait for HASH-001) and
+    //   reclaimed by the consumer.
+    // - two-package-crossing: Nodes the producer builds are compared and reclaimed by the
+    //   consumer, and a Node the consumer builds is consumed and reclaimed by the producer.
+    // - consumer-obligation: a consumer's own Tree[Handle] over an imported template is SEM150
+    //   at the consumer's syntax.
+    // - option-result: Option[i32], Option[Key] (the producer's derived Key) and
+    //   Result[i32, bool] compare through the Kernel's derived conformances, directly and
+    //   through an imported generic Ord function.
+    // The balanced deep oracle stays in RuntimeCancellationTests, in source (amendment).
     [<Theory;
       Trait("Category", "Projection");
       Trait("Category", "Native");
@@ -640,17 +648,17 @@ export func Main(in storage: Allocator): i32
         let modelSource, consumer =
             match case with
             | "generic-producer" ->
-                "module Recursive.Model; import Std.Kernel.{Eq, Ord, Ordering}; @derive(Eq, Ord) export struct Chain[T] { Head: T; Tail: Option[Box[Chain[T]]]; } export func Pair[T](first: T, second: T, in storage: Allocator): Chain[T] requires T: Copy { let tail = Box[Chain[T]].Create(Chain[T] { Head: second, Tail: .None }) catch { _ => trap, }; return Chain[T] { Head: first, Tail: .Some(take tail) }; }",
-                "module Main; import Std.Kernel.{Eq, Ord, Ordering}; import Recursive.Model.{Chain, Pair}; export func Main(in storage: Allocator): i32 { let low = Pair(1, 2); let high = Pair(1, 3); let short = Chain[i32] { Head: 1, Tail: .None }; if not (low < high) or low == high or not (short < low) { return 1; } return match high.Compare(low) { .Greater => 42, _ => 2, }; }"
+                "module Recursive.Model; import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering}; @derive(Ord) export enum Tag { A, B } @derive(Eq, Hash, Ord) export union Chain[T] { End, Cons(T, Box[Chain[T]]) } export func Pair[T](first: T, second: T, in storage: Allocator): Chain[T] requires T: Copy { let end = Box[Chain[T]].Create(.End) catch { _ => trap, }; let tail = Box[Chain[T]].Create(.Cons(second, take end)) catch { _ => trap, }; return .Cons(first, take tail); }",
+                "module Main; import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering}; import Recursive.Model.{Chain, Pair, Tag}; export func Main(in storage: Allocator): i32 { let low = Pair(Tag.A, Tag.B); let same = Pair(Tag.A, Tag.B); let high = Pair(Tag.B, Tag.A); let end = Box[Chain[Tag]].Create(.End) catch { _ => trap, }; let short: Chain[Tag] = .Cons(Tag.A, take end); if low != same or not (low < high) or low == high or not (short < low) { return 1; } _ = low.Hash(HashState.Seed(7)); _ = high.Hash(HashState.Seed(7)); return match high.Compare(low) { .Greater => 42, _ => 2, }; }"
             | "two-package-crossing" ->
-                "module Recursive.Model; import Std.Kernel.{Eq, Ord, Ordering}; @derive(Eq, Ord) export struct Node { Value: i32; Next: Option[Box[Node]]; } export func Build(count: i32, in storage: Allocator): Option[Box[Node]] { var head: Option[Box[Node]] = .None; var i = 0; while i < count { let node = Box[Node].Create(Node { Value: i, Next: take head }) catch { _ => trap, }; head = .Some(take node); i = i + 1; } return head; }",
-                "module Main; import Std.Kernel.{Eq, Ord, Ordering}; import Recursive.Model.{Node, Build}; export func Main(in storage: Allocator): i32 { let left = Node { Value: 7, Next: Build(100) }; let same = Node { Value: 7, Next: Build(100) }; let longer = Node { Value: 7, Next: Build(101) }; if left != same or not (left < longer) { return 1; } var local: Option[Box[Node]] = Build(3); local = Build(1000); return 42; }"
+                "module Recursive.Model; import Std.Kernel.{Eq, Ord, Ordering}; @derive(Eq, Ord) export struct Node { Value: i32; Next: Option[Box[Node]]; } export func Build(count: i32, in storage: Allocator): Option[Box[Node]] { var head: Option[Box[Node]] = .None; var i = 0; while i < count { let node = Box[Node].Create(Node { Value: i, Next: take head }) catch { _ => trap, }; head = .Some(take node); i = i + 1; } return head; } func Sum(node: Node): i32 { if node.Next is .Some(next) { return node.Value + Sum(next.Get()); } return node.Value; } export func Total(take node: Node): i32 { return Sum(node); }",
+                "module Main; import Std.Kernel.{Eq, Ord, Ordering}; import Recursive.Model.{Node, Build, Total}; export func Main(in storage: Allocator): i32 { let left = Node { Value: 7, Next: Build(100) }; let same = Node { Value: 7, Next: Build(100) }; let longer = Node { Value: 7, Next: Build(101) }; if left != same or not (left < longer) { return 1; } var local: Option[Box[Node]] = Build(3); local = Build(1000); var head: Option[Box[Node]] = .None; var i = 0; while i < 50 { let node = Box[Node].Create(Node { Value: 1, Next: take head }) catch { _ => trap, }; head = .Some(take node); i = i + 1; } if Total(Node { Value: 1, Next: take head }) != 51 { return 2; } return 42; }"
             | "consumer-obligation" ->
                 "module Recursive.Model; export union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }",
                 "module Main; import Recursive.Model.{Tree}; @must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } } func Plant(take tree: Tree[Handle]): i32 { return 0; } export func Main(): i32 { return 42; }"
             | "option-result" ->
-                "module Recursive.Model; import Std.Kernel.{Eq, Ord, Ordering}; export func Smaller[T](left: T, right: T): bool requires T: Ord { return match left.Compare(right) { .Less => true, _ => false, }; }",
-                "module Main; import Std.Kernel.{Eq, Ord, Ordering}; import Recursive.Model.{Smaller}; export func Main(): i32 { let none: Option[i32] = .None; let one: Option[i32] = .Some(1); let ok: Result[i32, bool] = .Ok(5); let err: Result[i32, bool] = .Err(false); if not Smaller(none, one) or Smaller(one, none) or not Smaller(ok, err) { return 1; } if one != Option[i32].Some(1) or not (ok < err) { return 2; } return 42; }"
+                "module Recursive.Model; import Std.Kernel.{Eq, Ord, Ordering}; @derive(Eq, Ord) export struct Key { Id: i32; } export func Smaller[T](left: T, right: T): bool requires T: Ord { return match left.Compare(right) { .Less => true, _ => false, }; }",
+                "module Main; import Std.Kernel.{Eq, Ord, Ordering}; import Recursive.Model.{Key, Smaller}; export func Main(): i32 { let none: Option[i32] = .None; let one: Option[i32] = .Some(1); let ok: Result[i32, bool] = .Ok(5); let err: Result[i32, bool] = .Err(false); if not Smaller(none, one) or Smaller(one, none) or not Smaller(ok, err) { return 1; } if one != Option[i32].Some(1) or not (ok < err) { return 2; } let noKey: Option[Key] = .None; let small: Option[Key] = .Some(Key { Id: 1 }); let big: Option[Key] = .Some(Key { Id: 2 }); if not Smaller(noKey, small) or not Smaller(small, big) or not (small < big) or small == big or small != Option[Key].Some(Key { Id: 1 }) { return 3; } return 42; }"
             | other -> failwithf "unknown source-free case %s" other
 
         let app = Helpers.tempKernelSourcePackage consumer
@@ -705,8 +713,20 @@ export func Main(in storage: Allocator): i32
                     (Encoding.UTF8.GetBytes consumer)
                     packages
             with
-            | Ok _ -> failwith "a consumer's obligation-carrying recursive application was admitted source-free"
-            | Error problem -> Assert.Contains("SEM150", sprintf "%A" problem)
+            | Error(ConsumerDiagnostics diagnostics) ->
+                let reported =
+                    diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM150")
+
+                // Exactly one report, at the consumer's `Tree[Handle]`, never at the producer's
+                // template declaration (whose synthetic origin has no consumer range).
+                let request = consumer.IndexOf("Tree[Handle]", StringComparison.Ordinal)
+
+                Assert.Equal<int option list>(
+                    [ Some request ],
+                    reported |> List.map (fun value -> value.Range |> Option.map _.Start)
+                )
+            | other ->
+                failwithf "a consumer's obligation-carrying recursive application was admitted source-free: %A" other
         else
             let artifact = Service.build manifest output |> Helpers.get
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)

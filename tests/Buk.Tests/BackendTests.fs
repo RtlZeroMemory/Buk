@@ -1042,11 +1042,13 @@ type BackendTests() =
 
         Assert.Equal(first, emit ())
 
-    // RECURSIVE-STORAGE-001 evidence item 5: the backend trusts no forged recursive cleanup
-    // plan. Unblocking an obligation-carrying component, blocking an admitted one, moving an
-    // owner out of its component or dropping a MustDrop payload type all fail admission
-    // (LLVM001) before emission, so the recursive cut's LLVM003 backstop is reachable only
-    // through a binder route that is missing (spec section 2).
+    // RECURSIVE-STORAGE-001 evidence item 5 (c), as amended: the backend trusts no forged
+    // recursive cleanup plan. The program's one recursive component (Node through Link) is
+    // obligation-free; the Handle reaches no component. Blocking that component, moving its
+    // owner to another component, dropping the obligation types or dropping the MustDrop
+    // payload types all fail admission (LLVM001) before emission, because admission replans
+    // and compares. So no admitted plan reaches the recursive cut's LLVM003 backstop; it is
+    // reachable only through a binder route that is missing (spec section 2).
     [<Fact; Trait("Category", "LLVM")>]
     member _.``forged recursive cleanup plans fail admission before emission``() =
         let source =
@@ -1096,6 +1098,107 @@ type BackendTests() =
         reject
             { cleanup with
                 MustDropTypes = Set.empty }
+
+    // RECURSIVE-STORAGE-001 evidence item 5 (b) and (d): the cleanup plan over forged MIR,
+    // which no admitted program can produce (the MIR value-cycle verifier and SEM044 come
+    // first). (b) A cycle of plain structs is "LLVM003 inline recursive cleanup graph", while
+    // the same cycle through a Box is one recursive component whose owner is the Box. (d)
+    // Depth admission weighs a recursive component by its longest inline path once its
+    // owners' payload edges are removed, not by its member count: a component whose longest
+    // path is 12 types (Node, ten inline links, the Box) among 18 members admits a chain of
+    // 500 plain wrappers above it (512) and refuses 501.
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``the cleanup plan refuses inline cycles and weighs recursive components by their inline path``() =
+        let mir =
+            Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+            |> Pipeline.value
+
+        let definition id name kind (fields: TypeId list) : MirTypeDefinition =
+            { TypeId = TypeId.create id
+              Name = name
+              Kind = kind
+              Representation = None
+              Sealed = false
+              InlineOpaque = false
+              ModuleOwned = false
+              MoveOnlyRoot = false
+              MustDropRoot = false
+              NoSendRoot = false
+              NoSuspendRoot = false
+              Fields =
+                fields
+                |> List.mapi (fun index target ->
+                    ({ FieldId = FieldId.create (id * 100 + index)
+                       Name = $"F{index}"
+                       Type = target }
+                    : MirFieldDefinition))
+              Cases = []
+              FiniteScalar = None }
+
+        let plan types =
+            LayoutPlanning.cleanupPlan { mir with Types = mir.Types @ types }
+
+        let structs (first: int) count next =
+            [ for index in 0 .. count - 1 ->
+                  let target =
+                      if index = count - 1 then
+                          next
+                      else
+                          TypeId.create (first + index + 1)
+
+                  definition (first + index) $"S{first + index}" MirStruct [ target ] ]
+
+        // (b) A -> B -> A inline: no owner breaks the cycle.
+        match plan (structs 900000 2 (TypeId.create 900000)) with
+        | Error message -> Assert.Equal("LLVM003 inline recursive cleanup graph", message)
+        | Ok _ -> failwith "an inline-only cleanup cycle was planned"
+
+        // The same pair through a Box: one unblocked component, cut at the Box.
+        let boxed = TypeId.create 900102
+
+        match
+            plan (
+                structs 900100 2 boxed
+                @ [ definition 900102 "Box" (MirBox(TypeId.create 900100)) [] ]
+            )
+        with
+        | Ok cleanup ->
+            let component' =
+                cleanup.Recursive.Components
+                |> List.find (fun candidate -> List.contains boxed candidate.Members)
+
+            Assert.Equal<TypeId list>([ boxed ], component'.Owners)
+            Assert.False component'.Blocked
+        | Error message -> failwith message
+
+        // (d) Node -> I1..I10 -> Box[Node] (longest inline path 12) and Node -> J1..J5 ->
+        // Box[Node] (7): 18 members. Wrappers W1..Wm each hold the previous one, W1 the Node.
+        let node = 910000
+
+        let cycle =
+            [ definition node "Node" MirStruct [ TypeId.create 910001; TypeId.create 910101 ] ]
+            @ structs 910001 10 (TypeId.create 910011)
+            @ [ definition 910011 "BoxA" (MirBox(TypeId.create node)) [] ]
+            @ structs 910101 5 (TypeId.create 910106)
+            @ [ definition 910106 "BoxB" (MirBox(TypeId.create node)) [] ]
+
+        let wrappers count =
+            [ for index in 1..count ->
+                  let held = if index = 1 then node else 920000 + index - 1
+                  definition (920000 + index) $"W{index}" MirStruct [ TypeId.create held ] ]
+
+        match plan (cycle @ wrappers 500) with
+        | Ok cleanup ->
+            let recursive =
+                cleanup.Recursive.Components
+                |> List.find (fun candidate -> List.contains (TypeId.create node) candidate.Members)
+
+            Assert.Equal(18, recursive.Members.Length)
+        | Error message -> failwith $"a cleanup depth of 512 was refused: {message}"
+
+        match plan (cycle @ wrappers 501) with
+        | Error message -> Assert.Equal("LLVM003 value cleanup nesting exceeds the admitted backend depth", message)
+        | Ok _ -> failwith "a cleanup depth of 513 was admitted"
 
     // RECURSIVE-STORAGE-001 AST-scale acceptance (Step 5): six mutually recursive unions and
     // structs with derived Eq form one component. The program builds in well under 120 s with

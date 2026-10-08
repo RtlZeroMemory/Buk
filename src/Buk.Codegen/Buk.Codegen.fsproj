@@ -4,6 +4,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="bukc" />
+    <InternalsVisibleTo Include="Buk.Tests" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="RuntimePlanModel.fs" />
