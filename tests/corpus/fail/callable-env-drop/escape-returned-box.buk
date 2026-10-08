@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 20:5
+// CALLABLE-ENV-DROP-001: An owning closure in a returned Box[Work] escapes its frame environment (SEM351 at the
+// return).
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+func Leak(in storage: Allocator): Box[Work]
+{
+    let xs = Make();
+    return Box[Work].Create([take xs] || Sum(take xs)) catch { _ => trap, };
+}
+export func Main(in storage: Allocator): i32 { let kept = Leak(); return 42; }

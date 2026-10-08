@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: A `match` arm binding and a tuple destructure bind the closure and never invoke it: each
+// binding reclaims it at its scope end.
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+union Slot { Empty, Full(Work) }
+func Pick(take s: Slot): i32 { return match s { .Full(w) => 0, .Empty => 0, }; }
+export func Main(in storage: Allocator): i32
+{
+    let a = Make();
+    let b = Make();
+    let first = Pick(Slot.Full([take a] || Sum(take a)));
+    let t: (Work, i32) = ([take b] || Sum(take b), 42);
+    let (w, n) = t;
+    return first + n;
+}

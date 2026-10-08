@@ -321,6 +321,19 @@ module internal MirCallContracts =
                             directTakeDisposition target = Some(Discharged target)
                             ->
                             [ local, Discharged target ]
+                        // An expanded callable registration (MirTransforms: a retiring
+                        // MirCallableDischarge) discharges the environment exactly as the
+                        // registration did, so a `use`-bound Take callable keeps its
+                        // EnvironmentDischarged disposition after expansion.
+                        | MirEvaluate { Kind = MirUnary(MirCallableDischarge,
+                                                        ({ Kind = MirTransfer(true,
+                                                                              _,
+                                                                              { Kind = MirLoadLocal local }) } as owner)) } when
+                            (match Map.tryFind owner.Type typeDefinitions with
+                             | Some { Kind = MirCallable contract } -> contract.Invocation = Take
+                             | _ -> false)
+                            ->
+                            [ local, EnvironmentDischarged owner.Type ]
                         // An expanded intrinsic cleanup (MirTransforms) discharges exactly as
                         // its owner type's cleanup function does (WC-18).
                         | MirEvaluate { Kind = MirUnary(operation,

@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: The `RejectedBodyDischarge` provider pattern against the `must_drop` `RuntimeHostBody`: an
+// explicit Discharge disposes of a rejected body by `use`.
+module Main;
+import Std.Kernel.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody};
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take rejected: RuntimeHostBody[C,i32,i32]) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Serve[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); return 42; }
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| try await Serve(runtime), bodyDischarge: RejectedBodyDischarge.Value, in: storage) catch { _ => 0, };
+}

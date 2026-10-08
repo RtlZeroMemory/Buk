@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 13:68
+// CALLABLE-ENV-DROP-001: The same two captures with the `@cleanup` resource first: the variant is still reported at
+// `take b` (before, the permission check stopped at the first capture and reached a MIR079
+// internal error).
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+@must_drop struct Bare { Marker: i32; }
+func Eat(take b: Bare): i32 { return match b { Bare { Marker: m } => m, }; }
+func Run(take job: must_drop func take(): i32): i32 { use held = take job; return held(); }
+func Go(take r: Resource, take b: Bare): i32 { return Run([take r, take b] || Release(take r) + Eat(take b)); }
+export func Main(): i32 { return Go(Resource { Marker: 1 }, Bare { Marker: 41 }); }

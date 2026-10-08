@@ -1,0 +1,38 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: An owned Work local left by `return`, `break` and `continue` is reclaimed on each exit.
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+func Early(go: bool, in storage: Allocator): i32
+{
+    let xs = Make();
+    let w: Work = [take xs] || Sum(take xs);
+    if go { return 1; }
+    return 0;
+}
+func Loop(in storage: Allocator): i32
+{
+    var i = 0;
+    var total = 0;
+    while i < 4
+    {
+        i = i + 1;
+        let xs = Make();
+        let w: Work = [take xs] || Sum(take xs);
+        if i == 2 { continue; }
+        if i == 3 { break; }
+        total = total + 1;
+    }
+    return total;
+}
+export func Main(in storage: Allocator): i32 { return Early(true) + Early(false) + Loop() + 40; }

@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: B2: a closure whose only Take capture is an unmarked callable parameter (here holding a
+// capture-free value) is storage-only, so an unmarked `Work` holds it.
+module Main;
+type Work = func take(): i32;
+func Drop(take w: Work): i32 { return 0; }
+func Wrap(take inner: Work): i32 { return Drop([take inner] || inner() + 1); }
+export func Main(): i32 { return Wrap(|| 1) + 42; }

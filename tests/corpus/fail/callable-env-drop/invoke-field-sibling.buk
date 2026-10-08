@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM124 @ 24:13
+// CALLABLE-ENV-DROP-001: Moving the callable out of `Holder { W: Work, Items: List[i32] }` to invoke it is a partial
+// move, which the binder rejects as for any non-Copy field (BF-G4A): the field cannot be
+// invoked while its storage sibling stays owned (the located rejection Step 4 pins).
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+struct Holder { W: Work; Items: List[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    let a = Make();
+    let b = Make();
+    let h = Holder { W: [take a] || Sum(take a), Items: b };
+    let w = h.W;
+    return w() + 40;
+}

@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: Storage-owning closures in a `Box[Work]`, a reserved `List[Work]` and an `Option[Work]`,
+// each dropped with its owner.
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+export func Main(in storage: Allocator): i32
+{
+    let a = Make();
+    let b = Make();
+    let c = Make();
+    let boxed = Box[Work].Create([take a] || Sum(take a)) catch { _ => trap, };
+    var works = List[Work].Create(1) catch { _ => trap, };
+    works.AddReserved([take b] || Sum(take b));
+    let maybe: Option[Work] = .Some([take c] || Sum(take c));
+    return 42;
+}

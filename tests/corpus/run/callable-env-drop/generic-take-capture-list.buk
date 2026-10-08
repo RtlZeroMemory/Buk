@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: B3 (`List[i32]` instance): an unbounded generic Take capture is storage class at the
+// template; the List instance reclaims it (no leak).
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+func Drop(take w: Work): i32 { return 0; }
+func Keep[T](take t: T): i32 { return Drop([take t] || 42); }
+export func Main(in storage: Allocator): i32 { return Keep[List[i32]](Make()) + 42; }

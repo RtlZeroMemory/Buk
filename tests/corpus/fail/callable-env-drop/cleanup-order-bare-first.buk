@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 13:60
+// CALLABLE-ENV-DROP-001: Two Take captures, one with no canonical cleanup (`Bare`) and one with an exact `@cleanup`:
+// every obligation-class capture is checked for a canonical cleanup before the permission, so
+// the `must_drop` target reports the variant at `take b`, whatever the order (bare first).
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+@must_drop struct Bare { Marker: i32; }
+func Eat(take b: Bare): i32 { return match b { Bare { Marker: m } => m, }; }
+func Run(take job: must_drop func take(): i32): i32 { use held = take job; return held(); }
+func Go(take r: Resource, take b: Bare): i32 { return Run([take b, take r] || Eat(take b) + Release(take r)); }
+export func Main(): i32 { return Go(Resource { Marker: 1 }, Bare { Marker: 41 }); }
