@@ -24,6 +24,16 @@ module internal DeclarationCompletion =
     exception private PendingConstantDependency of ConstantOwner * string
     type private ConstantKey = ConstantOwner * string
 
+    // What the current type normalization demands applications for (RS2, RS6). A source
+    // request records the innermost normalization site as a request syntax; a template
+    // member's resolution and a materialization's substitution record the GR1 member site;
+    // a materialization also links each new application to the one it materializes, and
+    // instantiated generic bodies record neither (their types are not source requests).
+    type ApplicationDemand =
+        { Parent: TypeId option
+          Member: (TypeId * int) option
+          RecordsRequests: bool }
+
     // These are shared owner references and current facts, never copied tables or
     // a service registry. Context is the one declaration-side ID authority cursor;
     // even shape and ownership demands may advance it before returning a failure.
@@ -39,6 +49,11 @@ module internal DeclarationCompletion =
           // final type admission; synthetic/imported origins never fabricate one.
           TypeApplicationOrigins: Dictionary<TypeId, TextRange>
           FunctionApplicationOrigins: Dictionary<FunctionId, TextRange>
+          mutable ApplicationDemand: ApplicationDemand
+          // GR1 over type applications (RS6): each application's demander, site and size.
+          TypeGrowth: InstantiationGrowth.Ledger<TypeId, TypeApplicationSite>
+          // The applications GR1 refused to materialize (SEM080 was reported).
+          GrowingApplications: HashSet<TypeId>
           // Actual call values distinguish closure resources from their callable
           // type. The retained body adapter sets and clears this same evidence.
           mutable DefaultNoopEvidence: BoundExpression list option
@@ -399,6 +414,16 @@ module internal DeclarationCompletion =
         DeclarationIndex.tryTemplate state.SourceTemplates typeId
 
 
+    /// Runs `resolve` under `demand` (RS2, RS6) and restores the enclosing demand.
+    let withApplicationDemand (state: State) (demand: ApplicationDemand) resolve =
+        let enclosing = state.ApplicationDemand
+        state.ApplicationDemand <- demand
+
+        try
+            resolve ()
+        finally
+            state.ApplicationDemand <- enclosing
+
     /// Runs `resolve` with `range` as the innermost normalization site.
     let atNormalizationSite (state: State) (range: TextRange option) resolve =
         match range with
@@ -524,6 +549,50 @@ module internal DeclarationCompletion =
     let bindConstantRecipeWithKey state bindInitializer preparedKey request =
         bindConstantRecipeWithConstraints state bindInitializer [] preparedKey request
 
+    // The component identities of a type for the instantiation-size measure (GR1):
+    // application arguments, tuple elements, fixed-array elements and callable members.
+    let private growthChildren (state: State) typeId =
+        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+        | true, application -> application.Arguments
+        | _ -> SemanticTypeCatalog.growthComponents state.TypeCatalog typeId
+
+    let private applicationGrowthSize (state: State) (arguments: TypeId list) =
+        InstantiationGrowth.size (growthChildren state) (SemanticTypeCatalog.growthWeight state.TypeCatalog) arguments
+
+    // The innermost normalization site is a request syntax of `application` when the
+    // current demand is a source request (RS2); repeated requests at one syntax count once.
+    let private recordRequest (state: State) (application: TypeApplicationDraft) =
+        if state.ApplicationDemand.RecordsRequests && state.NormalizationSites.Count > 0 then
+            let origin = state.NormalizationSites.Peek()
+
+            if
+                not (SyntheticOrigin.isSynthetic origin)
+                && not (List.contains origin application.Requests)
+            then
+                application.Requests <- application.Requests @ [ origin ]
+
+    // The demand chain and source requests of `typeId`'s application, if it is one.
+    let private recordDemand (state: State) (application: TypeApplicationDraft) =
+        let demand = state.ApplicationDemand
+
+        let site =
+            match demand.Member with
+            | Some(declaration, member') ->
+                TemplateMemberSite(
+                    declaration,
+                    member',
+                    SemanticTypeCatalog.templateId state.Builtins application.Template
+                )
+            | None -> SourceTypeRequest
+
+        InstantiationGrowth.record
+            state.TypeGrowth
+            application.TypeId
+            demand.Parent
+            site
+            (applicationGrowthSize state application.Arguments)
+            application.Arguments
+
     let finishNormalization (state: State) (outcome: TypeNormalization.Outcome<'Value>) =
         // Shape and proof requests can allocate before reporting a failure.
         // Adopt the context first, then retain every discovered application.
@@ -532,6 +601,10 @@ module internal DeclarationCompletion =
         let applications = DeclarationIndex.applications state.SourceApplications
         let firstApplication = applications.Count
         DeclarationIndex.adoptApplications state.SourceApplications state.TypeCatalog state.Normalization state.Builtins
+
+        for index in firstApplication .. applications.Count - 1 do
+            recordDemand state applications[index]
+            recordRequest state applications[index]
 
         if state.NormalizationSites.Count > 0 then
             let origin = state.NormalizationSites.Peek()
@@ -545,7 +618,6 @@ module internal DeclarationCompletion =
             state.Errors.Add(
                 TypeSyntaxBinding.normalizationProblem
                     state.Tree
-                    (DeclarationIndex.templatesById state.SourceTemplates)
                     state.Normalization
                     (InterfaceBinding.definitions state.InterfaceCompletions)
                     (if state.NormalizationSites.Count = 0 then
@@ -559,6 +631,10 @@ module internal DeclarationCompletion =
 
     let finishTypeNormalization state outcome =
         let typeId: TypeId = finishNormalization state outcome
+
+        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+        | true, application -> recordRequest state application
+        | _ -> ()
 
         if state.NormalizationSites.Count > 0 then
             let origin = state.NormalizationSites.Peek()
@@ -1282,18 +1358,30 @@ module internal DeclarationCompletion =
         let draft, opaqueType =
             TypeDefinitions.prepareDefinition state.Tree header packingValue
 
+        // Each stored member resolves at its GR1 member site (RS6), numbered as the
+        // definition stores them: the opaque representation, fields, then case payloads.
+        let mutable member' = 0
+
+        let resolveMember (syntax: TypeSyntax) =
+            let index = member'
+            member' <- member' + 1
+
+            withApplicationDemand
+                state
+                { Parent = None
+                  Member = Some(header.TypeId, index)
+                  RecordsRequests = true }
+                (fun () ->
+                    (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some syntax))
+
         match opaqueType with
         | None -> ()
         | Some syntax ->
-            let result =
-                (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some syntax)
-
+            let result = resolveMember syntax
             state.Context <- TypeDefinitions.finishOpaque draft syntax result state.Context
 
         for field in header.Syntax.Fields do
-            let result =
-                (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some field.Type)
-
+            let result = resolveMember field.Type
             state.Context <- TypeDefinitions.finishField draft field result state.Context
 
         for case in header.Syntax.Cases do
@@ -1304,12 +1392,7 @@ module internal DeclarationCompletion =
             | None -> ()
             | Some pending ->
                 for index, syntax in demands |> List.indexed do
-                    let result =
-                        (resolveTypeWithConstraints state bindInitializer constraints)
-                            Map.empty
-                            substitution
-                            (Some syntax)
-
+                    let result = resolveMember syntax
                     state.Context <- TypeDefinitions.finishPayload draft pending index syntax result state.Context
 
                 TypeDefinitions.finishCase draft pending
@@ -3110,6 +3193,47 @@ module internal DeclarationCompletion =
         TypeNormalization.substitute state.Normalization state.Context substitution visiting typeId
         |> (finishTypeNormalization state)
 
+    // GR1 over type applications (RS6): an application whose demand chain already holds
+    // an application of the same template, demanded by the same template member, with
+    // strictly smaller arguments re-enters that member forever. It is SEM080 at the
+    // declaring template (once per growing cycle) and is never materialized, so it
+    // demands nothing further and the application closure ends.
+    and refusesGrowingApplication (state: State) (application: TypeApplicationDraft) =
+        if state.GrowingApplications.Contains application.TypeId then
+            true
+        else
+            match InstantiationGrowth.tryEntry state.TypeGrowth application.TypeId with
+            | Some({ Parent = Some _ } as entry) ->
+                match InstantiationGrowth.tryGrowingAncestor state.TypeGrowth entry.Parent entry.Site entry.Size with
+                | None -> false
+                | Some(earlier, cycle) ->
+                    state.GrowingApplications.Add application.TypeId |> ignore
+
+                    if InstantiationGrowth.claimReport state.TypeGrowth cycle then
+                        let describe = typeDisplay state
+
+                        let declaration =
+                            match entry.Site with
+                            | TemplateMemberSite(declaration, _, _) -> Some declaration
+                            | SourceTypeRequest -> None
+
+                        let origin =
+                            declaration
+                            |> Option.bind (DeclarationIndex.tryTemplate state.SourceTemplates)
+                            |> Option.map _.Syntax.Range
+
+                        let message =
+                            $"generic application has expanding recursive value layout: '{describe application.TypeId}' re-enters its template with larger arguments than [{earlier.Arguments |> List.map describe |> String.concat ", "}]"
+
+                        state.Errors.Add(
+                            match origin with
+                            | Some origin -> diagnostic "SEM080" state.Tree origin message
+                            | None -> packageDiagnostic "SEM080" message
+                        )
+
+                    true
+            | _ -> false
+
     and materializeApplication (state: State) application =
         if not (TypeDefinitions.hasApplication state.ApplicationDefinitions application.TypeId) then
             match application.Template with
@@ -3125,6 +3249,7 @@ module internal DeclarationCompletion =
                 TypeDefinitions.nominalFailed state.TypeDefinitions applicationTemplate
                 ->
                 ()
+            | DeclaredTemplate _ when (refusesGrowingApplication state) application -> ()
             | DeclaredTemplate applicationTemplate ->
                 let template = TypeDefinitions.template state.TypeDefinitions applicationTemplate
 
@@ -3133,15 +3258,29 @@ module internal DeclarationCompletion =
                         ((DeclarationIndex.templatesById state.SourceTemplates)[applicationTemplate]).Parameters
                         application
 
+                // Each substituted member demands its applications on behalf of this one,
+                // at that member's GR1 site (RS6).
+                let substituteMember member' typeId =
+                    withApplicationDemand
+                        state
+                        { Parent = Some application.TypeId
+                          Member = Some(applicationTemplate, member')
+                          RecordsRequests = false }
+                        (fun () -> (substituteType state) substitution Set.empty typeId)
+
+                let mutable member' = 0
+
                 let cloneField field =
                     let fieldId, next =
                         TypeDefinitions.prepareMaterializedField draft field state.Context
 
                     state.Context <- next
+                    let type' = substituteMember member' field.Type
+                    member' <- member' + 1
 
                     { field with
                         FieldId = fieldId
-                        Type = (substituteType state) substitution (Set.singleton applicationTemplate) field.Type }
+                        Type = type' }
 
                 let fields = template.Fields |> List.map cloneField
 
@@ -3163,13 +3302,7 @@ module internal DeclarationCompletion =
                         TypeId = application.TypeId
                         Kind =
                             match template.Kind with
-                            | OpaqueType representation ->
-                                OpaqueType(
-                                    (substituteType state)
-                                        substitution
-                                        (Set.singleton applicationTemplate)
-                                        representation
-                                )
+                            | OpaqueType representation -> OpaqueType(substituteMember 0 representation)
                             | kind -> kind
                         Fields = fields
                         Cases = cases }
@@ -3468,6 +3601,7 @@ module internal DeclarationCompletion =
         |> Option.orElseWith (fun () -> TypeDefinitions.tryStructuralObligation state.TypeCatalog typeId)
         |> Option.orElseWith (fun () ->
             match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+            | true, application when (refusesGrowingApplication state) application -> None
             | true, application ->
                 match TypeDefinitions.applicationObligation state.Builtins typeId application with
                 | TypeDefinitions.ObligationDefinition definition -> definition
@@ -3481,29 +3615,36 @@ module internal DeclarationCompletion =
                             |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                             |> Map.ofList
 
-                        let substitute = (substituteType state) substitution (Set.singleton template)
+                        // The query demands what a materialization would, at the same
+                        // member sites, so GR1 sees one demand chain (RS6).
+                        let substitute member' memberType =
+                            withApplicationDemand
+                                state
+                                { Parent = Some typeId
+                                  Member = Some(template, member')
+                                  RecordsRequests = false }
+                                (fun () -> (substituteType state) substitution Set.empty memberType)
 
-                        let fields =
-                            templateDefinition.Fields
-                            |> List.map (fun field ->
-                                { field with
-                                    Type = substitute field.Type })
+                        let mutable member' = 0
+
+                        let substituteField (field: SemanticField) =
+                            let type' = substitute member' field.Type
+                            member' <- member' + 1
+                            { field with Type = type' }
+
+                        let fields = templateDefinition.Fields |> List.map substituteField
 
                         let cases =
                             templateDefinition.Cases
                             |> List.map (fun case ->
                                 { case with
-                                    Fields =
-                                        case.Fields
-                                        |> List.map (fun field ->
-                                            { field with
-                                                Type = substitute field.Type }) })
+                                    Fields = case.Fields |> List.map substituteField })
 
                         { templateDefinition with
                             TypeId = typeId
                             Kind =
                                 match templateDefinition.Kind with
-                                | OpaqueType representation -> OpaqueType(substitute representation)
+                                | OpaqueType representation -> OpaqueType(substitute 0 representation)
                                 | kind -> kind
                             Fields = fields
                             Cases = cases })
@@ -6910,13 +7051,6 @@ module internal DeclarationCompletion =
         finally
             state.Context <- context.Value
 
-    // The component identities of a type for the instantiation-size measure (GR1):
-    // application arguments, tuple elements, fixed-array elements and callable members.
-    let private growthChildren (state: State) typeId =
-        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
-        | true, application -> application.Arguments
-        | _ -> SemanticTypeCatalog.growthComponents state.TypeCatalog typeId
-
     // Request an application demanded at `site` by `caller` (None for a concrete body),
     // unless the demand chain already instantiated that site with strictly smaller
     // arguments: Buk monomorphizes, so that chain never ends (GR1, SEM385). A refused
@@ -7211,9 +7345,17 @@ module internal DeclarationCompletion =
                 Some caller.Template.Syntax.Range
             | false, _ -> None
 
+        // An instantiated body's types are not source requests (BA12, RS2): the template
+        // rule already checked them in the template.
         atNormalizationSite state origin (fun () ->
-            dependencies.Types
-            |> List.iter (fun typeId -> substituteType substitution Set.empty typeId |> ignore))
+            withApplicationDemand
+                state
+                { Parent = None
+                  Member = None
+                  RecordsRequests = false }
+                (fun () ->
+                    dependencies.Types
+                    |> List.iter (fun typeId -> substituteType substitution Set.empty typeId |> ignore)))
 
         // Two explicit type-ascribed arms that this instantiation normalizes to one
         // member make the later one a now-duplicate (ERROR-COMPOSE-001). Generated

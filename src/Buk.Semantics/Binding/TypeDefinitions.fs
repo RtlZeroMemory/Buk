@@ -933,45 +933,7 @@ module internal TypeDefinitions =
         | DeclaredTemplate template -> ObligationDeclaration template
         | _ -> ObligationDefinition None
 
-    // These checks consume the current declaration facts without completing or
-    // interning types. Graph roots and stored edges retain their snapshot order.
-    let valueLayoutCycles (definitionsById: Map<TypeId, SemanticTypeDefinition>) =
-        SemanticTypeGraph.typesReachingCycles definitionsById.Keys (fun typeId ->
-            Map.tryFind typeId definitionsById
-            |> Option.map (fun definition -> storedFields definition |> List.map _.Type)
-            |> Option.defaultValue [])
-
-    // A storage owner's reclaim discharges its payload's storage first, so a cycle through
-    // Box, List, OwnedArray or SmallList payloads (or a nonzero fixed array of one) has no
-    // finite reclaim order: the backend's cleanup plan is acyclic (LLVM003). Until recursive
-    // reclaim exists it is a located source rejection, never an infrastructure failure.
-    let storageOwnershipCycles
-        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
-        (fixedArrays: seq<SemanticFixedArray>)
-        =
-        let arrays =
-            fixedArrays
-            |> Seq.filter (fun array -> not (ConstantExtent.isZero array.Length))
-            |> Seq.map (fun array -> array.TypeId, array.ElementTypeId)
-            |> Map.ofSeq
-
-        SemanticTypeGraph.typesReachingCycles (Seq.append definitionsById.Keys arrays.Keys) (fun typeId ->
-            match Map.tryFind typeId definitionsById with
-            | Some { Kind = BoxType payload | ListType payload | OwnedArrayType payload }
-            | Some { Kind = SmallListType(payload, _, _) } -> [ payload ]
-            | Some definition -> storedFields definition |> List.map _.Type
-            | None -> Map.tryFind typeId arrays |> Option.toList)
-
-    let storageProblems
-        tree
-        (builtins: BuiltinTypes)
-        (valueCycles: Set<TypeId>)
-        (storageCycles: Set<TypeId>)
-        (definition: SemanticTypeDefinition)
-        =
-        let errors = ResizeArray<Diagnostic>()
-        let storedFields = storedFields definition
-
+    let storageProblems tree (builtins: BuiltinTypes) (definition: SemanticTypeDefinition) =
         let isOpaqueAllocatorImplementation =
             match definition.Kind with
             | OpaqueType representation -> representation = builtins.Allocator
@@ -979,27 +941,366 @@ module internal TypeDefinitions =
 
         if
             not isOpaqueAllocatorImplementation
-            && (storedFields |> List.exists (fun field -> field.Type = builtins.Allocator))
+            && (storedFields definition |> List.exists (fun field -> field.Type = builtins.Allocator))
         then
-            errors.Add(diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type")
+            [ diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type" ]
+        else
+            []
 
-        if valueCycles.Contains definition.TypeId then
-            errors.Add(
-                diagnostic "SEM044" tree definition.Origin $"type '{definition.Name}' has recursive value layout"
-            )
-        elif
-            storageCycles.Contains definition.TypeId
-            && not (SyntheticOrigin.isSynthetic definition.Origin)
-        then
-            errors.Add(
-                diagnostic
-                    "SEM150"
-                    tree
-                    definition.Origin
-                    $"type '{definition.Name}' owns storage recursively; recursive storage reclaim is not supported"
-            )
+    // RS1: the type graph of recursive types. A storage edge is the payload of a separately
+    // allocated owner (Box, List, OwnedArray). Every other containment is an inline edge:
+    // fields, case payloads, tuple elements, a fixed array's or SmallList's element whatever
+    // its extent (zero included, as the HIR/MIR value-cycle verifiers and the backend cleanup
+    // graph count it) and an opaque representation. Claims, callables, erased owners, views
+    // and pointers own nothing inline and have no edge.
+    type RecursiveEdge =
+        { Target: TypeId
+          Storage: bool
+          Member: string }
 
-        errors |> Seq.toList
+    let recursiveEdges
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (fixedArrays: Map<TypeId, SemanticFixedArray>)
+        typeId
+        =
+        match Map.tryFind typeId definitionsById with
+        | Some definition ->
+            let storage =
+                match definition.Kind with
+                | BoxType _
+                | ListType _
+                | OwnedArrayType _ -> true
+                | _ -> false
+
+            OwnershipObligations.recursiveStorageMembers definition
+            |> List.map (fun step ->
+                { Target = step.Type
+                  Storage = storage
+                  Member = step.Member })
+        | None ->
+            match Map.tryFind typeId fixedArrays with
+            | Some array ->
+                [ { Target = array.ElementTypeId
+                    Storage = false
+                    Member = "element" } ]
+            | None -> []
+
+    // The facts the recursive-type classification reads; it completes, interns and
+    // materializes nothing.
+    type RecursiveTypeFacts =
+        { Tree: SyntaxTree
+          Builtins: BuiltinTypes
+          Definitions: Map<TypeId, SemanticTypeDefinition>
+          FixedArrays: Map<TypeId, SemanticFixedArray>
+          Applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>
+          // Every type template's parameters, local and imported: the application of a
+          // template to its own parameters is that template's declaration in the graph.
+          TemplateParameters: Map<TypeId, TypeId list>
+          // The current package's nominal declarations and type templates, with their
+          // names and declaration ranges.
+          Declarations: (TypeId * string * TextRange) list
+          LocalTypes: Set<TypeId>
+          // Type parameters, parameter/associated applications and the applications GR1
+          // refused: checked at their own applications, never roots here.
+          IsUnbounded: TypeId -> bool
+          HasCleanupTarget: TypeId -> bool
+          // The source syntaxes that requested an application, inherited ones included.
+          RequestSyntaxes: TypeId -> TextRange list
+          Describe: TypeId -> string }
+
+    // RS3: whether a type has a finite value, as a formula over other types.
+    type private Inhabitation =
+        | Inhabited
+        | Uninhabited
+        | AllOf of TypeId list
+        | AnyOf of TypeId list list
+
+    let private inhabitation (facts: RecursiveTypeFacts) redirect typeId =
+        match Map.tryFind typeId facts.Definitions with
+        | Some definition ->
+            let fields (members: SemanticField list) =
+                members |> List.map (fun field -> redirect field.Type)
+
+            let isApplication = facts.Applications.ContainsKey typeId
+
+            match definition.Kind with
+            | BoxType payload
+            | SharedType payload
+            | WeakType payload -> AllOf [ redirect payload ]
+            | ListType _
+            | OwnedArrayType _
+            | SmallListType _ -> Inhabited
+            | UnionType
+            | FailureSetType _ when definition.Cases.IsEmpty -> Uninhabited
+            | _ when not isApplication && not (facts.LocalTypes.Contains typeId) -> Inhabited
+            | UnionType
+            | FailureSetType _ -> AnyOf(definition.Cases |> List.map (fun case -> fields case.Fields))
+            | StructType
+            | ViewStructType -> AllOf(fields definition.Fields)
+            | TupleType elements -> AllOf(elements |> List.map redirect)
+            | _ -> Inhabited
+        | None ->
+            match Map.tryFind typeId facts.FixedArrays with
+            | Some array when ConstantExtent.isZero array.Length -> Inhabited
+            | Some array -> AllOf [ redirect array.ElementTypeId ]
+            | None -> Inhabited
+
+    // RS3: one pass per dependency component, callees first, computes the least and the
+    // greatest fixed point of inhabitation with the components it depends on already
+    // final (their least fixed point). A member the two disagree on is uninhabited
+    // because of its own cycle; a member uninhabited for an outside reason agrees.
+    let private cycleUninhabited (facts: RecursiveTypeFacts) redirect (nodes: TypeId list) =
+        let formulas = Dictionary<TypeId, Inhabitation>()
+
+        for node in nodes do
+            formulas[node] <- inhabitation facts redirect node
+
+        let dependencies node =
+            match formulas[node] with
+            | AllOf values -> values
+            | AnyOf cases -> List.concat cases
+            | Inhabited
+            | Uninhabited -> []
+
+        let final = Dictionary<TypeId, bool>()
+        let flagged = HashSet<TypeId>()
+
+        let valueOf (current: Dictionary<TypeId, bool>) typeId =
+            match current.TryGetValue typeId with
+            | true, value -> value
+            | _ ->
+                match final.TryGetValue typeId with
+                | true, value -> value
+                | _ -> true
+
+        let evaluate current node =
+            match formulas[node] with
+            | Inhabited -> true
+            | Uninhabited -> false
+            | AllOf values -> values |> List.forall (valueOf current)
+            | AnyOf cases -> cases |> List.exists (List.forall (valueOf current))
+
+        let solve (members: TypeId list) seed =
+            let current = Dictionary<TypeId, bool>()
+
+            for member' in members do
+                current[member'] <- seed
+
+            let mutable changed = true
+
+            while changed do
+                changed <- false
+
+                for member' in members do
+                    let value = evaluate current member'
+
+                    if value <> current[member'] then
+                        current[member'] <- value
+                        changed <- true
+
+            current
+
+        for members in GraphComponents.components nodes dependencies do
+            let least = solve members false
+            let greatest = solve members true
+
+            for member' in members do
+                final[member'] <- least[member']
+
+                if greatest[member'] && not least[member'] then
+                    flagged.Add member' |> ignore
+
+        flagged
+
+    // RS1-RS3 and RS8 at the declarations of the current package and at the source
+    // syntaxes that request applications. The type graph is split into its strongly
+    // connected components; membership, not reach, decides (a type that only reaches a
+    // recursive component follows the ordinary rules):
+    // - a component with an inline-only cycle has no finite size: SEM044 at each member
+    //   declaration;
+    // - a component with a storage edge is storage-recursive: it must not reach an
+    //   obligation root (SEM150 at the declaration whose own member introduces the root,
+    //   or at each request syntax of an application whose substituted member does), and
+    //   it must have a finite value (SEM417 once, at its first member declaration).
+    // SEM044 suppresses SEM150 and SEM417 for its component. Reports are in source order.
+    let recursiveTypeProblems (facts: RecursiveTypeFacts) =
+        let declarations =
+            facts.Declarations
+            |> List.map (fun (typeId, name, range) -> typeId, (name, range))
+            |> Map.ofList
+
+        let redirect typeId =
+            match facts.Applications.TryGetValue typeId with
+            | true,
+              { Template = DeclaredTemplate template
+                Arguments = arguments } when
+                Map.tryFind template facts.TemplateParameters = Some arguments
+                && facts.Definitions.ContainsKey template
+                ->
+                template
+            | _ -> typeId
+
+        let edges typeId =
+            recursiveEdges facts.Definitions facts.FixedArrays typeId
+            |> List.map (fun edge ->
+                { edge with
+                    Target = redirect edge.Target })
+
+        let nodes =
+            Seq.append facts.Definitions.Keys facts.FixedArrays.Keys
+            |> Seq.distinct
+            |> Seq.sortBy TypeId.value
+            |> Seq.toList
+
+        let components =
+            GraphComponents.components nodes (fun typeId -> edges typeId |> List.map _.Target |> List.distinct)
+
+        let uninhabited = lazy (cycleUninhabited facts redirect nodes)
+        let errors = ResizeArray<Diagnostic>()
+        let reportedSyntaxes = HashSet<TextRange>()
+
+        let declarationOrder (members: TypeId list) =
+            members
+            |> List.choose (fun typeId ->
+                Map.tryFind typeId declarations
+                |> Option.map (fun (name, range) -> typeId, name, range))
+            |> List.sortBy (fun (_, _, range) -> range.Start)
+
+        let describeRoot root =
+            match root with
+            | RecursiveObligationRoot.MustDrop -> "a cleanup obligation"
+            | RecursiveObligationRoot.SharedClaim -> "a Shared claim"
+            | RecursiveObligationRoot.Callable -> "a callable value whose environment may carry obligations"
+            | RecursiveObligationRoot.ErasedInterface -> "an erased interface owner"
+            | RecursiveObligationRoot.Unproven -> "an obligation it cannot prove absent"
+
+        let describePath (path: ObligationStep list) =
+            match path with
+            | [] -> ""
+            | first :: _ ->
+                let types =
+                    path |> List.map (fun step -> facts.Describe step.Type) |> String.concat " -> "
+
+                $" through {first.Member} ({types})"
+
+        let obligation (members: Set<TypeId>) (starts: ObligationStep list) =
+            OwnershipObligations.recursiveStorageObligation
+                facts.IsUnbounded
+                (fun typeId -> BuiltinTypes.tryIdentity facts.Builtins typeId |> Option.isSome)
+                facts.HasCleanupTarget
+                (fun typeId -> members.Contains(redirect typeId))
+                (fun typeId -> Map.tryFind typeId facts.Definitions)
+                (fun typeId -> Map.tryFind typeId facts.FixedArrays |> Option.map _.ElementTypeId)
+                facts.Builtins.Allocator
+                starts
+
+        let ownMembers typeId =
+            match Map.tryFind typeId facts.Definitions with
+            | Some definition -> OwnershipObligations.recursiveStorageMembers definition
+            | None ->
+                match Map.tryFind typeId facts.FixedArrays with
+                | Some array ->
+                    [ ({ Member = "element"
+                         Type = array.ElementTypeId }
+                      : ObligationStep) ]
+                | None -> []
+
+        for members in components do
+            let memberSet = Set.ofList members
+
+            let recursive =
+                members.Length > 1
+                || (edges members.Head |> List.exists (fun edge -> edge.Target = members.Head))
+
+            if recursive then
+                let inlineEdges typeId =
+                    edges typeId
+                    |> List.filter (fun edge -> not edge.Storage && memberSet.Contains edge.Target)
+
+                let inlineCycle =
+                    GraphComponents.components members (fun typeId -> inlineEdges typeId |> List.map _.Target)
+                    |> List.filter (fun cycle ->
+                        cycle.Length > 1
+                        || (inlineEdges cycle.Head |> List.exists (fun edge -> edge.Target = cycle.Head)))
+                    |> List.collect id
+                    |> Set.ofList
+
+                let memberDeclarations = declarationOrder members
+
+                if not inlineCycle.IsEmpty then
+                    for typeId, name, range in memberDeclarations do
+                        let through =
+                            inlineEdges typeId
+                            |> List.tryFind (fun edge -> inlineCycle.Contains edge.Target)
+                            |> Option.map (fun edge -> $" through {edge.Member}")
+                            |> Option.defaultValue ""
+
+                        errors.Add(
+                            diagnostic
+                                "SEM044"
+                                facts.Tree
+                                range
+                                $"type '{name}' has recursive value layout{through}; store the recursive member through Box, List or OwnedArray"
+                        )
+                else
+                    let reportedDeclarations = HashSet<TypeId>()
+
+                    for typeId, name, range in memberDeclarations do
+                        match obligation memberSet (ownMembers typeId) with
+                        | Some(root, path) ->
+                            reportedDeclarations.Add typeId |> ignore
+
+                            errors.Add(
+                                diagnostic
+                                    "SEM150"
+                                    facts.Tree
+                                    range
+                                    $"type '{name}' owns storage recursively and carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                            )
+                        | None -> ()
+
+                    for typeId in members do
+                        match facts.Applications.TryGetValue typeId with
+                        | true, application when not (declarations.ContainsKey typeId) ->
+                            let templateReported =
+                                match application.Template with
+                                | DeclaredTemplate template -> reportedDeclarations.Contains template
+                                | _ -> false
+
+                            if not templateReported then
+                                match obligation memberSet (ownMembers typeId) with
+                                | Some(root, path) ->
+                                    for syntax in facts.RequestSyntaxes typeId do
+                                        if reportedSyntaxes.Add syntax then
+                                            errors.Add(
+                                                diagnostic
+                                                    "SEM150"
+                                                    facts.Tree
+                                                    syntax
+                                                    $"type '{facts.Describe typeId}' owns storage recursively and carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                                            )
+                                | None -> ()
+                        | _ -> ()
+
+                    match memberDeclarations with
+                    | (_, _, range) :: _ when members |> List.exists uninhabited.Value.Contains ->
+                        let names =
+                            memberDeclarations
+                            |> List.map (fun (_, name, _) -> $"'{name}'")
+                            |> String.concat ", "
+
+                        errors.Add(
+                            diagnostic
+                                "SEM417"
+                                facts.Tree
+                                range
+                                $"recursive type {names} has no finite value: every value would contain another through its own storage; make the recursion optional with Option[Box[...]] or a collection"
+                        )
+                    | _ -> ()
+
+        errors
+        |> Seq.sortBy (fun problem -> problem.Range |> Option.map _.Start |> Option.defaultValue -1)
+        |> Seq.toList
 
     // Const identities and array extents carry generic dependencies even when
     // they have no nominal application row. Both publication queries follow them.
@@ -1404,7 +1705,8 @@ module internal TypeDefinitions =
                     |> Option.map _.Concrete
                     |> Option.orElse (Some true)
                   FieldIds = []
-                  CaseIds = [] }
+                  CaseIds = []
+                  Requests = [] }
 
             Some application
         | None -> None

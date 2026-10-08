@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM150 @ 7:20
+// expect-error: SEM150 @ 7:37
+// RECURSIVE-STORAGE-001 (RS2): one report for each source syntax that requests the application, in source order.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Holder { A: Tree[Handle]; B: Tree[Handle]; }
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+export func Main(): i32 { return 42; }

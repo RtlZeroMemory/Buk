@@ -5,5 +5,6 @@
     <Compile Include="BoundaryRelations.fs" />
     <Compile Include="ArgumentAuthority.fs" />
     <Compile Include="TokenReach.fs" />
+    <Compile Include="GraphComponents.fs" />
   </ItemGroup>
 </Project>

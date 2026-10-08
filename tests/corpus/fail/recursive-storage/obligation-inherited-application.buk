@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM150 @ 8:20
+// RECURSIVE-STORAGE-001 (RS2): Tree[Handle] exists only because Wrapper[Handle] was materialized, so it inherits that request syntax.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+struct Wrapper[T] { T2: Tree[T]; }
+struct Holder { W: Wrapper[Handle]; }
+export func Main(): i32 { return 42; }

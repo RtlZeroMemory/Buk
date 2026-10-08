@@ -30,65 +30,6 @@ module internal MirSummaryScheduler =
     open MirFacts
     open BorrowModel
 
-    // The strongly connected components of a graph, each component after every
-    // component it reaches (Tarjan), so callees come before their callers.
-    let internal components (nodes: FunctionId list) (successors: FunctionId -> FunctionId list) =
-        let index = Dictionary<FunctionId, int>()
-        let lowLink = Dictionary<FunctionId, int>()
-        let onStack = HashSet<FunctionId>()
-        let stack = Stack<FunctionId>()
-        let result = ResizeArray<FunctionId list>()
-        let nodeSet = HashSet<FunctionId>(nodes)
-        let mutable next = 0
-
-        let enter node =
-            index[node] <- next
-            lowLink[node] <- next
-            next <- next + 1
-            stack.Push node
-            onStack.Add node |> ignore
-
-        // An explicit work stack of (node, its successors not yet visited): a long call
-        // chain must not recurse once per edge (fsharp-code-standards, worklists).
-        let visit root =
-            let work = Stack<FunctionId * FunctionId list>()
-            enter root
-            work.Push(root, successors root)
-
-            while work.Count > 0 do
-                match work.Pop() with
-                | node, successor :: rest ->
-                    work.Push(node, rest)
-
-                    if nodeSet.Contains successor then
-                        if not (index.ContainsKey successor) then
-                            enter successor
-                            work.Push(successor, successors successor)
-                        elif onStack.Contains successor then
-                            lowLink[node] <- min lowLink[node] index[successor]
-                | node, [] ->
-                    if work.Count > 0 then
-                        let parent = fst (work.Peek())
-                        lowLink[parent] <- min lowLink[parent] lowLink[node]
-
-                    if lowLink[node] = index[node] then
-                        let members = ResizeArray<FunctionId>()
-                        let mutable popping = true
-
-                        while popping do
-                            let member' = stack.Pop()
-                            onStack.Remove member' |> ignore
-                            members.Add member'
-                            popping <- member' <> node
-
-                        result.Add(members |> Seq.sort |> Seq.toList)
-
-        for node in nodes do
-            if not (index.ContainsKey node) then
-                visit node
-
-        result |> Seq.toList
-
     // The locals a body may store more than once: its Change parameters and its
     // mutable declarations (as the borrow check reads them).
     let internal mutableLocals (function': MirFunction) =
@@ -1594,7 +1535,7 @@ module internal MirSummaryScheduler =
                 if changed then
                     conformances <- derived
 
-        for members in components (owned |> List.map _.FunctionId) (fun id -> Map.find id successors) do
+        for members in GraphComponents.components (owned |> List.map _.FunctionId) (fun id -> Map.find id successors) do
             let inferred = members |> List.filter (stated.Contains >> not)
 
             let paths =

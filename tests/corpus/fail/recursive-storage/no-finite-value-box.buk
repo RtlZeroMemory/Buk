@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM417 @ 5:1
+// RECURSIVE-STORAGE-001 (RS3): a node whose only member is a Box of itself has no finite value.
+module Main;
+struct Node { Next: Box[Node]; }
+export func Main(): i32 { return 42; }

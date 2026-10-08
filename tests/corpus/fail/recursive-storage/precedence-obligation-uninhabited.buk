@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM150 @ 7:1
+// expect-error: SEM417 @ 7:1
+// RECURSIVE-STORAGE-001 (RS8): SEM150 and SEM417 are independent; both are reported.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Node { H: Handle; Next: Box[Node]; }
+export func Main(): i32 { return 42; }

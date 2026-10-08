@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM080 @ 7:1
+// RECURSIVE-STORAGE-001 (RS6): a recursive member that instantiates its own template with a growing argument is SEM080 through storage edges too.
+module Main;
+struct Holder[T] { V: T; }
+struct Chain[T] { Value: i32; Next: Option[Box[Chain[Holder[T]]]]; }
+export func Main(): i32 { return 42; }

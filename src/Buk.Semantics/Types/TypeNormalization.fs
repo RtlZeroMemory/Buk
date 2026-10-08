@@ -456,7 +456,6 @@ module TypeNormalization =
     type Failure =
         | AllocatorTypeArgument
         | ConstructorApplicationFailure of ConstructorFailure
-        | ExpandingValueLayout of template: TypeId
         | RecursiveAssociatedType of slot: TypeId
         | ConstantNormalizationFailure of identity: TypeId * problem: Diagnostic
 
@@ -838,9 +837,6 @@ module TypeNormalization =
                 | _ ->
                     match SemanticTypeCatalog.tryApplication catalog application.TemplateTypeId values with
                     | Some existing -> existing
-                    | None when cursor.Active.Contains application.TemplateTypeId ->
-                        run.Failures.Add(ExpandingValueLayout application.TemplateTypeId)
-                        typeId
                     | None -> requestApplicationIn run template values
 
         let mutable step = advanceSubstitution run.State cursor substitution None

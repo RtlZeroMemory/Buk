@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM150 @ 7:1
+// RECURSIVE-STORAGE-001 (RS2): every callable member is a root, Copy callables included (fail closed).
+module Main;
+type F = func(i32): i32;
+struct Node { F: F; Next: Option[Box[Node]]; }
+export func Main(): i32 { return 42; }

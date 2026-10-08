@@ -1,0 +1,7 @@
+// corpus: fail
+// expect-error: SEM417 @ 6:1
+// RECURSIVE-STORAGE-001 (RS3): inhabitation is evaluated under substitution, so Wrap[Box[Node]] is uninhabited with Node.
+module Main;
+struct Wrap[T] { V: T; }
+struct Node { Next: Wrap[Box[Node]]; }
+export func Main(): i32 { return 42; }

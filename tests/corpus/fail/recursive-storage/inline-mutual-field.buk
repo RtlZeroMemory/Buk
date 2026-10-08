@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM044 @ 7:1
+// expect-error: SEM044 @ 8:1
+// RECURSIVE-STORAGE-001 (RS1): both members of an inline cycle are reported; C only reaches it and gets no report.
+module Main;
+struct A { B: B; }
+struct B { A: Option[A]; }
+struct C { A: A; }
+export func Main(): i32 { return 42; }

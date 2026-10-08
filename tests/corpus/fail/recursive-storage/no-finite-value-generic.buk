@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM417 @ 5:1
+// RECURSIVE-STORAGE-001 (RS3): a generic stream without an end has no finite value; reported at the declaration.
+module Main;
+struct Stream[T] { Head: T; Tail: Box[Stream[T]]; }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,7 @@
+// corpus: fail
+// expect-error: SEM417 @ 5:1
+// RECURSIVE-STORAGE-001 (RS3): one report per component, at its first member by source offset.
+module Main;
+struct A { B: Box[B]; }
+struct B { A: Box[A]; }
+export func Main(): i32 { return 42; }

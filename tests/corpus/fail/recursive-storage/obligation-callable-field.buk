@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM150 @ 7:1
+// RECURSIVE-STORAGE-001 (RS2): a callable member is an obligation root: its environment may carry Take captures.
+module Main;
+type Work = func take(): i32;
+struct Node { W: Work; Next: Option[Box[Node]]; }
+export func Main(): i32 { return 42; }

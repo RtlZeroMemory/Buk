@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM044 @ 5:1
+// RECURSIVE-STORAGE-001 (RS1): SmallList never spills to separate storage, so its element is an inline edge.
+module Main;
+struct Node { Items: SmallList[Node, 2]; }
+export func Main(): i32 { return 42; }

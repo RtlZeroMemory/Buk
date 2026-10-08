@@ -999,7 +999,8 @@ module internal DeclarationIndex =
                   Imported = true
                   ImportedConcrete = Some imported.Concrete
                   FieldIds = imported.FieldIds
-                  CaseIds = imported.CaseIds }
+                  CaseIds = imported.CaseIds
+                  Requests = [] }
 
             SemanticTypeCatalog.registerApplication
                 catalog
@@ -1024,7 +1025,8 @@ module internal DeclarationIndex =
                       Imported = false
                       ImportedConcrete = None
                       FieldIds = []
-                      CaseIds = [] }
+                      CaseIds = []
+                      Requests = [] }
 
                 state.Rows.Add draft
                 state.ById.Add(draft.TypeId, draft)

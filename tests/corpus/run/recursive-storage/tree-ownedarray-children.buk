@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS4): a tree whose children are an OwnedArray of trees, built by initializers.
+module Main;
+
+struct Tree { Label: i32; Children: OwnedArray[Tree]; }
+
+func Leaf(label: i32, in storage: Allocator): Tree
+{
+    return Tree { Label: label, Children: OwnedArray[Tree].Create(0, |i| Leaf(0, in: storage)) catch { _ => panic, } };
+}
+
+func Middle(label: i32, in storage: Allocator): Tree
+{
+    return Tree { Label: label, Children: OwnedArray[Tree].Create(2, |i| Leaf(3, in: storage)) catch { _ => panic, } };
+}
+
+func Total(tree: Tree): i32
+{
+    var sum = tree.Label;
+    let kids = tree.Children.AsSpan();
+    var i: usize = 0;
+    while i < kids.Count() { sum = sum + Total(kids[i]); i = i + 1; }
+    return sum;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let root = Tree { Label: 1, Children: OwnedArray[Tree].Create(3, |i| Middle(2, in: storage)) catch { _ => panic, } };
+    if Total(root) != 25 { return 1; }
+    return 42;
+}

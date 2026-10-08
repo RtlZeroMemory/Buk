@@ -459,6 +459,12 @@ module Binding =
                       NormalizationSites = Stack<TextRange>()
                       TypeApplicationOrigins = Dictionary<TypeId, TextRange>()
                       FunctionApplicationOrigins = Dictionary<FunctionId, TextRange>()
+                      ApplicationDemand =
+                        { Parent = None
+                          Member = None
+                          RecordsRequests = true }
+                      TypeGrowth = InstantiationGrowth.create ()
+                      GrowingApplications = HashSet<TypeId>()
                       DefaultNoopEvidence = None
                       CallableIdentitiesSealed = false
                       CheckInferenceWork = checkInferenceWork
@@ -1050,15 +1056,8 @@ module Binding =
 
                     errors.AddRange(DeclarationIndex.duplicateFunctionProblems tree headers)
 
-                    let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
-
-                    let storageCycles =
-                        TypeDefinitions.storageOwnershipCycles definitionsById fixedArrays
-
                     for definition in Seq.append ordinaryTypes (TypeDefinitions.applications applicationDefinitions) do
-                        errors.AddRange(
-                            TypeDefinitions.storageProblems tree builtins valueCycles storageCycles definition
-                        )
+                        errors.AddRange(TypeDefinitions.storageProblems tree builtins definition)
 
                     for header in headers do
                         errors.AddRange(TypeDefinitions.headerStorageProblems tree builtins definitionsById header)
@@ -1086,6 +1085,57 @@ module Binding =
                                       |> List.collect (fun method' -> method'.GenericParameters |> List.map _.TypeId))))
                            |> Seq.toList)
                         |> Set.ofList
+
+                    // RS1-RS3 (RECURSIVE-STORAGE-001): recursive types at the declarations and
+                    // request syntaxes of this package.
+                    let cleanupOwners =
+                        Seq.concat [ headers :> seq<FunctionHeader>; importedHeaders; importedTemplateHeaders ]
+                        |> Seq.filter _.IsCleanup
+                        |> Seq.choose _.OwnerTypeId
+                        |> Set.ofSeq
+
+                    let ownerTemplate typeId =
+                        match applicationsById.TryGetValue typeId with
+                        | true, { Template = DeclaredTemplate template } -> Some template
+                        | _ -> None
+
+                    errors.AddRange(
+                        TypeDefinitions.recursiveTypeProblems
+                            { Tree = tree
+                              Builtins = builtins
+                              Definitions = definitionsById
+                              FixedArrays = fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq
+                              Applications = applicationsById
+                              TemplateParameters =
+                                templates
+                                |> List.map (fun template ->
+                                    template.Definition.TypeId, template.Parameters |> List.map _.TypeId)
+                                |> Map.ofList
+                              Declarations =
+                                allDefinitions
+                                |> List.map (fun (header, definition) -> header.TypeId, header.Name, definition.Origin)
+                              LocalTypes = names.LocalTypeIds |> Set.ofSeq
+                              IsUnbounded =
+                                fun typeId ->
+                                    genericParameterIds.Contains typeId
+                                    || declarationState.GrowingApplications.Contains typeId
+                                    || (match applicationsById.TryGetValue typeId with
+                                        | true, { Template = ParameterTemplate _ | AssociatedTemplate _ } -> true
+                                        | _ -> false)
+                              HasCleanupTarget =
+                                fun typeId ->
+                                    cleanupOwners.Contains typeId
+                                    || (ownerTemplate typeId |> Option.exists cleanupOwners.Contains)
+                              RequestSyntaxes =
+                                fun typeId ->
+                                    typeId :: InstantiationGrowth.ancestors declarationState.TypeGrowth typeId
+                                    |> List.collect (fun demander ->
+                                        match applicationsById.TryGetValue demander with
+                                        | true, application -> application.Requests
+                                        | _ -> [])
+                                    |> List.distinct
+                              Describe = DeclarationCompletion.typeDisplay declarationState }
+                    )
 
                     let definitionsById =
                         (definitionsById |> Map.toList)

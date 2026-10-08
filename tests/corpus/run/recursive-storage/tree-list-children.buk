@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS4): a tree whose children are a List of trees, three levels deep, summed and
+// reclaimed at scope end (replaces fail/borrow-precision/recursive-list-storage).
+module Main;
+
+struct Tree { Label: i32; Children: List[Tree]; }
+
+func Node(label: i32, capacity: usize, in storage: Allocator): Tree
+{
+    return Tree { Label: label, Children: List[Tree].Create(capacity) catch { _ => panic, } };
+}
+
+func Total(tree: Tree): i32
+{
+    var sum = tree.Label;
+    let kids = tree.Children.AsSpan();
+    var i: usize = 0;
+    while i < kids.Count() { sum = sum + Total(kids[i]); i = i + 1; }
+    return sum;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var root = Node(1, 2);
+    var middle = Node(2, 2);
+    middle.Children.AddReserved(Node(3, 0));
+    middle.Children.AddReserved(Node(4, 0));
+    root.Children.AddReserved(take middle);
+    root.Children.AddReserved(Node(5, 0));
+    if Total(root) != 15 { return 1; }
+    return 42;
+}

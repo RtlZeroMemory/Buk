@@ -239,7 +239,12 @@ type internal TypeApplicationDraft =
       Imported: bool
       ImportedConcrete: bool option
       mutable FieldIds: (FieldId * FieldId) list
-      mutable CaseIds: (CaseId * CaseId) list }
+      mutable CaseIds: (CaseId * CaseId) list
+      /// The source syntaxes of the current package that requested this application,
+      /// written or inferred, in request order (RS2 reports there, never at the copied
+      /// template origin). An application that only a materialization demanded has
+      /// none; it inherits its demander's through the GR1 ledger.
+      mutable Requests: TextRange list }
 
 type BindingImports =
     { Types: SemanticTypeDefinition list
