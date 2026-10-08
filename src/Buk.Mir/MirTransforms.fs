@@ -683,15 +683,22 @@ module internal MirTransforms =
 
                 panics
 
+            // A function whose published contract may panic keeps its Panic exit (A27).
             let mutable panicFunctions =
-                body.ImportedFunctions
-                |> List.choose (fun function' ->
-                    checkWork ()
+                (body.ImportedFunctions
+                 |> List.choose (fun function' ->
+                     checkWork ()
 
-                    if function'.MayPanic then
-                        Some function'.FunctionId
-                    else
-                        None)
+                     if function'.MayPanic then
+                         Some function'.FunctionId
+                     else
+                         None))
+                @ (functions
+                   |> List.choose (fun function' ->
+                       if function'.PublishedPanic then
+                           Some function'.FunctionId
+                       else
+                           None))
                 |> Set.ofList
 
             let mutable changed = true

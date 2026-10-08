@@ -935,6 +935,12 @@ type MirFunction =
       RuntimeLinkRole: RuntimeLinkRole option
       Execution: ExecutionKind
       PublishedExecution: ExecutionKind
+      // The panic exit a library publishes for this function (its projected MayPanic, from the
+      // HIR exit facts). Consumers call that exit, so every panic analysis treats the function
+      // as panicking and its ABI keeps the Panic tag even when the body cannot panic (A27).
+      // False in an executable and for a generic instantiation, which no consumer calls by
+      // symbol.
+      PublishedPanic: bool
       Frame: MirFramePlan option
       Relations: RelationDescriptor
       AccessSummary: AccessSummary

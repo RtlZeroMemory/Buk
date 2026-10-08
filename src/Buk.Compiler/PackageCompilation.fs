@@ -120,6 +120,39 @@ module internal PackageCompilation =
     let ffiNativeCompanion package boundModule =
         ffiNativeCompanionWithContracts package boundModule []
 
+    // A projected function's published panic exit is the ABI its consumers call (A27). MIR
+    // seeds the library's own ABI with it (MirFunction.PublishedPanic), so the two agree by
+    // construction. This pairing keeps a disagreement in either direction an internal error
+    // instead of a consumer that reads a plain return as an exit tag. Only code this library
+    // emits is paired: an extern keeps its C symbol, a capsule's private declaration may name
+    // another package's function (that package's build pairs it), and a compiler primitive
+    // has no body to emit (a consumer lowers it in place; a missing symbol fails the link).
+    let publishedExitProblem (unit: CodegenUnit) (symbols: Map<FunctionId, string>) (projection: ProjectionInput) =
+        let exits =
+            unit.Abi.FunctionExits
+            |> List.map (fun exit -> exit.FunctionId, exit.MayPanic)
+            |> Map.ofList
+
+        let functions =
+            symbols
+            |> Map.toList
+            |> List.map (fun (functionId, symbol) -> symbol, functionId)
+            |> Map.ofList
+
+        Seq.append projection.Declarations (projection.Generics |> Seq.collect _.PrivateDeclarations)
+        |> Seq.tryPick (fun declaration ->
+            match declaration.Shape, declaration.CodeSymbol with
+            | FunctionDeclaration contract, Some symbol ->
+                Map.tryFind symbol functions
+                |> Option.bind (fun functionId -> Map.tryFind functionId exits)
+                |> Option.bind (fun emitted ->
+                    if emitted = contract.MayPanic then
+                        None
+                    else
+                        Some
+                            $"BKI505 the projected panic exit of '{declaration.Name}' ({symbol}) disagrees with its emitted ABI: published MayPanic=%b{contract.MayPanic}, emitted MayPanic=%b{emitted}")
+            | _ -> None)
+
     let projectionTarget
         (snapshot: WorkspaceSnapshot)
         (builtins: BuiltinTypes)
@@ -420,9 +453,12 @@ module internal PackageCompilation =
                 |> List.map (fun key -> key, { Size = 0; Alignment = 1 })
 
             let layouts = concreteLayouts @ symbolicLayouts
+            let exitProblem = publishedExitProblem unit symbols projection
 
             if targetPairingProblem.IsSome then
                 Error(InfrastructureFailure targetPairingProblem.Value)
+            elif exitProblem.IsSome then
+                Error(InfrastructureFailure exitProblem.Value)
             elif layouts |> List.map fst |> Set.ofList <> required then
                 let missing =
                     Set.difference required (layouts |> List.map fst |> Set.ofList)
