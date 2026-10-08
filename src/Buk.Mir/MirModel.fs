@@ -752,7 +752,6 @@ module MirInstruction =
         | MirReleaseArgument _
         | MirStorageReclaim _ -> None
 
-    /// An argument window event: its id, and the reserved place's value when it opens.
     /// A MutView Set: the payload store through the view held by the local (the verifier
     /// admits an empty field path only for it). Replace is the value MirViewReplace
     /// (MirOperation.payloadWrites).
@@ -774,6 +773,7 @@ module MirInstruction =
         | MirCancellationSnapshot _
         | MirSuspendPoint _ -> None
 
+    /// An argument window event: its id, and the reserved place's value when it opens.
     let argumentWindow =
         function
         | MirReserveArgument(window, value) -> Some(window, Some value)
@@ -1009,6 +1009,35 @@ module MirTypeKind =
         | MirUnion
         | MirFailureSet _ -> true
         | _ -> false
+
+    /// A callable invoked by Take: its `use` cleanup discharges the environment
+    /// (MirCallableDischarge) on every exit, a Panic edge included (A33).
+    let takeCallable =
+        function
+        | MirCallable contract -> contract.Invocation = Take
+        | MirStruct
+        | MirViewStruct
+        | MirEnum
+        | MirFlagsEnum
+        | MirUnion
+        | MirFailureSet _
+        | MirTuple _
+        | MirOpaque _
+        | MirErasedInterface _
+        | MirBox _
+        | MirView _
+        | MirMutView _
+        | MirSpan _
+        | MirMutableSpan _
+        | MirList _
+        | MirSmallList _
+        | MirSmallListIterator _
+        | MirOwnedArray _
+        | MirShared _
+        | MirWeak _
+        | MirAtomic _
+        | MirRawPointer _
+        | MirCFunctionPointer _ -> false
 
 type MirCaseDefinition =
     { CaseId: CaseId

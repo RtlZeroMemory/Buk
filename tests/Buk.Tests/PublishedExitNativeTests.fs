@@ -60,14 +60,17 @@ export func LoudProbe(): i32 {
     let second = Loud { Value: 2 };
     if first != second { return 42; }
     return 1;
-}"""
+}
+@derive(Eq) export union Maybe[T] { Nothing, Just(T) }
+@derive(Eq) export struct Tagged { A: i32; B: Maybe[i32]; }
+export func SameTagged(first: Tagged, second: Tagged): bool { return first == second; }"""
 
     // A non-generic export, a generic export whose consumer-side instantiation calls a private
-    // helper by symbol, an imported conformance method (true and false results), and an export
-    // that can panic.
+    // helper by symbol, an imported conformance method (true and false results), an export
+    // that can panic, and a derived Eq over a generic derived union (X1: exit 101 before A27).
     let consumer =
         """module Main;
-import Exits.{Calm, Pair, Probe, ProbeGeneric, Boom, LoudProbe};
+import Exits.{Calm, Pair, Probe, ProbeGeneric, Boom, LoudProbe, Maybe, Tagged, SameTagged};
 export func Main(): i32 {
     if Probe() != 42 { return 1; }
     if ProbeGeneric[i32](7) != 42 { return 2; }
@@ -78,6 +81,9 @@ export func Main(): i32 {
     if first == second { return 4; }
     if Boom(5) != 5 { return 5; }
     if LoudProbe() != 42 { return 6; }
+    let tagged = Tagged { A: 1, B: Maybe.Just(2) };
+    if not SameTagged(tagged, Tagged { A: 1, B: Maybe.Just(2) }) { return 7; }
+    if SameTagged(tagged, Tagged { A: 1, B: Maybe[i32].Nothing }) { return 8; }
     return 42;
 }"""
 

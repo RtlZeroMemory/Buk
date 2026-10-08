@@ -1110,6 +1110,16 @@ module internal MirFlowVerification =
                                             && argument.Type = parameter.Type
                                             && Map.tryFind local locals = Some parameter.Type
                                         | _ -> false)))
+                        // A callable `use` cleanup (MirTransforms) discharges the environment.
+                        | MirUnary(MirCallableDischarge,
+                                   { Kind = MirTransfer(true,
+                                                        None,
+                                                        { Kind = MirLoadLocal owner
+                                                          Type = ownerType })
+                                     Type = transferType }) when value.Type = builtins.Unit && transferType = ownerType ->
+                            Map.tryFind owner locals = Some ownerType
+                            && (Map.tryFind ownerType typeDefinitions
+                                |> Option.exists (fun definition -> MirTypeKind.takeCallable definition.Kind))
                         | MirUnary(operation,
                                    { Kind = MirTransfer(true,
                                                         None,

@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A33 (K51): a `use`-bound callable followed by checked arithmetic. The Panic edge of
+// `n + 1` runs the callable's environment cleanup, so the panic continuation holds the
+// expanded discharge (MIR015 internal error before A33).
+module Main;
+func Run(take j: func take(): i32, n: i32): i32 { use h = take j; let y = n + 1; return h() - y; }
+export func Main(): i32 { return Run(|| 45, 2); }
