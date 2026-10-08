@@ -3,7 +3,7 @@
 Tracked status of the PR69 takeover (Claude writer, 7 October 2026). Dispositions:
 `open`, `implemented-unverified`, `done` (executed evidence), `invalid-input`,
 `obsolete-oracle`, `dependency(...)`, `out-of-scope(...)`. Historical failures stay
-recorded. Nothing here is final clearance: no review, `check` or S3 has run.
+recorded. Nothing here is final clearance: the tier-C reviews and S3 have not run.
 
 ## Baseline and runs
 
@@ -208,7 +208,8 @@ Dispositions of the 23 rows of run 5dd0dd70 (all pass in b7c605fa):
 | QueryTests lost the direct BorrowDiagnostics capacity stop (generation 5 relabelled it to MirGeneric) | QueryTests `MIR materialization capacity interrupts the existing codegen request` | done (1074ae46) | a second program, whose lowering infers no relations, stops at `BorrowDiagnostics:` with mir-work 0, beside the Echo program's MirGeneric stop; run `a42f4c23` |
 | MirRelationInference functions PR69 grew over the FactProducerGate ceiling (inferRetentions 98 to 273 lines, inferRetentions/inputsAt, inferFrom/callFacts), allowlisted as "grown" | MirRelationInference | done (1074ae46): a behaviour-preserving split into flowInsensitiveRetentionInputs, mayChangeLocal, retentionChangedAt, retentionConstantIndex and retentionInputsAt over a RetentionReach context, and callBoundaryOrigins out of callFacts; the "grown" entries are deleted, and the catch-all sites follow their new names. The MirBorrowPlace classification is unchanged | run `a42f4c23`: 3374/3374 (FactProducerGateTests 28, SummaryProductionTests 28, BorrowRelationNativeTests 71, the QueryTests row, and 3246 corpus rows matching borrow, relations or memory-safety) |
 | Census refresh | manifest.json | done | `census-g6-head` (1074ae46 bukc): 45/74 match; rr11 re-dispositioned (obsolete-oracle, SEM351) |
-| Evidence claims for the four new ledger evidence IDs | `evidence-claims.json` | done | F# test names only (corpus names move with the shard index); each passed in b7c605fa |
+| Evidence claims for the four new ledger evidence IDs | `evidence-claims.json` | done | F# test names only (corpus names move with the shard index); each passed in b7c605fa and in a0761998 |
+| Final full affected selection (`test -Affected -AllowFullSuite`, authorized once; stack-size variables, no DOTNET_PROCESSOR_COUNT) | b123f2c1 | done | run `a0761998`: 8030/8030 passed, 0 failed, in 14 m 53 s: 3977 corpus rows (CorpusTests0-15), BorrowMatrixSampleShard0-3Tests 4/4, the BorrowMatrix tool, engine and snapshot tests, and every evidence-claims test |
 
 ## Handoff items and umbrella requirements
 
@@ -242,6 +243,11 @@ These are outside the regression set.
 - The same program without `requires T: Copy` failed MIR046 ("owned invoke result requires
   one immediate disposition") with an earlier PR66 bukc; it no longer reproduces there (it
   is MIR032 too) and is covered by the same fix.
+- A generic type that is recursive through its value layout (SEM044) or through owned
+  storage (SEM150) is reported twice at its declaration, once for the template and once
+  for an application such as `Node[i32]`. The PR66 bukc does the same for both IDs, so the
+  new recursive-storage SEM150 follows the existing reporting; deduplicating template and
+  application reports belongs to DIAG-003.
 
 ## EL1 (CALLABLE-IDENTITY-EL1-001)
 
