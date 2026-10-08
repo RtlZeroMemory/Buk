@@ -68,6 +68,7 @@ GENERIC-EFFECT-001.
 | How to write Buk | [development/buk-code-standards.md](development/buk-code-standards.md), [AI.md](AI.md); Std also [buk-stdlib-code-standards.md](development/buk-stdlib-code-standards.md) |
 | How to write compiler F# | [development/fsharp-code-standards.md](development/fsharp-code-standards.md) |
 | How slices are reviewed and landed | [slice review policy](development/slice-review-policy.md), [validation policy](development/validation-policy.md), [agent workflow](development/agent-workflow.md) |
+| How to orchestrate parallel writers and integrate a wave | [orchestration](development/orchestration.md) (integration branch by default) |
 | Why the order changed on 2026-09-24 | [assessment](roadmap/assessments/buk-critical-analysis-2026-09-24.md) |
 
 ## Lanes (catalogue; priority by the Delivery order, SQ1; parallel waves, SQ2)
@@ -192,8 +193,9 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
 - **Tests.**
   - Every language or Std change adds corpus cases (`tests/corpus/`, see its
     README).
-  - The full suite takes about 25–30 min (the corpus runs in sixteen parallel
-    shards). Run it at S3, not in the inner loop.
+  - The full suite takes about 13–16 min (the corpus runs in sixteen parallel
+    shards). Run it at S3 or as one coordinator-authorized pre-check, not in the
+    inner loop.
   - Every new F# test file needs a narrowing `development/test-affinity.json`
     rule. `truth`, and so `check` and every profile, refuses a test file
     without one.

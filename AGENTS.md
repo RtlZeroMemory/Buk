@@ -76,3 +76,31 @@ If a requirement is ambiguous:
 - Publication needs the matching S3 receipt: exact review/standard hashes and a
   tiered review report. Failed or missing evidence is never clearance. Reconcile
   truth only from actual results.
+
+## Orchestrate parallel work
+
+When one coordinator runs several writers at once, follow
+[orchestration](development/orchestration.md). In short:
+- **Integration branch by default** for PRs that share owners, depend on each
+  other or share a migration. Implement in parallel. Merge them `--no-ff`, in
+  dependency order, onto one `slice/<wave>-integration-001` branch. Do the
+  wave-wide work once there, then run one pre-check, one final review, one S3
+  and one landing. Independent slices keep the ordinary flow or the merge train.
+- **One writer per worktree.** Track the current writer of each worktree, and
+  never message a retired writer.
+- **Every assigned item gets an evidence-backed disposition** in the completion
+  matrix. Soundness comes first. A deferral needs a REPAIR-versus-NEW-mechanism
+  verdict, and wrong-code acceptances are never deferred.
+- **Rotate writers before about 650k tokens of context** at a natural boundary,
+  with a lean handoff.
+- **Review settled PRs early, in parallel**, and resume the same reviewers for
+  delta rechecks. A PR that was never reviewed on its own gets a dedicated
+  surface in the final review.
+- **Eject, don't wait.** A member that blocks the wave is ejected under OR5. That
+  happens when it is not converging, its findings survive two rounds, or it waits
+  on an owner-only decision. The others land, and the ejected PR stays open for
+  the next wave.
+- **Final evidence is `test -Affected`**, or one authorized full pre-check when
+  it cannot narrow, never a hand-picked filter.
+- **S3:** run `build -Full`, then `grants`, then `validate`, without a
+  processor-count cap.
