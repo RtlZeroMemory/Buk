@@ -276,7 +276,11 @@ module internal LlvmCleanup =
                     dischargeChild
                         field.Type
                         (builder.BuildExtractValue(value, fieldIndexes[field.FieldId], "reclaim_field")))
-        | Some { Kind = MirUnion; Cases = unionCases } ->
+        // A failure set has the union's {tag, one element per member} layout, so a caught
+        // value whose selected member owns storage or needs discharge is reclaimed alike.
+        | Some { Kind = MirUnion; Cases = unionCases }
+        | Some { Kind = MirFailureSet _
+                 Cases = unionCases } ->
             let relevant =
                 unionCases
                 |> List.filter (fun case -> case.Fields |> List.exists (fun field -> requiresChild field.Type))

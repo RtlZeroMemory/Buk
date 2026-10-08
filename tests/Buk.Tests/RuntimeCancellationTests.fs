@@ -1385,8 +1385,11 @@ export func Main(in storage: Allocator): i32 {
     // (`take Leaf { Value: 10, Children: try List[i32].Create(1) }`) was MIR046: the reserve
     // runs between the constructor and the append. Every path reclaims each allocation once:
     // the built tree, an inner Create that fails (its AllocError reaches the Add's catch), and
-    // a reserve that fails (the Rejected value hands the Leaf, and its children, back to the
-    // catch arm, which drops them). Tag 1 marks the outer list, tag 2 the children.
+    // a reserve that fails (the oracle refuses every resize, so a full capacity-0 list cannot
+    // grow; the Rejected member of the caught failure set hands the Leaf, and its children,
+    // back to the catch arm, which drops them). Tag 1 marks the outer list, tag 2 the
+    // children. The reserve-fails cell also pins failure-set reclaim: native cleanup used to
+    // skip the set's member payloads, leaking the children (exit 103).
     [<Theory; InlineData("built", 1, 1); InlineData("inner-create-fails", 1, 0); InlineData("reserve-fails", 1, 1)>]
     member _.``a fallible constructor inside a List.Add argument reclaims every path once``
         (shape: string, ones: int, twos: int)
@@ -1398,7 +1401,7 @@ export func Main(in storage: Allocator): i32 {
             | "inner-create-fails" ->
                 "var list = Outer(1); unsafe Q_failQ { fail_after(1); } Insert(change list) catch { _ => { failed = 1; }, }; if failed == 1 and list.AsSpan().Count() == 0 { return 42; } return 0;"
             | "reserve-fails" ->
-                "var list = Outer(0); unsafe Q_reserveQ { fail_after(2); } Insert(change list) catch { _ => { failed = 1; }, }; if failed == 1 and list.AsSpan().Count() == 0 { return 42; } return 0;"
+                "var list = Outer(0); Insert(change list) catch { _ => { failed = 1; }, }; if failed == 1 and list.AsSpan().Count() == 0 { return 42; } return 0;"
             | other -> failwithf "unknown List.Add argument fixture %s" other
 
         let source =
@@ -1436,22 +1439,17 @@ export func Main(in storage: Allocator): i32 {
                 .Replace("tag <= 4", "tag <= 0")
                 .Replace(
                     "    if (count == 32 || size > sizeof(backing) - offset) return (void*)0;",
-                    "    if (fail_pending) { fail_pending = 0; pending_tag = 0; return (void*)0; }\n    if (count == 32 || size > sizeof(backing) - offset) return (void*)0;"
+                    "    if (fail_pending > 0) { fail_pending -= 1; if (fail_pending == 0) { pending_tag = 0; return (void*)0; } }\n    if (count == 32 || size > sizeof(backing) - offset) return (void*)0;"
                 )
                 .Replace(
                     "void tag_next(int value)",
-                    "static int fail_pending;\nvoid fail_next(void) { fail_pending = 1; }\nvoid tag_next(int value)"
+                    "static int fail_pending;\nvoid fail_after(int value) { fail_pending = value; }\nvoid tag_next(int value)"
                 )
 
         RuntimeSupport.buildAndRunRuntimeWithNative
             $"list-add-fallible-argument-{shape}"
             (source
-                .Replace(
-                    "BODY",
-                    body
-                        .Replace("Q_failQ", "\"the children allocation fails\"")
-                        .Replace("Q_reserveQ", "\"the children allocation succeeds and the reserve's fails\"")
-                )
+                .Replace("BODY", body.Replace("Q_failQ", "\"the children allocation fails\""))
                 .Replace("ONES", string ones)
                 .Replace("TWOS", string twos))
             native
