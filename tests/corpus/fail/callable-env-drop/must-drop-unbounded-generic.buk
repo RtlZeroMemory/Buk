@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM095
+// expect-error: SEM095 @ 11:16
 // CALLABLE-ENV-DROP-001: A `must_drop` value at an unbounded type parameter is SEM095.
 module Main;
 type Job = must_drop func take(): i32;

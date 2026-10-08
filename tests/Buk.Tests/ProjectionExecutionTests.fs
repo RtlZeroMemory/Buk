@@ -973,7 +973,7 @@ type ProjectionExecutionTests() =
     [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
     member _.``default noop capability is authenticated and equal source free``() =
         let source =
-            "module Cleanup.Api; @default_noop export interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } export func Through[T](take value: T, using cleanup: Cleanup[T]): i32 { cleanup.Cleanup(take value); return 42; } export func Forward[T](take value: T): T { return value; } export type Work = scoped must_drop noalloc no_panic no_trap func take(): i32; @must_drop export struct Resource { Value: i32; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } export func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; }"
+            "module Cleanup.Api; @default_noop export interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } export func Through[T](take value: T, using cleanup: Cleanup[T]): i32 { cleanup.Cleanup(take value); return 42; } export func Forward[T](take value: T): T { return value; } export type Work = scoped must_drop noalloc no_panic no_trap func take(): i32; @must_drop export struct Resource { Value: i32; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } export func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; } export type Plain = func take(): i32; export func InvokePlain(take work: Plain, using cleanup: Cleanup[Plain]): i32 { cleanup.Cleanup(take work); return 42; }"
 
         let context = SemanticContext.create ()
 
@@ -1386,6 +1386,21 @@ type ProjectionExecutionTests() =
 
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+            // CE5 by type (CALLABLE-ENV-DROP-001): an unmarked library callable type is
+            // obligation-free by its contract, so the default no-op admits a storage-owning
+            // closure by type through the projection, and the dropped work reclaims its List
+            // (a leak exits 103).
+            File.WriteAllText(
+                Path.Combine(tool, "src", "main.buk"),
+                "module Main; import Cleanup.Api.{InvokePlain}; func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); } export func Main(in storage: Allocator): i32 { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return InvokePlain([take xs] || Sum(take xs)); }"
+            )
+
+            let byType =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out-by-type"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run byType.ExecutablePath)
+
             for index, (rejected, expected) in
                 [ "module Main; import Cleanup.Api.{Consume, Invoke, Resource}; func Free(): i32 { return Invoke(|| 1); } func Owned(take resource: Resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } export func Main(): i32 { return Free(); }",
                   "SEM144"
@@ -1408,7 +1423,8 @@ type ProjectionExecutionTests() =
 
     // CALLABLE-ENV-DROP-001: the `must_drop` permission is equal source free. The producer's
     // `Hold(take job: Job)` and MustDrop-permitted `Keep[T]` admit a Resource-owning closure
-    // that the consumer disposes of, and its unmarked `Drop(take w: Work)` rejects one at the
+    // that the consumer disposes of, its unmarked `Drop(take w: Work)` and generic `G[T]` reclaim
+    // storage-owning closures they never invoke, and `Drop` rejects a Resource-owning one at the
     // consumer's capture (SEM418), with the producer source present and deleted alike.
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
     member _.``callable must_drop permission is equal source free``() =
@@ -1421,6 +1437,11 @@ type ProjectionExecutionTests() =
         let rejects =
             $"module Main; import Jobs.{{Drop}}; {resource} export func Main(): i32 {{ use r = Resource {{ Marker: 42 }}; return Drop([take r] || Release(take r)); }}"
 
+        // `param-drop` and the generic drop: storage-owning closures the producer's unmarked
+        // `Drop` and `G[T]` never invoke are reclaimed (a leak exits 103).
+        let drops =
+            "module Main; import Jobs.{Drop, G, Work}; func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); } func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); xs.AddReserved(2); return xs; } export func Main(in storage: Allocator): i32 { let a = Make(); let b = Make(); return Drop([take a] || Sum(take a)) + G[Work]([take b] || Sum(take b)); }"
+
         let root = Helpers.tempSourcePackage disposes
         let library = Path.Combine(root, "jobs")
         Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
@@ -1428,7 +1449,7 @@ type ProjectionExecutionTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Jobs; export type Work = func take(): i32; export type Job = must_drop func take(): i32; export func Drop(take w: Work): i32 { return 0; } export func Hold(take job: Job, go: bool): i32 { use held = take job; if go { return held(); } return 0; } export func Keep[T](take value: T): T requires T: MustDrop { return take value; }"
+            "module Jobs; export type Work = func take(): i32; export type Job = must_drop func take(): i32; export func Drop(take w: Work): i32 { return 0; } export func G[T](take t: T): i32 { return 42; } export func Hold(take job: Job, go: bool): i32 { use held = take job; if go { return held(); } return 0; } export func Keep[T](take value: T): T requires T: MustDrop { return take value; }"
         )
 
         File.WriteAllText(
@@ -1449,6 +1470,12 @@ type ProjectionExecutionTests() =
             |> List.exactlyOne
 
         let mainSource = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(mainSource, drops)
+
+        let dropped =
+            Service.build manifest (Path.Combine(root, "out-drops")) |> Helpers.get
+
+        Assert.Equal(42, Helpers.run dropped.ExecutablePath)
         File.WriteAllText(mainSource, rejects)
 
         let withSource =
@@ -1476,6 +1503,15 @@ type ProjectionExecutionTests() =
                 (Path.Combine(output, "source-free"))
 
         Assert.Equal(42, Helpers.run executable)
+
+        let droppedFree =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                (compile 3 drops |> Helpers.get).Artifact.ObjectBytes
+                []
+                (Path.Combine(output, "source-free-drops"))
+
+        Assert.Equal(42, Helpers.run droppedFree)
 
         match compile 2 rejects with
         | Error(ConsumerDiagnostics diagnostics) -> Assert.Equal(withSource, witness diagnostics)

@@ -609,6 +609,27 @@ type BackendTests() =
 
         Assert.True(Abi.plan wrongLayout (Helpers.codegenReady 42) |> Result.isError)
 
+    // CALLABLE-ENV-DROP-001 (B1): a capture-free closure converted to an unmarked `func take`
+    // carries a null cleanup word. Its storage reclaim is the guarded indirect cleanup call in
+    // the raw IR; the null check folds in the optimized IR, which keeps no indirect call.
+    [<Fact; Trait("Category", "LLVM"); Trait("Category", "Callable")>]
+    member _.``a capture-free closure reclaim folds to no cleanup call``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; type Work = func take(): i32; export func Main(): i32 { let w: Work = || 41; return 42; }"
+
+        let artifact =
+            Service.buildWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "o2"))
+            |> Helpers.get
+
+        let raw = artifact.RawLlvmText.Value |> Helpers.get
+        let optimized = artifact.LlvmText.Value |> Helpers.get
+        Assert.Contains("reclaim_callable_has_cleanup", raw)
+        Assert.Matches(@"call\s+void\s+%reclaim_callable_cleanup", raw)
+        Assert.DoesNotContain("reclaim_callable", optimized)
+        Assert.DoesNotMatch(@"call\s+void\s+%", optimized)
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "LLVM")>]
     member _.``backend rejects forged ABI before LLVM emission``() =
         let unit = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get

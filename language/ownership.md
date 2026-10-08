@@ -94,7 +94,12 @@ infallible, noalloc, panic-free, and trap-free; it may specialize to a no-op for
 grouped Arena backing and never recursively discharges semantic obligations in
 elements. String/List/map/OwnedBytes/Path/Box/builder backing therefore does not
 make the nominal value MustDrop merely because System or fixed storage is
-individually reclaimable.
+individually reclaimable. An owned unmarked `func take` callable is a storage
+owner too: its obligation-free environment is reclaimed exactly once through the
+callable descriptor's cleanup word wherever its holder dies without invoking it,
+on every exit (CE1, [callables](callables.md#the-obligation-permission-must_drop)).
+A `must_drop` callable is a MustDrop root instead, disposed of by invocation,
+`use` or transfer.
 
 A use-eligible type has one @cleanup role:
 
@@ -206,31 +211,34 @@ only for that obligation-free closed payload. Source declarations targeting
 `Unit` for a marked interface reject, preventing collision or provider hijack;
 explicit providers use their own nominal type and retain lexical precedence.
 
-For a callable payload, its contract type alone cannot prove this condition:
-two values with the same callable type may close over different environments.
-The call site therefore authenticates the exact bound callable value. A
-capture-free value is obligation-free; Look and Change captures borrow and do
-not transfer a cleanup obligation; each Take capture recursively contributes
-its owned cleanup obligations. A callable value whose concrete environment is
-not available for verification receives no default. This value-specific proof
-is repeated even when the generic application or compiler-owned conformance was
-already materialized, so an earlier capture-free call cannot authorize a later
-ownership-bearing closure of the same callable type. Only a `must_drop` callable
-type can hold an ownership-bearing environment
-([callables](callables.md#the-obligation-permission-must_drop)), and its
-payload keeps this proof. The witness's compiler-owned body disposes of its
-`must_drop` Take parameter through the callable's environment cleanup, never by
-a silent fall-through.
+For a callable payload, the obligation permission decides
+([callables](callables.md#the-obligation-permission-must_drop), decision CE5).
+An unmarked callable type admits only obligation-free environments, so its
+contract proves the condition by type: the default is admitted for every value
+of the type, also for a mutable or not-yet-initialized slot, and the dropped
+value's environment is reclaimed as storage (CE1). A `must_drop` callable type
+may hold an ownership-bearing environment, and two values of it may close over
+different environments, so its type proves nothing. At a one-shot boundary the
+call site therefore authenticates the exact bound value: a capture-free value
+is obligation-free, Look and Change captures borrow and transfer no cleanup
+obligation, and each Take capture recursively contributes its owned cleanup
+obligations; a value whose concrete environment is not available for
+verification receives no default. This value-specific proof is repeated even
+when the generic application or compiler-owned conformance was already
+materialized, so an earlier capture-free call cannot authorize a later
+ownership-bearing closure of the same type. The witness's compiler-owned body
+disposes of its `must_drop` Take parameter through the callable's environment
+cleanup, never by a silent fall-through.
 
 A policy captured for a mutable or not-yet-initialized payload slot must remain
 valid for every value that slot admits. No-op capture therefore requires
-obligation-freedom stable under the payload's type contract. Callable or other
-environment-dependent payloads require explicit Discharge at construction;
-proof about an initial value cannot authorize later resource-bearing
-replacements. Once captures policy before any initialization attempt or retry.
-The value-specific proof above remains valid for a one-shot boundary; it is
-not proof about unknown future contents. This rule belongs to the existing
-ownership checker and applies uniformly to captured-policy owners.
+obligation-freedom stable under the payload's type contract. A `must_drop`
+callable or another environment-dependent payload requires explicit Discharge
+at construction; proof about an initial value cannot authorize later
+resource-bearing replacements. Once captures policy before any initialization
+attempt or retry. The value-specific proof above remains valid for a one-shot
+boundary; it is not proof about unknown future contents. This rule belongs to
+the existing ownership checker and applies uniformly to captured-policy owners.
 
 The compiler may synthesize this no-op only for obligation-free T. A container
 holding MustDrop elements is an obligation carrier and may resolve abandoned

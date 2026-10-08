@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM227
+// expect-error: SEM227 @ 13:18
 // CALLABLE-ENV-DROP-001: Precedence 1 of 4: a repeatable expected type with a Take capture is SEM227 before the
 // escaping rule, SEM418 and SEM351.
 module Main;

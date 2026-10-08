@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM149
+// expect-error: SEM149 @ 8:5
 // CALLABLE-ENV-DROP-001: Reassigning a live `must_drop` Take parameter would drop its old value (SEM149).
 module Main;
 func Run(take job: must_drop func take(): i32): i32

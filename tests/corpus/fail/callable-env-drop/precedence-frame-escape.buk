@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
+// expect-error: SEM351 @ 13:5
 // CALLABLE-ENV-DROP-001: Precedence 4 of 4: with a `must_drop` type the closure is admitted, and returning it out of
 // its frame is SEM351.
 module Main;

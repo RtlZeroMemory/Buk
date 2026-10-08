@@ -634,14 +634,15 @@ type MirVerifierTests() =
         | Error message -> Assert.StartsWith("MIR056", message)
         | Ok _ -> failwith "borrowed view read acquired allocation ownership"
 
-    // A constructor's storage transfer must follow every operand that can exit. Source
-    // can no longer store a storage-capturing closure in a field (SEM321, K37 A20), so the
-    // product carries the owner itself; the forged MIR places a call after its transfer.
+    // A constructor's capture transfer must follow every operand that can exit. A
+    // storage-capturing closure is an obligation-free storage owner, so source stores it in a
+    // field again (CALLABLE-ENV-DROP-001 retired K37 A20's SEM321 rule); the forged MIR places
+    // a call after the closure's Take capture.
     [<Fact; Trait("Category", "MIR")>]
-    member _.``constructor storage transfer must follow call operands``() =
+    member _.``constructor capture transfer must follow call operands``() =
         let bound =
             Helpers.bind
-                "module Main; struct Output { Data: OwnedArray[i32]; Tag: i32; } func Later(divisor: i32): i32 { return 42; } func Make(take incoming: OwnedArray[i32]): usize { let tag = Later(1); let output = Output { Data: take incoming, Tag: tag }; output.Tag; return output.Data.Count(); } export func Main(): i32 { return 42; }"
+                "module Main; struct Output { Work: func take(): usize; Tag: i32; } func Later(divisor: i32): i32 { return 42; } func Invoke(take action: func take(): usize): usize { return action(); } func Make(take incoming: OwnedArray[i32]): usize { let tag = Later(1); let output = Output { Work: [take incoming] || incoming.Count(), Tag: tag }; output.Tag; return Invoke(take output.Work); } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -665,12 +666,12 @@ type MirVerifierTests() =
                     | MirProduct(typeId, fields) when typeId = output.TypeId ->
                         changed <- changed + 1
 
-                        let rec containsTransfer (value: MirValue) =
+                        let rec containsCapture (value: MirValue) =
                             match value.Kind with
-                            | MirTransfer(true, _, _) -> true
-                            | _ -> MirValue.children value |> List.exists containsTransfer
+                            | MirPass(_, Take, true, _, _) -> true
+                            | _ -> MirValue.children value |> List.exists containsCapture
 
-                        Assert.True(fields |> List.exists (snd >> containsTransfer))
+                        Assert.True(fields |> List.exists (snd >> containsCapture))
 
                         let fields =
                             fields
@@ -4227,6 +4228,105 @@ type MirVerifierTests() =
             Assert.True(removed > 0)
             Assert.StartsWith("MIR042", message)
         | Ok _ -> failwith "an unreclaimed storage-owning aggregate was admitted"
+
+    // CALLABLE-ENV-DROP-001 (CE1, spec "Verifier tripwires"): an unmarked `func take` local is a
+    // storage owner, and so is a Holder whose field is one (the shared reaching set); forging
+    // away the reclaim of either at its controlled exit is MIR042.
+    [<Theory;
+      InlineData("callable-local");
+      InlineData("holder-field");
+      Trait("Category", "MIR");
+      Trait("Category", "Callable")>]
+    member _.``unreclaimed callable storage owners are rejected at a controlled exit``(shape: string) =
+        let binding =
+            match shape with
+            | "callable-local" -> "let w: Work = [take b] || Read(take b); return 42;"
+            | _ -> "let h = Holder { W: [take b] || Read(take b), Id: 1 }; return h.Id + 41;"
+
+        let source =
+            $"module Main; type Work = func take(): i32; struct Holder {{ W: Work; Id: i32; }} func Read(take b: Box[i32]): i32 {{ return b.IntoInner(); }} func Run(in storage: Allocator): i32 {{ let b = Box[i32].Create(5) catch {{ _ => trap, }}; {binding} }} export func Main(in storage: Allocator): i32 {{ return Run(); }}"
+
+        let ready = Helpers.codegenReadySource source
+        let mutable removed = 0
+
+        let rewrite (body: UncheckedMir) =
+            let owners =
+                body.Types
+                |> List.filter (fun definition ->
+                    match definition.Kind with
+                    | MirCallable contract -> shape = "callable-local" && contract.Invocation = Take
+                    | _ -> shape = "holder-field" && definition.Name = "Holder")
+                |> List.map _.TypeId
+                |> Set.ofList
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.filter (function
+                                                | MirStorageReclaim place when owners.Contains place.Type ->
+                                                    removed <- removed + 1
+                                                    false
+                                                | _ -> true) }) }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked rewrite ready with
+        | Error message ->
+            Assert.True(removed > 0)
+            Assert.StartsWith("MIR042", message)
+        | Ok _ -> failwith $"an unreclaimed callable storage owner ({shape}) was admitted"
+
+    // CALLABLE-ENV-DROP-001 (CE8, spec "Verifier tripwires"): a closure typed as an unmarked
+    // callable holds an obligation-free environment, so its cleanup plan may not run a static
+    // `@cleanup` action. Forging the `must_drop` permission (and its root) off the type of a
+    // Resource-owning closure leaves such an action in an unmarked plan: MIR079.
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Callable")>]
+    member _.``an unmarked closure plan cannot run a static cleanup action``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } export func Main(): i32 { use first = Resource { Value: 42 }; use action: scoped must_drop func take(): i32 = [take first] || Consume(take first); return action(); }"
+
+        let valid = Pipeline.value ready
+
+        Assert.Contains(
+            valid.Functions |> List.collect _.Blocks |> List.collect _.Instructions,
+            function
+            | MirInitializeLocal(_, { Kind = MirClosedThunk(_, _, _, _, cleanup) })
+            | MirStoreLocal(_, { Kind = MirClosedThunk(_, _, _, _, cleanup) }) ->
+                cleanup.Actions
+                |> List.exists (function
+                    | MirClosureStaticCleanup _ -> true
+                    | _ -> false)
+            | _ -> false
+        )
+
+        let mutable flipped = 0
+
+        let forged =
+            { valid with
+                Types =
+                    valid.Types
+                    |> List.map (fun definition ->
+                        match definition.Kind with
+                        | MirCallable contract when contract.MustDrop ->
+                            flipped <- flipped + 1
+
+                            { definition with
+                                Kind = MirCallable { contract with MustDrop = false }
+                                MustDropRoot = false }
+                        | _ -> definition) }
+
+        Assert.Equal(1, flipped)
+
+        match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
+        | Error problem -> Assert.Contains("MIR079", problem)
+        | Ok _ -> failwith "an unmarked closure plan ran a static cleanup action"
 
     // CALLABLE-ENV-DROP-001: the HIR twin of SEM418. A closed thunk typed as an unmarked
     // callable may not take an obligation-class capture; forging the `must_drop` permission

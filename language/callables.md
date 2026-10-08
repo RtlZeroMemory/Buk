@@ -326,6 +326,15 @@ func Run(must_drop func take job(): i32): i32 { return job(); }  // declaration-
 func Hold(take job: scoped must_drop func take(): i32) { use held = take job; }
 ```
 
+- **Environment lifetime.** The memory of a closure environment outlives every
+  holder of a callable value that refers to it, on every path, including
+  suspension, resumption, cancellation and loop iteration. BF-G12 owns it in
+  synchronous code (SEM351 rejects every return, failure or store that outlives
+  the creating frame), the async frame placement in suspending code (an
+  environment that may be live across a suspension is a frame field, or the
+  shape is rejected), and the loop placement across iterations. Storage reclaim
+  (below) reads an environment at its holder's death and relies on this
+  invariant; it never frees the environment's own memory.
 - **Environment classes.** Only Take captures matter, and each is classified by
   its captured **type**. Copy, view, span, pointer and `Allocator` captures,
   borrow-only callables and a MoveOnly value that owns no storage and carries no
@@ -336,6 +345,27 @@ func Hold(take job: scoped must_drop func take(): i32) { use held = take job; }
   `Shared`/`Weak`, a `must_drop` callable, a MustDrop-permitted type parameter
   and any aggregate containing one are class obligation; a missing definition or
   an exhausted classification walk fails closed as obligation.
+- **Storage reclaim (CE1).** An owned unmarked `func take` value holds an
+  obligation-free environment and is a storage owner. A Take invocation
+  consumes the environment: the body receives the captures as owned parameters
+  and disposes of them, and nothing is reclaimed afterwards on any edge. Every
+  other end of ownership reclaims the environment exactly once through the
+  callable descriptor's cleanup word: the end of a parameter, local or pattern
+  binding that still owns it, the old value of a reassigned `var`, field or
+  `MutView.Set`/`Replace` slot, a discarded temporary, the reclaim of an
+  aggregate, union case, tuple, fixed array, `Box`, `List`, `OwnedArray` or
+  `SmallList` holding it, a template's drop of a `T` that an instance makes a
+  callable, and every controlled exit (`return`, typed failure,
+  `break`/`continue`, controlled Panic, cancellation of a suspended frame).
+  Before call entry the caller owns an argument, after entry the callee does,
+  so a later argument that fails makes the caller reclaim the closure. The word
+  runs only verified storage reclaim (no user code; MIR079 enforces it by type),
+  is Direct, infallible, noalloc, no_panic and no_trap, and is null for a
+  borrow-only or capture-free environment. The reclaim is an indirect call
+  because a callable type is visibly dynamic (one type, many bodies), as the
+  erased cleanup above already is. `use` of an unmarked callable stays admitted
+  and registers the same word. A fallible function still owes each un-invoked
+  callable Take parameter a failure disposition (SEM174), as for a `List`.
 - **Admission.** Where a closure literal (or an adopted known body) is converted
   to a callable type, an environment with an obligation-class capture needs a
   `must_drop` type: converting it to an unmarked type is SEM418 at the first

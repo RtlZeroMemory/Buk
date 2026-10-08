@@ -621,6 +621,46 @@ type SemanticClosureTests() =
             bare.Notes
         )
 
+    // CALLABLE-ENV-DROP-001 (CE8, early review s1 F2 / s2 F6): SEM418's related note points at
+    // the source that declares the expected type: a `let` annotation, the callee's parameter for
+    // an argument, and the struct field for a field initializer. An alias or a type parameter
+    // gives no separate origin (type identities are structural); an imported callee none.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``SEM418 relates the annotation, parameter or field that declares the expected type``() =
+        let prefix =
+            "module Main; @must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } } func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; } "
+
+        let relatedText (body: string) =
+            let source = prefix + body + " export func Main(): i32 { return 42; }"
+
+            match Helpers.bind source with
+            | Error diagnostics ->
+                let problem =
+                    Assert.Single(diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM418"))
+
+                let related = Assert.Single(problem.Related)
+                Assert.Equal("the expected type is declared here", related.Label)
+                source.Substring(related.Span.Start, related.Span.Length)
+            | Ok _ -> failwithf "expected SEM418 for %s" body
+
+        Assert.Equal(
+            "scoped func take(): i32",
+            relatedText
+                "func Run(take r: Resource): i32 { let w: scoped func take(): i32 = [take r] || Release(take r); return 0; }"
+        )
+
+        Assert.Equal(
+            "take w: scoped func take(): i32",
+            relatedText
+                "func Drop(take w: scoped func take(): i32): i32 { return 0; } func Run(take r: Resource): i32 { return Drop([take r] || Release(take r)); }"
+        )
+
+        Assert.Equal(
+            "Second: scoped func take(): i32;",
+            relatedText
+                "struct Holder { First: i32; Second: scoped func take(): i32; } func Run(take r: Resource): i32 { let h = Holder { First: 1, Second: [take r] || Release(take r) }; return h.First; }"
+        )
+
     // CALLABLE-ENV-DROP-001 (CE9, CE8): SEM419 on a repeatable callable type, and the
     // permission note on a coercion that would narrow a `must_drop` value.
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]

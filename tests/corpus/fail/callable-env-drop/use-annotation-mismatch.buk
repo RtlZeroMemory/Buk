@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM022
+// expect-error: SEM022 @ 9:5
 // CALLABLE-ENV-DROP-001: An annotated `use` whose initializer has another type is the binding mismatch.
 module Main;
 type Job = must_drop func take(): i32;

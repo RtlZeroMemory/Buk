@@ -293,12 +293,24 @@ all frame/scheduler machinery; a Suspending selection retains the suspension
 path. Unresolved or runtime-erased Selectable execution is rejected before
 Primitive MIR.
 
-One predicate names the storage owners (`MirStorageOwners` in `MirModel`):
-`Box`, `List` and `OwnedArray` roots and every aggregate that reaches one.
-`MirTransforms` reclaims by it, `LayoutPlan` seeds its roots from it, and
-`MIR042` checks over its reaching set that no such owner, root or aggregate,
-survives a controlled exit unreclaimed. A `must_drop` callable is a MustDrop
-root, so `MIR055` covers it like any MustDrop owner.
+One predicate names the storage owners (`MirStorageOwners` in `MirFacts`):
+`Box`, `List`, `OwnedArray` and unmarked `func take` callable roots
+(`CallableContract.storageRoot`, CE1) and every aggregate that reaches one
+through a field, a case field, a SmallList payload or a non-empty fixed-array
+element. `MirTransforms` reclaims by it (a callable root's reclaim discharges its
+environment through the descriptor's cleanup word), the verifiers' storage-reachable
+set (`MirFacts.storageReachableTypes`) and `LayoutPlan`'s storage and discharge
+seeds read it, and `MIR042` checks over its reaching set that no such owner,
+root or aggregate, survives a controlled exit unreclaimed. A closure plan
+reclaims an unmarked callable Take capture (`Reclaims`) and keeps an action only
+for an obligation-class one; `MIR079` rejects a semantic action (a static
+`@cleanup`, a deferred thunk, an intrinsic discharge or a nested `must_drop`
+callable cleanup) in the plan of a closure typed as an unmarked callable, and
+accepts an unmarked callable capture either reclaimed or disposed of by a moved
+`use` registration. A `must_drop` callable is a MustDrop root, so `MIR055`
+covers it like any MustDrop owner. A `use`-bound Take callable on a failure edge
+is disposed of by the expanded `MirCallableDischarge` that the call contracts
+read (`EnvironmentDischarged`).
 
 Primitive elaborates compiler-owned StorageReclaim at final storage-owner
 death, static LIFO semantic cleanup for armed `use`/`defer` on normal,

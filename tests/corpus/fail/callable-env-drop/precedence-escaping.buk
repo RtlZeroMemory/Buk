@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM299
+// expect-error: SEM299 @ 13:17
 // CALLABLE-ENV-DROP-001: Precedence 2 of 4 (B5): a capturing closure to an `escaping` unmarked Take parameter is the
 // escaping-contract rejection before SEM418.
 module Main;

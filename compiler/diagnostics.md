@@ -65,7 +65,7 @@ The binder owns these codes ([callables](../language/callables.md#the-obligation
 
 | Code | Error |
 | --- | --- |
-| `SEM418` | A closure environment with an obligation-class Take capture (classified by the captured type) converted to an unmarked callable type, at the first such capture: the capture-list entry, or an inferred capture's first consuming `take` in the body. The message names the capture, its type, the obligation path ("through field 'File' (Handle)", "through callable 'job' (...)") and the expected callable type; a related span marks the expected type's origin where the binder has one in the same file (an annotation or a declared result); the help suggests declaring the type `must_drop`, invoking the closure there, or keeping the value outside the closure. Variant: an obligation-class capture with no canonical cleanup the binding package can see ("which has no canonical cleanup, so no callable type can hold it") is rejected for every callable type, with the help to consume it first or pass it as an argument |
+| `SEM418` | A closure environment with an obligation-class Take capture (classified by the captured type) converted to an unmarked callable type, at the first such capture: the capture-list entry, or an inferred capture's first consuming `take` in the body. The message names the capture, its type, the obligation path ("through field 'File' (Handle)", "through callable 'job' (...)") and the expected callable type; a related span marks the expected type's origin where the binder has one in the same file (a `let`/`use` annotation, a declared result, the callee's parameter for an argument, or the struct field for a field initializer; an imported callee or field has none, and an alias or type-parameter origin is not emitted because callable type identities are structural); the help suggests declaring the type `must_drop`, invoking the closure there, or keeping the value outside the closure. Variant: an obligation-class capture with no canonical cleanup the binding package can see ("which has no canonical cleanup, so no callable type can hold it") is rejected for every callable type, with the help to consume it first or pass it as an argument |
 | `SEM419` | `must_drop` on a `func` or `func change` type, at the `must_drop` token: a repeatable callable cannot take ownership of its environment |
 
 An existing `must_drop` value coerced to an unmarked callable type keeps the
@@ -79,6 +79,14 @@ the existing MustDrop codes (SEM166, SEM170, SEM149, SEM203, SEM174, SEM095,
 SEM144, SEM306). The HIR closure verification (`HIR079`) rejects a closed thunk
 typed as an unmarked callable with an obligation-class capture, an invariant
 that source cannot reach.
+
+`SEM321` is retired (CALLABLE-ENV-DROP-001, CE1). It rejected an
+ownership-bearing closure bound by `let` unless the next statement invoked it,
+and K37 A20 extended it to every store into an aggregate or storage owner. An
+unmarked callable's environment is now obligation-free by its type and is
+reclaimed as storage wherever its holder dies, so storing or dropping one is
+admitted; an obligation-carrying environment needs a `must_drop` type (SEM418),
+whose holders follow the MustDrop codes above. The code is not reused.
 
 ### MIR rejection classification
 

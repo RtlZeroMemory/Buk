@@ -326,9 +326,7 @@ module internal MirCallContracts =
                         // registration did, so a `use`-bound Take callable keeps its
                         // EnvironmentDischarged disposition after expansion.
                         | MirEvaluate { Kind = MirUnary(MirCallableDischarge,
-                                                        ({ Kind = MirTransfer(true,
-                                                                              _,
-                                                                              { Kind = MirLoadLocal local }) } as owner)) } when
+                                                        ({ Kind = MirTransfer(true, _, { Kind = MirLoadLocal local }) } as owner)) } when
                             (match Map.tryFind owner.Type typeDefinitions with
                              | Some { Kind = MirCallable contract } -> contract.Invocation = Take
                              | _ -> false)

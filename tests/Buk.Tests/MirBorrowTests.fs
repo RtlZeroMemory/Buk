@@ -1261,6 +1261,68 @@ type MirBorrowTests() =
         | Error problem -> Assert.Contains("HIR047", problem)
         | Ok _ -> failwith "caller cleanup ID leaked into the generated body"
 
+    // CALLABLE-ENV-DROP-001 (CE1): the storage variant of the plan test below. An unmarked
+    // closure that took a Box has a plan with one `Reclaims` entry and no action; CodegenReady
+    // rejects the plan with the reclaim omitted, and with a reclaim of a capture it did not take.
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR")>]
+    member _.``CodegenReady authenticates storage-only closure environment plans``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Read(take b: Box[i32]): i32 { return b.IntoInner(); } func Run(in storage: Allocator): i32 { let b = Box[i32].Create(5) catch { _ => trap, }; let action: func take(): i32 = [take b] || Read(take b); return action() + 37; } export func Main(in storage: Allocator): i32 { return Run(); }"
+
+        let valid = Pipeline.value ready
+
+        let captures, cleanup =
+            valid.Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (function
+                | MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) })
+                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) }) when not captures.IsEmpty ->
+                    Some(captures, cleanup)
+                | _ -> None)
+
+        Assert.Empty(cleanup.Actions)
+        Assert.Empty(cleanup.Origins)
+        let field, _ = Assert.Single(captures)
+        let reclaimed, _ = Assert.Single(cleanup.Reclaims)
+        Assert.Equal(field, reclaimed)
+
+        let forge rewrite =
+            let thunk (value: MirValue) =
+                match value.Kind with
+                | MirClosedThunk(target, captures, resultType, failureType, cleanup) when not captures.IsEmpty ->
+                    { value with
+                        Kind = MirClosedThunk(target, captures, resultType, failureType, rewrite cleanup) }
+                | _ -> value
+
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirInitializeLocal(local, value) ->
+                                                    MirInitializeLocal(local, thunk value)
+                                                | MirStoreLocal(local, value) -> MirStoreLocal(local, thunk value)
+                                                | instruction -> instruction) }) }) }
+
+        for name, forged in
+            [ "omitted", forge (fun cleanup -> { cleanup with Reclaims = [] })
+              "foreign",
+              forge (fun cleanup ->
+                  { cleanup with
+                      Reclaims = cleanup.Reclaims |> List.map (fun (_, typeId) -> FieldId.create 999, typeId) }) ] do
+            match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
+            | Error problem -> Assert.Contains("MIR079", problem)
+            | Ok _ -> failwith $"CodegenReady admitted a {name} closure storage reclaim"
+
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR")>]
     member _.``CodegenReady authenticates closure environment cleanup plans``() =
         let context = Helpers.semanticContext ()

@@ -215,6 +215,193 @@ export func Main(in storage: Allocator): i32 {
     }
 }"""
 
+    // CALLABLE-ENV-DROP-001 oracle programs (spec "Exactly-once native oracles"). Tag 1 (and 2
+    // for a second closure) marks each captured allocation; the oracle's every-allocation rule
+    // also checks the closure environments' own blocks. A Panic row runs under `Guarded`, whose
+    // must-drop guard checks the counts on the panic edge and exits 42 there (43 otherwise).
+    static let environmentSource =
+        """@link(test) module Main;
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func exit_if_released(tag: i32, expected: i32, cleanups: i32): C.Void [noalloc, no_panic, no_trap];
+type Work = func take(): i32;
+type Fallible = func take(): i32 fails E;
+type Job = must_drop func take(): i32;
+union E { Bad }
+struct Holder { W: Work; Id: i32; }
+union Slot { Empty, Full(Work) }
+@must_drop struct Resource {
+    Value: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "count semantic cleanup independently of backing release" { mark_cleanup(self.Value); }
+        return;
+    }
+}
+@must_drop struct Sentinel {
+    Tag: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "the panic edge released the environment before this earlier-declared cleanup" { exit_if_released(self.Tag, 1, CLEANUPS); }
+        return;
+    }
+}
+func Flag(): bool { return true; }
+func Big(): i32 { return 2147483647; }
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(tag: i32, in storage: Allocator): List[i32] {
+    unsafe "tag the captured storage" { tag_next(tag); }
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Release(take r: Resource, take xs: List[i32]): i32 { r.Close(); return Sum(take xs); }
+func Pass(take w: Work): Work { return w; }
+func Drop(take w: Work): i32 { return 0; }
+func Invoke(take w: Work): i32 { return w(); }
+func InvokeFallible(take w: Fallible): i32 fails E { return try w(); }
+func Maybe(take w: Work, go: bool): i32 { if go { return w(); } return 0; }
+func G[T](take t: T): i32 { return 0; }
+func Fails(take w: Work): i32 fails E { use held = take w; fail E.Bad; }
+func Next(): i32 fails E { fail E.Bad; }
+func Two(take w: Work, n: i32): i32 { return w() + n; }
+func Boom(take w: Work, n: i32): i32 { let y = n + 1; return w() + y; }
+func Replace(change h: Holder, take w: Work) { h.W = w; }
+func Pick(take s: Slot): i32 { return match s { .Full(w) => 0, .Empty => 0, }; }
+func Keep(take job: Job): i32 { use held = take job; return 0; }
+func Call(take job: Job): i32 { return job(); }
+func ForwardOnce(take job: Job): i32 { return Keep(take job); }
+func ForwardTwice(take job: Job): i32 { return ForwardOnce(take job); }
+func Hold(take job: Job, n: i32): i32 { use held = take job; let y = n + 1; return held() + y; }
+func Run(in storage: Allocator): i32 fails E {
+    BODY
+}
+func Guarded(in storage: Allocator): i32 fails E {
+    use guard = Sentinel { Tag: 1 };
+    return try Run();
+}
+export func Main(in storage: Allocator): i32 {
+    let result = ENTRY() catch { _ => 42, };
+    unsafe "every captured allocation and environment is released exactly once" {
+        if result != 42 { return 2; }
+        if frees(1) != ONES or frees(2) != TWOS { return 3; }
+        if allocation_errors() != 0 or duplicate_frees() != 0 { return 4; }
+        if cleanup_count() != CLEANUPS { return 5; }
+    }
+    return result;
+}"""
+
+    static let environmentExitHook =
+        "\nvoid exit_if_released(int tag, int expected, int expected_cleanups) {\n    int code = frees(tag) == expected && duplicates == 0 && cleanups == expected_cleanups ? 42 : 43;\n#ifdef _WIN32\n    ExitProcess((unsigned int)code);\n#else\n    extern void _exit(int);\n    _exit(code);\n#endif\n}\n"
+
+    // Builds and runs one environment oracle row; `tags` is the oracle's distinct-tag count
+    // (0 for a loop that allocates one tag repeatedly).
+    static let runEnvironmentOracle name (body: string) (entry: string) (ones: int) (twos: int) (cleanups: int) =
+        let tags =
+            if ones > 1 then 0
+            elif twos > 0 then 2
+            else 1
+
+        let source =
+            environmentSource
+                .Replace("BODY", body)
+                .Replace("ENTRY", entry)
+                .Replace("ONES", string ones)
+                .Replace("TWOS", string twos)
+                .Replace("CLEANUPS", string cleanups)
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            name
+            source
+            (allocationOracle.Replace("tag <= 4", $"tag <= {tags}") + environmentExitHook)
+            (RuntimeSupport.expectExit 42)
+
+    // The async oracle: `Hold` keeps a closure across `await runtime.Yield()`; with FRAME_SLOTS 3
+    // the runtime cancels the suspended frame (the continuation is never reached), with 8 it
+    // completes. Either way every capture is released once and a `must_drop` local cleans once.
+    static let asyncEnvironmentSource =
+        """@link(test) module Main;
+import Std.Kernel.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func after_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+type Work = func take(): i32;
+type Job = must_drop func take(): i32;
+struct Holder { W: Work; Id: i32; }
+union Slot { Empty, Full(Work) }
+@must_drop struct Resource {
+    Value: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "count semantic cleanup independently of backing release" { mark_cleanup(self.Value); }
+        return;
+    }
+}
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take rejected: RuntimeHostBody[C,i32,i32]) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(tag: i32, in storage: Allocator): List[i32] {
+    unsafe "tag the captured list storage" { tag_next(tag); }
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func MakeArray(tag: i32, in storage: Allocator): OwnedArray[i32] {
+    unsafe "tag the captured array storage" { tag_next(tag); }
+    return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+}
+func Release(take r: Resource, take values: OwnedArray[i32]): i32 { r.Close(); return Head(values.AsSpan()); }
+func Pass(take w: Work): Work { return w; }
+func Drain(take fs: List[Work]): i32 { var total = 0; for f in take fs { total = total + f(); } return total; }
+func Hold[C](runtime: Runtime[C], in storage: Allocator): i32 {
+    BODY
+}
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 {
+    let result = await Hold(runtime, in: storage);
+    return result;
+}
+func Recover(take error: RuntimeRunError[i32]): i32 {
+    return match error {
+        .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, },
+        _ => 0,
+    };
+}
+export func Main(in storage: Allocator): i32 {
+    let config = RuntimeConfig.Create(1, 8, FRAME_SLOTS, 4096) catch { _ => trap, };
+    let result = RuntimeHost.Run[_,i32,i32](
+        config,
+        |runtime| await Serve(runtime, in: storage),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+    unsafe "every captured allocation is released exactly once after terminal runtime drain" {
+        if result != 42 { return 3; }
+        if body_count() != 1 { return 4; }
+        if after_count() != EXPECT_AFTER { return 5; }
+        if cleanup_count() != CLEANUPS { return 6; }
+        if frees(1) != 1 or duplicate_frees() != 0 { return 7; }
+        if allocation_errors() != 0 { return 8; }
+        return 42;
+    }
+}"""
+
     [<Theory>]
     [<InlineData(false)>]
     [<InlineData(true)>]
@@ -1916,4 +2103,275 @@ export func Main(in storage: Allocator): i32 {
             "runtime-checked-panic-cleanup"
             source
             native
+            (RuntimeSupport.expectExit 42)
+
+    // CALLABLE-ENV-DROP-001 (CE1; oracle rows O1-O10 and O15-O18): an unmarked `func take`
+    // value whose environment took storage releases that storage exactly once on every exit,
+    // with no semantic cleanup. O19 (`h.W()` beside a storage sibling) is not a run: moving `h.W`
+    // out of the Holder is the located SEM124 rejection `fail/callable-env-drop/invoke-field-sibling`.
+    [<Theory;
+      InlineData("O1-param-drop", 1, 0);
+      InlineData("O2-param-invoke", 1, 0);
+      InlineData("O3-conditional-true", 1, 0);
+      InlineData("O3-conditional-false", 1, 0);
+      InlineData("O4-var-overwrite", 1, 1);
+      InlineData("O5-struct-field", 1, 0);
+      InlineData("O5-union-payload", 1, 0);
+      InlineData("O5-box", 1, 0);
+      InlineData("O5-list", 1, 0);
+      InlineData("O6-nested-drop", 1, 0);
+      InlineData("O6-nested-invoke", 1, 0);
+      InlineData("O7-generic-drop", 1, 0);
+      InlineData("O8-failure-edge-use", 1, 0);
+      InlineData("O8-failure-before-entry", 1, 0);
+      InlineData("O9-callee-panic", 1, 0);
+      InlineData("O10-break", 1, 0);
+      InlineData("O10-continue", 3, 0);
+      InlineData("O15-body-fails", 1, 0);
+      InlineData("O15-body-panics", 1, 0);
+      InlineData("O16-caller-panic", 1, 0);
+      InlineData("O17-mutview-replace", 1, 1);
+      InlineData("O17-field-overwrite", 1, 1);
+      InlineData("O18-match-arm", 1, 0);
+      InlineData("O18-tuple", 1, 0)>]
+    member _.``callable environments reclaim their storage exactly once on every exit``
+        (shape: string, ones: int, twos: int)
+        =
+        let closure = "[take xs] || Sum(take xs)"
+
+        let body =
+            match shape with
+            | "O1-param-drop" -> $"let xs = Make(1); return Drop({closure}) + 42;"
+            | "O2-param-invoke" -> $"let xs = Make(1); return Invoke({closure}) + 40;"
+            | "O3-conditional-true" -> $"let xs = Make(1); return Maybe({closure}, true) + 40;"
+            | "O3-conditional-false" -> $"let xs = Make(1); return Maybe({closure}, false) + 42;"
+            | "O4-var-overwrite" ->
+                """let a = Make(1); let b = Make(2); var w = Pass([take a] || Sum(take a)); w = Pass([take b] || Sum(take b)); unsafe "the overwrite released the old environment only" { if frees(1) != 1 or frees(2) != 0 { return 1; } } return 40 + w();"""
+            | "O5-struct-field" -> $"let xs = Make(1); let h = Holder {{ W: {closure}, Id: 1 }}; return 41 + h.Id;"
+            | "O5-union-payload" -> $"let xs = Make(1); let s = Slot.Full({closure}); return 42;"
+            | "O5-box" ->
+                $"let xs = Make(1); let boxed = Box[Work].Create({closure}) catch {{ _ => trap, }}; return 42;"
+            | "O5-list" ->
+                $"let xs = Make(1); var works = List[Work].Create(1) catch {{ _ => trap, }}; works.AddReserved({closure}); return 42;"
+            | "O6-nested-drop" ->
+                $"let xs = Make(1); let inner: Work = {closure}; return Drop([take inner] || inner() + 1) + 42;"
+            | "O6-nested-invoke" ->
+                $"let xs = Make(1); let inner: Work = {closure}; return Invoke([take inner] || inner() + 38) + 2;"
+            | "O7-generic-drop" -> $"let xs = Make(1); return G[Work]({closure}) + 42;"
+            | "O8-failure-edge-use" -> $"let xs = Make(1); return try Fails({closure});"
+            | "O8-failure-before-entry" -> $"let xs = Make(1); return Two({closure}, try Next());"
+            | "O9-callee-panic" -> $"let xs = Make(1); return Boom({closure}, Big());"
+            | "O10-break" ->
+                $"while true {{ let xs = Make(1); let w = Pass({closure}); if Flag() {{ break; }} }} return 42;"
+            | "O10-continue" ->
+                $"var i = 0; while i < 3 {{ i = i + 1; let xs = Make(1); let w = Pass({closure}); if Flag() {{ continue; }} return 0; }} return 42;"
+            | "O15-body-fails" ->
+                "let xs = Make(1); return try InvokeFallible([take xs] || { let n = Sum(take xs); if n == 2 { fail E.Bad; } return n; });"
+            | "O15-body-panics" ->
+                "let xs = Make(1); return Invoke([take xs] || { let n = Sum(take xs); if n == 2 { panic; } return n; });"
+            | "O16-caller-panic" ->
+                $"let xs = Make(1); let w = Pass({closure}); let n = Big(); let y = n + 1; return w() + y;"
+            | "O17-mutview-replace" ->
+                """let a = Make(1); let b = Make(2); let initial: Work = [take a] || Sum(take a); var slots: [Work; 1] = [initial]; var span = slots.AsMutableSpan(); let cell = match span.GetMutChecked(0) { .Some(item) => item, .None => trap, }; let old = cell.Replace([take b] || Sum(take b)); unsafe "the replaced value is live until it is dropped" { if frees(1) != 0 or frees(2) != 0 { return 1; } } let dropped = Drop(take old); unsafe "the dropped old value released its environment only" { if frees(1) != 1 or frees(2) != 0 { return 1; } } return 42 + dropped;"""
+            | "O17-field-overwrite" ->
+                """let a = Make(1); let b = Make(2); var h = Holder { W: [take a] || Sum(take a), Id: 1 }; Replace(change h, Pass([take b] || Sum(take b))); unsafe "the field store released the old environment only" { if frees(1) != 1 or frees(2) != 0 { return 1; } } return h.Id + 41;"""
+            | "O18-match-arm" -> $"let xs = Make(1); return Pick(Slot.Full({closure})) + 42;"
+            | "O18-tuple" -> $"let xs = Make(1); let t: (Work, i32) = ({closure}, 42); let (w, n) = t; return n;"
+            | other -> failwithf "unknown callable environment exit %s" other
+
+        let entry =
+            if shape.EndsWith "-panic" || shape.EndsWith "-panics" then
+                "Guarded"
+            else
+                "Run"
+
+        runEnvironmentOracle $"callable-env-{shape}" body entry ones twos 0
+
+    // CALLABLE-ENV-DROP-001 (CE2; oracle rows O11-O14): a `must_drop` callable whose environment
+    // took a Resource and a List cleans the Resource exactly once and releases the List once,
+    // whether `use` cleans it un-invoked (O11), the body runs (O12), it is forwarded twice and
+    // then `use`d (O13), or a `use`-covered parameter meets a controlled Panic (O14).
+    [<Theory;
+      InlineData("O11-use-in-callee");
+      InlineData("O12-invoked");
+      InlineData("O13-forwarded-twice");
+      InlineData("O14-use-across-panic")>]
+    member _.``must_drop callable environments clean up exactly once``(shape: string) =
+        let closure = "[take r, take xs] || Release(take r, take xs)"
+        let prefix = "use r = Resource { Value: 7 }; let xs = Make(1); "
+
+        let body =
+            match shape with
+            | "O11-use-in-callee" -> prefix + $"return Keep({closure}) + 42;"
+            | "O12-invoked" -> prefix + $"return Call({closure}) + 40;"
+            | "O13-forwarded-twice" -> prefix + $"return ForwardTwice({closure}) + 42;"
+            | "O14-use-across-panic" -> prefix + $"let n = Big(); return Hold({closure}, n);"
+            | other -> failwithf "unknown must_drop callable exit %s" other
+
+        let entry = if shape.EndsWith "-panic" then "Guarded" else "Run"
+        runEnvironmentOracle $"callable-env-{shape}" body entry 1 0 1
+
+    // CALLABLE-ENV-DROP-001 (CE5; oracle row O20): `Thread.Scope` with a List-owning body and the
+    // default `bodyDischarge`. A capacity whose backing the oracle refuses rejects the body before
+    // entry, and the default witness releases its List exactly once; the admitted row invokes
+    // the body, which releases it.
+    [<Theory; InlineData(1000000, 0); InlineData(1, 1)>]
+    member _.``thread scope default discharge releases a rejected body's storage once``(capacity: int, bodies: int) =
+        let source =
+            """@link(test) module Main;
+import Std.Thread.{Scope, ThreadScopeOutcome};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(tag: i32, in storage: Allocator): List[i32] {
+    unsafe "tag the body's captured storage" { tag_next(tag); }
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError {
+    let xs = Make(1);
+    Consume(take try Scope[i32](CAPACITY, [take xs] |scope| {
+        unsafe "observe the body invocation" { mark_body(); }
+        let n = Sum(take xs);
+    }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run() catch { _ => 42, };
+    unsafe "the body's List is released exactly once, invoked or rejected" {
+        if result != 42 { return 2; }
+        if body_count() != BODIES { return 3; }
+        if frees(1) != 1 or allocation_errors() != 0 or duplicate_frees() != 0 { return 4; }
+        if cleanup_count() != 0 { return 5; }
+    }
+    return result;
+}"""
+
+        RuntimeSupport.buildAndRunThreadWithNative
+            $"callable-env-scope-default-{capacity}"
+            (source.Replace("CAPACITY", string capacity).Replace("BODIES", string bodies))
+            (allocationOracle.Replace("tag <= 4", "tag <= 1"))
+            (RuntimeSupport.expectExit 42)
+
+    // CALLABLE-ENV-DROP-001 (oracle row O21): closures held across `await`. The four placement
+    // shapes (field, union, List, call result) and an unmarked local that took an OwnedArray
+    // release their capture once on completion (FRAME_SLOTS 8) and on cancellation while
+    // suspended (FRAME_SLOTS 3, the continuation never runs); a `must_drop` local bound by `use`
+    // also cleans its Resource once. The loop shape is the located rejection
+    // `fail/callable-env-drop/async-loop-*`. O22 (cancellation inside an awaited `w()` of a
+    // suspending Take callable) cannot be built: awaiting any suspending Take callable value is
+    // the internal MIR052 "taken callable has no canonical rollback place" on the slice base too,
+    // whatever the environment (completion matrix, deferral).
+    [<Theory;
+      InlineData("field", 8, 1, 0);
+      InlineData("field", 3, 0, 0);
+      InlineData("union", 8, 1, 0);
+      InlineData("union", 3, 0, 0);
+      InlineData("list", 8, 1, 0);
+      InlineData("list", 3, 0, 0);
+      InlineData("call-result", 8, 1, 0);
+      InlineData("call-result", 3, 0, 0);
+      InlineData("local", 8, 1, 0);
+      InlineData("local", 3, 0, 0);
+      InlineData("must-drop-local", 8, 1, 1);
+      InlineData("must-drop-local", 3, 0, 1)>]
+    member _.``callable environments held across await release once on completion and cancellation``
+        (shape: string, slots: int, after: int, cleanups: int)
+        =
+        let suspend =
+            """unsafe "the closure is live before the suspension" { mark_body(); } await runtime.Yield(); unsafe "the continuation resumed" { mark_after(); }"""
+
+        let body =
+            match shape with
+            | "field" ->
+                $"let xs = Make(1); let h = Holder {{ W: [take xs] || Sum(take xs), Id: 1 }}; {suspend} let f = h.W; return f() + 40;"
+            | "union" ->
+                $"let xs = Make(1); let s = Slot.Full([take xs] || Sum(take xs)); {suspend} return match s {{ .Full(f) => f() + 40, .Empty => 0, }};"
+            | "list" ->
+                $"let xs = Make(1); var fs = List[Work].Create(1) catch {{ _ => trap, }}; fs.AddReserved([take xs] || Sum(take xs)); {suspend} return Drain(take fs) + 40;"
+            | "call-result" -> $"let xs = Make(1); let w = Pass([take xs] || Sum(take xs)); {suspend} return w() + 40;"
+            | "local" -> $"let a = MakeArray(1); let w: Work = [take a] || Head(a.AsSpan()); {suspend} return w();"
+            | "must-drop-local" ->
+                $"use r = Resource {{ Value: 7 }}; let a = MakeArray(1); use w: Job = [take r, take a] || Release(take r, take a); {suspend} return w();"
+            | other -> failwithf "unknown async callable placement %s" other
+
+        let source =
+            asyncEnvironmentSource
+                .Replace("BODY", body)
+                .Replace("FRAME_SLOTS", string slots)
+                .Replace("EXPECT_AFTER", string after)
+                .Replace("CLEANUPS", string cleanups)
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"callable-env-async-{shape}-{slots}"
+            source
+            (allocationOracle.Replace("tag <= 4", "tag <= 1"))
+            (RuntimeSupport.expectExit 42)
+
+    // CALLABLE-ENV-DROP-001 (CE7; oracle row O23): `Thread.Spawn` of a storage-owning closure,
+    // joined, releases its List once inside the thread's invocation; a resource-owning closure
+    // also cleans its Resource exactly once.
+    [<Theory; InlineData("storage", 0); InlineData("resource", 1)>]
+    member _.``thread spawn work releases its environment exactly once``(shape: string, cleanups: int) =
+        let locals, work =
+            if shape = "resource" then
+                "use r = Resource { Value: 7 }; let xs = Make(1);", "[take r, take xs] || Release(take r, take xs) + 40"
+            else
+                "let xs = Make(1);", "[take xs] || Sum(take xs) + 40"
+
+        let source =
+            """@link(test) module Main;
+import Std.Thread.{Spawn};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    Value: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "count semantic cleanup independently of backing release" { mark_cleanup(self.Value); }
+        return;
+    }
+}
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(tag: i32, in storage: Allocator): List[i32] {
+    unsafe "tag the work's captured storage" { tag_next(tag); }
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Release(take r: Resource, take xs: List[i32]): i32 { r.Close(); return Sum(take xs); }
+func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }
+func Run(in storage: Allocator): i32 {
+    LOCALS
+    return match Spawn(WORK, in: storage) {
+        .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, },
+        .NotStarted(failure) => Discard(take failure.Work),
+    };
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run();
+    unsafe "the joined work released its environment exactly once" {
+        if result != 42 { return 2; }
+        if frees(1) != 1 or allocation_errors() != 0 or duplicate_frees() != 0 { return 3; }
+        if cleanup_count() != CLEANUPS { return 4; }
+    }
+    return result;
+}"""
+
+        RuntimeSupport.buildAndRunThreadWithNative
+            $"callable-env-thread-spawn-{shape}"
+            (source.Replace("LOCALS", locals).Replace("WORK", work).Replace("CLEANUPS", string cleanups))
+            (allocationOracle.Replace("tag <= 4", "tag <= 1"))
             (RuntimeSupport.expectExit 42)

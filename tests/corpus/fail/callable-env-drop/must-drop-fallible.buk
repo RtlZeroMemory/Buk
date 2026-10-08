@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM174
+// expect-error: SEM174 @ 11:21
 // CALLABLE-ENV-DROP-001: A fallible callee that fails before invoking its `must_drop` parameter leaves it undisposed
 // (SEM174).
 module Main;

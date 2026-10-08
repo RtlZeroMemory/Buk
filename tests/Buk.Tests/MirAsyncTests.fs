@@ -742,6 +742,33 @@ type MirAsyncTests() =
 
         Assert.Equal(2, closureLocals.Length)
 
+        // CALLABLE-ENV-DROP-001 (CE1): the inner unmarked `Work` is a storage-class capture, so
+        // the outer closure's plan reclaims it and runs no action.
+        let callableTypes =
+            raw.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | MirCallable _ -> Some definition.TypeId
+                | _ -> None)
+            |> Set.ofList
+
+        let outerPlan =
+            raw.Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (function
+                | MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) })
+                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) }) when
+                    captures
+                    |> List.exists (fun (_, capture) -> callableTypes.Contains capture.Type)
+                    ->
+                    Some cleanup
+                | _ -> None)
+
+        Assert.Empty(outerPlan.Actions)
+        let _, reclaimed = Assert.Single(outerPlan.Reclaims)
+        Assert.Contains(reclaimed, callableTypes)
+
         Assert.Contains(
             plan.Fields,
             fun (field: AsyncFrameField) ->
@@ -1215,6 +1242,13 @@ type MirAsyncTests() =
                     fun diagnostic -> diagnostic.Id = (if description = "scalar" then "SEM320" else "SEM166")
                 )
             | Ok _ -> failwith $"{description} loop admitted aliased closure environment generations"
+
+        // CALLABLE-ENV-DROP-001: the storage twin of the owned row. An unmarked closure that
+        // took a Box is a storage owner that each iteration reclaims, so one generation is live
+        // at the suspension and the loop reaches CodegenReady (A23/A24's generation rule).
+        "module Main; type Work = scoped func take(): i32; func Read(take b: Box[i32]): i32 { return b.IntoInner(); } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter, in storage: Allocator): i32 { var index = 0; while index < 2 { let b = Box[i32].Create(index) catch { _ => trap, }; let current: Work = [take b] || Read(take b); if index == 0 { index = 1; } else { let resumed = await waiter.Wait(); resumed; return current(); } } return 0; } export func Main(): i32 { return 42; }"
+        |> Helpers.codegenReadySource
+        |> ignore
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``a frame closure site may run again only after its earlier environment is no longer used``() =

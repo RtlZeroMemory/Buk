@@ -94,6 +94,21 @@ physical forms; their source elaboration remains upstream. The structured-scope
 and child plan helpers perform exact map lookups, and cleanup membership reads
 the Codegen dependency sets.
 
+A callable descriptor is `{ target, environment, cleanup }`. Every discharge of a
+callable environment goes through one route,
+`LlvmCleanup.dischargeCallableEnvironment`: when the cleanup word is not null, it
+calls the word with the environment pointer. `use` of a callable, a closure
+plan's nested callable action and the storage reclaim of an unmarked `func take`
+owner (`reclaimValueWith`'s callable case, reached for a root and for every
+aggregate, union case, tuple, fixed array, `Box`, `List`, `OwnedArray` or
+`SmallList` element that holds one, CALLABLE-ENV-DROP-001) all use it. The word
+reclaims what the environment owns and never frees the environment's own
+memory, which belongs to its placement (a stack slot, an async frame field, a
+structured child slot or a `Thread.Spawn` heap block). A capture-free or
+borrow-only environment's word is null, so after optimization the guarded call
+folds away. `LayoutPlan`'s cleanup children skip a zero-length fixed array, as
+the shared storage-owner reaching set does.
+
 `LlvmModule` creates and disposes the context and module in nested scopes.
 Object emission additionally scopes its temporary directory and target machine;
 LLVM's target registry entry is borrowed. The owner verifies and reads output

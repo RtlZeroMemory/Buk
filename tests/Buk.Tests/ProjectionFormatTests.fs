@@ -2165,7 +2165,7 @@ type ProjectionFormatTests() =
             Text.admit
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes
-                    "module Model.Permission; export func Plain(func take action(): i32): i32 { return action(); } export func Marked(must_drop func take action(): i32): i32 { return action(); }")
+                    "module Model.Permission; export func Plain(func take action(): i32): i32 { return action(); } export func Marked(must_drop func take action(): i32): i32 { return action(); } export func Printed(take action: scoped must_drop noalloc no_panic no_trap func take(): i32): i32 { return action(); }")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindModule context
@@ -2236,6 +2236,17 @@ type ProjectionFormatTests() =
             Assert.True(importedType.MustDropRoot)
             let _, importedPlain = callable imported.Contracts plain
             Assert.False(importedPlain.MustDrop)
+
+            // B8: source-free hover names a projected callable type by its structural key,
+            // which carries the permission (the marked and unmarked keys differ above).
+            let hover =
+                Service.dependencyHover (functionDeclaration "Printed").DeclarationKey dependency
+                |> Option.get
+
+            let printed = parameterType "Printed"
+            Assert.Contains($"take action: {StableKey.value printed}", hover)
+            let _, printedContract = callable projected.Declarations printed
+            Assert.True(printedContract.MustDrop)
         finally
             if File.Exists path then
                 File.Delete path
