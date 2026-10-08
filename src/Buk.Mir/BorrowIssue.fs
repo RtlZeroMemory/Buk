@@ -2129,7 +2129,10 @@ module internal BorrowIssue =
                     match recovery.PointIds.TryGetValue((block.Id, block.Instructions.Length)) with
                     | true, point -> Some(block, point)
                     | _ -> None
-                | _ -> None)
+                // A trap ends the process without running drops; every other terminator
+                // continues inside the function.
+                | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirCallableInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvoke _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                | None -> None)
 
         if not exits.IsEmpty then
             for scratch in scratchLocals do

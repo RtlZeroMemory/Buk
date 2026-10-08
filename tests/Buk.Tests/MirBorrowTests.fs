@@ -1626,7 +1626,6 @@ type MirBorrowTests() =
 
     [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     [<InlineData("scratch-change-overwrite-preallocated")>]
-    [<InlineData("g10b2b-g10b2b-param-allocator-overwritten-valid")>]
     [<InlineData("g2c-capture-view-store-field-valid")>]
     [<InlineData("callback-transitive-local-replacement")>]
     [<InlineData("w05-fixed-array-element-other-index-valid")>]

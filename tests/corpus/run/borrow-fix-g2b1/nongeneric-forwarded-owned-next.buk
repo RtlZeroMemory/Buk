@@ -1,6 +1,6 @@
-// corpus: fail
-// expect-error: SEM356 @ 16:46
-// G2b-1 control: the non-generic twin of generic-forwarded-owned-next.
+// corpus: run
+// expect-exit: 42
+// G2b-1 control, revised by C06: the non-generic twin of generic-forwarded-owned-next derives .Independent from the Owned member and runs.
 // Matrix twin: tests/borrow-matrix/g2b1/nongeneric-forwarded-owned-next.buk.
 module Main;
 

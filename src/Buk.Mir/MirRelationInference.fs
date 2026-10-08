@@ -1834,8 +1834,58 @@ module internal MirRelationInference =
         // reaching store put there: its access origin is the place's, not the content's.
         // Backing follows the reaching content, so an overwrite still drops the old
         // content's backing (`out = values; return out.AsSpan()` borrows `out` and is
-        // backed by what `values` was allocated in).
+        // backed by what `values` was allocated in). An indexed element (`a[1]`, read in
+        // place as the view's operand, or held in an element-address local for a nested
+        // index) and a field of one (`a[1].Z`) live in the array's storage, and an array is
+        // one borrowed path (publicPath), so a view of either borrows the array's place.
+        let elementAddressLocals = elementAddressLocals blocks function'
+
         let placeLoan (at: PointId option) operation (source: MirValue) viewTarget =
+            let rec elementStorage (value: MirValue) =
+                match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+                | MirBinary(array, MirFixedArrayIndex, _) -> Some(elementStorage array |> Option.defaultValue array)
+                | MirField(receiver, _)
+                | MirUnary(MirViewRead, receiver) -> elementStorage receiver
+                | MirLoadLocal local -> Map.tryFind local elementAddressLocals |> Option.bind elementStorage
+                // Every other form names no element: the view borrows its operand's own place.
+                | MirUnary _
+                | MirBinary _
+                | MirConstantParameter _
+                | MirScalarConstantRecipe _
+                | MirInt32Constant _
+                | MirFloatConstant _
+                | MirInt64Constant _
+                | MirUnsignedConstant _
+                | MirStringConstant _
+                | MirBooleanConstant _
+                | MirUnitConstant
+                | MirFunctionAddress _
+                | MirInterfaceMethodAddress _
+                | MirTransfer _
+                | MirPass _
+                | MirCall _
+                | MirCallableCall _
+                | MirClosedThunk _
+                | MirInterfaceCall _
+                | MirOpaquePack _
+                | MirErasedPack _
+                | MirAtomicOperation _
+                | MirIntegerNamed _
+                | MirFloatOperation _
+                | MirStructuredCallbackScope _
+                | MirProduct _
+                | MirFixedArrayValue _
+                | MirFixedArrayRepeat _
+                | MirSumCase _
+                | MirCaseTest _
+                | MirCasePayload _
+                | MirInvokeSuccess _
+                | MirInvokeFailure _
+                | MirAwait _
+                | MirScratchAllocator _ -> None
+
+            let source = elementStorage source |> Option.defaultValue source
+
             match at, place [] source with
             | Some _, Some stored when
                 BorrowPlaces.isStoredPlace source

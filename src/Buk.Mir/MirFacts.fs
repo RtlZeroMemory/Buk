@@ -1556,6 +1556,73 @@ module internal MirFacts =
                 | _ -> None)
         | _ -> None
 
+    // The immutable locals that hold an element address: lowering a nested index
+    // (`a[1][j]`) initializes one with the inner element's address and indexes through it.
+    // A place rooted at one names the viewed array's storage, not the local's own, so the
+    // relation inference and the export scan read through it to its initializer.
+    let elementAddressLocals (blocks: Map<BlockId, MirBlock>) (function': MirFunction) =
+        let instructions = function'.Blocks |> List.collect _.Instructions
+
+        let immutable =
+            instructions
+            |> List.choose MirInstruction.declaration
+            |> List.choose (fun (local, mutable', _) -> if mutable' then None else Some local)
+            |> Set.ofList
+
+        let writes =
+            instructions
+            |> List.choose MirInstruction.writtenLocal
+            |> List.countBy id
+            |> Map.ofList
+
+        let elementAddress (value: MirValue) =
+            match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+            | MirBinary(_, operation, _) -> operation = MirFixedArrayIndex
+            | MirUnary _
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirFloatConstant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirLoadLocal _
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirTransfer _
+            | MirPass _
+            | MirCall _
+            | MirCallableCall _
+            | MirClosedThunk _
+            | MirInterfaceCall _
+            | MirOpaquePack _
+            | MirErasedPack _
+            | MirAtomicOperation _
+            | MirIntegerNamed _
+            | MirFloatOperation _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirField _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _
+            | MirAwait _
+            | MirScratchAllocator _ -> false
+
+        instructions
+        |> List.choose MirInstruction.wholeDefinition
+        |> List.filter (fun (local, value) ->
+            Map.tryFind local writes = Some 1
+            && immutable.Contains local
+            && elementAddress value)
+        |> Map.ofList
+
     let blockHasCheckedIndex arrayLength (block: MirBlock) =
         let instruction =
             function

@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A5 (PR69 review, FR25): a view of an indexed element of a parameter array, or of a field
+// of one, is the parameter's storage, so returning it borrows the parameter (SharedFrom(a)
+// for Look, ExclusiveFrom(a) for Change) and the Look argument is passed as the caller's
+// place. All were a false SEM351 "outlives" before; accepting them by the export scan alone
+// returned spans into the callee's copy of the argument (they read 0 natively).
+module Main;
+struct Q { Z: [u8; 2]; }
+struct S { Rows: [[u8; 2]; 2]; }
+struct H { S: Span[u8]; }
+func Field(a: [Q; 2]): Span[u8] { return a[1].Z.AsSpan(); }
+func Row(a: [[u8; 2]; 2]): Span[u8] { return a[1].AsSpan(); }
+func RowAt(a: [[u8; 2]; 2], i: usize): Span[u8] { return a[i].AsSpan(); }
+func Cell(a: [[[u8; 2]; 2]; 2], i: usize): Span[u8] { return a[i][1].AsSpan(); }
+func Nested(s: S): Span[u8] { return s.Rows[1].AsSpan(); }
+func Hold(a: [Q; 2]): H { return H { S: a[0].Z.AsSpan() }; }
+func Checked(a: [[u8; 2]; 2]): Option[View[u8]] { return a[0].GetChecked(1); }
+func RowMut(change a: [[u8; 2]; 2]): MutableSpan[u8] { return a[1].AsMutableSpan(); }
+func FieldMut(change a: [Q; 2]): MutableSpan[u8] { return a[0].Z.AsMutableSpan(); }
+func Head(s: Span[u8]): i32 { return match s.GetChecked(0) { .None => 100, .Some(v) => Read(v), }; }
+func Read(value: u8): i32 { return i32.From(value); }
+func W(s: MutableSpan[u8], value: u8) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(value); } }
+export func Main(): i32
+{
+    let qs: [Q; 2] = [Q { Z: [3; 2] }, Q { Z: [5; 2] }];
+    let rows: [[u8; 2]; 2] = [[2, 7], [4; 2]];
+    let cube: [[[u8; 2]; 2]; 2] = [[[0; 2], [0; 2]], [[0; 2], [6; 2]]];
+    let s = S { Rows: [[0; 2], [1; 2]] };
+    var grid: [[u8; 2]; 2] = [[0; 2], [0; 2]];
+    var cells: [Q; 2] = [Q { Z: [0; 2] }, Q { Z: [0; 2] }];
+    W(RowMut(change grid), 9);
+    W(FieldMut(change cells), 8);
+    let checked = match Checked(rows) { .Some(v) => Read(v), .None => 100, };
+    // 5 + 4 + 2 + 6 + 1 + 3 + 7 + 9 + 8 + 0 + 0 - 3 = 42
+    return Head(Field(qs)) + Head(Row(rows)) + Head(RowAt(rows, 0)) + Head(Cell(cube, 1))
+        + Head(Nested(s)) + Head(Hold(qs).S) + checked + i32.From(grid[1][0]) + i32.From(cells[0].Z[0])
+        + i32.From(grid[0][0]) + i32.From(cells[1].Z[0]) - 3;
+}

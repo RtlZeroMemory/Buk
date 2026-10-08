@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM202 @ 13:5
+// A5 (PR69 review) negative: a mutable span returned from a field of an indexed element of
+// a Change parameter borrows the caller's array exclusively (ExclusiveFrom(a)), so the
+// caller cannot write the array while the span is live.
+module Main;
+struct Q { Z: [u8; 2]; }
+func FieldMut(change a: [Q; 2]): MutableSpan[u8] { return a[1].Z.AsMutableSpan(); }
+export func Main(): i32
+{
+    var cells: [Q; 2] = [Q { Z: [1; 2] }, Q { Z: [1; 2] }];
+    let m = FieldMut(change cells);
+    cells[1].Z[0] = 7;
+    let n = m;
+    return 42;
+}

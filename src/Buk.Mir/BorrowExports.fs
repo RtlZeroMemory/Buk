@@ -624,6 +624,7 @@ module internal BorrowExports =
         graph
         at
         (work: int ref)
+        (elementAddresses: Map<LocalId, MirValue>)
         visited
         (source: MirValue)
         : LocalId option option =
@@ -631,13 +632,13 @@ module internal BorrowExports =
         let recovery = context.Recovery
         let function' = recovery.Function
         let typeDefinitions = origins.Boundary.Calls.Definitions
-        let place = place typeDefinitions
+        let place = argumentPlace typeDefinitions origins.Blocks origins.Affine
         let resolvedCall = resolvedCall origins
         let staticBoundary = staticBoundary origins
         let canCarryBorrow = canCarryBorrow recovery
         let isLocalSource = isLocalSource function'
         let recoveryProblem = recovery.Problem
-        let scan = scanLocalBacking context graph at work
+        let scan = scanLocalBacking context graph at work elementAddresses
         work.Value <- work.Value + 1
 
         if work.Value > QueryLimits.defaults.MaxMirWork then
@@ -699,7 +700,11 @@ module internal BorrowExports =
                             match Map.tryFind local origins.Initializers with
                             | Some initializer when initializer <> origin -> scan visited initializer
                             | _ -> None
-                        | _, Some source when isLocalSource source -> Some(Some source.Root)
+                        // A place through an element-address local is the viewed array's.
+                        | _, Some source when isLocalSource source ->
+                            match Map.tryFind source.Root elementAddresses with
+                            | Some address -> scan visited address
+                            | None -> Some(Some source.Root)
                         | _, Some _ -> None
                         | _ when canCarryBorrow Set.empty origin.Type ->
                             MirValue.children origin
@@ -719,7 +724,9 @@ module internal BorrowExports =
     // counted as local backing); every step is charged to the MIR work limit.
     let private backedByLocal (context: ExportContext) graph at (source: MirValue) : LocalId option option =
         let work = ref 0
-        scanLocalBacking context graph at work Set.empty source
+        let function' = context.Recovery.Function
+        let elementAddresses = elementAddressLocals context.Origins.Blocks function'
+        scanLocalBacking context graph at work elementAddresses Set.empty source
 
     // A returned value's loans: no callee-local backing, every declared Disjoint
     // produced by distinct exclusive loans, and every carried loan authenticated
