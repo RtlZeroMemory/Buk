@@ -232,6 +232,25 @@ export func Main(): i32 {
         | Error(ConsumerDiagnostics diagnostics) -> Assert.Equal("SEM202", (Assert.Single diagnostics).Id)
         | other -> failwithf "expected live backing mutation rejection, got %A" other
 
+
+    // A36: a generic function instance's closure environment is the instance's own, in a build and
+    // in the test pipeline alike: both lower HIR through ConsumerBinding.lowerHir, whose completion
+    // gives each application its own environment (a bare Hir.lower left the template's and MIR079
+    // rejected the instance).
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``a generic instance's closure environment agrees between a build and the test pipeline``() =
+        let source =
+            "module Main; func Drop(take w: func take(): i32): i32 { return 0; } func Hold[T](take t: T): i32 { return Drop([take t] || 1); } export func Main(): i32 { return Hold[i32](1) + 42; }"
+
+        Helpers.codegenReadySource source |> ignore
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``transferred callable captures preserve backing and cleanup once``() =
         TypedEdgeCounter.run

@@ -153,6 +153,30 @@ module internal Helpers =
 
     let canonical = "module Main;\n\nexport func Main(): i32\n{\n    return 42;\n}\n"
 
+    /// The production HIR route for a test program (A36): Buk.Compiler's ConsumerBinding.lowerHir,
+    /// which completes the lowered HIR (each function application gets its own closure environment
+    /// and the imported templates it uses), over an empty prepared import set, since a test
+    /// program has no dependencies. MIR-level tests lower through this (or the pipelines below),
+    /// never through a bare `Hir.lower`, so they verify the program a build verifies.
+    let lowerHir (program: ExecutableProgram) =
+        let contracts: ImportedContractSet =
+            { Contracts = []
+              TypeApplications = []
+              FixedArrays = []
+              Conformances = []
+              Relations = []
+              Generics = []
+              GenericAuthorities = []
+              CanonicalDisjointFunctionKeys = Set.empty
+              Names = ImportedNameSelection.empty }
+
+        let prepared =
+            ImportedDeclarations.prepare (ImportedTypeCatalog.prepare [] contracts Set.empty) contracts []
+            |> get
+            |> ImportedGenericHir.prepare
+
+        Buk.Compiler.ConsumerBinding.lowerHir prepared program |> get
+
     let verifiedHir value =
         let context = semanticContext ()
 
@@ -160,7 +184,7 @@ module internal Helpers =
         |> Binding.bindModule context
         |> Result.bind (EntryPoint.validateExecutable (builtins context))
         |> get
-        |> Hir.lower
+        |> lowerHir
         |> Hir.verify (builtins context)
         |> get
 
@@ -182,7 +206,7 @@ module internal Helpers =
         |> Binding.bindModule context
         |> Result.bind (EntryPoint.validateExecutable (builtins context))
         |> get
-        |> Hir.lower
+        |> lowerHir
         |> Hir.verify (builtins context)
         |> get
         |> Pipeline.lower (builtins context)
@@ -199,7 +223,7 @@ module internal Helpers =
         |> Binding.bindPackageModule packageName None None None context
         |> Result.bind (EntryPoint.validateExecutable (builtins context))
         |> get
-        |> Hir.lower
+        |> lowerHir
         |> Hir.verify (builtins context)
         |> get
         |> Pipeline.lower (builtins context)
@@ -214,7 +238,7 @@ module internal Helpers =
 
         bindKernelFixture context text
         |> get
-        |> Hir.lower
+        |> lowerHir
         |> Hir.verify (builtins context)
         |> get
         |> Pipeline.lower (builtins context)
