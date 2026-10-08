@@ -84,7 +84,7 @@ module internal FactProducerGateAllowlist =
               "readValuePlaces/descriptorReads", 1, delegates ]
         @ inFile
             (mir "BorrowAffine")
-            [ "passedLocalRoot", 1, absent
+            [ "passedLocalRoot", 1, absent // pre-existing at 1a694005 (same row)
               "changedArgumentRoots/parameterIndex", 1, fallsBack
               "changedCallRootsInValue", 1, absent
               "changedRootsAfterTerminator", 1, absent
@@ -143,7 +143,7 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "BorrowIssue")
             [ "closureCaptureDependencies/walk", 3, all [ delegates; typeGuarded; fallsBack ]
-              "viewedStep/viewed", 2, all [ absent; fallsBack ]
+              "viewedStep/viewed", 2, all [ absent; fallsBack ] // pre-existing at 1a694005 as viewedPlace/viewed
               "collectLoans/storeAt", 1, selects
               "rejectExitScratchBacking", 1, selects
               "loanIssueContext/canonicalDisjointSource", 1, absent
@@ -156,8 +156,8 @@ module internal FactProducerGateAllowlist =
               "carriesImportedLoan/detachedScalar", 1, absent ]
         @ inFile
             (mir "BorrowPlaces")
-            [ "placeWith", 1, all [ fallsBack; absent ]
-              "affineValueFor", 1, absent
+            [ "placeWith", 1, all [ fallsBack; absent ] // pre-existing at 1a694005 (same row)
+              "affineValueFor", 1, absent // pre-existing at 1a694005, moved from BorrowAffine
               "isStoredPlace", 1, selects ]
         @ inFile
             (mir "BorrowRecovery")
@@ -165,7 +165,7 @@ module internal FactProducerGateAllowlist =
               "graphEnvironments/capturedEnvironments", 1, delegates
               "changedCapturePlaces", 1, absent
               "containsCallableCall", 1, delegates
-              "storeChangedAt/unknownCaptures", 1, absent
+              "storeChangedAt/unknownCaptures", 1, absent // pre-existing at 1a694005 as storesReaching/unknownCaptures
               "valueProducerPoint", 1, fallsBack
               "recoverValue/constructedAggregate", 1, selects
               "stableOwnerSources/resolve", 1, fallsBack
@@ -175,15 +175,15 @@ module internal FactProducerGateAllowlist =
               "recoverAggregate", 1, fallsBack
               "callerView/captured", 1, byOther
               "recoverValue/evaluated", 1, byOther
-              "recoverValue", 10, all [ byOther; fallsBack; delegates; typeGuarded; absent ]
+              "recoverValue", 10, all [ byOther; fallsBack; selects; delegates; typeGuarded ]
               "callbackExits/matches", 1, selects
               "callbackExits/outcome", 2, selects
               "callbackReplaces", 1, selects
               "callbackReplaces/normalExits", 1, selects
               "callbackReplaces/success", 1, selects
-              "callbackViewOrigins/view", 1, absent
-              "invokedClosure/callable", 2, all [ fallsBack; absent ]
-              "invokedClosure/literal", 1, absent
+              "callbackViewOrigins/view", 1, fallsBack
+              "invokedClosure/callable", 2, all [ fallsBack; selects ]
+              "invokedClosure/literal", 1, fallsBack
               "callbackStores/destination", 1, absent ]
         @ inFile
             (mir "BorrowSolve")
@@ -200,7 +200,7 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "MirBorrow")
             [ "argumentTemporaries", 1, absent
-              "deriveBoundaryLoans/originFacts", 1, absent
+              "deriveBoundaryLoans/originFacts", 1, selects
               "rejectUnmaterializedInitializers/success", 1, rejects
               "rejectUnmaterializedInitializers/materialized", 2, rejects
               "boundaryConflicts/mutableLocals", 1, selects ]
@@ -208,13 +208,13 @@ module internal FactProducerGateAllowlist =
             (mir "MirRelationInference")
             [ "changeWriteFlowsWith/passed", 1, fallsBack
               "elementRootOf/elementRoots/unwrapped", 1, fallsBack
-              "inferFrom/allocationFactsAt", 1, absent
+              "inferFrom/allocationFactsAt", 1, delegates
               "inferFrom/payloadObservation", 1, selects
               "retentionChangedAt", 1, selects
               "retentionConstantIndex/immutable", 1, selects
-              "retentionInputsAt", 2, all [ fallsBack; absent ]
+              "retentionInputsAt", 2, all [ fallsBack; delegates ]
               "mayChangeLocal", 2, selects
-              "rootLocal", 1, absent
+              "rootLocal", 1, absent // pre-existing at 1a694005 (same row)
               "elementRootOf/elementRoots", 2, absent
               "storageView", 1, absent
               "inferFrom/originMode/derived", 2, fallsBack
@@ -350,7 +350,7 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (binding "BoundFlow")
             [ "changedReceiver", 1, absent
-              "freshProjection/root", 1, absent
+              "freshProjection/root", 1, rejects
               "placeRoot", 1, absent
               "throughIndex", 1, absent
               "expressionCalls/own", 1, selects
@@ -374,9 +374,9 @@ module internal FactProducerGateAllowlist =
               "owningClosureCandidates", 1, leaves ]
         @ inFile
             (binding "BodyBinding")
-            [ "prepareDefinition/prepareOrdinary/knownBody", 1, absent
+            [ "prepareDefinition/prepareOrdinary/knownBody", 1, absent // pre-existing at 1a694005 as prepareDefinition/prepareOrdinary/adoptsKnownBody/known
               "prepareDefinition/prepareOrdinary/bindExpressionCore/placeRoot", 1, fallsBack
-              "prepareDefinition/prepareOrdinary/bindStatement/scratchBacking", 1, absent
+              "prepareDefinition/prepareOrdinary/bindStatement/scratchBacking", 1, delegates
               "prepareDefinition/prepareOrdinary/coerceCallableArgument", 2, fallsBack
               "prepareDefinition/prepareOrdinary/negatedPatternLocals", 1, absent
               "prepareDefinition/prepareOrdinary/bindRepeatedCallback/statements", 2, all [ byOther; rejects ]
@@ -633,6 +633,9 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/factFor", 1, absent
               "verifyFunction/validateReconstruction/validate", 3, all [ rejects; delegates ]
               "verifyFunction/collect", 1, absent
+              // pre-existing absent arm at 1a694005 (count 1). The fallsBack arm (PR69, `| _ -> Map.empty`) fails closed:
+              // an unlisted instruction keeps no snapshot facts, so extentValue stops at the snapshot load and an
+              // imported result proof whose extent needed it gets no provenance fact; the reconstruction is rejected.
               "verifyFunction", 2, all [ absent; fallsBack ]
               "verifyFunction/changes", 1, selects ]
         @ inFile

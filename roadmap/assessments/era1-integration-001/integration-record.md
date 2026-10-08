@@ -93,3 +93,24 @@ SEM410 marker debt (C19), and Std.Kernel's new float-text source (PR68) fails SE
 every Std-dependent case fails until the C19 library pass. The rest are gate rows of PR70
 code (catch-all and size ratchets, synthetic origins, identity-minting admissions) and the
 fingerprint goldens; they are handled with the PR70 remainder below.
+
+## PR69 review round 1 fixes (on this branch)
+
+Consolidation: the coordinator's `consolidation-r1.md` (A1–A15) of the PR69 tier-C review.
+Each behavioural fix has a regression that fails before the fix, plus its valid twin.
+
+| Item | Commit | Owner and decision | Evidence |
+| --- | --- | --- | --- |
+| A1 | d30f078c | `BorrowRecovery.retiredBeforeRepeat`: an allocation retired by a lexical `MirStorageDead` inside its loop has one identity per iteration (was MIR061). | run nested-let-array-in-while/for, loop-temporary-array, loop-boxed-array; fail nested-let-array-loop-escape (SEM202) |
+| A2 | 5e7d6d1c | `MirLowering.freshResultOwner`: one rule for transfers and Take passes; IntoInner on a catch/match/try temporary places the transfer after the join (was MIR056). | run box-into-inner-computed-receivers; fail box-into-inner-match-receiver (SEM152); RuntimeCancellationTests loop-storage theory (6 cells) |
+| A3 | b8f57181 | Ruling REJECT: `BorrowIssue.rejectExitScratchHolders` and `ScratchRegionExitHolder` give SEM329 at a return/fail/panic exit for a scratch-backed holder; g10b2b-param-allocator-overwritten-valid moves to fail. The exit selection is exhaustive over `MirTerminator` (662cd057). | fail scratch-exit-{return,fail,panic}-outer-holder, scratch-exit-panicking-store; run scratch-exit-holders-valid |
+| A4 | 21136a26 | `BorrowIssue.ordinaryAllocatorArguments` gated by the carrier classification: a scalar result keeps no scratch backing. | run scratch-scalar-result-valid |
+| A5 | 662cd057 | K31 probe first: no accepted form read or wrote a copy (Change-parameter writes, local writes and non-escaping Look reads exited 42 at 21136a26). Fix: `MirRelationInference.placeLoan` names the array's place for a view of an indexed element, a field of one or an element read in place; `MirFacts.elementAddressLocals` lets the inference and `BorrowExports.scanLocalBacking` read through a nested index's element-address local. The Look argument is then passed by address. Accepting through the export scan alone had returned spans into the callee's copy (they read 0). | run fr25-indexed-element-span-return; fail fr25-indexed-element-span-caller-write, fr25-indexed-element-mutspan-caller-write (SEM202), fr25-local-array-element-span-escape, fr25-local-nested-element-span-escape (SEM351) |
+| A6 | 21136a26 | `BodyBinding` binds GetChecked/GetMutChecked receivers as places; checked element access on nested arrays (was MIR071). | run fr25-checked-element-access; fail fr25-checked-element-immutable |
+| A7 | (A7 commit) | Ruling K33: 9 of PR69's 17 `absent` rows are closed as deriveBoundaryLoans/originFacts selects, recoverValue [byOther; fallsBack; selects; delegates; typeGuarded], callbackViewOrigins/view fallsBack, invokedClosure/callable [fallsBack; selects], invokedClosure/literal fallsBack, inferFrom/allocationFactsAt delegates, retentionInputsAt [fallsBack; delegates], freshProjection/root rejects and bindStatement/scratchBacking delegates. The other 8 were pre-existing at 1a694005 and are kept with citations in the allowlist: passedLocalRoot, viewedStep/viewed (viewedPlace/viewed), placeWith, affineValueFor (moved from BorrowAffine), storeChangedAt/unknownCaptures (storesReaching/unknownCaptures), rootLocal, knownBody (adoptsKnownBody/known), and the Provenance verifyFunction absent arm; PR69's added `Map.empty` arm there fails closed. PR69 adds 0 new open rows. | FactProducerGateTests 28/28 |
+
+C06 consequence (662cd057): with `refinesContract` reading an Owned member against an empty
+preset, P3b derives `.Independent` for a `.Forwarded` conformance whose member result is
+Owned. G2B1 pinned that as SEM356 only because P3b could not derive it. The corpus and matrix
+twins `generic-forwarded-owned-next` and `nongeneric-forwarded-owned-next` now run (exit 42,
+native), and the g2b1 matrix directory is ok 48/48.
