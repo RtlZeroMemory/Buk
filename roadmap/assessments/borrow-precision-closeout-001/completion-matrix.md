@@ -146,15 +146,20 @@ failures are dispositioned below.
 
 ### Census (74 rows; approved verdict table)
 
-Census `census-g5-head` with the 37ed6941 bukc: 41 of 74 rows match their canonical
-expectation (36 at b5f1621e; 8 on PR66). There is no regression against PR66. The
-binder repairs after that census (r9, t2, z5, z6, rr31) are evidenced by their
-corpus cases. Each row's disposition is in `manifest.json`.
+Census `census-g6-head` with the 1074ae46 bukc: 45 of 74 rows match their canonical
+expectation (41 at 37ed6941 in `census-g5-head`, 36 at b5f1621e, 8 on PR66). There is no
+regression against PR66. The binder repairs after the generation-5 census (r9, t2, z5, z6,
+rr31) all match now. rr11 moved the other way on purpose: its census input names SEM329,
+which historical-reconciliation keeps only as raw history; it is rejected with SEM351, the
+recorded oracle (obsolete-oracle). The other 28 mismatches are the gated and
+obsolete-oracle rows below; each is still rejected. Each row's disposition is in
+`manifest.json`.
 
 | Rows | Disposition |
 | --- | --- |
-| r9, t2 | done (5452e1d7): BodyBinding held-token reborrow in match, MirLowering observes a field subject in place. Corpus held-token-match{,-nested}; twins held-token-match-source-write (SEM202), held-token-match-take-consumes (SEM207) |
-| z5, z6 | done (5452e1d7): PlaceBinding.mutableReceiver accepts an available BA10 alias root; HIR and MIR verify the receiver in place. Corpus field-alias-{storage-set, list-add}; twin field-alias-holder-replaced-live (SEM202) |
+| r9, t2 | done (5452e1d7): BodyBinding held-token reborrow in match, MirLowering observes a field subject in place. Corpus held-token-match{,-nested} (exit 7: the write through the reborrowed token reaches `a`); twins held-token-match-source-write (SEM202), held-token-match-take-consumes (SEM207). Fail-before: the PR66 bukc rejects both regressions (SEM207), as did the pre-fix 37ed6941 census |
+| z5, z6 | done (5452e1d7): PlaceBinding.mutableReceiver accepts an available BA10 alias root; HIR and MIR verify the receiver in place. Corpus field-alias-storage-set (exit 5: the holder observes the write) and field-alias-list-add (exit 6: the holder observes the added element); twins field-alias-holder-replaced-live and field-alias-list-holder-replaced-live (SEM202). Fail-before: the PR66 bukc rejects both regressions (SEM202, "Set requires a mutable collection", "List.Add requires a mutable list"), as did the pre-fix census |
+| rr11 | obsolete-oracle: the census input's SEM329 is raw history; SEM351 @25:9 is the recorded oracle (historical-reconciliation rr11; MIR is the one owner under BORROW-FIX-ROUND-001) |
 | i3v2 | done (37ed6941): BorrowForwarding.ownReferent compares the exact destination place. Corpus i3v2-change-param-{field-narrow-in-place, narrow-in-place} plus 5 negatives |
 | rr26 | done (37ed6941): BorrowPlaces.affineValueFor folds constant plus constant, with a u64 overflow guard. Corpus affine-constant-local-pair, plus the twin affine-constant-local-same-element (SEM125) |
 | f18 | done (37ed6941): DependencyImports supplies Range/RangeInclusive/RangeIter nameless (MN8; decision BP-PRODUCED-RANGE). Corpus f18-* (4 run, 2 fail) |
@@ -194,7 +199,16 @@ Dispositions of the 23 rows of run 5dd0dd70 (all pass in b7c605fa):
 | CompilerPrimitiveInventory minting | fixed: DependencyImports produced-type admission |
 | FactProducerGate x3 | fixed: unretained, recoverValue, callbackStores (callbackNamed, callbackNamedOrigins, callbackViewOrigins) and issueCallResultLoans/add split under the ceiling; catch-all allowlists follow renamed/new selection sites; three MirRelationInference functions grown by PR69 are allowlisted with an explicit "grown" reason (split is a code-structure follow-up) |
 
-Open: rerun the full selection once on 6831f39f (or later), then `check`.
+## Generation 6 (8 October 2026)
+
+| Item | Owner | Disposition | Evidence |
+| --- | --- | --- | --- |
+| The three b7c605fa failures (g10-rr11 matrix header, FactProducerGate catch-all and size lists) | 6831f39f | done | run `7403b6ec`: 56/56 (BorrowMatrixSampleShard0-3Tests 4/4, FactProducerGateTests 28/28, 24 corpus rows: every g10-rr11*, held-token-*, field-alias-*, view-item-token-*) |
+| r9/t2 and z5/z6 regressions observe the effect, with a twin each | corpus (6a039ba4) | done | field-alias-storage-set exit 5 and field-alias-list-add exit 6 (were exit 0, which observed nothing); new twin field-alias-list-holder-replaced-live (SEM202 @15:165); run `7403b6ec`. Fail-before: the PR66 bukc rejects all four regressions |
+| QueryTests lost the direct BorrowDiagnostics capacity stop (generation 5 relabelled it to MirGeneric) | QueryTests `MIR materialization capacity interrupts the existing codegen request` | done (1074ae46) | a second program, whose lowering infers no relations, stops at `BorrowDiagnostics:` with mir-work 0, beside the Echo program's MirGeneric stop; run `a42f4c23` |
+| MirRelationInference functions PR69 grew over the FactProducerGate ceiling (inferRetentions 98 to 273 lines, inferRetentions/inputsAt, inferFrom/callFacts), allowlisted as "grown" | MirRelationInference | done (1074ae46): a behaviour-preserving split into flowInsensitiveRetentionInputs, mayChangeLocal, retentionChangedAt, retentionConstantIndex and retentionInputsAt over a RetentionReach context, and callBoundaryOrigins out of callFacts; the "grown" entries are deleted, and the catch-all sites follow their new names. The MirBorrowPlace classification is unchanged | run `a42f4c23`: 3374/3374 (FactProducerGateTests 28, SummaryProductionTests 28, BorrowRelationNativeTests 71, the QueryTests row, and 3246 corpus rows matching borrow, relations or memory-safety) |
+| Census refresh | manifest.json | done | `census-g6-head` (1074ae46 bukc): 45/74 match; rr11 re-dispositioned (obsolete-oracle, SEM351) |
+| Evidence claims for the four new ledger evidence IDs | `evidence-claims.json` | done | F# test names only (corpus names move with the shard index); each passed in b7c605fa |
 
 ## Handoff items and umbrella requirements
 
