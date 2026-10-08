@@ -8,7 +8,7 @@
 | Unblocks | Passing, storing and dropping closures that own storage without leaks; closures that own resources across function boundaries with a checked disposal; [RECURSIVE-RESOURCE-001](RECURSIVE-RESOURCE-001.md) item 6 (callable members in recursive storage); the AT4 one-shot lock and once callbacks of [STD-PLATFORM-001](STD-PLATFORM-001.md) and [ASYNC-WAITABLES-001](ASYNC-WAITABLES-001.md) |
 | Decisions | CE1–CE10 (accepted by the coordinator under owner delegation, 8 October 2026; CE2, CE6 and CE7's AT4 amendment are flagged for owner ratification). Builds on MustDrop and StorageReclaim ([ownership](../../language/ownership.md)), BF-G3, MP1, BA12, AT4 (amended by CE7), RE3/RE6 and BF-G12. Replaces the A20 rule (ERA1 integration, landing with PR69). |
 | Profile | stdlib-core |
-| Status | ready (Phase A and B implemented; lands with the ERA1 wave). PR74, 8 October 2026; Phase A and Phase B per amendments 1–4, K43a, K44; evidence in the [completion matrix](../assessments/callable-env-drop-001/completion-matrix.md). The integration writer sets `landed` in the landing commit. O22 waits on the integration must-fix A35. CE2, CE6 and the AT4 amendment of CE7 are flagged for owner ratification. |
+| Status | ready (Phase A and B implemented; lands with the ERA1 wave). PR74, 8 October 2026; Phase A and Phase B per amendments 1–4, K43a, K44, K58; evidence in the [completion matrix](../assessments/callable-env-drop-001/completion-matrix.md). The integration writer sets `landed` in the landing commit. O22 waits on the integration must-fix A35. CE2, CE6 and the AT4 amendment of CE7 are flagged for owner ratification. |
 
 ## Goal
 
@@ -163,7 +163,10 @@ owner**. Its death is the death of a storage owner:
     it;
   - a reassigned `var` slot, field or `MutView.Set`/`Replace` target (the old
     value);
-  - a discarded temporary (`_ = Pass(closure);`, an unused call result);
+  - a temporary discarded explicitly (`_ = Pass(closure);`) and an unused call
+    result that is bound (`let w = Pass(closure);`); a bare statement discard
+    (`Pass(closure);`) of an owned result is SEM149, as for every storage owner
+    (coordinator-approved amendment K58);
   - the reclaim of an aggregate, union case, tuple, fixed array, `Box`, `List`,
     `OwnedArray` or `SmallList` that holds it;
   - a generic template's implicit drop of a `T` that an instance makes a
@@ -691,6 +694,21 @@ cell `runtime-scope-resource-child`. Rule 8's runtime surface, the cells
 `ScopeSpawn`/`ChildWork` redesign, which types that work as a callable and
 removes `W`.
 
+**Coordinator-approved amendment K58** (section 2 clarification: an unused call
+result is reclaimed when bound or explicitly discarded; a bare statement discard
+of an owned result is SEM149, as for every storage owner). The READY review
+(surface s1, N1) found that a statement-position discard of an owned callable
+result, such as `Pass(|| 1);`, reached MIR as the internal MIR046 "owned invoke
+result requires one immediate disposition", because the binder's
+expression-statement rule kept its own Box/List/OwnedArray root list. That rule
+now asks the shared storage-owner root rule (`OwnershipObligations.storageOwnerRoot`,
+the twin of `MirStorageOwners.isRoot`: Box, List, OwnedArray, an unmarked
+`func take` callable, and the aggregates that reach one), so the statement form is
+SEM149 for `Work`, a `Holder` with a `Work` field and `Ident[Work](...)`, and
+`_ = ...` reclaims (cells `discard-statement-*` and `discard-explicit-*`;
+OwnershipAgreementTests "the storage-owner root rule agrees between the binder and
+MIR"). A template's discard of an unbounded `T` result is unchanged (BF-G3).
+
 ### Step 0: prerequisites and corpus first
 
 1. Merge the latest ERA1 integration head (or main after PR69/PR70 land).
@@ -849,6 +867,9 @@ marking the type `must_drop` where the original captured a resource.
 | `fail/borrow-fix-g12/return-mustdrop-ownedarray-capture.buk` | SEM351 @ 27:5 | `type Work = must_drop func take(): i32;` and `use w: Work = [take items] || ...; return w;`; SEM351 at the return, location recomputed (marking alone gives SEM166 at the `let`) | yes |
 | the three `tests/borrow-matrix/g12/` mirrors of the three g12 cells | as above | the same rewrite (mirrors stay byte-identical to their corpus twins apart from their headers) | yes |
 | the SEM321 next-statement carve-out (`let x: Work = [take r] ...; x()` was accepted) | 42 | new `fail/callable-env-drop/let-immediate-invoke.buk`: SEM418 | — |
+| a bare statement discard of an owned callable result, or of an aggregate reaching one (`Pass(closure);`; amendment K58) | accepted and leaked on the base; the internal MIR046 after Phase B | SEM149 at the statement; spell `_ = Pass(closure);` or bind the result. No first-party program uses the form (Std, `dogfood/` and the broad READY selection show no MIR046) | — |
+| `fail/memory-safety/view-write-callable-obligation-set.buk` (found by the READY broad selection) | SEM203: `MutView[Action].Set` over an unmarked `scoped func take` | `type Action = scoped must_drop func take(): i32;`: SEM203 @ 12:5 and the cascade SEM170 @ 10:35 for the unconsumed `next` (positions pinned). Unmarked, the old payload is reclaimed (CE1) and the cell reports only the scoped escape SEM351 | yes (only a `must_drop` callable can hide an obligation) |
+| `fail/memory-safety/g1b-rv-body-take-list-child-look.buk` and its `tests/borrow-matrix/g1b/` mirror (found by the READY broad selection) | SEM206, SEM144 | SEM144 (no `@default_noop` for the storage-capturing Thread `Scope` body) is gone by CE5's value proof; the cell keeps SEM206 @ 22:5 and now reports the ERA1 C19 debt SEM416 @ 23:18 at the `Scope` call, which SEM144 had masked; the mirror's verdict is `reject SEM206\|SEM416` | yes (a boundary rejection; the C19 migration owns SEM416) |
 
 ### Std-returned work and body Discharge providers (CE7; coordinator-approved amendment, round-2 s3-N1)
 
@@ -984,6 +1005,7 @@ detector. Exact counts come from the native rows.
 | `box-list-elements` | `Box[Work]`, `List[Work]` (reserved) and `Option[Work]` holding owning closures, dropped | 42 |
 | `local-let` | `let w: Work = [take xs] \|\| Sum(take xs);` never invoked (today SEM321) | 42 |
 | `call-result-unused` | P20: `let w = Pass(closure);` never used | 42 (today 103) |
+| `discard-explicit-work`, `-holder`, `-ident` | `_ = Pass(...)`, `_ = Keep(...)` (a `Holder { W: Work }`) and `_ = Ident[Work](...)`, each capture-free and storage-capturing (amendment K58) | 42 |
 | `discard` | `_ = Pass(closure);` | 42 |
 | `var-overwrite` | P21: `var w = Pass(a); w = Pass(b); return 41 + w();` | 42 (today 103) |
 | `field-overwrite` | `h.W = Pass(b);` on a local Holder, and `MutView.Set` of a Work slot | 42 |
@@ -1061,6 +1083,7 @@ function under `RuntimeHost.Run` with a `Fill`-style clobber after the
 | `must-drop-falls-through` | `func Drop(take job: must_drop func take(): i32): i32 { return 1; }` | SEM170 at the parameter, the existing MustDrop parameter law (the design text said SEM166, which is the local-binding code) |
 | `must-drop-panic-edge` | `return job(x + 1);`, where `x + 1` may panic before the invocation | SEM170 at `x + 1` |
 | `must-drop-overwrite` | reassigning a live `must_drop` var; storing over a `must_drop` field | SEM149; SEM203 |
+| `discard-statement-work`, `-holder`, `-ident` | the bare statements `Pass(...);`, `Keep(...);` and `Ident[Work](...);`, each capture-free and storage-capturing (amendment K58) | SEM149 at each statement |
 | `must-drop-unbounded-generic` | `G[Job](job)` with an unbounded `G[T]` | SEM095 |
 | `must-drop-fallible` | a fallible callee fails before invoking a `must_drop` parameter | SEM174 |
 | `discharge-must-drop-slot` | a `Discharge[Job]` default for a mutable slot | SEM144 |

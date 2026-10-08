@@ -155,7 +155,8 @@ type internal MirCallFacts =
 module MirStorageOwners =
     /// A storage-owner root: Box, List, OwnedArray and an unmarked `func take` callable,
     /// whose obligation-free environment its death reclaims through the descriptor's
-    /// cleanup word (CE1).
+    /// cleanup word (CE1). The MIR twin of OwnershipObligations.storageOwnerRoot, which the
+    /// binder's statement-discard rule asks (K58); OwnershipAgreementTests checks they agree.
     let isRoot (kind: MirTypeKind) =
         match kind with
         | MirBox _

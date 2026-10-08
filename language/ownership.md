@@ -142,9 +142,11 @@ compile-time registration stack and run in reverse order on controlled exits,
 including Panic. There is no
 runtime armed flag, universal destructor, or destructor table.
 
-A standalone expression cannot discard a known storage-holding aggregate or
-collection without an owned disposition (SEM149). Bind it so statement/scope
-retirement has a complete owner, or transfer it to an ordinary consumer. A sum's
+A standalone expression cannot discard a known storage owner (a `Box`, `List`,
+`OwnedArray` or unmarked `func take` callable) or an aggregate that holds one
+without an owned disposition (SEM149). Bind it so statement/scope retirement has
+a complete owner, discard it explicitly with `_ =`, or transfer it to an
+ordinary consumer. A sum's
 empty case still has its type's storage classification. This is a storage-owner
 admission rule, distinct from MustDrop and from the generic fresh-value rule
 below; it grants no implicit semantic cleanup.

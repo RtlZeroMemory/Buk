@@ -8,7 +8,7 @@ original slice base, integration `19ad0512` merged into the slice at `384a0288`)
 
 ## Summary
 
-Phase A and Phase B are implemented (spec "Two phases", amendments 1–4, K43a, K44). An
+Phase A and Phase B are implemented (spec "Two phases", amendments 1–4, K43a, K44, K58). An
 unmarked `func take` value is a storage owner whose obligation-free environment is reclaimed
 exactly once through the descriptor's cleanup word on every end of ownership other than a
 Take invocation (CE1); `must_drop func take` is the obligation permission, a MustDrop root
@@ -17,7 +17,8 @@ under the existing law (CE2, CE3, CE9); environment classes come from the captur
 annotation (CE6); the Std one-shot callbacks are `must_drop` (CE7, Runtime `Scope.Spawn`
 excepted by K44); SEM418/SEM419 are new and SEM321 is retired (CE8). Every acceptance item
 has a row below with its before and after result and a disposition. Deferrals: O22 waits on
-the integration must-fix A35 (REPAIR), O24 and the runtime Scope cells moved to
+the integration must-fix A35 (REPAIR; A35 landed on the integration branch at `f682e6b1`, and
+the integration writer adds O22 after merging this branch), O24 and the runtime Scope cells moved to
 ASYNC-SCOPES-001 (K44, NEW); `erased-interface-owner` and B9 are N/A (no owned erased
 callable or interface value exists today).
 
@@ -50,6 +51,7 @@ process exit's storage-leak report.
 | `box-list-elements` | SEM321 ×3 | 42 |
 | `local-let` | SEM321 @ 20:5 | 42 |
 | `call-result-unused` (P20) | 103 | 42 |
+| `discard-explicit-work`, `-holder`, `-ident` (K58: `_ = Pass(...)`, `_ = Keep(...)` returning a `Holder`, `_ = Ident[Work](...)`, each capture-free and storage-capturing) | — (new at READY) | 42 each |
 | `discard` | 103 | 42 |
 | `var-overwrite` (P21) | 103 | 42 |
 | `field-overwrite` (`h.W = ...` through `change`, `MutView.Set`) | SEM203, SEM321 ×2 | 42 |
@@ -111,6 +113,7 @@ process exit's storage-leak report.
 | `must-drop-falls-through` | SEM170 @ 7:56, the `return` exit (spec row corrected: "at the exit") | did not parse |
 | `must-drop-panic-edge` | SEM170 at `x + 1` | did not parse |
 | `must-drop-overwrite-local` / `-field` | SEM149 @ 8:5 / SEM203 @ 10:5 | did not parse |
+| `discard-statement-work` / `-holder` / `-ident` (K58: the bare statements, capture-free and storage-capturing) | SEM149 @ 20:5 and 22:5 / @ 21:5 and 23:5 / @ 20:5 and 22:5 | the internal MIR046 on the Phase B candidate `aca25047` (READY review s1 N1); built and leaked (exit 103) on base `6f4e3550` |
 | `must-drop-unbounded-generic` | SEM095 @ 11:16 | did not parse |
 | `must-drop-fallible` | SEM174 @ 11:21 | did not parse |
 | `discharge-must-drop-slot` | SEM144 @ 12:1 | SEM144 on the Phase A state |
@@ -161,6 +164,7 @@ process exit's storage-leak report.
 | MIR079, static `@cleanup` action in an unmarked plan | MirVerifierTests "an unmarked closure plan cannot run a static cleanup action" (the permission and root forged off a Resource-owning closure's type) | done |
 | MIR079, storage-only plan | MirBorrowTests "CodegenReady authenticates storage-only closure environment plans" (one `Reclaims` entry, no action; omitted and foreign reclaims rejected) | done |
 | HIR tripwire | MirVerifierTests "HIR rejects an unmarked closure type over an obligation capture" (HIR079) | done |
+| Storage-owner root rule, binder and MIR (K58) | OwnershipAgreementTests "the storage-owner root rule agrees between the binder and MIR" (`OwnershipObligations.storageOwnerRoot` against `MirStorageOwners.isRoot` for every kind, and by contract for the three callable kinds) | done |
 | Classification rows in every layer | OwnershipAgreementTests "callable environment classes agree in every layer" (unmarked Take StorageReclaim, `must_drop` Cleanup, repeatable none, in binder `classifyType`, HIR MustDrop/Copy/retire facts and MIR `MustDropRoot`/`MirStorageOwners`; unbounded `T` capture storage-class and MustDrop-permitted `T` obligation-class through the shared classifier, the binder admitting the first and SEM418 at the second) and "callable roots agree with the obligation permission in every layer" | done; the instances of the unbounded template run in `generic-take-capture-list`/`-scalar` (a MIR-layer template row through the test pipeline is integration item A36, below) |
 
 ### Projection and source-free
@@ -200,6 +204,19 @@ narrowing coercion" (SEM419, the SEM019 note, B8; one `note:` prefix only).
 | s3 F5 rows | done: RuntimeCancellationTests "Change replacement ..." is verify-only and stays masked by C19 SEM416 on base and branch alike; the MirVerifierTests comment row (below); evidence IDs (Evidence) |
 | s3 F6 B8 | done (B8 row) |
 
+## READY review folds (impl-ready-s1/s2/s3 at `aca25047`)
+
+| Finding | Disposition |
+| --- | --- |
+| s1 N1 (major) a bare statement discard of an owned callable result was the internal MIR046 | fixed under coordinator-approved amendment K58: the binder's statement-discard rule asks the shared storage-owner root rule (`OwnershipObligations.storageOwnerRoot`, the twin of `MirStorageOwners.isRoot`), and its own Box/List/OwnedArray root list is retired for that rule; the statement form is SEM149 (cells `discard-statement-*`), `_ =` reclaims (cells `discard-explicit-*`); spec section 2 and amendment K58, migration and acceptance rows, decision log CE1, callables and ownership texts |
+| s1 Q3 CE8 rule text | aligned: CE8's rule text names the four origins (annotation, declared result, callee parameter, struct field) and the structural-identity reason |
+| s1 O2 (HIR046 for an unconsumed take-captured MustDrop) | integration A34, fixed there (coordinator) |
+| s2 I1, I2 (RS × CED interplay) | integration must-fixes for the RS × CED merge; they do not exist in this branch alone |
+| s3 N1 (major) the READY selection skipped the Phase A-migrated surfaces | one broad selection on both sides (Evidence below); its two branch-only failures were re-oracled (migration rows) |
+| s3 N2 ledger A35 blocker and spec status | done: blocker on `lang.callable-environment-disposal`; spec, roadmap and slices README say "ready ... lands with the ERA1 wave" |
+| s3 N3 evidenceClaims shard names | unchanged by ruling: regenerated from the S3 TRX |
+| A35 landed on the integration branch (`f682e6b1`) | not merged here (227 files including the RECURSIVE-STORAGE-001 merge, with conflicts in LlvmCleanup, MirTransforms, MirFlowVerification and RuntimeCancellationTests): the integration writer adds O22 after merging this branch (coordinator's option) |
+
 ## Migration rows
 
 Grep-to-zero for the Std-returned work and body Discharge providers (spec migration table):
@@ -236,6 +253,8 @@ calls, 0 unmarked receivers, 0 unmarked providers; rerun on the final branch (`g
 | `fail/closure-obligation/a20-struct-field.buk` → `fail/callable-env-drop/` | A | done (SEM418) |
 | The six A20 Box cells and the A20 run cell → `run/callable-env-drop/` | B | done (42; `closure-obligation/` deleted) |
 | The SEM321 carve-out → `let-immediate-invoke` | A | done (SEM418) |
+| `fail/memory-safety/view-write-callable-obligation-set.buk` (READY broad selection) | B | the base's SEM203 needed an unmarked `scoped func take` old payload that could hide an obligation; unmarked, it is now reclaimed (CE1) and only the scoped escape SEM351 remained. Intent kept by marking `type Action = scoped must_drop func take(): i32;`: SEM203 @ 12:5 and the cascade SEM170 @ 10:35 |
+| `fail/memory-safety/g1b-rv-body-take-list-child-look.buk` and its `tests/borrow-matrix/g1b/` mirror (READY broad selection) | B | the base's SEM144 (no default discharge for the storage-capturing Thread `Scope` body) is gone by CE5's value proof; SEM206 @ 22:5 stays and the C19 debt SEM416 @ 23:18 that SEM144 masked is pinned; the mirror's verdict is `reject SEM206\|SEM416` (mirror byte-identical apart from its header) |
 | Catch-all (s3-N2): A33's `run/closure-environment/use-callable-panic-edge-taken.buk` and `-taken-capture.buk`, which arrived with the integration merge `cc644aa1` | B | SEM418 after the merge; their `Run(take j: ...)` parameter now spells `must_drop` (the closure takes a `@must_drop` Resource); 101 and 42 as their headers state |
 
 ## Evidence

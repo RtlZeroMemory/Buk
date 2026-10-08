@@ -1126,6 +1126,46 @@ type OwnershipAgreementTests() =
 
                 Assert.True((expected = MirFacts.ownershipRepresentation mir[name] inlineOpaque), $"MIR {name}")
 
+    // CALLABLE-ENV-DROP-001 (K58): the binder's statement-discard rule and MIR's reclaim roots
+    // ask one storage-owner root rule. OwnershipObligations.storageOwnerRoot agrees with
+    // MirStorageOwners.isRoot for every kind, and for the callable kinds by contract: only an
+    // unmarked `func take` is a root.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "MIR")>]
+    member _.``the storage-owner root rule agrees between the binder and MIR``() =
+        let semantic = cases<SemanticTypeKind> "" "Type"
+        let mir = cases<MirTypeKind> "Mir" ""
+
+        for KeyValue(name, kind) in semantic do
+            match kind with
+            | CallableType _ -> ()
+            | _ ->
+                let binder =
+                    OwnershipObligations.semanticRepresentation kind false
+                    |> OwnershipObligations.storageOwnerRoot None
+
+                Assert.True((binder = MirStorageOwners.isRoot mir[name]), $"storage-owner root {name}")
+
+        let program =
+            "module Main; func Marked(must_drop func take job(): i32): i32 { return job(); } func Plain(func take work(): i32): i32 { return work(); } func Look(func look(): i32): i32 { return look(); } export func Main(): i32 { return Marked(|| 1) + Plain(|| 2) + Look(|| 39); }"
+            |> Helpers.bind
+            |> Helpers.get
+
+        let callables =
+            program.Module.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | CallableType contract ->
+                    let root = OwnershipObligations.semanticStorageOwnerRoot definition
+                    Assert.Equal(MirStorageOwners.isRoot (MirCallable contract), root)
+                    Some((contract.Invocation, contract.MustDrop), root)
+                | _ -> None)
+            |> Map.ofList
+
+        Assert.Equal<Map<PassingMode * bool, bool>>(
+            Map.ofList [ (Take, true), false; (Take, false), true; (Look, false), false ],
+            callables
+        )
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``binder, HIR and MIR operators have one primitive effect``() =
         let boundBinary = operators<BoundBinaryOperator> "Bound"

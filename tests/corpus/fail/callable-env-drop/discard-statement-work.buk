@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM149 @ 20:5
+// expect-error: SEM149 @ 22:5
+// CALLABLE-ENV-DROP-001 (K58): a bare statement discard of an owned `func take` call result has no
+// reclaim point, so it is SEM149 as for every storage owner, capture-free or storage-capturing;
+// `_ = Pass(...)` reclaims it (run cell `discard-explicit-work`).
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+export func Main(in storage: Allocator): i32
+{
+    Pass(|| 1);
+    let xs = Make();
+    Pass([take xs] || Sum(take xs));
+    return 42;
+}

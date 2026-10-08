@@ -133,7 +133,7 @@ module OwnershipObligations =
         | BuiltinTypeIdentity.SmallListIterator -> BuiltinOwnership.InlineIterator
 
     /// A builtin storage owner (Box, List, OwnedArray), not every allocation-backed claim.
-    /// MIR's storage-reclaim roots (MirStorageOwners) add the unmarked `func take` callable.
+    /// The storage-owner roots (storageOwnerRoot) add the unmarked `func take` callable.
     let builtinStorageOwner representation =
         match representation with
         | BuiltinRepresentation(identity, _) -> builtinOwnership identity = BuiltinOwnership.StorageOwner
@@ -322,6 +322,25 @@ module OwnershipObligations =
     let semanticOwnedDispositionShape (definition: SemanticTypeDefinition) =
         semanticRepresentation definition.Kind definition.InlineOpaque
         |> ownedDispositionShape definition.MustDropRoot (semanticStoredMembers definition)
+
+    /// The storage-owner root rule (CE1): a builtin storage owner (Box, List, OwnedArray) or
+    /// an unmarked `func take` callable, whose obligation-free environment its death reclaims.
+    /// MirStorageOwners.isRoot is its MIR twin and the binder's statement-discard rule (K58)
+    /// asks it through semanticStorageOwnerRoot; OwnershipAgreementTests checks they agree.
+    let storageOwnerRoot (callable: CallableContract option) representation =
+        match callable with
+        | Some contract -> CallableContract.storageRoot contract
+        | None -> builtinStorageOwner representation
+
+    /// The binder catalog's adapter onto storageOwnerRoot.
+    let semanticStorageOwnerRoot (definition: SemanticTypeDefinition) =
+        let callable =
+            match definition.Kind with
+            | CallableType contract -> Some contract
+            | _ -> None
+
+        semanticRepresentation definition.Kind definition.InlineOpaque
+        |> storageOwnerRoot callable
 
     // Test exits against ownership accumulated from earlier values. A value that first
     // transfers ownership and may exit does not count as an exit after that transfer.

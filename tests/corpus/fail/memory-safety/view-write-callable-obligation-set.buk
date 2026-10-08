@@ -1,9 +1,11 @@
 // corpus: fail
-// expect-error: SEM203
-// A callable token can hide an owned captured environment in its old payload.
+// expect-error: SEM203 @ 12:5
+// expect-error: SEM170 @ 10:35
+// A callable token can hide an owned captured environment in its old payload: only a `must_drop`
+// callable can since CALLABLE-ENV-DROP-001 (an unmarked one's old payload is reclaimed, CE1).
 module Main;
 
-type Action = scoped func take(): i32;
+type Action = scoped must_drop func take(): i32;
 
 func Write(slot: MutView[Action], take next: Action)
 {

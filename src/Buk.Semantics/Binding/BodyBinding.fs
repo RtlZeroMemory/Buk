@@ -1850,6 +1850,14 @@ module internal BodyBinding =
                     | OwnedArrayType _ -> true
                     | _ -> false)
 
+            // The shared storage-owner root rule (OwnershipObligations.storageOwnerRoot, the
+            // twin of MirStorageOwners.isRoot): Box, List, OwnedArray and an unmarked
+            // `func take` callable. A bare statement discard of one has no reclaim point
+            // (SEM149, K58); `_ = value` and an owning binding reclaim it.
+            let isStorageOwnerRoot typeId =
+                tryDefinition typeId
+                |> Option.exists OwnershipObligations.semanticStorageOwnerRoot
+
             // A struct, tuple, union or fixed array that holds a storage owner in a field,
             // payload or element: StorageReclaim reclaims it field by field where an owning
             // binding ends, so a discarded one has no reclaim point (SEM149), like a Box.
@@ -1857,7 +1865,7 @@ module internal BodyBinding =
                 let rec reaches visited typeId =
                     if Set.contains typeId visited then
                         false
-                    elif isBox typeId then
+                    elif isStorageOwnerRoot typeId then
                         true
                     else
                         let visited = Set.add typeId visited
@@ -1879,7 +1887,7 @@ module internal BodyBinding =
                                         |> List.exists (fun case ->
                                             case.Fields |> List.exists (fun field -> reaches visited field.Type)))
 
-                not (isBox typeId) && reaches Set.empty typeId
+                not (isStorageOwnerRoot typeId) && reaches Set.empty typeId
 
             let addLocal = BodyState.addLocal bodyState bodyTree
             let localNames = BodyState.localNames bodyState
@@ -12144,7 +12152,7 @@ module internal BodyBinding =
                             )
 
                             None
-                        | _ when isBox value.Type ->
+                        | _ when isStorageOwnerRoot value.Type ->
                             bodyState.Errors.Add(
                                 diagnostic
                                     "SEM149"

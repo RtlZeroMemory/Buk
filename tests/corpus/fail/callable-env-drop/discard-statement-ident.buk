@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM149 @ 20:5
+// expect-error: SEM149 @ 22:5
+// CALLABLE-ENV-DROP-001 (K58): a bare statement discard of a generic call result instantiated at an
+// unmarked `func take` type is SEM149, capture-free or storage-capturing; `_ = Ident[Work](...)`
+// reclaims it (run cell `discard-explicit-ident`).
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    return xs;
+}
+func Ident[T](take t: T): T { return t; }
+export func Main(in storage: Allocator): i32
+{
+    Ident[Work](|| 1);
+    let xs = Make();
+    Ident[Work]([take xs] || Sum(take xs));
+    return 42;
+}

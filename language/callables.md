@@ -352,11 +352,13 @@ func Hold(take job: scoped must_drop func take(): i32) { use held = take job; }
   other end of ownership reclaims the environment exactly once through the
   callable descriptor's cleanup word: the end of a parameter, local or pattern
   binding that still owns it, the old value of a reassigned `var`, field or
-  `MutView.Set`/`Replace` slot, a discarded temporary, the reclaim of an
-  aggregate, union case, tuple, fixed array, `Box`, `List`, `OwnedArray` or
-  `SmallList` holding it, a template's drop of a `T` that an instance makes a
-  callable, and every controlled exit (`return`, typed failure,
-  `break`/`continue`, controlled Panic, cancellation of a suspended frame).
+  `MutView.Set`/`Replace` slot, a temporary discarded with `_ =` or bound and
+  never used (a bare statement discard is SEM149, as for every storage owner),
+  the reclaim of an aggregate, union case, tuple, fixed array, `Box`, `List`,
+  `OwnedArray` or `SmallList` holding it, a template's drop of a `T` that an
+  instance makes a callable, and every controlled exit (`return`, typed
+  failure, `break`/`continue`, controlled Panic, cancellation of a suspended
+  frame).
   Before call entry the caller owns an argument, after entry the callee does,
   so a later argument that fails makes the caller reclaim the closure. The word
   runs only verified storage reclaim (no user code; MIR079 enforces it by type),
