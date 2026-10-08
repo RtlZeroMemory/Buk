@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 12:15
+// Decision K27/K52 (BP-REPLACE-RECEIVER): Replace lends its receiver like Set
+// (api-set-receiver-window-change), so a `change slot` argument that never writes is
+// still a conflicting pass of the held receiver.
+module Main;
+func Touch(change slot: MutView[u8]): u8 { return 7; }
+export func Main(): i32 {
+    var a: [u8; 1] = [0];
+    var slot = match a.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let old = slot.Replace(Touch(change slot));
+    return i32.From(a[0]) + i32.From(old) + 35;
+}

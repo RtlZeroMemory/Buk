@@ -472,7 +472,11 @@ type SemanticFoundationTests() =
               "Rejected", "interface Rejected { func Value(self): i32; }"
               "Option", "interface Option { func Value(self): i32; }"
               "Discharge",
-              "@default_noop interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; }" ]
+              "@default_noop interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; }"
+              "TextWriter",
+              "interface TextWriter { type Error; func Write(change self, text: StringView) fails Self.Error; }"
+              "DisplayFormat",
+              "interface TextWriter { type Error; func Write(change self, text: StringView) fails Self.Error; } interface DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter; }" ]
             |> Map.ofList
 
         let protocolNames =
@@ -604,10 +608,6 @@ type SemanticFoundationTests() =
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; @move_only struct R { Value: i32; } @move_only struct Pair { Left: i32; Right: R; } func Bad(take pair: Pair): i32 { return match pair { Pair { Left: left, .. } => left, }; } export func Main(): i32 { return 42; }",
                  "SEM207")>]
-    [<InlineData("module Main; @move_only struct Pair { Left: i32; Right: i32; } func Bad(pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
-                 "SEM207")>]
-    [<InlineData("module Main; @move_only struct Pair { Left: i32; Right: i32; } func Bad(change pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
-                 "SEM207")>]
     [<InlineData("module Main; @must_drop struct Pair { Left: i32; Right: i32; @cleanup func Close(take self) { return; } } func Bad(take pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
                  "SEM170")>]
     [<InlineData("module Main; @move_only struct R { Value: i32; } union Choice { Empty, Item(i32, R) } func Bad(take choice: Choice): i32 { return match choice { .Empty => 0, .Item(value, _) => value, }; } export func Main(): i32 { return 42; }",
@@ -620,6 +620,16 @@ type SemanticFoundationTests() =
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
         | Ok _ -> failwith $"expected {expected}"
+
+    // Decision BA10: a match on a borrowed aggregate (a Look or Change place, not an owned
+    // local) borrows it for its bindings instead of retiring it, so a whole pattern that
+    // binds only Copy fields reads copies and is accepted; moving a payload out of it still
+    // needs `take` on an owned local.
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; @move_only struct Pair { Left: i32; Right: i32; } func Sum(pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return Sum(Pair { Left: 40, Right: 2 }); }")>]
+    [<InlineData("module Main; @move_only struct Pair { Left: i32; Right: i32; } func Sum(change pair: Pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { var pair = Pair { Left: 40, Right: 2 }; return Sum(change pair); }")>]
+    member _.``a match on a borrowed aggregate lends its fields instead of retiring it``(source: string) =
+        source |> Helpers.bind |> Helpers.get |> ignore
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MIR rejects a failing interface slot forged as a value call``() =

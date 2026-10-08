@@ -47,6 +47,47 @@ This slice restores the precision.
    innermost recorded origin of the access that conflicts. They fall back to the
    instruction's origin.
 3. No change to borrow or effect semantics.
+4. Function-start fallbacks (ERA1 integration A14, coordinator ruling: gated here).
+   A conflict whose MIR point has no source point at or before it in its block is
+   located at the enclosing function's header. Three lowering producers leave such
+   points:
+   - the branch and case-test terminators that `MirLowering.lowerCondition` creates
+     (only `lowerExpression` registers the terminators it creates);
+   - the declaration and store of a pattern binding (`bindPattern`), which read the
+     subject; the binding's HIR origin is available (`HirBinding`);
+   - the declarations of a statement's temporaries at the start of its block, before
+     the statement's first source point.
+   Reproducer (nested BA10 aliases; five SEM202, three of them at `func Touch`):
+
+   ```buk
+   module Main;
+   import Std.Kernel.{Rejected};
+   struct H { L: Option[List[i32]]; }
+   func Touch(change h: H)
+   {
+       if h.L is .Some(x)
+       {
+           if h.L is .Some(y)
+           {
+               x.Add(1) catch { _ => {}, };
+               y.Add(2) catch { _ => {}, };
+           }
+       }
+   }
+   export func Main(in storage: Allocator): i32
+   {
+       var h = H { L: .Some(List[i32].Create(1) catch { _ => panic, }) };
+       Touch(change h);
+       return 42;
+   }
+   ```
+
+   Measured on the ERA1 integration branch (8 October 2026): registering the first
+   two producers' points moves 16 fail-corpus oracles and 2 BorrowDiagnosticTests
+   cases (for example affine-index-loop-carried, exclusive-subslice-overlap 13 to 15,
+   g4b2b5-ba10-alias-nested-same-holder 4 to 3). Distinct locations of one conflict no
+   longer collapse, so the dedup rule (DIAG-003) has to be settled together with the
+   points. The third producer was not tried.
 
 ## Affected fixtures
 
@@ -58,6 +99,10 @@ Each such row names its original expected column. This slice restores them.
 ## Acceptance
 
 - Every relabelled fixture in the matrix reports its original column again.
-- No other corpus expectation changes.
+- No borrow diagnostic of the A14 reproducer, or of any corpus fixture, is located at a
+  function header when a source sub-expression or binding performs the access; the
+  reproducer becomes a fail fixture.
+- No other corpus expectation changes, apart from the function-start fallback
+  fixtures that scope item 4 relocates (each recorded with its old and new position).
 - No new MIR locals, instructions or terminators, compared with the lowering
   before this slice on the same corpus.

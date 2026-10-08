@@ -524,6 +524,22 @@ module internal BorrowArguments =
             @ carriedFacts context issuedByCall pointId index created argument
             @ lentFacts context index passing argument)
 
+    let private argumentContext
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        : ArgumentFactContext =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        { Origins = origins
+          Recovery = recovery
+          State = state
+          Place = place typeDefinitions
+          ArgumentPlace = argumentPlace typeDefinitions origins.Blocks origins.Affine
+          NamesArgumentPlace = namesArgumentPlace origins.Blocks
+          WriteToken = MirParameterPassing.writeToken typeDefinitions
+          IsCopy = recovery.Copy.Bound }
+
     // The argument rule of one function's calls (MIR066), built once from its facts; the
     // result checks one call and records its SEM125 at the call's point. The call's own
     // retentions (collectLoans issued them at their IssuePoint into their Target) are
@@ -535,17 +551,7 @@ module internal BorrowArguments =
         (retentions: CallRetention list)
         =
         let retentionsAt = retentions |> List.groupBy _.Point |> Map.ofList
-        let typeDefinitions = origins.Boundary.Calls.Definitions
-
-        let context =
-            { Origins = origins
-              Recovery = recovery
-              State = state
-              Place = place typeDefinitions
-              ArgumentPlace = argumentPlace typeDefinitions origins.Blocks origins.Affine
-              NamesArgumentPlace = namesArgumentPlace origins.Blocks
-              WriteToken = MirParameterPassing.writeToken typeDefinitions
-              IsCopy = recovery.Copy.Bound }
+        let context = argumentContext origins recovery state
 
         fun pointId call ->
             let own = Map.tryFind pointId retentionsAt |> Option.defaultValue []
@@ -642,6 +648,43 @@ module internal BorrowArguments =
                     { BorrowRecoveryFacts.violation
                           recovery
                           (ArgumentBorrowConflict advice)
+                          (BorrowRecoveryFacts.locationOf recovery pointId) with
+                        SourceLocal = Some later.Place.Root }
+                    "MIR066 conflicting call authority")
+
+    // A MutView write (Set's payload store, Replace) lends its receiver by Look under the
+    // canonical argument window (decision BP-REPLACE-RECEIVER), so the one argument rule
+    // reads it as a call's: the receiver is the earlier argument, the stored value the
+    // later one, whose nested passes and created borrows are its facts (PR69 review A13).
+    let internal viewWriteChecker
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        =
+        let context = argumentContext origins recovery state
+
+        fun pointId (receiver: MirValue) (incoming: MirValue) ->
+            let lent =
+                lentPlace context receiver
+                |> Option.map (fun place ->
+                    fact
+                        0
+                        false
+                        false
+                        (place, lentAuthority context.WriteToken context.IsCopy true Look false receiver))
+                |> Option.toList
+
+            lent @ transientFacts context 1 incoming @ createdFacts context 1 incoming
+            |> ArgumentAuthority.firstConflict Relations.placeOverlaps
+            |> Option.iter (fun (_, later) ->
+                RecoveryProblem.setRule
+                    recovery.Problem
+                    { BorrowRecoveryFacts.violation
+                          recovery
+                          (ArgumentBorrowConflict
+                              { HoistTransient = false
+                                CopyLookParameter = false
+                                WholeRootCapture = false })
                           (BorrowRecoveryFacts.locationOf recovery pointId) with
                         SourceLocal = Some later.Place.Root }
                     "MIR066 conflicting call authority")

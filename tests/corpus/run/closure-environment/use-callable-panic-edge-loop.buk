@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A33 (K51): the loop's checked increment has a Panic edge while the callable is held.
+module Main;
+func Run(take j: func take(): i32, n: i32): i32
+{
+    use h = take j;
+    var i = 0;
+    while i < n { i = i + 1; }
+    return h() + i;
+}
+export func Main(): i32 { return Run(|| 40, 2); }

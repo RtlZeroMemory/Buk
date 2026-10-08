@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A33 (K51): the held callable's environment owns a Take-captured MustDrop value; the
+// closure body closes it, and the Panic edge of `n + 1` discharges the environment.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Run(take j: func take(): i32, n: i32): i32 { use h = take j; let y = n + 1; return h() - y; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 45 };
+    return Run([take r] || { let m = r.Marker; r.Close(); return m; }, 2);
+}

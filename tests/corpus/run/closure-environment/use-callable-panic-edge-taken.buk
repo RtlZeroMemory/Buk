@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 101
+// A33 (K51): `n + 1` overflows while the callable is held, so control takes the Panic
+// edge, which discharges the environment (its Take-captured MustDrop value and List
+// storage) before the controlled panic exit; the closure never runs.
+module Main;
+import Std.Kernel.{Rejected};
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Run(take j: func take(): i32, n: i32): i32 { use h = take j; let y = n + 1; return h() - y; }
+export func Main(in storage: Allocator): i32
+{
+    use r = Resource { Marker: 45 };
+    var list = List[i32].Create(4) catch { _ => panic, };
+    list.Add(45) catch { _ => panic, };
+    return Run(
+        [take r, take list] || {
+            r.Close();
+            return match list.AsSpan().GetChecked(0) { .Some(v) => v, .None => 0, };
+        },
+        2147483647
+    );
+}

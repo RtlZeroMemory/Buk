@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A33 (K51, K53): a call that may panic (MirInvokePanic) while a `use`-bound callable is
+// held, directly and with a nested call whose argument is a closure literal.
+module Main;
+type Work = func take(): i32;
+func Other(n: i32): i32 { if n == 99 { panic; } return n; }
+func Ident(take w: Work): Work { return take w; }
+func Plain(take w: Work): i32 { return w(); }
+func Run(take j: Work, n: i32): i32 { use h = take j; let y = Other(n); return h() - y; }
+export func Main(): i32
+{
+    let v: scoped func take(): i32 = || 1;
+    use j = take v;
+    let a = Plain(Ident(|| 20));
+    return a + j() + Run(|| 23, 2);
+}
