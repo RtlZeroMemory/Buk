@@ -95,7 +95,7 @@ func WriteSpaces(change output: Output, count: usize) fails ConsoleError
     var written: usize = 0;
     while written < count
     {
-        output.WriteFormat($" ");
+        try output.WriteFormat($" ");
         written += 1;
     }
 }
@@ -103,25 +103,25 @@ func WriteSpaces(change output: Output, count: usize) fails ConsoleError
 // Numbers are right-aligned; two spaces separate columns.
 func WriteNumber(change output: Output, value: usize, width: usize) fails ConsoleError
 {
-    WriteSpaces(change output, width - DecimalWidth(value));
-    output.WriteFormat($"{value}  ");
+    try WriteSpaces(change output, width - DecimalWidth(value));
+    try output.WriteFormat($"{value}  ");
 }
 
 func WriteHeading(change output: Output, heading: StringView, width: usize) fails ConsoleError
 {
-    WriteSpaces(change output, width - heading.ByteLength());
-    output.WriteFormat($"{heading}  ");
+    try WriteSpaces(change output, width - heading.ByteLength());
+    try output.WriteFormat($"{heading}  ");
 }
 
 func WriteCounts(change output: Output, counts: Summary, widths: Widths, mode: FieldMode) fails ConsoleError
 {
-    WriteNumber(change output, counts.Lines, widths.Lines);
-    WriteNumber(change output, counts.Bytes, widths.Bytes);
-    WriteNumber(change output, counts.Blank, widths.Blank);
+    try WriteNumber(change output, counts.Lines, widths.Lines);
+    try WriteNumber(change output, counts.Bytes, widths.Bytes);
+    try WriteNumber(change output, counts.Blank, widths.Blank);
     if mode != FieldMode.Lines
     {
-        WriteNumber(change output, counts.MinFields, widths.MinFields);
-        WriteNumber(change output, counts.MaxFields, widths.MaxFields);
+        try WriteNumber(change output, counts.MinFields, widths.MinFields);
+        try WriteNumber(change output, counts.MaxFields, widths.MaxFields);
     }
 }
 
@@ -137,11 +137,11 @@ func WriteName[W](change writer: W, name: OsStringView) fails W.Error requires W
         if unit >= FirstPrintable and unit < AsciiDelete
         {
             let rune = Rune.TryFrom(u32.From(unit)) catch { _ => panic, };
-            $"{rune}".Display(change writer);
+            try $"{rune}".Display(change writer);
         }
         else
         {
-            $"?".Display(change writer);
+            try $"?".Display(change writer);
         }
         index += 1;
     }
@@ -152,7 +152,7 @@ func WriteArgumentName[W](change writer: W, arguments: Args, index: usize) fails
     match arguments.Get(index)
     {
         .None => {},
-        .Some(name) => WriteName(change writer, name),
+        .Some(name) => try WriteName(change writer, name),
     };
 }
 
@@ -160,8 +160,8 @@ func WriteRowName(change output: Output, arguments: Args, name: RowName) fails C
 {
     match name
     {
-        .Argument(index) => WriteArgumentName(change output, arguments, index),
-        .StandardInput => output.WriteFormat($"-"),
+        .Argument(index) => try WriteArgumentName(change output, arguments, index),
+        .StandardInput => try output.WriteFormat($"-"),
     };
 }
 
@@ -178,52 +178,52 @@ internal func WriteTable(rows: Span[FileRow], arguments: Args, mode: FieldMode) 
     }
     widths = Widen(widths, total);
 
-    WriteHeading(change output, LinesHeading, widths.Lines);
-    WriteHeading(change output, BytesHeading, widths.Bytes);
-    WriteHeading(change output, BlankHeading, widths.Blank);
+    try WriteHeading(change output, LinesHeading, widths.Lines);
+    try WriteHeading(change output, BytesHeading, widths.Bytes);
+    try WriteHeading(change output, BlankHeading, widths.Blank);
     if mode != FieldMode.Lines
     {
-        WriteHeading(change output, MinimumHeading, widths.MinFields);
-        WriteHeading(change output, MaximumHeading, widths.MaxFields);
+        try WriteHeading(change output, MinimumHeading, widths.MinFields);
+        try WriteHeading(change output, MaximumHeading, widths.MaxFields);
     }
-    output.WriteFormat($"file\n");
+    try output.WriteFormat($"file\n");
 
     for row in rows
     {
-        WriteCounts(change output, row.Counts, widths, mode);
-        WriteRowName(change output, arguments, row.Name);
-        output.WriteFormat($"\n");
+        try WriteCounts(change output, row.Counts, widths, mode);
+        try WriteRowName(change output, arguments, row.Name);
+        try output.WriteFormat($"\n");
     }
     if rows.Count() > 1
     {
-        WriteCounts(change output, total, widths, mode);
-        output.WriteFormat($"total\n");
+        try WriteCounts(change output, total, widths, mode);
+        try output.WriteFormat($"total\n");
     }
 }
 
 internal func WriteUsage[W](change writer: W) fails W.Error requires W: TextWriter
 {
-    $"usage: bsum [--csv | --tsv | --lines] [<file> | -]...\n".Display(change writer);
+    try $"usage: bsum [--csv | --tsv | --lines] [<file> | -]...\n".Display(change writer);
 }
 
 func ReportArgument(change error: ErrorOutput, message: StringView, arguments: Args, index: usize) fails ConsoleError
 {
-    error.WriteFormat($"{message} '");
-    WriteArgumentName(change error, arguments, index);
-    error.WriteFormat($"'");
+    try error.WriteFormat($"{message} '");
+    try WriteArgumentName(change error, arguments, index);
+    try error.WriteFormat($"'");
 }
 
 internal func ReportUsageProblem(problem: UsageProblem, arguments: Args) fails ConsoleError
 {
     var error = ErrorOutput.Standard;
-    error.WriteFormat($"bsum: ");
+    try error.WriteFormat($"bsum: ");
     match problem
     {
-        .UnknownOption(index) => ReportArgument(change error, "unknown option", arguments, index),
-        .ConflictingModes(index) => ReportArgument(change error, "conflicting mode", arguments, index),
+        .UnknownOption(index) => try ReportArgument(change error, "unknown option", arguments, index),
+        .ConflictingModes(index) => try ReportArgument(change error, "conflicting mode", arguments, index),
     };
-    error.WriteFormat($"\n");
-    WriteUsage(change error);
+    try error.WriteFormat($"\n");
+    try WriteUsage(change error);
 }
 
 // FileError carries the platform's native code; there is no portable
@@ -231,31 +231,31 @@ internal func ReportUsageProblem(problem: UsageProblem, arguments: Args) fails C
 internal func ReportInputFailure(arguments: Args, index: usize, failure: FileError) fails ConsoleError
 {
     var error = ErrorOutput.Standard;
-    error.WriteFormat($"bsum: cannot read '");
-    WriteArgumentName(change error, arguments, index);
-    error.WriteFormat($"': ");
+    try error.WriteFormat($"bsum: cannot read '");
+    try WriteArgumentName(change error, arguments, index);
+    try error.WriteFormat($"': ");
     match failure
     {
-        .Native(code) => WriteNativeCode(change error, code),
-        .Allocation(_) => error.WriteFormat($"out of memory"),
-        .UnsupportedReparsePoint => error.WriteFormat($"unsupported reparse point"),
+        .Native(code) => try WriteNativeCode(change error, code),
+        .Allocation(_) => try error.WriteFormat($"out of memory"),
+        .UnsupportedReparsePoint => try error.WriteFormat($"unsupported reparse point"),
     };
-    error.WriteFormat($"\n");
+    try error.WriteFormat($"\n");
 }
 
 func WriteNativeCode(change error: ErrorOutput, code: i32) fails ConsoleError
 {
-    error.WriteFormat($"native error {code}");
+    try error.WriteFormat($"native error {code}");
 }
 
 internal func ReportStandardInputFailure(failure: InputError) fails ConsoleError
 {
     var error = ErrorOutput.Standard;
-    error.WriteFormat($"bsum: cannot read standard input: ");
+    try error.WriteFormat($"bsum: cannot read standard input: ");
     match failure
     {
-        .Native(code) => WriteNativeCode(change error, code),
-        .Unavailable => error.WriteFormat($"standard input is unavailable"),
+        .Native(code) => try WriteNativeCode(change error, code),
+        .Unavailable => try error.WriteFormat($"standard input is unavailable"),
     };
-    error.WriteFormat($"\n");
+    try error.WriteFormat($"\n");
 }

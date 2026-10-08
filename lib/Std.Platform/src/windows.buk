@@ -902,7 +902,7 @@ export enum Output
     Standard,
 
     export func WriteFormat[T](change self, value: T) fails ConsoleError requires T: DisplayFormat
-    { value.Display(change self); }
+    { try value.Display(change self); }
 
     export func WriteLine(self, text: StringView) fails ConsoleError
     {
@@ -947,7 +947,7 @@ export enum ErrorOutput
     Standard,
 
     export func WriteFormat[T](change self, value: T) fails ConsoleError requires T: DisplayFormat
-    { value.Display(change self); }
+    { try value.Display(change self); }
 
     export func WriteLine(self, text: StringView) fails ConsoleError
     {

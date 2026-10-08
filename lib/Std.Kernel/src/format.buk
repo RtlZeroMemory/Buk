@@ -67,7 +67,7 @@ func Padding[W](change writer: W, count: usize) fails W.Error requires W: TextWr
     var remaining = count;
     while remaining > 0
     {
-        W.Write(change writer, " ");
+        try W.Write(change writer, " ");
         remaining = remaining - 1;
     }
 }
@@ -94,9 +94,9 @@ conform[T] FormatSpecValue[T] to DisplayFormat requires T: Copy, T: StaticFormat
         var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
         let text = self.Value.Render(self.Style, self.Precision, self.Radix, change buffer);
         let plan = PlanPadding(text, self.Width, self.Alignment);
-        Padding(change writer, plan.Before);
-        W.Write(change writer, text);
-        Padding(change writer, plan.After);
+        try Padding(change writer, plan.Before);
+        try W.Write(change writer, text);
+        try Padding(change writer, plan.After);
     }
 }
 
@@ -265,21 +265,21 @@ export struct FormatPair[A,B] requires A: Copy, B: Copy, A: DisplayFormat, B: Di
 conform[T] View[T] to DisplayFormat requires T: DisplayFormat + MustDrop
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
-    { T.Display(self, change writer); }
+    { try T.Display(self, change writer); }
 }
 
 conform[T] FormatValue[T] to DisplayFormat requires T: Copy, T: DisplayFormat
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
-    { self.Value.Display(change writer); }
+    { try self.Value.Display(change writer); }
 }
 
 conform[A,B] FormatPair[A,B] to DisplayFormat requires A: Copy, B: Copy, A: DisplayFormat, B: DisplayFormat
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
-        self.First.Display(change writer);
-        self.Second.Display(change writer);
+        try self.First.Display(change writer);
+        try self.Second.Display(change writer);
     }
 }
 
@@ -446,7 +446,7 @@ conform f32 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
-        W.Write(change writer, Render32(self, ShortestStyle, 0, change buffer));
+        try W.Write(change writer, Render32(self, ShortestStyle, 0, change buffer));
     }
 }
 
@@ -455,7 +455,7 @@ conform f64 to DisplayFormat
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
         var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
-        W.Write(change writer, Render64(self, ShortestStyle, 0, change buffer));
+        try W.Write(change writer, Render64(self, ShortestStyle, 0, change buffer));
     }
 }
 

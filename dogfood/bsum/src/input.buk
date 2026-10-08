@@ -17,7 +17,7 @@ func SummarizeReader[R](change input: R, mode: FieldMode): Summary fails R.Error
     var scanner = StartScan(mode);
     loop
     {
-        let count = input.Read(change buffer);
+        let count = try input.Read(change buffer);
         if count == EndOfInput { return Complete(change scanner); }
         Feed(change scanner, buffer.AsSpan().Prefix(count));
     }
@@ -25,13 +25,13 @@ func SummarizeReader[R](change input: R, mode: FieldMode): Summary fails R.Error
 
 internal func SummarizeFile(path: PathView, mode: FieldMode): Summary fails FileError
 {
-    use file = File.OpenRead(path);
-    return SummarizeReader(change file, mode);
+    use file = try File.OpenRead(path);
+    return try SummarizeReader(change file, mode);
 }
 
 // Reads standard input from its current position to its end.
 internal func SummarizeStandardInput(mode: FieldMode): Summary fails InputError
 {
     var input = Input.Standard;
-    return SummarizeReader(change input, mode);
+    return try SummarizeReader(change input, mode);
 }

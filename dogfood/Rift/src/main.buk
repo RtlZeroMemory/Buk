@@ -17,36 +17,36 @@ func Report(equal: bool): i32 fails RiftError
     let output = Output.Standard;
     if equal
     {
-        output.Write("{\"equal\":true}\n");
+        try output.Write("{\"equal\":true}\n");
         return EqualExit;
     }
-    output.Write("{\"equal\":false}\n");
+    try output.Write("{\"equal\":false}\n");
     return DifferentExit;
 }
 
 func Usage(): i32 fails RiftError
 {
-    ErrorOutput.Standard.Write("usage: rift <file|dir> <left> <right>\n");
+    try ErrorOutput.Standard.Write("usage: rift <file|dir> <left> <right>\n");
     return FailedExit;
 }
 
 func RunMode(mode: OsStringView, leftView: PathView, rightView: PathView, in storage: Allocator): i32 fails RiftError
 {
-    let left = Path.ToOwned(leftView);
-    let right = Path.ToOwned(rightView);
-    if mode.EqualsAscii("file") { return Report(CompareFiles(left, right)); }
-    if mode.EqualsAscii("dir") { return Report(CompareDirectories(left, right)); }
-    return Usage();
+    let left = try Path.ToOwned(leftView);
+    let right = try Path.ToOwned(rightView);
+    if mode.EqualsAscii("file") { return try Report(try CompareFiles(left, right)); }
+    if mode.EqualsAscii("dir") { return try Report(try CompareDirectories(left, right)); }
+    return try Usage();
 }
 
 func Run(in storage: Allocator): i32 fails RiftError
 {
     let arguments = Args.Current();
-    if arguments.Count() != ExpectedArgumentCount { return Usage(); }
-    if arguments.Get(ModeArgument) is not .Some(mode) { return Usage(); }
-    if arguments.GetPath(LeftArgument) is not .Some(left) { return Usage(); }
-    if arguments.GetPath(RightArgument) is not .Some(right) { return Usage(); }
-    return RunMode(mode, left, right);
+    if arguments.Count() != ExpectedArgumentCount { return try Usage(); }
+    if arguments.Get(ModeArgument) is not .Some(mode) { return try Usage(); }
+    if arguments.GetPath(LeftArgument) is not .Some(left) { return try Usage(); }
+    if arguments.GetPath(RightArgument) is not .Some(right) { return try Usage(); }
+    return try RunMode(mode, left, right);
 }
 
 func OperationalFailure(): i32

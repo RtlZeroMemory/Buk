@@ -34,7 +34,7 @@ conform BsumError to From[AllocError]
 // with no input arguments standard input is the only input.
 func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fails BsumError
 {
-    var rows = List[FileRow].Create(arguments.Count());
+    var rows = try List[FileRow].Create(arguments.Count());
     var failed = false;
     var inputs: usize = 0;
     var index = FirstArgument;
@@ -50,7 +50,7 @@ func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fai
             };
             if IsStandardInput(argument)
             {
-                if not SummarizeStandardInputRow(change rows, .Argument(index), mode) { failed = true; }
+                if not try SummarizeStandardInputRow(change rows, .Argument(index), mode) { failed = true; }
             }
             else
             {
@@ -64,7 +64,7 @@ func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fai
                     .Ok(counts) => { rows.AddReserved(FileRow { Name: .Argument(index), Counts: counts }); },
                     .Err(error) =>
                     {
-                        ReportInputFailure(arguments, index, error);
+                        try ReportInputFailure(arguments, index, error);
                         failed = true;
                     },
                 };
@@ -74,9 +74,9 @@ func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fai
     }
     if inputs == 0
     {
-        if not SummarizeStandardInputRow(change rows, .StandardInput, mode) { failed = true; }
+        if not try SummarizeStandardInputRow(change rows, .StandardInput, mode) { failed = true; }
     }
-    WriteTable(rows.AsSpan(), arguments, mode);
+    try WriteTable(rows.AsSpan(), arguments, mode);
     if failed { return InputFailureExit; }
     return SuccessExit;
 }
@@ -87,20 +87,20 @@ func SummarizeStandardInputRow(change rows: List[FileRow], name: RowName, mode: 
     return match attempt SummarizeStandardInput(mode)
     {
         .Ok(counts) => { rows.AddReserved(FileRow { Name: name, Counts: counts }); true },
-        .Err(error) => { ReportStandardInputFailure(error); false },
+        .Err(error) => { try ReportStandardInputFailure(error); false },
     };
 }
 
 func Help(): i32 fails ConsoleError
 {
     var output = Output.Standard;
-    WriteUsage(change output);
+    try WriteUsage(change output);
     return SuccessExit;
 }
 
 func Usage(problem: UsageProblem, arguments: Args): i32 fails ConsoleError
 {
-    ReportUsageProblem(problem, arguments);
+    try ReportUsageProblem(problem, arguments);
     return UsageExit;
 }
 
@@ -109,9 +109,9 @@ func Run(in storage: Allocator): i32 fails BsumError
     let arguments = Args.Current();
     return match Parse(arguments)
     {
-        .Help => Help(),
-        .Usage(problem) => Usage(problem, arguments),
-        .Summarize(mode) => Summarize(arguments, mode),
+        .Help => try Help(),
+        .Usage(problem) => try Usage(problem, arguments),
+        .Summarize(mode) => try Summarize(arguments, mode),
     };
 }
 
