@@ -1046,6 +1046,29 @@ type QueryTests() =
             // The borrow explanation lowers Echo first, whose relation inference now
             // charges mir-work (BORROW-PRECISION-CLOSEOUT-001), so it stops there.
             Assert.StartsWith("MirGeneric:", capacity.Key)
+        | other -> failwithf "expected lowering capacity, got %A" other
+
+        // Without an export whose lowering infers relations, lowering charges no mir-work,
+        // so the first charge, and the stop, is the direct borrow diagnostic itself.
+        let plain =
+            Path.Combine(
+                Helpers.tempSourcePackage
+                    "module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Identity[i32](42); }",
+                "buk.toml"
+            )
+
+        Service.explainBorrow plain |> Helpers.get |> ignore
+
+        match
+            Service.explainBorrowRequest
+                plain
+                CancellationToken.None
+                { QueryLimits.defaults with
+                    MaxMirWork = 0 }
+        with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("mir-work", capacity.Limit)
+            Assert.StartsWith("BorrowDiagnostics:", capacity.Key)
         | other -> failwithf "expected direct borrow diagnostic capacity, got %A" other
 
         let queries = QueryExecutor()

@@ -210,16 +210,16 @@ module internal FactProducerGateAllowlist =
               "elementRootOf/elementRoots/unwrapped", 1, fallsBack
               "inferFrom/allocationFactsAt", 1, absent
               "inferFrom/payloadObservation", 1, selects
-              "inferRetentions/changedAt", 1, selects
-              "inferRetentions/immutable", 1, selects
-              "inferRetentions/inputsAt", 2, all [ fallsBack; absent ]
-              "inferRetentions/mayChange", 2, selects
+              "retentionChangedAt", 1, selects
+              "retentionConstantIndex/immutable", 1, selects
+              "retentionInputsAt", 2, all [ fallsBack; absent ]
+              "mayChangeLocal", 2, selects
               "rootLocal", 1, absent
               "elementRootOf/elementRoots", 2, absent
               "storageView", 1, absent
               "inferFrom/originMode/derived", 2, fallsBack
               "inferRetentions/wholeStores", 1, selects
-              "inferRetentions/inputs", 1, delegates
+              "flowInsensitiveRetentionInputs/inputs", 1, delegates
               "inferFrom/copiedRawDescriptor/projected", 1, absent
               "inferFrom", 2, absent
               "inferFrom/place", 1, fallsBack
@@ -658,19 +658,12 @@ module internal FactProducerGateAllowlist =
     let private oversizedIn (file: string) (paths: string list) =
         paths |> List.map (fun path -> file, path, 1, oversized)
 
-    let private grown =
-        "grown over the ceiling by BORROW-PRECISION-CLOSEOUT-001 (point-sensitive retention and call facts); its split is a recorded code-structure follow-up of that slice"
-
-    let private grownIn (file: string) (paths: string list) =
-        paths |> List.map (fun path -> file, path, 1, grown)
-
     // Today's oversized functions outside the Borrow* modules and MirBorrow.
     let sizes: (string * string * int * string) list =
         oversizedIn (mir "MirModel") [ "classifyUnary"; "binaryClassification"; "unaryEffect" ]
         @ oversizedIn
             (mir "MirRelationInference")
             [ "inferFrom"; "inferFrom/factsComposite"; "inferFrom/sourceFactsComposite" ]
-        @ grownIn (mir "MirRelationInference") [ "inferFrom/callFacts"; "inferRetentions"; "inferRetentions/inputsAt" ]
         @ oversizedIn
             (mir "MirSummaryScheduler")
             [ "witnessedAccesses"; "produceWithBudgetAndWork"; "refinementViolations" ]
