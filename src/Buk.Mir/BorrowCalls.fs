@@ -514,6 +514,13 @@ module internal BorrowCalls =
                         && List.take result.Path.Length path = result.Path
                         ->
                         sources |> List.map (fun source -> source, path |> List.skip result.Path.Length)
+                    // The requested value contains the borrowing field (a whole `H` whose
+                    // `.S` lends): the value is backed by what that field's relation names
+                    // (RR45), so its sources are whole sources of the requested value.
+                    | result, Some(sources, AccessOrigin(Look | Change)) when
+                        path.Length < result.Path.Length && List.take path.Length result.Path = path
+                        ->
+                        sources |> List.map (fun source -> source, [])
                     | _ -> [])
 
             signature, arguments, sources)

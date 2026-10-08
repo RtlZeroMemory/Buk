@@ -27,6 +27,12 @@ module internal BorrowRecovery =
           Reaches: LoanIssue -> Place -> PointId -> bool
           Origins: BorrowCarrierOrigins
           Imported: (LoanIssue * ResizeArray<Place>) list
+          // The capture loans of closures (carrier guards, which keep their own places).
+          // A shared loan that reads through a closure's place (a callable result
+          // `r = mk()` passed on to `IdS(r)`) inherits what the closure captured (BA1,
+          // BA2: a capture loan is a loan of the captured place; RR45). A loan that
+          // passes the closure itself on (Change, Take) keeps its own capture authority.
+          CaptureGuards: (LoanIssue * ResizeArray<Place>) list
           // The descriptor place a loan had before it was re-sourced to stable storage
           // (BorrowForwarding.resourceStableArrays): what carried its sources is still
           // found through that place.
@@ -140,8 +146,14 @@ module internal BorrowRecovery =
             | Some descriptor when source = current.Place && descriptor <> source -> [ source; descriptor ]
             | _ -> [ source ]
 
+        let upstreamLoans =
+            if current.Kind = SharedLoan then
+                expansion.Imported @ expansion.CaptureGuards
+            else
+                expansion.Imported
+
         let candidates =
-            expansion.Imported
+            upstreamLoans
             |> List.filter (fun (issue, carriers) ->
                 not (sameBorrow expansion.Origins current currentCarriers (issue, carriers))
                 && carriers
@@ -278,6 +290,7 @@ module internal BorrowRecovery =
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
         (imported: (LoanIssue * ResizeArray<Place>) list)
         (guards: (LoanIssue * ResizeArray<Place>) list)
+        (upstreamGuards: (LoanIssue * ResizeArray<Place>) list)
         (descriptors: Map<LoanId, Place>)
         initialNextLoan
         initialProblem
@@ -294,6 +307,7 @@ module internal BorrowRecovery =
               Reaches = reaches
               Origins = origins
               Imported = imported
+              CaptureGuards = upstreamGuards
               Descriptors = descriptors
               State = state }
 

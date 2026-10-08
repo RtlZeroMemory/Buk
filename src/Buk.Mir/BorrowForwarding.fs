@@ -727,6 +727,7 @@ module internal BorrowForwarding =
                 issues
                 imported
                 guards
+                (guards |> List.filter (fun (issue, _) -> state.CaptureLoans.Contains issue.Loan))
                 (descriptors |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq)
                 state.NextLoan
                 recoveryProblem.Problem
