@@ -1539,6 +1539,42 @@ module internal MirTransforms =
                                   @ (MirTerminator.blockValues block.Terminator |> List.collect collect))) ]
                     |> Set.ofList
 
+                // An imported type's cleanup belongs to the type: a later phase synthesizes its
+                // call (a closure environment's cleanup plan, the rollback of an awaited Take
+                // argument, a member's discharge), so the imported cleanup of every live type
+                // and of every type it holds stays imported (A30).
+                let heldTypes = HashSet<TypeId>(liveTypeIds)
+                let unvisited = Queue<TypeId>(liveTypeIds)
+
+                while unvisited.Count > 0 do
+                    let typeId = unvisited.Dequeue()
+                    checkWork ()
+
+                    Map.tryFind typeId importedCleanupTargets
+                    |> Option.iter (List.iter (referencedFunctions.Add >> ignore))
+
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some definition ->
+                        let payload =
+                            match definition.Kind with
+                            | MirBox payload
+                            | MirList payload
+                            | MirOwnedArray payload
+                            | MirOpaque payload
+                            | MirShared payload
+                            | MirWeak payload
+                            | MirSmallList(payload, _, _)
+                            | MirSmallListIterator payload -> [ payload ]
+                            | _ -> []
+
+                        payload
+                        @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                           |> List.map _.Type)
+                        |> List.iter (fun held ->
+                            if heldTypes.Add held then
+                                unvisited.Enqueue held)
+                    | None -> ()
+
                 let existingTypeIds = types |> List.map _.TypeId |> Set.ofList
 
                 let extraApplications =

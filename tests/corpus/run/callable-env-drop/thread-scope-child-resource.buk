@@ -3,7 +3,8 @@
 // expect-exit: 42
 // CALLABLE-ENV-DROP-001: `ThreadScope.Spawn` of a child closure that took a counted resource: the child closes it
 // exactly once (41 + 1). The body creates the resource, so its own environment only borrows
-// the flag and the default body Discharge is admitted by value.
+// the flag and the default body Discharge is admitted by value. The count also shows that the scope's events List,
+// disposed through its compiler-built structural discharge (ERA1 A39, ruling K62), runs no cleanup a second time.
 module Main;
 import Std.Sync.{LoadOrder, RmwOrder};
 import Std.Thread.{Scope, ScopedSpawn, ThreadScopeOutcome};
