@@ -188,7 +188,7 @@ module internal LlvmValues =
             | MirUnary(MirViewRead, operand) -> emitValue functionState operand
             | MirTransfer(_, _, nested) -> addressOf functionState nested
             | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), _) ->
-                let storage = builder.BuildAlloca(llvmType value.Type, "mutable_span_argument")
+                let storage = entryAlloca builder (llvmType value.Type) "mutable_span_argument"
                 builder.BuildStore(emitValue functionState value, storage) |> ignore
                 storage
             | MirField(receiver, field) ->
@@ -228,14 +228,14 @@ module internal LlvmValues =
                     )
             | MirClosedThunk _
             | MirFunctionAddress _ ->
-                let storage = builder.BuildAlloca(llvmType value.Type, "scoped_callable")
+                let storage = entryAlloca builder (llvmType value.Type) "scoped_callable"
                 builder.BuildStore(emitValue functionState value, storage) |> ignore
                 storage
             // A payload lent through a view receiver (a `for` element over a Span) is a view
             // value held nowhere: a Look or Change capture of its binding reads a slot that
             // holds that view, as a scoped callable's does (IE-38).
             | MirCasePayload(receiver, _, field, _) when lendsField receiver field value.Type ->
-                let storage = builder.BuildAlloca(llvmType value.Type, "lent_payload")
+                let storage = entryAlloca builder (llvmType value.Type) "lent_payload"
                 builder.BuildStore(emitValue functionState value, storage) |> ignore
                 storage
             | _ -> invalidOp "verified Change argument is not an addressable place"
@@ -676,14 +676,7 @@ module internal LlvmValues =
             | MirPass(_, Look, _, _, passed), PassByAddress when isPlace passed -> addressOf functionState passed
             | MirPass(_, Look, _, _, passed), PassByAddress ->
                 let builder = functionState.Builder
-                let entry = builder.InsertBlock.Parent.EntryBasicBlock
-                use entryBuilder = context.CreateBuilder()
-
-                match entry.FirstInstruction with
-                | first when first.Handle <> IntPtr.Zero -> entryBuilder.PositionBefore first
-                | _ -> entryBuilder.PositionAtEnd entry
-
-                let storage = entryBuilder.BuildAlloca(llvmType passed.Type, "look_argument")
+                let storage = entryAlloca builder (llvmType passed.Type) "look_argument"
                 builder.BuildStore(emitValue functionState passed, storage) |> ignore
                 storage
             | MirPass(_, (Look | Take), _, _, passed), PassByValue -> emitValue functionState passed

@@ -5089,6 +5089,7 @@ module internal MirLowering =
               RuntimeLinkRole = body.RuntimeLinkRole
               Execution = body.ActualExecution
               PublishedExecution = body.PublishedExecution
+              PublishedPanic = false
               Frame = None
               Relations = body.Relations
               AccessSummary = body.AccessSummary
@@ -5897,9 +5898,20 @@ module internal MirLowering =
             |> List.map (fun (template, (function', points)) ->
                 template, (addGeneratedCleanupContracts function', points))
 
+        // A library publishes each non-generic function's HIR exit fact as its MayPanic, and its
+        // consumers call that exit (A27). The function keeps that Panic exit even where MIR
+        // proves the body cannot panic, so the library's ABI is the contract it publishes.
+        let publishesExits = not (Hir.requiresExecutableEntry verifiedHir)
+
         let loweredBodies =
             loweredBodies
-            |> List.map (fun (body, (function', points)) -> body, (addGeneratedCleanupContracts function', points))
+            |> List.map (fun (body, (function', points)) ->
+                let function' = addGeneratedCleanupContracts function'
+
+                body,
+                ({ function' with
+                    PublishedPanic = publishesExits && panicFunctions.Contains function'.FunctionId },
+                 points))
 
         let templateSnapshots =
             loweredTemplates

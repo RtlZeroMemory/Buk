@@ -1161,17 +1161,32 @@ module internal LlvmConcurrency =
             let continuation =
                 context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_child_continue")
 
+            // A structured child's environment lives in its scope slot when one is given;
+            // otherwise the work closure uses its planned slot.
             let returnedWork environment =
-                emitValue
-                    { functionState with
-                        ClosureEnvironment = environment }
-                    work
+                match environment with
+                | Some slot ->
+                    let slots =
+                        Dictionary<MirValue, LLVMValueRef>(
+                            functionState.ClosureEnvironments.Slots,
+                            HashIdentity.Reference
+                        )
+
+                    slots[work] <- slot
+
+                    emitValue
+                        { functionState with
+                            ClosureEnvironments =
+                                { functionState.ClosureEnvironments with
+                                    Slots = slots } }
+                        work
+                | None -> emitValue functionState work
 
             let capacityResult () =
                 let payload =
                     builder.BuildInsertValue(
                         (llvmType child.CapacityType).Undef,
-                        returnedWork functionState.ClosureEnvironment,
+                        returnedWork None,
                         fieldIndexes[child.CapacityWorkField],
                         "structured_capacity_work"
                     )

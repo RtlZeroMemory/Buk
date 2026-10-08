@@ -544,6 +544,9 @@ type internal CompilerSession
                                                 | RetainedSharedBackingRequirement ->
                                                     "retained-backing",
                                                     "The live borrowed value has no proven retained backing across this suspension."
+                                                | ClosureEnvironmentRequirement ->
+                                                    "closure-environment",
+                                                    "The live value holds a closure environment whose site runs again while it is held."
                                                 | ContextRequirement fact ->
                                                     string fact,
                                                     "The suspension resume policy does not preserve the live value's required context."

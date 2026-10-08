@@ -582,7 +582,7 @@ type SummaryProductionTests() =
         Assert.True(charges > 0, "contract inference charged no work")
 
         let unbudgeted =
-            MirSummaryScheduler.produce builtins (MirLowering.lower builtins hir)
+            MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)
 
         Assert.Equal(unbudgeted.States[walk], counted.States[walk])
 
@@ -610,7 +610,7 @@ type SummaryProductionTests() =
 
         let produced =
             MirLowering.lower builtins hir
-            |> MirSummaryScheduler.produceWithBudget (fun _ -> 0) builtins
+            |> MirSummaryScheduler.produceWithBudgetAndWork ignore (fun _ -> 0) builtins
 
         Assert.Equal(Explicit, produced.States[pick].RelationState)
 
@@ -627,7 +627,9 @@ type SummaryProductionTests() =
         // The ordinary budget reaches the fixed point instead.
         Assert.Equal(
             Verified,
-            (MirSummaryScheduler.produce builtins (MirLowering.lower builtins hir)).States[pick].RelationState
+            (MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir))
+                .States[pick]
+                .RelationState
         )
 
     [<Fact; Trait("Category", "BorrowCore")>]
@@ -718,7 +720,7 @@ type SummaryProductionTests() =
                 "module Main; view struct TestView { Value: i32; } func Keep[T](value: T): T requires T: Copy { return value; } func First(value: i32): i32 { return Keep[i32](value); } func Second(value: i32): i32 { return First(value); } export func Main(): i32 { let v = Keep[TestView](TestView { Value: 42 }); return Second(v.Value); }"
 
         let seed = MirLowering.lower builtins hir
-        let baseline = MirSummaryScheduler.produce builtins seed
+        let baseline = MirSummaryScheduler.produceWithWork ignore builtins seed
         let recipe = TypeId.create 90000
 
         // A dependent extent elsewhere disables the coarse constant-free catalog
@@ -736,7 +738,7 @@ type SummaryProductionTests() =
                         ElementTypeId = builtins.I32
                         Length = DependentExtent recipe } ] }
 
-        let produced = MirSummaryScheduler.produce builtins body
+        let produced = MirSummaryScheduler.produceWithWork ignore builtins body
         Assert.True((baseline.States = produced.States))
         Assert.True((baseline.Body.Functions = produced.Body.Functions))
         Assert.True((baseline.Body.FunctionTemplates = produced.Body.FunctionTemplates))
@@ -744,7 +746,7 @@ type SummaryProductionTests() =
         Assert.Equal(2, produced.Body.FunctionApplications.Length)
         Assert.True((Map.ofList produced.Counts)["summary-application-elisions"] > 0L)
 
-        MirSummaryScheduler.verifyVerified builtins produced.States produced.Body
+        MirSummaryScheduler.verifyVerifiedWithWork ignore builtins produced.States produced.Body
         |> Helpers.get
 
     [<Fact; Trait("Category", "BorrowCore")>]
@@ -878,7 +880,7 @@ type SummaryProductionTests() =
         Assert.False(Meta.trySpendConstantWork catalog.ConstantBudget 1)
 
         for count, completed in [ 218, 218; 219, 216 ] do
-            let produced = MirSummaryScheduler.produce builtins (body count)
+            let produced = MirSummaryScheduler.produceWithWork ignore builtins (body count)
             Assert.Empty produced.Body.Conformances
             Assert.Equal(Explicit, produced.States[keep].RelationState)
             Assert.Equal(Explicit, produced.States[independent.FunctionId].RelationState)
@@ -914,7 +916,8 @@ type SummaryProductionTests() =
             |> Helpers.get
 
         for budget in [ (fun _ -> 0); (fun paths -> paths * paths + 1) ] do
-            let produced = MirSummaryScheduler.produceWithBudget budget builtins body
+            let produced =
+                MirSummaryScheduler.produceWithBudgetAndWork ignore budget builtins body
 
             Assert.Equal(2, produced.Body.FunctionTemplates.Length)
 
@@ -980,7 +983,9 @@ type SummaryProductionTests() =
                               BackedBy(result, [ parameter 0; parameter 1 ]) ]
                         |> Helpers.get
 
-                let produced = MirSummaryScheduler.produceWithBudget budget builtins body
+                let produced =
+                    MirSummaryScheduler.produceWithBudgetAndWork ignore budget builtins body
+
                 Assert.Equal(2, produced.Body.FunctionTemplates.Length)
 
                 for template in produced.Body.FunctionTemplates do
@@ -1063,10 +1068,13 @@ type SummaryProductionTests() =
                 "module Main; struct State { Count: u8; Other: u8; func Step(change self) { self.Count = self.Count + 1; } } export func Main(): i32 { return 42; }"
 
         let step = functionId hir "Step"
-        let produced = MirSummaryScheduler.produce builtins (MirLowering.lower builtins hir)
+
+        let produced =
+            MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)
+
         Assert.Equal(Verified, produced.States[step].AccessState)
 
-        MirSummaryScheduler.verifyVerified builtins produced.States produced.Body
+        MirSummaryScheduler.verifyVerifiedWithWork ignore builtins produced.States produced.Body
         |> Helpers.get
 
         // Omitted, Change-as-Look, wider and another field: none is the body's.
@@ -1093,7 +1101,7 @@ type SummaryProductionTests() =
                             else
                                 function') }
 
-            match MirSummaryScheduler.verifyVerified builtins produced.States forged with
+            match MirSummaryScheduler.verifyVerifiedWithWork ignore builtins produced.States forged with
             | Error problem -> Assert.StartsWith("MIR062 verified access contract", problem)
             | Ok() -> failwith $"a Verified access summary {accesses} that differs from inference was admitted"
 

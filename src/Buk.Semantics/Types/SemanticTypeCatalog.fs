@@ -383,8 +383,6 @@ module SemanticTypeCatalog =
     // through its declared template's view and parameters, and a type with none of these
     // that is no builtin is not known yet (a generic parameter, or a nominal still being
     // completed), never a field-less scalar.
-    // The one virtual-substitution classifier behind callable identity over this
-    // catalog's registered views, applications and declared template parameters.
     let private callableClassifier catalog (builtins: BuiltinTypes) borrowType fixedArray application =
         SemanticBorrowTypes.virtualCatalog
             builtins

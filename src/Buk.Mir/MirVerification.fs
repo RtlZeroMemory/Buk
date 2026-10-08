@@ -939,7 +939,8 @@ module internal MirVerification =
                   ValidTypes = validTypes
                   Fields = fields
                   EffectiveFunctions = effectiveFunctions
-                  Signatures = signatures }
+                  Signatures = signatures
+                  ClosureEnvironments = lazy (MirClosureEnvironments.typesOf typeDefinitions fixedArrays) }
 
             let callFacts = MirCallContracts.analyze typeFacts
             let bodyIds = effectiveFunctions |> List.map _.BodyId |> Set.ofList

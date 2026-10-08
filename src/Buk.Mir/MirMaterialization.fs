@@ -3480,6 +3480,8 @@ module internal MirMaterialization =
                           RuntimeLinkRole = template.Function.RuntimeLinkRole
                           Execution = template.Function.Execution
                           PublishedExecution = template.Function.PublishedExecution
+                          // An instantiation is the instantiating package's own code.
+                          PublishedPanic = false
                           Frame = None
                           Relations = application.Relations
                           AccessSummary = AccessSummary.instantiate lookWriteToken template.Function.AccessSummary

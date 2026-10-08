@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// An outer closure variable overwritten by a fresh closure in every iteration holds only
+// the newest environment, so one slot serves all 1,000,000 iterations.
+module Main;
+type Look = func(): i32;
+export func Main(): i32
+{
+    var latest: Look = || 0;
+    var i = 0;
+    var total = 0;
+    while i < 1000000
+    {
+        let k = i % 3;
+        latest = [copy k] || k;
+        total = total + latest() - k;
+        i = i + 1;
+    }
+    return 42 + total + latest();
+}

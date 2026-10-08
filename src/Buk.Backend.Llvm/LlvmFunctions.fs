@@ -62,7 +62,7 @@ module internal LlvmFunctions =
         (asyncFrameTypes: Dictionary<FunctionId, LLVMTypeRef>)
         (asyncLocalIndexes: Dictionary<FunctionId * LocalId, uint32>)
         (asyncRetainedLocals: Dictionary<FunctionId, Set<LocalId>>)
-        (asyncClosureIndexes: Dictionary<FunctionId * BlockId * int, uint32>)
+        (asyncClosureIndexes: Dictionary<FunctionId * MirClosureSite, uint32>)
         (asyncInvokeIndexes: Dictionary<FunctionId * BlockId, uint32 * uint32>)
         (asyncAwaitPoints: Dictionary<FunctionId * BlockId, int>)
         (asyncInitializerTypes: Dictionary<FunctionId, LLVMTypeRef>)
@@ -84,6 +84,8 @@ module internal LlvmFunctions =
         (passArgument: PassArgument)
         (passChildArgument: PassArgument)
         =
+        let closureTypes = MirClosureEnvironments.types mir.Types mir.FixedArrays
+
         for function' in mir.Functions do
             use builder = context.CreateBuilder()
             let functionValue, _ = functions[function'.FunctionId]
@@ -143,7 +145,7 @@ module internal LlvmFunctions =
                   InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
                   ScratchSlots = Dictionary<LocalId, LLVMValueRef * LLVMValueRef * uint64>()
                   ScratchPanicFlag = None
-                  ClosureEnvironment = None
+                  ClosureEnvironments = noClosureEnvironmentSlots ()
                   CheckedRefCountPanic = None }
 
             let asyncFrame =
@@ -329,6 +331,68 @@ module internal LlvmFunctions =
                 else
                     functionState
 
+            // Every closure expression's environment slot by occurrence: a frame field for a
+            // site whose environment stays live across a suspension, one slot here (the entry,
+            // or the async dispatch block of each resume) for a single-instance site; a
+            // repeated site allocates where it is evaluated (MirClosureEnvironments).
+            let frameClosureThunks, functionState =
+                let sites = MirClosureEnvironments.siteIndex function'
+
+                let frameSites =
+                    function'.Frame
+                    |> Option.map _.AwaitPoints
+                    |> Option.defaultValue []
+                    |> List.collect _.FrameClosureSites
+                    |> Set.ofList
+
+                let placements =
+                    if sites.Count = 0 then
+                        Map.empty
+                    else
+                        MirClosureEnvironments.placements closureTypes function'
+
+                let environmentType (thunk: MirValue) =
+                    match thunk.Kind with
+                    | MirClosedThunk(_, captures, _, _, _) ->
+                        context.GetStructType(
+                            captures
+                            |> List.map (fun (_, capture) ->
+                                match capture.Kind with
+                                | MirPass(_, (Look | Change), _, _, _) -> pointerType
+                                | MirPass(_, _, _, _, passed) -> llvmType passed.Type
+                                | _ -> invalidOp "verified callable capture has no passing mode")
+                            |> List.toArray,
+                            false
+                        )
+                    | _ -> invalidOp "closure site names no closure"
+
+                let slots = noClosureEnvironmentSlots ()
+                let frameThunks = ResizeArray<MirValue>()
+
+                for entry in
+                    sites
+                    |> Seq.sortBy (fun entry ->
+                        BlockId.value entry.Value.Block, entry.Value.Position, entry.Value.Ordinal) do
+                    match asyncFrame with
+                    | Some(frameType, frame) when frameSites.Contains entry.Value ->
+                        slots.Slots[entry.Key] <-
+                            builder.BuildStructGEP2(
+                                frameType,
+                                frame,
+                                asyncClosureIndexes[(function'.FunctionId, entry.Value)],
+                                "async_callable_environment"
+                            )
+
+                        frameThunks.Add entry.Key
+                    | _ when Map.tryFind entry.Value placements = Some SingleEnvironment ->
+                        slots.Slots[entry.Key] <-
+                            builder.BuildAlloca(environmentType entry.Key, "callable_environment_slot")
+                    | _ -> ()
+
+                List.ofSeq frameThunks,
+                { functionState with
+                    ClosureEnvironments = slots }
+
             for block in function'.Blocks do
                 for instruction in block.Instructions do
                     match instruction with
@@ -463,39 +527,15 @@ module internal LlvmFunctions =
                 function'
                 functionState
 
-            let frameClosureStores =
-                function'.Frame
-                |> Option.map _.AwaitPoints
-                |> Option.defaultValue []
-                |> List.collect _.FrameClosureStores
-                |> Set.ofList
-
             for block in function'.Blocks do
                 builder.PositionAtEnd blocks[block.Id]
 
-                for index, instruction in block.Instructions |> List.indexed do
+                for instruction in block.Instructions do
                     match instruction with
                     | MirDeclareLocal _ -> ()
                     | MirSnapshotLocal(local, value)
                     | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
-                        let environment =
-                            match
-                                Set.contains (block.Id, index) frameClosureStores,
-                                asyncFrame,
-                                asyncClosureIndexes.TryGetValue((function'.FunctionId, block.Id, index))
-                            with
-                            | true, Some(frameType, frame), (true, fieldIndex) ->
-                                Some(
-                                    builder.BuildStructGEP2(frameType, frame, fieldIndex, "async_callable_environment")
-                                )
-                            | _ -> None
-
-                        let stored =
-                            emitValue
-                                { functionState with
-                                    ClosureEnvironment = environment }
-                                value
-
+                        let stored = emitValue functionState value
                         builder.BuildStore(stored, locals[local]) |> ignore
                     | MirStoreField(local, path, value) ->
                         let stored = emitValue functionState value
@@ -626,3 +666,11 @@ module internal LlvmFunctions =
                     addressOf
                     emitValue
                     passArgument
+
+            // Every frame site's closure was emitted into its frame field (none lost its
+            // occurrence identity on the way to emission).
+            if
+                frameClosureThunks
+                |> List.exists (functionState.ClosureEnvironments.Used.Contains >> not)
+            then
+                invalidOp "a frame closure environment site was not emitted into its frame slot"

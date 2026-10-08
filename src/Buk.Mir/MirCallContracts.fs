@@ -83,20 +83,22 @@ module internal MirCallContracts =
                 visit slotsByTarget target activateBaseSlot
 
         for function' in effectiveFunctions do
+            // A published Panic exit is the function's ABI (A27), whatever its body proves.
             if
-                function'.Blocks
-                |> List.exists (fun block ->
-                    (block.Instructions
-                     |> List.exists (function
-                         | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
-                                                                                                    { Kind = MirScratchAllocator _ })) ->
-                             true
-                         | _ -> false))
-                    || (match block.Terminator with
-                        | Some MirPanic
-                        | Some(MirCheckedBinary _) -> true
-                        | Some(MirCheckedRefCount _) -> true
-                        | _ -> blockHasCheckedIndex arrayLength block))
+                function'.PublishedPanic
+                || function'.Blocks
+                   |> List.exists (fun block ->
+                       (block.Instructions
+                        |> List.exists (function
+                            | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                                       { Kind = MirScratchAllocator _ })) ->
+                                true
+                            | _ -> false))
+                       || (match block.Terminator with
+                           | Some MirPanic
+                           | Some(MirCheckedBinary _) -> true
+                           | Some(MirCheckedRefCount _) -> true
+                           | _ -> blockHasCheckedIndex arrayLength block))
             then
                 markFunction function'.FunctionId
 

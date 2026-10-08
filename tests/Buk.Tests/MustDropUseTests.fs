@@ -600,7 +600,11 @@ type MustDropUseTests() =
                                         | statement -> statement) }) }
 
         Assert.Equal(1, changed)
-        Assert.True(Hir.verify builtins forgedHir |> Result.isError, "HIR admitted a forged Discharged payload")
+
+        // The rejection is the re-derived disposition (HIR049), not the MustDrop leak check.
+        match Hir.verify builtins forgedHir with
+        | Error problem -> Assert.StartsWith("HIR049 invalid fallible Take disposition", problem)
+        | Ok _ -> failwith "HIR admitted a forged Discharged payload"
 
         let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
         changed <- 0
@@ -637,7 +641,10 @@ type MustDropUseTests() =
 
         let admitted = Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic
         Assert.True(changed >= 1)
-        Assert.True(Result.isError admitted, "MIR admitted a forged Discharged payload")
+
+        match admitted with
+        | Error rejection -> Assert.Contains("MIR057 invalid fallible Take disposition", sprintf "%A" rejection)
+        | Ok _ -> failwith "MIR admitted a forged Discharged payload"
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MIR checks each fallible Take failure branch``() =

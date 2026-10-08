@@ -73,29 +73,31 @@ module internal AbiPlanning =
                             && definition.Kind = MirSpan nativeArgumentElement)
                     ))
 
+            // A published Panic exit is the function's ABI (A27), whatever its body proves.
             let panicFunctions =
                 body.Functions
                 |> List.choose (fun function' ->
                     if
-                        function'.Blocks
-                        |> List.exists (fun block ->
-                            (block.Instructions
-                             |> List.exists (function
-                                 | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
-                                                                                                            { Kind = MirScratchAllocator _ })) ->
-                                     true
-                                 | _ -> false))
-                            || (match block.Terminator with
-                                | Some MirPanic
-                                | Some(MirCheckedBinary _) -> true
-                                | Some(MirCheckedRefCount _) -> true
-                                | _ ->
-                                    Pipeline.blockHasCheckedIndex
-                                        (fun typeId ->
-                                            body.FixedArrays
-                                            |> List.tryFind (fun array -> array.TypeId = typeId)
-                                            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
-                                        block))
+                        function'.PublishedPanic
+                        || function'.Blocks
+                           |> List.exists (fun block ->
+                               (block.Instructions
+                                |> List.exists (function
+                                    | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                                               { Kind = MirScratchAllocator _ })) ->
+                                        true
+                                    | _ -> false))
+                               || (match block.Terminator with
+                                   | Some MirPanic
+                                   | Some(MirCheckedBinary _) -> true
+                                   | Some(MirCheckedRefCount _) -> true
+                                   | _ ->
+                                       Pipeline.blockHasCheckedIndex
+                                           (fun typeId ->
+                                               body.FixedArrays
+                                               |> List.tryFind (fun array -> array.TypeId = typeId)
+                                               |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                                           block))
                     then
                         Some function'.FunctionId
                     else

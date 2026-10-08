@@ -1196,6 +1196,61 @@ module BoundOperation =
         | BoundListAddReserved -> PrimitiveEffect.CheckedCapacity
         | BoundRangeIterStepBy -> PrimitiveEffect.CheckedStep
 
+    /// Whether a binary operator stores its right operand into storage its left operand
+    /// names, which then owns it: a List element added within capacity and a MutView
+    /// slot's new value. Exhaustive, so a new operator states its answer (BA3);
+    /// BoundFlow.storedComponents is the one consumer. A raw pointer write is unsafe code
+    /// whose pointee the binder does not track as an owner.
+    let binaryStoresOperand =
+        function
+        | BoundListAddReserved
+        | BoundViewSet
+        | BoundViewReplace -> true
+        | BoundAnd
+        | BoundOr
+        | BoundBitAnd
+        | BoundBitOr
+        | BoundBitXor
+        | BoundEqual
+        | BoundNotEqual
+        | BoundLess
+        | BoundLessEqual
+        | BoundGreater
+        | BoundGreaterEqual
+        | BoundPointerWrite
+        | BoundPointerOffset
+        | BoundStringGetByteChecked
+        | BoundSpanFromRaw _
+        | BoundMutableSpanFromRaw _
+        | BoundSpanGetChecked
+        | BoundMutableSpanGetChecked
+        | BoundMutableSpanGetMutChecked
+        | BoundFixedArrayGetChecked
+        | BoundFixedArrayGetMutChecked
+        | BoundFixedArrayIntoIter
+        | BoundListGetChecked
+        | BoundSmallListRemove
+        | BoundSmallListDrain
+        | BoundRetainedCallbackStart _
+        | BoundScopeSpawn _
+        | BoundStructuredChildStart _
+        | BoundRangeContains
+        | BoundAdd
+        | BoundSubtract
+        | BoundMultiply
+        | BoundDivide
+        | BoundRemainder
+        | BoundShiftLeft
+        | BoundShiftRight
+        | BoundSpanPrefix
+        | BoundSpanSuffix
+        | BoundMutableSpanSplitAt
+        | BoundMutableSpanGetDisjointMut
+        | BoundFixedArrayIndex
+        | BoundSpanSlice
+        | BoundMutableSpanSlice
+        | BoundRangeIterStepBy -> false
+
     /// Whether a unary operator changes its receiver (the operand): it mutates it or
     /// creates an exclusive borrow of it. Exhaustive, so a new operator states its answer
     /// (BA3); BoundFlow.changedReceiver is the one consumer.

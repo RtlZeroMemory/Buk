@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Closures kept in a List across iterations keep distinct environments: the first reads 0
+// and the third 20, never the last environment twice.
+module Main;
+import Std.Kernel.{Rejected};
+type Look = func(): i32;
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var closures = try List[Look].Create(3);
+    var i = 0;
+    while i < 3
+    {
+        let k = i * 10;
+        closures.AddReserved([copy k] || k);
+        i = i + 1;
+    }
+    let first = closures.AsSpan()[0];
+    let third = closures.AsSpan()[2];
+    return first() + third() + 22;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

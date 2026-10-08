@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A closure literal passed by `change` in each of 1,000,000 iterations: its environment and
+// the callable temporary the call borrows each reuse one slot (A23; exit 127 before).
+module Main;
+func Apply(change f: scoped func(): i32): i32 { return f(); }
+export func Main(): i32
+{
+    let seed = 1;
+    var i = 0;
+    var total = 0;
+    while i < 1000000
+    {
+        total = total + Apply(change [seed] || seed) - 1;
+        i = i + 1;
+    }
+    return 42 + total;
+}

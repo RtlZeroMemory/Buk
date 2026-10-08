@@ -23,18 +23,6 @@ module internal LlvmCleanup =
 
     let needsDischarge (dischargeTypes: Set<TypeId>) (_: Set<TypeId>) (typeId: TypeId) = dischargeTypes.Contains typeId
 
-    // An alloca in the function's entry block: cleanup emitted inside a loop, or inside a
-    // reclaim routine's iteration, reuses one slot instead of growing the native stack.
-    let entryAlloca (context: LLVMContextRef) (builder: LLVMBuilderRef) (valueType: LLVMTypeRef) (name: string) =
-        let entry = builder.InsertBlock.Parent.EntryBasicBlock
-        use entryBuilder = context.CreateBuilder()
-
-        match entry.FirstInstruction with
-        | first when first.Handle <> IntPtr.Zero -> entryBuilder.PositionBefore first
-        | _ -> entryBuilder.PositionAtEnd entry
-
-        entryBuilder.BuildAlloca(valueType, name)
-
     // `body` once for each offset in [0, count), as a phi loop; the body may add blocks.
     let countedLoop (context: LLVMContextRef) (builder: LLVMBuilderRef) (count: LLVMValueRef) (prefix: string) body =
         let zero = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
@@ -268,7 +256,7 @@ module internal LlvmCleanup =
         let reclaimInline payload storageType capacity count storage =
             if capacity > 0UL then
                 let storageAddress =
-                    entryAlloca context builder (llvmType storageType) "reclaim_inline_storage"
+                    entryAlloca builder (llvmType storageType) "reclaim_inline_storage"
 
                 builder.BuildStore(storage, storageAddress) |> ignore
                 let arrayType = LLVMTypeRef.CreateArray2(llvmType payload, capacity)
@@ -653,7 +641,7 @@ module internal LlvmCleanup =
                     raise (BackendLimitFailure "LLVM003 obligation-carrying recursive cleanup graph")
 
                 let routine = routineFor component'
-                let address = entryAlloca context builder (llvmType typeId) "recursive_owner"
+                let address = entryAlloca builder (llvmType typeId) "recursive_owner"
                 builder.BuildStore(value, address) |> ignore
                 callRoutine builder routine (ownerIndex component' typeId) address
                 true

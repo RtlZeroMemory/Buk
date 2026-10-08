@@ -938,8 +938,8 @@ module internal BoundFlow =
         | BoundBoxCreate(_, _, values) -> values
         | BoundFixedArrayRepeat(value, _)
         | BoundListAdd(_, _, value, _, _, _, _)
-        | BoundSmallListSet(_, _, value, _, _, _, _)
-        | BoundBinary(_, (BoundListAddReserved | BoundViewSet | BoundViewReplace), value) -> [ value ]
+        | BoundSmallListSet(_, _, value, _, _, _, _) -> [ value ]
+        | BoundBinary(_, operation, value) when BoundOperation.binaryStoresOperand operation -> [ value ]
         | BoundConstantParameter _
         | BoundAssociatedConstant _
         | BoundInt32Constant _
