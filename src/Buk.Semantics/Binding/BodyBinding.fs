@@ -1661,6 +1661,21 @@ module internal BodyBinding =
                     | CallableType _ -> true
                     | _ -> false)
 
+            // CE8: a callable coercion that fails on the `must_drop` permission says so. A
+            // `must_drop` value never narrows to an unmarked type (it may carry obligations);
+            // an unmarked value reaches a `must_drop` type only by widening, so a mismatch in
+            // that direction is an invariant slot (a `change` parameter).
+            let callablePermissionNotes expected actual =
+                match tryDefinition expected, tryDefinition actual with
+                | Some { Kind = CallableType expectedContract }, Some { Kind = CallableType actualContract } when
+                    expectedContract.MustDrop <> actualContract.MustDrop
+                    ->
+                    if actualContract.MustDrop then
+                        [ $"note: a must_drop callable may carry cleanup obligations; '{describeType expected}' admits only obligation-free environments" ]
+                    else
+                        [ $"note: a change slot keeps its callable type exactly; '{describeType actual}' does not widen to '{describeType expected}' there" ]
+                | _ -> []
+
             let isNeverType typeId =
                 Map.tryFind NeverType authenticatedTypes = Some typeId
 
@@ -2958,9 +2973,11 @@ module internal BodyBinding =
                     |> Option.defaultValue ""
                 | _ -> ""
 
-            // The `must_drop` spelling of a displayed callable type, for SEM418's help: the
-            // permission follows the unsafe and scope prefixes (callable_signature).
-            let markedCallableText (text: string) =
+            // SEM418's example declaration: the displayed callable type with `must_drop` after
+            // the unsafe and scope prefixes (callable_signature). The display prints
+            // restrictions and relations as a bracketed suffix that is not source, so a type
+            // whose display has one gets the plain example instead.
+            let mustDropExample (text: string) =
                 let rec split (prefix: string) (rest: string) =
                     match
                         [ "unsafe "; "scoped "; "escaping " ]
@@ -2969,19 +2986,16 @@ module internal BodyBinding =
                     | Some word -> split (prefix + word) (rest.Substring word.Length)
                     | None -> prefix + "must_drop " + rest
 
-                split "" text
+                if text.Contains(" [", StringComparison.Ordinal) then
+                    "type Work = must_drop func take(): i32;"
+                else
+                    $"type Work = {split String.Empty text};"
 
             // SEM418, the one conversion owner (CE2, CE8): a closed thunk receiving the callable
             // type `expected`. `permitted` says whether the target admits obligations (a
-            // `must_drop` type, or a MustDrop-permitted type parameter of a trusted surface);
-            // `parameterHelp` replaces the help at such a surface. Every obligation-class capture
-            // needs a canonical cleanup, whatever the target.
-            let closureEnvironmentProblem
-                (expectedText: string)
-                permitted
-                (parameterHelp: string option)
-                (thunk: BoundExpression)
-                =
+            // `must_drop` type). Every obligation-class capture needs a canonical cleanup,
+            // whatever the target.
+            let closureEnvironmentProblem (expectedText: string) permitted (thunk: BoundExpression) =
                 match thunk.Kind with
                 | BoundClosedThunk(functionId, _, _, _) ->
                     match bodyState.ClosureTakeCaptures.TryGetValue functionId with
@@ -3004,10 +3018,7 @@ module internal BodyBinding =
                                 None
                             else
                                 let help =
-                                    match parameterHelp with
-                                    | Some help -> help
-                                    | None ->
-                                        $"help: declare it `must_drop` (for example `type Work = {markedCallableText expectedText};`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep '{capture.Name}' outside the closure"
+                                    $"help: declare it `must_drop` (for example `{mustDropExample expectedText}`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep '{capture.Name}' outside the closure"
 
                                 Some
                                     { diagnostic
@@ -3030,31 +3041,10 @@ module internal BodyBinding =
             let admitClosedWork expected (work: BoundExpression) =
                 match tryDefinition expected with
                 | Some { Kind = CallableType contract } ->
-                    match closureEnvironmentProblem (describeType expected) contract.MustDrop None work with
+                    match closureEnvironmentProblem (describeType expected) contract.MustDrop work with
                     | Some problem -> Error problem
                     | None -> Ok()
                 | _ -> Ok()
-
-            // Std.Runtime `Scope.Spawn[T,W]` types its work by the type parameter W (section 3,
-            // rule 8): obligation-carrying work needs `requires W: MustDrop` on the surface.
-            let admitRuntimeWork receiverType (methodName: Token) (work: BoundExpression) =
-                let permitted =
-                    match bodyResolveOwnedFunction true receiverType methodName with
-                    | Ok(Some target) ->
-                        target.ParameterTypes
-                        |> List.tryItem 1
-                        |> Option.exists (GenericBounds.mustDropSubjects target.Constraints).Contains
-                    | _ -> false
-
-                match
-                    closureEnvironmentProblem
-                        "W"
-                        permitted
-                        (Some "help: add `requires W: MustDrop` to the surface's work type parameter")
-                        work
-                with
-                | Some problem -> Error problem
-                | None -> Ok()
 
             // Only invocation or a `use` binding discharges an ownership-bearing closure
             // environment (SEM321). A field, case payload, element or storage owner holding
@@ -4577,13 +4567,13 @@ module internal BodyBinding =
                                                 bodyContainsInferenceType bodyState.InferenceTypes expectedArgumentType
                                             )
                                         then
-                                            Error(
-                                                diagnostic
-                                                    "SEM019"
-                                                    bodyTree
-                                                    range
-                                                    $"argument {index + 1} to '{name.Text}' has the wrong type: {typeMismatch expectedArgumentType value.Type}"
-                                            )
+                                            Error
+                                                { diagnostic
+                                                      "SEM019"
+                                                      bodyTree
+                                                      range
+                                                      $"argument {index + 1} to '{name.Text}' has the wrong type: {typeMismatch expectedArgumentType value.Type}" with
+                                                    Notes = callablePermissionNotes expectedArgumentType value.Type }
                                         elif
                                             mode = Take && not (isCopy expectedArgumentType) && borrowedJoinValue value
                                         then
@@ -6595,7 +6585,7 @@ module internal BodyBinding =
                                         "capturing closure cannot satisfy an escaping callable without explicit stable storage"
                                 )
                             | BoundClosedThunk(_, _, resultType, failureType) ->
-                                match closureEnvironmentProblem (describeType expected) contract.MustDrop None callable with
+                                match closureEnvironmentProblem (describeType expected) contract.MustDrop callable with
                                 | Some problem -> Error problem
                                 | None ->
                                     Ok
@@ -8405,12 +8395,10 @@ module internal BodyBinding =
                                                     (tryDefinition expectedWork)
                                                     target)
                                         | None ->
-                                            admitRuntimeWork receiverType methodName work
-                                            |> Result.bind (fun () ->
-                                                bodyResolveOwnedGenericApplication
-                                                    receiverType
-                                                    methodName
-                                                    [ resultType; work.Type ])
+                                            bodyResolveOwnedGenericApplication
+                                                receiverType
+                                                methodName
+                                                [ resultType; work.Type ]
                                             |> Result.bind (
                                                 ConcurrencyBinding.runtimeSpawn bodyTree range receiver work
                                             )))))
@@ -9578,7 +9566,6 @@ module internal BodyBinding =
                                     | _ -> invalidOp "Scope.Spawn did not bind closed work"
 
                                 requireThreadOutcomeSend "Scope.Spawn" range resultType failureType
-                                |> Result.bind (fun () -> admitRuntimeWork receiver.Type methodName work)
                                 |> Result.bind (fun () ->
                                     bodyResolveOwnedGenericApplication
                                         receiver.Type
@@ -11078,7 +11065,9 @@ module internal BodyBinding =
                                     expressionRange syntax,
                                     $"stored value has the wrong type: {typeMismatch expectedTransferType value.Type}"
 
-                            Error(diagnostic diagnosticId bodyTree range message)
+                            Error
+                                { diagnostic diagnosticId bodyTree range message with
+                                    Notes = callablePermissionNotes expectedTransferType value.Type }
                         elif
                             not (isCopy expectedTransferType)
                             && (borrowedSource || borrowedJoin)
@@ -11521,7 +11510,17 @@ module internal BodyBinding =
                         | Error problem -> reject problem
                         | Ok None when not callable ->
                             reject (diagnostic "SEM165" bodyTree range "use requires one exact @cleanup method")
-                        | Ok cleanup -> BodyState.bindUse bodyTree bodyState name value range cleanup
+                        | Ok cleanup ->
+                            let bound = BodyState.bindUse bodyTree bodyState name value range cleanup
+
+                            // A `use` binding is immutable, so it records its initializer
+                            // as a `let` does: the default-noop value proof and callable
+                            // adoption follow a `must_drop` callable through `use` (CE5,
+                            // CE6), the binding a `must_drop` callable local needs.
+                            if bound.IsSome then
+                                bodyState.Locals[name.Text].NoopEvidence <- Some value
+
+                            bound
                 | TupleBindingStatement(kind, names, valueSyntax, range) ->
                     // A rejected tuple binding poisons each element name; see BodyState.poison.
                     let reject problem =
@@ -11821,13 +11820,13 @@ module internal BodyBinding =
                         bodyState.Errors.Add(diagnostic "SEM171" bodyTree range "use owner cannot be replaced")
                         None
                     | (true, local), Ok value when local.Type <> value.Type ->
-                        bodyState.Errors.Add(
-                            diagnostic
-                                "SEM025"
-                                bodyTree
-                                range
-                                $"assignment to '{name.Text}' has the wrong type: {typeMismatch local.Type value.Type}"
-                        )
+                        bodyState.Errors.Add
+                            { diagnostic
+                                  "SEM025"
+                                  bodyTree
+                                  range
+                                  $"assignment to '{name.Text}' has the wrong type: {typeMismatch local.Type value.Type}" with
+                                Notes = callablePermissionNotes local.Type value.Type }
 
                         None
                     | (true, _), Ok value when isNonCopyViewField value ->
@@ -11842,7 +11841,13 @@ module internal BodyBinding =
                         None
                     | (true, local), Ok _ when
                         not (canImplicitlyRetire local.Type)
-                        && not (isCallableType local.Type && not local.CallableEnvironmentObligation)
+                        // An unmarked callable local is exempt unless its environment owns
+                        // an obligation (SEM321); a `must_drop` one is MustDrop by its type.
+                        && not (
+                            isCallableType local.Type
+                            && not (isMustDrop local.Type)
+                            && not local.CallableEnvironmentObligation
+                        )
                         && local.Available
                         ->
                         bodyState.Errors.Add(

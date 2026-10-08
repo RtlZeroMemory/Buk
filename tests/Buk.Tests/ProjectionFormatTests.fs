@@ -2156,6 +2156,91 @@ type ProjectionFormatTests() =
 
         reject "c-function" forgedForeignDeclarations
 
+    // CALLABLE-ENV-DROP-001: the `must_drop` permission is the eighth flag of the callable
+    // record, part of the structural type key, and survives a source-free round trip.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``callable must_drop permission round-trips and keys the callable type``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            Text.admit
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes
+                    "module Model.Permission; export func Plain(func take action(): i32): i32 { return action(); } export func Marked(must_drop func take action(): i32): i32 { return action(); }")
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let functionDeclaration name =
+            projected.Declarations |> List.find (fun declaration -> declaration.Name = name)
+
+        let parameterType name =
+            match (functionDeclaration name).Shape with
+            | FunctionDeclaration function' -> function'.Parameters.Head.TypeKey
+            | _ -> failwith "expected function declaration"
+
+        let callable (declarations: DeclarationContract list) key =
+            match (declarations |> List.find (_.DeclarationKey >> (=) key)).Shape with
+            | TypeDeclaration({ Kind = CallableTypeContract contract } as type') -> type', contract
+            | _ -> failwith "expected callable type declaration"
+
+        let plain = parameterType "Plain"
+        let marked = parameterType "Marked"
+        Assert.NotEqual(plain, marked)
+
+        let plainType, plainContract = callable projected.Declarations plain
+        let markedType, markedContract = callable projected.Declarations marked
+        Assert.False(plainContract.MustDrop)
+        Assert.True(markedContract.MustDrop)
+        Assert.False(plainType.MustDropRoot)
+        Assert.True(markedType.MustDropRoot)
+        Assert.True(plainType.MoveOnlyRoot)
+        Assert.True(markedType.MoveOnlyRoot)
+
+        let path =
+            Path.Combine(Path.GetTempPath(), $"buk-callable-permission-{Guid.NewGuid():N}.bki")
+
+        try
+            Projection.emit ProjectionFixture.trust path projected
+            |> ProjectionFixture.get
+            |> ignore
+
+            let dependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> ProjectionFixture.get
+
+            let imported =
+                Service.compileSourceFree
+                    [ (functionDeclaration "Plain").DeclarationKey
+                      (functionDeclaration "Marked").DeclarationKey ]
+                    dependency
+                |> ProjectionFixture.get
+
+            let importedType, importedContract = callable imported.Contracts marked
+            Assert.True(importedContract.MustDrop)
+            Assert.True(importedType.MustDropRoot)
+            let _, importedPlain = callable imported.Contracts plain
+            Assert.False(importedPlain.MustDrop)
+        finally
+            if File.Exists path then
+                File.Delete path
+
     [<Fact; Trait("Category", "Architecture"); Trait("Category", "SemanticCore")>]
     member _.``source type nesting retains its admitted boundary``() =
         let nested = [ 1..256 ] |> List.fold (fun current _ -> $"Layer[{current}]") "i32"

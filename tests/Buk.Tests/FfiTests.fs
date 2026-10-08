@@ -3569,6 +3569,39 @@ root = "src"
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic |> Result.isError)
         Assert.True(forgedCall)
 
+    // CALLABLE-ENV-DROP-001 (CE7): the canonical trusted header of a retained callback start
+    // declares its work `must_drop func take`; a forged Std-shaped header with an unmarked
+    // work type is not the trusted primitive's shape (SEM306), and the marked one binds.
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    member _.``trusted callback start headers must carry the must_drop permission``() =
+        let package = "thread_work_permission"
+
+        let authority =
+            Ffi.grantTrusted
+                true
+                package
+                (Map.ofList
+                    [ Ffi.trustedFunctionKey package "Trusted.Thread" "Spawn", TrustedRetainedCallbackStart
+                      Ffi.trustedMemberKey package "Trusted.Thread" "ThreadHandle" "Join", TrustedRetainedCallbackFinish ])
+                "test receipt"
+            |> Helpers.get
+
+        let header (work: string) =
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped must_drop func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { Work: ThreadWork[T,E]; Error: i32; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E]("
+            + work
+            + " work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; export func Main(): i32 { return 42; }"
+
+        let bind source =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule package None (Some authority) None (Helpers.semanticContext ())
+
+        bind (header "must_drop func take") |> Helpers.get |> ignore
+
+        match bind (header "func take") with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
+        | Ok _ -> failwith "an unmarked trusted callback start header was admitted"
+
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``thread boundary Send proofs are reauthenticated at HIR and MIR``() =
         let context = Helpers.semanticContext ()

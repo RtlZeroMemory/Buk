@@ -65,7 +65,8 @@ lock.WithWrite(|change state: State| Update(change state));
 The declaration-shaped callback parameter is scoped and nonescaping by default;
 its `[nonblocking]` ceiling also requires Direct execution. Every lock callback,
 and Once's initializer, is invoked at most once, so it is a one-shot
-`func take` parameter: it may consume and mutate captured caller state. The
+`must_drop func take` parameter: it may consume and mutate captured caller
+state, resource-owning captures included, and an unmarked closure widens into it. The
 callee registers it for ordinary cleanup at entry (`use pending = take action;`),
 before acquisition, and invocation consumes it. When ordinary access to a
 poisoned lock panics before the callback runs, Panic cleanup releases the guard

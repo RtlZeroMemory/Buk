@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 13:17
+// CALLABLE-ENV-DROP-001: A @must_drop value without an exact @cleanup has no canonical cleanup, so no callable type
+// can hold it, not even a `must_drop` one (the "no canonical cleanup" variant).
+module Main;
+@must_drop struct Bare { Value: i32; }
+func Open(take b: Bare): i32 { return match b { Bare { Value: value } => value, }; }
+type Job = must_drop func take(): i32;
+func Run(take job: Job): i32 { return job(); }
+func Start(take b: Bare): i32
+{
+    return Run([take b] || Open(take b));
+}
+export func Main(): i32 { return Start(Bare { Value: 42 }); }

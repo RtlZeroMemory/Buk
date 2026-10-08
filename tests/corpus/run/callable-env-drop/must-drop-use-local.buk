@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: A `must_drop` local bound by an annotated `use`: invoked on one path, cleaned up on the other.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+func Pick(go: bool): i32
+{
+    use r = Resource { Marker: 21 };
+    use job: must_drop func take(): i32 = [take r] || Release(take r);
+    if go { return job(); }
+    return 21;
+}
+export func Main(): i32 { return Pick(true) + Pick(false); }

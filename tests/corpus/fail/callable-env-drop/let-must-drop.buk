@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM166
+// CALLABLE-ENV-DROP-001: A `must_drop` callable local needs `use`: a `let` of one is SEM166.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    let job: must_drop func take(): i32 = [take r] || Release(take r);
+    return job();
+}

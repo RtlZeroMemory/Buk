@@ -187,7 +187,7 @@ type SemanticFoundationNativeTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``default noop callable evidence is exact owned environment evidence``() =
         let prefix =
-            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func take(): i32; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; } "
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work = scoped must_drop noalloc no_panic no_trap func take(): i32; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; } "
 
         let captureFreeRoot =
             Helpers.tempSourcePackage (prefix + "export func Main(): i32 { return Invoke(|| 1); }")
@@ -201,7 +201,7 @@ type SemanticFoundationNativeTests() =
         let captureFreeAliasRoot =
             Helpers.tempSourcePackage (
                 prefix
-                + "export func Main(): i32 { let first: Work = || 1; let second: Work = first; return Invoke(take second); }"
+                + "export func Main(): i32 { use first: Work = || 1; use second: Work = take first; return Invoke(take second); }"
             )
 
         let captureFreeAlias =
@@ -244,7 +244,7 @@ type SemanticFoundationNativeTests() =
 
         let ownedAlias =
             prefix
-            + "func Owned(take resource: Resource): i32 { let first: Work = [take resource] || Consume(take resource); let second: Work = first; return Invoke(take second); } export func Main(): i32 { return Owned(take Resource { Value: 1 }); }"
+            + "func Owned(take resource: Resource): i32 { use first: Work = [take resource] || Consume(take resource); use second: Work = take first; return Invoke(take second); } export func Main(): i32 { return Owned(take Resource { Value: 1 }); }"
 
         for rejected in [ freeThenOwned; ownedThenFree; ownedAlias ] do
             let rejectedRoot = Helpers.tempSourcePackage rejected
@@ -257,7 +257,7 @@ type SemanticFoundationNativeTests() =
         let doubleTakeRoot =
             Helpers.tempSourcePackage (
                 prefix
-                + "export func Main(): i32 { use resource = Resource { Value: 1 }; let work: Work = [take resource] || Consume(take resource); resource.Close(); let ignored = work(); return 42; }"
+                + "export func Main(): i32 { use resource = Resource { Value: 1 }; use work: Work = [take resource] || Consume(take resource); resource.Close(); let ignored = work(); return 42; }"
             )
 
         match Service.build (Path.Combine(doubleTakeRoot, "buk.toml")) (Path.Combine(doubleTakeRoot, "out")) with

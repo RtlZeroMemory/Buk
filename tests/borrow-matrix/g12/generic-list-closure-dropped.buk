@@ -14,8 +14,8 @@ conform ResourceDischarge to Discharge[Resource]
 {
     func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
 }
-type Work = func take(): i32;
-func Pass(take work: Work): Work { return work; }
+type Work = must_drop func take(): i32;
+func Pass(take work: Work): Work { return take work; }
 func Consume(take items: List[Resource]): i32 { for value in take items { value.Close(); } return 7; }
 func Run[T](using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {

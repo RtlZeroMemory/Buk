@@ -908,6 +908,74 @@ type OwnershipAgreementTests() =
                 spelling
             )
 
+    // CALLABLE-ENV-DROP-001 (CE2, CE3): a `must_drop` callable is a MustDrop root and every
+    // `func take` callable is MoveOnly, alike in the binder catalog, HIR and MIR.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``callable roots agree with the obligation permission in every layer``() =
+        let source =
+            "module Main; func Marked(must_drop func take job(): i32): i32 { return job(); } func Plain(func take work(): i32): i32 { return work(); } func Look(func look(): i32): i32 { return look(); } export func Main(): i32 { return Marked(|| 1) + Plain(|| 2) + Look(|| 39); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let expected (invocation: PassingMode) mustDrop = (invocation = Take || mustDrop), mustDrop
+
+        let semantic =
+            program.Module.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | CallableType contract ->
+                    Some((contract.Invocation, contract.MustDrop), (definition.MoveOnlyRoot, definition.MustDropRoot))
+                | _ -> None)
+
+        let hirProgram = Hir.lower program
+
+        let hir =
+            hirProgram.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | HirCallable contract ->
+                    Some((contract.Invocation, contract.MustDrop), (definition.MoveOnlyRoot, definition.MustDropRoot))
+                | _ -> None)
+
+        let mutable mir = []
+
+        let generic = hirProgram |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                mir <-
+                    body.Types
+                    |> List.choose (fun definition ->
+                        match definition.Kind with
+                        | MirCallable contract ->
+                            Some(
+                                (contract.Invocation, contract.MustDrop),
+                                (definition.MoveOnlyRoot, definition.MustDropRoot)
+                            )
+                        | _ -> None)
+
+                body)
+            generic
+        |> Helpers.get
+        |> ignore
+
+        for name, layer in [ "binder", semantic; "HIR", hir; "MIR", mir ] do
+            let kinds = layer |> List.map fst |> Set.ofList
+
+            for kind in [ Take, true; Take, false; Look, false ] do
+                Assert.True(kinds.Contains kind, $"{name} lacks the callable kind {kind}")
+
+            for (invocation, mustDrop), roots in layer do
+                Assert.Equal(expected invocation mustDrop, roots)
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``binder, HIR and MIR kinds map to one ownership representation``() =
         let semantic = cases<SemanticTypeKind> "" "Type"

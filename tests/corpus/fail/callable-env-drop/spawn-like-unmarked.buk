@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 13:19
+// CALLABLE-ENV-DROP-001: B6: a user Spawn-like function whose unmarked work parameter receives the
+// thread-spawn-resource closure.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+func Start(func take work(): i32): i32 { return 0; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    return Start([take r] || Release(take r));
+}

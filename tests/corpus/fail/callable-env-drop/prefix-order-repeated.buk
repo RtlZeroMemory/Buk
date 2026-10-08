@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SYN179
+// expect-error: SYN180
+// expect-error: SYN181
+// CALLABLE-ENV-DROP-001: A repeated `must_drop` is SYN179.
+module Main;
+type F = must_drop must_drop func take(): i32;
+export func Main(): i32 { return 42; }

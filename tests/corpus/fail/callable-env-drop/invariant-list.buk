@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM019 @ 11:12
+// CALLABLE-ENV-DROP-001: Collections are invariant: `List[Job]` is not a `List[Work]` (SEM019).
+module Main;
+type Work = func take(): i32;
+type Job = must_drop func take(): i32;
+func Count(works: List[Work]): i32 { return 42; }
+func Run(jobs: List[Job]): i32
+{
+    return Count(jobs);
+}
+export func Main(): i32 { return 42; }

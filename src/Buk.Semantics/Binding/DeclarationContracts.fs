@@ -425,7 +425,9 @@ module internal DeclarationContracts =
 
             // CE7: the work or body a trusted concurrency surface takes may own resources, so
             // its canonical header declares it `must_drop func take` (an unmarked closure
-            // widens into it); Runtime `Scope.Spawn` types its work by a MustDrop-permitted W.
+            // widens into it). Runtime `Scope.Spawn` types its work by an unbounded W, so a
+            // resource-owning runtime child stays SEM095 at the call until ASYNC-SCOPES-001
+            // types that work as a callable (coordinator-approved amendment K44).
             let mustDropWork index =
                 header.ParameterTypes
                 |> List.tryItem index
@@ -434,11 +436,6 @@ module internal DeclarationContracts =
                     match definition.Kind with
                     | CallableType contract -> contract.Invocation = Take && contract.MustDrop
                     | _ -> false)
-
-            let mustDropPermittedWork index =
-                header.ParameterTypes
-                |> List.tryItem index
-                |> Option.exists (GenericBounds.mustDropSubjects header.Constraints).Contains
 
             let concurrencyShape primitive =
                 header.CompilerPrimitive.IsNone
@@ -456,7 +453,6 @@ module internal DeclarationContracts =
                         && header.HasReceiver
                         && not header.IsCleanup
                         && List.tryHead header.ParameterModes = Some Change
-                        && mustDropPermittedWork 1
                     | MutexAcquire
                     | MutexScopedAcquire
                     | RwLockReadAcquire

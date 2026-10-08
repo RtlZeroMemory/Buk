@@ -163,8 +163,9 @@ the disposition and diagnostics name the owner on each edge.
 
 A generic body never disposes of a value by a disposal fixed only at
 instantiation (decision BF-G3). A type parameter without a bound admits only
-type arguments with no cleanup obligation (no MustDrop root, no Shared or Weak
-claim, no member that carries one); every application checks this from the
+type arguments with no cleanup obligation (no MustDrop root, such as a
+`must_drop` callable, no Shared or Weak claim, no member that carries one);
+every application checks this from the
 signature and reports SEM095 at the call, also where a generic caller forwards
 its own parameter. `requires T: MustDrop` is a permission: `T` then admits
 every argument, and the body treats `T` as a MustDrop root whose cleanup is
@@ -214,7 +215,12 @@ its owned cleanup obligations. A callable value whose concrete environment is
 not available for verification receives no default. This value-specific proof
 is repeated even when the generic application or compiler-owned conformance was
 already materialized, so an earlier capture-free call cannot authorize a later
-ownership-bearing closure of the same callable type.
+ownership-bearing closure of the same callable type. Only a `must_drop` callable
+type can hold an ownership-bearing environment
+([callables](callables.md#the-obligation-permission-must_drop)), and its
+payload keeps this proof. The witness's compiler-owned body disposes of its
+`must_drop` Take parameter through the callable's environment cleanup, never by
+a silent fall-through.
 
 A policy captured for a mutable or not-yet-initialized payload slot must remain
 valid for every value that slot admits. No-op capture therefore requires

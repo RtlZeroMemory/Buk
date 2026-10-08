@@ -25,6 +25,7 @@ locals, generic arguments, fields and results:
 | `func(...)` | Unmarked first-class callable; neither `scoped` nor `escaping` is implied. Ordinary backing, ownership and storage checks still apply. |
 | `scoped func(...)` | Nonescaping callable. Aliasing it does not permit durable storage or an ordinary function result containing it. |
 | `escaping func(...)` | Explicit escaping requirement. A capturing closure needs independently supported stable storage; the current direct path rejects capturing closure conversion to this contract. |
+| `must_drop func take(...)` | Obligation permission: the environment may own cleanup obligations, so the callable is MustDrop and every holder disposes of it explicitly. Only `func take` admits it, after the scope prefix: `scoped must_drop noalloc func take(): i32`. See [callable obligations](#callable-obligations). |
 
 Declaration-shaped parameters such as `func change action(): i32` are scoped
 by default and deliberately couple outer Change with Change invocation. The
@@ -197,9 +198,12 @@ state a durable ownership choice the compiler must not invent. First-party
 Normal Buk omits the list when every capture has one principal solution and no
 deliberate capture pin is intended.
 
-Capture-bearing values carry their backing and become `MustDrop` when they own a
-resource obligation. Erasure is admitted only when every obligation-bearing
-capture has one canonical Direct/noalloc/no-panic/no-trap cleanup. The compiler
+A capture-bearing value carries its backing. A closure whose environment owns a
+resource obligation can be held only by a `must_drop` callable type, which is
+MustDrop; an unmarked callable type admits only obligation-free environments,
+which are storage owners ([callable obligations](#callable-obligations)).
+Erasure is admitted only when every obligation-bearing capture has one canonical
+Direct/noalloc/no-panic/no-trap cleanup. The compiler
 stores that concrete, statically verified environment-cleanup thunk beside the
 erased callable; Box.Release invokes it before releasing backing. Projection and
 explain record the cleanup contract; it is never guessed from the erased type.
@@ -207,7 +211,9 @@ explain record the cleanup contract; it is never guessed from the erased type.
 Callable parameters are scoped and nonescaping unless the contract says
 `escaping`. `CallableBox.Erase(take callable, in: storage)` is one target-typed
 operation. Its expected `Box[erased ...]` type fixes invocation kind, execution,
-failure, arguments/results, and the environment cleanup contract; insufficient
+failure, arguments/results, and the environment cleanup contract, which is the
+obligation permission: `Box[erased func take(...)]` holds obligation-free
+environments and `Box[erased must_drop func take(...)]` is MustDrop; insufficient
 context diagnoses instead of overload-ranking. A one-shot callable never becomes
 repeatable. Erasure fixes execution as Direct or Suspending; unresolved Selectable
 erasure is rejected.
@@ -305,6 +311,73 @@ ordinary Direct alone implies none of them.
 
 The detailed implementation/acceptance freeze for this inference is
 [`roadmap/principal-closure-authority-inference-freeze.md`](../roadmap/principal-closure-authority-inference-freeze.md).
+
+### The obligation permission (`must_drop`)
+
+A `func take` callable type has one obligation component, spelled with the
+prefix `must_drop` after the scope prefix
+([CALLABLE-ENV-DROP-001](../roadmap/slices/CALLABLE-ENV-DROP-001.md), decisions
+CE2–CE9):
+
+```buk
+type Work = func take(): i32;                    // obligation-free environments only
+type Job  = must_drop func take(): i32;          // may carry cleanup obligations
+func Run(must_drop func take job(): i32): i32 { return job(); }  // declaration-shaped
+func Hold(take job: scoped must_drop func take(): i32) { use held = take job; }
+```
+
+- **Environment classes.** Only Take captures matter, and each is classified by
+  its captured **type**. Copy, view, span, pointer and `Allocator` captures,
+  borrow-only callables and a MoveOnly value that owns no storage and carries no
+  obligation are class none. Storage owners whose members carry no obligation
+  (`List[i32]`, `Box[Point]`, `String`), unmarked callables and an unbounded
+  type parameter are class storage. A MustDrop root, an exact `@cleanup` type,
+  an obligation carrier (`List[Resource]` with its captured Discharge policy),
+  `Shared`/`Weak`, a `must_drop` callable, a MustDrop-permitted type parameter
+  and any aggregate containing one are class obligation; a missing definition or
+  an exhausted classification walk fails closed as obligation.
+- **Admission.** Where a closure literal (or an adopted known body) is converted
+  to a callable type, an environment with an obligation-class capture needs a
+  `must_drop` type: converting it to an unmarked type is SEM418 at the first
+  such capture (the capture-list entry, or an inferred capture's first
+  consuming `take`). Every obligation-class capture needs one canonical cleanup
+  (an exact `@cleanup` the binding package can see, a captured Discharge policy,
+  or a nested `must_drop` callable's own environment cleanup); without one no
+  callable type can hold it (SEM418's "no canonical cleanup" variant). The
+  check is by type, so a template is checked once and an instance never adds a
+  diagnostic.
+- **Coercion.** An unmarked value widens into a `must_drop` requirement with an
+  otherwise compatible contract. A `must_drop` value never narrows to an
+  unmarked type (SEM019 for an argument, SEM025 for an assignment, each with a
+  note naming the permission). An outer `change` slot stays invariant, and an
+  adopted `var` keeps its exact contract, so their permission cannot change
+  either way. The permission is part of callable identity, of interface and
+  conformance signature equality, of generic substitution and of the projected
+  callable type.
+- **MustDrop.** A `must_drop` callable is a MustDrop root and MoveOnly. Its
+  holders follow the ordinary law: a `let` of it is SEM166 (bind it with `use`,
+  which may carry a type annotation: `use job: Job = [take file] || Flush(take file);`),
+  an undisposed parameter is SEM170, a live owner across a Panic edge without a
+  covering registration is SEM170, overwriting a live one is SEM149 (locals) or
+  SEM203 (fields), and a fallible callee needs a failure disposition (SEM174).
+  It is disposed of by invocation, by `use`, or by transfer. Its exact cleanup
+  is its verified environment cleanup, which `use` runs. A struct, union, tuple
+  or array with a `must_drop` member is MustDrop transitively.
+- **Generics.** A `must_drop` callable is a cleanup-carrying argument under
+  BF-G3: an unbounded type parameter rejects it (SEM095), and
+  `requires T: MustDrop` admits it. A closure literal at a type-parameter target
+  has no expected callable type and stays SEM299; an explicit type argument
+  (`Hold[Job](...)`) gives it one.
+- **Kinds.** `must_drop` applies only to `func take`: on `func` or
+  `func change`, which cannot take captures, it is SEM419. The `extern("c")`
+  function-pointer grammar does not admit it (SYN106). A misordered or repeated
+  prefix is SYN179. `must_drop` is a contextual keyword and stays an ordinary
+  identifier elsewhere.
+
+Std callbacks the callee invokes at most once are declared `must_drop func take`
+(CE7), so a resource-owning closure passes into them and an unmarked closure
+widens. Code that receives work Std hands back, or provides a body Discharge,
+spells `must_drop`.
 
 ## Borrowed callable results
 

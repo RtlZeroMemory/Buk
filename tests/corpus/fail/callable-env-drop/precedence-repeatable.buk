@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM227
+// CALLABLE-ENV-DROP-001: Precedence 1 of 4: a repeatable expected type with a Take capture is SEM227 before the
+// escaping rule, SEM418 and SEM351.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+func Keep(work: escaping func(): i32): i32 { return 0; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    return Keep([take r] || Release(take r));
+}

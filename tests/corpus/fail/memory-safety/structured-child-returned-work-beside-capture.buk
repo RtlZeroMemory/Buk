@@ -10,7 +10,7 @@ import Std.Thread.{ThreadScopeOutcome};
 func Set(change value: i32) { value = 41; }
 
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func InvokeAfter(func take work() fails i32, change value: i32) { value = 1; work() catch { _ => {}, }; }
+func InvokeAfter(must_drop func take work() fails i32, change value: i32) { value = 1; work() catch { _ => {}, }; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;

@@ -58,6 +58,28 @@ The binder owns these codes; each names one distinct error.
 | `SEM396` | An interface-qualified call naming a member the interface does not declare |
 | `SEM398` | A `break` or `continue` written in a `while` condition (inside a value block there) that would leave an enclosing loop; nested loops and closures in the condition keep their own exits (decision SE-W1) |
 
+### Callable environments
+
+The binder owns these codes ([callables](../language/callables.md#the-obligation-permission-must_drop),
+[CALLABLE-ENV-DROP-001](../roadmap/slices/CALLABLE-ENV-DROP-001.md)).
+
+| Code | Error |
+| --- | --- |
+| `SEM418` | A closure environment with an obligation-class Take capture (classified by the captured type) converted to an unmarked callable type, at the first such capture: the capture-list entry, or an inferred capture's first consuming `take` in the body. The message names the capture, its type, the obligation path ("through field 'File' (Handle)", "through callable 'job' (...)") and the expected callable type; a related span marks the expected type's origin where the binder has one in the same file (an annotation or a declared result); the help suggests declaring the type `must_drop`, invoking the closure there, or keeping the value outside the closure. Variant: an obligation-class capture with no canonical cleanup the binding package can see ("which has no canonical cleanup, so no callable type can hold it") is rejected for every callable type, with the help to consume it first or pass it as an argument |
+| `SEM419` | `must_drop` on a `func` or `func change` type, at the `must_drop` token: a repeatable callable cannot take ownership of its environment |
+
+An existing `must_drop` value coerced to an unmarked callable type keeps the
+site's mismatch code (`SEM019` for an argument or store, `SEM025` for an
+assignment) with the note "a must_drop callable may carry cleanup obligations;
+'<type>' admits only obligation-free environments"; an unmarked value at a
+`must_drop` outer `change` slot gets the invariant-slot note. For a closure
+literal, the order is SEM299, SEM227, the escaping-contract rejection, SEM418,
+then SEM351, and only the first applies. Holders of `must_drop` callables use
+the existing MustDrop codes (SEM166, SEM170, SEM149, SEM203, SEM174, SEM095,
+SEM144, SEM306). The HIR closure verification (`HIR079`) rejects a closed thunk
+typed as an unmarked callable with an obligation-class capture, an invariant
+that source cannot reach.
+
 ### MIR rejection classification
 
 MIR admission rejects a body with a `MirRejection`. The producer classifies it by

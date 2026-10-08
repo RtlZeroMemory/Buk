@@ -60,7 +60,7 @@ parameter     = receiver | storage_destination | using_parameter |
                 callback_parameter |
                 [ passing_mode ], parameter_name, ":", type,
                 [ "=", expression ] ;
-callback_parameter = "func", [ passing_mode ], parameter_name,
+callback_parameter = [ "must_drop" ], "func", [ passing_mode ], parameter_name,
                 "(", [ callable_parameter,
                 { ",", callable_parameter }, [ "," ] ], ")",
                 [ ":", type ], [ "fails", failure_type ], [ execution ],
@@ -164,7 +164,7 @@ opaque_interface_type = "opaque", type_path ;
 extern_callable_type = "extern", "(", string, ")", "unsafe",
                   callable_signature ;
 callable_type   = [ "unsafe" ], callable_signature ;
-callable_signature = [ "scoped" | "escaping" ], [ "noalloc" ],
+callable_signature = [ "scoped" | "escaping" ], [ "must_drop" ], [ "noalloc" ],
                   [ "nonblocking" ], [ "no_panic" ], [ "no_trap" ],
                   "func", [ passing_mode ],
                   "(", [ callable_parameter,
@@ -179,7 +179,7 @@ statement       = binding | const_decl | resource_binding | discard_stmt | expre
                   unsafe_statement | const_control(statement) | const_eval | block ;
 binding         = ( "let" | "var" ), pattern, [ ":", type ],
                   "=", expression, ";" ;
-resource_binding = "use", name, "=", expression, ";" ;
+resource_binding = "use", name, [ ":", type ], "=", expression, ";" ;
 discard_stmt    = "_", "=", expression, ";" ;
 loop_stmt       = [ label, ":" ], ( "while", expression, block |
                   [ "try" ], [ "await" ], "for", pattern, "in", expression, block |
@@ -314,6 +314,14 @@ another block that may end with a value): there an `if … else …` whose branc
 yield a value and that closes the block is the block's `conditional_expression`
 tail. In statement position an `if` is always a statement, so its branch blocks
 have no tail.
+
+`must_drop` is a contextual keyword, recognized only in its prefix position
+before `func` (in `callable_signature` and `callback_parameter`); elsewhere it
+is an ordinary identifier. It is admitted only on a `func take` type (SEM419 on
+`func` and `func change`), and `extern_callable_type` does not admit it
+(SYN106, as for `scoped`); a misordered or repeated prefix is SYN179. The
+annotated `resource_binding` gives its initializer an expected type, as a
+`binding` annotation does ([callables](callables.md#the-obligation-permission-must_drop)).
 
 A `failure_type` written with `|` is a failure set
 ([failure](failure.md)); `|` there is the set separator, distinct from the

@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SYN106
+// expect-error: SYN107
+// expect-error: SYN108
+// expect-error: SYN109
+// expect-error: SYN009
+// CALLABLE-ENV-DROP-001: The `extern("c")` function-pointer grammar does not admit `must_drop` (SYN106, as for
+// `scoped`).
+module Main;
+type F = extern("c") unsafe must_drop func(): i32;
+export func Main(): i32 { return 42; }

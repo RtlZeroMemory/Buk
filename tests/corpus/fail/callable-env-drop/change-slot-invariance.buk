@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM019 @ 12:19
+// CALLABLE-ENV-DROP-001: A `change` slot keeps its callable type exactly: an unmarked `var` does not widen to a
+// `must_drop` change parameter (SEM019).
+module Main;
+type Work = func take(): i32;
+func Swap(change action: must_drop func take(): i32): i32 { return 0; }
+export func Main(): i32
+{
+    var w: Work = || 42;
+    let ignored = Swap(change w);
+    return w();
+}

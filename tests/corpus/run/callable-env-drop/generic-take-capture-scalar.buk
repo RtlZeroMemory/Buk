@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: B3 (i32 instance): an unbounded generic Take capture is storage class at the template, so an
+// unmarked `Work` holds it; the scalar instance runs.
+module Main;
+type Work = func take(): i32;
+func Drop(take w: Work): i32 { return w(); }
+func Keep[T](take t: T): i32 { return Drop([take t] || 42); }
+export func Main(): i32 { return Keep[i32](7); }

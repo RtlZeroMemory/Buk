@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM419 @ 7:10
+// CALLABLE-ENV-DROP-001: SEM419: `must_drop` applies only to `func take`; a repeatable `func` cannot take ownership of
+// its environment.
+module Main;
+type F = must_drop func(): i32;
+export func Main(): i32 { return 42; }

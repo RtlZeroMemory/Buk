@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: Copy and borrow captures carry no obligation: an unmarked `Work` holds them.
+module Main;
+type Work = scoped func take(): i32;
+struct Point { X: i32; Y: i32; }
+func Run(take w: Work): i32 { return w(); }
+export func Main(): i32
+{
+    let point = Point { X: 40, Y: 2 };
+    var extra = 0;
+    return Run([point, copy extra] || point.X + point.Y + extra);
+}

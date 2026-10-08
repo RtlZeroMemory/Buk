@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: B7: `must_drop` is a contextual keyword; it stays an ordinary identifier elsewhere.
+module Main;
+export func Main(): i32
+{
+    let must_drop = 1;
+    return must_drop + 41;
+}

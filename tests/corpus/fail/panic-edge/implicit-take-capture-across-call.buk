@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM170 @ 22:59
+// expect-error: SEM170 @ 22:69
 // A scoped closure that implicitly captures a use-bound resource by take and calls a
 // function that may panic before consuming it is a located diagnostic.
 module Main;
@@ -19,6 +19,6 @@ export func Main(): i32
 {
     use resource = Resource { Value: 42 };
     let flag = false;
-    let action: scoped func take(): i32 = || ConsumeAfter(PanicBefore(flag), take resource);
+    use action: scoped must_drop func take(): i32 = || ConsumeAfter(PanicBefore(flag), take resource);
     return action();
 }

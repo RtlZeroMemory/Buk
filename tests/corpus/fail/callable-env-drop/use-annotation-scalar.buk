@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM164
+// CALLABLE-ENV-DROP-001: An annotated `use` of a scalar is SEM164, as `use x = 42;` is.
+module Main;
+export func Main(): i32
+{
+    use x: i32 = 42;
+    return x;
+}

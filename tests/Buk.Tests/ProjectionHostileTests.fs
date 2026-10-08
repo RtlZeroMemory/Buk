@@ -314,6 +314,73 @@ type ProjectionHostileTests() =
                 if File.Exists path then
                     File.Delete path
 
+    // CALLABLE-ENV-DROP-001: a projected callable type's root bits must agree with its
+    // `must_drop` flag (both ways), and flipping the flag without its structural key is a
+    // forged identity.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``callable must_drop permission and root bits cannot be forged in a projected type``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Callable.Permission; export func Plain(func take action(): i32): i32 { return action(); } export func Marked(must_drop func take action(): i32): i32 { return action(); }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "permission" None None (Helpers.canonicalStdAuthority "permission") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let forge marked (rewrite: TypeDeclarationContract -> CallableShapeContract -> TypeDeclarationContract) =
+            let mutable changed = 0
+
+            let declarations =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration({ Kind = CallableTypeContract callable } as type') when
+                        callable.Invocation = Take && callable.MustDrop = marked
+                        ->
+                        changed <- changed + 1
+
+                        { declaration with
+                            Shape = TypeDeclaration(rewrite type' callable) }
+                    | _ -> declaration)
+
+            Assert.Equal(1, changed)
+
+            { projected with
+                Declarations = declarations }
+
+        let forgeries =
+            [ "marked-without-root", forge true (fun type' _ -> { type' with MustDropRoot = false })
+              "root-without-mark", forge false (fun type' _ -> { type' with MustDropRoot = true })
+              "flag-flipped",
+              forge false (fun type' callable ->
+                  { type' with
+                      Kind = CallableTypeContract { callable with MustDrop = true }
+                      MustDropRoot = true }) ]
+
+        for name, forged in forgeries do
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-callable-permission-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                match Projection.emit ProjectionFixture.trust path forged with
+                | Error(VerificationFailed message) when name = "flag-flipped" -> Assert.Contains("BKI201", message)
+                | Error(VerificationFailed _) -> ()
+                | result -> failwithf "forged callable permission %s reached projection: %A" name result
+            finally
+                if File.Exists path then
+                    File.Delete path
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``exclusive callable relation cannot name a Look source that is not a write token``() =
         let context = SemanticContext.create ()

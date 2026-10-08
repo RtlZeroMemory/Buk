@@ -930,7 +930,7 @@ export func Main(): i32
                                       else
                                           expression
 
-                                  $"let actionValue: scoped func take(): i32 = {captures} || {body}; use action = take actionValue; return action();"
+                                  $"use action: scoped must_drop func take(): i32 = {captures} || {body}; return action();"
 
                           let source =
                               fixture.Common
@@ -939,7 +939,7 @@ enum E {{ Bad }}
 func Maybe(): i32 fails E {{ WriteMarker(70); {exit} }}
 func Consume(code: i32, take value: Resource): i32 {{ WriteMarker(67); value.Close(); return code; }}
 func RecoverCaptured(take value: Resource): i32 {{ WriteMarker(72); value.Close(); return 42; }}
-func Invoke(func take action(): i32): i32 {{ return action(); }}
+func Invoke(must_drop func take action(): i32): i32 {{ return action(); }}
 func Run(take incoming: Resource): i32
 {{
     {binding}
@@ -964,8 +964,7 @@ func Consume(take value: Resource): i32 {{ value.Close(); return 42; }}
 func Run(): i32 fails E
 {{
     use resource = Resource {{ Marker: 82 }};
-    let actionValue: scoped func take(): i32 = {captures} || Consume(take resource);
-    use action = take actionValue;
+    use action: scoped must_drop func take(): i32 = {captures} || Consume(take resource);
     {exit}
 }}
 export func Main(): i32 {{ return Run() catch {{ _ => 42, }}; }}
@@ -989,8 +988,7 @@ func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails Allo
 {
     use items = List[Resource].Create(1);
     items.AddReserved(Resource { Marker: 82 });
-    let actionValue: scoped func take(): i32 = [take items] || Consume(take items);
-    use action = take actionValue;
+    use action: scoped must_drop func take(): i32 = [take items] || Consume(take items);
     return 42;
 }
 

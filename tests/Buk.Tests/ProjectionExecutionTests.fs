@@ -973,7 +973,7 @@ type ProjectionExecutionTests() =
     [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
     member _.``default noop capability is authenticated and equal source free``() =
         let source =
-            "module Cleanup.Api; @default_noop export interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } export func Through[T](take value: T, using cleanup: Cleanup[T]): i32 { cleanup.Cleanup(take value); return 42; } export func Forward[T](take value: T): T { return value; } export type Work = scoped noalloc no_panic no_trap func take(): i32; @must_drop export struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } export func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; }"
+            "module Cleanup.Api; @default_noop export interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } export func Through[T](take value: T, using cleanup: Cleanup[T]): i32 { cleanup.Cleanup(take value); return 42; } export func Forward[T](take value: T): T { return value; } export type Work = scoped must_drop noalloc no_panic no_trap func take(): i32; @must_drop export struct Resource { Value: i32; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } export func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; }"
 
         let context = SemanticContext.create ()
 
@@ -1391,7 +1391,7 @@ type ProjectionExecutionTests() =
                   "SEM144"
                   "module Main; import Cleanup.Api.{Consume, Invoke, Resource}; func Owned(take resource: Resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } func Free(): i32 { return Invoke(|| 1); } export func Main(): i32 { return Free(); }",
                   "SEM144"
-                  "module Main; import Cleanup.Api.{Forward, Work}; export func Main(): i32 { let work: Work = Forward[Work](|| 42); return work(); }",
+                  "module Main; import Cleanup.Api.{Forward}; type Unmarked = scoped noalloc no_panic no_trap func take(): i32; export func Main(): i32 { let work: Unmarked = Forward[Unmarked](|| 42); return work(); }",
                   "SEM299"
                   "module Main; import Cleanup.Api.{Through}; func Bad(take value: [Box[i32]; 1]): i32 { return Through[[Box[i32]; 1]](take value); } export func Main(): i32 { return 42; }",
                   "SEM144" ]
@@ -1405,6 +1405,81 @@ type ProjectionExecutionTests() =
         finally
             if Directory.Exists root then
                 Directory.Delete(root, true)
+
+    // CALLABLE-ENV-DROP-001: the `must_drop` permission is equal source free. The producer's
+    // `Hold(take job: Job)` and MustDrop-permitted `Keep[T]` admit a Resource-owning closure
+    // that the consumer disposes of, and its unmarked `Drop(take w: Work)` rejects one at the
+    // consumer's capture (SEM418), with the producer source present and deleted alike.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``callable must_drop permission is equal source free``() =
+        let resource =
+            "@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } } func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }"
+
+        let disposes =
+            $"module Main; import Jobs.{{Hold, Job, Keep}}; {resource} export func Main(): i32 {{ use first = Resource {{ Marker: 42 }}; use second = Resource {{ Marker: 7 }}; use kept: Job = Keep[Job]([take second] || Release(take second)); let skipped = Hold(take kept, false); return Hold([take first] || Release(take first), true) + skipped; }}"
+
+        let rejects =
+            $"module Main; import Jobs.{{Drop}}; {resource} export func Main(): i32 {{ use r = Resource {{ Marker: 42 }}; return Drop([take r] || Release(take r)); }}"
+
+        let root = Helpers.tempSourcePackage disposes
+        let library = Path.Combine(root, "jobs")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "jobs.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Jobs; export type Work = func take(): i32; export type Job = must_drop func take(): i32; export func Drop(take w: Work): i32 { return 0; } export func Hold(take job: Job, go: bool): i32 { use held = take job; if go { return held(); } return 0; } export func Keep[T](take value: T): T requires T: MustDrop { return take value; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"callable-jobs\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\njobs = { path = \"jobs\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let witness (diagnostics: Diagnostic list) =
+            diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id = "SEM418")
+            |> List.map _.Range
+            |> List.exactlyOne
+
+        let mainSource = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(mainSource, rejects)
+
+        let withSource =
+            match Service.build manifest (Path.Combine(root, "out-rejects")) with
+            | Error(UserDiagnostics diagnostics) -> witness diagnostics
+            | other -> failwithf "expected SEM418 with the producer source, found %A" other
+
+        File.Delete librarySource
+        File.Delete mainSource
+
+        let compile index (source: string) =
+            Service.compilePublishedSourceFree
+                (Buk.Project.Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create index)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "callable-jobs" |> Helpers.get, Path.Combine(output, "callable-jobs.bki"), true ]
+
+        let compiled = compile 1 disposes |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(output, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match compile 2 rejects with
+        | Error(ConsumerDiagnostics diagnostics) -> Assert.Equal(withSource, witness diagnostics)
+        | other -> failwithf "expected source-free SEM418, found %A" other
 
     [<Fact; Trait("Category", "Projection"); Trait("Category", "StdCore")>]
     member _.``fixed and owned collection operations execute through public source-free projection``() =

@@ -4121,6 +4121,158 @@ type MirVerifierTests() =
                 | Error diagnostics, _ ->
                     failwith $"{description} rejected a use-bound must_drop closure local: %A{diagnostics}"
 
+    // CALLABLE-ENV-DROP-001 (MIR covers `must_drop` callables through isMustDrop): a
+    // `must_drop` closure local is a MustDrop owner by its type, so forging away its `use`
+    // registration (and every run of it) breaks MIR's MustDrop provenance; the same forgery
+    // of an unmarked twin, which owns no obligation, stays admissible.
+    [<Theory; InlineData(true); InlineData(false); Trait("Category", "MIR"); Trait("Category", "Callable")>]
+    member _.``must_drop callable owners stay MustDrop to MIR verification``(marked: bool) =
+        let permission = if marked then "must_drop " else ""
+
+        let source =
+            $"module Main; type Work = scoped {permission}func take(): i32; func Run(): i32 {{ use action: Work = || 42; return 7; }} export func Main(): i32 {{ return Run(); }}"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Result.isOk)
+        let mutable removed = Set.empty
+
+        let rewrite (body: UncheckedMir) =
+            let withoutRegistration =
+                body.Functions
+                |> List.map (fun function' ->
+                    { function' with
+                        Blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                { block with
+                                    Instructions =
+                                        block.Instructions
+                                        |> List.choose (function
+                                            | MirRegisterCleanup(cleanup, MirCallableCleanup _) ->
+                                                removed <- Set.add cleanup removed
+                                                None
+                                            | instruction -> Some instruction) }) })
+
+            { body with
+                Functions =
+                    withoutRegistration
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.choose (function
+                                                | MirRunCleanups cleanups ->
+                                                    match cleanups |> List.filter (removed.Contains >> not) with
+                                                    | [] -> None
+                                                    | kept -> Some(MirRunCleanups kept)
+                                                | instruction -> Some instruction) }) }) }
+
+        let admitted = Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic
+        Assert.Equal(1, removed.Count)
+
+        match admitted, marked with
+        | Error message, true ->
+            Assert.True(message.StartsWith "MIR025" || message.StartsWith "MIR055", message)
+        | Ok _, false -> ()
+        | Ok _, true -> failwith "an unregistered must_drop callable owner was admitted"
+        | Error message, false -> failwithf "an unmarked callable owner needed a registration: %s" message
+
+    // CALLABLE-ENV-DROP-001 (MIR042 over the shared storage-owner reaching set): an aggregate
+    // that reaches a storage owner is reclaimed on every controlled exit, not only a root
+    // Box/List/OwnedArray local.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``an aggregate reaching a storage owner must be reclaimed on every exit``() =
+        let source =
+            "module Main; struct Holder { Items: Box[i32]; Id: i32; } func Run(in storage: Allocator): i32 { let holder = Holder { Items: Box[i32].Create(5) catch { _ => trap, }, Id: 1 }; return holder.Id + 41; } export func Main(in storage: Allocator): i32 { return Run(); }"
+
+        let ready = Helpers.codegenReadySource source
+        let mutable removed = 0
+
+        let rewrite (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.filter (function
+                                                | MirStorageReclaim _ ->
+                                                    removed <- removed + 1
+                                                    false
+                                                | _ -> true) }) }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked rewrite ready with
+        | Error message ->
+            Assert.True(removed > 0)
+            Assert.StartsWith("MIR042", message)
+        | Ok _ -> failwith "an unreclaimed storage-owning aggregate was admitted"
+
+    // CALLABLE-ENV-DROP-001: the HIR twin of SEM418. A closed thunk typed as an unmarked
+    // callable may not take an obligation-class capture; forging the `must_drop` permission
+    // (and its root) off the closure's type is rejected by HIR verification.
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "Callable")>]
+    member _.``HIR rejects an unmarked closure type over an obligation capture``() =
+        let source =
+            "module Main; type Job = scoped must_drop func take(): i32; @must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } } func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; } func Run(take job: Job): i32 { return job(); } export func Main(): i32 { use resource = Resource { Marker: 42 }; return Run([take resource] || Release(take resource)); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins program |> Result.isOk)
+
+        let mutable flipped = 0
+
+        let forged =
+            { program with
+                Types =
+                    program.Types
+                    |> List.map (fun definition ->
+                        match definition.Kind with
+                        | HirCallable contract when contract.MustDrop ->
+                            flipped <- flipped + 1
+
+                            { definition with
+                                Kind = HirCallable { contract with MustDrop = false }
+                                MustDropRoot = false }
+                        | _ -> definition) }
+
+        Assert.Equal(1, flipped)
+
+        Assert.Equal(
+            Error "HIR079 unmarked callable closure takes an obligation-carrying capture",
+            Hir.verify builtins forged
+        )
+
     [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``noalloc bodies cannot hide indirect allocation``() =
         let context = Helpers.semanticContext ()

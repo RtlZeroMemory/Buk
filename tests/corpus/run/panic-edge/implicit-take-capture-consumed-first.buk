@@ -18,14 +18,14 @@ func PanicBefore(flag: bool): i32 { if flag { panic; } return 0; }
 func Consumed(flag: bool): i32
 {
     use first = Resource { Value: 40 };
-    let action: scoped func take(): i32 = || Consume(take first) + PanicBefore(flag);
+    use action: scoped must_drop func take(): i32 = || Consume(take first) + PanicBefore(flag);
     return action();
 }
 
 func Registered(flag: bool): i32
 {
     use second = Resource { Value: 2 };
-    let action: scoped func take(): i32 = || { use held = take second; return PanicBefore(flag) + held.Value; };
+    use action: scoped must_drop func take(): i32 = || { use held = take second; return PanicBefore(flag) + held.Value; };
     return action();
 }
 

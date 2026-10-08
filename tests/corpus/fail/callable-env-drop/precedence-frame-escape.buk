@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// CALLABLE-ENV-DROP-001: Precedence 4 of 4: with a `must_drop` type the closure is admitted, and returning it out of
+// its frame is SEM351.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+type Job = must_drop func take(): i32;
+func Make(take r: Resource): Job
+{
+    use job: Job = [take r] || Release(take r);
+    return take job;
+}
+export func Main(): i32
+{
+    use job = Make(Resource { Marker: 42 });
+    return job();
+}

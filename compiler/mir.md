@@ -293,6 +293,13 @@ all frame/scheduler machinery; a Suspending selection retains the suspension
 path. Unresolved or runtime-erased Selectable execution is rejected before
 Primitive MIR.
 
+One predicate names the storage owners (`MirStorageOwners` in `MirModel`):
+`Box`, `List` and `OwnedArray` roots and every aggregate that reaches one.
+`MirTransforms` reclaims by it, `LayoutPlan` seeds its roots from it, and
+`MIR042` checks over its reaching set that no such owner, root or aggregate,
+survives a controlled exit unreclaimed. A `must_drop` callable is a MustDrop
+root, so `MIR055` covers it like any MustDrop owner.
+
 Primitive elaborates compiler-owned StorageReclaim at final storage-owner
 death, static LIFO semantic cleanup for armed `use`/`defer` on normal,
 typed-failure, cancellation, and Panic exits, failure/Panic ABI control,

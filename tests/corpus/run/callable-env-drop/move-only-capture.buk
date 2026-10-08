@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: N3: a MoveOnly value that owns no storage and carries no obligation is class none, so an
+// unmarked `Work` may take it.
+module Main;
+@move_only struct Token { Value: i32; }
+type Work = func take(): i32;
+func Run(take w: Work): i32 { return w(); }
+func Open(take t: Token): i32 { return match t { Token { Value: value } => value, }; }
+export func Main(): i32
+{
+    let token = Token { Value: 42 };
+    return Run([take token] || Open(take token));
+}

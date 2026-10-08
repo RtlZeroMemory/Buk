@@ -1,10 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM321 @ 23:25
-// K37 A20: only invocation or a `use` binding discharges an ownership-bearing closure
-// environment. Stored in a struct field it would be dropped with the struct, whose cleanup
-// never runs the environment's (the policy-discharged List leaked and the exit check
-// trapped, 103), so the field initializer is rejected like an assignment of it.
+// expect-error: SEM418 @ 21:18
+// CALLABLE-ENV-DROP-001: K39 calldrop: a closure that took a List[Resource] with its Discharge policy (an obligation
+// carrier) cannot become an unmarked `Work`; SEM418 at the `take items` capture entry.
 module Main;
 import Std.Kernel.{Discharge};
 @must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
@@ -13,14 +11,13 @@ conform ResourceDischarge to Discharge[Resource]
 {
     func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
 }
+func Consume(take items: List[Resource]): i32 { for value in take items { value.Close(); } return 42; }
 type Work = func take(): i32;
-struct Holder { W: Work; Id: i32; }
-func Consume(take items: List[Resource]): i32 { for value in take items { value.Close(); } return 7; }
+func Drop(take w: Work): i32 { return 0; }
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use items = try List[Resource].Create(3);
     items.AddReserved(Resource { Marker: 65 });
-    let h = Holder { W: [take items] || Consume(take items), Id: 1 };
-    return 42;
+    return Drop([take items] || Consume(take items));
 }
 export func Main(in storage: Allocator): i32 { return Run(policy: ResourceDischarge.Policy) catch { _ => 0, }; }

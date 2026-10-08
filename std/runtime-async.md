@@ -343,7 +343,7 @@ Error:Std.Sync.LockCreateError. It shares the stable backing, rejected ownership
 and captured-policy law of [synchronization](synchronization.md). IntoInner
 returns Std.Sync.InnerState[T]. These are target contracts, not current support
 claims.
-Waiting may suspend, but the acquired callback is a one-shot `func take`
+Waiting may suspend, but the acquired callback is a one-shot `must_drop func take`
 action: scoped, nonblocking, Direct, nonescaping and unable to await. It may
 consume and mutate captured caller state. WithLock registers the action for
 ordinary cleanup at entry.

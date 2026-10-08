@@ -390,7 +390,6 @@ export union ScopeSpawn[T,E,W]
 
     @trusted(runtime-scope-spawn)
     export func Spawn[T,W](change self, take work: W): ScopeSpawn[T,E,W]
-        requires W: MustDrop
     {
         trap;
     }

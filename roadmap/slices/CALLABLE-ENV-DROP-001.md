@@ -276,22 +276,26 @@ Rules:
 7. **Aggregates.** A struct, union, tuple or array with a `must_drop` callable
    member is MustDrop transitively, as with any MustDrop member. Disposal
    destructures it and disposes of the member, or transfers it whole.
-8. **Closures at type-parameter targets** (coordinator-approved amendment,
-   round-2 s1-N1). A closure literal can be typed at a type-parameter target
-   only where a binding surface supplies the callable contract. Today that is
-   only Std.Runtime `Scope.Spawn[T,W]`, through `ConcurrencyBinding.runtimeSpawn`
-   and `@trusted(runtime-scope-spawn)`. There the closure gets the surface's
-   unmarked callable type, unless `W` is MustDrop-permitted
-   (`requires W: MustDrop`). In that case an obligation-carrying environment
-   gets the `must_drop` type of the same contract, and an obligation-free one
-   stays unmarked. An obligation-carrying closure at such a surface whose `W`
-   is unbounded is SEM418, whose help names `requires W: MustDrop`. A closure
-   literal at any other type-parameter target (a user `func Hold[W](take w: W)`)
-   stays SEM299 "closure requires an expected callable type": this slice adds
-   no generic closure-typing route (see the non-goals). An explicit type
-   argument (`Hold[Job](...)`) gives the literal a concrete expected type, so
-   rule 1 applies. An existing `must_drop` value at an unbounded `W` is
-   SEM095.
+8. **Closures at type-parameter targets** (coordinator-approved amendments,
+   round-2 s1-N1 and K44). A closure literal can be typed at a type-parameter
+   target only where a binding surface supplies the callable contract, and no
+   surface supplies one today. A closure literal at a type-parameter target
+   (a user `func Hold[W](take w: W)`) stays SEM299 "closure requires an
+   expected callable type" everywhere: this slice adds no generic
+   closure-typing route (see the non-goals). An explicit type argument
+   (`Hold[Job](...)`) gives the literal a concrete expected type, so rule 1
+   applies. An existing `must_drop` value at an unbounded `W` is SEM095.
+
+   Std.Runtime `Scope.Spawn[T,W]` (`@trusted(runtime-scope-spawn)`,
+   `ConcurrencyBinding.runtimeSpawn`) keeps its unbounded `W`: it binds `W`
+   to the closure's environment type, not to a callable type, so work
+   returned in `Capacity(work)` could not be invoked, bound by `use` or
+   forwarded, and a MustDrop-permitted `W` would admit only programs that
+   cannot compile. A resource-owning runtime child therefore stays SEM095
+   at the call, as on the base. Typing that work as a callable belongs to
+   [ASYNC-SCOPES-001](ASYNC-SCOPES-001.md), whose designed `ScopeSpawn[T,E]`
+   carries `ChildWork[T,E]` and removes `W` (coordinator-approved amendment
+   K44; deferral verdict NEW).
 9. **Kinds (CE9, restricted).** `must_drop` applies only to `func take`
    types. On `func` and `func change`, which cannot take captures (SEM227) and
    so are always borrow-only, it is **SEM419** at the `must_drop` token.
@@ -332,7 +336,8 @@ return 0;                    // otherwise `use` runs the environment cleanup
 ```
 
 The annotation follows `let`'s rules: a mismatched initializer is the ordinary
-mismatch (SEM025), and a non-callable annotation binds as `use` of that type
+binding mismatch (SEM022, as for `let`; the design text said SEM025, the
+assignment code, and the implementation follows `let`), and a non-callable annotation binds as `use` of that type
 does today (a non-MustDrop, non-callable type is SEM164, as `use x = 42;` is today).
 
 ### 5. Discharge defaults (CE5)
@@ -371,8 +376,8 @@ type-based for unmarked callable payloads:
   substitution never adds or removes it. A closure in a template that takes a
   MustDrop-permitted `T` is obligation-carrying, so converting it to an
   unmarked type is SEM418 at the template. Closure literals at type-parameter
-  targets follow section 3, rule 8: only a binding surface that supplies the
-  contract (Runtime `Scope.Spawn`) types them; elsewhere they stay SEM299.
+  targets follow section 3, rule 8: no binding surface supplies a contract
+  today (amendment K44), so they stay SEM299.
 - **Erased callables.** The "environment cleanup contract" that
   [callables](../../language/callables.md) requires `Box[erased ...]` to fix is
   this permission: `Box[erased func take(...)]` holds obligation-free
@@ -442,7 +447,7 @@ Implemented headers (the slice changes them):
 | `ThreadScope.Spawn(change self, func take work() fails E)` (`@trusted(structured-child-start)`) | `must_drop func take work()` |
 | `lib/Std.Runtime`: `type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends;` | `scoped must_drop func take(...)` |
 | `RuntimeHost.Run[C,R,E](config, func take body(Runtime[C]): R fails E suspends, ...)` (`@trusted(runtime-host-entry)`) | `must_drop func take body(...)` |
-| `Scope.Spawn[T,W](change self, take work: W): ScopeSpawn[T,E,W]` (`@trusted(runtime-scope-spawn)`) | gains `requires W: MustDrop`; a resource-owning child closure gets the `must_drop` type (section 3, rule 8), and `ScopeSpawn[T,E,W]` with such a `W` is MustDrop transitively, so the caller disposes of the work returned in `Capacity(W)` |
+| `Scope.Spawn[T,W](change self, take work: W): ScopeSpawn[T,E,W]` (`@trusted(runtime-scope-spawn)`) | unchanged (coordinator-approved amendment K44): `W` binds the closure's environment type, so a resource-owning child stays SEM095 at the call; [ASYNC-SCOPES-001](ASYNC-SCOPES-001.md) types the work as `ChildWork[T,E]`, `must_drop` when the child may own resources |
 
 The failure structs that return uncommitted Thread work
 (`ThreadStartFailure`, `ScopedStartFailure`, `ScopedCapacityFailure`) are
@@ -489,7 +494,7 @@ The owner-ratified and canonical texts this amends are listed verbatim in
 
 | Code | Where | Message (located) |
 | --- | --- | --- |
-| **SEM418** (new; the next free code at implementation if another lane has taken it; RECURSIVE-STORAGE-001 reserves SEM417) | at the first obligation-carrying capture: the explicit capture-list entry, or for an inferred capture its first consuming `take` use in the body | "closure environment takes 'items' (List[Resource]), which carries a cleanup obligation; the expected callable type 'Work' admits only obligation-free environments". Note at the expected type's origin (parameter, field, annotation, alias declaration or type parameter): "the expected type is declared here". Help: "declare it `must_drop` (for example `type Work = must_drop func take(): i32;`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep 'items' outside the closure"; at the type parameter of a trusted binding surface (Runtime `Scope.Spawn`, section 3 rule 8): "add `requires W: MustDrop`". A nested root names the path: "through field 'File' (Handle)", "through callable 'job' (must_drop func take(): i32)". Variant: "... 'b' (Bare) has no canonical cleanup, so no callable type can hold it", with the help "consume 'b' before creating the closure, or pass it to the closure as an argument" |
+| **SEM418** (new; the next free code at implementation if another lane has taken it; RECURSIVE-STORAGE-001 reserves SEM417) | at the first obligation-carrying capture: the explicit capture-list entry, or for an inferred capture its first consuming `take` use in the body | "closure environment takes 'items' (List[Resource]), which carries a cleanup obligation; the expected callable type 'Work' admits only obligation-free environments". Note at the expected type's origin (parameter, field, annotation, alias declaration or type parameter): "the expected type is declared here". Help: "declare it `must_drop` (for example `type Work = must_drop func take(): i32;`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep 'items' outside the closure" (the example is the expected type itself, with `must_drop` after its scope, when its display is source text; otherwise this generic one). A nested root names the path: "through field 'File' (Handle)", "through callable 'job' (must_drop func take(): i32)". Variant: "... 'b' (Bare) has no canonical cleanup, so no callable type can hold it", with the help "consume 'b' before creating the closure, or pass it to the closure as an argument" |
 | **SEM419** (new; the next free code after SEM418) | at the `must_drop` token on a `func` or `func change` type | "must_drop applies only to a `func take` callable type: a repeatable callable cannot take ownership of its environment" |
 | SEM019 / SEM025 (existing) | an existing `must_drop` value coerced to an unmarked callable type; an outer `change` slot of a different permission; a reassignment under RE6 | the existing mismatch text, plus "note: a must_drop callable may carry cleanup obligations; 'func take(): i32' admits only obligation-free environments" |
 | SEM166, SEM170, SEM149, SEM203, SEM174, SEM095, SEM144, SEM306 (existing) | holders of `must_drop` callables; forged trusted headers | existing texts; the fix hints name `use <name> = take <name>;` or `use <name>: <Type> = ...;` |
@@ -643,8 +648,8 @@ still-unmarked Std concurrency headers. So the following move into **Phase
 A**, because they need only Phase A mechanics (the contract field,
 `MustDropRoot`, the trusted-header rule and the existing
 `use`/`MirCallableDischarge` witness route):
-- Step 7's Std header marking (CE7), including Runtime `Scope.Spawn`'s
-  `requires W: MustDrop`;
+- Step 7's Std header marking (CE7) (Runtime `Scope.Spawn` stays unmarked:
+  amendment K44 below);
 - the trusted-header rule (SEM306, `DeclarationContracts.trustedContract`);
 - the `ConcurrencyBinding` conversion sites of section 3, rule 1;
 - the mirror fixtures (AsyncExecutionTests, ProjectionConcurrencyTests,
@@ -660,6 +665,31 @@ storage reclaim or on the SEM321/A20 retirement (the moved A20 cells, the
 SEM321 carve-out, the `Reclaims` plan assertions, CE5's by-type default for
 unmarked payloads) are Phase B. If the Std marking meets a real Phase B
 dependency, the implementer sends a QUESTION with the evidence.
+
+**Coordinator-approved amendment K43a.** SEM418 makes the resource rows of
+four F# tests fail in Phase A, so their `must_drop` marking moves from
+Phase B (the CE5 rows) to Phase A: ResidualCaptureNativeTests "owned
+collections discharge residual resource payloads" (group `captures`), the
+default-noop rows of SemanticFoundationNativeTests and
+ProjectionExecutionTests, and SemanticFoundationTests "generic lexical
+conformance matches nested callable contracts exactly". The
+[F# migration rows](#f-tests) give the targets; only CE5's by-type row
+("add a row where an unmarked library type admits a storage closure by
+type") stays in Phase B.
+
+**Coordinator-approved amendment K44.** Std.Runtime `Scope.Spawn` binds
+`W` to the closure's environment type, not to a callable type. With
+`requires W: MustDrop` a resource-owning child would be admitted while its
+`Capacity(work)` could not be disposed of (not callable: SEM031; dropped:
+SEM170; bound by `use`: SEM165). The runtime surface therefore stays
+unmarked: no `requires W: MustDrop`, no RuntimeScopeSpawn half of the
+trusted-header rule and no SEM418 "requires W: MustDrop" help. A
+resource-owning runtime child stays SEM095 at the call, pinned by the fail
+cell `runtime-scope-resource-child`. Rule 8's runtime surface, the cells
+`runtime-scope-child` and `runtime-scope-capacity`, and oracle O24 move to
+[ASYNC-SCOPES-001](ASYNC-SCOPES-001.md): deferral verdict NEW, owned by the
+`ScopeSpawn`/`ChildWork` redesign, which types that work as a callable and
+removes `W`.
 
 ### Step 0: prerequisites and corpus first
 
@@ -713,9 +743,8 @@ dependency, the implementer sends a QUESTION with the evidence.
 
 - One conversion owner applies SEM418 wherever a closed thunk receives its
   callable type: the expected-type replacement in `BodyBinding`, the
-  repeated-callback binder, closure typing at the one type-parameter surface
-  that supplies a contract (section 3, rule 8: Runtime `Scope.Spawn`,
-  `ConcurrencyBinding.runtimeSpawn`; no generic closure-typing route), and
+  repeated-callback binder (no type-parameter surface supplies a contract:
+  section 3, rule 8 and amendment K44; no generic closure-typing route), and
   the Std concurrency entry points in `ConcurrencyBinding`. It applies the
   section 8 precedence.
 - Delete the SEM321 machinery: the `let` "next statement" rule
@@ -816,7 +845,7 @@ marking the type `must_drop` where the original captured a resource.
 | `closure-obligation/` directory | — | deleted after the moves (greenfield: one home for the rule) | — |
 | `run/panic-edge/implicit-take-capture-consumed-first.buk` | 42 | `let action: scoped func take(): i32 = ...` becomes `use action: scoped must_drop func take(): i32 = ...` in both functions; 42 | yes (MP1 inside the body) |
 | `fail/panic-edge/implicit-take-capture-across-call.buk` | SEM170 @ 22:59 | same rewrite; SEM170 at the `PanicBefore(flag)` call inside the closure body, location recomputed | yes |
-| `run/borrow-fix-g12/generic-list-closure-dropped.buk`, `generic-ownedarray-closure-dropped.buk` | 42 | `type Work = must_drop func take(): i32;` (`Pass` keeps forwarding, `use f = Pass(...)` stays); 42 | yes (the G12 reclaim of a List/OwnedArray of Resource) |
+| `run/borrow-fix-g12/generic-list-closure-dropped.buk`, `generic-ownedarray-closure-dropped.buk` | 42 | `type Work = must_drop func take(): i32;` (`Pass` keeps forwarding, now with `return take work;` as the MustDrop return law requires; `use f = Pass(...)` stays); 42 | yes (the G12 reclaim of a List/OwnedArray of Resource) |
 | `fail/borrow-fix-g12/return-mustdrop-ownedarray-capture.buk` | SEM351 @ 27:5 | `type Work = must_drop func take(): i32;` and `use w: Work = [take items] || ...; return w;`; SEM351 at the return, location recomputed (marking alone gives SEM166 at the `let`) | yes |
 | the three `tests/borrow-matrix/g12/` mirrors of the three g12 cells | as above | the same rewrite (mirrors stay byte-identical to their corpus twins apart from their headers) | yes |
 | the SEM321 next-statement carve-out (`let x: Work = [take r] ...; x()` was accepted) | 42 | new `fail/callable-env-drop/let-immediate-invoke.buk`: SEM418 | — |
@@ -855,10 +884,11 @@ Rules for these rows:
 | MirAsyncTests "Take nested closures across await retain every environment" | plan with a nested `MirClosureCallableCleanup` | the inner `Work` capture is storage-class, so the outer plan has a `Reclaims` entry instead of an action; update the plan assertion | yes |
 | MirBorrowTests "Take capture disarms caller cleanup only at construction" | runs both rows | `let actionValue: scoped must_drop func take(): i32 = ...` is SEM166; rewrite as `use action: scoped must_drop func take(): i32 = {captures} \|\| Consume(take resource);` (the explicit `take actionValue` hop is gone) | yes |
 | MirBorrowTests "CodegenReady authenticates closure environment cleanup plans" | resource captures through `scoped func take` | mark the action type `must_drop`; the plan's action list is unchanged; add a storage-capture variant whose plan has `Reclaims` only | yes |
-| SemanticFoundationNativeTests "default noop callable evidence is exact owned environment evidence" | value-specific rows over unmarked `Work` | mark `Work` `must_drop` (the value proof applies only to `must_drop` payloads under CE5); `let first`/`let second`/`let work` locals become `use`; capture-free and Look rows 42; `freeThenOwned`, `ownedThenFree`, `ownedAlias` SEM144; `doubleTake` SEM117; `explicitRoot` 42 | yes |
-| SemanticFoundationTests "generic lexical conformance matches nested callable contracts exactly" | rejected rows SEM144 | mark every `Work` alias `must_drop` (otherwise CE5 admits the default by type and the rows stop testing provider matching); provider bodies use `use discard: scoped must_drop noalloc no_panic no_trap func take(): i32 = [take value] \|\| 0; discard();`; `ownedDefault` uses `use work: Work = ...`; SEM144 as today; `storedDefaults` stay on an unmarked `Work` and bind | yes |
+| SemanticFoundationNativeTests "default noop callable evidence is exact owned environment evidence" (Phase A, amendment K43a) | value-specific rows over unmarked `Work` | mark `Work` `must_drop` (the value proof applies only to `must_drop` payloads under CE5); `let first`/`let second`/`let work` locals become `use` (`use second: Work = take first;`; a `use` binding records its initializer for the value proof as a `let` does); capture-free and Look rows 42; `freeThenOwned`, `ownedThenFree`, `ownedAlias` SEM144; `doubleTake` SEM117; `explicitRoot` 42 | yes |
+| ResidualCaptureNativeTests "owned collections discharge residual resource payloads" (group `captures`; Phase A, amendment K43a) | `let actionValue: scoped func take(): i32 = ... ; use action = take actionValue;` over Resource and `List[Resource]` captures | `use action: scoped must_drop func take(): i32 = ...;` (the `take actionValue` hop is gone); the nested row's `Invoke` takes `must_drop func take action(): i32`; exits and markers unchanged | yes |
+| SemanticFoundationTests "generic lexical conformance matches nested callable contracts exactly" (Phase A, amendment K43a) | rejected rows SEM144 | mark every `Work` alias `must_drop` except the repeatable `LookWork` of the invocation-mode row, which cannot carry it (SEM419) (otherwise CE5 admits the default by type and the rows stop testing provider matching); provider bodies use `use discard: scoped must_drop noalloc no_panic no_trap func take(): i32 = [take value] \|\| 0; discard();`; `ownedDefault` uses `use work: Work = ...`; SEM144 as today; `storedDefaults` stay on an unmarked `Work` and bind | yes |
 | SemanticFoundationTests "default noop rejects storage and reference-count obligations" | storage owners SEM144 | unchanged (non-callable payloads) | yes |
-| ProjectionExecutionTests "default noop capability is authenticated and equal source free" | SEM144 rows | the library's `Work` becomes `must_drop`; SEM144 rows unchanged; add a row where an unmarked library type admits a storage closure by type | yes |
+| ProjectionExecutionTests "default noop capability is authenticated and equal source free" (Phase A, amendment K43a; the by-type row is Phase B) | SEM144 rows | the library's `Work` becomes `must_drop` and its `Resource` cleanup is exported (a capture of an imported type whose `@cleanup` the importer cannot see has no canonical cleanup there: SEM418's variant, the same law as `use`'s SEM165); SEM144 rows unchanged; the SEM299 row (a scoped callable escaping through `Forward`'s result) uses a local unmarked callable type, because the `must_drop` `Work` at `Forward`'s unbounded `T` is SEM095 first; add a row where an unmarked library type admits a storage closure by type | yes |
 | NativeCallableTests "transferred callable captures preserve backing and cleanup once" | runs | `Call[T](take f: scoped must_drop noalloc no_panic no_trap func take(): T)` | yes |
 | AsyncExecutionTests (the embedded `module Std.Kernel` mirrors around lines 303 and 546) and ProjectionConcurrencyTests (around line 554) | mirror `RuntimeHost.Run`/`RuntimeHostBody` | mirror the CE7 header (`must_drop`); a forged unmarked mirror is SEM306 | yes |
 | FfiTests (the `module Trusted.Thread` mirror around line 3589) | mirrors Thread headers | mirror the CE7 headers | yes |
@@ -1000,8 +1030,7 @@ function under `RuntimeHost.Run` with a `Fill`-style clobber after the
 | `thread-spawn-resource` | `Thread.Spawn` of a closure that took a Resource, joined | 42 |
 | `thread-spawn-not-started` | `Spawn` returns `NotStarted(ThreadStartFailure)` (the native fixture's start failure); the caller disposes of the `must_drop` work by `use` | 42; cleanup once |
 | `thread-scope-child-resource` | `ThreadScope.Spawn` of a child closure that took a Resource | 42 |
-| `runtime-scope-child` | Std.Runtime `Scope.Spawn` of a child with a storage capture and one with a resource capture | 42 |
-| `runtime-scope-capacity` | a Runtime `Scope.Spawn` past capacity returns `Capacity(work)`; the caller disposes of the returned work (storage: drop; resource: `use`), and the work's environment slot outlives it | 42 |
+| `runtime-scope-child`, `runtime-scope-capacity` | moved to [ASYNC-SCOPES-001](ASYNC-SCOPES-001.md) (amendment K44) | — |
 | `discharge-default` | `Thread.Scope` with a storage-only body and no `bodyDischarge` argument (the no-op default is admitted by value; the Step 0 baseline records today's result) | 42 |
 | `runtime-host-policy` | the existing `RejectedBodyDischarge` provider pattern against the marked `RuntimeHostBody` | 42 |
 
@@ -1020,15 +1049,16 @@ function under `RuntimeHost.Run` with a `Fill`-style clobber after the
 | `nested-must-drop-capture` | `[take job] \|\| job()` where `job: must_drop ...`, converted to Work | SEM418, message names "through callable 'job'" |
 | `shared-capture` | a closure that took a `Shared[Config]`, to Work | SEM418 |
 | `no-canonical-cleanup` | a closure that took a `@must_drop` value without `@cleanup`, to a `must_drop` type | SEM418, "no canonical cleanup" variant |
-| `type-parameter-unbounded` | a closure that took a Resource passed with an explicit type argument, `Hold[Work](...)`, to `func Hold[W](take w: W)` without a bound (amended, round-2 s1-N1) | SEM418 (the concrete `Work` target; the `requires W: MustDrop` help is for the trusted Runtime `Scope.Spawn` surface only) |
+| `type-parameter-unbounded` | a closure that took a Resource passed with an explicit type argument, `Hold[Work](...)`, to `func Hold[W](take w: W)` without a bound (amended, round-2 s1-N1) | SEM418 (the concrete `Work` target) |
 | `type-parameter-literal` | a closure literal passed to `func Hold[W](take w: W)` without a type argument | SEM299 (rule 8: no generic closure-typing route) |
+| `runtime-scope-resource-child` | a closure that took a `@must_drop` Resource passed to Std.Runtime `scope.Spawn` (amendment K44) | SEM095 at the `Spawn` call, as on the base |
 | `narrowing-coercion` | a `must_drop` parameter passed to an unmarked parameter | SEM019 with the permission note |
 | `narrowing-assignment` | `var w: Work = ...; w = job;` with `job: must_drop ...` | SEM025 with the note |
 | `var-widening` | an adopted `var w = <unmarked closure literal>;` reassigned a `must_drop` value (RE6) | SEM025 |
 | `change-slot-invariance` | `change w` of an unmarked `var` slot passed to `func Run(change action: must_drop func take(): i32)` | SEM019 |
 | `invariant-list` | `List[Job]` passed where `List[Work]` is expected | SEM019 |
 | `let-must-drop` | `let job: must_drop func take(): i32 = ...;` | SEM166 |
-| `must-drop-falls-through` | `func Drop(take job: must_drop func take(): i32): i32 { return 1; }` | SEM166 |
+| `must-drop-falls-through` | `func Drop(take job: must_drop func take(): i32): i32 { return 1; }` | SEM170 at the parameter, the existing MustDrop parameter law (the design text said SEM166, which is the local-binding code) |
 | `must-drop-panic-edge` | `return job(x + 1);`, where `x + 1` may panic before the invocation | SEM170 at `x + 1` |
 | `must-drop-overwrite` | reassigning a live `must_drop` var; storing over a `must_drop` field | SEM149; SEM203 |
 | `must-drop-unbounded-generic` | `G[Job](job)` with an unbounded `G[T]` | SEM095 |
@@ -1039,7 +1069,7 @@ function under `RuntimeHost.Run` with a `Fill`-style clobber after the
 | `repeatable-must-drop` | `type F = must_drop func(): i32;` and `must_drop func change(): i32` | SEM419 at `must_drop` (two cells) |
 | `extern-must-drop` | `extern("c") unsafe must_drop func(): C.Int` | SYN106 |
 | `prefix-order` | `noalloc must_drop func take(): i32` and `must_drop must_drop func take(): i32` | SYN179 (two cells) |
-| `use-annotation-mismatch` | `use x: Work = [take r] \|\| Close(take r);`; `use x: Job = 42;`; `use x: i32 = 42;` | SEM418; SEM025; SEM164 \"use requires a MustDrop initializer\" (as `use x = 42;` is today) |
+| `use-annotation-mismatch` | `use x: Work = [take r] \|\| Close(take r);`; `use x: Job = 42;`; `use x: i32 = 42;` | SEM418 (cell `use-annotation-obligation`); SEM022 (as for `let`); SEM164 \"use requires a MustDrop initializer\" (cell `use-annotation-scalar`, as `use x = 42;` is today) |
 | `escape-change-field` | an owning closure stored into a `change` parameter's field | SEM351 |
 | `escape-mutview-set` | an owning closure stored through `MutView.Set` into a caller's slot | SEM351 |
 | `escape-returned-payload` | an owning closure in a returned `Box`, union and `Option` payload (three cells) | SEM351 |
@@ -1130,8 +1160,9 @@ allocation errors, and the semantic cleanup count shown.
   `MirCallableCleanup` and the frame-slot reclaim produce exactly one release.
 - **Thread and Runtime:** O23 `Thread.Spawn` of a storage-owning closure,
   joined (the thread's invocation frees once), and of a resource-owning closure
-  (cleanup once); O24 Runtime `Scope.Spawn` capacity failure returning a
-  storage-owning work that the caller drops (freed once).
+  (cleanup once). O24 (a Runtime `Scope.Spawn` capacity failure returning a
+  storage-owning work that the caller drops) moved to ASYNC-SCOPES-001 with
+  amendment K44.
 
 ### Verifier tripwires (F#)
 
@@ -1183,7 +1214,7 @@ canonical cleanup" variant; one pins SEM419; one pins the coercion note.
    | `CALLABLEENVDROP001.storage-reclaim-corpus` | the storage reclaim run cells, the async placement run cells and the boundary run cells |
    | `CALLABLEENVDROP001.must-drop-corpus` | the obligation-carrying run cells |
    | `CALLABLEENVDROP001.rejections-corpus` | the fail cells and the message-text tests |
-   | `CALLABLEENVDROP001.exactly-once-exits-windows` | the storage theory (O1–O10, O15–O19), O20–O24 |
+   | `CALLABLEENVDROP001.exactly-once-exits-windows` | the storage theory (O1–O10, O15–O19), O20–O23 |
    | `CALLABLEENVDROP001.must-drop-cleanup-windows` | the must_drop theory (O11–O14) |
    | `CALLABLEENVDROP001.verifier-tripwires` | the MirVerifierTests forgeries, the HIR forgery and the OwnershipAgreementTests rows |
    | `CALLABLEENVDROP001.source-free-permission-windows` | the ProjectionFormatTests, ProjectionHostileTests and ProjectionExecutionTests cells |
@@ -1199,8 +1230,8 @@ canonical cleanup" variant; one pins SEM419; one pins the coercion note.
      receives `CALLABLEENVDROP001.must-drop-corpus` for the
      `thread-spawn-resource`, `thread-spawn-not-started`,
      `thread-scope-child-resource` and `discharge-default` cells;
-     `std.async-core` (RuntimeHost and Runtime Scope) receives it for
-     `runtime-scope-child`, `runtime-scope-capacity` and `runtime-host-policy`.
+     `std.async-core` (RuntimeHost) receives it for `runtime-host-policy`
+     (the Runtime Scope cells moved to ASYNC-SCOPES-001, amendment K44).
      Their states do not change.
    - `status/compiler-architecture.json` changes only if a file is added (none
      is planned). `status/compiler-primitives.json` does not change.
@@ -1300,8 +1331,9 @@ before and after:
 
 - Std.Thread and Std.Runtime accept resource-owning work with a checked
   disposal (`must_drop`), and storage-owning work without leaks.
-- Std.Runtime `Scope.Spawn` accepts resource-owning children
-  (`requires W: MustDrop`).
+- Std.Runtime `Scope.Spawn` keeps rejecting resource-owning children
+  (SEM095) until ASYNC-SCOPES-001 types its work as `ChildWork[T,E]`
+  (amendment K44).
 - A `Thread.Scope` body that owns storage needs no explicit `bodyDischarge`
   (CE5).
 
