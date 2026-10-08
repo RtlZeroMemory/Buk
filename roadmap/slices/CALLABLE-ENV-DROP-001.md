@@ -628,13 +628,38 @@ A24 land without widening what reaches suspending code.
   - Step 3's SEM321/A20 deletion and `canImplicitlyRetire`;
   - adding the callable root to the shared predicate (this turns on
     `addReclaims` and the `LayoutPlan` seeding);
-  - Step 5's `reclaimValueWith` callable case;
-  - Step 7's Std `must_drop` migration, which depends on the Phase B laws.
+  - Step 5's `reclaimValueWith` callable case.
+  (Step 7's Std `must_drop` migration moved to Phase A by the ced-final F1
+  amendment below.)
 
 Without reclaim, the Phase B classification and `canImplicitlyRetire` changes
 alone would give leaks and wrong values in suspending code; with reclaim on,
 the same shapes would free through a dead or shared environment. Step 0's
 BLOCKED rule gates Phase B only.
+
+**Coordinator-approved amendment (ced-final F1).** SEM418 in Phase A would
+reject every resource-owning closure that today's thread tests pass to the
+still-unmarked Std concurrency headers. So the following move into **Phase
+A**, because they need only Phase A mechanics (the contract field,
+`MustDropRoot`, the trusted-header rule and the existing
+`use`/`MirCallableDischarge` witness route):
+- Step 7's Std header marking (CE7), including Runtime `Scope.Spawn`'s
+  `requires W: MustDrop`;
+- the trusted-header rule (SEM306, `DeclarationContracts.trustedContract`);
+- the `ConcurrencyBinding` conversion sites of section 3, rule 1;
+- the mirror fixtures (AsyncExecutionTests, ProjectionConcurrencyTests,
+  FfiTests);
+- the [Std-returned work and body Discharge providers](#std-returned-work-and-body-discharge-providers-ce7-coordinator-approved-amendment-round-2-s3-n1)
+  migration.
+
+Every Phase A state that is pushed, checkpoints included, keeps the existing
+suite green apart from the known C19 SEM416 debt. Every migration row is
+assigned to a phase: the panic-edge, g12 and F# rows need only Phase A's
+syntax, roots and annotated `use`, and are Phase A; the rows that depend on
+storage reclaim or on the SEM321/A20 retirement (the moved A20 cells, the
+SEM321 carve-out, the `Reclaims` plan assertions, CE5's by-type default for
+unmarked payloads) are Phase B. If the Std marking meets a real Phase B
+dependency, the implementer sends a QUESTION with the evidence.
 
 ### Step 0: prerequisites and corpus first
 
@@ -798,7 +823,7 @@ marking the type `must_drop` where the original captured a resource.
 
 ### Std-returned work and body Discharge providers (CE7; coordinator-approved amendment, round-2 s3-N1)
 
-A mechanical migration, in Phase B with the Std headers. Callers that pass a
+A mechanical migration, in Phase A with the Std headers (ced-final F1). Callers that pass a
 closure into Std need nothing; code that receives work Std hands back, or that
 provides a body Discharge, must spell `must_drop`.
 
