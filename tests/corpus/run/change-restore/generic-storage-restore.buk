@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 A40: GC4's generic swap (generics/copy-bound-change-swap-restored) instantiated with a storage owner. The
+// moved-out value is dropped once by `Drop`, the restored one is the caller's; before A40 the instance was the
+// internal MIR013. A leak or a second release traps (103).
+module Main;
+func Make(value: i32, in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| value) catch { _ => trap, }; }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Drop[T](take value: T) { return; }
+func Swap[T](change value: T, take next: T) { Drop(take value); value = next; }
+export func Main(in storage: Allocator): i32
+{
+    var values = Make(1, in: storage);
+    Swap(change values, Make(42, in: storage));
+    return Head(values.AsSpan());
+}

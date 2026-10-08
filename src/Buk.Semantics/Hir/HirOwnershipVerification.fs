@@ -1653,7 +1653,13 @@ module internal HirOwnershipVerification =
                     |> Result.map (fun available -> Map.add local (value.Type, true) locals, Set.add local available)
                 | HirAssignment(local, value, _) ->
                     ownershipExpression deferred required locals available value
-                    |> Result.map (fun available -> locals, Set.add local available)
+                    |> Result.bind (fun available ->
+                        // A MustDrop place is assigned only once its owner left (A41): the value
+                        // retired it, or the body moved a Change parameter out and restores it.
+                        if isMustDrop value.Type && available.Contains local then
+                            Error "HIR044 MustDrop owner cannot be assigned while it holds a value"
+                        else
+                            Ok(locals, Set.add local available))
                 | HirFieldAssignment(target, value, _) ->
                     ownershipExpression deferred required locals available target
                     |> Result.bind (fun available -> ownershipExpression deferred required locals available value)

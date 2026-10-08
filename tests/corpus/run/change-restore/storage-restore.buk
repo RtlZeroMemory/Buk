@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 A40 (decision GC4): a storage-owning Change parameter moved out with a `take` argument and restored by a
+// store. The restore reclaims nothing (the moved-out value is the callee's `old`, released once at its scope end),
+// a store over a present value reclaims it, and a conditional move drops the present value on the other edge of
+// the join. Before A40 this was the internal MIR013. A leak or a second release traps (103). 40 + 0 + 2.
+module Main;
+func Make(value: i32, in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| value) catch { _ => trap, }; }
+func Keep(take v: OwnedArray[i32]): OwnedArray[i32] { return v; }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Swap(change values: OwnedArray[i32], moved: bool, in storage: Allocator): i32
+{
+    var seen = 0;
+    if moved { let old = Keep(take values); seen = Head(old.AsSpan()); }
+    values = Make(2, in: storage);
+    return seen;
+}
+func Replace(change values: OwnedArray[i32], in storage: Allocator) { values = Make(2, in: storage); }
+export func Main(in storage: Allocator): i32
+{
+    var values = Make(40, in: storage);
+    let moved = Swap(change values, true, in: storage);
+    let kept = Swap(change values, false, in: storage);
+    Replace(change values, in: storage);
+    return moved + kept + Head(values.AsSpan());
+}

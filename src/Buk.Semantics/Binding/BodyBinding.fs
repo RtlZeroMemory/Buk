@@ -2136,14 +2136,16 @@ module internal BodyBinding =
                                 parameter.Name
                                 (Some parameter.Origin))
 
-                // A moved Change parameter is the Panic edge's own obligation (decision GC4).
+                // A moved Change parameter must be restored before every exit (decision GC4): a
+                // Panic edge and a suspension, where a cancellation exits (A38, A40), included.
                 let changes =
-                    match edge with
-                    | PatternBinding.PanicEdge ->
-                        movedChangeParameters ()
-                        |> Seq.map (fun parameter ->
-                            changeExitDiagnostic range parameter "where this operation may panic")
-                    | PatternBinding.CancellationEdge -> Seq.empty
+                    let exit =
+                        match edge with
+                        | PatternBinding.PanicEdge -> "where this operation may panic"
+                        | PatternBinding.CancellationEdge -> "at this suspension, where a cancellation exits"
+
+                    movedChangeParameters ()
+                    |> Seq.map (fun parameter -> changeExitDiagnostic range parameter exit)
 
                 // One report per owner at one operation: nested operators that share
                 // a start (`a + b + c`) would otherwise repeat the same diagnostic.

@@ -4099,10 +4099,17 @@ module internal HirExpressionVerification =
                     ->
                     verifyExpression locals value
                     |> Result.map (fun () -> Map.add local (value.Type, mutable') locals)
+                // A MustDrop place is assigned only when the value retires it, or when it is a lent
+                // Change parameter the body restores after moving it out (GC4, A41); the ownership
+                // pass requires the parameter to be moved out at that point.
                 | HirAssignment(local, value, origin) when
                     validOrigin origin
                     && isMustDrop value.Type
-                    && retiresLocal local value
+                    && (retiresLocal local value
+                        || (verifyingBody
+                            |> Option.exists (fun body ->
+                                body.Parameters
+                                |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Change))))
                     && (Map.tryFind local locals
                         |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
                     ->

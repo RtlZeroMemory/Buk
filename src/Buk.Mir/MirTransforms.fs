@@ -3276,10 +3276,16 @@ module internal MirTransforms =
                     retirements (retireArguments available arguments) callable
                 | _ -> available
 
+            // A Take parameter's owner is this body's; a Change parameter's lent place holds the
+            // caller's owner until the body moves it out (GC4), and a store restores it. Tracking
+            // both means an overwrite reclaims only a present value, never a moved-out one (A40).
             incoming[entry] <-
                 function'.Parameters
                 |> List.choose (fun parameter ->
-                    if parameter.Mode = Take && storageOwnerTypes.Contains parameter.Type then
+                    if
+                        (parameter.Mode = Take || parameter.Mode = Change)
+                        && storageOwnerTypes.Contains parameter.Type
+                    then
                         Some parameter.LocalId
                     else
                         None)
@@ -3394,12 +3400,15 @@ module internal MirTransforms =
                 | Some(MirGoto target) -> merge target available
                 | _ -> ()
 
-            // Storage reclaims for the final owners that `keep` selects, latest declared first.
-            let reclaimsOf keep =
+            // Storage reclaims for the owners that `keep` selects, latest declared first. A Change
+            // parameter's owner is the caller's at an exit; on an edge into a join that drops it
+            // (moved out on another path), its present value is this body's to reclaim, since the
+            // body must restore the place before it exits (GC4).
+            let reclaimsWith includeChanged keep =
                 order
                 |> List.rev
                 |> List.choose (fun local ->
-                    if keep local && not (changedParameters.Contains local) then
+                    if keep local && (includeChanged || not (changedParameters.Contains local)) then
                         Some(
                             MirStorageReclaim
                                 { Root = local
@@ -3408,6 +3417,8 @@ module internal MirTransforms =
                         )
                     else
                         None)
+
+            let reclaimsOf keep = reclaimsWith false keep
 
             // The owners an edge carries into `target` that the join there does not keep.
             let droppedAt (available: Set<LocalId>) target local =
@@ -3433,7 +3444,9 @@ module internal MirTransforms =
                                                 | InvokeCancellation ->
                                                     retiredByTerminator beforeTerminator[block.Id] block.Terminator
 
-                                            let available = retiredByActions available actions
+                                            // A Change parameter's owner is the caller's.
+                                            let available =
+                                                Set.difference (retiredByActions available actions) changedParameters
 
                                             let reclaims =
                                                 cancellationStorageReclaims
@@ -3465,8 +3478,7 @@ module internal MirTransforms =
                                             ->
                                             reclaimsOf ((=) local) @ [ instruction ]
                                         | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when
-                                            storageOwnerTypes.Contains value.Type
-                                            && (before.Contains local || changedParameters.Contains local)
+                                            storageOwnerTypes.Contains value.Type && before.Contains local
                                             ->
                                             [ MirStorageReclaim
                                                   { Root = local
@@ -3507,14 +3519,15 @@ module internal MirTransforms =
                         | Some(MirGoto target) ->
                             [ { block with
                                   Instructions =
-                                      block.Instructions @ reclaimsOf (droppedAt beforeTerminator[block.Id] target) } ]
+                                      block.Instructions
+                                      @ reclaimsWith true (droppedAt beforeTerminator[block.Id] target) } ]
                         // A branch edge into a join that drops an owner gets its own edge block,
                         // so the owner is reclaimed on that edge only, as on a goto edge.
                         | Some(MirBranch(condition, yes, no)) ->
                             let available = retirements beforeTerminator[block.Id] condition
 
                             let edge target =
-                                match reclaimsOf (droppedAt available target) with
+                                match reclaimsWith true (droppedAt available target) with
                                 | [] -> target, []
                                 | reclaims ->
                                     let edgeBlock: MirBlock =
