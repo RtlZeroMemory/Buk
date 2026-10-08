@@ -1,9 +1,9 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// RECURSIVE-STORAGE-001 (RS5, Step 9): a derived Eq and Ord over a linked list through Option[Box[Node]] compare
-// structurally: equal 3-node lists are == and Equal; lists differing only at the last node are != and ordered by
-// that value; a prefix is Less because None < Some.
+// RECURSIVE-STORAGE-001 (RS5, Step 9): a derived Eq and Ord over a linked list through Option[Box[Node]]
+// compare structurally. Equal 3-node lists are == and Equal; lists differing only at the last node are != and
+// ordered by that value; a prefix is Less because None < Some.
 module Main;
 import Std.Kernel.{Eq, Ord, Ordering};
 
