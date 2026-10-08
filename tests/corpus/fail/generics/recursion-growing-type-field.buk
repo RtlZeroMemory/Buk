@@ -1,8 +1,8 @@
 // corpus: fail
 // expect-error: SEM080 @ 10:1
-// expect-error: SEM044 @ 10:1
 // A generic type whose field instantiates the type itself with a growing
-// argument has no finite layout.
+// argument has no finite layout. GR1 refuses the growing application, so no
+// materialized self-loop is left to report as SEM044 (RECURSIVE-STORAGE-001, RS6).
 module Main;
 
 struct Holder[T] { V: T; }

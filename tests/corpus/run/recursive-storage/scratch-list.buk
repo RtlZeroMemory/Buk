@@ -1,0 +1,37 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4): a recursive list allocated entirely in a Scratch block and dropped inside it: the
+// routine walks every node and each reclaim goes to the Scratch provider.
+module Main;
+
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+
+func Build(count: i32, in storage: Allocator): Option[Box[Node]]
+{
+    if count == 0 { return .None; }
+    let node = Node { Value: count, Next: Build(count - 1) };
+    return .Some(Box[Node].Create(take node) catch { _ => panic, });
+}
+
+func Length(list: Option[Box[Node]]): i32
+{
+    return match list { .None => 0, .Some(head) => 1 + Rest(head.Get()), };
+}
+
+func Rest(node: Node): i32
+{
+    if node.Next is .Some(next) { return 1 + Rest(next.Get()); }
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var length = 0;
+    scratch 4096 as temp
+    {
+        let list = Build(42, in: temp);
+        length = Length(list);
+    }
+    return length;
+}

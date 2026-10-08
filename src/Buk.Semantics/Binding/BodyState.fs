@@ -68,6 +68,9 @@ type internal BodyBindingState =
       ScratchRegions: Dictionary<LocalId, Set<LocalId>>
       mutable BodyParameters: BoundParameter list
       mutable LookParameters: Set<LocalId>
+      // Bindings of the frames enclosing the closure body being bound. They stay visible
+      // to capture inference, but a suspension inside the closure holds none of them.
+      mutable EnclosingFrameLocals: Set<LocalId>
       Locals: Dictionary<string, LocalBinding>
       LocalConstants: Dictionary<string, BoundExpression>
       InheritedConstants: Map<string, BoundExpression option>
@@ -123,6 +126,7 @@ module internal BodyState =
           ScratchRegions = Dictionary<LocalId, Set<LocalId>>()
           BodyParameters = []
           LookParameters = Set.empty
+          EnclosingFrameLocals = Set.empty
           Locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
           LocalConstants = Dictionary<string, BoundExpression>(StringComparer.Ordinal)
           InheritedConstants = inheritedConstants
@@ -437,6 +441,7 @@ module internal BodyState =
           InferredReturnTypes: ResizeArray<TypeId> option
           BodyParameters: BoundParameter list
           LookParameters: Set<LocalId>
+          EnclosingFrameLocals: Set<LocalId>
           BodyIsCleanup: bool
           DeferredLocals: Set<LocalId>
           PatternOwners: Set<LocalId>
@@ -461,6 +466,7 @@ module internal BodyState =
           InferredReturnTypes = state.InferredReturnTypes
           BodyParameters = state.BodyParameters
           LookParameters = state.LookParameters
+          EnclosingFrameLocals = state.EnclosingFrameLocals
           BodyIsCleanup = state.BodyIsCleanup
           DeferredLocals = state.DeferredLocals
           PatternOwners = state.PatternOwners
@@ -488,8 +494,9 @@ module internal BodyState =
         state.BodyIsCleanup <- false
         state.BodyParameters <- parameters
 
-    let enterClosureOwnership (state: BodyBindingState) borrowed =
+    let enterClosureOwnership (state: BodyBindingState) borrowed enclosing =
         state.LookParameters <- Set.union state.LookParameters borrowed
+        state.EnclosingFrameLocals <- Set.union state.EnclosingFrameLocals enclosing
         state.DeferredLocals <- Set.empty
         state.PatternOwners <- Set.empty
         state.CapturedPatternOwners <- Set.empty
@@ -514,6 +521,7 @@ module internal BodyState =
         state.InferredReturnTypes <- saved.InferredReturnTypes
         state.BodyParameters <- saved.BodyParameters
         state.LookParameters <- saved.LookParameters
+        state.EnclosingFrameLocals <- saved.EnclosingFrameLocals
         state.BodyIsCleanup <- saved.BodyIsCleanup
         state.DeferredLocals <- saved.DeferredLocals
         state.PatternOwners <- saved.PatternOwners

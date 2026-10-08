@@ -263,12 +263,38 @@ type NativeThreadRuntimePlan =
       StructuredWork: Map<TypeId, TypeId * CallableContract>
       StructuredBodies: Map<TypeId * TypeId, CallableContract> }
 
-// Exact cleanup target identities and transitive storage/discharge membership.
-// Raw records gain authority only through the complete Codegen admission check.
+// One strongly connected component of the cleanup graph whose cycles all pass through a
+// storage owner's payload (RS4). Its StorageReclaim is one emitted reclaim routine; its
+// owners (the Box, List and OwnedArray members) are where emission cuts to that routine.
+// A blocked component reaches a cleanup obligation: no routine is planned for it, and any
+// emission that reaches one of its owners fails closed (LLVM003).
+type RecursiveCleanupComponent =
+    { Id: int
+      Members: TypeId list
+      Owners: TypeId list
+      Blocked: bool }
+
+type RecursiveCleanupPlan =
+    { Components: RecursiveCleanupComponent list
+      OwnerComponent: Map<TypeId, int>
+      // RS2's backstop: the types that reach a cleanup obligation root (a MustDrop root, a
+      // Shared or Weak claim, an erased interface owner other than the builtin Allocator).
+      // A component with such a member is blocked, and the reclaim routine never visits one.
+      ObligationTypes: Set<TypeId> }
+
+// Exact cleanup target identities, transitive storage/discharge membership and the
+// recursive storage components. Raw records gain authority only through the complete
+// Codegen admission check.
 type CleanupDependencyPlan =
     { Targets: Map<TypeId, FunctionId>
       StorageTypes: Set<TypeId>
-      DischargeTypes: Set<TypeId> }
+      DischargeTypes: Set<TypeId>
+      // The types that reach a MustDrop root (an exact `@cleanup` target, a `@must_drop`
+      // type, a Shared or Weak claim). A collection disposes such an element only through
+      // its captured Discharge policy, which the binder requires for a MustDrop payload;
+      // the backend never emits storage reclaim for one (coordinator ruling K46 (B)).
+      MustDropTypes: Set<TypeId>
+      Recursive: RecursiveCleanupPlan }
 
 type LayoutPlan =
     { TypeName: string

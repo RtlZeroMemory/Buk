@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS2, coordinator-approved amendment K46): an owned `func take` closure that captures
+// only a Copy value carries no obligation; passed as the unbounded argument of a template that builds a
+// storage-recursive Tree[T], it is admitted and the instance's tree is reclaimed (LLVM003 before K46).
+module Main;
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+type Work = func take(): i32;
+func Grow[T](take v: T, in storage: Allocator): i32
+{
+    let leaf: Tree[T] = .Leaf(take v);
+    let t: Tree[T] = .Branch(Box[Tree[T]].Create(take leaf) catch { _ => trap, });
+    return 1;
+}
+export func Main(in storage: Allocator): i32
+{
+    let x = 3;
+    let w: Work = [x] || x;
+    return 41 + Grow(take w);
+}

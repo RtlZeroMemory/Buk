@@ -1917,3 +1917,417 @@ export func Main(in storage: Allocator): i32 {
             source
             native
             (RuntimeSupport.expectExit 42)
+
+    // RECURSIVE-STORAGE-001 evidence item 2 (RS4): every exit reclaims a recursive structure
+    // through the one reclaim routine exactly once. Four shapes (a linked list through
+    // Option[Box], a List tree, a mutual forest, a generic union through Box), each built
+    // with its first allocation tagged 1, leave the scope normally, by a typed failure, by a
+    // controlled Panic (a caller's must-drop guard checks the counts on its panic edge), by
+    // break and by continue (three iterations). Every allocation is released exactly once.
+    [<Theory;
+      InlineData("list", "normal");
+      InlineData("list", "failure");
+      InlineData("list", "panic");
+      InlineData("list", "break");
+      InlineData("list", "continue");
+      InlineData("tree", "normal");
+      InlineData("tree", "failure");
+      InlineData("tree", "panic");
+      InlineData("tree", "break");
+      InlineData("tree", "continue");
+      InlineData("mutual", "normal");
+      InlineData("mutual", "failure");
+      InlineData("mutual", "panic");
+      InlineData("mutual", "break");
+      InlineData("mutual", "continue");
+      InlineData("generic", "normal");
+      InlineData("generic", "failure");
+      InlineData("generic", "panic");
+      InlineData("generic", "break");
+      InlineData("generic", "continue")>]
+    member _.``recursive structures reclaim every allocation exactly once on every exit``(shape: string, exit: string) =
+        let declarations =
+            match shape with
+            | "list" ->
+                """struct Node { Value: i32; Next: Option[Box[Node]]; }
+func Make(in storage: Allocator): Node {
+    unsafe "tag the deepest Box" { tag_next(1); }
+    let third = Box[Node].Create(Node { Value: 3, Next: .None }) catch { _ => trap, };
+    let second = Box[Node].Create(Node { Value: 2, Next: .Some(take third) }) catch { _ => trap, };
+    return Node { Value: 1, Next: .Some(take second) };
+}
+func Check(value: Node): bool { if value.Next is .Some(next) { return next.Get().Value == 2; } return false; }"""
+            | "tree" ->
+                """struct Tree { Label: i32; Children: List[Tree]; }
+func Leaf(label: i32, in storage: Allocator): Tree { return Tree { Label: label, Children: List[Tree].Create(1) catch { _ => trap, } }; }
+func Make(in storage: Allocator): Tree {
+    unsafe "tag the root's children" { tag_next(1); }
+    let children = List[Tree].Create(2) catch { _ => trap, };
+    var root = Tree { Label: 1, Children: take children };
+    root.Children.AddReserved(Leaf(2));
+    root.Children.AddReserved(Leaf(3));
+    return root;
+}
+func Check(value: Tree): bool { return value.Children.Count() == 2; }"""
+            | "mutual" ->
+                """struct Forest { Trees: List[Tree]; }
+struct Tree { Label: i32; Sub: Option[Box[Forest]]; }
+func Single(take tree: Tree, in storage: Allocator): Forest {
+    var forest = Forest { Trees: List[Tree].Create(1) catch { _ => trap, } };
+    forest.Trees.AddReserved(take tree);
+    return forest;
+}
+func Make(in storage: Allocator): Forest {
+    unsafe "tag the inner forest's trees" { tag_next(1); }
+    let inner = Single(Tree { Label: 2, Sub: .None });
+    let boxed = Box[Forest].Create(take inner) catch { _ => trap, };
+    return Single(Tree { Label: 1, Sub: .Some(take boxed) });
+}
+func Check(value: Forest): bool { return value.Trees.Count() == 1; }"""
+            | "generic" ->
+                """union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+func Make(in storage: Allocator): Tree[i32] {
+    unsafe "tag the inner Box" { tag_next(1); }
+    let inner = Box[Tree[i32]].Create(Tree[i32].Leaf(7)) catch { _ => trap, };
+    let outer = Box[Tree[i32]].Create(Tree[i32].Branch(take inner)) catch { _ => trap, };
+    return .Branch(take outer);
+}
+func Check(value: Tree[i32]): bool { return value is .Branch(_); }"""
+            | other -> failwithf "unknown recursive shape %s" other
+
+        let body =
+            match exit with
+            | "normal" -> "let v = Make(); if not Check(v) { return 0; } return 42;"
+            | "failure" -> "let v = Make(); if Check(v) { fail Stop.Now; } return 0;"
+            | "panic" -> "let v = Make(); if Check(v) { panic; } return 0;"
+            | "break" -> "while true { let v = Make(); if Check(v) { break; } } return 42;"
+            | "continue" ->
+                "var i = 0; while i < 3 { i = i + 1; let v = Make(); if Check(v) { continue; } return 0; } return 42;"
+            | other -> failwithf "unknown exit %s" other
+
+        let source =
+            """@link(test) module Main;
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func exit_if_balanced(): C.Void [noalloc, no_panic, no_trap];
+enum Stop { Now }
+@must_drop struct Sentinel {
+    Tag: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "the panic edge reclaimed the structure before this earlier-declared cleanup" { exit_if_balanced(); }
+        return;
+    }
+}
+DECLARATIONS
+func Run(in storage: Allocator): i32 fails Stop {
+    BODY
+}
+func Guarded(in storage: Allocator): i32 fails Stop {
+    use guard = Sentinel { Tag: 1 };
+    return try Run();
+}
+export func Main(in storage: Allocator): i32 {
+    let result = ENTRY() catch { _ => 42, };
+    unsafe "every allocation of the structure is reclaimed exactly once" {
+        if result != 42 or frees(1) != ONES { return 2; }
+        if allocation_errors() != 0 or duplicate_frees() != 0 { return 3; }
+    }
+    return result;
+}"""
+
+        let exitHook =
+            "\nvoid exit_if_balanced(void) {\n    int code = frees(1) == 1 && allocation_errors() == 0 && duplicates == 0 ? 42 : 43;\n#ifdef _WIN32\n    ExitProcess((unsigned int)code);\n#else\n    extern void _exit(int);\n    _exit(code);\n#endif\n}\n"
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"recursive-exit-{shape}-{exit}"
+            (source
+                .Replace("DECLARATIONS", declarations)
+                .Replace("BODY", body)
+                .Replace("ENTRY", (if exit = "panic" then "Guarded" else "Run"))
+                .Replace("ONES", (if exit = "continue" then "3" else "1")))
+            (allocationOracle.Replace("tag <= 4", "tag <= 0") + exitHook)
+            (RuntimeSupport.expectExit 42)
+
+    // RECURSIVE-STORAGE-001 evidence item 2 (RS4 stack model, deep counting oracle): a
+    // 1,000,000-node list and a 1,000,000-level left chain are reclaimed on the 1 MiB main
+    // thread in constant stack, and the counting allocator sees every allocation released
+    // exactly once (the corpus stack-model cells only detect a leak or an overflow).
+    [<Theory; InlineData("list"); InlineData("left-chain")>]
+    member _.``deep recursive structures release every allocation exactly once in constant stack``(shape: string) =
+        let build =
+            match shape with
+            | "list" ->
+                """struct Node { Value: i32; Next: Option[Box[Node]]; }
+func Build(in storage: Allocator) {
+    var head: Option[Box[Node]] = .None;
+    var i = 0;
+    while i < 1000000 {
+        let node = Box[Node].Create(Node { Value: i, Next: take head }) catch { _ => panic, };
+        head = .Some(take node);
+        i = i + 1;
+    }
+}"""
+            | "left-chain" ->
+                """struct Node { Value: i32; Left: Option[Box[Node]]; Right: Option[Box[Node]]; }
+func Build(in storage: Allocator) {
+    var root: Option[Box[Node]] = .None;
+    var i = 0;
+    while i < 1000000 {
+        let node = Box[Node].Create(Node { Value: i, Left: take root, Right: .None }) catch { _ => panic, };
+        root = .Some(take node);
+        i = i + 1;
+    }
+}"""
+            | other -> failwithf "unknown deep shape %s" other
+
+        let source =
+            """@link(test) module Main;
+export extern unsafe func allocations(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func releases(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func faults(): i32 [noalloc, no_panic, no_trap];
+BUILD
+export func Main(in storage: Allocator): i32 {
+    let made = unsafe "allocations before the structure" { allocations() };
+    let freed = unsafe "releases before the structure" { releases() };
+    Build();
+    unsafe "every node allocation is released exactly once" {
+        if allocations() - made != 1000000 { return 1; }
+        if releases() - freed != 1000000 { return 2; }
+        if faults() != 0 { return 3; }
+    }
+    return 42;
+}"""
+
+        // A bump allocator with a 16-byte header per block: 1 while live, 2 once released.
+        let native =
+            """typedef unsigned long DWORD;
+typedef unsigned long long SIZE_T;
+#define CAPACITY (1000000ULL * 96ULL + 65536ULL)
+__declspec(align(16)) static unsigned char backing[CAPACITY];
+static SIZE_T offset;
+static int made, released, bad;
+int allocations(void) { return made; }
+int releases(void) { return released; }
+int faults(void) { return bad; }
+void* GetProcessHeap(void) { return (void*)1; }
+void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) {
+    (void)heap; (void)flags;
+    SIZE_T size = ((bytes + 15) & ~((SIZE_T)15)) + 16;
+    if (size > CAPACITY - offset) return (void*)0;
+    unsigned char* block = backing + offset;
+    offset += size;
+    *(int*)block = 1;
+    made += 1;
+    return block + 16;
+}
+void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) {
+    (void)heap; (void)flags; (void)value; (void)bytes;
+    return (void*)0;
+}
+int HeapFree(void* heap, DWORD flags, void* value) {
+    (void)heap; (void)flags;
+    unsigned char* block = (unsigned char*)value - 16;
+    if (block < backing || block >= backing + offset || *(int*)block != 1) { bad += 1; return 1; }
+    *(int*)block = 2;
+    released += 1;
+    return 1;
+}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"recursive-deep-oracle-{shape}"
+            (source.Replace("BUILD", build))
+            native
+            (RuntimeSupport.expectExit 42)
+
+    // RECURSIVE-STORAGE-001 evidence item 2 (the cut callers and RS7): every reclaim path
+    // that can meet a recursive structure reaches the one routine and releases each
+    // allocation exactly once. Tag 1 marks one recursive node allocation; tag 9 makes an
+    // allocation fail. Rows: a Box allocation failure with a recursive payload, an OwnedArray
+    // backing failure, an OwnedArray initializer that panics after two recursive elements
+    // (an initializer cannot fail: SEM127), the last Shared release, MutView.Set and
+    // MutView.Replace over a recursive element, and the RS7 rows (a List consumed past its
+    // first element and then discharged, AddReserved past capacity under a controlled Panic).
+    [<Theory;
+      InlineData("box-allocation-failure");
+      InlineData("ownedarray-allocation-failure");
+      InlineData("ownedarray-partial-panic");
+      InlineData("shared-last-release");
+      InlineData("mutview-set");
+      InlineData("mutview-replace");
+      InlineData("partial-list");
+      InlineData("add-overflow-panic")>]
+    member _.``recursive structures reclaim exactly once through every cut caller``(row: string) =
+        let body, entry, ones =
+            match row with
+            | "box-allocation-failure" ->
+                "let n = Leaf(0); unsafe \"fail the outer Box\" { tag_next(9); } let outer = Box[Node].Create(take n) catch { _ => { return 42; }, }; return 0;",
+                "Run",
+                1
+            | "ownedarray-allocation-failure" ->
+                "unsafe \"fail the backing\" { tag_next(9); } let nodes = OwnedArray[Node].Create(2, |i| Leaf(i)) catch { _ => { return 42; }, }; return 0;",
+                "Run",
+                0
+            | "ownedarray-partial-panic" ->
+                "let nodes = OwnedArray[Node].Create(3, |i| PanicAt(i)) catch { _ => trap, }; return 0;", "Guarded", 1
+            | "shared-last-release" ->
+                "{ use s = Shared[Node].Create(Leaf(0)) catch { _ => trap, }; { use t = s.Retain(); } unsafe \"the remaining claim keeps the node\" { if frees(1) != 0 { return 1; } } } unsafe \"the last release reclaims it\" { if frees(1) != 1 { return 2; } } return 42;",
+                "Run",
+                1
+            | "mutview-set" ->
+                "var nodes = OwnedArray[Node].Create(1, |i| Leaf(i)) catch { _ => trap, }; let slot = match nodes.GetMutChecked(0) { .Some(value) => value, .None => panic, }; slot.Set(Leaf(5)); unsafe \"Set reclaims the old subtree\" { if frees(1) != 1 { return 1; } } return 42;",
+                "Run",
+                1
+            | "mutview-replace" ->
+                "var nodes = OwnedArray[Node].Create(1, |i| Leaf(i)) catch { _ => trap, }; let slot = match nodes.GetMutChecked(0) { .Some(value) => value, .None => panic, }; { let old = slot.Replace(Leaf(5)); unsafe \"Replace hands the old subtree out\" { if frees(1) != 0 { return 1; } } } unsafe \"the old subtree is reclaimed at its scope end\" { if frees(1) != 1 { return 2; } } return 42;",
+                "Run",
+                1
+            | "partial-list" ->
+                "var outer = List[List[u8]].Create(3) catch { _ => trap, }; unsafe \"tag the second element\" { tag_next(1); } outer.AddReserved(List[u8].Create(4) catch { _ => trap, }); outer.AddReserved(List[u8].Create(8) catch { _ => trap, }); outer.AddReserved(List[u8].Create(16) catch { _ => trap, }); var it = outer.IntoIter(); var first: usize = 0; if it.Next() is .Some(take list) { first = list.Capacity(); } it.DischargeRemaining(); if first != 4 { return 1; } return 42;",
+                "Run",
+                1
+            | "add-overflow-panic" ->
+                "var outer = List[List[u8]].Create(1) catch { _ => trap, }; unsafe \"tag the first element\" { tag_next(1); } outer.AddReserved(List[u8].Create(4) catch { _ => trap, }); outer.AddReserved(List[u8].Create(8) catch { _ => trap, }); return 0;",
+                "Guarded",
+                1
+            | other -> failwithf "unknown cut caller %s" other
+
+        let source =
+            """@link(test) module Main;
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func exit_if_balanced(): C.Void [noalloc, no_panic, no_trap];
+@must_drop struct Sentinel {
+    Tag: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "the panic edge reclaimed every owner before this earlier-declared cleanup" { exit_if_balanced(); }
+        return;
+    }
+}
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+func Leaf(i: usize, in storage: Allocator): Node {
+    if i == 0 { unsafe "tag the first node's Box" { tag_next(1); } }
+    let inner = Box[Node].Create(Node { Value: 2, Next: .None }) catch { _ => trap, };
+    return Node { Value: 1, Next: .Some(take inner) };
+}
+func PanicAt(i: usize, in storage: Allocator): Node {
+    if i == 2 { panic; }
+    return Leaf(i);
+}
+func Run(in storage: Allocator): i32 {
+    BODY
+}
+func Guarded(in storage: Allocator): i32 {
+    use guard = Sentinel { Tag: 1 };
+    return Run();
+}
+export func Main(in storage: Allocator): i32 {
+    let result = ENTRY();
+    unsafe "every allocation is reclaimed exactly once" {
+        if result != 42 or frees(1) != ONES { return 3; }
+        if allocation_errors() != 0 or duplicate_frees() != 0 { return 4; }
+    }
+    return result;
+}"""
+
+        let exitHook =
+            "\nvoid exit_if_balanced(void) {\n    int code = frees(1) == ONES && allocation_errors() == 0 && duplicates == 0 ? 42 : 43;\n#ifdef _WIN32\n    ExitProcess((unsigned int)code);\n#else\n    extern void _exit(int);\n    _exit(code);\n#endif\n}\n"
+
+        // Tag 9 makes the next allocation fail without recording it.
+        let failing =
+            allocationOracle
+                .Replace("tag <= 4", "tag <= 0")
+                .Replace(
+                    "    SIZE_T size = (bytes + 15) & ~((SIZE_T)15);",
+                    "    if (pending_tag == 9) { pending_tag = 0; return (void*)0; }\n    SIZE_T size = (bytes + 15) & ~((SIZE_T)15);"
+                )
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"recursive-cut-caller-{row}"
+            (source.Replace("BODY", body).Replace("ENTRY", entry).Replace("ONES", string ones))
+            (failing + exitHook.Replace("ONES", string ones))
+            (RuntimeSupport.expectExit 42)
+
+    // RECURSIVE-STORAGE-001 evidence item 2 (async frames): a recursive structure held across
+    // an await in a frame is reclaimed exactly once when the frame completes normally, when it
+    // fails after resuming, and when the runtime cancels it at its suspension point (the
+    // cancellation snapshot reclaims the frame's owners through the routine).
+    [<Theory; InlineData("normal"); InlineData("failure"); InlineData("cancel")>]
+    member _.``recursive structures held across an await reclaim once on every frame exit``(exit: string) =
+        let source =
+            """@link(test) module Main;
+import Std.Kernel.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func after_count(): i32 [noalloc, no_panic, no_trap];
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+func Leaf(in storage: Allocator): Node {
+    unsafe "tag the inner Box" { tag_next(1); }
+    let inner = Box[Node].Create(Node { Value: 2, Next: .None }) catch { _ => trap, };
+    return Node { Value: 1, Next: .Some(take inner) };
+}
+func Count(node: Node): i32 { if node.Next is .Some(next) { return 1 + Count(next.Get()); } return 1; }
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take rejected: RuntimeHostBody[C,i32,i32]) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Body[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32 {
+    let owned = Leaf();
+    unsafe "the body committed before its suspension" { mark_body(); }
+    await runtime.Yield();
+    unsafe "the body resumed" { mark_after(); }
+    if FAILS { fail 7; }
+    return Count(owned) + 40;
+}
+func Recover(take error: RuntimeRunError[i32]): i32 {
+    return match error {
+        .Body(code) => if code == 7 { 42 } else { 0 },
+        .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, },
+        _ => 0,
+    };
+}
+func Run(in storage: Allocator): i32 {
+    let config = RuntimeConfig.Create(1, QUEUE, FRAMES, 4096) catch { _ => trap, };
+    return RuntimeHost.Run[_,i32,i32](
+        config,
+        |runtime| try await Body(runtime, in: storage),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run();
+    unsafe "the frame's recursive owner is reclaimed exactly once" {
+        if result != 42 { return 1; }
+        if body_count() != 1 or after_count() != AFTERS { return 2; }
+        if frees(1) != 1 or allocation_errors() != 0 or duplicate_frees() != 0 { return 3; }
+    }
+    return 42;
+}"""
+
+        let queue, frames, afters =
+            match exit with
+            | "cancel" -> "4", "2", "0"
+            | _ -> "8", "8", "1"
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"recursive-async-frame-{exit}"
+            (source
+                .Replace("FAILS", (if exit = "failure" then "true" else "false"))
+                .Replace("QUEUE", queue)
+                .Replace("FRAMES", frames)
+                .Replace("AFTERS", afters))
+            (allocationOracle.Replace("tag <= 4", "tag <= 0"))
+            (RuntimeSupport.expectExit 42)

@@ -1,4 +1,0 @@
-// corpus: fail
-// expect-error: SEM150 @ 4:14
-// The same recursion through a List payload (PR66 failed in the backend with LLVM003).
-module Main; struct Node { Children: List[Node]; } export func Main(in storage: Allocator): i32 { return 42; }

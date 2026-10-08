@@ -231,7 +231,7 @@ holding MustDrop elements is an obligation carrier and may resolve abandoned
 elements only through the concrete `Discharge[T]` policy explicitly captured at
 construction. Pop/Remove transfer ownership. `Drain` takes a repeatable
 `func change consumer(take T)` that is Direct, infallible, panic-free, and
-trap-free, and transfers every element exactly once. StorageReclaim never recursively destroys or discharges elements.
+trap-free, and transfers every element exactly once. StorageReclaim never performs semantic discharge or resource cleanup of elements; reclaiming the backing of nested and recursive owned storage is storage reclaim, not element destruction.
 
 Consuming iteration transfers the carrier obligation to `IntoIter`. Every loop
 exit exhausts or explicitly discharges the residual iterator.
@@ -240,6 +240,30 @@ Cancellation drains children and pending operations before cleanup can close
 their backing. Panic performs controlled frame cleanup and a surviving
 containment owner drains its domain work before publishing `Panicked`. Trap
 does not unwind and is not recoverable inside the process.
+
+## StorageReclaim of recursive owners
+
+StorageReclaim of an owner reclaims the backing of every storage owner it
+transitively owns, nested owners and the owners of
+[recursive types](types.md#recursive-types) alike. For a recursive structure it
+keeps every StorageReclaim property:
+- it is Direct, infallible, noalloc, panic-free and trap-free;
+- it runs no code and discharges no semantic obligation, because recursive
+  storage is obligation-free;
+- it releases each backing allocation exactly once, through the allocator
+  captured by the owner of that allocation;
+- the order in which allocations are released is unspecified, and safe code
+  cannot observe it.
+
+Its cost is linear in the number of owned allocations, even when a provider's
+per-allocation reclaim is a no-op, as with grouped Arena or Scratch backing,
+because one structure may mix providers. Every exit reclaims the same way:
+scope end, assignment over an occupied owned place, `Replace`, `MutView.Set`,
+typed failure, Panic, cancellation, `break` and `continue`, allocation failure,
+partial initialization and the last `Shared` release. `IntoInner` moves the
+payload out and reclaims only that `Box`'s backing. The native stack the
+reclaim uses is specified in
+[memory](memory-allocation.md#recursive-storage-and-the-native-stack).
 
 ## Duplication and shared ownership
 

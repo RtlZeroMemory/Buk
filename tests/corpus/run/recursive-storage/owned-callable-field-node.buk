@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS2, coordinator-approved amendment K46): an owned `func take` member of a recursive
+// node is no obligation root (it was SEM150 before K46). Only an obligation-free closure can be stored (an
+// ownership-bearing environment is SEM321, fail/recursive-storage/closure-boundary-*), so the node
+// holds a closure over a Copy value and the chain is reclaimed at scope end; a leak would exit 103.
+module Main;
+type Work = func take(): i32;
+struct Node { W: Work; Next: Option[Box[Node]]; }
+export func Main(in storage: Allocator): i32
+{
+    let x = 40;
+    let tail = Box[Node].Create(Node { W: [x] || x + 1, Next: .None }) catch { _ => trap, };
+    let head = Node { W: [x] || x + 2, Next: .Some(take tail) };
+    return match head { Node { W: work, Next: rest } => work(), };
+}

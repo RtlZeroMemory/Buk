@@ -176,7 +176,6 @@ module internal LlvmTerminators =
         allocatorAllocate
         allocatorResize
         allocatorReclaim
-        ownsStorage
         reclaimValue
         dischargeOwnedValue
         (sizeOf: TypeId -> uint64)
@@ -849,10 +848,17 @@ module internal LlvmTerminators =
 
                         let release = context.AppendBasicBlock(functionValue, "owned_array_partial_release")
 
-                        let payloadOwnsStorage = ownsStorage Set.empty payloadType
+                        // The initialized prefix is disposed like any collection element (K46 (B),
+                        // site 4 of `LlvmCleanup.reclaimsElementStorage`): a MustDrop payload only
+                        // through its captured policy, whose zero word traps; an obligation-free
+                        // payload that owns storage through the policy, or by StorageReclaim when
+                        // the word is the no-op; any other payload only through a nonzero policy.
+                        let mustDropPayload = unit.Layout.Cleanup.MustDropTypes.Contains payloadType
+
+                        let payloadOwnsStorage = LlvmCleanup.reclaimsElementStorage unit payloadType
 
                         let cleanupRequired =
-                            if payloadOwnsStorage then
+                            if payloadOwnsStorage || mustDropPayload then
                                 builder.BuildICmp(
                                     LLVMIntPredicate.LLVMIntNE,
                                     index,
@@ -902,6 +908,15 @@ module internal LlvmTerminators =
                                 ),
                                 "owned_array_partial_element"
                             )
+
+                        if mustDropPayload then
+                            LlvmCleanup.requirePolicyWord
+                                context
+                                trapType
+                                trapFunction
+                                builder
+                                dispatchWord
+                                "owned_array_partial"
 
                         if payloadOwnsStorage then
                             let reclaim = context.AppendBasicBlock(functionValue, "owned_array_partial_reclaim")
@@ -1440,12 +1455,36 @@ module internal LlvmTerminators =
             let dispatchWord =
                 builder.BuildExtractValue(listValue, owner.DischargeWordIndex.Value, "list_add_dispatch")
 
-            builder.BuildCondBr(
-                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, dispatchWord, zero64, "list_add_trivial"),
-                blocks[panic],
-                discharge
-            )
-            |> ignore
+            // RS7: a zero dispatch word is the no-op policy of an obligation-free payload;
+            // a payload that owns storage still has that storage reclaimed before the Panic
+            // edge (StorageReclaim, through the recursive reclaim routine where one applies).
+            // A MustDrop payload always has its policy (K46 (B), site 3 of
+            // `LlvmCleanup.reclaimsElementStorage`): no reclaim is emitted, and a zero word
+            // traps rather than skip the element's disposal.
+            if unit.Layout.Cleanup.MustDropTypes.Contains payload.Type then
+                LlvmCleanup.requirePolicyWord context trapType trapFunction builder dispatchWord "list_add"
+                builder.BuildBr discharge |> ignore
+            else
+                let storageOnly =
+                    if LlvmCleanup.reclaimsElementStorage unit payload.Type then
+                        let reclaim =
+                            context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_reclaim")
+
+                        let current = builder.InsertBlock
+                        builder.PositionAtEnd reclaim
+                        (reclaimValue builder) payload.Type payloadValue
+                        builder.BuildBr blocks[panic] |> ignore
+                        builder.PositionAtEnd current
+                        reclaim
+                    else
+                        blocks[panic]
+
+                builder.BuildCondBr(
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, dispatchWord, zero64, "list_add_trivial"),
+                    storageOnly,
+                    discharge
+                )
+                |> ignore
 
             builder.PositionAtEnd discharge
 

@@ -101,6 +101,7 @@ module Binding =
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
                 let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
+                let suspensionHolds = ResizeArray<TypeId * string * TextRange>()
                 errors.AddRange derivation.Problems
                 canonicalFixCandidates.AddRange derivation.Fixes
 
@@ -456,9 +457,15 @@ module Binding =
                 let declarationState: DeclarationCompletion.State =
                     { Context = currentContext
                       ResolvingTypeDepth = 0
-                      NormalizationSites = Stack<TextRange>()
+                      NormalizationSites = Stack<DeclarationCompletion.NormalizationSite>()
                       TypeApplicationOrigins = Dictionary<TypeId, TextRange>()
                       FunctionApplicationOrigins = Dictionary<FunctionId, TextRange>()
+                      ApplicationDemand =
+                        { Parent = None
+                          Member = None
+                          RecordsRequests = true }
+                      TypeGrowth = InstantiationGrowth.create ()
+                      GrowingApplications = HashSet<TypeId>()
                       DefaultNoopEvidence = None
                       CallableIdentitiesSealed = false
                       CheckInferenceWork = checkInferenceWork
@@ -523,7 +530,8 @@ module Binding =
                       ExpressionInferenceFacts = expressionInferenceFacts
                       UnsafeOperations = unsafeOperations
                       PatternCallChecks = patternCallChecks
-                      SyntheticTypeTemplates = syntheticTypeTemplates }
+                      SyntheticTypeTemplates = syntheticTypeTemplates
+                      SuspensionHolds = suspensionHolds }
 
                 // Preparation returns before recursive constants execute. This is
                 // the sole reverse edge from declaration completion into bodies;
@@ -831,8 +839,7 @@ module Binding =
                     CompilerDerivation.synthesizeRequirements
                         checkInferenceWork
                         typeCatalog
-                        (fun bindings typeId ->
-                            DeclarationCompletion.substituteType declarationState bindings Set.empty typeId)
+                        (fun bindings typeId -> DeclarationCompletion.substituteType declarationState bindings typeId)
                         deriveRules
                         deriveEquations
                         derivation
@@ -1050,32 +1057,8 @@ module Binding =
 
                     errors.AddRange(DeclarationIndex.duplicateFunctionProblems tree headers)
 
-                    let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
-
-                    let storageCycles =
-                        TypeDefinitions.storageOwnershipCycles definitionsById fixedArrays
-
-                    let reportedByDeclaration =
-                        TypeDefinitions.reportedByDeclaration storageCycles ordinaryTypes (fun typeId ->
-                            match declarationState.TypeApplicationOrigins.TryGetValue typeId with
-                            | true, origin -> Some origin
-                            | false, _ -> None)
-
-                    for definition in ordinaryTypes do
-                        errors.AddRange(
-                            TypeDefinitions.storageProblems tree builtins valueCycles storageCycles false definition
-                        )
-
-                    for definition in TypeDefinitions.applications applicationDefinitions do
-                        TypeDefinitions.storageProblems
-                            tree
-                            builtins
-                            valueCycles
-                            storageCycles
-                            (reportedByDeclaration definition)
-                            definition
-                        |> List.filter (errors.Contains >> not)
-                        |> errors.AddRange
+                    for definition in Seq.append ordinaryTypes (TypeDefinitions.applications applicationDefinitions) do
+                        errors.AddRange(TypeDefinitions.storageProblems tree builtins definition)
 
                     for header in headers do
                         errors.AddRange(TypeDefinitions.headerStorageProblems tree builtins definitionsById header)
@@ -1103,6 +1086,79 @@ module Binding =
                                       |> List.collect (fun method' -> method'.GenericParameters |> List.map _.TypeId))))
                            |> Seq.toList)
                         |> Set.ofList
+
+                    // RS1-RS3 (RECURSIVE-STORAGE-001): recursive types at the declarations and
+                    // request syntaxes of this package. Declarations are checked here; body
+                    // requests and Box constructions are checked again after body binding.
+                    let cleanupOwners =
+                        Seq.concat [ headers :> seq<FunctionHeader>; importedHeaders; importedTemplateHeaders ]
+                        |> Seq.filter _.IsCleanup
+                        |> Seq.choose _.OwnerTypeId
+                        |> Set.ofSeq
+
+                    let ownerTemplate typeId =
+                        match applicationsById.TryGetValue typeId with
+                        | true, { Template = DeclaredTemplate template } -> Some template
+                        | _ -> None
+
+                    let recursiveTypeFacts
+                        definitions
+                        boxConstructions
+                        suspensionHolds
+                        : TypeDefinitions.RecursiveTypeFacts =
+                        { Tree = tree
+                          Builtins = builtins
+                          Definitions = definitions
+                          FixedArrays = fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq
+                          Applications = applicationsById
+                          TemplateParameters =
+                            templates
+                            |> List.map (fun template ->
+                                template.Definition.TypeId, template.Parameters |> List.map _.TypeId)
+                            |> Map.ofList
+                          ConstantParameter =
+                            fun typeId ->
+                                match SemanticTypeCatalog.tryConstantArgument typeCatalog typeId with
+                                | Some { Term = { Expression = ScalarParameter parameter } } -> Some parameter
+                                | _ -> None
+                          Declarations =
+                            allDefinitions
+                            |> List.map (fun (header, definition) -> header.TypeId, header.Name, definition.Origin)
+                          LocalTypes = names.LocalTypeIds
+                          IsUnbounded =
+                            fun typeId ->
+                                genericParameterIds.Contains typeId
+                                || declarationState.GrowingApplications.Contains typeId
+                                || (match applicationsById.TryGetValue typeId with
+                                    | true, { Template = ParameterTemplate _ | AssociatedTemplate _ } -> true
+                                    | _ -> false)
+                          HasCleanupTarget =
+                            fun typeId ->
+                                cleanupOwners.Contains typeId
+                                || (ownerTemplate typeId |> Option.exists cleanupOwners.Contains)
+                          RequestSyntaxes =
+                            fun typeId ->
+                                typeId :: InstantiationGrowth.ancestors declarationState.TypeGrowth typeId
+                                |> List.collect (fun demander ->
+                                    match applicationsById.TryGetValue demander with
+                                    | true, application -> application.Requests
+                                    | _ -> [])
+                                |> List.distinct
+                          MustDropScopes =
+                            headers
+                            |> Seq.choose (fun header ->
+                                let permitted = GenericBounds.mustDropSubjects header.Constraints
+
+                                if permitted.IsEmpty then
+                                    None
+                                else
+                                    Some(header.Syntax.Range, permitted))
+                            |> Seq.toList
+                          BoxConstructions = boxConstructions
+                          SuspensionHolds = suspensionHolds
+                          Describe = DeclarationCompletion.typeDisplay declarationState }
+
+                    errors.AddRange(TypeDefinitions.recursiveTypeProblems (recursiveTypeFacts definitionsById [] []))
 
                     let definitionsById =
                         (definitionsById |> Map.toList)
@@ -1630,6 +1686,66 @@ module Binding =
                                 |> Seq.map (fun definition -> definition.TypeId, definition)
                                 |> Map.ofSeq
 
+                            // RS2 after body binding: applications that bodies requested, and the
+                            // template rule's Box constructions and suspension holds in template
+                            // bodies. One walk over each body finds the Box constructions and the
+                            // arguments of each awaited call (amendment K42): the caller's frame
+                            // holds them until the callee starts, so a cancellation at that
+                            // suspension reclaims them; an `await for` step's call holds the loop's
+                            // iterator. A place read lends its binding, whose availability the
+                            // binder records. An owned operand evaluated before an await in an
+                            // enclosing call or construction is already SEM173 (an owning transfer
+                            // must follow every operation that can exit) or SEM166.
+                            let boxConstructions = ResizeArray<TypeId * TextRange>()
+                            let argumentHolds = ResizeArray<TypeId * string * TextRange>()
+
+                            let rec placeRead (expression: BoundExpression) =
+                                match expression.Kind with
+                                | BoundLocal _ -> true
+                                | BoundField(inner, _) -> placeRead inner
+                                | BoundPass(_, mode, _, _, inner) when mode <> Take -> placeRead inner
+                                | _ -> false
+
+                            for function' in Seq.append functions (functionTemplates |> Seq.map _.Function) do
+                                let pending =
+                                    Stack<BoundExpression>(
+                                        function'.Body.Statements |> List.collect BoundFlow.statementExpressions
+                                    )
+
+                                while pending.Count > 0 do
+                                    let expression = pending.Pop()
+
+                                    match expression.Kind with
+                                    | BoundBoxCreate(payload, _, _) when
+                                        not (SyntheticOrigin.isSynthetic expression.Origin)
+                                        ->
+                                        boxConstructions.Add((payload, expression.Origin))
+                                    | BoundAwait(site, operand) ->
+                                        for argument in BoundFlow.expressionChildren operand do
+                                            match site with
+                                            | AwaitForProtocol _ ->
+                                                argumentHolds.Add(
+                                                    (argument.Type, "the 'await for' iterator", expression.Origin)
+                                                )
+                                            | ExplicitAwait when not (placeRead argument) ->
+                                                argumentHolds.Add(
+                                                    (argument.Type, "an argument of the awaited call", expression.Origin)
+                                                )
+                                            | ExplicitAwait -> ()
+                                    | _ -> ()
+
+                                    for child in BoundFlow.expressionChildren expression do
+                                        pending.Push child
+
+                            errors.AddRange(
+                                TypeDefinitions.recursiveTypeProblems (
+                                    recursiveTypeFacts
+                                        definitionsById
+                                        (List.ofSeq boxConstructions)
+                                        (List.ofSeq suspensionHolds @ List.ofSeq argumentHolds)
+                                )
+                            )
+
                             let closureEnvironmentTemplates =
                                 Seq.append
                                     importedClosureEnvironmentTemplates
@@ -1775,11 +1891,7 @@ module Binding =
                                       SelectedCalls = FunctionApplications.executionCalls functionApplicationState
                                       SubstituteType =
                                         fun substitution typeId ->
-                                            DeclarationCompletion.substituteType
-                                                declarationState
-                                                substitution
-                                                Set.empty
-                                                typeId
+                                            DeclarationCompletion.substituteType declarationState substitution typeId
                                       CanonicalFixCandidates = canonicalFixCandidates
                                       FunctionsById = functionsById
                                       Imports = allImportedFunctions

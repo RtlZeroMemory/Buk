@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM150 @ 10:34
+// RECURSIVE-STORAGE-001 (RS2, ruling K54): a written type requests each application at the syntax that names it.
+// Option[Box[Tree[Handle]]] reports SEM150 once, at the Tree head; the enclosing Option and Box heads name other
+// applications and are no request of Tree[Handle]. Only an inferred type requests the applications it contains.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+struct Forest { Root: Option[Box[Tree[Handle]]]; }
+export func Main(): i32 { return 42; }

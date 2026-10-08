@@ -41,7 +41,9 @@ TryFrom, Discharge and Iterator protocols; the conditional Eq, Hash and Ord
 conformances of the builtin Box and List heads, which have no package head
 owner yet, so the interface owner declares them (D17 placement amendment in the
 [decision log](../development/decision-log.md); DECL-CONTAINERS-001 moves them
-to Std.Memory once it owns those heads); `FromIterator`; the Allocator
+to Std.Memory once it owns those heads); the derived conditional Eq and Ord
+conformances of Option and Result (`@derive(Eq, Ord)` on their declarations,
+decision RS9; their Hash waits for HASH-001); `FromIterator`; the Allocator
 protocol with `Layout`, `Allocation` and `AllocError` (SB12; System, Arena and
 Pool are Memory conformances of it); text output
 (`TextWriter`, `DisplayFormat`); and the declarations of the builtin views

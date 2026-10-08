@@ -1,0 +1,67 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync, Std.Runtime
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS2, amendment K42 twin): the templates consume their Tree[T] (a parameter in Hold, a
+// temporary in Start) before their await, which then holds only T, and a template's Look parameter of the
+// recursive type is only borrowed across its await, so all are admitted. Run at a MustDrop Handle, the handle's
+// cleanup runs once (41 + 1) and the program exits natively; a non-template passes a Tree[i32] to an awaited Hold.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+import Std.Sync.{LoadOrder, RmwOrder};
+
+struct Flag { Hit: Atomic[i32]; }
+
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Handle { F: f } => Mark(take f), }; }
+}
+
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+
+func Consume[T](take tree: Tree[T]): T requires T: MustDrop
+{
+    return match tree { .Leaf(take value) => value, .Branch(take inner) => Consume(inner.IntoInner()), };
+}
+
+func Depth[T, C](runtime: Runtime[C], tree: Tree[T]): i32 requires T: MustDrop
+{
+    await runtime.Yield();
+    return match tree { .Leaf(_) => 1, .Branch(_) => 2, };
+}
+
+func Finish[T, C](runtime: Runtime[C], take value: T): T requires T: MustDrop
+{
+    await runtime.Yield();
+    return take value;
+}
+
+func Hold[T, C](runtime: Runtime[C], take tree: Tree[T]): T requires T: MustDrop
+{
+    return await Finish(runtime, Consume(take tree));
+}
+
+func Start[T, C](runtime: Runtime[C], take value: T): T requires T: MustDrop
+{
+    return await Finish(runtime, Consume(.Leaf(take value)));
+}
+
+func Serve[C](runtime: Runtime[C], flag: Shared[Flag]): i32
+{
+    use handle = await Start(runtime, Handle { F: flag.Retain() });
+    let five = await Hold(runtime, Tree[i32].Leaf(5));
+    let sample: Tree[i32] = .Leaf(7);
+    return await Depth(runtime, sample) - 1 + five - 5;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(41) }) catch { _ => panic, };
+    let config = RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, };
+    let served = RuntimeHost.Run(config, |runtime| await Serve(runtime, flag), in: storage) catch { _ => 1, };
+    if served != 0 { return 2; }
+    return Hits(flag);
+}

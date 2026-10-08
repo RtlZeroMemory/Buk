@@ -657,8 +657,12 @@ module internal LayoutPlanning =
             |> Result.map List.rev
 
     // Cleanup dependencies use distinct child edges, so repeated fields do not
-    // multiply graph work. Bottom-up depth admission precedes upward storage and
-    // discharge propagation; only immutable completed facts leave this owner.
+    // multiply graph work. Components of the cleanup graph (GraphComponents) replace the
+    // old acyclicity requirement: a recursive component whose cycles all pass through an
+    // owner's payload is reclaimed by one routine (RS4), any other cycle is LLVM003. Depth
+    // admission runs over the condensation, a recursive component weighing its longest
+    // inline path. Upward storage, discharge and obligation propagation follow; only
+    // immutable completed facts leave this owner.
     exception private CleanupPlanFailure of string
 
     let cleanupChildren (mirTypes: Map<TypeId, MirTypeDefinition>) (fixedArrays: Map<TypeId, MirFixedArray>) typeId =
@@ -667,6 +671,8 @@ module internal LayoutPlanning =
         | Some { Kind = MirList payload }
         | Some { Kind = MirOwnedArray payload }
         | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
+        // A SmallList iterator holds its SmallList and so its remaining elements (RS7).
+        | Some { Kind = MirSmallListIterator representation } -> [ representation ]
         | Some definition ->
             definition.Fields @ (definition.Cases |> List.collect _.Fields)
             |> List.map _.Type
@@ -698,6 +704,8 @@ module internal LayoutPlanning =
         let fixedArrays =
             mir.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
+        let builtins = SemanticContext.builtins mir.Context
+
         try
             let cleanupTargets =
                 Seq.append
@@ -720,48 +728,85 @@ module internal LayoutPlanning =
             let cleanupTypeIds =
                 Set.union (mirTypes |> Map.keys |> Set.ofSeq) (fixedArrays |> Map.keys |> Set.ofSeq)
 
-            let cleanupPending = Dictionary<TypeId, int>()
+            let dependencies =
+                cleanupTypeIds
+                |> Seq.map (fun typeId ->
+                    typeId, cleanupChildren typeId |> List.filter cleanupTypeIds.Contains |> List.distinct)
+                |> Map.ofSeq
+
             let cleanupDependents = Dictionary<TypeId, ResizeArray<TypeId>>()
 
-            for typeId in cleanupTypeIds do
-                let dependencies =
-                    cleanupChildren typeId |> List.filter cleanupTypeIds.Contains |> List.distinct
-
-                cleanupPending[typeId] <- dependencies.Length
-
-                for dependency in dependencies do
+            for KeyValue(typeId, children) in dependencies do
+                for dependency in children do
                     match cleanupDependents.TryGetValue dependency with
                     | true, values -> values.Add typeId
                     | false, _ -> cleanupDependents[dependency] <- ResizeArray([ typeId ])
 
-            let cleanupDepths = Dictionary<TypeId, int>()
+            let isOwner typeId =
+                match Map.tryFind typeId mirTypes with
+                | Some { Kind = MirBox _ | MirList _ | MirOwnedArray _ } -> true
+                | _ -> false
 
-            let cleanupWork =
-                Queue<TypeId>(
-                    cleanupPending
-                    |> Seq.choose (fun entry -> if entry.Value = 0 then Some entry.Key else None)
-                )
+            // The cleanup graph's components, each after every component it reaches. A
+            // component with a cycle must break every cycle at an owner's payload edge:
+            // inline storage has no finite reclaim (the binder reports it as SEM044 first).
+            let components =
+                GraphComponents.components (cleanupTypeIds |> Set.toList) (fun typeId -> dependencies[typeId])
 
-            while cleanupWork.Count > 0 do
-                let typeId = cleanupWork.Dequeue()
-                let depth = max 1 (cleanupDepths.GetValueOrDefault typeId)
-                cleanupDepths[typeId] <- depth
+            let componentOf = Dictionary<TypeId, int>()
+
+            for index, members in List.indexed components do
+                for member' in members do
+                    if not (componentOf.TryAdd(member', index)) then
+                        invalidOp "LLVM003 cleanup components are not disjoint"
+
+            let cleanupDepths = Dictionary<int, int>()
+            let recursiveMembers = ResizeArray<TypeId list>()
+
+            for index, members in List.indexed components do
+                let memberSet = Set.ofList members
+
+                let inside typeId =
+                    dependencies[typeId] |> List.filter memberSet.Contains
+
+                let recursive =
+                    members.Length > 1 || (inside members.Head |> List.contains members.Head)
+
+                // The depth a component's reclaim expands inline: its longest member path
+                // once the owners' payload edges (where emission cuts) are removed.
+                let weight =
+                    if recursive then
+                        let inlineChildren typeId =
+                            if isOwner typeId then [] else inside typeId
+
+                        let longest = Dictionary<TypeId, int>()
+
+                        for inlineComponent in GraphComponents.components members inlineChildren do
+                            match inlineComponent with
+                            | [ typeId ] when not (inlineChildren typeId |> List.contains typeId) ->
+                                longest[typeId] <-
+                                    1
+                                    + (inlineChildren typeId
+                                       |> List.fold (fun deepest child -> max deepest longest[child]) 0)
+                            | _ -> raise (CleanupPlanFailure "LLVM003 inline recursive cleanup graph")
+
+                        recursiveMembers.Add members
+                        longest.Values |> Seq.max
+                    else
+                        1
+
+                let depth =
+                    members
+                    |> List.collect (fun typeId -> dependencies[typeId])
+                    |> List.map (fun dependency -> componentOf[dependency])
+                    |> List.filter ((<>) index)
+                    |> List.fold (fun deepest dependency -> max deepest cleanupDepths[dependency]) 0
+                    |> (+) weight
 
                 if depth > 512 then
                     raise (CleanupPlanFailure "LLVM003 value cleanup nesting exceeds the admitted backend depth")
 
-                match cleanupDependents.TryGetValue typeId with
-                | true, dependents ->
-                    for dependent in dependents do
-                        cleanupDepths[dependent] <- max (cleanupDepths.GetValueOrDefault dependent) (depth + 1)
-                        cleanupPending[dependent] <- cleanupPending[dependent] - 1
-
-                        if cleanupPending[dependent] = 0 then
-                            cleanupWork.Enqueue dependent
-                | false, _ -> ()
-
-            if cleanupDepths.Count <> cleanupTypeIds.Count then
-                raise (CleanupPlanFailure "LLVM003 recursive value cleanup graph")
+                cleanupDepths[index] <- depth
 
             let propagateCleanupFacts (seeds: seq<TypeId>) =
                 propagateCleanupFacts cleanupDependents seeds
@@ -780,9 +825,72 @@ module internal LayoutPlanning =
             let dischargeTypes =
                 propagateCleanupFacts (Seq.append storageRoots (cleanupTargets |> Map.keys))
 
+            // The MustDrop types: a collection disposes such an element only through its
+            // captured Discharge policy (K46 (B)).
+            let mustDropTypes =
+                mir.Types
+                |> List.choose (fun definition ->
+                    match definition.Kind with
+                    | MirShared _
+                    | MirWeak _ -> Some definition.TypeId
+                    | _ when definition.MustDropRoot -> Some definition.TypeId
+                    | _ -> None)
+                |> Seq.append (cleanupTargets |> Map.keys)
+                |> propagateCleanupFacts
+
+            // RS2's fail-closed backstop: the types that reach a cleanup obligation root, the
+            // MustDrop types and the erased interface owners. A recursive component among
+            // them is blocked. A callable is no root (K46): a repeatable callable is
+            // obligation-free (SEM227), an ownership-bearing closure never reaches recursive
+            // storage (BF-G3, SEM321), and no callable environment is reclaimed before
+            // CALLABLE-ENV-DROP-001, so the routine treats a callable member as a no-op.
+            let obligationTypes =
+                mir.Types
+                |> List.choose (fun definition ->
+                    match definition.Kind with
+                    | MirErasedInterface _ when definition.TypeId <> builtins.Allocator -> Some definition.TypeId
+                    | _ -> None)
+                |> propagateCleanupFacts
+                |> Seq.append mustDropTypes
+                |> Set.ofSeq
+
+            let recursiveComponents =
+                recursiveMembers
+                |> Seq.mapi (fun id members ->
+                    { Id = id
+                      Members = members
+                      Owners = members |> List.filter isOwner
+                      Blocked = members |> List.exists obligationTypes.Contains })
+                |> Seq.toList
+
+            // Step 4's invariant: each storage owner of a cycle belongs to exactly one
+            // component, the one whose members list it, so the cut finds one routine.
+            let ownerComponent =
+                recursiveComponents
+                |> List.fold
+                    (fun (owners: Map<TypeId, int>) component' ->
+                        if component'.Owners.IsEmpty then
+                            invalidOp "LLVM003 recursive cleanup component has no storage owner"
+
+                        component'.Owners
+                        |> List.fold
+                            (fun (owners: Map<TypeId, int>) owner ->
+                                if owners.ContainsKey owner || not (List.contains owner component'.Members) then
+                                    invalidOp
+                                        "LLVM003 recursive cleanup owner is not a member of exactly one component"
+
+                                Map.add owner component'.Id owners)
+                            owners)
+                    Map.empty
+
             Ok
                 { Targets = cleanupTargets
                   StorageTypes = Set.ofSeq storageTypes
-                  DischargeTypes = Set.ofSeq dischargeTypes }
+                  DischargeTypes = Set.ofSeq dischargeTypes
+                  MustDropTypes = Set.ofSeq mustDropTypes
+                  Recursive =
+                    { Components = recursiveComponents
+                      OwnerComponent = ownerComponent
+                      ObligationTypes = obligationTypes } }
         with CleanupPlanFailure message ->
             Error message

@@ -216,6 +216,7 @@ module internal LlvmModule =
         // Preserve ToString (including the invariant message, stack and inner cause).
         // Cancellation, OOM, native faults and other exceptions propagate unchanged.
         with
+        | BackendLimitFailure message -> Error message
         | :? InvalidOperationException as problem -> Error $"LLVM002 invariant: {problem}"
         | :? NotSupportedException as problem -> Error $"LLVM007 unsupported native operation: {problem}"
         | :? IOException as problem -> Error $"LLVM005 native IO: {problem}"

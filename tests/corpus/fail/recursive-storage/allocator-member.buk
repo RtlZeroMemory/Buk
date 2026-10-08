@@ -1,0 +1,7 @@
+// corpus: fail
+// expect-error: SEM148 @ 6:1
+// RECURSIVE-STORAGE-001 (RS2 boundary): the builtin Allocator is not an obligation root, so a recursive node that
+// holds one gets no SEM150; a user type cannot store an Allocator at all (SEM148), which is the one report.
+module Main;
+struct Node { Storage: Allocator; Kids: List[Node]; }
+export func Main(): i32 { return 42; }

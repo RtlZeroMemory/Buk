@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM150 @ 5:1
+// RECURSIVE-STORAGE-001 (RS2): a Shared claim is an obligation root.
+module Main;
+struct Node { Label: Shared[i32]; Kids: List[Node]; }
+export func Main(): i32 { return 42; }

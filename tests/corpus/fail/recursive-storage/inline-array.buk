@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM044 @ 5:1
+// RECURSIVE-STORAGE-001 (RS1): a fixed array is an inline edge, so a node that holds an array of itself has no finite size.
+module Main;
+struct Node { Items: [Node; 2]; }
+export func Main(): i32 { return 42; }

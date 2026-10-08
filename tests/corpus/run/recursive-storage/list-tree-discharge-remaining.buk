@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS7, RS4): DischargeRemaining on a List of recursive trees reclaims each element's
+// subtrees through the component's reclaim routine.
+module Main;
+
+struct Tree { Label: i32; Children: List[Tree]; }
+
+func Node(label: i32, capacity: usize, in storage: Allocator): Tree
+{
+    return Tree { Label: label, Children: List[Tree].Create(capacity) catch { _ => panic, } };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var first = Node(1, 2);
+    var middle = Node(2, 1);
+    middle.Children.AddReserved(Node(3, 0));
+    first.Children.AddReserved(take middle);
+    first.Children.AddReserved(Node(4, 0));
+    var forest = List[Tree].Create(2) catch { _ => panic, };
+    forest.AddReserved(take first);
+    forest.AddReserved(Node(5, 1));
+    forest.DischargeRemaining();
+    return 42;
+}

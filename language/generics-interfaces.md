@@ -34,9 +34,13 @@ use site that re-enters itself through its own instantiations with strictly
 larger arguments (polymorphic recursion, directly, mutually, through an
 interface bound or through a conformance member; a constant argument counts
 its magnitude) is rejected at that use site; re-entering with the same
-arguments reuses the instantiation. A generic type whose fields instantiate
-the type itself with growing arguments has no finite layout and is rejected
-the same way. There is no numeric depth limit. The rule is structural and
+arguments reuses the instantiation. A generic type whose members instantiate
+the type itself with growing arguments has no finite instantiation and is
+rejected the same way (SEM080), whether the growth runs through inline fields or
+through storage owners such as `Box` and `List`, directly or through a mutually
+recursive template (`A[T]` holding `B[Holder[T]]`, which holds `A[T]`). The
+check covers type applications as well as function instances, and it applies
+to templates that are declared but never instantiated. There is no numeric depth limit. The rule is structural and
 deliberately conservative: a chain that would end only because a more
 specific conformance is selected at a larger type, or a constant argument that
 grows before it cycles, is rejected too.
@@ -87,8 +91,40 @@ bounded `T` is a MustDrop root with unknown cleanup (see
 [ownership](ownership.md)). Generic structs and unions are not
 restricted: a type literal disposes of nothing, and an instance carries its
 arguments' obligations structurally, so the functions that dispose of it are
-the ones checked. `Shared[X]` and `Weak[X]` are MustDrop ownership claims, so an
-unbounded parameter rejects them too.
+the ones checked. One exception: a concrete application of a
+storage-recursive template whose cycle carries a cleanup obligation is
+rejected at the syntax that requests it (SEM150). No admitted reclaim plan
+exists for it, just as GR1's SEM080 rejects an application without a finite
+instantiation ([recursive types](types.md#recursive-types)). `Shared[X]` and
+`Weak[X]` are MustDrop ownership claims, so an unbounded parameter rejects them
+too.
+
+Recursive storage is obligation-free, so a function or conformance template
+with a MustDrop-permitted parameter `T` may not leave a storage-recursive
+application over `T` (`Tree[T]`, or a type that holds one) to an implicit
+reclaim. SEM150 is reported at each such position:
+- type syntax that names a `List`, `OwnedArray` or `SmallList` whose payload
+  reaches the application, directly (`List[Tree[T]]`) or through further
+  containment (`List[Wrapper[T]]`, `List[Box[Tree[T]]]`): in a template these
+  containers are not MustDrop owners, so their reclaim is implicit;
+- each `Box.Create`, `List.Create`, `OwnedArray.Create` or `SmallList.Create`
+  whose payload reaches the application, because its failure path discharges
+  the payload;
+- each suspension point (an `await`, and every step of an `await for`) at
+  which an owned binding, an argument of the awaited call or the `await for`
+  iterator holds such an application: a cancellation would reclaim it with the
+  frame. One report per suspension names every held value; a value consumed
+  before the suspension is admitted.
+
+Every other position is admitted: a local or parameter of type `Tree[T]` is a
+MustDrop root that the ordinary rules make the body dispose of explicitly, a
+`Box[Tree[T]]` may be received and dismantled with `IntoInner`, and derived
+conformances, which only observe, are unaffected. A Panic edge needs no
+position of its own: an unregistered MustDrop owner cannot cross one, and `use`
+needs an exact `@cleanup`, which a storage-recursive application over `T` never
+has. Templates over unbounded parameters are always admitted, because their
+arguments carry no obligation, and generic type declarations are checked at
+their concrete applications.
 
 Two scope rules complete the bound (coordinator rulings within BF-G3,
 2026-10-03):

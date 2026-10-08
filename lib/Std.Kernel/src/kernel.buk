@@ -12,8 +12,12 @@ export union Never { }
 // InternalAbi containment constructs reports; normal source cannot forge one.
 export opaque PanicReport: i32 { }
 
-// Optional data and typed outcome data are distinct from failure control.
+// Optional data and typed outcome data are distinct from failure control. Both compare
+// structurally (RS9): equality is case-wise, and order is by case, then payload, so
+// `None < Some(x)` and `Ok(x) < Err(e)`.
+@derive(Eq, Ord)
 export union Option[T] { None, Some(T) }
+@derive(Eq, Ord)
 export union Result[T,E] { Ok(T), Err(E) }
 export struct Rejected[T,E] { Value: T; Error: E; }
 export enum CapacityError { Full }

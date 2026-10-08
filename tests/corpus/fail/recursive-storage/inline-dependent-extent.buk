@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM044 @ 5:1
+// RECURSIVE-STORAGE-001 (RS1): a dependent extent counts as an inline edge.
+module Main;
+struct Node[const N: usize] { Items: [Node[N]; N]; }
+export func Main(): i32 { return 42; }

@@ -111,54 +111,17 @@ module Execution =
                 |> List.toArray)
             |> List.toArray
 
-        let reverse = Array.init ordered.Length (fun _ -> ResizeArray<int>())
-
-        for source = 0 to graph.Length - 1 do
-            for target in graph[source] do
-                reverse[target].Add source
-
-        // Iterative Kosaraju traverses local call edges without recursive DFS frames.
-        let visited = Array.create ordered.Length false
-        let finish = ResizeArray<int>()
-
-        for root = 0 to ordered.Length - 1 do
-            if not visited[root] then
-                let stack = Stack<int * bool>()
-                stack.Push(root, false)
-
-                while stack.Count > 0 do
-                    let node, expanded = stack.Pop()
-
-                    if expanded then
-                        finish.Add node
-                    elif not visited[node] then
-                        visited[node] <- true
-                        stack.Push(node, true)
-
-                        for target in graph[node] do
-                            if not visited[target] then
-                                stack.Push(target, false)
-
+        // The shared component owner condenses local recursion without recursive DFS frames.
         let componentOf = Array.create ordered.Length -1
-        let mutable componentCount = 0
 
-        for finishIndex = finish.Count - 1 downto 0 do
-            let root = finish[finishIndex]
+        let components =
+            GraphComponents.components [ 0 .. ordered.Length - 1 ] (fun node -> List.ofArray graph[node])
 
-            if componentOf[root] = -1 then
-                let stack = Stack<int>()
-                stack.Push root
-                componentOf[root] <- componentCount
+        for scc, members in List.indexed components do
+            for node in members do
+                componentOf[node] <- scc
 
-                while stack.Count > 0 do
-                    let node = stack.Pop()
-
-                    for source in reverse[node] do
-                        if componentOf[source] = -1 then
-                            componentOf[source] <- componentCount
-                            stack.Push source
-
-                componentCount <- componentCount + 1
+        let componentCount = components.Length
 
         // Every function in a recursive component receives its component summary.
         // Import/intrinsic seeds precede propagation; unknown targets add no fact here.

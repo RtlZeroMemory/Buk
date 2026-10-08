@@ -250,11 +250,15 @@ module internal LlvmValues =
             let dischargeSmallList =
                 LlvmCleanup.dischargeSmallList
                     context
+                    unit
                     mirTypes
                     unitType
                     llvmType
                     pointerType
+                    trapType
+                    trapFunction
                     zero64
+                    reclaimOwnedValue
                     addressOf
                     functionState
 
@@ -266,7 +270,10 @@ module internal LlvmValues =
                     unitType
                     llvmType
                     pointerType
+                    trapType
+                    trapFunction
                     zero64
+                    reclaimOwnedValue
                     addressOf
                     functionState
 

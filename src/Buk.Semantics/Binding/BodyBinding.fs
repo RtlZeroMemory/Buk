@@ -32,7 +32,10 @@ module internal BodyBinding =
           ExpressionInferenceFacts: ResizeArray<ExpressionInferenceFact>
           UnsafeOperations: ResizeArray<UnsafeOperation>
           PatternCallChecks: ResizeArray<FunctionId * Diagnostic>
-          SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate> }
+          SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate>
+          // RS2's suspension position (amendment K42): the owned bindings available at
+          // each suspension point, checked by `TypeDefinitions.recursiveTypeProblems`.
+          SuspensionHolds: ResizeArray<TypeId * string * TextRange> }
 
     /// Where an ordinary transfer's value goes.
     type private TransferDestination =
@@ -555,7 +558,7 @@ module internal BodyBinding =
 
             let bodySubstituteInferredType: (TypeId * TypeId) list -> TypeId -> TypeId =
                 (fun supplied typeId ->
-                    (DeclarationCompletion.substituteType declarationState) (Map.ofList supplied) Set.empty typeId)
+                    (DeclarationCompletion.substituteType declarationState) (Map.ofList supplied) typeId)
 
             let bodyDischargeCandidates =
                 MemberBinding.dischargeCandidates
@@ -1622,37 +1625,41 @@ module internal BodyBinding =
 
             let isMustDrop typeId = requiresOwnedDisposition false typeId
 
+            // An old value may be overwritten in place when nothing reachable through its
+            // owned storage needs a disposition or is a reference count, erased owner or
+            // callable. One walk judges each reachable type once (GraphComponents.allReachable),
+            // so a recursive back edge adds nothing: a storage-recursive type is retirable
+            // exactly when its finite member set is (RS1, Step 5).
             let canImplicitlyRetire typeId =
-                let rec safe visited typeId =
-                    if Set.contains typeId visited || isMustDrop typeId then
-                        false
+                typeId
+                |> GraphComponents.allReachable (fun typeId ->
+                    if isMustDrop typeId then
+                        None
                     else
-                        let visited = Set.add typeId visited
-
                         match bodyTryFixedArray typeId with
-                        | Some array -> ConstantExtent.isZero array.Length || safe visited array.ElementTypeId
+                        | Some array when ConstantExtent.isZero array.Length -> Some []
+                        | Some array -> Some [ array.ElementTypeId ]
                         | None ->
                             match tryDefinition typeId with
-                            | None -> isCopy typeId
+                            | None -> if isCopy typeId then Some [] else None
                             | Some definition ->
                                 match definition.Kind with
                                 | CallableType _
                                 | SharedType _
                                 | WeakType _
-                                | ErasedInterfaceType _ -> false
+                                | ErasedInterfaceType _ -> None
                                 | BoxType payload
                                 | ListType payload
                                 | OwnedArrayType payload
-                                | OpaqueType payload -> safe visited payload
-                                | SmallListType(payload, _, _) -> safe visited payload
-                                | SmallListIteratorType representation -> safe visited representation
+                                | OpaqueType payload
+                                | SmallListType(payload, _, _)
+                                | SmallListIteratorType payload -> Some [ payload ]
                                 | _ ->
-                                    (definition.Fields |> List.forall (fun field -> safe visited field.Type))
-                                    && (definition.Cases
-                                        |> List.forall (fun case ->
-                                            case.Fields |> List.forall (fun field -> safe visited field.Type)))
-
-                safe Set.empty typeId
+                                    Some(
+                                        (definition.Fields |> List.map _.Type)
+                                        @ (definition.Cases
+                                           |> List.collect (fun case -> case.Fields |> List.map _.Type))
+                                    ))
 
             let isCallableType typeId =
                 tryDefinition typeId
@@ -1935,6 +1942,29 @@ module internal BodyBinding =
                 |> Set.ofList
 
             bodyState.LookParameters <- borrowedLookParameters parameters
+
+            // RS2's suspension position (amendment K42): the owned bindings still available
+            // at a suspension point stay in the frame that a cancellation reclaims. Look and
+            // Change parameters, views, field aliases, a match subject that the arm's pattern
+            // bindings represent (they hold its ownership) and the bindings of frames
+            // enclosing a closure body are not that frame's to reclaim.
+            let recordSuspensionHolds range =
+                let lent =
+                    parameters @ bodyState.BodyParameters
+                    |> List.filter (fun parameter -> parameter.Mode <> Take)
+                    |> List.map _.LocalId
+                    |> Set.ofList
+
+                for KeyValue(name, local) in bodyState.Locals do
+                    if
+                        local.Available
+                        && not local.Borrowed
+                        && not (lent.Contains local.Id)
+                        && not (bodyState.FieldAliases.Contains local.Id)
+                        && not (bodyState.RepresentedPatternSubjects.Contains local.Id)
+                        && not (bodyState.EnclosingFrameLocals.Contains local.Id)
+                    then
+                        moduleState.SuspensionHolds.Add((local.Type, $"'{name}'", range))
 
             let requiresIncomingDisposition failureEdge (parameter: BoundParameter) =
                 parameter.Mode = Take
@@ -3081,7 +3111,11 @@ module internal BodyBinding =
                                 bodyParameters
 
                             let borrowed = borrowedLookParameters bodyState.BodyParameters
-                            BodyState.enterClosureOwnership bodyState borrowed
+
+                            BodyState.enterClosureOwnership
+                                bodyState
+                                borrowed
+                                (outer |> List.map (fun (_, binding) -> binding.Id) |> Set.ofList)
 
                             let takeCandidates = ResizeArray<LocalId * FunctionId option * Diagnostic>()
 
@@ -6457,6 +6491,8 @@ module internal BodyBinding =
                     else
                         bindExpression operand
                         |> Result.map (fun value ->
+                            recordSuspensionHolds range
+
                             { Kind = BoundAwait(ExplicitAwait, value)
                               Type = value.Type
                               Origin = range })
@@ -12274,8 +12310,13 @@ module internal BodyBinding =
                         bodyState.Errors.Add problem
                         None
                 | AwaitForStatement(pattern, source, body, tryMarked, range) ->
+                    // Every step awaits at the loop head, where the enclosing bindings have
+                    // the availability they have after the loop (each iteration restores
+                    // what it moves), with the source's consumed bindings retired.
                     bindStatement loopDepth (ForStatement(pattern, source, body, tryMarked, range))
-                    |> Option.map (ConcurrencyBinding.awaitFor range canonicalFixCandidates)
+                    |> Option.map (fun statement ->
+                        recordSuspensionHolds range
+                        ConcurrencyBinding.awaitFor range canonicalFixCandidates statement)
                 | ForStatement(pattern, source, body, tryMarked, range) ->
                     let isRangeOrIteratorType typeId =
                         bodyRangeShape typeId |> Option.isSome
@@ -12745,6 +12786,7 @@ module internal BodyBinding =
         let unsafeOperations = state.UnsafeOperations.Count
         let patternChecks = state.PatternCallChecks.Count
         let templates = state.SyntheticTypeTemplates.Count
+        let suspensionHolds = state.SuspensionHolds.Count
 
         let result =
             match (prepareDefinition state bindInitializer true header None) () with
@@ -12761,6 +12803,7 @@ module internal BodyBinding =
         truncate state.UnsafeOperations unsafeOperations
         truncate state.PatternCallChecks patternChecks
         truncate state.SyntheticTypeTemplates templates
+        truncate state.SuspensionHolds suspensionHolds
         result
 
     let prepareInitializer state bindInitializer (request: InitializerRequest) =

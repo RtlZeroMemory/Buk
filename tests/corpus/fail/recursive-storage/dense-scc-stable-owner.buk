@@ -1,0 +1,32 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 30:5
+// RECURSIVE-STORAGE-001 (Step 5, review s2-F1): ten mutually recursive types, each with an owned array and an
+// Option[Box[...]] edge to every type, form one dense component. The stable owner walk is memoized and leaves out
+// the case payloads that stay inside the component, so it costs the component's edges, not its simple paths (an
+// enumeration hit the MIR work limit from nine types on, an internal error): moving the array while a span of it
+// is live, then consuming its holder, is the source diagnostic.
+module Main;
+
+struct TA { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+struct TB { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+struct TC { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+struct TD { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+struct TE { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+struct TF { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+struct TG { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+struct TH { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+struct TI { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+struct TJ { Data: OwnedArray[u8]; LTA: Option[Box[TA]]; LTB: Option[Box[TB]]; LTC: Option[Box[TC]]; LTD: Option[Box[TD]]; LTE: Option[Box[TE]]; LTF: Option[Box[TF]]; LTG: Option[Box[TG]]; LTH: Option[Box[TH]]; LTI: Option[Box[TI]]; LTJ: Option[Box[TJ]]; }
+func Consume(take a: TA): usize { return a.Data.AsSpan().Count(); }
+export func Main(in storage: Allocator): i32
+{
+    let d = OwnedArray[u8].Create(2, |j| 1) catch { _ => trap, };
+    let a = TA { Data: take d, LTA: .None, LTB: .None, LTC: .None, LTD: .None, LTE: .None, LTF: .None, LTG: .None, LTH: .None, LTI: .None, LTJ: .None };
+    let o = OwnedArray[u8].Create(3, |j| 1) catch { _ => trap, };
+    let s = o.AsSpan();
+    var a2 = a;
+    a2.Data = take o;
+    let n = Consume(take a2);
+    return i32.Truncate(n + s.Count()) + 37;
+}

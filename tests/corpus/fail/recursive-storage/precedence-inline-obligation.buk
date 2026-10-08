@@ -1,0 +1,7 @@
+// corpus: fail
+// expect-error: SEM044 @ 6:1
+// RECURSIVE-STORAGE-001 (RS8): SEM044 suppresses SEM150 and SEM417 for the same component.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Node { H: Handle; Items: [Node; 2]; }
+export func Main(): i32 { return 42; }

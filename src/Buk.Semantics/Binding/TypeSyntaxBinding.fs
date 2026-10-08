@@ -947,23 +947,15 @@ module internal TypeSyntaxBinding =
     // with no source anchor at all is a package-level diagnostic (decision MD3).
     let normalizationProblem
         tree
-        (templates: IReadOnlyDictionary<TypeId, TypeHeader>)
         normalization
         (interfaces: Map<InterfaceId, SemanticInterface<AssociatedConstantDefault>>)
         (anchor: TextRange option)
         failure
         =
-        let templateRange template =
-            match templates.TryGetValue template with
-            | true, header -> Some header.Syntax.Range
-            | _ -> anchor
-
         let code, range, message =
             match failure with
             | TypeNormalization.AllocatorTypeArgument ->
                 "SEM148", anchor, "Allocator cannot be stored in a generic type"
-            | TypeNormalization.ExpandingValueLayout template ->
-                "SEM080", templateRange template, "generic application has expanding recursive value layout"
             | TypeNormalization.ConstructorApplicationFailure(TypeNormalization.InvalidConstructorApplication message) ->
                 "SEM281", anchor, message
             | TypeNormalization.ConstructorApplicationFailure TypeNormalization.UnavailableConstructorTemplate ->

@@ -1,0 +1,3 @@
+module Shapes;
+@must_drop internal struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+internal struct Tree[T] { Value: T; Kids: List[Tree[T]]; }

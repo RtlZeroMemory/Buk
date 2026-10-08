@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM150 @ 10:1
+// RECURSIVE-STORAGE-001 (RS2; PR69 review A11's property): an obligation-carrying storage cycle that closes through
+// a generic wrapper is reported once, at the declaration whose own member introduces the root (Node's Handle),
+// never at the wrapper's declaration or at the Wrap[Node] application.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Wrap[T] { Inner: Option[Box[T]]; }
+struct Node { H: Handle; Next: Wrap[Node]; }
+export func Main(): i32 { return 42; }

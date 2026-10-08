@@ -76,16 +76,32 @@ type ThreadCrossingTests() =
         | Error(Buk.Compiler.UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM352" "'Work'" diagnostics
         | result -> failwithf "expected pre-entry ownership rejection, got %A" result
 
+    // RS3 (RECURSIVE-STORAGE-001): a node that can only hold another node has no finite value,
+    // so it is SEM417 at its declaration before any Thread crossing classification; it carries
+    // no obligation, so it is not SEM150.
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Architecture")>]
-    member _.``recursive Box source is rejected before Thread crossing classification``() =
+    member _.``uninhabited recursive Box node is rejected before Thread crossing classification``() =
         match
             RuntimeSupport.buildThread
                 "thread-recursive-box-crossing"
                 "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Next: Box[Node]; } func Launch(take node: Node, in storage: Allocator): i32 { return match Spawn([take node] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(): i32 { return 42; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM150")
-        | result -> failwithf "expected recursive Box storage rejection, got %A" result
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM417")
+            Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Id = "SEM150")
+        | result -> failwithf "expected the uninhabited recursive node rejection, got %A" result
+
+    // RS1/RS4 (RECURSIVE-STORAGE-001, evidence item 7): an inhabited recursive node moves into
+    // a spawned thread's closure, is summed there and reclaimed when the closure ends.
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    member _.``inhabited recursive Box node crosses into Spawn and runs``() =
+        match
+            RuntimeSupport.buildThread
+                "thread-recursive-node-crossing"
+                "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Value: i32; Next: Option[Box[Node]]; } func Sum(node: Node): i32 { return match node.Next { .Some(next) => node.Value + Sum(next.Get()), .None => node.Value, }; } func Launch(take node: Node, in storage: Allocator): i32 { return match Spawn([take node] || Sum(node), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in storage: Allocator): i32 { let tail = Box[Node].Create(Node { Value: 20, Next: .None }) catch { _ => panic, }; return Launch(Node { Value: 22, Next: .Some(take tail) }); } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+        with
+        | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | result -> failwithf "expected the recursive node to cross into Spawn, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency")>]
     member _.``Thread Spawn rejects raw-pointer capture without crossing treaty``() =

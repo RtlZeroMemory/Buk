@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM150 @ 13:8
+// expect-error: SEM150 @ 14:8
+// expect-error: SEM150 @ 15:8
+// expect-error: SEM150 @ 16:8
+// expect-error: SEM150 @ 17:8
+// RECURSIVE-STORAGE-001 (RS2): in a template with a MustDrop-permitted parameter, a collection payload that reaches an
+// obligation-carrying recursive application would be reclaimed implicitly, so each such type syntax is reported.
+module Main;
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+struct Wrapper[T] { T2: Tree[T]; }
+func F[T](
+    a: List[Tree[T]],
+    b: List[Wrapper[T]],
+    c: List[Box[Tree[T]]],
+    d: OwnedArray[Tree[T]],
+    e: SmallList[Tree[T], 2]): i32 requires T: MustDrop
+{
+    return 42;
+}
+export func Main(): i32 { return 42; }

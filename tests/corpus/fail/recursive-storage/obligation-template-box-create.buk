@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM150 @ 9:20
+// RECURSIVE-STORAGE-001 (RS2 template rule): a Box construction in a template whose T may carry a cleanup obligation
+// would reclaim the obligation-carrying recursive payload implicitly on its failure path.
+module Main;
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+func Wrap[T](take value: T, in storage: Allocator): Tree[T] requires T: MustDrop
+{
+    return .Branch(Box[Tree[T]].Create(.Leaf(take value)) catch { _ => panic, });
+}
+export func Main(): i32 { return 42; }

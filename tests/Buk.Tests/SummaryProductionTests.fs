@@ -1235,7 +1235,7 @@ type SummaryProductionTests() =
             let value = FunctionId.value node
             if value + 1 < depth then [ id (value + 1) ] else []
 
-        let ordered = MirSummaryScheduler.components nodes chain
+        let ordered = GraphComponents.components nodes chain
         Assert.Equal(depth, ordered.Length)
         Assert.Equal<FunctionId list>([ id (depth - 1) ], ordered.Head)
         Assert.Equal<FunctionId list>([ id 0 ], List.last ordered)
@@ -1250,7 +1250,7 @@ type SummaryProductionTests() =
 
         Assert.Equal<FunctionId list list>(
             [ [ id 3 ]; [ id 1; id 2 ]; [ id 0 ] ],
-            MirSummaryScheduler.components [ id 0; id 1; id 2; id 3 ] mutual
+            GraphComponents.components [ id 0; id 1; id 2; id 3 ] mutual
         )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Projection")>]

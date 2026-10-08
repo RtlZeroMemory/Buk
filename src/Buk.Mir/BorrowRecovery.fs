@@ -898,60 +898,84 @@ module internal BorrowRecovery =
         not state.Cutoff
 
 
+    // The paths from a value of `typeId` to the owned arrays it holds (the stable owners an
+    // access of it reaches). A case payload that stays inside its own storage-recursive
+    // component is not followed (RS1, RECURSIVE-STORAGE-001 Step 5). A source below such a
+    // payload entered the structure in a value that held it on a path of fields and Box,
+    // Shared or opaque payloads: an array is moved into a field, and a holder reaches a case
+    // payload only by being moved into that case, which accesses its sources on that path
+    // (addStableOwnerAccesses), so a live loan of the source already met that move. What
+    // remains is acyclic (StableOwnerGraph), so each type's paths are computed once per body:
+    // a dense component costs its edges, not its simple paths. A cycle met anyway fails
+    // closed.
     let internal stableOwnerPaths
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (stableOwnerTypes: Set<TypeId>)
+        (owners: StableOwnerGraph)
         (recoveryProblem: BorrowRecoveryProblem)
         (state: BorrowOwnerPathState)
         typeId
         =
         let chargeOwnerPaths = chargeOwnerPaths recoveryProblem state
+        let open' = HashSet<TypeId>()
 
-        let rec paths visiting typeId =
-            if not (chargeOwnerPaths 1) || Set.count visiting > QueryLimits.defaults.MaxDepth then
-                RecoveryProblem.set recoveryProblem
-                <| Some "MIR061 stable owner paths exceed the bounded work limit"
+        let fail problem =
+            RecoveryProblem.set recoveryProblem <| Some problem
+            state.Cutoff <- true
+            []
 
-                state.Cutoff <- true
-                []
-            elif not (stableOwnerTypes.Contains typeId) || Set.contains typeId visiting then
-                []
-            else
-                let visiting = Set.add typeId visiting
+        let rec paths depth typeId =
+            match state.Paths.TryGetValue typeId with
+            | true, known -> known
+            | _ when not (chargeOwnerPaths 1) || depth > QueryLimits.defaults.MaxDepth ->
+                fail "MIR061 stable owner paths exceed the bounded work limit"
+            | _ when not (owners.Types.Contains typeId) -> []
+            | _ when not (open'.Add typeId) -> fail "MIR061 stable owner paths meet a cycle outside a case payload"
+            | _ ->
+                let found =
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = MirOwnedArray _ } -> [ [] ]
+                    | Some { Kind = MirOpaque payload }
+                    | Some { Kind = MirShared payload }
+                    | Some { Kind = MirBox payload } -> paths (depth + 1) payload
+                    | Some definition ->
+                        // A struct holds an owner in a field, a union in a case payload (WC-13).
+                        let found = ResizeArray<PlaceProjection list>()
 
-                match Map.tryFind typeId typeDefinitions with
-                | Some { Kind = MirOwnedArray _ } -> [ [] ]
-                | Some { Kind = MirOpaque payload }
-                | Some { Kind = MirShared payload }
-                | Some { Kind = MirBox payload } -> paths visiting payload
-                | Some definition ->
-                    // A struct holds an owner in a field, a union in a case payload (WC-13).
-                    let found = ResizeArray<PlaceProjection list>()
+                        let mutable members =
+                            (definition.Fields
+                             |> List.map (fun field -> FieldProjection field.FieldId, field.Type))
+                            @ (definition.Cases
+                               |> List.collect (fun case ->
+                                   case.Fields
+                                   |> List.filter (fun field ->
+                                       not (StableOwnerGraph.onCycle owners typeId field.Type))
+                                   |> List.map (fun field ->
+                                       CaseFieldProjection(case.CaseId, field.FieldId), field.Type)))
 
-                    let mutable members =
-                        (definition.Fields
-                         |> List.map (fun field -> FieldProjection field.FieldId, field.Type))
-                        @ (definition.Cases
-                           |> List.collect (fun case ->
-                               case.Fields
-                               |> List.map (fun field -> CaseFieldProjection(case.CaseId, field.FieldId), field.Type)))
+                        while not state.Cutoff && not members.IsEmpty do
+                            let projection, memberType = members.Head
+                            members <- members.Tail
+                            let mutable nested = paths (depth + 1) memberType
 
-                    while not state.Cutoff && not members.IsEmpty do
-                        let projection, memberType = members.Head
-                        members <- members.Tail
-                        let mutable nested = paths visiting memberType
+                            while not state.Cutoff && not nested.IsEmpty do
+                                let path = nested.Head
+                                nested <- nested.Tail
 
-                        while not state.Cutoff && not nested.IsEmpty do
-                            let path = nested.Head
-                            nested <- nested.Tail
+                                if chargeOwnerPaths (1 + path.Length) then
+                                    found.Add(projection :: path)
 
-                            if chargeOwnerPaths (1 + path.Length) then
-                                found.Add(projection :: path)
+                        found |> Seq.toList
+                    | None -> []
 
-                    found |> Seq.toList
-                | None -> []
+                open'.Remove typeId |> ignore
 
-        paths Set.empty typeId
+                if state.Cutoff then
+                    []
+                else
+                    state.Paths[typeId] <- found
+                    found
+
+        paths 0 typeId
 
 
     // Whether this static evaluation point can execute again before its consumer.
@@ -1037,6 +1061,51 @@ module internal BorrowRecovery =
         not repeated
 
     // The field value a product holds on a selected path, with the rest of the path.
+    // The type at a selection with Box payloads transparent, as the recovery's selections
+    // are (a Box adds no place projection).
+    let rec private payloadTypeAt
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        (projections: PlaceProjection list)
+        =
+        match Map.tryFind typeId typeDefinitions, projections with
+        | Some { Kind = MirBox payload }, _ :: _ -> payloadTypeAt typeDefinitions fixedArrays payload projections
+        | _, [] -> Some typeId
+        | _, projection :: rest ->
+            typeAtPlace typeDefinitions fixedArrays typeId [ projection ]
+            |> Option.bind (fun next -> payloadTypeAt typeDefinitions fixedArrays next rest)
+
+    // A definition cycle through a recursive type (a loop that follows `cursor = node.Next`)
+    // comes back to a load already on the walk with its selection extended by the cycle's
+    // path, again on every turn, so the walk would not end. Such an extension leads from the
+    // local's type back to that type, which only storage recursion allows (RS1, the walker
+    // audit of RECURSIVE-STORAGE-001 Step 5); a non-recursive revisit with a longer selection
+    // ends by itself and is not one. The cut treats the load as an unknown reaching
+    // definition: recoverLoadedLocal makes the load its own origin, and stableOwnerSources
+    // leaves the path unresolved, which its consumers (an owner access, an argument window)
+    // read as reaching every array a stable backing move put into an owner (fail-closed).
+    let private growthCycle
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (visiting: Set<PointId * LocalId * PlaceProjection list>)
+        at
+        local
+        localType
+        (selection: PlaceProjection list)
+        =
+        visiting
+        |> Set.exists (fun (point, root, visited) ->
+            point = at
+            && root = local
+            && selection.Length > visited.Length
+            && List.skip (selection.Length - visited.Length) selection = visited
+            && payloadTypeAt
+                typeDefinitions
+                fixedArrays
+                localType
+                (List.take (selection.Length - visited.Length) selection) = Some localType)
+
     let private selectedProductField (fields: (FieldId * MirValue) list) selection =
         match selection with
         | FieldProjection field :: rest ->
@@ -1123,29 +1192,13 @@ module internal BorrowRecovery =
                     | Some(Some(rest, nested)) -> resolve visiting at fallback rest nested
                     | Some None -> Some []
                     | None -> None
-                | MirLoadLocal local when not (Set.contains (at, local, selection) visiting) ->
-                    let source =
-                        { Root = local
-                          Projections = selection }
-
-                    let definitions, _, incoming, _, exact = storesReaching graph at local selection
-
-                    if not exact then
-                        None
-                    else
-                        definitions
-                        |> List.map (fun (definedAt, initializer, path) ->
-                            if startsWith path selection then
-                                resolve
-                                    (Set.add (at, local, selection) visiting)
-                                    definedAt
-                                    (Some source)
-                                    (List.skip path.Length selection)
-                                    initializer
-                            else
-                                None)
-                        |> List.fold (Option.map2 (@)) (Some(if incoming then [ source ] else []))
-                        |> Option.map List.distinct
+                | MirLoadLocal local when
+                    not (Set.contains (at, local, selection) visiting)
+                    && not (
+                        growthCycle typeDefinitions context.Boundary.FixedArrays visiting at local value.Type selection
+                    )
+                    ->
+                    resolveLoad visiting at selection local
                 | MirInvokeSuccess predecessor -> resolveAllocation visiting fallback selection value predecessor
                 | MirUnary(MirSharedRetain, operand) -> resolve visiting at fallback selection operand
                 // A value the body cannot see into (a call result, an operation) owns
@@ -1153,6 +1206,33 @@ module internal BorrowRecovery =
                 // local it is stored in is its stable owner, as for an allocation (WC-13).
                 | MirLoadLocal _ -> None
                 | _ -> fallback |> Option.map List.singleton
+
+        // A load of `local` on `selection` at `at`: the union of what each reaching
+        // definition's initializer resolves to on the rest of the path, plus the load itself
+        // when the value the local holds at function entry reaches it (a parameter).
+        and resolveLoad visiting at selection local =
+            let source =
+                { Root = local
+                  Projections = selection }
+
+            let definitions, _, incoming, _, exact = storesReaching graph at local selection
+
+            if not exact then
+                None
+            else
+                definitions
+                |> List.map (fun (definedAt, initializer, path) ->
+                    if startsWith path selection then
+                        resolve
+                            (Set.add (at, local, selection) visiting)
+                            definedAt
+                            (Some source)
+                            (List.skip path.Length selection)
+                            initializer
+                    else
+                        None)
+                |> List.fold (Option.map2 (@)) (Some(if incoming then [ source ] else []))
+                |> Option.map List.distinct
 
         // An allocation's result is stable backing when it is allocated once and stored
         // into one immutable local; a boxed or retained value resolves its payload.
@@ -2010,6 +2090,12 @@ module internal BorrowRecovery =
         | Some _, paths when paths <> [ [] ] && not paths.IsEmpty ->
             for path in paths do
                 push (value, prefix @ path, selection @ path)
+        // A growing cycle through a recursive type is cut where it returns: the load is its
+        // own origin, as for reaching definitions the graph cannot name.
+        | Some at, _ when
+            growthCycle typeDefinitions context.Boundary.FixedArrays visiting at local value.Type selection
+            ->
+            found.Add(value, prefix, selection, recoveredAt fallback (Some at))
         | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
             let definitions, unknown, incoming, mutations, _ =
                 storesReaching recovery.Graph at local selection

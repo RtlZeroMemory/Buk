@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS2, coordinator-approved amendment K46): a Copy callable member of a recursive node is
+// no obligation root (it was SEM150 before K46). A three-node chain calls each node's callable through the
+// recursion and is reclaimed at scope end; a leak would exit 103.
+module Main;
+type Step = func(i32): i32;
+struct Node { F: Step; Next: Option[Box[Node]]; }
+func Run(node: Node, value: i32): i32
+{
+    let step = node.F;
+    let here = step(value);
+    if node.Next is .Some(next) { return Run(next.Get(), here); }
+    return here;
+}
+func Add1(x: i32): i32 { return x + 1; }
+func Double(x: i32): i32 { return x * 2; }
+export func Main(in storage: Allocator): i32
+{
+    let last = Box[Node].Create(Node { F: Double, Next: .None }) catch { _ => trap, };
+    let middle = Box[Node].Create(Node { F: Add1, Next: .Some(take last) }) catch { _ => trap, };
+    let head = Node { F: Add1, Next: .Some(take middle) };
+    return Run(head, 19);
+}

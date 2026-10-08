@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS4): a SmallList of Box[Node] is an inline element over a storage edge; each node's
+// boxed children are reclaimed.
+module Main;
+import Std.Kernel.{Rejected};
+
+struct Node { Value: i32; Kids: SmallList[Box[Node], 4]; }
+
+func Build(depth: i32, in storage: Allocator): Node
+{
+    var node = Node { Value: 1, Kids: SmallList[Box[Node], 4].Create() };
+    if depth > 0
+    {
+        var i = 0;
+        while i < 3
+        {
+            node.Kids.Add(Box[Node].Create(Build(depth - 1)) catch { _ => panic, }) catch { _ => panic, };
+            i = i + 1;
+        }
+    }
+    return node;
+}
+
+func Count(node: Node): i32
+{
+    var total = node.Value;
+    let kids = node.Kids.AsSpan();
+    var i: usize = 0;
+    while i < kids.Count() { total = total + Count(kids[i].Get()); i = i + 1; }
+    return total;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let root = Build(2);
+    if Count(root) != 13 { return 1; }
+    return 42;
+}

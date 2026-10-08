@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1 boundary): a type that only reaches a recursive component is ordinary.
+module Main;
+
+struct Tree { Label: i32; Children: List[Tree]; }
+struct App { Count: i32; Root: Tree; }
+
+export func Main(in storage: Allocator): i32
+{
+    var app = App { Count: 1, Root: Tree { Label: 41, Children: List[Tree].Create(1) catch { _ => panic, } } };
+    app.Root.Children.AddReserved(Tree { Label: 0, Children: List[Tree].Create(0) catch { _ => panic, } });
+    return app.Root.Label + app.Count;
+}

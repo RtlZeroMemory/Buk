@@ -1,0 +1,3 @@
+module Alpha.Hold;
+import Shapes.{Handle, Tree};
+internal struct HoldA { Item: Tree[Handle]; }

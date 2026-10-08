@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (restores the DERIVE-001 recursive cell): a generic
+// tree through Box derives Eq, Hash and Ord by the least fixed point (T: Eq).
+module Main;
+import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering};
+
+@derive(Ord)
+enum Tag { A, B }
+
+@derive(Eq, Hash, Ord)
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+
+export func Main(in storage: Allocator): i32
+{
+    let leaf: Tree[Tag] = .Leaf(Tag.B);
+    let left: Tree[Tag] = .Branch(Box[Tree[Tag]].Create(.Leaf(Tag.A)) catch { _ => trap, });
+    let same: Tree[Tag] = .Branch(Box[Tree[Tag]].Create(.Leaf(Tag.A)) catch { _ => trap, });
+    let right: Tree[Tag] = .Branch(Box[Tree[Tag]].Create(.Leaf(Tag.B)) catch { _ => trap, });
+    if left != same or not (left < right) or not (leaf < left) { return 1; }
+    if left.Compare(same) != Ordering.Equal { return 2; }
+    _ = left.Hash(HashState.Seed(7));
+    _ = right.Hash(HashState.Seed(7));
+    return 42;
+}

@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM150 @ 7:23
+// RECURSIVE-STORAGE-001 (RS2): a concrete application of a storage-recursive template that carries an obligation is reported at the syntax that requests it, not at the template.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+struct Forest { Root: Tree[Handle]; }
+export func Main(): i32 { return 42; }

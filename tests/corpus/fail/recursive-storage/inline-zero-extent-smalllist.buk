@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM044 @ 5:1
+// RECURSIVE-STORAGE-001 (RS1): a zero-capacity SmallList element is an inline edge (previously SEM150).
+module Main;
+struct Node { Items: SmallList[Node, 0]; V: i32; }
+export func Main(): i32 { return 42; }

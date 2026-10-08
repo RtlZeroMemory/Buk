@@ -541,6 +541,43 @@ type ModulePackageTests() =
                 Assert.Contains("module Main (src/main.buk)", diagnostic.Message)
         | other -> failwithf "expected SEM363 and SEM369, got %A" other
 
+    // RECURSIVE-STORAGE-001 (RS2, RS8): the SEM150 reports of one obligation-carrying
+    // application requested from two members are ordered by the package source path, then
+    // offset. The module names sort the other way (src/a.buk declares Zeta.Hold, src/z.buk
+    // declares Alpha.Hold), and the later file's report has the smaller offset, so neither
+    // module-name nor offset order passes.
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``recursive storage reports follow the package source path order``() =
+        let first =
+            "// a longer header comment that moves the request past the other file's\nmodule Zeta.Hold;\nimport Shapes.{Handle, Tree};\ninternal struct HoldZ { Item: Tree[Handle]; }\n"
+
+        let second =
+            "module Alpha.Hold;\nimport Shapes.{Handle, Tree};\ninternal struct HoldA { Item: Tree[Handle]; }\n"
+
+        let root =
+            writePackage
+                "modules-recursive-order"
+                executable
+                [ "src/main.buk", "module Main;\n\nexport func Main(): i32 { return 42; }\n"
+                  "src/shapes.buk",
+                  "module Shapes;\n@must_drop internal struct Handle { Id: i32; @cleanup func Close(take self) { return; } }\ninternal struct Tree[T] { Value: T; Kids: List[Tree[T]]; }\n"
+                  "src/z.buk", second
+                  "src/a.buk", first ]
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let reported =
+            report.Diagnostics
+            |> List.filter (fun value -> value.Id = "SEM150")
+            |> List.map (fun value -> value.File, value.Range |> Option.map _.Start)
+
+        Assert.Equal<(string option * int option) list>(
+            [ Some "src/a.buk", Some(first.IndexOf "Tree[Handle]")
+              Some "src/z.buk", Some(second.IndexOf "Tree[Handle]") ],
+            reported
+        )
+
     [<Fact; Trait("Category", "Native")>]
     member _.``semantic reports name the member file of each diagnostic and fix``() =
         let scale =

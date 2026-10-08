@@ -1,0 +1,52 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS2 boundary): a List of MustDrop holders that each own a recursive Tree, discharged by
+// its policy: the policy runs once per element and every Tree is reclaimed once.
+module Main;
+import Std.Kernel.{Discharge};
+import Std.Sync.{LoadOrder, RmwOrder};
+
+struct Flag { Hit: Atomic[i32]; }
+struct Tree { Label: i32; Children: List[Tree]; }
+
+@must_drop struct Holder
+{
+    F: Shared[Flag];
+    T: Tree;
+    @cleanup func Close(take self) { return match self { Holder { F: f, T: t } => Finish(take f, take t), }; }
+}
+
+func Finish(take f: Shared[Flag], take t: Tree) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+
+enum HolderDischarge { Policy }
+conform HolderDischarge to Discharge[Holder]
+{
+    func Discharge(take value: Holder) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+
+func Leaf(label: i32, in storage: Allocator): Tree
+{
+    return Tree { Label: label, Children: List[Tree].Create(0) catch { _ => panic, } };
+}
+
+func Run(flag: Shared[Flag], using policy: HolderDischarge, in storage: Allocator)
+{
+    var first = Leaf(1);
+    first.Children.Reserve(1) catch { _ => panic, };
+    first.Children.AddReserved(Leaf(2));
+    let second = Leaf(3);
+    use holders = List[Holder].Create(2) catch { _ => panic, };
+    holders.AddReserved(Holder { F: flag.Retain(), T: take first });
+    holders.AddReserved(Holder { F: flag.Retain(), T: take second });
+    holders.DischargeRemaining();
+}
+
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(40) }) catch { _ => panic, };
+    Run(flag, policy: HolderDischarge.Policy);
+    return Hits(flag);
+}

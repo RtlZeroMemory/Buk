@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM080 @ 7:1
+// RECURSIVE-STORAGE-001 (RS6): the same mutual growth is SEM080 even when neither template is instantiated.
+module Main;
+struct Holder[T] { V: T; }
+struct A[T] { Value: T; Next: Option[Box[B[Holder[T]]]]; }
+struct B[T] { Value: T; Next: Option[Box[A[T]]]; }
+export func Main(): i32 { return 42; }

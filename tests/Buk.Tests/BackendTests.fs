@@ -583,9 +583,7 @@ type BackendTests() =
         // exists. Repetition then exercises another context with unrelated facts.
         for _ in 1..3 do
             match Backend.render unit with
-            | Error problem ->
-                Assert.Contains("LLVM002 invariant:", problem)
-                Assert.Contains("LLVM003", problem)
+            | Error problem -> Assert.StartsWith("LLVM003 value cleanup emission exceeds", problem)
             | Ok _ -> failwith "exponential cleanup emission was admitted"
 
             let unrelated =
@@ -1015,3 +1013,326 @@ type BackendTests() =
         )
 
         Assert.Empty plan.SdkLibraries
+
+    // RECURSIVE-STORAGE-001 evidence item 5 (RS4): one private reclaim routine per recursive
+    // cleanup component, named by its component index (stable: byte-identical IR across runs). A
+    // linked list, a mutual forest and a generic tree at one argument are three components.
+    [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
+    member _.``recursive reclaim routines are one per component with stable names``() =
+        let root =
+            Helpers.tempKernelSourcePackage
+                "module Main; struct Node { Value: i32; Next: Option[Box[Node]]; } struct Forest { Trees: List[Tree]; } struct Tree { Label: i32; Sub: Option[Box[Forest]]; } union G[T] { Leaf(T), Branch(Box[G[T]]) } func Make(in storage: Allocator): i32 { let n = Node { Value: 1, Next: .None }; let f = Forest { Trees: List[Tree].Create(0) catch { _ => trap, } }; let g: G[i32] = .Leaf(1); return 42; } export func Main(in storage: Allocator): i32 { return Make(); }"
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let emit () =
+            Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let first = emit ()
+
+        let routines =
+            Text.RegularExpressions.Regex.Matches(first, @"define private void @(buk_reclaim_recursive_\d+)\(")
+            |> Seq.map _.Groups[1].Value
+            |> Seq.toList
+
+        Assert.Equal(3, routines.Length)
+        Assert.Equal(3, routines |> List.distinct |> List.length)
+
+        Assert.Equal(first, emit ())
+
+    // RECURSIVE-STORAGE-001 evidence item 5 (c), as amended: the backend trusts no forged
+    // recursive cleanup plan. The program's one recursive component (Node through Link) is
+    // obligation-free; the Handle reaches no component. Blocking that component, moving its
+    // owner to another component, dropping the obligation types or dropping the MustDrop
+    // payload types all fail admission (LLVM001) before emission, because admission replans
+    // and compares. So no admitted plan reaches the recursive cut's LLVM003 backstop; it is
+    // reachable only through a binder route that is missing (spec section 2).
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``forged recursive cleanup plans fail admission before emission``() =
+        let source =
+            "module Main; @must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } } union Link[T] { End, More(Box[T]) } struct Node { Value: i32; Next: Link[Node]; } struct Holder { H: Handle; } func Hold(take h: Holder) { match h { Holder { H: handle } => handle.Close(), }; } export func Main(in storage: Allocator): i32 { let n = Node { Value: 1, Next: Link[Node].End }; Hold(Holder { H: Handle { Id: 1 } }); return 42; }"
+
+        let unit =
+            Helpers.codegenReadySource source |> Abi.plan Helpers.target |> Helpers.get
+
+        Backend.render unit |> Helpers.get |> ignore
+        let cleanup = unit.Layout.Cleanup
+        let recursive = cleanup.Recursive
+        Assert.NotEmpty recursive.Components
+
+        let flip =
+            recursive.Components
+            |> List.map (fun component' ->
+                { component' with
+                    Blocked = not component'.Blocked })
+
+        let reject (forged: CleanupDependencyPlan) =
+            let candidate =
+                { unit with
+                    Layout = { unit.Layout with Cleanup = forged } }
+
+            Assert.True(Abi.admit candidate |> Option.isNone)
+
+            match Backend.render candidate with
+            | Error message -> Assert.StartsWith("LLVM001", message)
+            | Ok _ -> failwith "a forged recursive cleanup plan reached LLVM emission"
+
+        reject
+            { cleanup with
+                Recursive = { recursive with Components = flip } }
+
+        reject
+            { cleanup with
+                Recursive =
+                    { recursive with
+                        OwnerComponent = recursive.OwnerComponent |> Map.map (fun _ id -> id + 1) } }
+
+        reject
+            { cleanup with
+                Recursive =
+                    { recursive with
+                        ObligationTypes = Set.empty } }
+
+        reject
+            { cleanup with
+                MustDropTypes = Set.empty }
+
+    // RECURSIVE-STORAGE-001 evidence item 5 (b) and (d): the cleanup plan over forged MIR,
+    // which no admitted program can produce (the MIR value-cycle verifier and SEM044 come
+    // first). (b) A cycle of plain structs is "LLVM003 inline recursive cleanup graph", while
+    // the same cycle through a Box is one recursive component whose owner is the Box. (d)
+    // Depth admission weighs a recursive component by its longest inline path once its
+    // owners' payload edges are removed, not by its member count: a component whose longest
+    // path is 12 types (Node, ten inline links, the Box) among 18 members admits a chain of
+    // 500 plain wrappers above it (512) and refuses 501.
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``the cleanup plan refuses inline cycles and weighs recursive components by their inline path``() =
+        let mir =
+            Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+            |> Pipeline.value
+
+        let definition id name kind (fields: TypeId list) : MirTypeDefinition =
+            { TypeId = TypeId.create id
+              Name = name
+              Kind = kind
+              Representation = None
+              Sealed = false
+              InlineOpaque = false
+              ModuleOwned = false
+              MoveOnlyRoot = false
+              MustDropRoot = false
+              NoSendRoot = false
+              NoSuspendRoot = false
+              Fields =
+                fields
+                |> List.mapi (fun index target ->
+                    ({ FieldId = FieldId.create (id * 100 + index)
+                       Name = $"F{index}"
+                       Type = target }
+                    : MirFieldDefinition))
+              Cases = []
+              FiniteScalar = None }
+
+        let plan types =
+            LayoutPlanning.cleanupPlan { mir with Types = mir.Types @ types }
+
+        let structs (first: int) count next =
+            [ for index in 0 .. count - 1 ->
+                  let target =
+                      if index = count - 1 then
+                          next
+                      else
+                          TypeId.create (first + index + 1)
+
+                  definition (first + index) $"S{first + index}" MirStruct [ target ] ]
+
+        // (b) A -> B -> A inline: no owner breaks the cycle.
+        match plan (structs 900000 2 (TypeId.create 900000)) with
+        | Error message -> Assert.Equal("LLVM003 inline recursive cleanup graph", message)
+        | Ok _ -> failwith "an inline-only cleanup cycle was planned"
+
+        // The same pair through a Box: one unblocked component, cut at the Box.
+        let boxed = TypeId.create 900102
+
+        match
+            plan (
+                structs 900100 2 boxed
+                @ [ definition 900102 "Box" (MirBox(TypeId.create 900100)) [] ]
+            )
+        with
+        | Ok cleanup ->
+            let component' =
+                cleanup.Recursive.Components
+                |> List.find (fun candidate -> List.contains boxed candidate.Members)
+
+            Assert.Equal<TypeId list>([ boxed ], component'.Owners)
+            Assert.False component'.Blocked
+        | Error message -> failwith message
+
+        // (d) Node -> I1..I10 -> Box[Node] (longest inline path 12) and Node -> J1..J5 ->
+        // Box[Node] (7): 18 members. Wrappers W1..Wm each hold the previous one, W1 the Node.
+        let node = 910000
+
+        let cycle =
+            [ definition node "Node" MirStruct [ TypeId.create 910001; TypeId.create 910101 ] ]
+            @ structs 910001 10 (TypeId.create 910011)
+            @ [ definition 910011 "BoxA" (MirBox(TypeId.create node)) [] ]
+            @ structs 910101 5 (TypeId.create 910106)
+            @ [ definition 910106 "BoxB" (MirBox(TypeId.create node)) [] ]
+
+        let wrappers count =
+            [ for index in 1..count ->
+                  let held = if index = 1 then node else 920000 + index - 1
+                  definition (920000 + index) $"W{index}" MirStruct [ TypeId.create held ] ]
+
+        match plan (cycle @ wrappers 500) with
+        | Ok cleanup ->
+            let recursive =
+                cleanup.Recursive.Components
+                |> List.find (fun candidate -> List.contains (TypeId.create node) candidate.Members)
+
+            Assert.Equal(18, recursive.Members.Length)
+        | Error message -> failwith $"a cleanup depth of 512 was refused: {message}"
+
+        match plan (cycle @ wrappers 501) with
+        | Error message -> Assert.Equal("LLVM003 value cleanup nesting exceeds the admitted backend depth", message)
+        | Ok _ -> failwith "a cleanup depth of 513 was admitted"
+
+    // RECURSIVE-STORAGE-001 AST-scale acceptance (Step 5): six mutually recursive unions and
+    // structs with derived Eq form one component. The program builds in well under 120 s with
+    // exactly one reclaim routine, runs, and its check stays within twice the MIR work recorded
+    // when the slice landed (165,465), so the Step 5 walkers do not blow up on a dense component.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an AST-scale recursive component builds with one routine and bounded MIR work``() =
+        let root =
+            Helpers.tempKernelSourcePackage
+                """module Main;
+import Std.Kernel.{Eq};
+
+@derive(Eq) union Expr { Name(u32), Call(Box[Expr], List[Expr]), Lambda(List[Pattern], Box[Block]), Typed(Box[Expr], Box[Type]) }
+@derive(Eq) union Stmt { Let(Pattern, Expr), Do(Expr), Nested(Block) }
+@derive(Eq) union Decl { Func(u32, List[Pattern], Type, Block), Alias(u32, Type) }
+@derive(Eq) union Type { Named(u32), Apply(Box[Type], List[Type]), Fn(List[Type], Box[Type]), Typeof(Box[Expr]) }
+@derive(Eq) union Pattern { Bind(u32), Tuple(List[Pattern]), Annot(Box[Pattern], Box[Type]), Guard(Box[Expr]) }
+@derive(Eq) struct Block { Stmts: List[Stmt]; Decls: List[Decl]; Result: Box[Expr]; }
+
+func BoxExpr(take value: Expr, in storage: Allocator): Box[Expr]
+{
+    return Box[Expr].Create(take value) catch { _ => panic, };
+}
+
+func BoxType(take value: Type, in storage: Allocator): Box[Type]
+{
+    return Box[Type].Create(take value) catch { _ => panic, };
+}
+
+func Leaf(id: u32, in storage: Allocator): Block
+{
+    let stmts = List[Stmt].Create(0) catch { _ => panic, };
+    let decls = List[Decl].Create(0) catch { _ => panic, };
+    let result = BoxExpr(Expr.Name(id));
+    return Block { Stmts: take stmts, Decls: take decls, Result: take result };
+}
+
+func Arguments(seed: u32, in storage: Allocator): List[Expr]
+{
+    var args = List[Expr].Create(2) catch { _ => panic, };
+    args.AddReserved(Expr.Name(seed));
+    let inner = BoxExpr(Expr.Name(3));
+    let typed = BoxType(Type.Typeof(take inner));
+    let operand = BoxExpr(Expr.Name(2));
+    args.AddReserved(Expr.Typed(take operand, take typed));
+    return args;
+}
+
+func Parameters(in storage: Allocator): List[Pattern]
+{
+    var parameters = List[Pattern].Create(2) catch { _ => panic, };
+    parameters.AddReserved(Pattern.Bind(4));
+    let guard = BoxExpr(Expr.Name(5));
+    let annotated = Box[Pattern].Create(Pattern.Guard(take guard)) catch { _ => panic, };
+    let annotation = BoxType(Type.Named(6));
+    parameters.AddReserved(Pattern.Annot(take annotated, take annotation));
+    return parameters;
+}
+
+func FnType(in storage: Allocator): Type
+{
+    var arguments = List[Type].Create(1) catch { _ => panic, };
+    arguments.AddReserved(Type.Named(7));
+    let head = BoxType(Type.Named(8));
+    let applied = List[Type].Create(0) catch { _ => panic, };
+    let result = BoxType(Type.Apply(take head, take applied));
+    return Type.Fn(take arguments, take result);
+}
+
+func Sample(seed: u32, in storage: Allocator): Block
+{
+    let args = Arguments(seed);
+    let callee = BoxExpr(Expr.Name(1));
+    let call = Expr.Call(take callee, take args);
+
+    var stmts = List[Stmt].Create(3) catch { _ => panic, };
+    stmts.AddReserved(Stmt.Let(Pattern.Bind(9), take call));
+    stmts.AddReserved(Stmt.Do(Expr.Name(10)));
+    let nested = Leaf(11);
+    stmts.AddReserved(Stmt.Nested(take nested));
+
+    var decls = List[Decl].Create(2) catch { _ => panic, };
+    let fnType = FnType();
+    decls.AddReserved(Decl.Alias(12, take fnType));
+    let parameters = Parameters();
+    let funcBody = Leaf(15);
+    decls.AddReserved(Decl.Func(13, take parameters, Type.Named(14), take funcBody));
+
+    var lambdaParameters = List[Pattern].Create(1) catch { _ => panic, };
+    let empty = List[Pattern].Create(0) catch { _ => panic, };
+    lambdaParameters.AddReserved(Pattern.Tuple(take empty));
+    let body = Box[Block].Create(Leaf(16)) catch { _ => panic, };
+    let result = BoxExpr(Expr.Lambda(take lambdaParameters, take body));
+    return Block { Stmts: take stmts, Decls: take decls, Result: take result };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let first = Sample(1);
+    let second = Sample(1);
+    let third = Sample(2);
+    if first != second { return 1; }
+    if first == third { return 2; }
+    if not (third == third) { return 3; }
+    return 42;
+}"""
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let watch = Diagnostics.Stopwatch.StartNew()
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        watch.Stop()
+        Assert.True(watch.Elapsed.TotalSeconds < 120.0, $"AST build took {watch.Elapsed.TotalSeconds} s")
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let llvm = Service.emitLlvm manifest |> Helpers.get
+
+        Assert.Single(Text.RegularExpressions.Regex.Matches(llvm, @"define private void @buk_reclaim_recursive_\d+\("))
+        |> ignore
+
+        let sample = Path.Combine(root, "requests.json")
+        Service.measureSessionRequests manifest sample |> Helpers.get |> ignore
+        use document = Text.Json.JsonDocument.Parse(File.ReadAllText sample)
+
+        let mirWork =
+            document.RootElement.GetProperty("sessionOperations").EnumerateArray()
+            |> Seq.filter (fun operation -> operation.GetProperty("label").GetString() = "cold-check")
+            |> Seq.collect (fun operation -> operation.GetProperty("requestWork").EnumerateArray())
+            |> Seq.filter (fun counter -> counter.GetProperty("name").GetString() = "mir-work")
+            |> Seq.map (fun counter -> counter.GetProperty("value").GetInt64())
+            |> Seq.exactlyOne
+
+        Assert.True(mirWork > 0L && mirWork <= 2L * 165465L, $"AST check MIR work {mirWork}")

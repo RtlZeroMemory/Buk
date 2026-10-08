@@ -300,7 +300,11 @@ Suspending state machines, runtime/domain/view operations, captured capability
 representation, fixed-array address/index operations, and memory/control flow.
 StorageReclaim is Direct, infallible, noalloc, no_panic, no_trap, may specialize
 to no-op for grouped backing, and never recursively discharges semantic
-elements. A raw `[T; N]` owns no separate StorageReclaim plan. Resource array
+elements. It reclaims the backing of every storage owner the final owner
+transitively owns, nested and recursive owners included: a recursive owner's
+reclaim is one per-component reclaim routine that the backend elaborates from the
+layout plan's recursive components, so MIR adds no operation for it. A raw
+`[T; N]` owns no separate StorageReclaim plan. Resource array
 prefix cleanup/disposition is semantic ownership work proved before Primitive;
 it is not converted into a universal destructor table. There is no runtime
 semantic cleanup armed flag. Trap lowers as a fatal terminator without a cleanup

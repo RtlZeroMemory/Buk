@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM321 @ 14:23
+// RECURSIVE-STORAGE-001 (RS2, coordinator-approved amendment K46, claim (ii)): an ownership-bearing closure (it
+// takes an owned List) stored in a recursive node's field is SEM321, so no
+// closure that needs its environment reclaimed reaches recursive storage through a field.
+module Main;
+type Work = func take(): usize;
+struct Node { W: Work; Next: Option[Box[Node]]; }
+export func Main(in storage: Allocator): i32
+{
+    let items = List[i32].Create(2) catch { _ => trap, };
+    let w: Work = [take items] || items.Count();
+    let n = Node { W: take w, Next: .None };
+    return 42;
+}

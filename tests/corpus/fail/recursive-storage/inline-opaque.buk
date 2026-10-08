@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM044 @ 6:1
+// expect-error: SEM044 @ 7:1
+// RECURSIVE-STORAGE-001 (RS1): an opaque representation is an inline edge; both members of the inline cycle are reported.
+module Main;
+opaque Bad: Node;
+struct Node { B: Bad; }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS7): a SmallList iterator over storage-owning elements consumed past its first
+// element and then dropped: the moved-out element is reclaimed at its own scope end and the remaining ones by
+// the iterator's implicit discharge, so nothing leaks (exit 103 before RS7). SmallList has no source
+// DischargeRemaining for an obligation-free payload; the method exists only for MustDrop payloads.
+module Main;
+import Std.Kernel.{Rejected};
+
+export func Main(in storage: Allocator): i32
+{
+    var outer = SmallList[List[u8], 3].Create();
+    outer.Add(List[u8].Create(4) catch { _ => panic, }) catch { _ => panic, };
+    outer.Add(List[u8].Create(8) catch { _ => panic, }) catch { _ => panic, };
+    outer.Add(List[u8].Create(16) catch { _ => panic, }) catch { _ => panic, };
+    var it = outer.IntoIter();
+    var first: usize = 0;
+    if it.Next() is .Some(take list) { first = list.Capacity(); }
+    if first != 4 { return 1; }
+    return 42;
+}

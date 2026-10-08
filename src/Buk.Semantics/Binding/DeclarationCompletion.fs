@@ -24,6 +24,22 @@ module internal DeclarationCompletion =
     exception private PendingConstantDependency of ConstantOwner * string
     type private ConstantKey = ConstantOwner * string
 
+    // What the current type normalization demands applications for (RS2, RS6). A source
+    // request records the innermost normalization site as a request syntax; a template
+    // member's resolution and a materialization's substitution record the GR1 member site;
+    // a materialization also links each new application to the one it materializes, and
+    // instantiated generic bodies record neither (their types are not source requests).
+    type ApplicationDemand =
+        { Parent: TypeId option
+          Member: (TypeId * int) option
+          RecordsRequests: bool }
+
+    // A source range at which types are normalized (RS2). Written type syntax names each
+    // application it contains at its own syntax; an inferred site (a call, or a substituted
+    // arm or instantiated body type) has no syntax for the applications its type contains.
+    [<Struct>]
+    type NormalizationSite = { Range: TextRange; Written: bool }
+
     // These are shared owner references and current facts, never copied tables or
     // a service registry. Context is the one declaration-side ID authority cursor;
     // even shape and ownership demands may advance it before returning a failure.
@@ -31,14 +47,19 @@ module internal DeclarationCompletion =
         { CheckInferenceWork: unit -> unit
           mutable Context: SemanticContext
           mutable ResolvingTypeDepth: int
-          // The source ranges of the type syntax being resolved, innermost first. A type
-          // normalization failure is reported at the innermost one; with none it is
-          // package-level, never a guessed position.
-          NormalizationSites: Stack<TextRange>
+          // The sites of the types being normalized, innermost first. A type normalization
+          // failure is reported at the innermost one; with none it is package-level, never
+          // a guessed position.
+          NormalizationSites: Stack<NormalizationSite>
           // First real source demand for a completed application, retained until
           // final type admission; synthetic/imported origins never fabricate one.
           TypeApplicationOrigins: Dictionary<TypeId, TextRange>
           FunctionApplicationOrigins: Dictionary<FunctionId, TextRange>
+          mutable ApplicationDemand: ApplicationDemand
+          // GR1 over type applications (RS6): each application's demander, site and size.
+          TypeGrowth: InstantiationGrowth.Ledger<TypeId, TypeApplicationSite>
+          // The applications GR1 refused to materialize (SEM080 was reported).
+          GrowingApplications: HashSet<TypeId>
           // Actual call values distinguish closure resources from their callable
           // type. The retained body adapter sets and clears this same evidence.
           mutable DefaultNoopEvidence: BoundExpression list option
@@ -399,17 +420,34 @@ module internal DeclarationCompletion =
         DeclarationIndex.tryTemplate state.SourceTemplates typeId
 
 
-    /// Runs `resolve` with `range` as the innermost normalization site.
-    let atNormalizationSite (state: State) (range: TextRange option) resolve =
+    /// Runs `resolve` under `demand` (RS2, RS6) and restores the enclosing demand.
+    let withApplicationDemand (state: State) (demand: ApplicationDemand) resolve =
+        let enclosing = state.ApplicationDemand
+        state.ApplicationDemand <- demand
+
+        try
+            resolve ()
+        finally
+            state.ApplicationDemand <- enclosing
+
+    let private atNormalizationSite (state: State) written (range: TextRange option) resolve =
         match range with
         | None -> resolve ()
         | Some range ->
-            state.NormalizationSites.Push range
+            state.NormalizationSites.Push { Range = range; Written = written }
 
             try
                 resolve ()
             finally
                 state.NormalizationSites.Pop() |> ignore
+
+    /// Runs `resolve` with the type syntax at `range` as the innermost normalization site.
+    let private atWrittenSite state range resolve =
+        atNormalizationSite state true range resolve
+
+    /// Runs `resolve` with `range`, whose types are inferred, as the innermost normalization site.
+    let private atInferredSite state range resolve =
+        atNormalizationSite state false range resolve
 
     let withTypeDiagnostics (state: State) resolve =
         let firstProblem = state.Errors.Count
@@ -524,6 +562,50 @@ module internal DeclarationCompletion =
     let bindConstantRecipeWithKey state bindInitializer preparedKey request =
         bindConstantRecipeWithConstraints state bindInitializer [] preparedKey request
 
+    // The component identities of a type for the instantiation-size measure (GR1):
+    // application arguments, tuple elements, fixed-array elements and callable members.
+    let private growthChildren (state: State) typeId =
+        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+        | true, application -> application.Arguments
+        | _ -> SemanticTypeCatalog.growthComponents state.TypeCatalog typeId
+
+    let private applicationGrowthSize (state: State) (arguments: TypeId list) =
+        InstantiationGrowth.size (growthChildren state) (SemanticTypeCatalog.growthWeight state.TypeCatalog) arguments
+
+    // The innermost normalization site is a request syntax of `application` when the
+    // current demand is a source request (RS2); repeated requests at one syntax count once.
+    let private recordRequest (state: State) (application: TypeApplicationDraft) =
+        if state.ApplicationDemand.RecordsRequests && state.NormalizationSites.Count > 0 then
+            let origin = state.NormalizationSites.Peek().Range
+
+            if
+                not (SyntheticOrigin.isSynthetic origin)
+                && not (List.contains origin application.Requests)
+            then
+                application.Requests <- application.Requests @ [ origin ]
+
+    // The demand chain and source requests of `typeId`'s application, if it is one.
+    let private recordDemand (state: State) (application: TypeApplicationDraft) =
+        let demand = state.ApplicationDemand
+
+        let site =
+            match demand.Member with
+            | Some(declaration, member') ->
+                TemplateMemberSite(
+                    declaration,
+                    member',
+                    SemanticTypeCatalog.templateId state.Builtins application.Template
+                )
+            | None -> SourceTypeRequest
+
+        InstantiationGrowth.record
+            state.TypeGrowth
+            application.TypeId
+            demand.Parent
+            site
+            (applicationGrowthSize state application.Arguments)
+            application.Arguments
+
     let finishNormalization (state: State) (outcome: TypeNormalization.Outcome<'Value>) =
         // Shape and proof requests can allocate before reporting a failure.
         // Adopt the context first, then retain every discovered application.
@@ -533,8 +615,12 @@ module internal DeclarationCompletion =
         let firstApplication = applications.Count
         DeclarationIndex.adoptApplications state.SourceApplications state.TypeCatalog state.Normalization state.Builtins
 
+        for index in firstApplication .. applications.Count - 1 do
+            recordDemand state applications[index]
+            recordRequest state applications[index]
+
         if state.NormalizationSites.Count > 0 then
-            let origin = state.NormalizationSites.Peek()
+            let origin = state.NormalizationSites.Peek().Range
 
             if not (SyntheticOrigin.isSynthetic origin) then
                 for index in firstApplication .. applications.Count - 1 do
@@ -547,13 +633,12 @@ module internal DeclarationCompletion =
             let problem =
                 TypeSyntaxBinding.normalizationProblem
                     state.Tree
-                    (DeclarationIndex.templatesById state.SourceTemplates)
                     state.Normalization
                     (InterfaceBinding.definitions state.InterfaceCompletions)
                     (if state.NormalizationSites.Count = 0 then
                          None
                      else
-                         Some(state.NormalizationSites.Peek()))
+                         Some(state.NormalizationSites.Peek().Range))
                     failure
 
             if not (state.Errors.Contains problem) then
@@ -561,11 +646,43 @@ module internal DeclarationCompletion =
 
         outcome.Value
 
+    // The applications a source request of a type requests (RS2). Written type syntax
+    // requests only the application it names, the type itself when it is one: each nested
+    // application was requested at its own syntax, so one written type is one request of
+    // each application in it. An inferred type, such as the call result `(Tree[Handle], i32)`
+    // of a generic function, may contain applications adopted earlier without a request,
+    // so its site requests every application the type contains: the type itself and those
+    // reached through its components (application arguments, tuple and fixed-array
+    // elements, callable contracts). A seen set bounds the walk on recursive arguments.
+    let private recordTypeRequests (state: State) typeId =
+        if state.ApplicationDemand.RecordsRequests && state.NormalizationSites.Count > 0 then
+            let drafts = DeclarationIndex.applicationsById state.SourceApplications
+
+            if state.NormalizationSites.Peek().Written then
+                match drafts.TryGetValue typeId with
+                | true, application -> recordRequest state application
+                | _ -> ()
+            else
+                let seen = HashSet<TypeId>()
+                let pending = Stack<TypeId>([ typeId ])
+
+                while pending.Count > 0 do
+                    let current = pending.Pop()
+
+                    if seen.Add current then
+                        match drafts.TryGetValue current with
+                        | true, application -> recordRequest state application
+                        | _ -> ()
+
+                        for child in growthChildren state current do
+                            pending.Push child
+
     let finishTypeNormalization state outcome =
         let typeId: TypeId = finishNormalization state outcome
+        recordTypeRequests state typeId
 
         if state.NormalizationSites.Count > 0 then
-            let origin = state.NormalizationSites.Peek()
+            let origin = state.NormalizationSites.Peek().Range
 
             if not (SyntheticOrigin.isSynthetic origin) then
                 state.TypeApplicationOrigins.TryAdd(typeId, origin) |> ignore
@@ -767,7 +884,7 @@ module internal DeclarationCompletion =
         if not (Map.containsKey name.Text substitution) then
             admitModuleScope state name.Text name.Range
 
-        (atNormalizationSite state (Some name.Range)) (fun () ->
+        (atWrittenSite state (Some name.Range)) (fun () ->
             if Map.containsKey name.Text substitution then
                 (resolveNonAliasNameWithConstraints state bindInitializer constraints)
                     constantScope
@@ -1021,7 +1138,7 @@ module internal DeclarationCompletion =
         (syntax: TypeSyntax option)
         =
         (withTypeDiagnostics state) (fun () ->
-            (atNormalizationSite state (syntax |> Option.map _.Range)) (fun () ->
+            (atWrittenSite state (syntax |> Option.map _.Range)) (fun () ->
                 match syntax with
                 | Some syntax when state.DerivedTypeReferences.ContainsKey syntax ->
                     let identity = state.DerivedTypeReferences[syntax]
@@ -1286,18 +1403,30 @@ module internal DeclarationCompletion =
         let draft, opaqueType =
             TypeDefinitions.prepareDefinition state.Tree header packingValue
 
+        // Each stored member resolves at its GR1 member site (RS6), numbered as the
+        // definition stores them: the opaque representation, fields, then case payloads.
+        let mutable member' = 0
+
+        let resolveMember (syntax: TypeSyntax) =
+            let index = member'
+            member' <- member' + 1
+
+            withApplicationDemand
+                state
+                { Parent = None
+                  Member = Some(header.TypeId, index)
+                  RecordsRequests = true }
+                (fun () ->
+                    (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some syntax))
+
         match opaqueType with
         | None -> ()
         | Some syntax ->
-            let result =
-                (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some syntax)
-
+            let result = resolveMember syntax
             state.Context <- TypeDefinitions.finishOpaque draft syntax result state.Context
 
         for field in header.Syntax.Fields do
-            let result =
-                (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some field.Type)
-
+            let result = resolveMember field.Type
             state.Context <- TypeDefinitions.finishField draft field result state.Context
 
         for case in header.Syntax.Cases do
@@ -1308,12 +1437,7 @@ module internal DeclarationCompletion =
             | None -> ()
             | Some pending ->
                 for index, syntax in demands |> List.indexed do
-                    let result =
-                        (resolveTypeWithConstraints state bindInitializer constraints)
-                            Map.empty
-                            substitution
-                            (Some syntax)
-
+                    let result = resolveMember syntax
                     state.Context <- TypeDefinitions.finishPayload draft pending index syntax result state.Context
 
                 TypeDefinitions.finishCase draft pending
@@ -3110,9 +3234,52 @@ module internal DeclarationCompletion =
             finally
                 FunctionSignatures.leaveSignature state.FunctionSignatures declaration.FunctionId
 
-    and substituteType (state: State) substitution visiting typeId =
-        TypeNormalization.substitute state.Normalization state.Context substitution visiting typeId
+    and substituteType (state: State) substitution typeId =
+        TypeNormalization.substitute state.Normalization state.Context substitution typeId
         |> (finishTypeNormalization state)
+
+    // GR1 over type applications (RS6): an application whose demand chain already holds
+    // an application of the same template, demanded by the same template member, with
+    // strictly smaller arguments re-enters that member forever. It is SEM080 at the
+    // declaring template (once per growing cycle) and is never materialized, so it
+    // demands nothing further and the application closure ends.
+    and refusesGrowingApplication (state: State) (application: TypeApplicationDraft) =
+        if state.GrowingApplications.Contains application.TypeId then
+            true
+        else
+            match InstantiationGrowth.tryEntry state.TypeGrowth application.TypeId with
+            | Some({ Parent = Some _ } as entry) ->
+                match InstantiationGrowth.tryGrowingAncestor state.TypeGrowth entry.Parent entry.Site entry.Size with
+                | None -> false
+                | Some(earlier, cycle) ->
+                    state.GrowingApplications.Add application.TypeId |> ignore
+
+                    if InstantiationGrowth.claimReport state.TypeGrowth cycle then
+                        let describe = typeDisplay state
+
+                        let declaration =
+                            match entry.Site with
+                            | TemplateMemberSite(declaration, _, _) -> Some declaration
+                            | SourceTypeRequest -> None
+
+                        let origin =
+                            declaration
+                            |> Option.bind (DeclarationIndex.tryTemplate state.SourceTemplates)
+                            |> Option.map _.Syntax.Range
+
+                        let earlierArguments = earlier.Arguments |> List.map describe |> String.concat ", "
+
+                        let message =
+                            $"generic application has expanding recursive value layout: '{describe application.TypeId}' re-enters its template with larger arguments than [{earlierArguments}]"
+
+                        state.Errors.Add(
+                            match origin with
+                            | Some origin -> diagnostic "SEM080" state.Tree origin message
+                            | None -> packageDiagnostic "SEM080" message
+                        )
+
+                    true
+            | _ -> false
 
     and materializeApplication (state: State) application =
         if not (TypeDefinitions.hasApplication state.ApplicationDefinitions application.TypeId) then
@@ -3129,6 +3296,7 @@ module internal DeclarationCompletion =
                 TypeDefinitions.nominalFailed state.TypeDefinitions applicationTemplate
                 ->
                 ()
+            | DeclaredTemplate _ when (refusesGrowingApplication state) application -> ()
             | DeclaredTemplate applicationTemplate ->
                 let template = TypeDefinitions.template state.TypeDefinitions applicationTemplate
 
@@ -3137,15 +3305,29 @@ module internal DeclarationCompletion =
                         ((DeclarationIndex.templatesById state.SourceTemplates)[applicationTemplate]).Parameters
                         application
 
+                // Each substituted member demands its applications on behalf of this one,
+                // at that member's GR1 site (RS6).
+                let substituteMember member' typeId =
+                    withApplicationDemand
+                        state
+                        { Parent = Some application.TypeId
+                          Member = Some(applicationTemplate, member')
+                          RecordsRequests = false }
+                        (fun () -> (substituteType state) substitution typeId)
+
+                let mutable member' = 0
+
                 let cloneField field =
                     let fieldId, next =
                         TypeDefinitions.prepareMaterializedField draft field state.Context
 
                     state.Context <- next
+                    let type' = substituteMember member' field.Type
+                    member' <- member' + 1
 
                     { field with
                         FieldId = fieldId
-                        Type = (substituteType state) substitution (Set.singleton applicationTemplate) field.Type }
+                        Type = type' }
 
                 let fields = template.Fields |> List.map cloneField
 
@@ -3167,13 +3349,7 @@ module internal DeclarationCompletion =
                         TypeId = application.TypeId
                         Kind =
                             match template.Kind with
-                            | OpaqueType representation ->
-                                OpaqueType(
-                                    (substituteType state)
-                                        substitution
-                                        (Set.singleton applicationTemplate)
-                                        representation
-                                )
+                            | OpaqueType representation -> OpaqueType(substituteMember 0 representation)
                             | kind -> kind
                         Fields = fields
                         Cases = cases }
@@ -3472,6 +3648,7 @@ module internal DeclarationCompletion =
         |> Option.orElseWith (fun () -> TypeDefinitions.tryStructuralObligation state.TypeCatalog typeId)
         |> Option.orElseWith (fun () ->
             match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+            | true, application when (refusesGrowingApplication state) application -> None
             | true, application ->
                 match TypeDefinitions.applicationObligation state.Builtins typeId application with
                 | TypeDefinitions.ObligationDefinition definition -> definition
@@ -3485,29 +3662,36 @@ module internal DeclarationCompletion =
                             |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                             |> Map.ofList
 
-                        let substitute = (substituteType state) substitution (Set.singleton template)
+                        // The query demands what a materialization would, at the same
+                        // member sites, so GR1 sees one demand chain (RS6).
+                        let substitute member' memberType =
+                            withApplicationDemand
+                                state
+                                { Parent = Some typeId
+                                  Member = Some(template, member')
+                                  RecordsRequests = false }
+                                (fun () -> (substituteType state) substitution memberType)
 
-                        let fields =
-                            templateDefinition.Fields
-                            |> List.map (fun field ->
-                                { field with
-                                    Type = substitute field.Type })
+                        let mutable member' = 0
+
+                        let substituteField (field: SemanticField) =
+                            let type' = substitute member' field.Type
+                            member' <- member' + 1
+                            { field with Type = type' }
+
+                        let fields = templateDefinition.Fields |> List.map substituteField
 
                         let cases =
                             templateDefinition.Cases
                             |> List.map (fun case ->
                                 { case with
-                                    Fields =
-                                        case.Fields
-                                        |> List.map (fun field ->
-                                            { field with
-                                                Type = substitute field.Type }) })
+                                    Fields = case.Fields |> List.map substituteField })
 
                         { templateDefinition with
                             TypeId = typeId
                             Kind =
                                 match templateDefinition.Kind with
-                                | OpaqueType representation -> OpaqueType(substitute representation)
+                                | OpaqueType representation -> OpaqueType(substitute 0 representation)
                                 | kind -> kind
                             Fields = fields
                             Cases = cases })
@@ -3801,7 +3985,7 @@ module internal DeclarationCompletion =
                         constraints
                         bindings
                         conformanceConstraints)
-                |> Option.map (fun bindings -> arguments |> List.map ((substituteType state) bindings Set.empty))
+                |> Option.map (fun bindings -> arguments |> List.map ((substituteType state) bindings))
 
         (findDeclaredOwnedHeaders state bindInitializer) hasReceiver owner name
         |> Result.map (fun completed ->
@@ -4213,7 +4397,7 @@ module internal DeclarationCompletion =
 
     and appliedHeader (state: State) (template: FunctionHeader) arguments functionId bodyId =
         let substitution = FunctionApplications.appliedSubstitution template arguments
-        let normalize = (substituteType state) substitution Set.empty
+        let normalize = (substituteType state) substitution
         let ownerType = template.OwnerTypeId |> Option.map normalize
 
         let constraints =
@@ -4246,7 +4430,7 @@ module internal DeclarationCompletion =
         =
         FunctionApplications.prepareInterfaceApplication state.Tree state.TypeCatalog anchor method' arguments
         |> Result.bind (fun substitution ->
-            let resultType = (substituteType state) substitution Set.empty method'.ResultType
+            let resultType = (substituteType state) substitution method'.ResultType
 
             if (scopedCallable state bindInitializer) resultType then
                 let message = "scoped callable cannot escape through a function result"
@@ -4282,10 +4466,9 @@ module internal DeclarationCompletion =
         =
         constraints
         |> List.forall (fun (constraint': SemanticConstraint) ->
-            let subject = (substituteType state) bindings Set.empty constraint'.Subject
+            let subject = (substituteType state) bindings constraint'.Subject
 
-            let arguments =
-                constraint'.Arguments |> List.map ((substituteType state) bindings Set.empty)
+            let arguments = constraint'.Arguments |> List.map ((substituteType state) bindings)
 
             hasNominalConformanceWith state isCopy availableConstraints subject constraint'.InterfaceId arguments)
 
@@ -4601,7 +4784,7 @@ module internal DeclarationCompletion =
             let invalidDefaultNoop =
                 template.Constraints
                 |> List.tryFind (fun constraint' ->
-                    let subject = (substituteType state) substitution Set.empty constraint'.Subject
+                    let subject = (substituteType state) substitution constraint'.Subject
 
                     if
                         FunctionApplications.isDefaultNoopSubject
@@ -4612,8 +4795,7 @@ module internal DeclarationCompletion =
 
                     then
                         let interfaceArguments =
-                            constraint'.Arguments
-                            |> List.map ((substituteType state) substitution Set.empty)
+                            constraint'.Arguments |> List.map ((substituteType state) substitution)
 
                         state.DefaultNoopEvidence.IsSome
                         && not (
@@ -4633,7 +4815,7 @@ module internal DeclarationCompletion =
             | None ->
                 match (firstUnsatisfiedConstraint state bindInitializer) availableConstraints template substitution with
                 | Some(constraint': SemanticConstraint) ->
-                    let subject = (substituteType state) substitution Set.empty constraint'.Subject
+                    let subject = (substituteType state) substitution constraint'.Subject
 
                     let defaultNoopMissing =
                         FunctionApplications.isDefaultNoopSubject
@@ -4676,11 +4858,10 @@ module internal DeclarationCompletion =
         =
         template.Constraints
         |> List.tryFind (fun (constraint': SemanticConstraint) ->
-            let subject = (substituteType state) substitution Set.empty constraint'.Subject
+            let subject = (substituteType state) substitution constraint'.Subject
 
             let interfaceArguments =
-                constraint'.Arguments
-                |> List.map ((substituteType state) substitution Set.empty)
+                constraint'.Arguments |> List.map ((substituteType state) substitution)
 
             let defaultNoopWitness =
                 FunctionApplications.isDefaultNoopSubject
@@ -4801,8 +4982,7 @@ module internal DeclarationCompletion =
             |> List.filter (fun constraint' -> constraint'.Subject = parameter.TypeId)
             |> List.collect (fun constraint' ->
                 let interfaceArguments =
-                    constraint'.Arguments
-                    |> List.map ((substituteType state) substitution Set.empty)
+                    constraint'.Arguments |> List.map ((substituteType state) substitution)
 
                 InterfaceBinding.associatedTypesForConstraint state.InterfaceCompletions constraint'.InterfaceId
                 |> Option.orElseWith (fun () ->
@@ -4840,11 +5020,10 @@ module internal DeclarationCompletion =
         =
         constraints
         |> List.tryPick (fun (constraint': SemanticConstraint) ->
-            let subject = (substituteType state) substitution Set.empty constraint'.Subject
+            let subject = (substituteType state) substitution constraint'.Subject
 
             let interfaceArguments =
-                constraint'.Arguments
-                |> List.map ((substituteType state) substitution Set.empty)
+                constraint'.Arguments |> List.map ((substituteType state) substitution)
 
             let available =
                 availableConstraints
@@ -4908,7 +5087,7 @@ module internal DeclarationCompletion =
         (template: FunctionHeader)
         arguments
         =
-        atNormalizationSite state useRange (fun () ->
+        atInferredSite state useRange (fun () ->
             match
                 (validateGenericArguments state bindInitializer) useRange availableConstraints template arguments
             with
@@ -5002,14 +5181,11 @@ module internal DeclarationCompletion =
 
                         Ok
                             { header with
-                                OwnerTypeId =
-                                    header.OwnerTypeId |> Option.map ((substituteType state) substitution Set.empty)
+                                OwnerTypeId = header.OwnerTypeId |> Option.map ((substituteType state) substitution)
                                 ParameterTypes =
-                                    header.ParameterTypes
-                                    |> List.map ((substituteType state) substitution Set.empty)
-                                ResultType = (substituteType state) substitution Set.empty header.ResultType
-                                FailureType =
-                                    header.FailureType |> Option.map ((substituteType state) substitution Set.empty) }))
+                                    header.ParameterTypes |> List.map ((substituteType state) substitution)
+                                ResultType = (substituteType state) substitution header.ResultType
+                                FailureType = header.FailureType |> Option.map ((substituteType state) substitution) }))
         | _ -> Error(diagnostic "SEM031" state.Tree (expressionRange expression) "call target must be a function name")
 
     // One indexed mapping serves selected functions and nominal expression owners.
@@ -5270,9 +5446,8 @@ module internal DeclarationCompletion =
                         @ (requirements
                            |> List.map (fun requirement ->
                                { requirement with
-                                   Subject = (substituteType state) bindings Set.empty requirement.Subject
-                                   Arguments =
-                                       requirement.Arguments |> List.map ((substituteType state) bindings Set.empty) }))
+                                   Subject = (substituteType state) bindings requirement.Subject
+                                   Arguments = requirement.Arguments |> List.map ((substituteType state) bindings) }))
                         |> List.distinct
                     | _ -> constraints)
 
@@ -5474,7 +5649,7 @@ module internal DeclarationCompletion =
                               Interface = identity
                               Arguments = requirement.Arguments
                               Name = name },
-                            substituteType state substitution Set.empty valueType)))
+                            substituteType state substitution valueType)))
             |> List.distinct
 
         match candidates with
@@ -5516,8 +5691,7 @@ module internal DeclarationCompletion =
                     then
                         None
                     else
-                        let arguments =
-                            candidate.Arguments |> List.map (substituteType state inferred Set.empty)
+                        let arguments = candidate.Arguments |> List.map (substituteType state inferred)
 
                         TypeNormalization.matchConformance
                             state.Normalization
@@ -5572,8 +5746,7 @@ module internal DeclarationCompletion =
                 state.Imports.Interfaces
                 |> List.find (fun item -> item.InterfaceId = candidate.Interface)
 
-            let arguments =
-                candidate.Arguments |> List.map (substituteType state bindings Set.empty)
+            let arguments = candidate.Arguments |> List.map (substituteType state bindings)
 
             let substitution =
                 List.zip interface'.Parameters arguments
@@ -5591,15 +5764,14 @@ module internal DeclarationCompletion =
             |> Result.bind (fun () -> normalize bindings value)
         | ConformanceBinding.DeclaredConstant(conformance, interface', valueType, pending) ->
             let arguments =
-                conformance.InterfaceArguments
-                |> List.map (substituteType state bindings Set.empty)
+                conformance.InterfaceArguments |> List.map (substituteType state bindings)
 
             let substitution =
                 List.zip interface'.Parameters arguments
                 |> List.fold (fun scope (parameter, argument) -> Map.add parameter.TypeId argument scope) bindings
                 |> Map.add interface'.SelfTypeId subject
 
-            let valueType = substituteType state substitution Set.empty valueType
+            let valueType = substituteType state substitution valueType
 
             let bind scope expression =
                 bindConstantInitializer
@@ -5626,8 +5798,7 @@ module internal DeclarationCompletion =
                 | ConformanceBinding.SuppliedConstant(item, expression) ->
                     let scope =
                         conformance.Parameters
-                        |> List.map (fun parameter ->
-                            parameter.Name, substituteType state bindings Set.empty parameter.TypeId)
+                        |> List.map (fun parameter -> parameter.Name, substituteType state bindings parameter.TypeId)
                         |> Map.ofList
                         |> Map.add "Self" subject
 
@@ -5830,24 +6001,16 @@ module internal DeclarationCompletion =
         let substitution = supplied |> Map.ofList
 
         { template with
-            OwnerTypeId =
-                template.OwnerTypeId
-                |> Option.map ((substituteType state) substitution Set.empty)
+            OwnerTypeId = template.OwnerTypeId |> Option.map ((substituteType state) substitution)
             Constraints =
                 template.Constraints
                 |> List.map (fun constraint' ->
                     { constraint' with
-                        Subject = (substituteType state) substitution Set.empty constraint'.Subject
-                        Arguments =
-                            constraint'.Arguments
-                            |> List.map ((substituteType state) substitution Set.empty) })
-            ParameterTypes =
-                template.ParameterTypes
-                |> List.map ((substituteType state) substitution Set.empty)
-            ResultType = (substituteType state) substitution Set.empty template.ResultType
-            FailureType =
-                template.FailureType
-                |> Option.map ((substituteType state) substitution Set.empty) }
+                        Subject = (substituteType state) substitution constraint'.Subject
+                        Arguments = constraint'.Arguments |> List.map ((substituteType state) substitution) })
+            ParameterTypes = template.ParameterTypes |> List.map ((substituteType state) substitution)
+            ResultType = (substituteType state) substitution template.ResultType
+            FailureType = template.FailureType |> Option.map ((substituteType state) substitution) }
 
     // ClosureBinding owns the environment schema. This declaration driver selects
     // captured generic parameters, allocates IDs, substitutes fields and publishes
@@ -5904,7 +6067,7 @@ module internal DeclarationCompletion =
                     if Map.isEmpty parameterSubstitution then
                         captureType
                     else
-                        (substituteType state) parameterSubstitution Set.empty captureType
+                        (substituteType state) parameterSubstitution captureType
                   Origin = captureOrigin })
 
         let definition = ClosureBinding.environmentDefinition origin typeId fields
@@ -6033,7 +6196,7 @@ module internal DeclarationCompletion =
             // One substitution pass over the slot's own types: constructor
             // applications such as Self[A] must see Self and A together.
             let contract (bindings: Map<TypeId, TypeId>) typeId =
-                let substituted = (substituteType state) bindings Set.empty typeId
+                let substituted = (substituteType state) bindings typeId
                 Map.tryFind substituted ownSlot |> Option.defaultValue substituted
 
             let substitute = contract interfaceSubstitution
@@ -6333,7 +6496,7 @@ module internal DeclarationCompletion =
                     | Some application ->
                         Some(
                             application.Template,
-                            application.Arguments |> List.map (substituteType state substitution Set.empty)
+                            application.Arguments |> List.map (substituteType state substitution)
                         )
                     | None ->
                         match
@@ -6343,15 +6506,13 @@ module internal DeclarationCompletion =
                         | Some application ->
                             Map.tryFind application.TemplateFunctionId available
                             |> Option.map (fun header ->
-                                header,
-                                application.Arguments |> List.map (substituteType state substitution Set.empty))
+                                header, application.Arguments |> List.map (substituteType state substitution))
                         | None ->
                             Map.tryFind binding.Target available
                             |> Option.map (fun header ->
                                 header,
                                 header.GenericParameters
-                                |> List.map (fun parameter ->
-                                    substituteType state substitution Set.empty parameter.TypeId))
+                                |> List.map (fun parameter -> substituteType state substitution parameter.TypeId))
                 | _ -> None)
 
         match candidate with
@@ -6395,9 +6556,9 @@ module internal DeclarationCompletion =
 
                     let parameterTypes =
                         method'.ParameterTypes
-                        |> List.map (fun typeId -> substituteType state substitution Set.empty typeId)
+                        |> List.map (fun typeId -> substituteType state substitution typeId)
 
-                    let resultType = substituteType state substitution Set.empty method'.ResultType
+                    let resultType = substituteType state substitution method'.ResultType
 
                     if parameterTypes = [ source ] && resultType = target then
                         Ok(BoundFailureFrom method'.FunctionId)
@@ -6914,13 +7075,6 @@ module internal DeclarationCompletion =
         finally
             state.Context <- context.Value
 
-    // The component identities of a type for the instantiation-size measure (GR1):
-    // application arguments, tuple elements, fixed-array elements and callable members.
-    let private growthChildren (state: State) typeId =
-        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
-        | true, application -> application.Arguments
-        | _ -> SemanticTypeCatalog.growthComponents state.TypeCatalog typeId
-
     // Request an application demanded at `site` by `caller` (None for a concrete body),
     // unless the demand chain already instantiated that site with strictly smaller
     // arguments: Buk monomorphizes, so that chain never ends (GR1, SEM385). A refused
@@ -7048,8 +7202,7 @@ module internal DeclarationCompletion =
                 match Map.tryFind slot interfaceApplicationsById.Value with
                 | None -> slot, []
                 | Some application ->
-                    application.TemplateFunctionId,
-                    application.Arguments |> List.map (substituteType substitution Set.empty)
+                    application.TemplateFunctionId, application.Arguments |> List.map (substituteType substitution)
 
             let method' =
                 semanticInterfacesById[interfaceId].Methods
@@ -7058,7 +7211,7 @@ module internal DeclarationCompletion =
             if not methodArguments.IsEmpty then
                 requestInterfaceFunctionApplication None method' methodArguments |> ignore
 
-            let actualSubject = substituteType substitution Set.empty subject
+            let actualSubject = substituteType substitution subject
 
             let matching =
                 semanticConformances
@@ -7069,7 +7222,7 @@ module internal DeclarationCompletion =
                         conformance.InterfaceArguments
                         conformance.InterfaceId
                         actualSubject
-                        (interfaceArguments |> List.map (substituteType substitution Set.empty))
+                        (interfaceArguments |> List.map (substituteType substitution))
                         interfaceId
                         conformance.Parameters
                     |> Option.filter (fun bindings ->
@@ -7097,10 +7250,7 @@ module internal DeclarationCompletion =
                                     (fun state (parameter, argument) -> Map.add parameter.TypeId argument state)
                                     bindings
 
-                            Some(
-                                application.Template,
-                                application.Arguments |> List.map (substituteType bindings Set.empty)
-                            )
+                            Some(application.Template, application.Arguments |> List.map (substituteType bindings))
                         | Some _ -> None
                         | None ->
                             Seq.append headers importedTemplateHeaders
@@ -7110,7 +7260,7 @@ module internal DeclarationCompletion =
                                 ConformanceBinding.defaultRecipeArguments
                                     semanticInterfacesById[interfaceId]
                                     conformance
-                                    (fun typeId -> substituteType bindings Set.empty typeId)
+                                    (fun typeId -> substituteType bindings typeId)
                                     (candidate.GenericParameters |> List.map _.TypeId)
                                     method'.GenericParameters.Length
                                     methodArguments
@@ -7215,9 +7365,17 @@ module internal DeclarationCompletion =
                 Some caller.Template.Syntax.Range
             | false, _ -> None
 
-        atNormalizationSite state origin (fun () ->
-            dependencies.Types
-            |> List.iter (fun typeId -> substituteType substitution Set.empty typeId |> ignore))
+        // An instantiated body's types are not source requests (BA12, RS2): the template
+        // rule already checked them in the template.
+        atInferredSite state origin (fun () ->
+            withApplicationDemand
+                state
+                { Parent = None
+                  Member = None
+                  RecordsRequests = false }
+                (fun () ->
+                    dependencies.Types
+                    |> List.iter (fun typeId -> substituteType substitution typeId |> ignore)))
 
         // Two explicit type-ascribed arms that this instantiation normalizes to one
         // member make the later one a now-duplicate (ERROR-COMPOSE-001). Generated
@@ -7238,8 +7396,8 @@ module internal DeclarationCompletion =
                             match arm.Selection with
                             | Some written ->
                                 let member' =
-                                    atNormalizationSite state (Some arm.Origin) (fun () ->
-                                        substituteType substitution Set.empty written)
+                                    atInferredSite state (Some arm.Origin) (fun () ->
+                                        substituteType substitution written)
 
                                 if selected.Contains member' then
                                     let problem =
@@ -7271,8 +7429,8 @@ module internal DeclarationCompletion =
             caller.Template.Constraints
             |> List.map (fun constraint' ->
                 { constraint' with
-                    Subject = substituteType substitution Set.empty constraint'.Subject
-                    Arguments = constraint'.Arguments |> List.map (substituteType substitution Set.empty) })
+                    Subject = substituteType substitution constraint'.Subject
+                    Arguments = constraint'.Arguments |> List.map (substituteType substitution) })
 
         let requestFunctionApplication =
             requestFunctionApplicationWithConstraints state bindInitializer availableConstraints
@@ -7324,12 +7482,12 @@ module internal DeclarationCompletion =
         |> List.iter (fun target ->
             match Map.tryFind target applicationsByFunctionId, Map.tryFind target templateHeadersByFunctionId with
             | Some nested, _ ->
-                let arguments = nested.Arguments |> List.map (substituteType substitution Set.empty)
+                let arguments = nested.Arguments |> List.map (substituteType substitution)
                 requestAt target nested.Template arguments
             | None, Some nestedTemplate when not nestedTemplate.GenericParameters.IsEmpty ->
                 let arguments =
                     nestedTemplate.GenericParameters
-                    |> List.map (fun parameter -> substituteType substitution Set.empty parameter.TypeId)
+                    |> List.map (fun parameter -> substituteType substitution parameter.TypeId)
 
                 requestAt target nestedTemplate arguments
             | _ -> ())
@@ -7461,7 +7619,7 @@ module internal DeclarationCompletion =
                     | Error problem ->
                         errors.Add problem
                         None
-                | Ok(ConformanceBinding.DefaultType typeId) -> Some(substituteType substitution Set.empty typeId)
+                | Ok(ConformanceBinding.DefaultType typeId) -> Some(substituteType substitution typeId)
                 | Ok(ConformanceBinding.SelectedType typeId) -> typeId
 
             selected
@@ -7556,7 +7714,7 @@ module internal DeclarationCompletion =
                             errors.Add problem
                             None
                     | Ok(ConformanceBinding.DefaultConstructor value) ->
-                        value |> Option.map (substituteType substitution Set.empty)
+                        value |> Option.map (substituteType substitution)
 
                 match
                     ConformanceBinding.completeConstructor
@@ -7576,7 +7734,7 @@ module internal DeclarationCompletion =
             let associatedConsts = ResizeArray<string * BoundExpression>()
 
             for name, typeId, defaultValue in interface'.AssociatedConsts do
-                let typeId = substituteType substitution Set.empty typeId
+                let typeId = substituteType substitution typeId
 
                 let normalizedDefault =
                     match defaultValue with
@@ -7797,9 +7955,8 @@ module internal DeclarationCompletion =
                             method.Constraints
                             |> List.map (fun constraint' ->
                                 { constraint' with
-                                    Subject = substituteType substitution Set.empty constraint'.Subject
-                                    Arguments =
-                                        constraint'.Arguments |> List.map (substituteType substitution Set.empty) })
+                                    Subject = substituteType substitution constraint'.Subject
+                                    Arguments = constraint'.Arguments |> List.map (substituteType substitution) })
 
                         expandInterfaceConstraints (conformance.Constraints @ methodConstraints)
 
@@ -7808,8 +7965,8 @@ module internal DeclarationCompletion =
                         |> List.choose (fun (candidate, ownerArguments) ->
                             ConformanceBinding.methodArguments conformance candidate method ownerArguments
                             |> Option.bind (fun arguments ->
-                                let normalize = substituteType arguments Set.empty
-                                let expected = substituteType substitution Set.empty
+                                let normalize = substituteType arguments
+                                let expected = substituteType substitution
                                 let expectedFailure = method.FailureType |> Option.map expected
 
                                 let infallibleIterator =
@@ -7901,7 +8058,7 @@ module internal DeclarationCompletion =
                         | Some template ->
                             let arguments =
                                 template.GenericParameters
-                                |> List.map (fun parameter -> substituteType substitution Set.empty parameter.TypeId)
+                                |> List.map (fun parameter -> substituteType substitution parameter.TypeId)
 
                             // Map[Item, CallbackError, Error] still has those
                             // method slots after Self/associated substitution.
@@ -7985,8 +8142,7 @@ module internal DeclarationCompletion =
             | Some parent ->
                 let bindings = ConformanceBinding.matchParent typeCatalog parent child
 
-                let substitute bindings typeId =
-                    substituteType bindings Set.empty typeId
+                let substitute bindings typeId = substituteType bindings typeId
 
                 let sameTypes bindings left right =
                     let normalize values =
@@ -8026,10 +8182,9 @@ module internal DeclarationCompletion =
                     |> Option.defaultValue conformance.Constraints
 
                 for prerequisite in interface'.Constraints do
-                    let subject = substituteType substitution Set.empty prerequisite.Subject
+                    let subject = substituteType substitution prerequisite.Subject
 
-                    let arguments =
-                        prerequisite.Arguments |> List.map (substituteType substitution Set.empty)
+                    let arguments = prerequisite.Arguments |> List.map (substituteType substitution)
 
                     let satisfied =
                         TypeNormalization.provesPrerequisites
@@ -8162,7 +8317,7 @@ module internal DeclarationCompletion =
                         |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                         |> Map.ofList
 
-                    Some(substituteType substitution Set.empty method'.ResultType)
+                    Some(substituteType substitution method'.ResultType)
                 else
                     None))
         |> Seq.filter (TypeDefinitions.containsScopedCallable definitionsById)

@@ -1,0 +1,59 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS5, Step 9): derived Hash over a recursive tree with List[HTree] children and over a
+// mutually recursive pair completes on equal and on unequal 3-level values (HASH-001 owns the hash values). Tag
+// has the intrinsic Eq and Hash; no Option field, because Option has no Hash until HASH-001.
+module Main;
+import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering};
+
+@derive(Ord) enum Tag { A, B, C }
+@derive(Eq, Hash, Ord) struct HTree { Label: Tag; Children: List[HTree]; }
+@derive(Eq, Hash, Ord) struct Grove { Trees: List[Branch]; }
+@derive(Eq, Hash, Ord) struct Branch { Label: Tag; Under: List[Grove]; }
+
+func Leaf(label: Tag, in storage: Allocator): HTree
+{
+    return HTree { Label: label, Children: List[HTree].Create(0) catch { _ => trap, } };
+}
+
+func Three(deepest: Tag, in storage: Allocator): HTree
+{
+    var middle = Leaf(Tag.B);
+    middle.Children = List[HTree].Create(1) catch { _ => trap, };
+    middle.Children.AddReserved(Leaf(deepest));
+    var root = Leaf(Tag.A);
+    root.Children = List[HTree].Create(1) catch { _ => trap, };
+    root.Children.AddReserved(take middle);
+    return root;
+}
+
+func Nested(deepest: Tag, in storage: Allocator): Grove
+{
+    var inner = Grove { Trees: List[Branch].Create(1) catch { _ => trap, } };
+    inner.Trees.AddReserved(Branch { Label: deepest, Under: List[Grove].Create(0) catch { _ => trap, } });
+    var under = List[Grove].Create(1) catch { _ => trap, };
+    under.AddReserved(take inner);
+    var outer = Grove { Trees: List[Branch].Create(1) catch { _ => trap, } };
+    outer.Trees.AddReserved(Branch { Label: Tag.A, Under: take under });
+    return outer;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let left = Three(Tag.C);
+    let same = Three(Tag.C);
+    let other = Three(Tag.B);
+    _ = left.Hash(HashState.Seed(7));
+    _ = same.Hash(HashState.Seed(7));
+    _ = other.Hash(HashState.Seed(7));
+    if not (left == same) or left == other { return 1; }
+    let grove = Nested(Tag.C);
+    let twin = Nested(Tag.C);
+    let differs = Nested(Tag.A);
+    _ = grove.Hash(HashState.Seed(3));
+    _ = twin.Hash(HashState.Seed(3));
+    _ = differs.Hash(HashState.Seed(3));
+    if not (grove == twin) or grove == differs { return 2; }
+    return 42;
+}

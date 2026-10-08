@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM150 @ 18:24
+// expect-error: SEM150 @ 18:68
+// RECURSIVE-STORAGE-001 (RS2, review F4.2): a concrete Tree[Handle] that is only part of an inferred tuple,
+// the result of a generic Make, is requested by the expression whose type contains it. SEM150 is reported at
+// the scrutinee call and at the Consume call whose parameter instantiates it; the pattern binding takes its type
+// from the scrutinee and is no request of its own. Before the contained-request walk the tuple hid it.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+func Consume[T](take tree: Tree[T]): T requires T: MustDrop
+{
+    return match tree { .Leaf(take value) => value, .Branch(take inner) => Consume(inner.IntoInner()), };
+}
+func Make[T](take value: T): (Tree[T], i32) requires T: MustDrop { return (.Leaf(take value), 1); }
+export func Main(): i32
+{
+    use handle = match Make(Handle { Id: 41 }) { (take tree, _) => Consume(take tree), };
+    return handle.Id + 1;
+}

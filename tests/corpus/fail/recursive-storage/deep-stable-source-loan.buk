@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 19:5
+// RECURSIVE-STORAGE-001 (Step 5): a span of an array that then moves into a node, the node into a Box and the Box
+// into another node. The stable owner walk does not follow the case payload Next back into Node's own component,
+// so the array is not reached two levels down; each move of a value that holds it on fields and Box payloads
+// alone accesses it, so a span still live after the structure is consumed is rejected at those moves.
+module Main;
+struct Node { Data: OwnedArray[u8]; Next: Option[Box[Node]]; }
+func Consume(take n: Node): usize { return n.Data.AsSpan().Count(); }
+export func Main(in storage: Allocator): i32
+{
+    let o = OwnedArray[u8].Create(3, |j| 1) catch { _ => trap, };
+    let s = o.AsSpan();
+    let n2 = Node { Data: take o, Next: .None };
+    let b2 = Box[Node].Create(take n2) catch { _ => trap, };
+    let fresh = OwnedArray[u8].Create(2, |j| 1) catch { _ => trap, };
+    let n1 = Node { Data: take fresh, Next: .Some(take b2) };
+    let k = Consume(take n1);
+    return i32.Truncate(k + s.Count()) + 37;
+}

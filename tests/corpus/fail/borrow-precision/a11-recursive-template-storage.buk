@@ -1,8 +1,0 @@
-// corpus: fail
-// deps: Std.Kernel
-// expect-error: SEM150 @ 7:1
-// PR69 review A11: a template that owns its own applications' storage recursively is
-// reported once at the template, however many of its applications are used.
-module Main;
-struct G[T] { Value: T; Next: Option[Box[G[T]]]; }
-export func Main(): i32 { let g: G[i32] = G[i32] { Value: 1, Next: Option[Box[G[i32]]].None }; let h: G[u8] = G[u8] { Value: 2, Next: Option[Box[G[u8]]].None }; return 42; }

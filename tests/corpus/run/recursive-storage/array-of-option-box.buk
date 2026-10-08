@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS4): recursion through a fixed array of Option[Box[Node]] is storage recursion
+// (the inhabited twin of fail/recursive-storage/no-finite-value-array); a three-level binary tree is reclaimed.
+module Main;
+
+struct Node { Value: i32; Kids: [Option[Box[Node]]; 2]; }
+
+func Build(depth: i32, in storage: Allocator): Node
+{
+    if depth == 0 { return Node { Value: 1, Kids: [.None, .None] }; }
+    let left = Box[Node].Create(Build(depth - 1)) catch { _ => panic, };
+    let right = Box[Node].Create(Build(depth - 1)) catch { _ => panic, };
+    return Node { Value: 1, Kids: [.Some(take left), .Some(take right)] };
+}
+
+func Count(node: Node): i32
+{
+    var total = node.Value;
+    if node.Kids[0] is .Some(left) { total = total + Count(left.Get()); }
+    if node.Kids[1] is .Some(right) { total = total + Count(right.Get()); }
+    return total;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let root = Build(3);
+    if Count(root) != 15 { return 1; }
+    return 42;
+}

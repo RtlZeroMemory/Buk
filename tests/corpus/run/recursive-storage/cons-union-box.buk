@@ -1,0 +1,32 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS4): a cons list as a union through Box, built, matched on a borrowed chain and
+// reclaimed at scope end.
+module Main;
+
+union Chain { Nil, Cons(i32, Box[Chain]) }
+
+func Build(count: i32, in storage: Allocator): Chain
+{
+    if count == 0 { return .Nil; }
+    return .Cons(count - 1, Box[Chain].Create(Build(count - 1)) catch { _ => panic, });
+}
+
+func Length(chain: Chain): i32
+{
+    return match chain { .Nil => 0, .Cons(_, rest) => 1 + Length(rest.Get()), };
+}
+
+func Sum(chain: Chain): i32
+{
+    return match chain { .Nil => 0, .Cons(value, rest) => value + Sum(rest.Get()), };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let chain = Build(10);
+    if Length(chain) != 10 { return 1; }
+    if Sum(chain) != 45 { return 2; }
+    return 42;
+}

@@ -1934,18 +1934,7 @@ module internal MirTransforms =
             SemanticTypeGraph.typesReachingWithWork
                 checkWork
                 typeIds
-                (fun typeId ->
-                    match Map.tryFind typeId definitions with
-                    | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
-                    | Some definition ->
-                        definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                        |> List.map _.Type
-                    | None when
-                        fixedArrays.ContainsKey typeId
-                        && not (ConstantExtent.isZero fixedArrays[typeId].Length)
-                        ->
-                        [ fixedArrays[typeId].ElementTypeId ]
-                    | None -> [])
+                (MirFacts.storageMembers definitions fixedArrays)
                 (body.Types
                  |> Seq.choose (fun definition ->
                      match definition.Kind with

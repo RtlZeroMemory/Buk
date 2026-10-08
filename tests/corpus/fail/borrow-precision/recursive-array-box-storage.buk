@@ -1,4 +1,0 @@
-// corpus: fail
-// expect-error: SEM150 @ 4:14
-// The same recursion through a fixed array of Box.
-module Main; struct Node { Items: [Box[Node]; 2]; } export func Main(in storage: Allocator): i32 { return 42; }

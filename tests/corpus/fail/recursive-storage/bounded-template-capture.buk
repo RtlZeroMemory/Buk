@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM321 @ 13:65
+// RECURSIVE-STORAGE-001 (RS2 fail-closed argument): in a template whose T may carry a cleanup obligation, a closure
+// that takes a Tree[T] and is dropped uncalled would leave the recursive value to an implicit environment discharge;
+// the closure-environment rule rejects it at the binding (never LLVM003).
+module Main;
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+type Work = func take(): i32;
+func Consume[T](take tree: Tree[T]): T requires T: MustDrop
+{
+    return match tree { .Leaf(take value) => value, .Branch(take inner) => Consume(inner.IntoInner()), };
+}
+func Capture[T](take tree: Tree[T]): i32 requires T: MustDrop { let work: Work = [take tree] || 1; return 0; }
+export func Main(): i32 { return 42; }

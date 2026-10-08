@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS5, Step 9): a derived Eq and Ord over a generic chain through Option[Box[Chain[T]]], at
+// i32 and at a derived struct key: lexicographic order and the prefix rule (a shorter chain is Less).
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+@derive(Eq, Ord) struct Key { Major: i32; Minor: i32; }
+@derive(Eq, Ord) struct Chain[T] { Head: T; Tail: Option[Box[Chain[T]]]; }
+
+func Pair[T](first: T, second: T, in storage: Allocator): Chain[T] requires T: Copy
+{
+    let tail = Box[Chain[T]].Create(Chain[T] { Head: second, Tail: .None }) catch { _ => trap, };
+    return Chain[T] { Head: first, Tail: .Some(take tail) };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let low = Pair(1, 2);
+    let high = Pair(1, 3);
+    let short = Chain[i32] { Head: 1, Tail: .None };
+    if not (low < high) { return 1; }
+    if low == high { return 2; }
+    if not (short < low) { return 3; }
+    if not (low == Pair(1, 2)) { return 4; }
+    let a = Chain[Key] { Head: Key { Major: 1, Minor: 1 }, Tail: .None };
+    let b = Chain[Key] { Head: Key { Major: 1, Minor: 2 }, Tail: .None };
+    if not (a < b) { return 5; }
+    return match b.Compare(a) { .Greater => 42, .Equal => 6, .Less => 7, };
+}

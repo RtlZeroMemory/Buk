@@ -356,20 +356,90 @@ type SemanticFoundationTests() =
 
         Assert.Equal("BND001 semantic type containment exceeds the admitted work budget", problem.Message)
 
+    // RS1/RS8 (RECURSIVE-STORAGE-001): an inline cycle is reported at its members; a type
+    // that only reaches the cycle (`Outer`) is not reported again.
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
-    member _.``value cycle classification includes mutual cycles and their wrappers``() =
+    member _.``value cycle classification reports mutual cycles at their members only``() =
         let source =
             "module Main; struct A { Value: B; } struct B { Value: A; } struct Outer { Value: A; } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics ->
-            Assert.Equal(
-                3,
+            let starts =
                 diagnostics
                 |> List.filter (fun diagnostic -> diagnostic.Id = "SEM044")
-                |> List.length
-            )
+                |> List.map (fun diagnostic -> diagnostic.Range.Value.Start)
+                |> List.sort
+
+            Assert.Equal<int list>([ source.IndexOf("struct A"); source.IndexOf("struct B") ], starts)
         | Ok _ -> failwith "mutual recursive value layouts were admitted"
+
+    // RECURSIVE-STORAGE-001 evidence item 6 (RS1, RS3): the classification reaches its fixed
+    // points. A mutual cycle, a union with a non-recursive case, a List member, a generic
+    // wrapper substituted with the closing type and a type whose only uninhabited member lies
+    // outside its cycle are admitted; a union whose every case recurses has no finite value.
+    [<Theory;
+      Trait("Category", "SemanticCore");
+      InlineData("mutual",
+                 "union Link[T] { End, More(Box[T]) } struct A { Next: Link[B]; } struct B { Next: Link[A]; }",
+                 "");
+      InlineData("union-escape", "union U { Leaf, More(Box[U]) }", "");
+      InlineData("union-without-escape", "union U { More(Box[U]) }", "SEM417");
+      InlineData("list-escape", "struct T { Kids: List[T]; }", "");
+      InlineData("wrap-substitution",
+                 "union Link[T] { End, More(Box[T]) } struct Wrap[T] { Inner: Link[T]; } struct N { W: Wrap[N]; }",
+                 "");
+      InlineData("never-outside-cycle", "union Link[T] { End, More(Box[T]) } struct N { A: Never; Next: Link[N]; }", "")>]
+    member _.``recursive storage classification reaches its fixed points``
+        (case: string, declarations: string, expected: string)
+        =
+        let source = $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+
+        let recursive =
+            match Helpers.bind source with
+            | Ok _ -> []
+            | Error diagnostics ->
+                diagnostics
+                |> List.map _.Id
+                |> List.filter (fun id -> id = "SEM044" || id = "SEM150" || id = "SEM417")
+
+        Assert.True(
+            (if expected = "" then
+                 recursive.IsEmpty
+             else
+                 recursive = [ expected ]),
+            $"{case}: expected [{expected}], got %A{recursive}"
+        )
+
+    // RECURSIVE-STORAGE-001 evidence item 6: the exact texts of SEM044, SEM150 (declaration and
+    // the K42 suspension position, which names every held value) and SEM417.
+    [<Theory;
+      Trait("Category", "SemanticCore");
+      InlineData("SEM044",
+                 "struct A { Value: B; } struct B { Value: A; }",
+                 "type 'A' has recursive value layout through field 'Value'; store the recursive member through Box, List or OwnedArray");
+      InlineData("SEM150",
+                 "@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } } struct Node { H: Handle; Next: Option[Box[Node]]; }",
+                 "type 'Node' owns storage recursively and carries a cleanup obligation through field 'H' (Handle); recursive storage must be obligation-free");
+      InlineData("SEM417",
+                 "union U { More(Box[U]) }",
+                 "recursive type 'U' has no finite value: every value would contain another through its own storage; make the recursion optional with Option[Box[...]] or a collection");
+      InlineData("SEM150",
+                 "import Std.Kernel.{Iterator}; struct Empty { Unused: i32; func Next(change self): Option[i32] [noalloc, no_panic] { return .None; } } conform Empty to Iterator; union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) } func Consume[T](take tree: Tree[T]): T requires T: MustDrop { return match tree { .Leaf(take value) => value, .Branch(take inner) => Consume(inner.IntoInner()), }; } func Walk[T](take tree: Tree[T]): T requires T: MustDrop { var items = Empty { Unused: 0 }; await for value in items { } return Consume(take tree); }",
+                 "holding 'tree' (Tree[T]) across this suspension in a template whose type parameter may carry a cleanup obligation would leave its recursive storage to the frame's implicit reclaim on cancellation, and that storage carries a cleanup obligation through case 'Leaf' (T); recursive storage must be obligation-free")>]
+    member _.``recursive storage diagnostics state their rule``(id: string, declarations: string, message: string) =
+        let root =
+            Helpers.tempKernelSourcePackage $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+
+        let report: SemanticReportV1 =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let messages =
+            report.Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id = id)
+            |> List.map _.Message
+
+        Assert.Contains(message, messages)
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
     member _.``default noop substitutes generic and structural payload shapes``() =

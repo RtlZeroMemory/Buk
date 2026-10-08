@@ -1,0 +1,46 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS2/RS7, coordinator-approved amendment K46 (B)): a MustDrop template over X names
+// List[X] with a Discharge policy, and a second MustDrop template calls it with X = Tree[T]. A collection disposes
+// of a MustDrop element only through its captured policy, so no storage reclaim is emitted for the
+// obligation-carrying recursive payload (the build failed at the backend's recursive cut, LLVM003, before). The
+// policy dismantles the tree with IntoInner and closes the Handle once: the counter goes from 41 to 42.
+module Main;
+import Std.Kernel.{Discharge};
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return match self { Handle { F: f } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) [noalloc, no_panic, no_trap] { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+interface Closer { func Shut(take self) [noalloc, no_panic, no_trap]; }
+conform Handle to Closer { func Shut(take self) [noalloc, no_panic, no_trap] { self.Close(); return; } }
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+func CloseTree[T](take tree: Tree[T]) [noalloc, no_panic, no_trap] requires T: MustDrop + Closer
+{
+    return match tree { .Leaf(take value) => value.Shut(), .Branch(take inner) => CloseTree(inner.IntoInner()), };
+}
+enum TreePolicy[T] { Policy }
+conform[T] TreePolicy[T] to Discharge[Tree[T]] requires T: MustDrop + Closer
+{
+    func Discharge(take value: Tree[T]) [noalloc, no_panic, no_trap] { CloseTree(take value); return; }
+}
+func MakeList[X, P](take x: X, using policy: P, in storage: Allocator) requires X: MustDrop, P: Discharge[X]
+{
+    var items = List[X].Create(1) catch { _ => { policy.Discharge(take x); return; }, };
+    items.AddReserved(take x);
+    items.DischargeRemaining();
+}
+func Run[T](take v: T, in storage: Allocator) requires T: MustDrop + Closer
+{
+    MakeList(Tree[T].Leaf(take v), policy: TreePolicy[T].Policy);
+}
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(41) }) catch { _ => panic, };
+    Run(Handle { F: flag.Retain() });
+    return flag.Get().Hit.Load(LoadOrder.Acquire);
+}

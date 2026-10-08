@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4, Step 6 regression; review probe mdstore): a List of MustDrop holders that own a
+// List[u8], with a policy, then DischargeRemaining: the policy path, not the storage bypass, disposes each element.
+module Main;
+import Std.Kernel.{Discharge};
+
+@must_drop struct Holder
+{
+    Bytes: List[u8];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { let b = self.Bytes; return; }
+}
+
+enum HolderDischarge { Value }
+conform HolderDischarge to Discharge[Holder]
+{
+    func Discharge(take value: Holder) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+
+func Run(using policy: HolderDischarge, in storage: Allocator): i32 fails AllocError
+{
+    use values = try List[Holder].Create(1);
+    let bytes = try List[u8].Create(4);
+    values.AddReserved(Holder { Bytes: bytes });
+    values.DischargeRemaining();
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32 { return Run(policy: HolderDischarge.Value) catch { _ => 1, }; }

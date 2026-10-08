@@ -212,7 +212,7 @@ module internal EntryFailureBinding =
                                 writerType
                                 (token "Write")
                             |> Result.bind (fun write ->
-                                let normalize = DeclarationCompletion.substituteType state Map.empty Set.empty
+                                let normalize = DeclarationCompletion.substituteType state Map.empty
 
                                 match
                                     write,

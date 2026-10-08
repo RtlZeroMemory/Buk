@@ -613,111 +613,6 @@ module internal BorrowAccesses =
 
         loan
 
-    // BR-60 with FR-08: an argument window holds the place its argument names shared from
-    // the argument's evaluation (the reserve) until the later sequenced arguments are
-    // evaluated (each release of the same window). The loan has no carrier: it is used at
-    // its releases and ends on every edge that leaves the window, so a later argument may
-    // read the place, while a write, a move or a live exclusive loan of it inside the
-    // window conflicts. A failing later argument leaves the window; a window whose later
-    // arguments all diverge has no release and holds nothing. Returns the loan uses.
-    let private addArgumentWindows (accessPass: AccessPass) =
-        let origins = accessPass.Origins
-        let state = accessPass.State
-        let recoveryProblem = accessPass.Recovery.Problem
-
-        let argumentPlace =
-            argumentPlace origins.Boundary.Calls.Definitions origins.Blocks origins.Affine
-
-        let reachable = reachableIn accessPass "argument window recovery"
-        let typeDefinitions = origins.Boundary.Calls.Definitions
-        let typeAtPlace = typeAtPlace typeDefinitions origins.Boundary.FixedArrays
-
-        let stableOwnerPaths =
-            stableOwnerPaths
-                typeDefinitions
-                accessPass.AccessFacts.StableOwnerTypes
-                recoveryProblem
-                accessPass.AccessFacts.OwnerPaths
-
-        let stableOwnerSources =
-            stableOwnerSources accessPass.Recovery accessPass.AccessFacts.RepeatedAllocations
-
-        // The callee may read through a held owner, so the window also holds the stable
-        // sources it owns (an owned array's elements), as an access of it reaches them.
-        let ownedSources at (place: Place) =
-            match Map.tryFind place.Root state.LocalTypes with
-            | Some typeId ->
-                typeAtPlace typeId place.Projections
-                |> Option.map stableOwnerPaths
-                |> Option.defaultValue []
-                |> List.collect (fun path ->
-                    stableOwnerSources
-                        at
-                        { Kind = MirLoadLocal place.Root
-                          Type = typeId }
-                        (place.Projections @ path)
-                    |> Option.defaultValue [])
-            | None -> []
-
-        let events =
-            accessPass.Entries
-            |> List.choose (fun (at, _, instruction, _) ->
-                instruction
-                |> Option.bind MirInstruction.argumentWindow
-                |> Option.map (fun (window, reserved) -> at, window, reserved))
-
-        let releases =
-            events
-            |> List.choose (fun (at, window, reserved) ->
-                match reserved with
-                | None -> Some(window, at)
-                | Some _ -> None)
-            |> List.groupBy fst
-            |> Map.ofList
-            |> Map.map (fun _ -> List.map snd >> Set.ofList)
-
-        [ for at, window, reserved in events do
-              match reserved, Map.tryFind window releases with
-              | Some value, ends when recoveryProblem.Problem.IsNone ->
-                  match argumentPlace [] value, ends with
-                  | None, _ ->
-                      RecoveryProblem.set recoveryProblem
-                      <| Some "MIR061 an argument window reserves a value that names no place"
-                  | Some place, Some ends ->
-                      let backwards =
-                          ends
-                          |> Set.toList
-                          |> List.map (reachable accessPass.PredecessorsByPoint ((=) at))
-                          |> Set.unionMany
-
-                      let forwards = reachable accessPass.SuccessorsByPoint ends.Contains at
-                      let region = Set.intersect backwards forwards
-
-                      for held in place :: ownedSources at place |> List.distinct do
-                          let loan = LoanId.create state.NextLoan
-                          state.NextLoan <- state.NextLoan + 1
-
-                          state.Issues.Add(
-                              { Loan = loan
-                                Origin = OriginId.create (LoanId.value loan)
-                                Place = held
-                                Kind = SharedLoan
-                                Point = at },
-                              ResizeArray()
-                          )
-
-                          for source, target in accessPass.AccessFacts.Edges do
-                              if region.Contains source && (ends.Contains source || not (region.Contains target)) then
-                                  state.LoanKills.Add(loan, target)
-
-                          for release in ends do
-                              if region.Contains release then
-                                  yield loan, release
-                  | Some _, None -> ()
-              // A release, or any window once recovery has failed closed.
-              | Some _, _
-              | None, _ -> () ]
-
     let private carrying (accessPass: AccessPass) (captured: Place) =
         accessPass.State.Issues
         |> Seq.filter (fun (_, carriers) ->
@@ -2020,6 +1915,127 @@ module internal BorrowAccesses =
 
         stableBackingMoves typeDefinitions captured
 
+    // Every array that a stable backing move of the body put into an owner: what an owner
+    // access or an argument window that does not resolve to its sources may reach.
+    let private movedStableBackings (accessPass: AccessPass) =
+        let place = place accessPass.Origins.Boundary.Calls.Definitions
+        let stableBackingMoves = bodyStableBackingMoves accessPass
+
+        accessPass.Entries
+        |> List.collect (fun (_, _, instruction, _) -> stableBackingMoves instruction)
+        |> List.choose (fun (_, array, _) -> place [] array)
+        |> List.distinct
+
+    // BR-60 with FR-08: an argument window holds the place its argument names shared from
+    // the argument's evaluation (the reserve) until the later sequenced arguments are
+    // evaluated (each release of the same window). The loan has no carrier: it is used at
+    // its releases and ends on every edge that leaves the window, so a later argument may
+    // read the place, while a write, a move or a live exclusive loan of it inside the
+    // window conflicts. A failing later argument leaves the window; a window whose later
+    // arguments all diverge has no release and holds nothing. Returns the loan uses.
+    let private addArgumentWindows (accessPass: AccessPass) =
+        let origins = accessPass.Origins
+        let state = accessPass.State
+        let recoveryProblem = accessPass.Recovery.Problem
+
+        let argumentPlace =
+            argumentPlace origins.Boundary.Calls.Definitions origins.Blocks origins.Affine
+
+        let reachable = reachableIn accessPass "argument window recovery"
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let typeAtPlace = typeAtPlace typeDefinitions origins.Boundary.FixedArrays
+
+        let stableOwnerPaths =
+            stableOwnerPaths
+                typeDefinitions
+                accessPass.AccessFacts.StableOwners
+                recoveryProblem
+                accessPass.AccessFacts.OwnerPaths
+
+        let stableOwnerSources =
+            stableOwnerSources accessPass.Recovery accessPass.AccessFacts.RepeatedAllocations
+
+        let movedBackings = lazy (movedStableBackings accessPass)
+
+        // The callee may read through a held owner, so the window also holds the stable
+        // sources it owns (an owned array's elements), as an access of it reaches them. A
+        // path that does not resolve to its sources (a holder changed by a call, an inexact
+        // store, a definition cycle) holds every array a stable backing move put into an
+        // owner, as an unresolved owner access does (fail-closed).
+        let ownedSources at (place: Place) =
+            match Map.tryFind place.Root state.LocalTypes with
+            | Some typeId ->
+                typeAtPlace typeId place.Projections
+                |> Option.map stableOwnerPaths
+                |> Option.defaultValue []
+                |> List.collect (fun path ->
+                    stableOwnerSources
+                        at
+                        { Kind = MirLoadLocal place.Root
+                          Type = typeId }
+                        (place.Projections @ path)
+                    |> Option.defaultWith (fun () -> movedBackings.Value))
+            | None -> []
+
+        let events =
+            accessPass.Entries
+            |> List.choose (fun (at, _, instruction, _) ->
+                instruction
+                |> Option.bind MirInstruction.argumentWindow
+                |> Option.map (fun (window, reserved) -> at, window, reserved))
+
+        let releases =
+            events
+            |> List.choose (fun (at, window, reserved) ->
+                match reserved with
+                | None -> Some(window, at)
+                | Some _ -> None)
+            |> List.groupBy fst
+            |> Map.ofList
+            |> Map.map (fun _ -> List.map snd >> Set.ofList)
+
+        [ for at, window, reserved in events do
+              match reserved, Map.tryFind window releases with
+              | Some value, ends when recoveryProblem.Problem.IsNone ->
+                  match argumentPlace [] value, ends with
+                  | None, _ ->
+                      RecoveryProblem.set recoveryProblem
+                      <| Some "MIR061 an argument window reserves a value that names no place"
+                  | Some place, Some ends ->
+                      let backwards =
+                          ends
+                          |> Set.toList
+                          |> List.map (reachable accessPass.PredecessorsByPoint ((=) at))
+                          |> Set.unionMany
+
+                      let forwards = reachable accessPass.SuccessorsByPoint ends.Contains at
+                      let region = Set.intersect backwards forwards
+
+                      for held in place :: ownedSources at place |> List.distinct do
+                          let loan = LoanId.create state.NextLoan
+                          state.NextLoan <- state.NextLoan + 1
+
+                          state.Issues.Add(
+                              { Loan = loan
+                                Origin = OriginId.create (LoanId.value loan)
+                                Place = held
+                                Kind = SharedLoan
+                                Point = at },
+                              ResizeArray()
+                          )
+
+                          for source, target in accessPass.AccessFacts.Edges do
+                              if region.Contains source && (ends.Contains source || not (region.Contains target)) then
+                                  state.LoanKills.Add(loan, target)
+
+                          for release in ends do
+                              if region.Contains release then
+                                  yield loan, release
+                  | Some _, None -> ()
+              // A release, or any window once recovery has failed closed.
+              | Some _, _
+              | None, _ -> () ]
+
     // Every entry's suspension demands, reads, value, terminator and instruction
     // accesses, in entry order.
     let private addEntryAccesses (rules: CallAccessRules) (loanUses: (LoanId * PointId) list) =
@@ -2272,20 +2288,15 @@ module internal BorrowAccesses =
                 | _ -> false)
 
         let stableOwnerPaths =
-            stableOwnerPaths typeDefinitions accessFacts.StableOwnerTypes recovery.Problem accessFacts.OwnerPaths
+            stableOwnerPaths typeDefinitions accessFacts.StableOwners recovery.Problem accessFacts.OwnerPaths
 
         let stableOwnerSources = stableOwnerSources recovery accessFacts.RepeatedAllocations
-        let place = place typeDefinitions
         let stableBackingMoves = bodyStableBackingMoves accessPass
 
         // An owner access that does not resolve to its sources (the holder was changed
         // by a call or a callback, or reached from an unresolved store) may reach any
         // array a stable backing move put into an owner: it accesses them all (fail-closed).
-        let movedBackings =
-            accessPass.Entries
-            |> List.collect (fun (_, _, instruction, _) -> stableBackingMoves instruction)
-            |> List.choose (fun (_, array, _) -> place [] array)
-            |> List.distinct
+        let movedBackings = movedStableBackings accessPass
 
         let originalAccesses = accesses |> Seq.toList
         let ownerCreationPayloads = accessPass.OwnerCreationPayloads

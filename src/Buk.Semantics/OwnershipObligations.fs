@@ -1,7 +1,8 @@
 // What this file is:
 // Ownership shapes and the OwnershipObligations analysis module.
 // What it does:
-// Classifies cleanup/copy obligations and resolves Take-failure disposition dependencies.
+// Classifies cleanup/copy obligations and resolves Take-failure disposition dependencies,
+// and finds the obligation roots that recursive storage may not reach (RS2).
 // Why and how:
 // Each graph walk owns its temporary tables. Capacity exhaustion gives conservative
 // answers rather than granting Copy, no-op disposal or a proven failure disposition.
@@ -68,6 +69,21 @@ type OwnershipRepresentation<'typeId> =
     | OpaqueRepresentation of representation: 'typeId
     /// A declared or structural type: its stored fields and case fields are its members.
     | DeclaredRepresentation
+
+/// An obligation root that recursive storage may not reach (RS2, fail closed).
+[<RequireQualifiedAccess>]
+type RecursiveObligationRoot =
+    /// A `@must_drop` type, or one that owns an exact `@cleanup` target.
+    | MustDrop
+    /// A `Shared` or `Weak` claim: its release is a reference-count transition.
+    | Claim
+    /// An erased interface owner, whose reclaim runs a stored discharge thunk.
+    | ErasedInterface
+    /// A missing definition or an exhausted walk.
+    | Unproven
+
+/// One member step of a path to an obligation root: the member's label and its type.
+type RecursiveObligationStep = { Member: string; Type: TypeId }
 
 [<RequireQualifiedAccess>]
 module OwnershipObligations =
@@ -533,6 +549,138 @@ module OwnershipObligations =
             match classified.TryGetValue typeId with
             | true, obligation -> obligation
             | _ -> UnknownObligation
+
+    /// The members the recursive-storage obligation walk descends into: every inline member
+    /// and every storage owner's payload (Box, List, OwnedArray). Views, spans, pointers and
+    /// atomics own nothing; claims and erased owners are roots themselves, and a callable
+    /// is a leaf (K46).
+    let recursiveStorageMembers (definition: SemanticTypeDefinition) =
+        let fields =
+            definition.Fields
+            |> List.map (fun field ->
+                { Member = $"field '{field.Name}'"
+                  Type = field.Type })
+
+        let caseFields =
+            definition.Cases
+            |> List.collect (fun case ->
+                case.Fields
+                |> List.map (fun field ->
+                    { Member = $"case '{case.Name}'"
+                      Type = field.Type }))
+
+        match definition.Kind with
+        | BoxType payload
+        | ListType payload
+        | OwnedArrayType payload -> [ { Member = "payload"; Type = payload } ]
+        | SmallListType(payload, _, _) -> [ { Member = "element"; Type = payload } ]
+        | SmallListIteratorType representation ->
+            [ { Member = "representation"
+                Type = representation } ]
+        | OpaqueType representation when not definition.InlineOpaque ->
+            { Member = "representation"
+              Type = representation }
+            :: fields
+        | TupleType elements ->
+            elements
+            |> List.mapi (fun index element ->
+                { Member = $"element {index}"
+                  Type = element })
+        | ViewType _
+        | MutViewType _
+        | SpanType _
+        | MutableSpanType _
+        | RawPointerType _
+        | AtomicType _
+        | CFunctionPointerType _
+        | SharedType _
+        | WeakType _
+        | CallableType _
+        | ErasedInterfaceType _ -> []
+        | StructType
+        | ViewStructType
+        | EnumType
+        | FlagsEnumType
+        | UnionType
+        | FailureSetType _
+        | OpaqueType _ -> fields @ caseFields
+
+    /// RS2: whether recursive storage reaches an obligation root, and the first member path
+    /// to one. Unlike `classifyType`, the walk descends into storage payloads, a back edge
+    /// (a type already walked) contributes nothing, `isCleanupRoot` types (exact `@cleanup`
+    /// owners, and a template's MustDrop-permitted parameters where the template rule asks)
+    /// are roots, other `isUnbounded` types (type parameters, which callers check at their
+    /// applications) are not, an erased interface owner
+    /// other than the builtin `Allocator` is a root, and only a missing definition or an
+    /// exhausted walk is unproven. `stop` types are reported on their own and not entered.
+    /// Breadth first from each start in order, so the path names the first member that
+    /// reaches a root and is the shortest from it.
+    let recursiveStorageObligation
+        (isUnbounded: TypeId -> bool)
+        (isBuiltinValue: TypeId -> bool)
+        (isCleanupRoot: TypeId -> bool)
+        (stop: TypeId -> bool)
+        (tryDefinition: TypeId -> SemanticTypeDefinition option)
+        (tryFixedArrayElement: TypeId -> TypeId option)
+        (allocator: TypeId)
+        (starts: RecursiveObligationStep list)
+        =
+        let visited = HashSet<TypeId>()
+        let mutable nodes = 0
+        let mutable edges = 0
+        let mutable found = None
+        let mutable remaining = starts
+
+        while found.IsNone && not remaining.IsEmpty do
+            let start = remaining.Head
+            remaining <- remaining.Tail
+            let pending = Queue<RecursiveObligationStep list>()
+            pending.Enqueue [ start ]
+
+            while found.IsNone && pending.Count > 0 do
+                let path = pending.Dequeue()
+                let current = (List.head path).Type
+
+                if not (stop current) && visited.Add current then
+                    nodes <- nodes + 1
+
+                    let root, members =
+                        if nodes > maxNodes || edges > maxEdges then
+                            Some RecursiveObligationRoot.Unproven, []
+                        elif isCleanupRoot current then
+                            Some RecursiveObligationRoot.MustDrop, []
+                        elif isUnbounded current || current = allocator then
+                            None, []
+                        else
+                            match tryDefinition current with
+                            | Some definition ->
+                                match definition.Kind with
+                                | SharedType _
+                                | WeakType _ -> Some RecursiveObligationRoot.Claim, []
+                                // A callable is no root (coordinator-approved amendment K46): a
+                                // repeatable callable is obligation-free (SEM227), an ownership-bearing
+                                // closure never reaches recursive storage (an unbounded argument has
+                                // BF-G3's value proof, a stored one is SEM321), and no callable
+                                // environment is reclaimed before CALLABLE-ENV-DROP-001.
+                                | CallableType _ -> None, []
+                                | ErasedInterfaceType _ -> Some RecursiveObligationRoot.ErasedInterface, []
+                                | _ when definition.MustDropRoot -> Some RecursiveObligationRoot.MustDrop, []
+                                | _ -> None, recursiveStorageMembers definition
+                            | None ->
+                                match tryFixedArrayElement current with
+                                | Some element -> None, [ { Member = "element"; Type = element } ]
+                                | None when isBuiltinValue current -> None, []
+                                | None -> Some RecursiveObligationRoot.Unproven, []
+
+                    match root with
+                    | Some root -> found <- Some(root, List.rev path)
+                    | None ->
+                        edges <- edges + members.Length
+
+                        for step in members do
+                            pending.Enqueue(step :: path)
+
+        found
 
     // The one rule for which parameters of a fallible signature carry a Take-failure
     // disposition row (IE-04, decision GC4): a Take whose type is not Copy under the

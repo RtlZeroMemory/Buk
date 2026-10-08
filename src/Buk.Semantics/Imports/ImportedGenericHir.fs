@@ -421,7 +421,7 @@ module ImportedGenericHir =
             outcome.Value
 
         let substituteType substitution root =
-            TypeNormalization.substitute normalization applicationContext substitution Set.empty root
+            TypeNormalization.substitute normalization applicationContext substitution root
             |> finishNormalization
 
         for application in hir.TypeApplications do

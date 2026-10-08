@@ -48,6 +48,63 @@ type internal BorrowCallReadings =
     { Values: Dictionary<MirValue, BorrowCallReading option>
       Terminators: Dictionary<MirTerminator, BorrowCallReading option * BorrowCallReading option> }
 
+// The type graph that the stable owner walk (BorrowRecovery.stableOwnerPaths) follows:
+// the types that hold an owned array through fields, case payloads and Box, Shared or
+// opaque payloads, and the component of each type that lies on a cycle of that graph (a
+// storage-recursive component, RS1). Every such cycle passes a case payload, because a
+// cycle of fields and payloads alone is uninhabited (SEM417), so leaving out the case
+// payloads that stay inside their own cyclic component leaves an acyclic graph
+// (RECURSIVE-STORAGE-001 Step 5).
+type internal StableOwnerGraph =
+    { Types: Set<TypeId>
+      Cycles: Map<TypeId, int> }
+
+[<RequireQualifiedAccess>]
+module internal StableOwnerGraph =
+    let private successors (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions with
+        | Some { Kind = MirOpaque payload }
+        | Some { Kind = MirShared payload }
+        | Some { Kind = MirBox payload } -> [ payload ]
+        | Some definition ->
+            (definition.Fields |> List.map _.Type)
+            @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+        | None -> []
+
+    let build (typeDefinitions: Map<TypeId, MirTypeDefinition>) =
+        let successors = successors typeDefinitions
+
+        let types =
+            SemanticTypeGraph.typesReaching
+                typeDefinitions.Keys
+                successors
+                (typeDefinitions
+                 |> Seq.choose (fun entry ->
+                     match entry.Value.Kind with
+                     | MirOwnedArray _ -> Some entry.Key
+                     | _ -> None))
+
+        let inGraph typeId =
+            successors typeId |> List.filter types.Contains
+
+        let cycles =
+            GraphComponents.components (Set.toList types) inGraph
+            |> List.filter (fun members ->
+                match members with
+                | [ single ] -> inGraph single |> List.contains single
+                | _ -> true)
+            |> List.mapi (fun index members -> members |> List.map (fun typeId -> typeId, index))
+            |> List.concat
+            |> Map.ofList
+
+        { Types = types; Cycles = cycles }
+
+    /// Whether the edge from `source` to `target` lies on a cycle of the graph.
+    let onCycle (graph: StableOwnerGraph) source target =
+        match Map.tryFind source graph.Cycles, Map.tryFind target graph.Cycles with
+        | Some sourceComponent, Some targetComponent -> sourceComponent = targetComponent
+        | _ -> false
+
 // Body-level catalogs of one boundary-loan verification. Every function of the body
 // reads the same catalogs and the type sets derived from them, so a verification
 // derives them once (boundaryLoanProgram) instead of once per function.
@@ -99,7 +156,7 @@ type internal BoundaryLoanProgram =
       CallableTypes: Set<TypeId>
       // Whether a value of the first type can hold a value of the second, callable, type.
       CanHoldCallable: TypeId -> TypeId -> bool
-      StableOwnerTypes: Set<TypeId> }
+      StableOwners: StableOwnerGraph }
 
 // The fact records the borrow stages pass to each other. They are scoped to this
 // module, which only the Borrow modules open.
@@ -179,9 +236,11 @@ module internal BorrowModel =
         member graph.Affine = graph.AffineFact.Value
         member graph.Environments = graph.EnvironmentFact.Value
 
+    // One body's stable owner path walk: its work, and each type's paths once computed.
     type BorrowOwnerPathState =
         { mutable Work: int
-          mutable Cutoff: bool }
+          mutable Cutoff: bool
+          Paths: Dictionary<TypeId, PlaceProjection list list> }
 
     type BorrowRecoveryFacts =
         { Builtins: BuiltinTypes
@@ -343,7 +402,7 @@ module internal BorrowModel =
         { AffineFacts: (PointId * AffineFact) list
           Edges: (PointId * PointId) list
           Crossing: MirCrossingFacts
-          StableOwnerTypes: Set<TypeId>
+          StableOwners: StableOwnerGraph
           OwnerPaths: BorrowOwnerPathState
           RepeatedAllocations: Dictionary<PointId, bool> }
 
@@ -441,20 +500,4 @@ module internal BorrowModel =
           RelationCatalog = relationCatalog
           CallableTypes = relationCatalog.CallableTypes
           CanHoldCallable = callableHolders typeDefinitions fixedArrays
-          StableOwnerTypes =
-            SemanticTypeGraph.typesReaching
-                typeDefinitions.Keys
-                (fun typeId ->
-                    match Map.tryFind typeId typeDefinitions with
-                    | Some { Kind = MirOpaque payload }
-                    | Some { Kind = MirShared payload }
-                    | Some { Kind = MirBox payload } -> [ payload ]
-                    | Some definition ->
-                        (definition.Fields |> List.map _.Type)
-                        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
-                    | None -> [])
-                (typeDefinitions
-                 |> Seq.choose (fun entry ->
-                     match entry.Value.Kind with
-                     | MirOwnedArray _ -> Some entry.Key
-                     | _ -> None)) }
+          StableOwners = StableOwnerGraph.build typeDefinitions }

@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS3 boundary): a union whose End case escapes the cycle has a finite value (no SEM417).
+module Main;
+
+union Chain { End, Next(Box[Chain]) }
+
+func Build(count: i32, in storage: Allocator): Chain
+{
+    if count == 0 { return .End; }
+    return .Next(Box[Chain].Create(Build(count - 1)) catch { _ => panic, });
+}
+
+func Depth(chain: Chain): i32
+{
+    return match chain { .End => 0, .Next(rest) => 1 + Depth(rest.Get()), };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let chain = Build(42);
+    return Depth(chain);
+}
