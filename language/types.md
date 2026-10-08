@@ -378,12 +378,14 @@ capability is not a root. Callable members are not roots: a repeatable callable
 is obligation-free, and a consuming (`func take`) callable value is either an
 unbounded type argument, whose environment the call proves obligation-free, or
 rejected where it is stored in a field, case payload or element (SEM321). The
-storage a stored callable environment owns is reclaimed with the callable,
-which the implementation does not do yet. SEM150 is reported at each
-declaration whose own member introduces a root, naming the member and the path
-to the root, and at each source syntax that requests an obligation-carrying
-concrete application, including a type that contains it, such as the inferred
-tuple result of a generic call. Reports are ordered by the package source path,
+storage a stored callable environment owns is reclaimed with the callable.
+SEM150 is reported at each declaration whose own member introduces a root,
+naming the member and the path to the root, and at each source syntax that
+requests an obligation-carrying concrete application. Written type syntax
+requests each application at the syntax that names it, so
+`Option[Box[Tree[Handle]]]` is one report, at `Tree`. An inferred type, such as
+the tuple result of a generic call, requests every application it contains, at
+the expression whose type it is. Reports are ordered by the package source path,
 then the source offset. A
 resource held by a recursive structure lives in a non-recursive owner, for
 example a `List[File]` indexed from the nodes, or in a holder that only reaches

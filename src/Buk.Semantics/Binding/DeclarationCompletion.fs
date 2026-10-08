@@ -34,6 +34,12 @@ module internal DeclarationCompletion =
           Member: (TypeId * int) option
           RecordsRequests: bool }
 
+    // A source range at which types are normalized (RS2). Written type syntax names each
+    // application it contains at its own syntax; an inferred site (a call, or a substituted
+    // arm or instantiated body type) has no syntax for the applications its type contains.
+    [<Struct>]
+    type NormalizationSite = { Range: TextRange; Written: bool }
+
     // These are shared owner references and current facts, never copied tables or
     // a service registry. Context is the one declaration-side ID authority cursor;
     // even shape and ownership demands may advance it before returning a failure.
@@ -41,10 +47,10 @@ module internal DeclarationCompletion =
         { CheckInferenceWork: unit -> unit
           mutable Context: SemanticContext
           mutable ResolvingTypeDepth: int
-          // The source ranges of the type syntax being resolved, innermost first. A type
-          // normalization failure is reported at the innermost one; with none it is
-          // package-level, never a guessed position.
-          NormalizationSites: Stack<TextRange>
+          // The sites of the types being normalized, innermost first. A type normalization
+          // failure is reported at the innermost one; with none it is package-level, never
+          // a guessed position.
+          NormalizationSites: Stack<NormalizationSite>
           // First real source demand for a completed application, retained until
           // final type admission; synthetic/imported origins never fabricate one.
           TypeApplicationOrigins: Dictionary<TypeId, TextRange>
@@ -424,17 +430,24 @@ module internal DeclarationCompletion =
         finally
             state.ApplicationDemand <- enclosing
 
-    /// Runs `resolve` with `range` as the innermost normalization site.
-    let atNormalizationSite (state: State) (range: TextRange option) resolve =
+    let private atNormalizationSite (state: State) written (range: TextRange option) resolve =
         match range with
         | None -> resolve ()
         | Some range ->
-            state.NormalizationSites.Push range
+            state.NormalizationSites.Push { Range = range; Written = written }
 
             try
                 resolve ()
             finally
                 state.NormalizationSites.Pop() |> ignore
+
+    /// Runs `resolve` with the type syntax at `range` as the innermost normalization site.
+    let private atWrittenSite state range resolve =
+        atNormalizationSite state true range resolve
+
+    /// Runs `resolve` with `range`, whose types are inferred, as the innermost normalization site.
+    let private atInferredSite state range resolve =
+        atNormalizationSite state false range resolve
 
     let withTypeDiagnostics (state: State) resolve =
         let firstProblem = state.Errors.Count
@@ -563,7 +576,7 @@ module internal DeclarationCompletion =
     // current demand is a source request (RS2); repeated requests at one syntax count once.
     let private recordRequest (state: State) (application: TypeApplicationDraft) =
         if state.ApplicationDemand.RecordsRequests && state.NormalizationSites.Count > 0 then
-            let origin = state.NormalizationSites.Peek()
+            let origin = state.NormalizationSites.Peek().Range
 
             if
                 not (SyntheticOrigin.isSynthetic origin)
@@ -607,7 +620,7 @@ module internal DeclarationCompletion =
             recordRequest state applications[index]
 
         if state.NormalizationSites.Count > 0 then
-            let origin = state.NormalizationSites.Peek()
+            let origin = state.NormalizationSites.Peek().Range
 
             if not (SyntheticOrigin.isSynthetic origin) then
                 for index in firstApplication .. applications.Count - 1 do
@@ -625,7 +638,7 @@ module internal DeclarationCompletion =
                     (if state.NormalizationSites.Count = 0 then
                          None
                      else
-                         Some(state.NormalizationSites.Peek()))
+                         Some(state.NormalizationSites.Peek().Range))
                     failure
 
             if not (state.Errors.Contains problem) then
@@ -633,36 +646,43 @@ module internal DeclarationCompletion =
 
         outcome.Value
 
-    // A source request of a type requests every application the type contains: the type
-    // itself when it is one, and those reached through its components (application
-    // arguments, tuple and fixed-array elements, callable contracts). A written type adopts
-    // each nested application at its own syntax; an inferred one, such as the call result
-    // `(Tree[Handle], i32)` of a generic function, may contain applications adopted earlier
-    // without a request, so each is recorded at this site too (RS2: the expression or
-    // binding whose type requested it). A seen set bounds the walk on recursive arguments.
-    let private recordContainedRequests (state: State) typeId =
+    // The applications a source request of a type requests (RS2). Written type syntax
+    // requests only the application it names, the type itself when it is one: each nested
+    // application was requested at its own syntax, so one written type is one request of
+    // each application in it. An inferred type, such as the call result `(Tree[Handle], i32)`
+    // of a generic function, may contain applications adopted earlier without a request,
+    // so its site requests every application the type contains: the type itself and those
+    // reached through its components (application arguments, tuple and fixed-array
+    // elements, callable contracts). A seen set bounds the walk on recursive arguments.
+    let private recordTypeRequests (state: State) typeId =
         if state.ApplicationDemand.RecordsRequests && state.NormalizationSites.Count > 0 then
             let drafts = DeclarationIndex.applicationsById state.SourceApplications
-            let seen = HashSet<TypeId>()
-            let pending = Stack<TypeId>([ typeId ])
 
-            while pending.Count > 0 do
-                let current = pending.Pop()
+            if state.NormalizationSites.Peek().Written then
+                match drafts.TryGetValue typeId with
+                | true, application -> recordRequest state application
+                | _ -> ()
+            else
+                let seen = HashSet<TypeId>()
+                let pending = Stack<TypeId>([ typeId ])
 
-                if seen.Add current then
-                    match drafts.TryGetValue current with
-                    | true, application -> recordRequest state application
-                    | _ -> ()
+                while pending.Count > 0 do
+                    let current = pending.Pop()
 
-                    for child in growthChildren state current do
-                        pending.Push child
+                    if seen.Add current then
+                        match drafts.TryGetValue current with
+                        | true, application -> recordRequest state application
+                        | _ -> ()
+
+                        for child in growthChildren state current do
+                            pending.Push child
 
     let finishTypeNormalization state outcome =
         let typeId: TypeId = finishNormalization state outcome
-        recordContainedRequests state typeId
+        recordTypeRequests state typeId
 
         if state.NormalizationSites.Count > 0 then
-            let origin = state.NormalizationSites.Peek()
+            let origin = state.NormalizationSites.Peek().Range
 
             if not (SyntheticOrigin.isSynthetic origin) then
                 state.TypeApplicationOrigins.TryAdd(typeId, origin) |> ignore
@@ -864,7 +884,7 @@ module internal DeclarationCompletion =
         if not (Map.containsKey name.Text substitution) then
             admitModuleScope state name.Text name.Range
 
-        (atNormalizationSite state (Some name.Range)) (fun () ->
+        (atWrittenSite state (Some name.Range)) (fun () ->
             if Map.containsKey name.Text substitution then
                 (resolveNonAliasNameWithConstraints state bindInitializer constraints)
                     constantScope
@@ -1118,7 +1138,7 @@ module internal DeclarationCompletion =
         (syntax: TypeSyntax option)
         =
         (withTypeDiagnostics state) (fun () ->
-            (atNormalizationSite state (syntax |> Option.map _.Range)) (fun () ->
+            (atWrittenSite state (syntax |> Option.map _.Range)) (fun () ->
                 match syntax with
                 | Some syntax when state.DerivedTypeReferences.ContainsKey syntax ->
                     let identity = state.DerivedTypeReferences[syntax]
@@ -5067,7 +5087,7 @@ module internal DeclarationCompletion =
         (template: FunctionHeader)
         arguments
         =
-        atNormalizationSite state useRange (fun () ->
+        atInferredSite state useRange (fun () ->
             match
                 (validateGenericArguments state bindInitializer) useRange availableConstraints template arguments
             with
@@ -7347,7 +7367,7 @@ module internal DeclarationCompletion =
 
         // An instantiated body's types are not source requests (BA12, RS2): the template
         // rule already checked them in the template.
-        atNormalizationSite state origin (fun () ->
+        atInferredSite state origin (fun () ->
             withApplicationDemand
                 state
                 { Parent = None
@@ -7376,7 +7396,7 @@ module internal DeclarationCompletion =
                             match arm.Selection with
                             | Some written ->
                                 let member' =
-                                    atNormalizationSite state (Some arm.Origin) (fun () ->
+                                    atInferredSite state (Some arm.Origin) (fun () ->
                                         substituteType substitution written)
 
                                 if selected.Contains member' then

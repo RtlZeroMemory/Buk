@@ -135,16 +135,22 @@ records the cells and runs.
   offset, not the declared module name (ModulePackageTests "recursive storage
   reports follow the package source path order" uses module names that sort
   the other way). Sections 2, 3 and 8 say so.
-- **Contained requests (RS2, review F4.2).** A source request of a type requests
-  every application it contains: a written type already adopted each nested
-  application at its syntax, but an inferred type such as the tuple result
-  `(Tree[Handle], i32)` of a generic call contained an application adopted
-  earlier without a request, so no SEM150 was reported. The binder now records
-  the request on every contained application
-  (`DeclarationCompletion.recordContainedRequests`; cell
-  `obligation-inferred-pattern-application`, which reported nothing before).
-  A pattern binding takes its type from its scrutinee, whose expression is the
-  request; it is never a request of its own.
+- **Contained requests (RS2, review F4.2, ruling K54).** An inferred type
+  requests every application it contains. An inferred type such as the tuple
+  result `(Tree[Handle], i32)` of a generic call contained an application
+  adopted earlier without a request, so no SEM150 was reported. The binder now
+  records the request on every contained application at an inferred site (a
+  call). Cell `obligation-inferred-pattern-application` reported nothing before.
+  Written type syntax requests only the application it names, because each
+  nested application is requested at its own syntax. So a written type is one
+  request of each application in it: `Option[Box[Tree[Handle]]]` and
+  `Wrap[Wrap[Tree[Handle]]]` report once, at `Tree`, not at every enclosing
+  head (cells `obligation-written-nested-application` and
+  `obligation-written-nested-wrapper`). Each normalization site records
+  whether it is written or inferred
+  (`DeclarationCompletion.NormalizationSite`, `recordTypeRequests`). A pattern
+  binding takes its type from its scrutinee, whose expression is the request;
+  it is never a request of its own.
 - **Unconstructible Branch (review F4.4).** `bounded-template-explicit-disposal`
   builds no `Branch`: in the bounded template a `Branch` needs
   `Box[Tree[T]].Create` (SEM150, `obligation-template-box-create`); outside it

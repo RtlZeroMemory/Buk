@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM150 @ 9:33
+// RECURSIVE-STORAGE-001 (RS2, ruling K54): nested written applications of one generic wrapper report SEM150 once,
+// at the Tree head, never at either Wrap head (review W1 reported all three).
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+struct Wrap[T] { Inner: T; }
+struct Forest { Root: Wrap[Wrap[Tree[Handle]]]; }
+export func Main(): i32 { return 42; }

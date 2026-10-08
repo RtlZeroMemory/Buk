@@ -112,6 +112,12 @@ zero policy word traps (`LlvmCleanup.requirePolicyWord`), at all four element di
 implicit element drop, the remaining-element operations, the AddReserved overflow edge (now
 through the shared `requirePolicyWord`, review s2-N3) and the panicking OwnedArray initializer's
 prefix (review s2-N2). The binder's SEM227 makes the trap unreachable from admitted source.
+Review s3-M2 (optional): no native or forged-unit test pins the trap at site 4. It is unreachable
+from source (SEM227), and a forged unit cannot reach emission either: `Abi.admit` replans the unit
+from its MIR and compares, the check that refuses the forged cleanup plans with LLVM001, and a
+forged CodegenReady body is MIR064 (`tryAdmitCodegenReadyUnchecked` checks the authenticated
+fingerprint). Pinning it would need a test-only route past admission, which the greenfield rules
+forbid. The site shares `requirePolicyWord` with sites 1–3.
 
 ## Derives (run, Step 9) and Option/Result (Step 8)
 
@@ -168,7 +174,9 @@ All pass, each with the codes and positions in its header:
 - SEM150 at requests: obligation-concrete-application, obligation-inherited-application,
   obligation-inferred-application, obligation-inferred-pattern-application (new, review F4.2; see
   below), obligation-two-requests, modules-obligation-two-requests (a package case: src/alpha.buk
-  3:31 and src/zeta.buk 3:31).
+  3:31 and src/zeta.buk 3:31), obligation-written-nested-application and
+  obligation-written-nested-wrapper (ruling K54: exactly one SEM150, at the `Tree` head of a
+  written `Option[Box[Tree[Handle]]]` and `Wrap[Wrap[Tree[Handle]]]`; three each at b415dbe4).
 - SEM150 in bounded templates: obligation-template-container (five positions),
   obligation-template-box-create, and the K42 suspension cells bounded-template-async-frame (at the
   await; admitted before K42), -async-frame-instantiated (LLVM003 before K42), -async-local,
@@ -187,9 +195,17 @@ All pass, each with the codes and positions in its header:
 Review F4.2 disposition: a pattern binding takes its type from its scrutinee, whose expression is
 the request, so it is never a request of its own. The new cell found that an application
 contained in an inferred tuple (the result `(Tree[Handle], i32)` of a generic call) was not
-reported at all; `DeclarationCompletion.recordContainedRequests` now records the request on every
-application a requested type contains, and the cell reports SEM150 at the scrutinee call and at
-the `Consume` call (nothing before the fix, probes `patbind*`).
+reported at all. An inferred type now requests every application it contains, and the cell
+reports SEM150 at the scrutinee call and at the `Consume` call (nothing before the fix, probes
+`patbind*`).
+
+Ruling K54 (reviews s1-M1 and s2-W1): the first form of that fix walked written types too, so one
+written nested type reported SEM150 at every enclosing head. Each normalization site now records
+whether its type is written or inferred (`DeclarationCompletion.NormalizationSite`). A written site
+requests only the application it names, and an inferred site (a call, an instantiated arm or
+body) requests every application its type contains (`recordTypeRequests`). The two
+`obligation-written-nested-*` cells failed first (3 reports each) and pass with one; the F4.2 cell
+keeps 18:24 and 18:68, and every other request cell keeps its count and position.
 
 Report order: SEM150 and SEM417 follow the binder's package source path order, not the declared
 module name. ModulePackageTests "recursive storage reports follow the package source path order"
@@ -266,6 +282,9 @@ source-free guard). The spec records the exemption.
 - **K49b (coordinator, 8 October 2026, replacing K49's figure).** N = 150 levels for nodes of up
   to 128 bytes, mutual pairs included; the 800 and 1,000 cells stay as non-normative small-node
   cells.
+- **K54 (coordinator, 8 October 2026).** The contained-request walk applies only to inferred
+  types; a written type gives one report per written syntax of the application, at the syntax
+  that names it (above).
 - **A21.** The moving spelling is coordinator-approved (decision RS-A21, spec appendix R5).
 
 ## Reviews
@@ -278,6 +297,10 @@ source-free guard). The spec records the exemption.
   mutual guard and the child-process source-free guard), s3-N3 (the source-free cells), s3-N4
   (K49b's margin), s3-N5 (this matrix), s3-N6 (the report-order test) and F4.2 and F4.4 (above).
   s3-N7 is the coordinator's, on the combined tree.
+- Round-2 rechecks (impl-ready2-s1, s2, s3) at b415dbe4: all three clear. The final fix addresses
+  s1-M1 and s2-W1 (ruling K54), the s1 nit (the implementation-status phrase in `types.md`'s
+  normative text; the ledger blocker keeps that fact) and records s3-M2 (above). s3-M3 is the
+  recorded source-free amendment.
 
 ## Ledgers and documents (Step 10)
 
