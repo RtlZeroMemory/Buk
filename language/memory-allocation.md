@@ -189,9 +189,11 @@ remains on the stack.
 
 Derived `Eq`, `Hash` and `Ord` ([derivation](derivation.md#recursive-targets))
 are ordinary recursive code: the native stack grows with the compared depth, at
-one or two frames per level. They are guaranteed to a depth of 800 levels for
-nodes of up to 128 bytes on a 1 MiB main-thread stack under the default build
-profile. An implementation may support more.
+one or two frames per level, and each frame holds copies of both operands. They
+are guaranteed to a depth of 150 levels for nodes of up to 128 bytes, mutually
+recursive types included, on a 1 MiB main-thread stack under the default build
+profile. An implementation may support more. Deeper structures are compared by
+explicit code rather than a derived conformance.
 
 ## Declaration spelling migration
 

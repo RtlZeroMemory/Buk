@@ -8,7 +8,7 @@
 | Unblocks | Owned trees, linked lists, syntax trees and document values in user code, Std and the flagship; the recursive acceptance of [DERIVE-001](DERIVE-001.md); `Eq` and `Ord` for Std.Kernel's `Option` and `Result`; [RECURSIVE-TRAVERSAL-001](RECURSIVE-TRAVERSAL-001.md); [RECURSIVE-RESOURCE-001](RECURSIVE-RESOURCE-001.md) |
 | Decisions | RS1–RS9 (accepted by the coordinator under owner delegation, 8 October 2026). Supersedes in part BF-G10R2 and the clause "recursive storage stays SEM150" of BP-NESTED-STORAGE. Builds on BF-G3, BA12, GR1, D17 (ERA1 integration, landing with PR70) and OD2. |
 | Profile | stdlib-core |
-| Status | landed (implemented 8 October 2026 under the coordinator-approved amendments K42, K46 and K49, see [Implementation amendments](#implementation-amendments); integrated with the ERA1 wave). Designed 8 October 2026; design review rounds 1 and 2 applied, zero extents ruled an edge. |
+| Status | landed (implemented 8 October 2026 under the coordinator-approved amendments K42, K46, K49 and K49b, see [Implementation amendments](#implementation-amendments); integrated with the ERA1 wave). Designed 8 October 2026; design review rounds 1 and 2 applied, zero extents ruled an edge. |
 
 ## Goal
 
@@ -83,15 +83,25 @@ records the cells and runs.
   `unbounded-template-copy-callable`, `unbounded-template-copy-closure` and
   `composed-template-policy-discharge`, and the `closure-boundary-*` fail cells
   pin the rejections.
-- **K49: the derive depth guarantee is N = 800 (RS5, section 7).** The measured
-  overflow thresholds were below 2N for N = 1,000: an `Option[Box[Node]]` list
-  compares to 1,500 levels and overflows at 1,750; the mutual Forest/Tree pair
-  compares to 890 and overflows at 900; Hash over a List-children chain completes
-  at 2,000. The normative guarantee is therefore 800 levels, pinned by
-  `derive-depth-800` and `derive-mutual-depth-800`; `derive-depth-1000` pins the
-  current list behaviour above the guarantee. No DERIVE-DEPTH-001 is filed:
+- **K49 and K49b: the derive depth guarantee is N = 150 for nodes of up to 128
+  bytes (RS5, section 7).** K49 first lowered N from 1,000 to 800, from
+  measurements with small nodes: an `Option[Box[Node]]` list compares to 1,500
+  levels and overflows at 1,750; the mutual Forest/Tree pair compares to 890 and
+  overflows at 900; Hash over a List-children chain completes at 2,000. Review s1
+  then measured 128-byte nodes, the size bound the guarantee names: the list
+  passes 500 and overflows at 800, the mutual pair passes 350 and overflows at
+  400 (flat `i64` padding; probes `pl*` and `pm*` of review s1). With nested
+  padding structs (`.buk/impl-probes/thr-pl-*` and `thr-pm-*`) the list passes
+  750 and overflows at 800, the mutual pair passes 400 and overflows at 450.
+  Derived Look methods copy both operands into every frame, so stack use per
+  level grows with node size. K49b sets the normative N to 150 levels, mutual
+  pairs included, at least 2.5x below the lowest measured overflow, pinned by
+  the 128-byte cells `derive-depth-150-padded` and
+  `derive-mutual-depth-150-padded`. `derive-depth-800`, `derive-mutual-depth-800`
+  and `derive-depth-1000` stay as small-node cells of current behaviour, not of
+  the guarantee. No DERIVE-DEPTH-001 is filed:
   [RECURSIVE-TRAVERSAL-001](RECURSIVE-TRAVERSAL-001.md) gains the deep cells and
-  the frame-size note.
+  the frame-size note; until it lands, deep structures use explicit loops.
 - **Source-free reconstruction (RS6, section 6).** No ledger hook is added to
   source-free import reconstruction. A growing producer template is SEM080 at
   the producer, and a consumer that grows through imported templates is judged
@@ -120,6 +130,52 @@ records the cells and runs.
   row does not exist after the ERA1 integration, so the recursive derive
   evidence binds to `lang.recursive-storage` only; this slice does not create
   that row.
+- **Report order (RS2, RS3, RS8).** SEM150 and SEM417 follow the binder's one
+  diagnostic order: the package source path of the file, then the source
+  offset, not the declared module name (ModulePackageTests "recursive storage
+  reports follow the package source path order" uses module names that sort
+  the other way). Sections 2, 3 and 8 say so.
+- **Contained requests (RS2, review F4.2).** A source request of a type requests
+  every application it contains: a written type already adopted each nested
+  application at its syntax, but an inferred type such as the tuple result
+  `(Tree[Handle], i32)` of a generic call contained an application adopted
+  earlier without a request, so no SEM150 was reported. The binder now records
+  the request on every contained application
+  (`DeclarationCompletion.recordContainedRequests`; cell
+  `obligation-inferred-pattern-application`, which reported nothing before).
+  A pattern binding takes its type from its scrutinee, whose expression is the
+  request; it is never a request of its own.
+- **Unconstructible Branch (review F4.4).** `bounded-template-explicit-disposal`
+  builds no `Branch`: in the bounded template a `Branch` needs
+  `Box[Tree[T]].Create` (SEM150, `obligation-template-box-create`); outside it
+  needs a concrete `Tree[Handle]` (SEM150) or an unbounded template applied to a
+  Handle (SEM095). So no admitted program builds one, which is the fail-closed
+  argument the cell pins; `Consume`'s Branch arm is checked and instantiated.
+- **Element disposal sites (K46 (B)).** The panicking OwnedArray initializer's
+  prefix cleanup is the fourth element disposal site and follows the same rule
+  as the implicit element drop, the remaining-element operations and the
+  AddReserved overflow edge: a MustDrop payload only through its policy, whose
+  zero word traps (`LlvmCleanup.requirePolicyWord`).
+- **Backend evidence (item 5).** (a) and (d) are BackendTests; (b), the inline
+  cycle forced into `cleanupPlan`, is a test over forged MIR, because the MIR
+  value-cycle verifier and SEM044 stop every admitted inline cycle earlier. (c),
+  a blocked component reaching the cut, is replaced by "forged recursive cleanup
+  plans fail admission before emission" (LLVM001): admission replans and
+  compares, so no admitted plan reaches the cut, and the emitter's LLVM003 stays
+  an unreachable backstop.
+- **GR1 guard (item 4).** The guard compiles the P10 mutual pair, through Box
+  and inline, template-only and instantiated, in a child `bukc`. Its source-free
+  form runs `bukc build` in a child process: the consumer is compiled only
+  against its dependency's published interface (the source-free import
+  reconstruction), with the dependency compiled from source in that build; a
+  deleted-source consumer compile exists only in process, which the guard
+  forbids.
+- **Source-free cells (item 3).** `generic-producer` compares and hashes a
+  `Chain[Tag]` union (hash values wait for HASH-001); the deep balanced oracle
+  stays in RuntimeCancellationTests, in source, because a source-free consumer
+  cannot carry the oracle's trusted allocator. `two-package-crossing` runs both
+  directions, `consumer-obligation` asserts the SEM150 location, and
+  `option-result` compares `Option[Key]` with the producer of `Key` deleted.
 
 ## Contract
 
@@ -246,7 +302,8 @@ get environment reclaim through the descriptor.
   where `Wrapper[T]` holds a `Tree[T]`. One report for each source syntax in
   the current package that requests the application. This includes
   applications of imported templates, whose definitions have synthetic origins.
-  The order is deterministic: module path, then source offset. The rules are:
+  The order is deterministic: the package source path of the file, then source
+  offset (implementation amendment). The rules are:
   - An application inferred without written syntax is reported at the
     expression or binding whose type requested it. Examples are a pattern
     binding, a call result and a lambda parameter.
@@ -531,7 +588,10 @@ ordinary structural code:
 calls. The native stack therefore grows with the compared depth, at one or two
 frames per level. Derived Look methods take their aggregate operands by value,
 so a frame holds copies of both nodes (appendix P12).
-- **The claim (amended by K49).** Derived `Eq`, `Hash` and `Ord` are safe to
+- **The claim (amended by K49, then K49b).** *Superseded text follows; K49b
+  sets N = 150 for nodes of up to 128 bytes, mutual pairs included (see
+  Implementation amendments), pinned by `derive-depth-150-padded` and
+  `derive-mutual-depth-150-padded`.* Derived `Eq`, `Hash` and `Ord` are safe to
   a depth of **N = 800** levels on the default 1 MiB main thread, under the
   default build profile, for nodes of up to 128 bytes. Implementations may do
   better. The cells `derive-depth-800` and `derive-mutual-depth-800` pin it;
@@ -540,7 +600,8 @@ so a frame holds copies of both nodes (appendix P12).
   were below 2N for the first claim of N = 1,000: an `Option[Box[Node]]` list
   compares to 1,500 levels and overflows at 1,750, the mutual Forest/Tree pair to
   890 and overflows at 900, and Hash over a List-children chain completes at
-  2,000. The coordinator therefore set N = 800 (K49).
+  2,000. The coordinator therefore set N = 800 (K49). 128-byte nodes overflow
+  at 400 (mutual) and 800 (list), so K49b set N = 150.
 
 Constant-stack derived comparison of list spines is NEW work. It needs the
 traversal surface of section 5, and a compiler-owned compare would break
@@ -563,14 +624,14 @@ so source can run a derived `Hash` but cannot compare its result. HASH-001 owns
 | --- | --- | --- |
 | SEM044 | inline-only cycle (now including fixed-array and SmallList elements of every extent, zero included) | each member declaration of the inline-recursive SCC in the current package; applications and types that only reach it are not reported |
 | SEM150 | storage-recursive SCC that carries an obligation root | each declaration whose member introduces a root; each requesting syntax of a concrete or template application (section 2) |
-| SEM417 | storage-recursive SCC without a finite value | once per SCC, at its first member declaration by (module path, offset) |
+| SEM417 | storage-recursive SCC without a finite value | once per SCC, at its first member declaration by (package source path, offset) |
 
 **Precedence:** SEM044 suppresses SEM150 and SEM417 for the same SCC. SEM150
 and SEM417 are independent: an SCC that is both obligation-carrying and
 uninhabited gets both, each at its own location. SEM080 suppresses SEM044 for a
 growing application, because GR1 refuses it and no materialized inline cycle
 remains (implementation amendment, review F5). All reports are ordered by
-module path, then source offset.
+the package source path, then source offset.
 
 ### 9. Remaining-element storage (RS7)
 
@@ -952,7 +1013,7 @@ Follow the [evidence plan](#evidence-plan) and the
    on failure explicitly.
 3. **No iterative traversal yet** (section 5). Traverse in tests with recursive
    functions over Look parameters. Keep recursive *traversal* depth in tests at
-   or below N = 800 (K49); the reclaim-depth tests need no traversal.
+   or below N = 150 (K49b); the reclaim-depth tests need no traversal.
 4. **Mutual growth hangs** (P10), even for templates that are only declared.
    Land Step 3 and its guard test before any `growing-mutual*` corpus case.
 5. **No F# recursion over the type graph** in new code: components,
@@ -1085,8 +1146,10 @@ values and `Hash` for scalars, `Option` and `Result`.
 | `run/recursive-storage/derive-generic-option.buk` | `@derive(Eq, Ord) struct Chain[T] { Head: T; Tail: Option[Box[Chain[T]]]; }` at `i32` and at a derived struct key: lexicographic order and the prefix rule |
 | `run/derive-recursive-box.buk` | Appendix B, the one explicit-union cell: `Tree[Tag]` through `Box` with `Eq`, `Hash` and `Ord`. Equal trees are `==`; differing leaves are `!=`; `Leaf < Branch` by case order; `Hash` completes on both |
 | `run/recursive-storage/derive-hash-completes.buk` | `@derive(Eq, Hash, Ord) struct HTree { Label: Tag; Children: List[HTree]; }` and its mutual twin: `Hash` completes on equal and on unequal 3-level trees (HASH-001 owns value assertions) |
-| `run/recursive-storage/derive-depth-800.buk` | (K49) two 800-node `Node` lists (the `Option[Box[Node]]` shape): equal, so `==` and `Equal`. A pair differing at the last node: `!=`, and `Less` where the last value is lower. A 799-node prefix is `Less` than the 800-node list |
-| `run/recursive-storage/derive-mutual-depth-800.buk` | (K49) the mutual pair nested 800 levels: the same equal, last-difference and prefix assertions. An 800-node `HTree` chain: `Hash` completes |
+| `run/recursive-storage/derive-depth-150-padded.buk` | (K49b, normative) two 150-node lists of 128-byte nodes: the same equal, last-difference and 149-node prefix assertions |
+| `run/recursive-storage/derive-mutual-depth-150-padded.buk` | (K49b, normative) the mutual pair nested 150 levels with a 128-byte Tree and a 120-byte Forest, and a 150-node 128-byte `HTree` chain whose `Hash` completes |
+| `run/recursive-storage/derive-depth-800.buk` | (K49, small nodes, current behaviour, not normative) two 800-node `Node` lists (the `Option[Box[Node]]` shape): equal, so `==` and `Equal`. A pair differing at the last node: `!=`, and `Less` where the last value is lower. A 799-node prefix is `Less` than the 800-node list |
+| `run/recursive-storage/derive-mutual-depth-800.buk` | (K49, small nodes, current behaviour, not normative) the mutual pair nested 800 levels: the same equal, last-difference and prefix assertions. An 800-node `HTree` chain: `Hash` completes |
 | `run/recursive-storage/derive-depth-1000.buk` | the list cell at 1,000 levels: current behaviour above the guarantee, not the guarantee |
 
 ### Option and Result comparisons (run and fail)
@@ -1154,7 +1217,7 @@ does the following:
 | `fail/recursive-storage/obligation-concrete-application.buk` | generic `Tree[T]`, with a concrete `Tree[Handle]` field in another type: SEM150 at that type syntax |
 | `fail/recursive-storage/obligation-inherited-application.buk` | `Wrapper[T] { T2: Tree[T] }` used as `Wrapper[Handle]`: SEM150 at the `Wrapper[Handle]` syntax |
 | `fail/recursive-storage/obligation-inferred-application.buk` | a `Tree[Handle]` reached only through an inferred binding: SEM150 at that binding |
-| `fail/recursive-storage/obligation-two-requests.buk` | `Tree[Handle]` requested at two syntaxes in two modules: two SEM150s, ordered by module path |
+| `fail/recursive-storage/obligation-two-requests.buk` | `Tree[Handle]` requested at two syntaxes in two modules: two SEM150s, ordered by package source path (the order itself is pinned by ModulePackageTests) |
 | `fail/recursive-storage/obligation-template-container.buk` | `func F[T](take v: T) requires T: MustDrop` that names `List[Tree[T]]`, then `List[Wrapper[T]]`, `List[Box[Tree[T]]]`, `OwnedArray[Tree[T]]` and `SmallList[Tree[T], 2]`: one SEM150 at each |
 | `fail/recursive-storage/obligation-template-box-create.buk` | `Box[Tree[T]].Create(...)` in that template: SEM150 at the construction |
 | `fail/recursive-storage/bounded-template-capture.buk` | in `func F[T](take t: T) requires T: MustDrop`, a closure that takes a `Tree[T]` and is then dropped without being called: a located rejection at the capture or the drop, never LLVM003. The implementer pins the exact code (section 2) |
@@ -1394,7 +1457,7 @@ Normative text only: no ticket IDs or dates in `language/`.
     - the evidence IDs above;
     - blockers:
       - "RECURSIVE-RESOURCE-001: obligation-carrying recursive storage is SEM150";
-      - "RECURSIVE-TRAVERSAL-001: derived Eq/Hash/Ord recurse to depth N = 800 (K49); no iterative traversal surface";
+      - "RECURSIVE-TRAVERSAL-001: derived Eq/Hash/Ord recurse to depth N = 150 for nodes up to 128 bytes (K49b); no iterative traversal surface";
       - "non-tail reclaim uses bounded native recursion (RS4)".
   - **Recursive derive evidence:** add it to `lang.compiler-known-derive`, the
     row that DERIVE-001's documents list names, if that row exists after the

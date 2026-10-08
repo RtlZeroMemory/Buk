@@ -34,11 +34,15 @@ func Last(list: Node): i32
 
 After RECURSIVE-STORAGE-001, user code can traverse a recursive structure only
 by recursion, so its native stack grows with depth. Derived `Eq`, `Hash` and
-`Ord` are guaranteed to N = 800 levels (RS5 as amended by K49). On the 1 MiB
-main thread an `Option[Box[Node]]` list compares to 1,500 levels and overflows
-at 1,750, and the mutually recursive Forest/Tree pair compares to 890 levels and
-overflows at 900. Reclaim already runs in constant stack on list-shaped data,
-and user traversal and derived comparison should be able to as well.
+`Ord` are guaranteed to N = 150 levels for nodes of up to 128 bytes (RS5 as
+amended by K49b). On the 1 MiB main thread an `Option[Box[Node]]` list of small
+nodes compares to 1,500 levels and overflows at 1,750, and the mutually
+recursive Forest/Tree pair compares to 890 levels and overflows at 900; with
+128-byte nodes the list overflows at 800 and the mutual pair at 400. Until this
+slice lands, deep structures use explicit loops (for example a consuming loop
+that moves each node out with `IntoInner`) instead of derived comparison beyond
+N. Reclaim already runs in constant stack on list-shaped data, and user
+traversal and derived comparison should be able to as well.
 
 ## Scope sketch (to be refined into acceptance)
 
@@ -68,7 +72,7 @@ give the current failures.
 Every item reuses the existing owners: BodyBinding pattern binding, place facts
 and relation inference. No new source syntax.
 
-## Acceptance additions from RECURSIVE-STORAGE-001 (K49)
+## Acceptance additions from RECURSIVE-STORAGE-001 (K49, K49b)
 
 The coordinator assigned the deep derive cells here instead of filing a
 separate DERIVE-DEPTH-001:
@@ -79,8 +83,12 @@ separate DERIVE-DEPTH-001:
 - a list-spine derive cell of 10,000 or more nodes through `Option[Box[Node]]`
   with the same assertions, which item 5's spine loop must pass in constant
   stack;
-- raise RS5's normative depth N in [derivation](../../language/derivation.md)
-  and [memory](../../language/memory-allocation.md) once these pass.
+- 128-byte twins of both cells (the padding of
+  `derive-depth-150-padded` and `derive-mutual-depth-150-padded`), so the
+  guarantee holds at the size bound it names;
+- raise RS5's normative depth N (150 since K49b) in
+  [derivation](../../language/derivation.md) and
+  [memory](../../language/memory-allocation.md) once these pass.
 
 **Frame size.** Derived Look methods take their aggregate operands by value, so
 each recursion level holds copies of both nodes in its frame (two copies per

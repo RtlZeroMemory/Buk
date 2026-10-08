@@ -95,11 +95,14 @@ to them.
 
 Derived comparison and hashing recurse once per level of the compared
 structure, so the native stack grows with that depth, at one or two frames per
-level. They are guaranteed to a depth of 800 levels for nodes of up to 128
-bytes on a 1 MiB main-thread stack under the default build profile
+level, and each frame holds copies of both operands. They are guaranteed to a
+depth of 150 levels for nodes of up to 128 bytes, mutually recursive types
+included, on a 1 MiB main-thread stack under the default build profile
 ([memory](memory-allocation.md#recursive-storage-and-the-native-stack)); an
-implementation may support more. Generated items stay ordinary checked code:
-no compiler-owned or tail-call-dependent comparison replaces them.
+implementation may support more. Deeper structures are compared, hashed or
+ordered by explicit code rather than a derived conformance. Generated items stay
+ordinary checked code: no compiler-owned or tail-call-dependent comparison
+replaces them.
 
 ## Clone backing acceptance
 

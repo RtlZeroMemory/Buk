@@ -1,0 +1,47 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS5 as amended by K49b, Step 9): derived Eq and Ord are guaranteed to at least 150
+// levels for nodes of up to 128 bytes. Each Node is 128 bytes (i32, Option[Box[Node]] and 88 bytes of padding),
+// and the derived methods take both operands by value, so every level holds two such copies. Over 150-node lists,
+// equal lists are == and Equal, lists differing at the last node are != and Less where the last value is lower,
+// and a 149-node prefix is Less because None < Some.
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+@derive(Eq, Ord) struct Pad88 { P0: i64; P1: i64; P2: i64; P3: i64; P4: i64; P5: i64; P6: i64; P7: i64; P8: i64; P9: i64; P10: i64; }
+@derive(Eq, Ord) struct Node { Value: i32; Next: Option[Box[Node]]; Pad: Pad88; }
+
+func Padding(): Pad88 { return Pad88 { P0: 0, P1: 0, P2: 0, P3: 0, P4: 0, P5: 0, P6: 0, P7: 0, P8: 0, P9: 0, P10: 0 }; }
+
+// From the head: 1, 2, ..., count - 1, then `last`. Built tail first, in place.
+func Build(count: i32, last: i32, in storage: Allocator): Option[Box[Node]]
+{
+    let pad = Padding();
+    var head: Option[Box[Node]] = .None;
+    var i = count - 1;
+    while i >= 0
+    {
+        let value = if i == count - 1 { last } else { i + 1 };
+        let node = Box[Node].Create(Node { Value: value, Next: take head, Pad: pad }) catch { _ => panic, };
+        head = .Some(take node);
+        i = i - 1;
+    }
+    return head;
+}
+
+func Rank(order: Ordering): i32 { return match order { .Less => 1, .Equal => 2, .Greater => 3, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    let left = Build(150, 5);
+    let same = Build(150, 5);
+    let higher = Build(150, 6);
+    if not (left == same) { return 1; }
+    if Rank(left.Compare(same)) != 2 { return 2; }
+    if left == higher { return 3; }
+    if Rank(left.Compare(higher)) != 1 { return 4; }
+    let prefix = Build(149, 149);
+    if not (prefix < left) { return 5; }
+    return 42;
+}

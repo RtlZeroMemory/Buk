@@ -375,11 +375,16 @@ A cycle back edge contributes nothing, and the declaration's own type
 parameters are unbounded, not roots; a concrete application such as
 `Tree[Handle]` is checked where it is requested. The non-owning `Allocator`
 capability is not a root. Callable members are not roots: a repeatable callable
-is obligation-free, and an ownership-bearing closure environment cannot be
-stored in a field, case payload or element (SEM321). SEM150 is reported at each
+is obligation-free, and a consuming (`func take`) callable value is either an
+unbounded type argument, whose environment the call proves obligation-free, or
+rejected where it is stored in a field, case payload or element (SEM321). The
+storage a stored callable environment owns is reclaimed with the callable,
+which the implementation does not do yet. SEM150 is reported at each
 declaration whose own member introduces a root, naming the member and the path
 to the root, and at each source syntax that requests an obligation-carrying
-concrete application, ordered by module path and then source offset. A
+concrete application, including a type that contains it, such as the inferred
+tuple result of a generic call. Reports are ordered by the package source path,
+then the source offset. A
 resource held by a recursive structure lives in a non-recursive owner, for
 example a `List[File]` indexed from the nodes, or in a holder that only reaches
 the recursive part.
@@ -400,7 +405,7 @@ parameters assumed inhabited:
 SEM417 is reported only when the cycle itself is the cause (the least fixed
 point of these rules marks a member uninhabited and the greatest fixed point
 marks it inhabited), once per component, at its first member declaration by
-module path and source offset. A member that is uninhabited for a reason
+package source path and source offset. A member that is uninhabited for a reason
 outside the cycle, such as a `Never` field, keeps its ordinary meaning.
 Applications are not rechecked after instantiation, so `Tree[Never]` is not
 reported. The message names the cycle's members and suggests

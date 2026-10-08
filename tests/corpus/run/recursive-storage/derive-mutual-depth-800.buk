@@ -1,11 +1,12 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// RECURSIVE-STORAGE-001 (RS5 as amended by K49, Step 9): derived Eq, Hash and Ord are guaranteed to at least 800
-// levels. Over the mutual Forest/Tree pair nested 800 levels: equal values are == and Equal, a difference at the
-// deepest label orders by it, and a 799-level prefix is Less; an 800-node HTree chain hashes to completion. The
-// derived methods recurse once per level: on the 1 MiB main thread this pair passes 890 levels and overflows at
-// 900 (RECURSIVE-TRAVERSAL-001 owns non-recursive derived traversal and the 1,000-level cell).
+// RECURSIVE-STORAGE-001 (RS5, Step 9): small-node current behaviour, not normative. RS5's guarantee (amendment
+// K49b) is 150 levels for nodes of up to 128 bytes, pinned by derive-mutual-depth-150-padded. Over the small mutual
+// Forest/Tree pair nested 800 levels, equal values are == and Equal, a difference at the deepest label orders by
+// it, and a 799-level prefix is Less; an 800-node HTree chain hashes to completion. The derived methods recurse
+// once per level: on the 1 MiB main thread this pair passes 890 levels and overflows at 900 (RECURSIVE-TRAVERSAL-001
+// owns non-recursive derived traversal and the 1,000-level cell).
 module Main;
 import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering};
 

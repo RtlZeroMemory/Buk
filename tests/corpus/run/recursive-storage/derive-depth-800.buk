@@ -1,9 +1,10 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// RECURSIVE-STORAGE-001 (RS5 as amended by K49, Step 9): derived Eq and Ord are guaranteed to at least 800 levels
-// of structural recursion. Over 800-node lists through Option[Box[Node]]: equal lists are == and Equal; lists
-// differing at the last node are != and Less where the last value is lower; a 799-node prefix is Less.
+// RECURSIVE-STORAGE-001 (RS5, Step 9): small-node current behaviour, not normative. RS5's guarantee (amendment
+// K49b) is 150 levels for nodes of up to 128 bytes, pinned by derive-depth-150-padded; this cell keeps the small
+// Node (i32 and Option[Box[Node]]) at 800 levels. Over 800-node lists, equal lists are == and Equal, lists
+// differing at the last node are != and Less where the last value is lower, and a 799-node prefix is Less.
 module Main;
 import Std.Kernel.{Eq, Ord, Ordering};
 

@@ -3,9 +3,9 @@
 // expect-exit: 42
 // RECURSIVE-STORAGE-001 (RS5, Step 9): derived Eq and Ord over 1,000-node lists through Option[Box[Node]]: equal
 // lists are == and Equal; lists differing at the last node are != and Less where the last value is lower; a
-// 999-node prefix is Less than the 1,000-node list. The derived comparison recurses once per node. This depth is
-// above RS5's guaranteed 800 levels (amendment K49) and pins current behaviour, not the guarantee: on the 1 MiB
-// main thread this shape passes 1,500 levels and overflows at 1,750 (derive-depth-800 pins the guarantee).
+// 999-node prefix is Less than the 1,000-node list. The derived comparison recurses once per node. Small-node
+// current behaviour, not normative: RS5 guarantees 150 levels for nodes of up to 128 bytes (amendment K49b,
+// derive-depth-150-padded); on the 1 MiB main thread this shape passes 1,500 levels and overflows at 1,750.
 module Main;
 import Std.Kernel.{Eq, Ord, Ordering};
 

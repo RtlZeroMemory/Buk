@@ -61,12 +61,13 @@ The binder owns these codes; each names one distinct error.
 ### Recursive types
 
 The binder owns these codes ([recursive types](../language/types.md#recursive-types)).
-Every report is ordered by module path, then source offset.
+Every report is ordered by the package source path of its file, then source
+offset, like every other binder diagnostic.
 
 | Code | Error | Location and multiplicity |
 | --- | --- | --- |
 | `SEM044` | An inline-only cycle: a type contains itself through fields, case payloads, tuples, opaque representations, or fixed-array and SmallList elements of any extent, zero included. The message names the inline member and suggests storing it through Box, List or OwnedArray | each member declaration of the inline-recursive component in the current package; applications and types that only reach the component get no report |
-| `SEM150` | A storage-recursive component that carries a cleanup obligation root: "type 'Node' owns storage recursively and carries a cleanup obligation through field 'File' (Handle); recursive storage must be obligation-free". The root is a cleanup obligation, a Shared or Weak claim, an erased interface owner, or an obligation the walk cannot prove absent | each declaration whose own member introduces the root; each source syntax that requests an obligation-carrying concrete application (written or inferred, inherited by consequence applications, never the template's copied origin); in a function or conformance template with a MustDrop-permitted parameter, each collection payload syntax, owner construction site and suspension point that would reclaim such an application implicitly, the suspension form naming every held value |
+| `SEM150` | A storage-recursive component that carries a cleanup obligation root: "type 'Node' owns storage recursively and carries a cleanup obligation through field 'File' (Handle); recursive storage must be obligation-free". The root is a cleanup obligation, a Shared or Weak claim, an erased interface owner, or an obligation the walk cannot prove absent | each declaration whose own member introduces the root; each source syntax that requests an obligation-carrying concrete application or a type containing one (written or inferred, inherited by consequence applications, never the template's copied origin); in a function or conformance template with a MustDrop-permitted parameter, each collection payload syntax, owner construction site and suspension point that would reclaim such an application implicitly, the suspension form naming every held value |
 | `SEM417` | A storage-recursive component without a finite value; the message names the members and suggests `Option[Box[...]]` or a collection | once per component, at its first member declaration |
 
 Precedence: SEM044 suppresses SEM150 and SEM417 for the same component; SEM150
