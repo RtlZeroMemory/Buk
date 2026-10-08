@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM207 @ 12:100
+// K37 A21: an `is` pattern over a field of a taken struct borrows the field (BA10), so its
+// payload binding is a view and Box.IntoInner cannot consume through it; the binder
+// lowered it as a non-retiring transfer of the view read, which HIR rejected
+// (infrastructure HIR054). The moving spellings are `is .Some(take b)` or a field
+// transfer, then a match (run/box-take/a21-taken-field-payload-into-inner).
+module Main;
+union Maybe { Nothing, Some(Box[i32]) }
+struct Node { Value: i32; Next: Maybe; }
+func Pop(take node: Node): i32 { let value = node.Value; if node.Next is .Some(b) { return value + b.IntoInner(); } return value; }
+export func Main(in storage: Allocator): i32
+{
+    let node = Node { Value: 2, Next: Maybe.Some(Box[i32].Create(40) catch { _ => trap, }) };
+    return Pop(take node);
+}

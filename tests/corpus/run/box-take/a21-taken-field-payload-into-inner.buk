@@ -1,0 +1,39 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// K37 A21 valid twins: the moving spellings of consuming a Box payload held in a field of a
+// taken struct. `is .Some(take b)` transfers the field (BA10 with BF-G4A), also inside a
+// loop over fresh nodes; a field transfer, then a match, moves it too. Every Box is
+// reclaimed once (IntoInner frees it; a leak would trap at the allocator's exit check).
+module Main;
+union Maybe { Nothing, Some(Box[i32]) }
+struct Node { Value: i32; Next: Maybe; }
+func Make(value: i32, in storage: Allocator): Node
+{
+    return Node { Value: value, Next: Maybe.Some(Box[i32].Create(value * 2) catch { _ => trap, }) };
+}
+func ByIs(take node: Node): i32
+{
+    var total = node.Value;
+    if node.Next is .Some(take b) { total = total + b.IntoInner(); }
+    return total;
+}
+func ByMatch(take node: Node): i32
+{
+    let value = node.Value;
+    let next = node.Next;
+    return match next { .Nothing => value, .Some(b) => value + b.IntoInner(), };
+}
+export func Main(in storage: Allocator): i32
+{
+    var total = 0;
+    var i = 0;
+    while i < 2
+    {
+        i = i + 1;
+        let node = Make(i + 3);
+        if node.Next is .Some(take b) { total = total + b.IntoInner(); }
+    }
+    // 8 + 10 from the loop, 4 + 8 by `is`, 1 + 2 by the match
+    return total + ByIs(take Make(4)) + ByMatch(take Make(1)) + 9;
+}

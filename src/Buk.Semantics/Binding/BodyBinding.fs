@@ -8988,6 +8988,12 @@ module internal BodyBinding =
                                         range
                                         "Box.IntoInner requires ownership of its receiver"
                                 )
+                            // A read through a local's view (a BA10 field alias of a borrowed
+                            // match or `is` payload) lends its Box, as a View local does.
+                            elif (PlaceBinding.viewReadOfLocal receiver).IsSome then
+                                Error(
+                                    diagnostic "SEM207" bodyTree range "Box.IntoInner cannot take a Box through a view"
+                                )
                             else
                                 Ok
                                     { Kind =
