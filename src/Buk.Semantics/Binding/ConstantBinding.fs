@@ -324,7 +324,15 @@ module internal ConstantBinding =
     let normalizeAppliedRecipe state normalization context substitution term =
         TypeNormalization.normalizeConstantWithBudget normalization context state.Budget substitution term
 
-    let evaluateLocalInitializer budget builtins describe tree range declaredType (value: BoundExpression) =
+    let evaluateLocalInitializer
+        budget
+        (builtins: BuiltinTypes)
+        describe
+        tree
+        range
+        declaredType
+        (value: BoundExpression)
+        =
         match declaredType with
         | _ when value.Type = builtins.StringView || declaredType = Some builtins.StringView ->
             Error(diagnostic "SEM322" tree range "text constants are admitted only at module and inherent scope")
