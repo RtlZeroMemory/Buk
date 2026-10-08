@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// A Span snapshot that a finished checked operand consumed is not live across a later
+// await in the same statement: the finished checked result is a frame value of its own
+// (MirLowering.snapshotValue), so the suspension plan sees the result, not its inputs.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func SumLater[C](runtime: Runtime[C], s: Span[u32]): i32 { await runtime.Yield(); if s.Count() == 1 { return 21; } return 0; }
+func Later[C](runtime: Runtime[C], n: i32): i32 { await runtime.Yield(); return n; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Sum(s: Span[u32]): i32 { if s.Count() == 1 { return 42; } return 0; }
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32
+{
+    let first = 1 * Sum(View(Mk())) + (await Later(runtime, 0));
+    let second = Sum(View(Mk())) + Sum(View(Mk())) + (await Later(runtime, 0)) - 42;
+    let l = Mk();
+    let third = Sum(View(l)) + Sum(View(l)) + (await Later(runtime, 0)) - 42;
+    if first != 42 or second != 42 or third != 42 { return 1; }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| (await Serve(runtime, in: storage)) + 0, in: storage) catch { _ => 0, }; }

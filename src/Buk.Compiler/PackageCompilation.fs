@@ -741,13 +741,16 @@ module internal PackageCompilation =
                      DependencyImports.projectedModules library.Manifest.Name (Projection.modules dependency.Bundle)
                    // The compiler-owned prelude a dependency supplies whatever the imports name.
                    CompilerKnown =
-                     DependencyImports.compilerKnownKeys (fun identity ->
+                     DependencyImports.compilerKnownKeys
+                         (fun identity ->
+                             contracts
+                             |> List.map (fun contract -> contract.Name, contract.DeclarationKey)
+                             |> FfiBindgen.authenticateBuiltinProtocol
+                                 (FfiBindgen.capturedCanonical authorities library)
+                                 library
+                                 identity)
+                         (canonicalTypeKeys library)
                          contracts
-                         |> List.map (fun contract -> contract.Name, contract.DeclarationKey)
-                         |> FfiBindgen.authenticateBuiltinProtocol
-                             (FfiBindgen.capturedCanonical authorities library)
-                             library
-                             identity)
                    Unexported = unexportedMember library libraryTree }
                 : DependencyImports.Dependency))
 

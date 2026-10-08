@@ -375,7 +375,19 @@ module internal MirValueVerification =
         let rec place (candidate: MirValue) =
             match candidate.Kind with
             | MirLoadLocal _ -> true
-            | MirField(receiver, _) -> place receiver
+            | MirField(receiver, _) ->
+                place receiver
+                || (Map.tryFind receiver.Type typeDefinitions
+                    |> Option.exists (fun definition ->
+                        match definition.Kind with
+                        | MirView _
+                        | MirMutView _ -> true
+                        | _ -> false))
+            | MirUnary(MirViewRead, address) ->
+                match Map.tryFind address.Type typeDefinitions with
+                | Some { Kind = MirView payload }
+                | Some { Kind = MirMutView payload } -> payload = candidate.Type
+                | _ -> false
             | _ -> false
 
         let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
@@ -1437,11 +1449,13 @@ module internal MirValueVerification =
                                 |> Option.exists (fun definition -> definition.Kind = MirMutView payload)
                             then
                                 writable
-                            elif isCopy payload then
-                                value.Type = payload
-                            else
+                            elif
                                 Map.tryFind value.Type typeDefinitions
                                 |> Option.exists (fun definition -> definition.Kind = MirView payload)
+                            then
+                                true // The source place was authenticated above.
+                            else
+                                isCopy payload && value.Type = payload
 
                         if validResult then
                             verify left |> Result.bind (fun () -> verify right)
@@ -1614,7 +1628,7 @@ module internal MirValueVerification =
                         && value.Type = builtins.Unit
                         && mutablePlace left
                         ->
-                        verify left |> Result.bind (fun () -> verify passed)
+                        verifyPassed Change left |> Result.bind (fun () -> verify passed)
                     | _ -> Error "MIR072 invalid List.AddReserved"
                 | MirBinary(left, MirStructuredChildStart primitiveTarget, right) ->
                     let validPrimitive =

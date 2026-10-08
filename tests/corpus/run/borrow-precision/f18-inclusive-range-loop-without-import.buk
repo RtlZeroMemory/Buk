@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 6
+// f18: an inclusive range loop needs no import of RangeInclusive (MN8).
+module Main;
+export func Main(): i32
+{
+    var n: i32 = 0;
+    for i in 0..=3 { n = n + i; }
+    return n;
+}

@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 11:58
+// expect-error: SEM125 @ 11:47
 // Mirror of tests/borrow-matrix/w05/fixed-array-element-write-while-live.buk.
 // W05: a write through `h` (`Touch(change h)`) while the element argument `s.A[0]` of a whole-holder alias is live is rejected (base: wrong code).
 module Main;

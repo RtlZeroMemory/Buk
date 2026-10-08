@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SEM150 @ 4:14
+// A type that recursively owns its own storage through Box has no finite cleanup plan: a located SEM150 at binding, not a backend failure (ThreadCrossingTests regression).
+module Main; @move_only struct Node { Next: Box[Node]; } export func Main(in storage: Allocator): i32 { return 42; }

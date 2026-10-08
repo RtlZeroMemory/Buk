@@ -22,6 +22,7 @@ module internal BorrowArguments =
     open BorrowPlaces
     open BorrowCalls
     open BorrowAffine
+    open BorrowRecovery
     open BorrowIssue
 
     /// The authority with which a call holds a place an argument lends. A Change, or a
@@ -239,17 +240,29 @@ module internal BorrowArguments =
                 | CopiedCallablePlace _
                 | FrameEnvironment -> None)
 
+        // A temporary holding a borrowing call's result, or a non-Copy component of one
+        // (lowering may sequence `MkO(change b).In` into its own temporary before `.Span`).
         let borrowingCallTemporary (receiver: MirValue) =
-            context.Place [] receiver
-            |> Option.bind (fun place ->
-                Map.tryFind place.Root context.Origins.ArgumentTemporaries
-                |> Option.filter (fun _ -> not (Map.containsKey place.Root context.Origins.Snapshots)))
-            |> Option.map (fun stored ->
-                checkedPredecessorValue context.Origins.Blocks stored
-                |> Option.defaultValue stored)
-            |> Option.filter (fun stored -> (knownViewBorrow context stored).IsNone)
-            |> Option.bind (resolvedCall context.Origins)
-            |> Option.exists borrowsResult
+            let sequenced = HashSet()
+
+            let rec holds (receiver: MirValue) =
+                context.Place [] receiver
+                |> Option.filter (fun place -> sequenced.Add place.Root)
+                |> Option.bind (fun place ->
+                    Map.tryFind place.Root context.Origins.ArgumentTemporaries
+                    |> Option.filter (fun _ -> not (Map.containsKey place.Root context.Origins.Snapshots)))
+                |> Option.map (fun stored ->
+                    checkedPredecessorValue context.Origins.Blocks stored
+                    |> Option.defaultValue stored)
+                |> Option.exists (fun stored ->
+                    match stored.Kind with
+                    | MirField(nested, _)
+                    | MirCasePayload(nested, _, _, _) when not (context.IsCopy stored.Type) -> holds nested
+                    | _ ->
+                        (knownViewBorrow context stored).IsNone
+                        && resolvedCall context.Origins stored |> Option.exists borrowsResult)
+
+            holds receiver
 
         let rec created (value: MirValue) =
             let value =
@@ -379,20 +392,35 @@ module internal BorrowArguments =
     let private carriedFacts
         (context: ArgumentFactContext)
         (issuedByCall: LoanIssue -> ResizeArray<Place> -> bool)
+        pointId
         index
+        (created: ArgumentAuthorityFact<Place> list)
         (argument: MirValue)
         =
         let resultCarrier (place: Place) =
+            let followed = HashSet()
+
+            let rec createdResult (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested)
+                | MirField(nested, _)
+                | MirCasePayload(nested, _, _, _) -> createdResult nested
+                | MirLoadLocal local when not (Map.containsKey local context.Origins.Snapshots) ->
+                    temporaryValue context followed local |> Option.exists createdResult
+                | _ ->
+                    match BorrowForms.call value with
+                    | ValueCall.InvokedCall _ -> true
+                    | ValueCall.DirectCall _
+                    | ValueCall.InterfaceCall _
+                    | ValueCall.CallableCall _
+                    | ValueCall.ScopeCall _ ->
+                        resolvedCall context.Origins value
+                        |> Option.exists (fun call -> borrowsResult call || not (resultTransfers call).IsEmpty)
+                    | ValueCall.NotACall -> false
+
             not (Map.containsKey place.Root context.Origins.Snapshots)
-            && Map.tryFind place.Root context.Origins.ArgumentTemporaries
-               |> Option.exists (fun stored ->
-                   match BorrowForms.call stored with
-                   | ValueCall.InvokedCall _ -> true
-                   | ValueCall.DirectCall _
-                   | ValueCall.InterfaceCall _
-                   | ValueCall.CallableCall _
-                   | ValueCall.ScopeCall _
-                   | ValueCall.NotACall -> false)
+            && temporaryValue context followed place.Root |> Option.exists createdResult
 
         let captured =
             captureDependencies context.Recovery context.Origins argument
@@ -411,12 +439,28 @@ module internal BorrowArguments =
                  |> List.filter (resultCarrier >> not))
                 @ captured
 
+            // A fresh closure argument has already contributed its capture guards
+            // through createdFacts. Its physical temporary also carries those
+            // guards, but each capture is one authority. Keep forwarded referent
+            // loans and the guards of prior named closures as carried facts.
+            let createdCaptureGuard (issue: LoanIssue) (carrier: Place) =
+                context.State.LiteralCaptureLoans.Contains issue.Loan
+                && isTemporary context carrier.Root
+                && (Map.tryFind issue.Point context.State.CarrierOrigins.StoreAt
+                    |> Option.exists (List.exists (fun (_, local) -> local = carrier.Root)))
+                && (created
+                    |> List.exists (fun fact ->
+                        fact.Place = issue.Place && fact.Authority = carriedAuthority issue.Kind))
+
             context.State.Issues
             |> Seq.filter (fun (issue, carriers) ->
                 not (context.State.RawPointerLoans.Contains issue.Loan)
                 && not (issuedByCall issue carriers)
                 && carriers
-                   |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
+                   |> Seq.exists (fun carrier ->
+                       observed |> List.exists (carries carrier)
+                       && not (createdCaptureGuard issue carrier)
+                       && carrierReaches context.Recovery context.State.CarrierOrigins issue carrier pointId))
             |> Seq.map (fun (issue, _) ->
                 { fact index true false (issue.Place, carriedAuthority issue.Kind) with
                     Carried = true })
@@ -443,6 +487,7 @@ module internal BorrowArguments =
     let private callFacts
         (context: ArgumentFactContext)
         issuedByCall
+        pointId
         ((signature: BoundarySignature), _, relations, _, arguments: MirValue list)
         =
         let modes =
@@ -470,9 +515,11 @@ module internal BorrowArguments =
                 | MirPass(_, _, _, _, passed) -> passed
                 | _ -> argument
 
+            let created = createdFacts context index argument
+
             transientFacts context index passed
-            @ createdFacts context index argument
-            @ carriedFacts context issuedByCall index argument
+            @ created
+            @ carriedFacts context issuedByCall pointId index created argument
             @ lentFacts context index passing argument)
 
     // The argument rule of one function's calls (MIR066), built once from its facts; the
@@ -506,7 +553,7 @@ module internal BorrowArguments =
                 |> List.exists (fun retention ->
                     retention.IssuePoint = issue.Point && carriers.Contains retention.Target)
 
-            let facts = callFacts context issuedByCall call
+            let facts = callFacts context issuedByCall pointId call
 
             ArgumentAuthority.firstConflict Relations.placeOverlaps facts
             |> Option.iter (fun (earlier, later) ->

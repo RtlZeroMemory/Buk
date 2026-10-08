@@ -486,6 +486,159 @@ type MustDropUseTests() =
             Pipeline.tryAdmitUnchecked builtins forgedErasedDisposition
         )
 
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "SemanticCore");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``consuming storage into use publishes its exact cleanup disposition``(fromList: bool) =
+        let owner, initializer =
+            if fromList then
+                "List[R]", "OwnedArray[R].FromList(take incoming)"
+            else
+                "Box[R]", "incoming.IntoInner()"
+
+        let source =
+            $"module Main; union E {{ Bad }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Go(take incoming: {owner}): i32 fails E {{ use payload = {initializer}; fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let go = bound.Module.Functions |> List.find (_.Name >> (=) "Go")
+
+        let cleanup =
+            match
+                go.Body.Statements
+                |> List.tryPick (function
+                    | BoundUse(_, _, StaticCleanupTarget target, _, _) -> Some target
+                    | _ -> None)
+            with
+            | Some target -> target
+            | None -> failwith "the payload must have a statically authenticated cleanup"
+
+        let expected = [ 0, [ Discharged cleanup ] ]
+        Assert.Equal<(int * TakeFailureDisposition list) list>(expected, go.TakeFailureDispositions)
+        let hir = bound |> Hir.lower
+        let body = hir.Bodies |> List.find (_.FunctionId >> (=) go.FunctionId)
+        Assert.Equal<(int * TakeFailureDisposition list) list>(expected, body.TakeFailureDispositions)
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable captured = None
+
+        generic
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
+            captured <- Some body
+            body)
+        |> Helpers.get
+        |> ignore
+
+        let function' =
+            captured.Value.Functions |> List.find (_.FunctionId >> (=) go.FunctionId)
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>(expected, function'.TakeFailureDispositions)
+
+    // Hostile self-certification: the advertised Discharged disposition stays intact
+    // while the payload's actual cleanup registration is deleted or retargeted. HIR and
+    // MIR re-derive the disposition from the registration, so both reject the body.
+    [<Theory;
+      InlineData(false, "delete");
+      InlineData(false, "retarget");
+      InlineData(true, "delete");
+      InlineData(true, "retarget");
+      Trait("Category", "SemanticCore");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``an advertised Discharged disposition without its exact cleanup registration is rejected``
+        (fromList: bool, mutation: string)
+        =
+        let owner, initializer =
+            if fromList then
+                "List[R]", "OwnedArray[R].FromList(take incoming)"
+            else
+                "Box[R]", "incoming.IntoInner()"
+
+        let source =
+            $"module Main; union E {{ Bad }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Other(take value: R) {{ value.Close(); }} func Go(take incoming: {owner}): i32 fails E {{ use payload = {initializer}; fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let go = bound.Module.Functions |> List.find (_.Name >> (=) "Go")
+        let other = bound.Module.Functions |> List.find (_.Name >> (=) "Other")
+
+        Assert.True(
+            go.TakeFailureDispositions
+            |> List.exists (
+                snd
+                >> List.exists (function
+                    | Discharged _ -> true
+                    | _ -> false)
+            )
+        )
+
+        let hir = bound |> Hir.lower
+        let mutable changed = 0
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> go.FunctionId then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirUse(cleanup, local, StaticCleanupTarget _, value, origin) when
+                                            mutation = "retarget"
+                                            ->
+                                            changed <- changed + 1
+                                            HirUse(cleanup, local, StaticCleanupTarget other.FunctionId, value, origin)
+                                        | HirUse(_, local, StaticCleanupTarget _, value, origin) ->
+                                            changed <- changed + 1
+                                            HirLocalDeclaration(local, false, value, origin)
+                                        | statement -> statement) }) }
+
+        Assert.Equal(1, changed)
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError, "HIR admitted a forged Discharged payload")
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        changed <- 0
+
+        let forgeMir (program: UncheckedMir) =
+            { program with
+                Functions =
+                    program.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> go.FunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.collect (function
+                                                    | MirRegisterCleanup(cleanup, MirStaticCleanup(local, typeId, _)) when
+                                                        mutation = "retarget"
+                                                        ->
+                                                        changed <- changed + 1
+
+                                                        [ MirRegisterCleanup(
+                                                              cleanup,
+                                                              MirStaticCleanup(local, typeId, other.FunctionId)
+                                                          ) ]
+                                                    | MirRegisterCleanup(_, MirStaticCleanup _) ->
+                                                        changed <- changed + 1
+                                                        []
+                                                    | instruction -> [ instruction ]) }) }) }
+
+        let admitted = Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic
+        Assert.True(changed >= 1)
+        Assert.True(Result.isError admitted, "MIR admitted a forged Discharged payload")
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MIR checks each fallible Take failure branch``() =
         let context = Helpers.semanticContext ()

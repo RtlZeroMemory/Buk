@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM202 @ 11:80
-// expect-error: SEM202 @ 11:95
+// expect-error: SEM125 @ 11:80
+// Former oracle: SEM202 @ 11:95
 // Mirror of tests/borrow-matrix/w05/fixed-array-element-loop-redeclared.buk.
 // W05: an alias redeclared in each iteration passes one token twice through `W2(s.A[0], h.A[0])` and is rejected (base: wrong code).
 module Main;

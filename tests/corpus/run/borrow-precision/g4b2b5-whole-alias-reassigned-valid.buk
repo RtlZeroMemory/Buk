@@ -1,0 +1,11 @@
+// corpus: run
+// deps:
+// expect-exit: 84
+// Exact surviving probe: tests/borrow-matrix/g4b2b5/whole-alias-reassigned-valid.buk
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct Holder { Span: MutableSpan[u8]; N: i32; }
+func F(change h: Holder, change b: [u8; 4]): i32 { var s = h; s = Holder { Span: b.AsMutableSpan(), N: 0 }; return W2(s.Span, h.Span); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan(), N: 0 }; return F(change h, change b) + i32.From(a[0]); }

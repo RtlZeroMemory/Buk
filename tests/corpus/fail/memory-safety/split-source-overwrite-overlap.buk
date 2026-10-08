@@ -2,7 +2,7 @@
 // deps: Std.Kernel
 // expect-error: SEM202 @ 17:5
 // expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 18:5
+// (point-sensitive reaching stores: the former extra reports were false conflicts)
 // Overwriting the span with a subslice of itself that overlaps a live half is rejected.
 module Main;
 import Std.Kernel.{Range};

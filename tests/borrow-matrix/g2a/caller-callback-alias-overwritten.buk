@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM202 not closure retention (G2c checked: the same body inlined or as a helper is also SEM202): MirRelationInference.inferRetentions joins every store into a local flow-insensitively, so the overwritten alias's earlier value still reaches the store (store-order precision of retention inference)
 // Lost acceptance (review c F3): the alias holding the borrowed span is overwritten before the store.
 module Main;
 view struct Holder { Saved: Span[u8]; Count: usize; }

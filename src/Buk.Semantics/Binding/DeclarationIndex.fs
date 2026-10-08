@@ -849,6 +849,27 @@ module internal DeclarationIndex =
     let applicationsById (state: ApplicationIndex) =
         state.ById :> IReadOnlyDictionary<TypeId, TypeApplicationDraft>
 
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): the drafts follow completeIdentities'
+    // representative maps; a draft whose identity was merged away leaves the index.
+    let rewriteApplicationIdentities (state: ApplicationIndex) maps =
+        let rows =
+            state.Rows
+            |> Seq.filter (fun draft -> SemanticIdentity.typeId maps draft.TypeId = draft.TypeId)
+            |> Seq.map (fun draft ->
+                { draft with
+                    Arguments = List.map (SemanticIdentity.typeId maps) draft.Arguments })
+            |> Seq.toList
+
+        state.Rows.Clear()
+        state.Rows.AddRange rows
+        state.ById.Clear()
+
+        for draft in rows do
+            state.ById[draft.TypeId] <- draft
+
+    let applicationNamedTypes (state: ApplicationIndex) =
+        state.Rows |> Seq.collect (fun draft -> draft.TypeId :: draft.Arguments)
+
     let registerBuiltinApplication (state: ApplicationIndex) catalog builtins (application: TypeApplicationDraft) =
         if state.ById.TryAdd(application.TypeId, application) then
             SemanticTypeCatalog.registerApplicationAlias
@@ -890,13 +911,17 @@ module internal DeclarationIndex =
         | true, header -> Some header
         | _ -> None
 
+    let private registerTemplate catalog (header: TypeHeader) =
+        SemanticTypeCatalog.registerDeclaredTemplate catalog header.TypeId
+
+        SemanticTypeCatalog.registerTemplateParameters catalog header.TypeId (header.Parameters |> List.map _.TypeId)
+
     let registerTemplateIds (state: TemplateIndex) catalog =
-        state.ById.Keys
-        |> Seq.iter (SemanticTypeCatalog.registerDeclaredTemplate catalog)
+        state.ById.Values |> Seq.iter (registerTemplate catalog)
 
     let registerGeneratedTemplate (state: TemplateIndex) catalog (header: TypeHeader) =
         state.ById[header.TypeId] <- header
-        SemanticTypeCatalog.registerDeclaredTemplate catalog header.TypeId
+        registerTemplate catalog header
 
     // Preserve the first identity in this ordered source/import parameter inventory.
     // Registration uses the existing catalog; no semantic identity is allocated here.

@@ -1,4 +1,5 @@
-// expect-verdict: reject SEM202
+// expect-verdict: reject SEM125
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): SEM125 conflicting call authority at the same call: the BA13 inline element argument opens the argument window (rr28); corpus fail/borrow-fix-w05/w05-fixed-array-element-tuple-holder.buk carries the same oracle.
 // W05 (review (a) F2): a fixed-array token inside a tuple field (`T: ([MutableSpan[u8]; 1], i32)`) through a whole-holder alias; `W2(s.T.0[0], h.T.0[0])` is rejected (base: wrong code, exit 14).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

@@ -358,27 +358,30 @@ source. A path without a reading
 could back it) is rejected at the call through a callable value whose origin is
 unknown, such as a callable parameter, and at a coercion of such a value to a
 callable type with stated facts (SEM357). The diagnostic lists the fixing
-annotations as hints and applies none. An immutable callable local initialized
-from a known body (a named function or a closure literal) is adopted: calling
-it needs no stated facts, and the call loans every exclusive-capable source of
-a path without a reading, which is sound but conservative. A mutable callable
-local is not adopted: a later assignment could store another contract, so a
-call through it needs a reading (decision RE6).
+annotations as hints and applies none. A callable local, immutable or
+mutable, initialized from a known body (a named function or a closure literal)
+is adopted: calling it needs no stated facts, and the call loans every
+exclusive-capable source of a path without a reading, which is sound but
+conservative. A mutable adopted local takes only a value of its own contract: a
+reassignment of a value of another contract is a type mismatch, not a coercion
+(decision RE6). A Change-invocation closure literal, which must be held in a
+`var`, is therefore adopted too.
 
 A shared relation never describes a result path that can write: callers of a
 shared contract keep reading its sources. A callable type that states one
 admits no value by coercion, and an interface slot that states one is rejected
 (SEM355) (decision RE5).
 
-The reading happens where the callable type is used, not when it is interned
-(decision RE3, amended): coercion and refinement compare the completed readings
-of both sides, so an unannotated callable type and its equivalent explicit
-spelling coerce to each other in both directions, also through a generic after
-substitution. Callable-type identity stays spelling-based until
-[CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md).
-Two spellings with equal readings are therefore distinct types: they coerce as
-values, but not inside an invariant position such as `List[func(A): Span[u8]]`
-against the annotated spelling.
+A callable type's identity is its completed reading (decision RE3, amended, and
+[CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md)): an
+unannotated callable type and its equivalent explicit spelling are one type, in
+the compiler and in `.bki`, also inside an invariant position such as
+`List[func(A): Span[u8]]`, and a generic contract substituted with concrete types
+is the concrete spelling's type. A narrower spelling (for example one that omits
+the environment of a Look callable) is a distinct type; coercion and refinement
+compare completed readings, so values still coerce between compatible spellings
+outside invariant positions. A contract whose reading is missing keeps its
+spelling-based identity, and a call through it needs stated facts (SEM357).
 
 A borrowed result from a callable environment must be backed by the surviving
 environment and its invocation loan. A func take invocation cannot return a view

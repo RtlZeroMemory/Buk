@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Thread
-// expect-verdict: reject SEM351
+// expect-verdict: reject SEM202
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): ruling 4: the child live Look capture conflicts with the store, the more precise owner at the same store (completion matrix).
 // Respelling of g1a/r2b-a-f1 with the span local in Run: the scope body captures it by
 // address and the child Look-captures the body's capture (held, so G1b's rule passes it).
 // The body's reassignment stores a new view into the captured place, which is SEM351 at

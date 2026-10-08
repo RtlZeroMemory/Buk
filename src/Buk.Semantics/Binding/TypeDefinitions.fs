@@ -50,6 +50,8 @@ module internal TypeDefinitions =
             state.Active.Add header.TypeId |> ignore
             None
 
+    let isActive state typeId = state.Active.Contains typeId
+
     let finishNominal state (header: TypeHeader) result =
         state.Results.Add(header.TypeId, result)
 
@@ -61,9 +63,38 @@ module internal TypeDefinitions =
 
     let leaveNominal state typeId = state.Active.Remove typeId |> ignore
 
+    let activeCount state = state.Active.Count
+
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001): completed definitions follow the
+    // representative maps of SemanticTypeCatalog.completeIdentities.
+    let rewriteIdentities state maps =
+        for key in Seq.toList state.Results.Keys do
+            state.Results[key] <- state.Results[key] |> Result.map (SemanticIdentity.definition maps)
+
+        for key in Seq.toList state.Templates.Keys do
+            state.Templates[key] <- SemanticIdentity.definition maps state.Templates[key]
+
+    let private definitionTypes (definition: SemanticTypeDefinition) =
+        definition.TypeId :: (definition.Fields |> List.map _.Type)
+        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+
+    /// The type identities the completed definitions name, for the fail-closed check that
+    /// no retired (merged-away) callable identity survives reconciliation.
+    let namedTypes state =
+        (state.Results.Values
+         |> Seq.collect (function
+             | Ok definition -> definitionTypes definition
+             | Error _ -> []))
+        |> Seq.append (state.Templates.Values |> Seq.collect definitionTypes)
+
     let tryCompleted state typeId =
         match state.Results.TryGetValue typeId with
         | true, Ok definition -> Some definition
+        | _ -> None
+
+    let tryResult state typeId =
+        match state.Results.TryGetValue typeId with
+        | true, result -> Some result
         | _ -> None
 
     let nominalFailed state typeId =
@@ -600,6 +631,13 @@ module internal TypeDefinitions =
     let tryApplication (ApplicationState values) typeId = values.TryGetValue typeId
     let addApplication (ApplicationState values) (typeId, definition) = values.Add(typeId, definition)
 
+    let rewriteApplicationIdentities (ApplicationState values) maps =
+        for key in Seq.toList values.Keys do
+            values[key] <- SemanticIdentity.definition maps values[key]
+
+    let applicationNamedTypes (ApplicationState values) =
+        values.Values |> Seq.collect definitionTypes
+
     let applications (ApplicationState values) =
         values.Values :> seq<SemanticTypeDefinition>
 
@@ -903,67 +941,32 @@ module internal TypeDefinitions =
             |> Option.map (fun definition -> storedFields definition |> List.map _.Type)
             |> Option.defaultValue [])
 
-    // Match MIR's stored-edge adapter: Shared/Weak claims and views are not
-    // recursively reclaimed storage. Unknown generic payloads remain open here;
-    // their concrete substituted definitions are checked at the same boundary.
-    let storageReachableTypes
-        (definitions: Map<TypeId, SemanticTypeDefinition>)
-        (arrays: Map<TypeId, SemanticFixedArray>)
+    // A storage owner's reclaim discharges its payload's storage first, so a cycle through
+    // Box, List, OwnedArray or SmallList payloads (or a nonzero fixed array of one) has no
+    // finite reclaim order: the backend's cleanup plan is acyclic (LLVM003). Until recursive
+    // reclaim exists it is a located source rejection, never an infrastructure failure.
+    let storageOwnershipCycles
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (fixedArrays: seq<SemanticFixedArray>)
         =
-        SemanticTypeGraph.typesReaching
-            (Seq.append definitions.Keys arrays.Keys)
-            (fun typeId ->
-                match Map.tryFind typeId definitions with
-                | Some { Kind = SmallListType(payload, _, _) } -> [ payload ]
-                | Some definition -> storedFields definition |> List.map _.Type
-                | None when arrays.ContainsKey typeId && not (ConstantExtent.isZero arrays[typeId].Length) ->
-                    [ arrays[typeId].ElementTypeId ]
-                | None -> [])
-            (definitions.Values
-             |> Seq.filter (fun definition ->
-                 OwnershipObligations.semanticRepresentation definition.Kind definition.InlineOpaque
-                 |> OwnershipObligations.storageOwnerRoot)
-             |> Seq.map _.TypeId)
+        let arrays =
+            fixedArrays
+            |> Seq.filter (fun array -> not (ConstantExtent.isZero array.Length))
+            |> Seq.map (fun array -> array.TypeId, array.ElementTypeId)
+            |> Map.ofSeq
 
-    // Source binding and imported capsule completion share this admission rule.
-    // The caller supplies its completed layer's representation and stored edges;
-    // missing source provenance stays unlocated rather than guessing a position.
-    let boxPayloadProblems
-        fileId
-        (storage: Set<TypeId>)
-        representations
-        (origins: IReadOnlyDictionary<TypeId, TextRange>)
-        =
-        representations
-        |> Seq.choose (fun (typeId, representation) ->
-            match representation with
-            | BuiltinRepresentation(BuiltinTypeIdentity.Box, [ payload ]) when storage.Contains payload ->
-                let origin =
-                    match origins.TryGetValue typeId with
-                    | true, origin when not (SyntheticOrigin.isSynthetic origin) -> Some origin
-                    | false, _ -> None
-                    | true, _ -> None
-
-                Some
-                    { Id = "SEM150"
-                      Category = Semantic
-                      Stage = "binding"
-                      FileId = origin |> Option.map (fun _ -> fileId)
-                      Range = origin
-                      Message = "Box payload containing storage is not admitted before payload discharge"
-                      Related = []
-                      Notes = [] }
-            | BuiltinRepresentation _
-            | DeclaredRepresentation
-            | OpaqueRepresentation _
-            | ErasedRepresentation -> None)
-        |> Seq.toList
+        SemanticTypeGraph.typesReachingCycles (Seq.append definitionsById.Keys arrays.Keys) (fun typeId ->
+            match Map.tryFind typeId definitionsById with
+            | Some { Kind = BoxType payload | ListType payload | OwnedArrayType payload }
+            | Some { Kind = SmallListType(payload, _, _) } -> [ payload ]
+            | Some definition -> storedFields definition |> List.map _.Type
+            | None -> Map.tryFind typeId arrays |> Option.toList)
 
     let storageProblems
         tree
         (builtins: BuiltinTypes)
-        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
         (valueCycles: Set<TypeId>)
+        (storageCycles: Set<TypeId>)
         (definition: SemanticTypeDefinition)
         =
         let errors = ResizeArray<Diagnostic>()
@@ -980,24 +983,20 @@ module internal TypeDefinitions =
         then
             errors.Add(diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type")
 
-        if
-            storedFields
-            |> List.exists (fun field ->
-                match applicationsById.TryGetValue field.Type with
-                | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                | _ -> false)
+        if valueCycles.Contains definition.TypeId then
+            errors.Add(
+                diagnostic "SEM044" tree definition.Origin $"type '{definition.Name}' has recursive value layout"
+            )
+        elif
+            storageCycles.Contains definition.TypeId
+            && not (SyntheticOrigin.isSynthetic definition.Origin)
         then
             errors.Add(
                 diagnostic
                     "SEM150"
                     tree
                     definition.Origin
-                    "Box storage in user-defined values is not admitted before payload discharge"
-            )
-
-        if valueCycles.Contains definition.TypeId then
-            errors.Add(
-                diagnostic "SEM044" tree definition.Origin $"type '{definition.Name}' has recursive value layout"
+                    $"type '{definition.Name}' owns storage recursively; recursive storage reclaim is not supported"
             )
 
         errors |> Seq.toList

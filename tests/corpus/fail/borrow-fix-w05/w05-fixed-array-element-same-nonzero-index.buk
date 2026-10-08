@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM202 @ 11:40
-// expect-error: SEM202 @ 11:58
+// expect-error: SEM125 @ 11:40
+// Former oracle: SEM202 @ 11:58
 // Mirror of tests/borrow-matrix/w05/fixed-array-element-same-nonzero-index.buk.
 // W05: the same non-zero element `W2(s.A[1], h.A[1])` through a whole-holder alias is rejected (base: wrong code).
 module Main;

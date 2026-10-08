@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(x) => x, }; }
+func Run(change a: [u8; 4], n: u8): i32 { a[0] = n; return i32.From(a[0]); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    return Run(change a, ReadS(v));
+}

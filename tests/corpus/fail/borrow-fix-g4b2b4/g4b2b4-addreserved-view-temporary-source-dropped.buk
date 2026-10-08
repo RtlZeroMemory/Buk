@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory
 // corpus: fail
-// expect-error: SEM351
+// expect-error: SEM202 @ 15:5
 // Mirror of tests/borrow-matrix/g4b2b4/addreserved-view-temporary-source-dropped.buk.
 // G4B2B4 invalid neighbour: a borrowing call result added to a List of views keeps its source borrowed while the List is read.
 module Main;

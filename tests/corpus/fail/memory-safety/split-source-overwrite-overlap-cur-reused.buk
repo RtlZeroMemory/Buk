@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 20:5
+// Control of split-source-overwrite-overlap: the overwritten cur is used again after h.
+module Main;
+import Std.Kernel.{Range};
+func SetFirst(s: MutableSpan[u8], v: u8) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(v); } }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var cur = a.AsMutableSpan();
+    let (h, t) = cur.SplitAtMut(2);
+    cur = (change cur)[1..4];
+    SetFirst(cur, 7);
+    let x = ReadX(h);
+    SetFirst(cur, 8);
+    return i32.From(x);
+}

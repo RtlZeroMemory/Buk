@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR25 (formerly fail/ownership-ice/span-of-element-field, IE-03 SEM124): a span of an
+// array inside an indexed element borrows that element's field place.
+module Main;
+struct Q { Z: [u8; 2]; }
+func ReadZ(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(z) => z, }; }
+export func Main(): i32
+{
+    var a: [Q; 2] = [Q { Z: [40; 2] }, Q { Z: [2; 2] }];
+    let v = a[1].Z.AsSpan();
+    let w = a[0].Z.AsSpan();
+    return i32.From(ReadZ(w)) + i32.From(ReadZ(v));
+}

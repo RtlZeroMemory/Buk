@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// BORROW-PRECISION-CLOSEOUT-001: Box payloads that own storage are admitted (SEM150 retired);
+// RuntimeCancellationTests "Box payload storage owners reclaim payload and Box exactly once"
+// counts each payload and Box reclaim natively.
+// deps: Std.Kernel, Std.Memory
+module Main;
+struct Payload { Values: OwnedArray[u8]; }
+interface Wrap { func Make(self, take value: Box[Payload]): Box[Payload] { return value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+export func Main(): i32 { return 42; }

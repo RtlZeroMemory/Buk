@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// f18: a module's own Range type changes only what the name means in its source; the range literal keeps the canonical Range (MN8).
+module Main;
+struct Range { Start: i32; }
+func Eat(take s: Span[u8]): i32 { return i32.Truncate(s.Count()); }
+export func Main(): i32
+{
+    let mine = Range { Start: 1 };
+    let a: [u8; 4] = [1; 4];
+    return Eat(take a.AsSpan()[0..2]) + 39 + mine.Start;
+}

@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM329 @ 14:5
 // Mirror of tests/borrow-matrix/g10b2/g10b2-temp-tuple-escapes.buk.
 // G10B2: the scratch-allocated call result reaches the retaining helper inside a tuple.
 module Main;

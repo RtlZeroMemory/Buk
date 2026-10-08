@@ -351,6 +351,7 @@ module Binding =
                       TypeApplicationOrigins = Dictionary<TypeId, TextRange>()
                       FunctionApplicationOrigins = Dictionary<FunctionId, TextRange>()
                       DefaultNoopEvidence = None
+                      CallableIdentitiesSealed = false
                       CheckInferenceWork = checkInferenceWork
                       Tree = tree
                       Builtins = builtins
@@ -471,14 +472,10 @@ module Binding =
                 let bindConstantRecipe =
                     DeclarationCompletion.bindConstantRecipeWithConstraints declarationState bindInitializer
 
-                let localAliases =
-                    uniqueAliasHeaders
-                    |> List.choose (fun alias ->
-                        match resolveLocalAlias alias with
-                        | Ok value -> Some value
-                        | Error problem ->
-                            errors.Add problem
-                            None)
+                for alias in uniqueAliasHeaders do
+                    match resolveLocalAlias alias with
+                    | Ok _ -> ()
+                    | Error problem -> errors.Add problem
 
                 let allDefinitions =
                     uniqueHeaders
@@ -488,6 +485,22 @@ module Binding =
                         | Error problems ->
                             errors.AddRange problems
                             None)
+
+                // Every source nominal has its view now: settle the callable identities
+                // interned by spelling before the nominal phase (aliases, for one).
+                DeclarationCompletion.reconcileCallableIdentities declarationState
+                declarationState.CallableIdentitiesSealed <- true
+
+                let localAliases =
+                    uniqueAliasHeaders
+                    |> List.choose (fun alias -> resolveLocalAlias alias |> Result.toOption)
+
+                let allDefinitions =
+                    allDefinitions
+                    |> List.map (fun (header, definition) ->
+                        header,
+                        DeclarationCompletion.completeNominal declarationState bindInitializer header
+                        |> Result.defaultValue definition)
 
                 let ordinaryTypes =
                     (importedTypes
@@ -803,9 +816,12 @@ module Binding =
 
                     let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
 
+                    let storageCycles =
+                        TypeDefinitions.storageOwnershipCycles definitionsById fixedArrays
+
                     for definition in Seq.append ordinaryTypes (TypeDefinitions.applications applicationDefinitions) do
                         errors.AddRange(
-                            TypeDefinitions.storageProblems tree builtins applicationsById valueCycles definition
+                            TypeDefinitions.storageProblems tree builtins valueCycles storageCycles definition
                         )
 
                     for header in headers do
@@ -1254,21 +1270,6 @@ module Binding =
                                 |> Seq.map (fun definition -> definition.TypeId, definition)
                                 |> Map.ofSeq
 
-                            errors.AddRange(
-                                TypeDefinitions.boxPayloadProblems
-                                    tree.FileId
-                                    (TypeDefinitions.storageReachableTypes
-                                        definitionsById
-                                        (fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq))
-                                    (definitionsById.Values
-                                     |> Seq.map (fun definition ->
-                                         definition.TypeId,
-                                         OwnershipObligations.semanticRepresentation
-                                             definition.Kind
-                                             definition.InlineOpaque))
-                                    declarationState.TypeApplicationOrigins
-                            )
-
                             let closureEnvironmentTemplates =
                                 Seq.append
                                     importedClosureEnvironmentTemplates
@@ -1322,6 +1323,11 @@ module Binding =
                                     allImportedFunctions
                                     importedTemplates
 
+                            // EL1 seal (CALLABLE-IDENTITY-EL1-001, K4a): every callable identity
+                            // is keyed by its completed reading; a provisional spelling key that
+                            // survived reconciliation would split one type, so fail closed.
+                            if not (SemanticTypeCatalog.unsettledCallables typeCatalog builtins).IsEmpty then
+                                invalidOp "EL1 callable identity seal found a provisional callable identity"
 
                             let effectSummary = FunctionSummaries.createEffects cleanupSummary typeCatalog
 

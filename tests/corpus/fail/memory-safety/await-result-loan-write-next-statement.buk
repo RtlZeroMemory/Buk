@@ -1,0 +1,34 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM202 @ 25:5
+// One SEM202 at the write. MirAsync inserts a suspend marker before the awaited
+// result's initialization; admission locates the rejection through the Specialized
+// layout, so the later statement is not reported a second time (BORROW-PRECISION-CLOSEOUT-001).
+module Main;
+
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+struct Buffer { Bytes: [u8; 8]; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Use(s: Span[u8]): i32 { return 0; }
+
+func HeadLater[C](runtime: Runtime[C], buffer: Buffer): Span[u8]
+{
+    await runtime.Yield();
+    return buffer.Bytes.AsSpan();
+}
+
+func Serve[C](runtime: Runtime[C], i: usize): i32 fails i32
+{
+    var buffer = Buffer { Bytes: [7; 8] };
+    let head = await HeadLater(runtime, buffer);
+    buffer.Bytes[0] = 9;
+    let z = Use(head);
+    return z;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime, 0), in: storage) catch { _ => 0, };
+}

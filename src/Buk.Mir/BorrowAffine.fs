@@ -14,28 +14,8 @@ module internal BorrowAffine =
     open MirFacts
     open BorrowModel
 
-    let rec internal affineValueFor blocks (scope: AffineScope) visiting (value: MirValue) =
-        let value = checkedPredecessorValue blocks value |> Option.defaultValue value
-
-        match value.Kind with
-        | MirUnsignedConstant value -> Some(AffineConstant value)
-        | MirLoadLocal local when not (Set.contains local visiting) && not (scope.Ineligible.Contains local) ->
-            Map.tryFind local scope.Initializers
-            |> Option.bind (affineValueFor blocks scope (Set.add local visiting))
-            |> Option.orElse (Some(AffineLocal local))
-        | MirBinary(left, MirAdd, right) ->
-            match affineValueFor blocks scope visiting left, affineValueFor blocks scope visiting right with
-            | Some(AffineLocal local), Some(AffineConstant offset)
-            | Some(AffineConstant offset), Some(AffineLocal local) when offset <= uint64 System.Int64.MaxValue ->
-                Some(AffineLocalPlusConstant(local, int64 offset))
-            | Some(AffineLocalPlusConstant(local, current)), Some(AffineConstant offset)
-            | Some(AffineConstant offset), Some(AffineLocalPlusConstant(local, current)) when
-                offset <= uint64 System.Int64.MaxValue
-                && current <= System.Int64.MaxValue - int64 offset
-                ->
-                Some(AffineLocalPlusConstant(local, current + int64 offset))
-            | _ -> None
-        | _ -> None
+    let internal affineValueFor blocks (scope: AffineScope) visiting value =
+        BorrowPlaces.affineValueFor blocks scope.Initializers scope.Ineligible.Contains visiting value
 
 
     let rec private passedLocalRoot (value: MirValue) =

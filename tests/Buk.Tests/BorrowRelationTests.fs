@@ -1622,6 +1622,7 @@ type BorrowRelationTests() =
               Initializers = Map.empty
               Affine = affine
               Snapshots = Map.empty
+              SnapshotPoints = Map.empty
               ArgumentTemporaries = Map.empty }
 
         let accesses = ResizeArray<Access>()
@@ -4616,8 +4617,11 @@ export func Main(): i32 {{
             shared.ViewTypes
         )
 
+        // The relation catalog (MirRelationCatalog) also states StringView, which carries
+        // relations although it is not a definition the reachability walk visits.
         Assert.Equal<Set<TypeId>>(
-            MirFacts.borrowReachableTypes true ignore builtins typeDefinitions fixedArrays,
+            MirFacts.borrowReachableTypes true ignore builtins typeDefinitions fixedArrays
+            |> Set.add builtins.StringView,
             shared.BorrowTypes
         )
 
@@ -4716,6 +4720,144 @@ export func Main(): i32 {{
         for weakType in weakTypes do
             Assert.Contains(weakType, allocationBacked)
             Assert.DoesNotContain(weakType, reclaimReachable)
+
+    [<Theory;
+      Trait("Category", "BorrowCore");
+      InlineData(false, false);
+      InlineData(false, true);
+      InlineData(true, false);
+      InlineData(true, true)>]
+    member _.``claim operations keep allocation sources through immediate and stored producers``(upgrade, stored) =
+        let input, result, expression, path =
+            if upgrade then
+                "Weak[i32]", "Option[Shared[i32]]", "value.Upgrade()", OptionSemanticRoles.payloadPath
+            else
+                "Shared[i32]", "Weak[i32]", "value.Downgrade()", []
+
+        let body =
+            if upgrade && stored then
+                "use producer = take value; return producer.Upgrade();"
+            elif stored then
+                $"use result = {expression}; return take result;"
+            else
+                $"return {expression};"
+
+        let mode = if upgrade && stored then "take " else ""
+
+        let bound =
+            Helpers.bindKernelFixture
+                (Helpers.semanticContext ())
+                $"module Main; union Option[T] {{ None, Some(T) }} func Probe({mode}value: {input}): {result} {{ {body} }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let actual =
+            Helpers.admittedRelations builtins verified "Probe"
+            |> RelationDescriptor.relations
+
+        Assert.Equal<BoundaryRelation list>(
+            [ BackedBy({ Root = ResultRoot; Path = path }, [ { Root = ParameterRoot 0; Path = [] } ]) ],
+            actual
+        )
+
+    [<Theory; Trait("Category", "BorrowCore"); InlineData(false); InlineData(true)>]
+    member _.``claim backing separates allocation from held payload authority``(retained) =
+        let result, operation =
+            if retained then
+                "Shared[Span[u8]]", "Retain"
+            else
+                "Weak[Span[u8]]", "Downgrade"
+
+        let bound =
+            Helpers.bind
+                $"module Main; func Probe(payload: Span[u8], in storage: Allocator): {result} {{ use owner = Shared[Span[u8]].Create(payload) catch {{ _ => panic, }}; return owner.{operation}(); }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let actual =
+            Helpers.admittedRelations builtins verified "Probe"
+            |> RelationDescriptor.relations
+
+        let target = { Root = ResultRoot; Path = [] }
+        let storage = { Root = ParameterRoot 1; Path = [] }
+        let payload = { Root = ParameterRoot 0; Path = [] }
+
+        let expected =
+            if retained then
+                [ SharedBorrow(target, [ payload ]); BackedBy(target, [ payload; storage ]) ]
+            else
+                [ BackedBy(target, [ storage ]) ]
+
+        Assert.Equal<BoundaryRelation list>(List.sort expected, List.sort actual)
+
+    [<Theory;
+      Trait("Category", "BorrowCore");
+      InlineData(false, false);
+      InlineData(false, true);
+      InlineData(true, false);
+      InlineData(true, true)>]
+    member _.``claim operations preserve owner allocation through a Take helper``(retained, helper) =
+        let result, operation =
+            if retained then
+                "Shared[i32]", "Retain"
+            else
+                "Weak[i32]", "Downgrade"
+
+        let mode, body =
+            if helper then
+                "take ", $"use forwarded = Forward(take value); return forwarded.{operation}();"
+            else
+                "", $"return value.{operation}();"
+
+        let bound =
+            Helpers.bind
+                $"module Main; func Forward(take value: Shared[i32]): Shared[i32] {{ return take value; }} func Probe({mode}value: Shared[i32]): {result} {{ {body} }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let actual =
+            Helpers.admittedRelations builtins verified "Probe"
+            |> RelationDescriptor.relations
+
+        Assert.Equal<BoundaryRelation list>(
+            [ BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]) ],
+            actual
+        )
+
+    [<Theory; Trait("Category", "BorrowCore"); InlineData(false); InlineData(true)>]
+    member _.``claim backing selects one owner field without its sibling``(retained) =
+        let result, operation =
+            if retained then
+                "Shared[i32]", "Retain"
+            else
+                "Weak[i32]", "Downgrade"
+
+        let bound =
+            Helpers.bind
+                $"module Main; struct Holder {{ Selected: Shared[i32]; Other: Shared[i32]; }} func Probe(holder: Holder): {result} {{ return holder.Selected.{operation}(); }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let actual =
+            Helpers.admittedRelations builtins verified "Probe"
+            |> RelationDescriptor.relations
+
+        Assert.Equal<BoundaryRelation list>(
+            [ BackedBy(
+                  { Root = ResultRoot; Path = [] },
+                  [ { Root = ParameterRoot 0
+                      Path = [ "Selected" ] } ]
+              ) ],
+            actual
+        )
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``relation origins retain independent backing and reject incompatible access``() =
@@ -4951,6 +5093,7 @@ export func Main(): i32 {{
               Initializers = Map.empty
               Affine = affine
               Snapshots = Map.empty
+              SnapshotPoints = Map.empty
               ArgumentTemporaries = Map.empty }
 
         let initializedCreation =
@@ -5409,6 +5552,204 @@ export func Main(): i32 {{
             Some [ [ "toA"; "leaf" ], false ],
             BodylessReading.borrowedPaths shape "B"
         )
+
+    // CALLABLE-IDENTITY-EL1-001: the field types are interned while S is still being
+    // completed (a spelling key for the implied one); reconciliation at S's outermost
+    // completion merges the two spellings into one identity in either declaration order,
+    // and every structural parent follows the merge.
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "BorrowCore")>]
+    member _.``callable identity completion merges recursive readings and every structural parent``(reverse: bool) =
+        let implied = "Implied: func(s: S): Span[u8];"
+
+        let explicit =
+            "Explicit: func(s: S): Span[u8] [relation result = .SharedFrom(self, s)];"
+
+        let pair =
+            "Pairs: [(func(s: S): Span[u8], i32); 2]; Stated: [(func(s: S): Span[u8] [relation result = .SharedFrom(self, s)], i32); 2];"
+
+        let fields = if reverse then explicit + implied else implied + explicit
+        let source = "module Main; struct S { " + fields + pair + " Payload: Span[u8]; }"
+
+        let module' =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        let owner = module'.Types |> List.find (fun value -> value.Name = "S")
+
+        let field name =
+            owner.Fields |> List.find (fun value -> value.Name = name)
+
+        Assert.Equal((field "Implied").Type, (field "Explicit").Type)
+        Assert.Equal((field "Pairs").Type, (field "Stated").Type)
+
+        let contract =
+            module'.Types
+            |> List.pick (fun value ->
+                match value.Kind with
+                | CallableType contract when value.TypeId = (field "Implied").Type -> Some contract
+                | _ -> None)
+
+        let result = { Root = ResultRoot; Path = [] }
+
+        let sources =
+            [ { Root = EnvironmentRoot; Path = [] }; { Root = ParameterRoot 0; Path = [] } ]
+
+        Assert.Contains(SharedBorrow(result, sources), RelationDescriptor.relations contract.Relations)
+
+        Assert.Single(
+            module'.Types
+            |> List.filter (fun value ->
+                match value.Kind with
+                | CallableType _ -> true
+                | _ -> false)
+        )
+        |> ignore
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``callable identity completion preserves distinct backing and undetermined readings``() =
+        let module' =
+            "module Main; type Get = func take(a: Span[u8], b: Span[u8]): Span[u8] [borrows(result, a)];"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        let original =
+            module'.Types
+            |> List.pick (fun value ->
+                match value.Kind with
+                | CallableType value -> Some value
+                | _ -> None)
+
+        let catalog =
+            SemanticTypeCatalog.create module'.Types module'.FixedArrays module'.TypeConstructors
+
+        for application in module'.TypeApplications do
+            SemanticTypeCatalog.registerApplicationAlias
+                catalog
+                { TypeId = application.TypeId
+                  TemplateTypeId = application.TemplateTypeId
+                  Arguments = application.Arguments }
+
+        let result = { Root = ResultRoot; Path = [] }
+
+        let a, b =
+            { Root = ParameterRoot 0; Path = [] }, { Root = ParameterRoot 1; Path = [] }
+
+        let wider =
+            { original with
+                Relations =
+                    RelationDescriptor.create [ SharedBorrow(result, [ a ]); BackedBy(result, [ a; b ]) ]
+                    |> Helpers.get }
+
+        let wide, context =
+            SemanticTypeCatalog.requestCallable catalog module'.Context wider
+
+        let generic, context = SemanticContext.addType context
+
+        SemanticTypeCatalog.registerParameter
+            catalog
+            { TypeId = generic
+              Name = "T"
+              Kind = ConcreteTypeKind }
+
+        let unknown =
+            { original with
+                ParameterTypes = [ generic; generic ]
+                Relations = RelationDescriptor.create [] |> Helpers.get }
+
+        let unknownId, _ = SemanticTypeCatalog.requestCallable catalog context unknown
+
+        let maps =
+            SemanticTypeCatalog.completeIdentities catalog (SemanticContext.builtins context) ignore
+
+        let originalId =
+            module'.Types
+            |> List.find (fun value -> value.Kind = CallableType original)
+            |> _.TypeId
+
+        Assert.NotEqual(SemanticIdentity.typeId maps originalId, SemanticIdentity.typeId maps wide)
+        Assert.Equal(Some unknown, SemanticTypeCatalog.tryCallable catalog unknownId)
+        Assert.Equal(Some wider, SemanticTypeCatalog.tryCallable catalog wide)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``callable identity completion stores a singleton reading without changing its ID``() =
+        let module' =
+            "module Main; type Get = func(s: Span[u8]): Span[u8];"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        let catalog =
+            SemanticTypeCatalog.create module'.Types module'.FixedArrays module'.TypeConstructors
+
+        for application in module'.TypeApplications do
+            SemanticTypeCatalog.registerApplicationAlias
+                catalog
+                { TypeId = application.TypeId
+                  TemplateTypeId = application.TemplateTypeId
+                  Arguments = application.Arguments }
+
+        let definition =
+            module'.Types
+            |> List.find (fun value ->
+                match value.Kind with
+                | CallableType _ -> true
+                | _ -> false)
+
+        let maps =
+            SemanticTypeCatalog.completeIdentities catalog (SemanticContext.builtins module'.Context) ignore
+
+        Assert.Empty maps.Types
+        let completed = SemanticIdentity.definition maps definition
+
+        let contract =
+            match completed.Kind with
+            | CallableType value -> value
+            | _ -> failwith "callable expected"
+
+        let result = { Root = ResultRoot; Path = [] }
+
+        let sources =
+            [ { Root = EnvironmentRoot; Path = [] }; { Root = ParameterRoot 0; Path = [] } ]
+
+        let expected =
+            RelationDescriptor.create [ SharedBorrow(result, sources); BackedBy(result, sources) ]
+            |> Helpers.get
+
+        Assert.Equal(expected, contract.Relations)
+        Assert.Equal(Some contract, SemanticTypeCatalog.tryCallable catalog definition.TypeId)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``callable identity completion leaves a missing reading distinct from a stated source``() =
+        let module' =
+            "module Main; type Missing = func change(change s: MutableSpan[u8]): MutableSpan[u8]; type Stated = func change(change s: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(s)];"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        let catalog =
+            SemanticTypeCatalog.create module'.Types module'.FixedArrays module'.TypeConstructors
+
+        for application in module'.TypeApplications do
+            SemanticTypeCatalog.registerApplicationAlias
+                catalog
+                { TypeId = application.TypeId
+                  TemplateTypeId = application.TemplateTypeId
+                  Arguments = application.Arguments }
+
+        let maps =
+            SemanticTypeCatalog.completeIdentities catalog (SemanticContext.builtins module'.Context) ignore
+
+        Assert.Empty maps.Types
+        Assert.Equal(2, SemanticTypeCatalog.knownCallables catalog |> Seq.length)
+
+        for definition in module'.Types do
+            match definition.Kind with
+            | CallableType contract ->
+                Assert.Equal(Some contract, SemanticTypeCatalog.tryCallable catalog definition.TypeId)
+            | _ -> ()
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``bodyless default reading follows EL1 per borrowed result path``() =

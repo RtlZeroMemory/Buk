@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 8:69
+// A call result allocated in a scratch block's allocator and returned out of the block outlives the scratch region (SEM351; the checkpoint accepted it).
+// (BORROW-PRECISION-CLOSEOUT-001 matrix reconciliation.)
+module Main;
+func One(in storage: Allocator): List[i32] { var values = List[i32].Create(1) catch { _ => panic, }; values.AddReserved(21); return values; }
+func Leak(in storage: Allocator): List[i32] { scratch 256 as temp { return One(in: temp); } }
+export func Main(in storage: Allocator): i32 { let kept = Leak(in: storage); return i32.Truncate(kept.Count()) + 41; }

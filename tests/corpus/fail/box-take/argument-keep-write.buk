@@ -1,8 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM354 @ 13:5
+// expect-error: SEM202 @ 16:5
 // Twin of tests/borrow-matrix/box-take/argument-keep-write.buk.
-// BOX-TAKE-PAYLOAD-001: The IntoInner result passed straight to a call whose result borrows it is a computed argument the result outlives (SEM354); the write to the source is never reached.
+// BOX-TAKE-PAYLOAD-001: the IntoInner result is a Span that carries the loan of `a`, so the
+// result of Keep borrows `a`, and writing `a` while it lives is rejected. (PR66 rejected the
+// call itself with SEM354; the valid twin is run/borrow-precision/box-take-argument-keep-valid.)
 module Main;
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Keep(s: Span[u8]): Span[u8] { return s; }

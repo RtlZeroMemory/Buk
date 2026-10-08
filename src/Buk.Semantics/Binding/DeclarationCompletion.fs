@@ -42,6 +42,9 @@ module internal DeclarationCompletion =
           // Actual call values distinguish closure resources from their callable
           // type. The retained body adapter sets and clears this same evidence.
           mutable DefaultNoopEvidence: BoundExpression list option
+          // Set after the nominal phase's EL1 reconciliation: later owners (signatures,
+          // bodies, applications) are not rewritten, so a later merge fails closed.
+          mutable CallableIdentitiesSealed: bool
           Tree: SyntaxTree
           Builtins: BuiltinTypes
           RawFfiPackage: string
@@ -1083,14 +1086,72 @@ module internal DeclarationCompletion =
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         (header: TypeHeader)
         : Result<SemanticTypeDefinition, Diagnostic list> =
+        let outermost = TypeDefinitions.activeCount state.TypeDefinitions = 0
+
         match TypeDefinitions.beginNominal state.TypeDefinitions state.Tree header with
         | Some result -> result
         | None ->
-            try
-                (definitionFor state bindInitializer) header
-                |> TypeDefinitions.finishNominal state.TypeDefinitions header
-            finally
-                TypeDefinitions.leaveNominal state.TypeDefinitions header.TypeId
+            let result =
+                try
+                    let result =
+                        (definitionFor state bindInitializer) header
+                        |> TypeDefinitions.finishNominal state.TypeDefinitions header
+
+                    // A completed nominal publishes its borrow view, which callable interning
+                    // reads to complete a contract over it (EL1, CALLABLE-IDENTITY-EL1-001).
+                    match result with
+                    | Ok definition ->
+                        SemanticTypeCatalog.registerBorrowType
+                            state.TypeCatalog
+                            definition.TypeId
+                            (SemanticBorrowTypes.describe definition)
+                    | Error _ -> ()
+
+                    result
+                finally
+                    TypeDefinitions.leaveNominal state.TypeDefinitions header.TypeId
+
+            if outermost then
+                reconcileCallableIdentities state
+                // Reconciliation may have rewritten the completed definition.
+                TypeDefinitions.tryResult state.TypeDefinitions header.TypeId
+                |> Option.defaultValue result
+            else
+                result
+
+    // EL1 reconciliation (CALLABLE-IDENTITY-EL1-001, K4) at each outermost nominal
+    // completion and after the nominal phase. A callable interned while a nominal it names
+    // had no view yet (not started, or still being completed) has a spelling key; once
+    // the views exist, completeIdentities re-keys a singleton reading in place and merges
+    // colliding spellings into one representative, and every binder owner written so far
+    // follows its maps. Fails closed: no provisional or retired callable identity survives.
+    and reconcileCallableIdentities (state: State) =
+        if not (SemanticTypeCatalog.unsettledCallables state.TypeCatalog state.Builtins).IsEmpty then
+            let maps =
+                SemanticTypeCatalog.completeIdentities state.TypeCatalog state.Builtins state.CheckInferenceWork
+
+            if not maps.Types.IsEmpty && state.CallableIdentitiesSealed then
+                invalidOp "EL1 callable identity reconciliation would merge identities after the nominal phase"
+
+            if not maps.Types.IsEmpty then
+                TypeDefinitions.rewriteIdentities state.TypeDefinitions maps
+                TypeDefinitions.rewriteApplicationIdentities state.ApplicationDefinitions maps
+                TypeSyntaxBinding.rewriteIdentities state.TypeSyntax maps
+                DeclarationIndex.rewriteApplicationIdentities state.SourceApplications maps
+
+            let retired =
+                [ TypeDefinitions.namedTypes state.TypeDefinitions
+                  TypeDefinitions.applicationNamedTypes state.ApplicationDefinitions
+                  TypeSyntaxBinding.aliasTargets state.TypeSyntax
+                  DeclarationIndex.applicationNamedTypes state.SourceApplications ]
+                |> Seq.concat
+                |> Seq.exists (fun typeId -> SemanticIdentity.typeId maps typeId <> typeId)
+
+            if
+                retired
+                || not (SemanticTypeCatalog.unsettledCallables state.TypeCatalog state.Builtins).IsEmpty
+            then
+                invalidOp "EL1 callable identity reconciliation left a provisional or retired callable identity"
 
     and definitionFor
         (state: State)
@@ -2985,23 +3046,28 @@ module internal DeclarationCompletion =
 
                 TypeDefinitions.publishMaterializedMappings draft
 
-                TypeDefinitions.addApplication
-                    state.ApplicationDefinitions
-                    (application.TypeId,
-                     { template with
-                         TypeId = application.TypeId
-                         Kind =
-                             match template.Kind with
-                             | OpaqueType representation ->
-                                 OpaqueType(
-                                     (substituteType state)
-                                         substitution
-                                         (Set.singleton applicationTemplate)
-                                         representation
-                                 )
-                             | kind -> kind
-                         Fields = fields
-                         Cases = cases })
+                let materialized =
+                    { template with
+                        TypeId = application.TypeId
+                        Kind =
+                            match template.Kind with
+                            | OpaqueType representation ->
+                                OpaqueType(
+                                    (substituteType state)
+                                        substitution
+                                        (Set.singleton applicationTemplate)
+                                        representation
+                                )
+                            | kind -> kind
+                        Fields = fields
+                        Cases = cases }
+
+                TypeDefinitions.addApplication state.ApplicationDefinitions (application.TypeId, materialized)
+
+                SemanticTypeCatalog.registerBorrowType
+                    state.TypeCatalog
+                    application.TypeId
+                    (SemanticBorrowTypes.describe materialized)
 
     and findDefinition (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
         (if (DeclarationIndex.applicationsById state.SourceApplications).ContainsKey typeId then
@@ -4408,7 +4474,6 @@ module internal DeclarationCompletion =
 
                     FunctionApplications.prepareSourceArguments
                         state.Tree
-                        (DeclarationIndex.applicationsById state.SourceApplications)
                         template
                         arguments
                         hasAllocator

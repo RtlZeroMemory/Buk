@@ -1,0 +1,19 @@
+// corpus: run
+// expect-exit: 42
+// RE6 (CALLABLE-IDENTITY-EL1-001): a `var` holding a Change-invocation closure literal is
+// adopted, so its call needs no stated facts; both exclusive-capable sources stay loaned
+// while the result lives and are usable after its last use.
+module Main;
+struct Buffer { Bytes: [u8; 4]; }
+export func Main(): i32
+{
+    var mine = Buffer { Bytes: [0; 4] };
+    var other = Buffer { Bytes: [0; 4] };
+    var pick: scoped func change(change Buffer): MutableSpan[u8] =
+        [change mine] |change second: Buffer| mine.Bytes.AsMutableSpan();
+    let tail = pick(change other);
+    let count = i32.Truncate(tail.Count());
+    other.Bytes[0] = 19;
+    mine.Bytes[0] = 19;
+    return count + i32.From(other.Bytes[0]) + i32.From(mine.Bytes[0]);
+}

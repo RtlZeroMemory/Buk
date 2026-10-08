@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// A payload written through a match-bound MutView lands in the referent every alias of
+// the view shares: `slot` keeps the replaced-in view of `second` live.
+module Main;
+import Std.Kernel.{Option};
+export func Main(): i32
+{
+    var first: [u8; 1] = [20];
+    var second: [u8; 1] = [22];
+    var holders: [Span[u8]; 1] = [first.AsSpan()];
+    let slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let s = second.AsSpan();
+    let old = slot.Replace(s);
+    second[0] = 0;
+    return i32.From(slot[0]) + i32.From(old[0]);
+}

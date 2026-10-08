@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(42); return take l; }
+func Put(change target: List[u32], take value: List[u32]) { target = value; }
+func Fill(change out: List[u32], in storage: Allocator)
+{
+    let replacement = Mk();
+    scratch 256 as temp
+    {
+        Put(change out, Mk(in: temp));
+        out = replacement;
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[u32].Create(1) catch { _ => panic, };
+    Fill(change outer);
+    return i32.Truncate(Head(outer.AsSpan()));
+}

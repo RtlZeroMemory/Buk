@@ -36,8 +36,13 @@ module internal BodyBinding =
 
     /// Where an ordinary transfer's value goes.
     type private TransferDestination =
-        /// A value position: a result, an initializer or a literal component.
+        /// A value position: an argument, an initializer of an owner or a literal component.
         | ValueDestination
+        /// The value of a `return`.
+        | ResultDestination
+        /// A `let` or `var` initializer: a write-token field projection stays a reborrow of
+        /// its holder (BF-G4A, owner ruling of 30 September 2026).
+        | BindingInitializer
         /// The whole local an assignment statement names: its name and the statement's range.
         | LocalPlace of name: string * range: TextRange
         /// The field or element place of an assignment statement.
@@ -965,21 +970,24 @@ module internal BodyBinding =
                 |> Seq.tryLast
                 |> Option.exists (fun root -> (BoundFlow.placeRoot root).IsSome && isWriteToken root.Type)
 
-            // Callable adoption (EL1, EL1a): an immutable callable local initialized from a
-            // known body (a named function or a closure literal) adopts that body's inferred
-            // contract, so calling it needs no stated facts. The caller loans stay sound
-            // without the body's facts at binding: the use applies every exclusive-capable
-            // source of a path without a reading (CallableContract.callerRelations).
-            let adoptsKnownBody (local: LocalBinding) =
-                let rec known (value: BoundExpression) =
-                    match value.Kind with
-                    | BoundFunctionAddress _
-                    | BoundClosedThunk _ -> true
-                    | BoundPass(_, _, _, _, nested)
-                    | BoundTransfer(_, _, nested) -> known nested
-                    | _ -> false
+            // A known body: a named function's address or a closure literal.
+            let rec knownBody (value: BoundExpression) =
+                match value.Kind with
+                | BoundFunctionAddress _
+                | BoundClosedThunk _ -> true
+                | BoundPass(_, _, _, _, nested)
+                | BoundTransfer(_, _, nested) -> knownBody nested
+                | _ -> false
 
-                not local.Mutable && local.NoopEvidence |> Option.exists known
+            // Callable adoption (EL1, EL1a, RE6): a callable local initialized from a known
+            // body adopts that body's contract as its type, so calling it needs no stated
+            // facts. The caller loans stay sound without the body's facts at binding: the use
+            // applies every exclusive-capable source of a path without a reading
+            // (CallableContract.callerRelations). A `var` keeps the adoption because callable
+            // identity carries the reading (CALLABLE-IDENTITY-EL1-001): a reassignment must be
+            // a value of that same contract, never one coerced from another contract.
+            let adoptsKnownBody (local: LocalBinding) =
+                local.NoopEvidence |> Option.exists knownBody
 
             // SEM357: a call through a callable value whose result path has no EL1 reading.
             // The hints name each fixing annotation over the callable's parameters by
@@ -1099,7 +1107,7 @@ module internal BodyBinding =
                 | _ ->
                     bodyTryFixedArray owner
                     |> Option.bind (fun array ->
-                        PlaceBinding.tryFixedArrayUnary bodyTree name.Range true false name.Text
+                        PlaceBinding.tryFixedArrayUnary bodyTree name.Range true name.Text
                         |> Option.bind (Result.toOption)
                         |> Option.map (fun contract ->
                             match contract.ResultTemplate with
@@ -1669,7 +1677,13 @@ module internal BodyBinding =
                 | None -> None
 
             let letInitializerProblem range (value: BoundExpression) =
-                if isNonCopyViewField value then
+                // A write token stored in a View's field is a shared downgrade (OD2b),
+                // as the same field read through a Look parameter is: binding it copies no
+                // ownership, and TokenReach rejects a write through the binding.
+                if
+                    isNonCopyViewField value
+                    && not (projectedFieldType value |> Option.exists isWriteToken)
+                then
                     Some(
                         diagnostic
                             "SEM206"
@@ -1841,30 +1855,11 @@ module internal BodyBinding =
                 patternOwnerDiagnostics candidates outgoing range
                 |> Seq.iter bodyState.Errors.Add
 
-            // A storage owner (Box, List, owned array) bound by a pattern and still held
-            // where its scope joins another path would reach the join on one path only:
-            // storage is not reclaimed at a nested scope's exit, the same restriction a
-            // `let` in a nested scope has (SEM151). Located at the binding.
-            let validatePatternStorage candidates outgoing range =
-                PatternBinding.pendingOwners bodyState candidates outgoing
-                |> Seq.iter (fun (name, local) ->
-                    if isBox local.Type && not (requiresConsistentOwnership local) then
-                        bodyState.Errors.Add(
-                            diagnostic
-                                "SEM151"
-                                bodyTree
-                                (local.Origin |> Option.defaultValue range)
-                                $"storage owner '{name}' bound by a pattern must be transferred before its scope ends; bind '_' to leave it in the subject"
-                        ))
-
-            // The one check where a pattern scope joins another path (a match or catch
-            // arm's end, an `is` scope's end, an `and`/`or`/`not` condition edge, a
-            // `break` or `continue`): MustDrop owners (SEM170) and storage owners
-            // (SEM151) bound by the scope. Return, failure and Panic edges check MustDrop
-            // owners only, because storage is reclaimed on those exits.
+            // Pattern scopes emit MirStorageDead on every leaving edge. The primitive
+            // reclaim owner handles final storage; semantic obligations still need
+            // an explicit disposition before the scope joins another path.
             let validatePatternExit candidates outgoing range =
                 validatePatternOwners candidates outgoing range
-                validatePatternStorage candidates outgoing range
 
             // The one Panic-edge obligation check (decision MP1): a MustDrop owner that no
             // `use`/`defer` registration covers (a pending pattern owner or Take
@@ -1952,7 +1947,11 @@ module internal BodyBinding =
             // assigned place (an indexed write) reports it here.
             let primitivePanicEdge (expression: BoundExpression) =
                 if
-                    BoundOperation.expressionEffect expression.Kind
+                    BoundOperation.expressionEffect
+                        (fun typeId ->
+                            bodyTryFixedArray typeId
+                            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                        expression.Kind
                     |> Option.exists PrimitiveEffect.mayPanic
                 then
                     panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
@@ -2110,6 +2109,12 @@ module internal BodyBinding =
                         let lent = root.Borrowed || bodyState.LookParameters.Contains root.Id
                         lookRoots || not lent))
                 && (patterns |> List.exists borrowsPayload)
+
+            // OD2b: a pattern over a holder's field (at any depth) that binds no non-Copy
+            // payload other than write tokens and takes nothing is a held-token reborrow; its
+            // write-token bindings are borrowed and the holder keeps its field. `is` and
+            // `match` share this one rule.
+            let heldTokenField (subjectSyntax: ExpressionSyntax) = (fieldPathRoot subjectSyntax).IsSome
 
             // BA10's loan kind for a borrowed field subject: exclusive under a holder that
             // may be changed (a var local, a Change parameter) with no shared View on the
@@ -2547,7 +2552,12 @@ module internal BodyBinding =
                     | BoundFlow.RequiresOwnedStorage typeId -> requiresOwnedDisposition true typeId)
 
             let transferPrecedesExit values =
-                OwnershipObligations.transferPrecedesExit containsTransfer BoundFlow.mayExitBeforeStorage values
+                OwnershipObligations.transferPrecedesExit
+                    containsTransfer
+                    (BoundFlow.mayExitBeforeStorage (fun typeId ->
+                        bodyTryFixedArray typeId
+                        |> Option.bind (fun array -> ConstantExtent.tryValue array.Length)))
+                    values
 
             let readCopyView (value: BoundExpression) =
                 match PlaceBinding.copyViewPayload (tryDefinition value.Type) with
@@ -3220,7 +3230,7 @@ module internal BodyBinding =
                                 )
                             elif
                                 (borrowedSubject
-                                 || (not (isCopy subject.Type) && (fieldPathRoot subjectSyntax).IsSome && not moved))
+                                 || (not (isCopy subject.Type) && heldTokenField subjectSyntax && not moved))
                                 && patternHasTake patternSyntax
                             then
                                 Error(
@@ -3276,7 +3286,7 @@ module internal BodyBinding =
                                     PatternBinding.borrowBindings
                                         bodyState
                                         previousLocalIds
-                                        (borrowedSubject, not moved && (fieldPathRoot subjectSyntax).IsSome)
+                                        (borrowedSubject, not moved && heldTokenField subjectSyntax)
                                         isWriteToken
 
                                     registerFieldAliases exclusive pattern
@@ -3298,16 +3308,16 @@ module internal BodyBinding =
             // Place binding follows the same source order as value binding, but
             // retains an index address instead of copying its selected element.
             // A checked MutView records the authority for both stores and Change.
-            and bindPlace (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
+            and bindPlace exclusive (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
                 match syntax with
-                | GroupedExpression(inner, _) -> bindPlace inner
+                | GroupedExpression(inner, _) -> bindPlace exclusive inner
                 | BracketExpression(receiverSyntax, [ item ], range) ->
                     match RangeBinding.classifyBracketItem bodyTree item with
                     | Error problem -> Error problem
                     | Ok(Choice2Of2 _) ->
                         Error(diagnostic "SEM346" bodyTree range "slice expressions are not assignable places")
                     | Ok(Choice1Of2 _) ->
-                        bindPlace receiverSyntax
+                        bindPlace exclusive receiverSyntax
                         |> Result.map fieldAliasPlace
                         |> Result.bind (fun receiver ->
                             let kind = tryDefinition receiver.Type |> Option.map _.Kind
@@ -3341,10 +3351,11 @@ module internal BodyBinding =
                                     | _ -> false)
 
                             if
-                                kind
-                                |> Option.exists (function
-                                    | SpanType _ -> true
-                                    | _ -> false)
+                                exclusive
+                                && kind
+                                   |> Option.exists (function
+                                       | SpanType _ -> true
+                                       | _ -> false)
                             then
                                 Error(
                                     diagnostic
@@ -3353,7 +3364,7 @@ module internal BodyBinding =
                                         range
                                         $"indexed mutation requires MutableSpan rather than {describeType receiver.Type}"
                                 )
-                            elif crossesShared || not (mutableReceiver || directSpan) then
+                            elif exclusive && (crossesShared || not (mutableReceiver || directSpan)) then
                                 Error(diagnostic "SEM202" bodyTree range "indexed mutation requires mutable backing")
                             else
                                 PlaceBinding.indexReceiver
@@ -3370,14 +3381,16 @@ module internal BodyBinding =
                                             let place =
                                                 PlaceBinding.index
                                                     range
-                                                    (bodyRequestBuiltinApplication BuiltinMutView elementType)
+                                                    (bodyRequestBuiltinApplication
+                                                        (if exclusive then BuiltinMutView else BuiltinView)
+                                                        elementType)
                                                     receiver
                                                     index
 
                                             primitivePanicEdge place
                                             place))))
                 | MemberExpression(receiverSyntax, Some name, range) ->
-                    bindPlace receiverSyntax
+                    bindPlace exclusive receiverSyntax
                     |> Result.map fieldAliasPlace
                     |> Result.bind (fun receiver ->
                         let owner =
@@ -3985,7 +3998,7 @@ module internal BodyBinding =
                                       | MemberExpression _ -> true
                                       | _ -> false)
                                      ->
-                                     bindOperand id bindPlace
+                                     bindOperand id (bindPlace true)
                                      |> Result.map (fun value ->
                                          match tryDefinition value.Type |> Option.map _.Kind with
                                          | Some(MutViewType payload) when payload = expectedArgumentType ->
@@ -4136,7 +4149,6 @@ module internal BodyBinding =
                                     ArgumentBinding.fieldTake
                                         bodyTree
                                         bodyState
-                                        operand
                                         (wholeOwnerFieldRoot operand |> Option.map fst)
                                 | Ok ArgumentCopyField -> Ok(Take, false)
                                 | Ok ArgumentIndexedTake ->
@@ -4148,6 +4160,17 @@ module internal BodyBinding =
                                 match authority with
                                 | Ok ArgumentCopyField ->
                                     ArgumentBinding.copiedField bodyTree operand value (isCopy value.Type)
+                                | Ok ArgumentFieldTake when
+                                    wholeOwnerFieldRoot operand |> Option.isNone
+                                    && not (BoundFlow.freshProjection isWriteToken isMustDrop value)
+                                    ->
+                                    Error(
+                                        diagnostic
+                                            "SEM124"
+                                            bodyTree
+                                            (expressionRange operand)
+                                            "field transfer requires consuming its single-field owner"
+                                    )
                                 | _ -> Ok value)
                             |> Result.map (ArgumentBinding.retireExplicit bodyState expectedMode syntax)
                             |> Result.mapError (fun problem ->
@@ -6932,7 +6955,7 @@ module internal BodyBinding =
                             methodName.Text
 
                     let arrayUnary =
-                        PlaceBinding.tryFixedArrayUnary bodyTree range local.Mutable false methodName.Text
+                        PlaceBinding.tryFixedArrayUnary bodyTree range local.Mutable methodName.Text
 
                     // A Box local reaches storageTransfer first; only a view of a Box remains.
                     let boxIntoInnerProblem =
@@ -8130,7 +8153,17 @@ module internal BodyBinding =
 
                         bindInferredCall None name target explicitArguments (Some suffix) arguments)
                 | CallExpression(MemberExpression(receiverSyntax, Some methodName, _), arguments, _) ->
-                    bindWithoutExpected bindExpression receiverSyntax
+                    // Borrowing members preserve an indexed receiver's address even
+                    // when its payload is Copy. Ordinary reads still copy the value.
+                    let bindReceiver =
+                        match methodName.Text with
+                        | "AsSpan"
+                        | "Iter" -> bindPlace false
+                        | "AsMutableSpan"
+                        | "Mut" -> bindPlace true
+                        | _ -> bindWithoutExpected bindExpression
+
+                    bindReceiver receiverSyntax
                     |> Result.bind (fun receiver ->
                         let receiver, mutableReceiver =
                             match viewedStorageOwner receiver.Type methodName.Text arguments with
@@ -8265,12 +8298,7 @@ module internal BodyBinding =
                             if methodName.Text = "Count" then
                                 None
                             else
-                                PlaceBinding.tryFixedArrayUnary
-                                    bodyTree
-                                    range
-                                    mutableReceiver
-                                    (BoundFlow.throughIndex receiver)
-                                    methodName.Text
+                                PlaceBinding.tryFixedArrayUnary bodyTree range mutableReceiver methodName.Text
 
                         let arrayChecked =
                             PlaceBinding.tryFixedArrayChecked bodyTree range mutableReceiver methodName.Text
@@ -8297,6 +8325,27 @@ module internal BodyBinding =
                             bindMutViewMethod range methodName arguments payload receiver
                         | _, _ when mutationProblem.IsSome -> Error mutationProblem.Value
                         | _, _ when boxIntoInnerProblem.IsSome -> Error boxIntoInnerProblem.Value
+                        | Some { Kind = BoxType payload }, "IntoInner" when arguments.IsEmpty ->
+                            // A computed owner enters the ordinary consuming path.
+                            // Place receivers require their owning local's transfer.
+                            if BoundFlow.placeRoot receiver |> Option.isSome then
+                                Error(
+                                    diagnostic
+                                        "SEM207"
+                                        bodyTree
+                                        range
+                                        "Box.IntoInner requires ownership of its receiver"
+                                )
+                            else
+                                Ok
+                                    { Kind =
+                                        BoundUnary(
+                                            BoundBoxIntoInner,
+                                            { receiver with
+                                                Kind = BoundTransfer(false, None, receiver) }
+                                        )
+                                      Type = payload
+                                      Origin = range }
                         | _ when sharedRead.IsSome -> sharedUnary receiver.Type sharedRead.Value
                         | Some { Kind = ViewType ownerType }, ("Get" | "Retain" | "Downgrade")
                         | Some { Kind = MutViewType ownerType }, ("Get" | "Retain" | "Downgrade") ->
@@ -8369,7 +8418,17 @@ module internal BodyBinding =
                                     | Some template -> bodyRequestBuiltinApplication template array.ElementTypeId
                                     | None -> builtins.USize
 
-                                if BoundFlow.placeRoot receiver |> Option.isNone then
+                                // An indexed element read through its view (`a[i].AsSpan()` of a
+                                // nested array) borrows the element's place, as a field of an
+                                // indexed element does (FR25).
+                                let placeRoot =
+                                    match receiver.Kind with
+                                    | BoundUnary(BoundViewRead,
+                                                 ({ Kind = BoundBinary(_, BoundFixedArrayIndex, _) } as place)) ->
+                                        BoundFlow.placeRoot place
+                                    | _ -> BoundFlow.placeRoot receiver
+
+                                if placeRoot |> Option.isNone then
                                     Error(
                                         diagnostic
                                             "SEM354"
@@ -9203,6 +9262,9 @@ module internal BodyBinding =
                         let armStates = ResizeArray<Map<string, bool>>()
                         let armUses = ResizeArray<Map<LocalId, CleanupId>>()
                         let armBorrowing = Dictionary<int, bool>()
+                        let outerLocalIds = bodyState.Locals.Values |> Seq.map _.Id |> Set.ofSeq
+                        let heldToken = heldTokenField subjectSyntax
+                        let mutable heldTokenArms = heldToken
 
                         // Through an exclusive field loan the arm scope types each binding as
                         // the MutView it is stored as; a binding is named as its payload
@@ -9384,7 +9446,14 @@ module internal BodyBinding =
                                 bodyState.Errors.Add problem
                             | Ok pattern ->
                                 armPatterns.Add(index, pattern, arm.Condition.IsSome, arm.Range)
+                                PatternBinding.borrowBindings bodyState outerLocalIds (false, heldToken) isWriteToken
                                 registerFieldAliases exclusive pattern
+
+                                heldTokenArms <-
+                                    heldTokenArms
+                                    && not (patternHasTake arm.Pattern)
+                                    && not (ownedPatternBinding pattern)
+
                                 let previousPatternOwners = bodyState.PatternOwners
                                 let previousPatternSubjects = bodyState.RepresentedPatternSubjects
 
@@ -9727,7 +9796,10 @@ module internal BodyBinding =
                                         patternTemporaryProblem false false subject (resultArms |> List.map _.Pattern)
 
                                     let boundSubject =
-                                        if completeOwner && not cleanupSafeOwner then
+                                        if heldTokenArms && not (PlaceBinding.isView (tryDefinition subject.Type)) then
+                                            // The field stays with its holder; write tokens reborrow.
+                                            Ok subject
+                                        elif completeOwner && not cleanupSafeOwner then
                                             Error(
                                                 diagnostic
                                                     "SEM170"
@@ -9817,6 +9889,9 @@ module internal BodyBinding =
                 | InvalidExpression _ -> Error(diagnostic "SEM020" bodyTree range "invalid expression")
 
             and bindTransfer expectedTransferType syntax : Result<BoundExpression, Diagnostic> =
+                bindTransferInto ValueDestination expectedTransferType syntax
+
+            and bindTransferInto destination expectedTransferType syntax : Result<BoundExpression, Diagnostic> =
                 if bodyIsOpaqueReturn expectedTransferType then
                     match syntax with
                     | PassingExpression(_, _, range) ->
@@ -9831,7 +9906,7 @@ module internal BodyBinding =
                         bindWithoutExpected bindExpression syntax
                         |> Result.bind (bodyBindOpaqueReturn expectedTransferType)
                 else
-                    bindOrdinaryTransfer expectedTransferType None syntax
+                    bindOrdinaryTransferInto destination expectedTransferType None syntax
 
             and bindOrdinaryTransfer expectedTransferType boundOperand syntax : Result<BoundExpression, Diagnostic> =
                 bindOrdinaryTransferInto ValueDestination expectedTransferType boundOperand syntax
@@ -9888,7 +9963,9 @@ module internal BodyBinding =
                 // they keep a write-token projection of a borrowed holder on the authority path.
                 let placeStore =
                     match destination with
-                    | ValueDestination -> false
+                    | ValueDestination
+                    | ResultDestination
+                    | BindingInitializer -> false
                     | LocalPlace _
                     | ProjectedPlace -> true
 
@@ -9899,7 +9976,9 @@ module internal BodyBinding =
                     match syntax with
                     | PassingExpression _ ->
                         match destination with
-                        | ValueDestination -> true
+                        | ValueDestination
+                        | ResultDestination
+                        | BindingInitializer -> true
                         | LocalPlace _ -> false
                         | ProjectedPlace -> not (isCopy expectedTransferType)
                     // `take … with` and an unmarked operand are not this marker.
@@ -9968,18 +10047,30 @@ module internal BodyBinding =
                             PlaceBinding.lookParameterRoot bodyState operand
                             || PlaceBinding.borrowedRoot bodyState operand
 
-                        // A write-token projection is a reborrow: it keeps its holder's
-                        // authority and does not retire the holder. A field or element
-                        // store takes no loan on its source, so out of an owned holder (a
-                        // Take parameter or a local) it is a move, as for any other non-Copy
-                        // field (BF-G4A). Out of a borrowed holder it is the shared downgrade
-                        // TokenReach follows, and a Change parameter's token stays lent.
+                        // A write-token projection in a value position or a whole-local store
+                        // is a reborrow: it keeps its holder's authority and does not retire the
+                        // holder. A field or element store takes no loan on its source, nor does
+                        // a returned token of a holder the exit reclaims, so out of an owned
+                        // holder (a Take parameter or a local) it is a move, as for any other
+                        // non-Copy field (BF-G4A): it retires a complete owner or is SEM124. Out of a borrowed holder it is the shared downgrade TokenReach
+                        // follows, and a Change parameter's token stays lent.
                         let writeTokenFieldProjection =
                             isWriteTokenFieldProjection expectedTransferType operand value
                             && (match destination with
                                 | ProjectedPlace ->
                                     borrowedSource || PlaceBinding.changeParameterRoot bodyState operand
+                                // A returned token of a holder whose storage the exit reclaims
+                                // (its other fields own storage or cleanup) is a move.
+                                | ResultDestination ->
+                                    borrowedSource
+                                    || PlaceBinding.changeParameterRoot bodyState operand
+                                    || not (
+                                        PlaceBinding.wholeOwnerCandidate bodyState operand
+                                        |> Option.exists (fun (_, local, _) ->
+                                            requiresOwnedDisposition true local.Type)
+                                    )
                                 | ValueDestination
+                                | BindingInitializer
                                 | LocalPlace _ -> true)
 
                         let wholeOwnerTransfer =
@@ -10000,7 +10091,9 @@ module internal BodyBinding =
                         elif
                             explicitTake
                             && (match operand with
-                                | MemberExpression _ -> wholeOwnerFieldRoot operand |> Option.isNone
+                                | MemberExpression _ ->
+                                    wholeOwnerFieldRoot operand |> Option.isNone
+                                    && not (BoundFlow.freshProjection isWriteToken isMustDrop value)
                                 | _ -> false)
                         then
                             Error(
@@ -10033,6 +10126,8 @@ module internal BodyBinding =
                                     assignmentRange,
                                     $"assignment to '{name}' has the wrong type: {TypeDisplay.mismatch describeType expectedTransferType value.Type}"
                                 | ValueDestination
+                                | ResultDestination
+                                | BindingInitializer
                                 | ProjectedPlace ->
                                     "SEM019",
                                     expressionRange syntax,
@@ -10062,6 +10157,7 @@ module internal BodyBinding =
                             && not (isCopy expectedTransferType)
                             && not (Seq.isEmpty (PlaceBinding.fieldReceivers value))
                             && not (isFreshProjectedView expectedTransferType value)
+                            && not (BoundFlow.freshProjection isWriteToken isMustDrop value)
                             && not writeTokenFieldProjection
                         then
                             Error(
@@ -10099,6 +10195,10 @@ module internal BodyBinding =
                                         (expressionRange syntax)
                                         value
                                         local
+                                | None when BoundFlow.freshProjection isWriteToken isMustDrop value ->
+                                    Ok
+                                        { value with
+                                            Kind = BoundTransfer(false, None, value) }
                                 | None ->
                                     Error(
                                         diagnostic
@@ -10236,7 +10336,10 @@ module internal BodyBinding =
 
                 let repeatableClosureGeneration = ClosureBinding.repeatableGeneration loopDepth
 
-                let scratchBacking (expression: BoundExpression) =
+                // Source checks name only directly retained values. A completed call's
+                // backing comes from its authenticated MIR relations, not every argument
+                // evaluated by the call; otherwise an unrelated allocator taints its result.
+                let rec scratchBacking (expression: BoundExpression) =
                     let retainsBacking =
                         not (isCopy expression.Type)
                         || (tryDefinition expression.Type
@@ -10251,14 +10354,28 @@ module internal BodyBinding =
                     if not retainsBacking then
                         None
                     else
-                        BoundFlow.expressionLocals expression
-                        |> List.tryPick (fun local ->
+                        match expression.Kind with
+                        | BoundLocal local ->
                             if bodyState.ActiveScratch.Contains local then
                                 Some local
                             else
                                 match bodyState.ScratchBackings.TryGetValue local with
                                 | true, scratch -> Some scratch
-                                | _ -> None)
+                                | _ -> None
+                        | BoundCall _
+                        | BoundCallableCall _
+                        | BoundInterfaceCall _ -> None
+                        // A closure's environment is frame-local: its escape, scratch-backed
+                        // captures included, is the MIR export check's (BF-G12, SEM351).
+                        | BoundClosedThunk _ -> None
+                        | _ -> BoundFlow.expressionChildren expression |> List.tryPick scratchBacking
+
+                let scratchEscapes local expression =
+                    scratchBacking expression
+                    |> Option.exists (fun scratch ->
+                        match bodyState.ScratchRegions.TryGetValue local with
+                        | true, regions -> not (regions.Contains scratch)
+                        | _ -> true)
 
                 let takeCallable typeId =
                     tryDefinition typeId
@@ -10319,7 +10436,11 @@ module internal BodyBinding =
                                 // so its Panic edge (scratch exhaustion) is classified here by the
                                 // same PrimitiveEffect table (BA4, MP1).
                                 if
-                                    BoundOperation.expressionEffect (BoundScratchAllocator(local, extent))
+                                    BoundOperation.expressionEffect
+                                        (fun typeId ->
+                                            bodyTryFixedArray typeId
+                                            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                                        (BoundScratchAllocator(local, extent))
                                     |> Option.exists PrimitiveEffect.mayPanic
                                 then
                                     panicEdgeDiagnostics range |> List.iter bodyState.Errors.Add
@@ -10568,7 +10689,7 @@ module internal BodyBinding =
                                 && not (borrowedBound boundValue)
                                 && not (Seq.isEmpty (PlaceBinding.fieldReceivers boundValue))
                             then
-                                bindOrdinaryTransfer boundValue.Type (Some boundValue) value
+                                bindOrdinaryTransferInto BindingInitializer boundValue.Type (Some boundValue) value
                             else
                                 match movedInitializerLocal boundValue value with
                                 // HIR keeps the plain load (HIR048 admits no whole-local
@@ -10623,18 +10744,6 @@ module internal BodyBinding =
                                 range
                                 $"binding a '{describeType value.Type}' from a local would make a second owner of its storage: keep using the original local, or pass it on with `take` as a call argument"
                             |> reject name
-                        | _ when
-                            isBox value.Type
-                            && bodyState.OwnerScopeDepth > 0
-                            && bodyState.ActiveScratch.IsEmpty
-                            && not (name.Text.StartsWith("<for:", StringComparison.Ordinal))
-                            ->
-                            diagnostic
-                                "SEM151"
-                                bodyTree
-                                range
-                                "Box owners are not admitted in nested control scopes before edge cleanup"
-                            |> reject name
                         | Some(Error problem), _ -> reject name problem
                         | Some(Ok type'), _ when type' <> value.Type ->
                             diagnostic
@@ -10654,7 +10763,7 @@ module internal BodyBinding =
 
                                 bodyState.Locals[name.Text].Borrowed <- not (isCopy value.Type) && borrowedBound value
 
-                                if kind <> Mutable then
+                                if kind <> Mutable || (isCallableType value.Type && knownBody value) then
                                     bodyState.Locals[name.Text].NoopEvidence <- Some value
 
                                 BoundLocalDeclaration(id, (kind = Mutable), value, range))
@@ -10682,10 +10791,32 @@ module internal BodyBinding =
                                 | ShiftRightAssign -> builtins.U32
                                 | _ -> local.Type
 
+                            // RE6: an adopted `var` callable takes only a value of its own contract.
+                            // A closure literal or a named function takes the local's contract
+                            // itself; any other value is bound as it is, so one of another contract
+                            // is a mismatch (SEM025) rather than a coercion.
+                            let natural =
+                                match value with
+                                | ClosureExpression _ -> None
+                                | NameExpression token when not (bodyState.Locals.ContainsKey token.Text) -> None
+                                | _ when local.Mutable && adoptsKnownBody local ->
+                                    Some(bindWithoutExpected bindExpression value)
+                                | _ -> None
+
                             (if selfAssignment then
                                  bindExpected rhsExpected bindExpression value
                              else
-                                 bindOrdinaryTransferInto (LocalPlace(name.Text, range)) rhsExpected None value)
+                                 match natural with
+                                 | Some(Error problem) -> Error problem
+                                 | Some(Ok bound) when bound.Type <> local.Type -> Ok bound
+                                 | Some(Ok bound) ->
+                                     bindOrdinaryTransferInto
+                                         (LocalPlace(name.Text, range))
+                                         rhsExpected
+                                         (Some bound)
+                                         value
+                                 | None ->
+                                     bindOrdinaryTransferInto (LocalPlace(name.Text, range)) rhsExpected None value)
                             |> Result.bind (fun rhs ->
                                 NumericBinding.compoundAssignment
                                     builtins
@@ -10777,10 +10908,7 @@ module internal BodyBinding =
                     | (true, _), Ok value when not (Set.isEmpty (armedLocals value)) ->
                         bodyState.Errors.Add(diagnostic "SEM171" bodyTree range "use owner cannot escape into storage")
                         None
-                    | (true, local), Ok value when
-                        scratchBacking value |> Option.isSome
-                        && not (bodyState.ScratchBackings.ContainsKey local.Id)
-                        ->
+                    | (true, local), Ok value when scratchEscapes local.Id value ->
                         bodyState.Errors.Add(
                             diagnostic "SEM329" bodyTree range "scratch-backed value cannot escape its lexical region"
                         )
@@ -10807,12 +10935,19 @@ module internal BodyBinding =
                         None
                     | (true, local), Ok value ->
                         local.Available <- true
-                        local.NoopEvidence <- None
+
+                        // An adopted `var` stays adopted: its new value has the same contract.
+                        local.NoopEvidence <-
+                            if local.Mutable && adoptsKnownBody local then
+                                (if knownBody value then Some value else local.NoopEvidence)
+                            else
+                                None
                         // Never cleared: a later owned store does not make the binding an owner.
                         local.Borrowed <- local.Borrowed || (not (isCopy value.Type) && borrowedBound value)
 
-                        scratchBacking value
-                        |> Option.iter (fun scratch -> bodyState.ScratchBackings[local.Id] <- scratch)
+                        match scratchBacking value with
+                        | Some scratch -> bodyState.ScratchBackings[local.Id] <- scratch
+                        | None -> bodyState.ScratchBackings.Remove local.Id |> ignore
 
                         Some(BoundAssignment(local.Id, value, range))
                     | (false, _), _ when BodyState.isPoisoned bodyState name.Text ->
@@ -10877,7 +11012,7 @@ module internal BodyBinding =
                         else
                             BoundBlock(List.ofSeq snapshots @ [ assignment ], range)
 
-                    let boundTarget = bindPlace target |> Result.map snapshotPlace
+                    let boundTarget = bindPlace true target |> Result.map snapshotPlace
 
                     let writesThroughMutView expression =
                         PlaceBinding.fieldReceivers expression
@@ -10990,10 +11125,7 @@ module internal BodyBinding =
                                 )
 
                                 None
-                            | Some _ when
-                                scratchBacking value |> Option.isSome
-                                && not (bodyState.ScratchBackings.ContainsKey localId)
-                                ->
+                            | Some _ when scratchEscapes localId value ->
                                 bodyState.Errors.Add(
                                     diagnostic
                                         "SEM329"
@@ -11074,7 +11206,7 @@ module internal BodyBinding =
                         match bodyState.InferredReturnTypes with
                         | None ->
                             withExpectedOrigin bodyState.ResultOrigin (fun () ->
-                                bindTransfer bodyState.BodyResultType value)
+                                bindTransferInto ResultDestination bodyState.BodyResultType value)
                         | Some _ ->
                             let operand =
                                 match value with
@@ -11082,7 +11214,8 @@ module internal BodyBinding =
                                 | _ -> value
 
                             bindWithoutExpected bindExpression operand
-                            |> Result.bind (fun bound -> bindOrdinaryTransfer bound.Type (Some bound) value)
+                            |> Result.bind (fun bound ->
+                                bindOrdinaryTransferInto ResultDestination bound.Type (Some bound) value)
 
                     match bound with
                     | Ok value when
@@ -11427,6 +11560,9 @@ module internal BodyBinding =
                             // retired there, and the loop rule sees a body retirement.
                             retireMatchedOwners true condition.Origin owners
 
+                            let continued = HashSet<string>()
+                            bodyState.LoopContinueRetired <- continued :: bodyState.LoopContinueRetired
+
                             let boundBody =
                                 bindPatternStatements
                                     (loopDepth + 1)
@@ -11435,6 +11571,8 @@ module internal BodyBinding =
                                     before
                                     body
                                     range
+
+                            bodyState.LoopContinueRetired <- List.tail bodyState.LoopContinueRetired
 
                             // A body that always leaves the function never reaches the backedge,
                             // so the loop exits only where the condition first fails: neither its
@@ -11461,6 +11599,7 @@ module internal BodyBinding =
                                 afterConditionRetirements
                                 afterBodyRetirements
                                 afterBody
+                                continued
 
                             Some(BoundWhile(condition, boundBody, range))
                     | Ok condition ->
@@ -11476,7 +11615,10 @@ module internal BodyBinding =
                     let initial = availability before
                     let beforeRetirements = retirements before
                     let beforeUses = bodyState.ArmedUses
+                    let continued = HashSet<string>()
+                    bodyState.LoopContinueRetired <- continued :: bodyState.LoopContinueRetired
                     let bound = bindPatternStatements (loopDepth + 1) true true before body range
+                    bodyState.LoopContinueRetired <- List.tail bodyState.LoopContinueRetired
                     let afterBody = availability before
 
                     let afterRetirements =
@@ -11498,6 +11640,7 @@ module internal BodyBinding =
                         beforeRetirements
                         afterRetirements
                         afterBody
+                        continued
 
                     Some(BoundLoop(bound, range))
                 | BreakStatement range when loopDepth > 0 ->
@@ -11505,12 +11648,14 @@ module internal BodyBinding =
                         bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
 
                     validatePatternExit (Set.difference bodyState.PatternOwners outer) None range
+                    BodyState.recordLoopExit bodyState
                     Some(BoundBreak range)
                 | ContinueStatement range when loopDepth > 0 ->
                     let outer =
                         bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
 
                     validatePatternExit (Set.difference bodyState.PatternOwners outer) None range
+                    BodyState.recordLoopExit bodyState
                     Some(BoundContinue range)
                 | BreakStatement range ->
                     bodyState.Errors.Add(diagnostic "SEM028" bodyTree range "break is only valid inside a loop")

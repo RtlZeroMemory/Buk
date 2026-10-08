@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/keep-span-take-argument-valid.buk.
+// G4B2B4 consumer. Formerly SEM124; the token field of a fresh call result passed by Take is
+// a fresh projection (no stored holder retires), the twin of g4b2b5-fresh-span-take-argument-valid.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take s: MutableSpan[u8]) { W(s); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; Sink(take Keep(Holder { Span: h.Span }).Span); W(h.Span); return i32.From(a[1]); }

@@ -130,7 +130,8 @@ module internal BorrowAccesses =
         let indexed =
             Map.tryFind carrier origins.Initializers
             |> Option.map unwrapped
-            |> Option.bind (checkedPredecessorValue blocks)
+            // A constant in-bounds index (BA13) is an inline address, not a checked terminator.
+            |> Option.map (fun value -> checkedPredecessorValue blocks value |> Option.defaultValue value)
             |> Option.exists (fun value ->
                 match value.Kind with
                 | MirBinary(_, MirFixedArrayIndex, _) ->
@@ -312,14 +313,15 @@ module internal BorrowAccesses =
 
         let visited = HashSet<LoanId>()
         let pending = Stack<_>()
-        let result = ResizeArray<Place>()
+        let result = ResizeArray<LoanIssue * Place>()
         pending.Push(issue, carriers)
 
         while pending.Count > 0 do
             let parent, carriers = pending.Pop()
 
             if visited.Add parent.Loan then
-                result.AddRange carriers
+                for carrier in carriers do
+                    result.Add(parent, carrier)
 
                 if carriesLifetime parent.Kind && derivedUsesCarry parent then
                     for child, childCarriers in issues do
@@ -328,7 +330,15 @@ module internal BorrowAccesses =
                             && not (carrierGuardIds.Contains child.Loan)
                             && preserves parent.Kind child.Kind
                             && (carriers
-                                |> Seq.exists (fun carrier -> Relations.placeOverlaps carrier child.Place))
+                                |> Seq.exists (fun carrier ->
+                                    Relations.placeOverlaps carrier child.Place
+                                    && (not (heldTokenLoans.Contains parent.Loan) || carries carrier child.Place)
+                                    && carrierReaches
+                                        accessPass.Recovery
+                                        accessPass.State.CarrierOrigins
+                                        parent
+                                        carrier
+                                        child.Point))
                         then
                             pending.Push(child, childCarriers)
 
@@ -389,7 +399,7 @@ module internal BorrowAccesses =
                             (Map.tryFind root scopeEnds |> Option.defaultValue Set.empty)
                     )
                 else
-                    match useCarriers issue carriers |> List.map _.Root |> List.distinct with
+                    match useCarriers issue carriers |> List.map (snd >> _.Root) |> List.distinct with
                     | [ root ] -> Map.tryFind root wholeStores |> Option.map (fun stores -> issue.Loan, stores)
                     | _ -> None)
             |> Map.ofSeq
@@ -458,7 +468,14 @@ module internal BorrowAccesses =
                           reachableUses.Contains pointId
                           && (guardReachable |> Option.forall (Set.contains pointId))
                           && (carriers
-                              |> Seq.exists (fun carrier -> used |> List.exists (Relations.placeOverlaps carrier)))
+                              |> Seq.exists (fun (supportingIssue, carrier) ->
+                                  used |> List.exists (Relations.placeOverlaps carrier)
+                                  && carrierReaches
+                                      accessPass.Recovery
+                                      accessPass.State.CarrierOrigins
+                                      supportingIssue
+                                      carrier
+                                      pointId))
                       then
                           yield issue.Loan, pointId ]
 
@@ -500,7 +517,7 @@ module internal BorrowAccesses =
                 points
 
         for issue, carriers in issues do
-            let roots = useCarriers issue carriers |> List.map _.Root |> List.distinct
+            let roots = useCarriers issue carriers |> List.map (snd >> _.Root) |> List.distinct
 
             for local, ending in scopeEnds do
                 if
@@ -1332,6 +1349,10 @@ module internal BorrowAccesses =
         // read where the check ran (fixedArrayReadAccess), so a later use of that
         // value names no place here.
         let place = place typeDefinitions
+
+        let argumentPlace =
+            argumentPlace typeDefinitions accessPass.Origins.Blocks accessPass.Origins.Affine
+
         let directCall = directCall accessPass.Origins.Boundary
         let readArguments = readArguments accessPass
 
@@ -1341,6 +1362,14 @@ module internal BorrowAccesses =
                 descriptorReads operand
             | MirUnary((MirStringByteCount | MirSpanCount | MirMutableSpanCount | MirFixedArrayCount | MirListCount | MirListCapacity | MirListIsEmpty),
                        operand) -> descriptorReads operand
+            | MirBinary(_, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) when
+                argumentPlace [] value |> Option.isSome
+                ->
+                // A nested element read has the same selected place as a root
+                // element read; evaluating its index still reads that value.
+                argumentPlace [] value
+                |> Option.toList
+                |> fun selected -> selected @ readValuePlaces index
             | _ ->
                 match place [] value, directCall value with
                 | Some source, _ -> [ source ]
@@ -1797,7 +1826,7 @@ module internal BorrowAccesses =
     let private reborrowedViewOnly (accessPass: AccessPass) local =
         let state = accessPass.State
 
-        (viewedPlace accessPass.Origins Set.empty { Root = local; Projections = [] }).Root
+        (viewedPlace accessPass.Origins { Root = local; Projections = [] }).Root
         <> local
         && (state.Issues
             |> Seq.forall (fun (issue, _) ->
@@ -1946,8 +1975,34 @@ module internal BorrowAccesses =
 
             addReadAccesses accessPass stableMoves pointId terminatorCall roots
 
-            for value in roots |> List.collect values do
-                addValueAccesses rules stableMoves pointId value
+            let evaluated = roots |> List.collect values
+
+            // An exclusive view formed inline only to be read (`a[0]` on the right of
+            // `a[0] += 4`, a constant index BA13 keeps inline; a span formed only for its
+            // Count) reads its source: it forms no exclusive view that outlives the read.
+            let readAddresses =
+                let exclusiveView (value: MirValue) =
+                    match MirOperation.valueClassification accessPass.Origins.Boundary.Calls.Definitions value with
+                    | Some use' -> use'.Classification.ExclusiveUse = ExclusiveLoanUse
+                    | None -> false
+
+                HashSet<MirValue>(
+                    evaluated
+                    |> List.choose (fun value ->
+                        match value.Kind with
+                        | MirUnary(MirViewRead, ({ Kind = MirBinary(_, MirFixedArrayIndex, _) } as address))
+                        | MirUnary((MirMutableSpanCount | MirSpanCount), address) when exclusiveView address ->
+                            Some address
+                        | _ -> None),
+                    HashIdentity.Reference
+                )
+
+            for value in evaluated do
+                if readAddresses.Contains value then
+                    addTransferAccess rules stableMoves pointId value
+                    addCallAndCaptureAccesses rules pointId value
+                else
+                    addValueAccesses rules stableMoves pointId value
 
             addTerminatorAccesses rules pointId terminator terminatorCall
             addInstructionAccesses accessPass loanUses pointId instruction

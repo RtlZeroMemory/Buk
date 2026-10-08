@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM125 @ 14:13
+// expect-error: SEM125 @ 14:5
 // A view chosen by a match carries its loan through the join into the call, where
 // `change a` meets it (SEM202, not an internal MIR061).
 module Main;

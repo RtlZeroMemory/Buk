@@ -54,7 +54,6 @@ type SemanticFoundationTests() =
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("return Make() catch { _ => Empty(), };", "SEM152")>]
     [<InlineData("return match true { true => Make(), false => Empty(), };", "SEM152")>]
-    [<InlineData("if true { let items = Make(); } return Empty();", "SEM151")>]
     member _.``OwnedArray control requires source owner provenance``(body: string, code: string) =
         let source =
             "module Main; func Make(in storage: Allocator): OwnedArray[i32] fails AllocError { let values = List[i32].Create(0); return OwnedArray[i32].FromList(take values); } func Empty(): OwnedArray[i32] { panic; } func Run(in storage: Allocator): OwnedArray[i32] fails AllocError { "

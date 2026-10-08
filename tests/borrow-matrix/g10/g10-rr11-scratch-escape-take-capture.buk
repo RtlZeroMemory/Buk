@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM351
+// Oracle (BORROW-PRECISION-CLOSEOUT-001, generation 5): MIR owns this escape (SEM351), as historical-reconciliation rr11 records; the binder's scratch backing stops at a closure literal. The corpus mirror carries the same oracle.
 // A scratch List escapes the block by a take capture into a callable held outside.
 module Main;
 import Std.Kernel.{Rejected};

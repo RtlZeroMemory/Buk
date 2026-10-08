@@ -1966,7 +1966,25 @@ export func Main(in storage: Allocator): i32 {
             $"module Main; view struct TestView {{ Value: i32; }} view struct Holder {{ Item: TestView; }} struct Cell {{ Value: i32; }} func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] {{ return TestView {{ Value: source.Value }}; }} func Edit(change source: Cell) [pure, noalloc, no_panic, no_trap] {{ source.Value = 42; }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let borrowed = Borrow(cell); {binding} holder = Holder {{ Item: borrowed }}; Edit(change cell); return holder.Item.Value; }}"
             |> assertConflict
 
-        "module Main; view struct TestView { Value: i32; } struct Holder { Item: TestView; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } export func Main(): i32 { let cell = Cell { Value: 0 }; var holder = Holder { Item: TestView { Value: 0 } }; holder.Item = Borrow(cell); return holder.Item.Value; }"
+        // A borrowing call result stored into an owning holder's field carries its loans
+        // on that field (borrowing.md, "an owning container of borrowed values still
+        // borrows those values' backing"): admitted while the source is unchanged, and a
+        // conflict when the source changes before the holder is read
+        // (BORROW-PRECISION-CLOSEOUT-001; formerly rejected wholesale as an escape).
+        let fieldStored =
+            "module Main; view struct TestView { Value: i32; } struct Holder { Item: TestView; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change source: Cell) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; var holder = Holder { Item: TestView { Value: 0 } }; holder.Item = Borrow(cell); return holder.Item.Value; }"
+
+        match fieldStored |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
+        | Ok _ -> ()
+        | Error problem -> failwith $"field-stored boundary loan rejected: {problem}"
+
+        fieldStored.Replace("return holder.Item.Value;", "Edit(change cell); return holder.Item.Value;")
+        |> assertConflict
+
+        fieldStored.Replace(
+            "return holder.Item.Value;",
+            "let copy = holder; Edit(change cell); return copy.Item.Value;"
+        )
         |> assertConflict
 
         let backingOnly =
@@ -3508,3 +3526,34 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             Assert.Equal(source.IndexOf(".Full(token)", StringComparison.Ordinal) + 6, declared.Span.Start)
             Assert.Equal(5, declared.Span.Length)
         | result -> failwithf "pattern conflict did not produce a source diagnostic: %A" result
+
+    [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "MemorySafety")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``concrete view exchange returns old backing separately from incoming retention``(mutateOld: bool) =
+        let write = if mutateOld then "first[0] = 1;" else "second[0] = 1;"
+
+        let source =
+            "module Main; func Swap(change slot: MutView[Span[u8]], value: Span[u8]): Span[u8] { return slot.Replace(value); } "
+            + $"export func Main(): i32 {{ var first: [u8; 1] = [42]; var second: [u8; 1] = [7]; var holders: [Span[u8]; 1] = [first.AsSpan()]; var slot = match holders.GetMutChecked(0) {{ .Some(item) => item, .None => panic, }}; let old = Swap(change slot, second.AsSpan()); {write} return i32.From(old[0]); }}"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        // Both cells are SEM202 at the write. The old-backing mutation is a real conflict.
+        // The incoming-source write (mutateOld = false) is a precision regression accepted
+        // for soundness (coordinator ruling, 8 October 2026): the retained view now lands
+        // on every alias of the token, and Swap's result is inferred to borrow the token,
+        // so `old` keeps it live. REPLACE-RESULT-BACKING-001 reopens it; PR66 accepted it
+        // only because the retained loan sat on a dead carrier.
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let written = if mutateOld then "first" else "second"
+
+            let conflict =
+                diagnostics
+                |> List.find (fun diagnostic ->
+                    diagnostic.Id = "SEM202"
+                    && diagnostic.Message.StartsWith($"'{written}' is changed here"))
+
+            Assert.Equal(Some write.Length, conflict.Range |> Option.map _.Length)
+        | result -> failwithf "view exchange changed the old-payload contract: %A" result

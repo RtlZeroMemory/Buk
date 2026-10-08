@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A binding moved in the body is still unmoved on the false edge of an 'and' guard.
+module Main;
+
+union Holder { Full(List[u32]), Empty }
+
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(List[u32].Create(4)); }
+func Count(take values: List[u32]): i32 { return 42; }
+func Size(values: List[u32]): i32 { return 42; }
+
+export func Main(in storage: Allocator): i32
+{
+    let held = Make() catch { _ => panic, };
+    var total = 0;
+    let flag = true;
+    if held is .Full(take values) and flag { total = Count(take values); }
+    return total;
+}

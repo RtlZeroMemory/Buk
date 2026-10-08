@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The surviving Carry probe, with distinct referents and observable replacement.
+module Main;
+import Std.Kernel.{Range};
+view struct Pair { S: MutableSpan[u8]; N: usize; }
+func Read(s: MutableSpan[u8]): u8 { unsafe "index 0 is within the span" { return s.AsPointer().Offset(0).Read(); } }
+func Write(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Carry(change left: MutableSpan[u8], change right: MutableSpan[u8]): Pair
+{
+    var chosen = Pair { S: (change left)[0..1], N: 0 };
+    var swap: scoped func change() = [change chosen, change right] || { chosen.S = (change right)[0..1]; };
+    swap();
+    return chosen;
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [11; 4];
+    var b: [u8; 4] = [23; 4];
+    var l = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    {
+        var c = Carry(change l, change r);
+        if Read(c.S) != 23 or c.N != 0 { return 1; }
+        Write(c.S);
+        if Read(c.S) != 7 or c.S.Count() != 1 { return 2; }
+    }
+    if Read(l) != 11 or Read(r) != 7 { return 3; }
+    return 42;
+}

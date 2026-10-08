@@ -1441,12 +1441,12 @@ module internal MirFacts =
 
     // The panic seed of a runtime index or subrange: the operations the canonical table
     // classifies CheckedIndex (checked arithmetic reaches MIR as checked terminators).
-    let rec valueHasCheckedIndex (value: MirValue) =
+    let rec valueHasCheckedIndex arrayLength (value: MirValue) =
         let many values =
-            values |> List.exists valueHasCheckedIndex
+            values |> List.exists (valueHasCheckedIndex arrayLength)
 
         match value.Kind with
-        | MirBinary _ when MirOperation.valueEffect value.Kind = Some PrimitiveEffect.CheckedIndex -> true
+        | MirBinary _ when MirOperation.valueEffect arrayLength value.Kind = Some PrimitiveEffect.CheckedIndex -> true
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
         | MirSumCase(_, _, values) -> many values
@@ -1457,11 +1457,11 @@ module internal MirFacts =
         | MirUnary(_, nested)
         | MirField(nested, _)
         | MirCaseTest(nested, _)
-        | MirCasePayload(nested, _, _, _) -> valueHasCheckedIndex nested
-        | MirBinary(left, _, right) -> valueHasCheckedIndex left || valueHasCheckedIndex right
-        | MirProduct(_, fields) -> fields |> List.exists (snd >> valueHasCheckedIndex)
+        | MirCasePayload(nested, _, _, _) -> valueHasCheckedIndex arrayLength nested
+        | MirBinary(left, _, right) -> valueHasCheckedIndex arrayLength left || valueHasCheckedIndex arrayLength right
+        | MirProduct(_, fields) -> fields |> List.exists (snd >> valueHasCheckedIndex arrayLength)
         | MirFixedArrayValue values -> many values
-        | MirFixedArrayRepeat(value, _) -> valueHasCheckedIndex value
+        | MirFixedArrayRepeat(value, _) -> valueHasCheckedIndex arrayLength value
         | _ -> false
 
     // Lowering gives every binary operation that may panic a checked terminator; the set is
@@ -1494,20 +1494,20 @@ module internal MirFacts =
                 | _ -> None)
         | _ -> None
 
-    let blockHasCheckedIndex (block: MirBlock) =
+    let blockHasCheckedIndex arrayLength (block: MirBlock) =
         let instruction =
             function
             | MirSnapshotLocal(_, value)
             | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
-            | MirEvaluate value -> valueHasCheckedIndex value
+            | MirEvaluate value -> valueHasCheckedIndex arrayLength value
             | _ -> false
 
         let terminator =
             match block.Terminator with
             | Some(MirReturn value)
             | Some(MirFail value)
-            | Some(MirBranch(value, _, _)) -> valueHasCheckedIndex value
+            | Some(MirBranch(value, _, _)) -> valueHasCheckedIndex arrayLength value
             | Some(MirInvoke(_, values, _, _))
             | Some(MirInvokeNoPanic(_, values, _))
             | Some(MirInvokePanic(_, values, _, _))
@@ -1517,20 +1517,22 @@ module internal MirFacts =
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
             | Some(MirBoxCreate(_, _, values, _, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> List.exists valueHasCheckedIndex values
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> List.exists (valueHasCheckedIndex arrayLength) values
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
-            | Some(MirSmallListAdd(left, right, _, _)) -> valueHasCheckedIndex left || valueHasCheckedIndex right
+            | Some(MirSmallListAdd(left, right, _, _)) ->
+                valueHasCheckedIndex arrayLength left || valueHasCheckedIndex arrayLength right
             | Some(MirSmallListSet(receiver, index, value, _, _)) ->
-                valueHasCheckedIndex receiver
-                || valueHasCheckedIndex index
-                || valueHasCheckedIndex value
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> valueHasCheckedIndex left || valueHasCheckedIndex right
+                valueHasCheckedIndex arrayLength receiver
+                || valueHasCheckedIndex arrayLength index
+                || valueHasCheckedIndex arrayLength value
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
+                valueHasCheckedIndex arrayLength left || valueHasCheckedIndex arrayLength right
             | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
                 [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
-                |> List.exists valueHasCheckedIndex
-            | Some(MirCheckedRefCount(_, operand, _, _, _)) -> valueHasCheckedIndex operand
-            | Some(MirTryResult(value, _, _, _, _)) -> valueHasCheckedIndex value
+                |> List.exists (valueHasCheckedIndex arrayLength)
+            | Some(MirCheckedRefCount(_, operand, _, _, _)) -> valueHasCheckedIndex arrayLength operand
+            | Some(MirTryResult(value, _, _, _, _)) -> valueHasCheckedIndex arrayLength value
             | _ -> false
 
         terminator || List.exists instruction block.Instructions

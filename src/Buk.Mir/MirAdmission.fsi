@@ -15,8 +15,12 @@ type VerifiedCodegenReady
 type MirReuseFacts
 
 module internal MirAdmission =
+    val lowerWithWork: (unit -> unit) -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
     val lower: BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
-    val lowerWithReuse: MirReuseFacts option -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
+
+    val lowerWithReuse:
+        (unit -> unit) -> MirReuseFacts option -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
+
     val contracts: MirBody<SemanticGenericState> -> ContractTable
     val verifiedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
     val checkedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>

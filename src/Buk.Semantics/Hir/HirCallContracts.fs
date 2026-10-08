@@ -56,7 +56,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
@@ -196,7 +196,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             infallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
@@ -343,7 +343,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             infallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
@@ -401,7 +401,7 @@ module internal HirCallContracts =
             bodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -485,7 +485,13 @@ module internal HirCallContracts =
 
                 // A primitive operation's panic and trap come from the canonical table (BA4).
                 let primitiveSafe kind =
-                    match HirOperation.expressionEffect kind with
+                    match
+                        HirOperation.expressionEffect
+                            (fun typeId ->
+                                Map.tryFind typeId fixedArrays
+                                |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                            kind
+                    with
                     | Some effect ->
                         (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
                         && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
@@ -585,7 +591,7 @@ module internal HirCallContracts =
             bodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -648,7 +654,7 @@ module internal HirCallContracts =
             bodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -705,7 +711,7 @@ module internal HirCallContracts =
             bodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -869,7 +875,7 @@ module internal HirCallContracts =
             bodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -927,7 +933,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
@@ -993,7 +999,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
@@ -1178,7 +1184,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             effectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>,
@@ -1341,7 +1347,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             effectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>,
@@ -1417,7 +1423,7 @@ module internal HirCallContracts =
             bodiesById: Map<FunctionId, HirBody>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
@@ -1518,7 +1524,7 @@ module internal HirCallContracts =
             boundaryApplicationTemplates: Map<TypeId, TypeId>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             conformanceIds: Set<ConformanceId>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
@@ -2065,7 +2071,15 @@ module internal HirCallContracts =
                         | HirUnary(HirBoxIntoInner, { Kind = HirTransfer(true, _, { Kind = HirLocal local }) }) when
                             local = parameterLocal
                             ->
-                            Set.add (Transferred value.Type) dispositions, dependencies
+                            // A registered payload cleanup discharges the consumed
+                            // container too. Callable environment discharge remains
+                            // restricted to the original callable owner.
+                            let disposition =
+                                match target with
+                                | StaticCleanupTarget cleanup -> Discharged cleanup
+                                | CallableEnvironmentCleanupTarget _ -> Transferred value.Type
+
+                            Set.add disposition dispositions, dependencies
                         | _ -> dispositions, dependencies
                 | HirDefer(_, target, captures, _) when
                     captures
@@ -3662,7 +3676,7 @@ module internal HirCallContracts =
             boundaryApplicationTemplates: Map<TypeId, TypeId>,
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
@@ -4407,7 +4421,7 @@ module internal HirCallContracts =
             builtins: BuiltinTypes,
             callExecutions: Map<FunctionId, ExecutionKind>,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,

@@ -35,7 +35,7 @@ type internal HirBodyVerificationContext =
       CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       CallUnsafeObligations: Map<FunctionId, bool>
       CallableTypesById: Map<TypeId, CallableContract>
-      CallableTypesByShape: Map<CallableContract, TypeId>
+      CallableTypesByShape: HirCallableIdentities
       Cases: Map<CaseId, TypeId * HirCaseDefinition>
       InfallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>
       ConcurrencyPrimitiveRows: Map<FunctionId, ConcurrencyPrimitive>
@@ -108,6 +108,20 @@ module internal HirExpressionVerification =
             freshUseInitializer isCopy containsLocal created
             && (expressionStops handler || fresh handler)
         | _ -> false
+
+    // A fresh product's projected write token is consumed by exact-cover
+    // materialization in MIR. This proves the source owner independently of
+    // the binder; ordinary expression ownership still checks every operand.
+    let freshProjection isCopy isWriteToken isMustDrop (value: HirExpression) =
+        let rec owner (expression: HirExpression) selected =
+            match expression.Kind with
+            | HirField(receiver, _) -> owner receiver true
+            | _ ->
+                selected
+                && not (isMustDrop expression.Type)
+                && freshUseInitializer isCopy (fun _ -> true) expression
+
+        isWriteToken value.Type && owner value false
 
     let rec private patternHasTake (pattern: HirPattern) =
         match pattern with
@@ -1007,7 +1021,9 @@ module internal HirExpressionVerification =
         let rec placeRoot (candidate: HirExpression) =
             match candidate.Kind with
             | HirLocal local -> Some local
-            | HirField(receiver, _) -> placeRoot receiver
+            | HirField(receiver, _)
+            | HirBinary(receiver, HirFixedArrayIndex, _)
+            | HirUnary(HirViewRead, receiver) -> placeRoot receiver
             | _ -> None
 
         let singleFieldOwner (candidate: HirExpression) =
@@ -1073,9 +1089,10 @@ module internal HirExpressionVerification =
             | _ -> Ok()
 
         // A storage owner behind a View (a shared view, or the MutView of a BA10 exclusive
-        // field alias) is observed in place: its read-only queries and span constructions
-        // take the owner the view refers to as their receiver, as a Look argument does. No
-        // owner value is read out of the view.
+        // field alias) is used in place: its read-only queries and span constructions, and
+        // (through a MutView, which mutablePlace requires) its mutations, take the owner the
+        // view refers to as their receiver, as a Look or Change argument does. No owner
+        // value is read out of the view.
         let verifyObserved (observed: HirExpression) =
             match observed.Kind with
             | HirUnary(HirViewRead, view) ->
@@ -1585,7 +1602,7 @@ module internal HirExpressionVerification =
                     | HirCapture -> true
                     | HirPropagate conversion -> validSourceConversion builtins.AllocError conversion)
                 ->
-                verifyExpression locals receiver
+                verifyObserved receiver
                 |> Result.bind (fun () -> verifyExpression locals additional)
             | HirListReserve _ -> Error "HIR041 invalid List.Reserve"
             | HirListAdd(smallList, receiver, value, rejectedType, valueField, errorField, failure) when
@@ -1626,7 +1643,7 @@ module internal HirExpressionVerification =
                     | HirCapture -> true
                     | HirPropagate conversion -> validSourceConversion rejectedType conversion)
                 ->
-                verifyExpression locals receiver
+                verifyObserved receiver
                 |> Result.bind (fun () ->
                     match value.Kind with
                     | HirPass(_, _, _, _, passed) -> verifyExpression locals passed
@@ -1663,7 +1680,7 @@ module internal HirExpressionVerification =
                     | HirCapture -> true
                     | HirPropagate conversion -> validSourceConversion rejectedType conversion)
                 ->
-                verifyExpression locals receiver
+                verifyObserved receiver
                 |> Result.bind (fun () -> verifyExpression locals index)
                 |> Result.bind (fun () ->
                     match value.Kind with
@@ -1973,6 +1990,11 @@ module internal HirExpressionVerification =
                 match Map.tryFind operand.Type typeDefinitions, operand.Kind with
                 | Some { Kind = HirBox payload }, HirTransfer(true, _, _) when payload = expression.Type ->
                     verifyExpression locals operand
+                | Some { Kind = HirBox payload }, HirTransfer(false, None, source) when
+                    payload = expression.Type
+                    && freshUseInitializer dispositionCopy (fun _ -> true) source
+                    ->
+                    verifyExpression locals source
                 | _ -> Error "HIR054 invalid Box.IntoInner"
             | HirUnary(HirSharedGet, operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
@@ -2644,11 +2666,15 @@ module internal HirExpressionVerification =
                             |> Option.exists (fun definition -> definition.Kind = HirMutView payload)
                         then
                             writable
-                        elif dispositionCopy payload then
-                            expression.Type = payload
-                        else
+                        elif
                             Map.tryFind expression.Type typeDefinitions
                             |> Option.exists (fun definition -> definition.Kind = HirView payload)
+                        then
+                            // MIR materializes a computed array in its statement frame
+                            // before authenticating this shared element place.
+                            true
+                        else
+                            dispositionCopy payload && expression.Type = payload
 
                     if validResult then
                         verifyExpression locals left

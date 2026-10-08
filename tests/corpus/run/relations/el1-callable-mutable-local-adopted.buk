@@ -1,0 +1,23 @@
+// corpus: run
+// expect-exit: 42
+// RE6 (CALLABLE-IDENTITY-EL1-001): a mutable callable local initialized from a named
+// function is adopted, and reassigning it to another body of the same contract keeps
+// the adoption, so a call through it needs no stated facts; it loans both
+// exclusive-capable sources while the result lives.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+func Left(change left: Buffer, change right: Buffer): MutableSpan[u8] { return left.Bytes.AsMutableSpan(); }
+func Right(change left: Buffer, change right: Buffer): MutableSpan[u8] { return right.Bytes.AsMutableSpan(); }
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [0; 4] };
+    var right = Buffer { Bytes: [0; 4] };
+    var pick: func(change Buffer, change Buffer): MutableSpan[u8] = Left;
+    pick = Right;
+    let count = 0;
+    let tail = pick(change left, change right);
+    if tail.Count() == 4 { return 42; }
+    return count;
+}

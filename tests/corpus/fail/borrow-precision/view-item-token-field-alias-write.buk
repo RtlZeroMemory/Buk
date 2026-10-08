@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:83
+// rr31 twin: writing through the downgraded alias needs write authority the View item does not give.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+struct P { X: u8; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+view struct HV { Slot: MutView[P]; }
+func Inc(change x: u8) { x = 7; }
+func F(hs: Span[Holder]): usize { var n: usize = 0; for x in hs { let t = x.Span; W(t); n = n + t.Count(); } return n; }
+export func Main(): i32
+{
+    var b: [u8; 4] = [42; 4];
+    let hs: [Holder; 1] = [Holder { Span: b.AsMutableSpan() }];
+    return i32.Truncate(F(hs.AsSpan()));
+}

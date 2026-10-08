@@ -360,7 +360,13 @@ module internal HirOwnershipVerification =
                         | HirCallable contract -> not contract.NoPanic
                         | _ -> false)
                 // The binder's Panic edges (SEM170) and HIR046 read one table (BA4, MP1).
-                | kind -> HirOperation.expressionEffect kind |> Option.exists PrimitiveEffect.mayPanic
+                | kind ->
+                    HirOperation.expressionEffect
+                        (fun typeId ->
+                            Map.tryFind typeId fixedArrays
+                            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                        kind
+                    |> Option.exists PrimitiveEffect.mayPanic
 
             let liveMustDrop =
                 Set.intersect (Set.difference required deferred) after
@@ -584,6 +590,14 @@ module internal HirOwnershipVerification =
                                     // A non-retiring Take of a Copy value copies it: a read.
                                     | Take, false, _, _ when isCopy passed.Type -> Ok available
                                     | Take, false, HirLocal _, _ -> Error "HIR027 implicit Take requires Copy"
+                                    | Take, false, HirField _, _ when
+                                        HirExpressionVerification.freshProjection
+                                            dispositionCopy
+                                            writeToken
+                                            isMustDrop
+                                            passed
+                                        ->
+                                        Ok available
                                     | Take, _, HirField _, _ -> Error "HIR027 field Take requires place analysis"
                                     | Take, true, _, _ -> Error "HIR027 retiring Take requires a local"
                                     | Look, true, _, _

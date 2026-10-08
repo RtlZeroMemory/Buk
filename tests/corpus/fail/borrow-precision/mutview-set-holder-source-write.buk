@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// A direct Set through a match-bound element token stores into the viewed array: reading `holders` after writing `b` is SEM202 (PR66 also accepted it).
+module Main;
+import Std.Kernel.{Option};
+func SetSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]) { slot.Set(take incoming); }
+func SwapSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]): Span[u8] { return slot.Replace(take incoming); }
+export func Main(): i32
+{
+    var a: [u8; 1] = [20];
+    var b: [u8; 1] = [22];
+    var holders: [Span[u8]; 1] = [a.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    slot.Set(b.AsSpan());
+    b[0] = 0;
+    return i32.From(holders[0][0]);
+}

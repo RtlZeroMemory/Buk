@@ -254,11 +254,22 @@ module internal PlaceBinding =
         | Some(ViewType _) -> true
         | _ -> false
 
-    // A general member receiver is mutable when its syntax roots in a mutable binding
-    // and no field step on the way crosses a shared View (a View's fields are read-only
-    // however the binding that holds the View is spelled).
+    // A place rooted at an available BA10 exclusive alias (FieldAliases): the alias holds
+    // its field loan's exclusive authority through a MutView, whatever its spelling.
+    let rec private exclusiveAliasRoot (state: BodyBindingState) =
+        function
+        | NameExpression root when state.Locals.ContainsKey root.Text ->
+            let local = state.Locals[root.Text]
+            local.Available && state.FieldAliases.Contains local.Id
+        | MemberExpression(receiver, Some _, _) -> exclusiveAliasRoot state receiver
+        | BracketExpression(receiver, _, _) -> exclusiveAliasRoot state receiver
+        | _ -> false
+
+    // A general member receiver is mutable when its syntax roots in a mutable binding or
+    // a BA10 exclusive alias and no field step on the way crosses a shared View (a View's
+    // fields are read-only however the binding that holds the View is spelled).
     let mutableReceiver (state: BodyBindingState) tryDefinition receiverSyntax (receiver: BoundExpression) =
-        mutableSyntax state receiverSyntax
+        (mutableSyntax state receiverSyntax || exclusiveAliasRoot state receiverSyntax)
         && not (
             receiver :: (fieldReceivers receiver |> Seq.toList)
             |> List.exists (fun owner -> tryDefinition owner.Type |> sharedViewBoundary)
@@ -327,14 +338,9 @@ module internal PlaceBinding =
         { Operation: BoundUnaryOperator
           ResultTemplate: BuiltinTypeTemplate option }
 
-    // None means the usize Count result. Array recognition and element lookup
-    // remain with the driver, as do local/general result-demand and arity order.
-    // General receivers do not admit Count through this intrinsic route. A span views
-    // its array in place, so the receiver is a local or a field path of one
-    // (`indexedReceiver` is false). A span of an array inside an indexed element
-    // (`a[i].Z.AsSpan()`) is valid Buk, but the borrow checker has no loan source for
-    // that place yet, so it is SEM124, located (a known false rejection, never HIR058).
-    let tryFixedArrayUnary tree range mutableReceiver indexedReceiver name =
+    // Fixed-array views use the checked physical place of their receiver, including
+    // fields of indexed elements. Loan issue and call arguments share that owner.
+    let tryFixedArrayUnary tree range mutableReceiver name =
         let ready operation resultTemplate =
             Some(
                 Ok
@@ -344,19 +350,6 @@ module internal PlaceBinding =
 
         match name with
         | "Count" -> ready BoundFixedArrayCount None
-        | "AsSpan"
-        | "Iter"
-        | "AsMutableSpan"
-        | "Mut" when indexedReceiver ->
-            Some(
-                Error(
-                    diagnostic
-                        "SEM124"
-                        tree
-                        range
-                        "a span of an array inside an indexed element is not supported yet: the borrow checker has no place source through an element index"
-                )
-            )
         | "AsSpan"
         | "Iter" -> ready BoundFixedArrayAsSpan (Some BuiltinSpan)
         | "AsMutableSpan"

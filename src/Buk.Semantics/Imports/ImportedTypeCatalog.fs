@@ -1257,6 +1257,11 @@ module ImportedTypeCatalog =
             match contract.Shape with
             | TypeDeclaration _ when not parameters.IsEmpty ->
                 SemanticTypeCatalog.registerDeclaredTemplate wireCatalog (resolveType contract.DeclarationKey)
+
+                SemanticTypeCatalog.registerTemplateParameters
+                    wireCatalog
+                    (resolveType contract.DeclarationKey)
+                    (parameters |> List.map _.TypeId)
             | InterfaceDeclaration value ->
                 let interfaceId = resolveInterface contract.DeclarationKey
 

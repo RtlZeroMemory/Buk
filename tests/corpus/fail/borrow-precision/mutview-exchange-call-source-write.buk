@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// An exchange through a MutView Change argument retains the incoming view: writing its source while the slot is read is SEM202.
+module Main;
+import Std.Kernel.{Option};
+func SetSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]) { slot.Set(take incoming); }
+func SwapSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]): Span[u8] { return slot.Replace(take incoming); }
+export func Main(): i32
+{
+    var a: [u8; 1] = [20];
+    var b: [u8; 1] = [22];
+    var holders: [Span[u8]; 1] = [a.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let old = SwapSlot(change slot, b.AsSpan());
+    let first = i32.From(old[0]);
+    b[0] = 0;
+    return first + i32.From(slot[0]);
+}

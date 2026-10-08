@@ -1,0 +1,39 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-IDENTITY-EL1-001: an unannotated callable type and the equivalent
+// annotated spelling are one type, so they meet in invariant positions (an array
+// element, a List payload). EL1 counts a Look callable's environment as a source,
+// so the implied reading of `func(Buffer): Span[u8]` is `.SharedFrom(self, buffer)`.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+type Implied = func(buffer: Buffer): Span[u8];
+type Explicit = func(buffer: Buffer): Span[u8] [relation result = .SharedFrom(self, buffer)];
+
+func Tail(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan(); }
+
+func Second(read: Explicit, buffer: Buffer): u8
+{
+    let span = read(buffer);
+    return match span.GetChecked(1) { .None => 0, .Some(v) => v, };
+}
+
+func First(values: List[Explicit], buffer: Buffer): u8
+{
+    return match values.AsSpan().GetChecked(0) { .None => 0, .Some(read) => Second(read, buffer), };
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let implied: Implied = Tail;
+    let many: [Implied; 1] = [implied];
+    let explicit: [Explicit; 1] = many;
+    var list = List[Implied].Create(1);
+    list.AddReserved(explicit[0]);
+    let buffer = Buffer { Bytes: [7, 40, 9, 9] };
+    return i32.From(First(list, buffer)) + 2;
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

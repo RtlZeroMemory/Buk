@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM206 @ 8:14
+// f18 twin: without a Std.Kernel dependency a range has no authenticated Range template.
+module Main;
+export func Main(): i32
+{
+    var n: i32 = 0;
+    for i in 0..3 { n = n + i; }
+    return n;
+}

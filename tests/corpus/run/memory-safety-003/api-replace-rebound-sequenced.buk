@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Control of fail/memory-safety-003/api-replace-rebound: `Next` rebinds `slot` to `b[0]`
+// in its own statement, so Replace writes 42 into `b[0]`, returns `b[0]`'s old payload 0,
+// and leaves `a[0]` unchanged.
+module Main;
+import Std.Kernel.{Option};
+func Next(change slot: MutView[u8], take replacement: MutView[u8]): u8 {
+    slot = replacement;
+    return 42;
+}
+export func Main(): i32 {
+    var a: [u8; 1] = [0];
+    var b: [u8; 1] = [0];
+    var slot = match a.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let replacement = match b.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let next = Next(change slot, take replacement);
+    let old = slot.Replace(next);
+    if old != 0 or a[0] != 0 or b[0] != 42 { return 1; }
+    return i32.From(b[0]);
+}

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM125 @ 15:57
+// expect-error: SEM125 @ 15:50
 // G2b-1 (consumer of the completed default slot): the default's result is passed beside a change of its receiver.
 // Matrix twin: tests/borrow-matrix/g2b1/default-result-call-argument.buk.
 module Main;

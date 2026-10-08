@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory, Std.Sync
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 IntoInner of a taken Box inside a fallible function (even with no fail statement on the path) makes the caller's Box argument escape (G4B2B5 verification F3; located, not fixed here)
 // DEFER-ALIAS (G4B2B5 verification F3): a Box's payload unwrapped by IntoInner inside a failing function is cleaned up exactly once on the failure path.
 module Main;
 import Std.Sync.{LoadOrder, RmwOrder};

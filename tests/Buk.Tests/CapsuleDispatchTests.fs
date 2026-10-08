@@ -1326,3 +1326,52 @@ type CapsuleDispatchTests() =
         let _, _, built = CapsuleChains.build [ library ] conflicting [ "gcr-lib" ] []
         refused built
         refused (CapsuleChains.sourceFree output [ "gcr-lib", true ] conflicting)
+
+    // BA1/RR45 source-free: a closure capture loan flows through an imported borrowing
+    // identity or projection (`IdS(r)`, `IdH(mk())`, `GetS(r)` from a published bundle)
+    // exactly as through local ones. Each write while the result is live is SEM202; the
+    // same shapes with the write after the last use build and run.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``imported borrowing identities keep closure capture loans source-free``() =
+        let library =
+            CapsuleChains.library
+                "bp-cfwd"
+                []
+                "module Cfwd; export struct H { S: Span[u8]; } export func IdS(s: Span[u8]): Span[u8] { return s; } export func IdH(h: H): H { return h; } export func GetS(h: H): Span[u8] { return h.S; }"
+
+        let program (body: string) =
+            "module Main; import Std.Kernel.{Option}; import Cfwd.{GetS, H, IdH, IdS}; struct B { Bytes: [u8; 4]; } func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; } func ActWrite(change x: B): i32 { x.Bytes[0] = 7; return 0; } export func Main(): i32 { var b = B { Bytes: [42; 4] }; var extra: i32 = 0; "
+            + body
+            + " }"
+
+        let shapes =
+            [ "let mk: scoped func(): Span[u8] = || b.Bytes.AsSpan(); let r = mk(); let v = IdS(r);", "ReadS(v)"
+              "let mk: scoped func(): H = || H { S: b.Bytes.AsSpan() }; let v = IdH(mk());", "ReadS(v.S)"
+              "let mk: scoped func(): H = || H { S: b.Bytes.AsSpan() }; let r = mk(); let v = GetS(r);", "ReadS(v)" ]
+
+        let valid (setup: string, read: string) =
+            program $"{setup} let item: u8 = {read}; extra = extra + ActWrite(change b); return i32.From(item) + extra;"
+
+        let invalid (setup: string, read: string) =
+            program $"{setup} extra = extra + ActWrite(change b); let item: u8 = {read}; return i32.From(item) + extra;"
+
+        let root, output, built =
+            CapsuleChains.build [ library ] (valid shapes.Head) [ "bp-cfwd"; "Std.Kernel" ] [ "Buk.Std.Kernel" ]
+
+        Assert.Equal(42, Helpers.run (built |> Helpers.get).ExecutablePath)
+
+        try
+            let bundles = [ "Buk.Std.Kernel", true; "bp-cfwd", true ]
+
+            for shape in shapes do
+                match CapsuleChains.sourceFree output bundles (valid shape) with
+                | Ok compiled -> Assert.NotEmpty compiled.Artifact.ObjectBytes
+                | Error failure -> failwithf "valid source-free capture shape failed: %A" failure
+
+                match CapsuleChains.sourceFree output bundles (invalid shape) with
+                | Error(ConsumerDiagnostics diagnostics) ->
+                    Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+                | other -> failwithf "an imported identity lost a closure capture loan: %A" other
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)

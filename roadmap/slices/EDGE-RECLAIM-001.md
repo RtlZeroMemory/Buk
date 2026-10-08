@@ -8,7 +8,7 @@
 | Unblocks | storage `let`s in nested scopes; unmoved storage payload bindings in match, catch and `is` |
 | Decisions | MJ6 (the restriction this relaxes) |
 | Profile | stdlib-core |
-| Status | part 1 done (the two bugs, R6 of BORROW-STORY-001); the SEM151 feature is queued |
+| Status | landed (part 1 as R6 of BORROW-STORY-001; the SEM151 feature with BORROW-PRECISION-CLOSEOUT-001, PR69) |
 
 ## Goal
 
@@ -80,3 +80,20 @@ Part 1 fixed the two bugs below; the remaining scope is the SEM151 feature.
 ## After the borrow story (BORROW-CLOSEOUT-001)
 
 Part 1 (R6, `0928f2f7`) fixed the `Box2` repro (WC-05) and the `catch` subject repro (IE-15). Still open: a nested storage `let` is SEM151 (er01). See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).
+
+## Delivered with BORROW-PRECISION-CLOSEOUT-001 (PR69, 8 October 2026)
+
+The SEM151 producers (the nested storage `let` and the pattern-arm restriction) and
+the SEM150 Box-as-type-argument rule were removed; nested scopes reclaim storage at
+their `MirStorageDead` end. Evidence:
+- RuntimeCancellationTests `Box payload storage owners reclaim payload and Box
+  exactly once` (shape `nested-if-let`, counting allocator: one free per tag, no
+  duplicate free);
+- run/borrow-precision/nested-let-box-in-loop and generic-holder-of-box;
+- census er01 (nested storage let) accepts 42.
+
+A type that recursively owns its own storage (through Box, List or a fixed array)
+has no finite cleanup plan and is a located SEM150 at binding (TypeDefinitions
+storage cycles; fail/borrow-precision/recursive-*-storage). Native counters for
+storage bound in match, catch and `is` arms remain an evidence gap, recorded in the
+PR69 completion matrix.

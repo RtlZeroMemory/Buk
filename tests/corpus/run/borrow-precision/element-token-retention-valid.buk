@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid twin: a taken token stored through a match-bound element token of a Change parameter is retained (inferred BackedBy), and the source is read only.
+module Main;
+struct Holder { S: MutableSpan[u8]; }
+func Store(take token: MutableSpan[u8], change slots: [Holder; 1])
+{
+    let item = match slots.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    item.S = token;
+}
+func Observe(holder: Holder): u8
+{
+    return match holder.S.GetChecked(0) { .Some(value) => value, .None => 0, };
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var h = Holder { S: a.AsMutableSpan() };
+    var slots: [Holder; 1] = [Holder { S: b.AsMutableSpan() }];
+    Store(take h.S, change slots);
+    return i32.From(Observe(slots[0]));
+}

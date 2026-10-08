@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202
+// expect-error: SEM354 @ 9:5
 module Main;
 func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
 func MakeArray(s: Span[u8], in storage: Allocator): [Box[Span[u8]]; 1] { return [Box[Span[u8]].Create(s) catch { _ => trap, }]; }

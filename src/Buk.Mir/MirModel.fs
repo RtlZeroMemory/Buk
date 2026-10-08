@@ -1408,9 +1408,11 @@ module MirOperation =
 
     /// The primitive effect of a value's own operation, or None for a form that is not a
     /// primitive operation (calls and callable calls have their own contracts).
-    let valueEffect (kind: MirValueKind) =
+    let valueEffect (arrayLength: TypeId -> uint64 option) (kind: MirValueKind) =
         match kind with
         | MirUnary(operation, _) -> Some(unaryEffect operation)
+        | MirBinary(left, MirFixedArrayIndex, { Kind = MirUnsignedConstant index }) ->
+            Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))
         | MirBinary(_, operation, _) -> Some(binaryEffect operation)
         | MirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
         | _ -> None
@@ -1619,6 +1621,8 @@ type BorrowConflictOrigins =
         /// The loan's source is the hidden local of a statement temporary: no parameter,
         /// declaration or pattern binding, holding a value produced in place.
         SourceIsStatementTemporary: bool
+        /// Canonical MIR source storage belongs to a lexical scratch allocator.
+        SourceIsScratchAllocator: bool
         BackingOrigins: TextRange option list
         ItemOrigin: TextRange option
         IssuedOrigin: TextRange option

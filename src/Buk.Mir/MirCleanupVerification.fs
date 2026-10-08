@@ -878,8 +878,8 @@ module internal MirCleanupVerification =
 
         hasRawOwnerConstituent
 
-    let rec validTransferValue hasRawOwnerConstituent allowTransfer (value: MirValue) =
-        let validTransferValue = validTransferValue hasRawOwnerConstituent
+    let rec validTransferValue arrayLength hasRawOwnerConstituent allowTransfer (value: MirValue) =
+        let validTransferValue = validTransferValue arrayLength hasRawOwnerConstituent
 
         let owned value =
             not (hasRawOwnerConstituent value) && validTransferValue true value
@@ -906,7 +906,7 @@ module internal MirCleanupVerification =
                 | MirStructuredCallbackScope _ -> true
                 // The total operation table owns primitive panic/trap effects.
                 | kind ->
-                    MirOperation.valueEffect kind
+                    MirOperation.valueEffect arrayLength kind
                     |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect))
 
         let ordered (values: MirValue list) =
@@ -1240,7 +1240,11 @@ module internal MirCleanupVerification =
         let hasRawOwnerConstituent =
             rawOwnerConstituent effectiveTypeDefinitions retirementCopy
 
-        let validTransferValue = validTransferValue hasRawOwnerConstituent
+        let arrayLength typeId =
+            Map.tryFind typeId retirementFacts.FixedArrays
+            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length)
+
+        let validTransferValue = validTransferValue arrayLength hasRawOwnerConstituent
         let aggregateRetirementShape = aggregateRetirementShape retirementFacts
         let projectionPair = projectionPair retirementFacts
 

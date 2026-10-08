@@ -620,9 +620,11 @@ module internal MirFlowVerification =
             MirCleanupVerification.aggregateRetirementShape context.Retirement
 
         let validTransferValue =
-            MirCleanupVerification.validTransferValue (
-                MirCleanupVerification.rawOwnerConstituent typeDefinitions retirementCopy
-            )
+            MirCleanupVerification.validTransferValue
+                (fun typeId ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                (MirCleanupVerification.rawOwnerConstituent typeDefinitions retirementCopy)
 
         let cleanupFunctionSafe = MirFacts.cleanupFunctionSafe typeFacts callFacts
         let exactConformance = MirFacts.exactConformance typeFacts
@@ -680,8 +682,8 @@ module internal MirFlowVerification =
         // owner must be consumed explicitly, and no discharge can do it (WC-09). Exactness is
         // the set of cleanup functions present in MIR, which the backend's cleanup targets
         // share; a generic owner's cleanup that nothing else specializes is absent, so it
-        // fails closed here too. The backend skips a cleanup on a storage-owning type, which
-        // SEM150 keeps out of Box payloads and MustDrop declarations.
+        // fails closed here too. Storage owners discharge their payload recursively;
+        // reclaiming their backing does not satisfy an unhandled MustDrop root.
         let dischargeLosesObligation root =
             let rec loses visiting typeId =
                 if Set.contains typeId visiting || exactCleanupOwners.Contains typeId then
@@ -1375,11 +1377,13 @@ module internal MirFlowVerification =
                 let rec hasUncheckedOperation (value: MirValue) =
                     (match value.Kind with
                      | MirUnary(MirNegate, _) -> true
-                     | MirBinary(left, MirFixedArrayIndex, { Kind = MirUnsignedConstant index }) ->
-                         match Map.tryFind left.Type fixedArrays with
-                         | Some { Length = KnownExtent length } when index < length -> false
-                         | _ -> true
-                     | MirBinary(_, operation, _) -> requiresCheckedTerminator operation
+                     | MirBinary _ ->
+                         MirOperation.valueEffect
+                             (fun typeId ->
+                                 Map.tryFind typeId fixedArrays
+                                 |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                             value.Kind
+                         |> Option.exists PrimitiveEffect.mayPanic
                      | _ -> false)
                     || (MirValue.children value |> List.exists hasUncheckedOperation)
 
@@ -1449,6 +1453,10 @@ module internal MirFlowVerification =
 
                 let verifyForm checkedRoot = verifyFormWithMode checkedRoot None
                 let verify = verifyForm false
+                // A storage mutation's receiver is a Change use of its place: one behind the
+                // MutView of a BA10 exclusive field alias is mutated through the view's address.
+                let verifyChangedReceiver currentBlock assigned facts receiver =
+                    verifyFormWithMode false (Some Change) currentBlock assigned facts receiver
 
                 let mutablePlaceOrScopedCallable =
                     MirFacts.mutablePlaceOrScopedCallable typeDefinitions mutableLocals
@@ -2815,7 +2823,7 @@ module internal MirFlowVerification =
                                         | _ -> false))
                                 ->
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts additional,
                                     ownership available receiver
                                 with
@@ -2843,7 +2851,7 @@ module internal MirFlowVerification =
                                         | _ -> false))
                                 ->
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts additional,
                                     ownership available receiver
                                 with
@@ -2873,7 +2881,7 @@ module internal MirFlowVerification =
                                     | _ -> added
 
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts passed,
                                     ownership available receiver
                                 with
@@ -2905,7 +2913,7 @@ module internal MirFlowVerification =
                                     | _ -> value
 
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts index,
                                     verify block.Id assigned facts passed,
                                     ownership available receiver

@@ -1823,6 +1823,134 @@ type MirVerifierTests() =
         | Error problem -> Assert.Contains("MIR073", problem)
         | Ok _ -> failwith "MIR admitted a forged fixed-array index"
 
+    // Direct Span and MutableSpan receivers share the fixed-array index admission: a
+    // forged index type or a forged result token type is rejected by HIR (HIR058, or
+    // HIR004 at the return statement for the result type) and by MIR at SemanticGeneric
+    // and CodegenReady (MIR073).
+    [<Theory; Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<InlineData("AsSpan", false, false); InlineData("AsSpan", true, false)>]
+    [<InlineData("AsSpan", false, true); InlineData("AsSpan", true, true)>]
+    [<InlineData("AsMutableSpan", false, false); InlineData("AsMutableSpan", true, false)>]
+    [<InlineData("AsMutableSpan", false, true); InlineData("AsMutableSpan", true, true)>]
+    member _.``direct span index verifiers independently reject index and result type mutations``
+        (view: string, result: bool, ready: bool)
+        =
+        let bound =
+            Helpers.bind
+                $"module Main; export func Main(): i32 {{ var values: [i32; 1] = [42]; let s = values.{view}(); let index: usize = 0; return s[index]; }}"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let mutable changed = 0
+
+        let bodies =
+            hir.Bodies
+            |> List.map (fun body ->
+                let statements =
+                    body.Statements
+                    |> List.map (function
+                        | HirReturn(local, ({ Kind = HirBinary(left, HirFixedArrayIndex, right) } as value), origin) ->
+                            changed <- changed + 1
+
+                            let value =
+                                if result then
+                                    { value with Type = builtins.Bool }
+                                else
+                                    { value with
+                                        Kind =
+                                            HirBinary(
+                                                left,
+                                                HirFixedArrayIndex,
+                                                { right with
+                                                    Kind = HirBooleanConstant false
+                                                    Type = builtins.Bool }
+                                            ) }
+
+                            HirReturn(local, value, origin)
+                        | statement -> statement)
+
+                { body with Statements = statements })
+
+        Assert.Equal(1, changed)
+
+        // A forged result type no longer matches the returned local, which the statement
+        // verifier checks before the index expression (HIR004).
+        match Hir.verify builtins { hir with Bodies = bodies } with
+        | Error problem -> Assert.Contains((if result then "HIR004" else "HIR058"), problem)
+        | Ok _ -> failwith "HIR admitted a forged span index"
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let admit =
+            if ready then
+                let program =
+                    generic
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> Helpers.get
+
+                fun rewrite -> Pipeline.tryAdmitCodegenReadyUnchecked rewrite program
+            else
+                fun rewrite -> Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic
+
+        changed <- 0
+
+        let outcome =
+            admit (fun program ->
+                { program with
+                    Functions =
+                        program.Functions
+                        |> List.map (fun body ->
+                            { body with
+                                Blocks =
+                                    body.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Terminator =
+                                                match block.Terminator with
+                                                | Some(MirCheckedBinary(left,
+                                                                        MirFixedArrayIndex,
+                                                                        right,
+                                                                        resultType,
+                                                                        success,
+                                                                        panic)) ->
+                                                    changed <- changed + 1
+
+                                                    if result then
+                                                        Some(
+                                                            MirCheckedBinary(
+                                                                left,
+                                                                MirFixedArrayIndex,
+                                                                right,
+                                                                builtins.Bool,
+                                                                success,
+                                                                panic
+                                                            )
+                                                        )
+                                                    else
+                                                        Some(
+                                                            MirCheckedBinary(
+                                                                left,
+                                                                MirFixedArrayIndex,
+                                                                { right with
+                                                                    Kind = MirBooleanConstant false
+                                                                    Type = builtins.Bool },
+                                                                resultType,
+                                                                success,
+                                                                panic
+                                                            )
+                                                        )
+                                                | terminator -> terminator }) }) })
+
+        Assert.Equal(1, changed)
+
+        match outcome with
+        | Error problem -> Assert.Contains("MIR073", problem)
+        | Ok _ -> failwith "MIR admitted a forged span index"
+
     [<Theory; Trait("Category", "MIR"); InlineData("missing"); InlineData("known"); InlineData("arguments")>]
     member _.``unused generic inherent recipe retains its exact declaration origin``(mutation: string) =
         let bound =
@@ -6352,3 +6480,122 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         match forged with
         | Error error -> Assert.Contains("MIR079 invalid authenticated view update", error)
         | Ok _ -> failwith "a view exchange with unauthenticated types was admitted"
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore"); Trait("Category", "MemorySafety")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``terminal view exchange cannot retain local backing``(branch: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let body =
+            if branch then
+                "if slot.Get().Count() == 0 { return 0; } return 1;"
+            else
+                "return slot.Get().Count();"
+
+        let hir =
+            Helpers.bindKernelFixture
+                context
+                $"module Main; func Probe(slot: MutView[Span[u8]]): usize {{ let bytes: [u8; 1] = [42; 1]; {body} }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+            |> Hir.lower
+
+        let probe = hir.Bodies |> List.find (fun body -> body.Name = "Probe")
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable exchanges = 0
+
+        let forged =
+            generic
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun raw ->
+                let rewriteFunction (function': MirFunction) =
+                    if function'.FunctionId <> probe.FunctionId then
+                        function'
+                    else
+                        let slot = function'.Parameters.Head
+
+                        let spanType =
+                            raw.TypeApplications
+                            |> List.find (fun application -> application.TypeId = slot.Type)
+                            |> _.Arguments
+                            |> List.exactlyOne
+
+                        let bytes =
+                            function'.Blocks
+                            |> List.collect _.Instructions
+                            |> List.pick (function
+                                | MirDeclareLocal(local, _, typeId) when
+                                    raw.FixedArrays
+                                    |> List.exists (fun array ->
+                                        array.TypeId = typeId && array.ElementTypeId = builtins.U8)
+                                    ->
+                                    Some(local, typeId)
+                                | _ -> None)
+
+                        let exchange: MirValue =
+                            { Type = spanType
+                              Kind =
+                                MirBinary(
+                                    { Kind = MirLoadLocal slot.LocalId
+                                      Type = slot.Type },
+                                    MirViewReplace,
+                                    { Kind =
+                                        MirUnary(
+                                            MirFixedArrayAsSpan,
+                                            { Kind = MirLoadLocal(fst bytes)
+                                              Type = snd bytes }
+                                        )
+                                      Type = spanType }
+                                ) }
+
+                        let count: MirValue =
+                            { Kind = MirUnary(MirSpanCount, exchange)
+                              Type = function'.ResultType }
+
+                        let rewriteBlock (block: MirBlock) =
+                            let terminator =
+                                match block.Terminator with
+                                | Some(MirBranch(_, yes, no)) when branch ->
+                                    exchanges <- exchanges + 1
+
+                                    Some(
+                                        MirBranch(
+                                            { Kind =
+                                                MirBinary(
+                                                    count,
+                                                    MirEqual,
+                                                    { Kind = MirUnsignedConstant 0UL
+                                                      Type = function'.ResultType }
+                                                )
+                                              Type = builtins.Bool },
+                                            yes,
+                                            no
+                                        )
+                                    )
+                                | Some(MirReturn _) when not branch ->
+                                    exchanges <- exchanges + 1
+                                    Some(MirReturn count)
+                                | unchanged -> unchanged
+
+                            { block with
+                                Terminator = terminator
+                                Instructions =
+                                    block.Instructions
+                                    |> List.map (function
+                                        | MirStorageDead local when local = fst bytes ->
+                                            MirEvaluate
+                                                { Kind = MirUnitConstant
+                                                  Type = builtins.Unit }
+                                        | instruction -> instruction) }
+
+                        { function' with
+                            Blocks = function'.Blocks |> List.map rewriteBlock }
+
+                { raw with
+                    Functions = raw.Functions |> List.map rewriteFunction })
+
+        Assert.Equal(1, exchanges)
+
+        match forged with
+        | Error error -> Assert.Contains("MIR061 borrowed result cannot escape into Change storage", error)
+        | Ok _ -> failwith "a terminal exchange retained local backing in caller storage"

@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM202 @ 11:42
-// expect-error: SEM202 @ 11:58
+// expect-error: SEM125 @ 11:42
+// Former oracle: SEM202 @ 11:58
 // Mirror of tests/borrow-matrix/w05/fixed-array-element-field-alias.buk.
 // W05: a held-token reborrow of the array field (`var x = h.A`) keeps its element view `x[0]` live to the call (base: wrong code).
 module Main;

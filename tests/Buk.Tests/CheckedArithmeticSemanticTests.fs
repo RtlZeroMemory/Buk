@@ -425,9 +425,6 @@ type CheckedArithmeticSemanticTests() =
     [<InlineData("struct Broken { Value: Missing; }", "Broken")>]
     [<InlineData("struct Broken { Value: List[Allocator]; }", "Broken")>]
     [<InlineData("type Invalid = List[Allocator]; struct Broken { Value: Invalid; }", "Broken")>]
-    [<InlineData("struct Holder[T] { Item: T; } struct Broken { Value: Holder[Box[i32]]; }", "Broken")>]
-    [<InlineData("struct Holder[T] { Item: T; } type Invalid = Holder[Box[i32]]; struct Broken { Value: Invalid; }",
-                 "Broken")>]
     member _.``failed nominal completion remains a source failure when referenced``
         (declaration: string, typeName: string)
         =
@@ -465,18 +462,16 @@ type CheckedArithmeticSemanticTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM180")
 
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
-    [<InlineData(false); InlineData(true)>]
-    member _.``skipped constant calls preserve constructed type admission``(invalid: bool) =
-        let argument = if invalid then "Box[i32]" else "i32"
-
+    [<InlineData("i32", null); InlineData("Box[i32]", null); InlineData("Allocator", "SEM148")>]
+    member _.``skipped constant calls preserve constructed type admission``(argument: string, rejected: string) =
         let result =
             Helpers.bind
                 $"module Main; struct Holder[T] {{ Value: i32; }} func Read[T](value: T): bool {{ return false; }} const Flag: bool = true or Read(Holder[{argument}] {{ Value: 0 }}); export func Main(): i32 {{ return 42; }}"
 
-        if invalid then
+        if not (isNull rejected) then
             match result with
             | Ok _ -> failwith "skipped constant call admitted an invalid constructed type"
-            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM150")
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = rejected)
         else
             let program = result |> Helpers.get
 

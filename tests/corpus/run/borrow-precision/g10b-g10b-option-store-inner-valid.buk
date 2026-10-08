@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Exact surviving probe: tests/borrow-matrix/g10b/g10b-option-store-inner-valid.buk
+module Main;
+import Std.Kernel.{Rejected};
+func Measure(in storage: Allocator): i32
+{
+    scratch 128 as temp
+    {
+        var inside: Option[List[u32]] = .None;
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        inside = .Some(take values);
+        return match inside { .Some(_) => 42, .None => 0, };
+    }
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

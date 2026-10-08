@@ -169,6 +169,11 @@ module internal BorrowDiagnostics =
           SourceIsStatementTemporary =
             conflict.SourceParameterIndex.IsNone
             && statementTemporary (Some conflict.IssuedLocation) conflict.Source.Root
+          SourceIsScratchAllocator =
+            Seq.append body.Functions (body.FunctionTemplates |> Seq.map _.Function)
+            |> Seq.tryFind (fun function' -> function'.FunctionId = conflict.FunctionId)
+            |> Option.exists (fun function' ->
+                (MirFacts.functionStructures () function').ScratchLocals.Contains conflict.Source.Root)
           BackingOrigins = conflict.Backings |> List.map (fun (backing, _) -> localOrigin backing.Root)
           ItemOrigin =
             localOrigin conflict.Item.Root

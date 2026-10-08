@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:5
+// FIELD-STORE-LOAN-001: this pins today's conservative SEM351 at the local field store. The
+// follow-up carries the stored view's loans onto the holder's field place, and flips it to SEM202 at the later conflict.
+module Main;
+struct Holder { S: Span[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [35; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: b.AsSpan() };
+    h.S = a.AsSpan();
+    a[0] = 7;
+    return i32.Truncate(h.S.Count());
+}

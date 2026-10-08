@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Positive control: the span of the overwritten Change parameter reads the stored content,
+// and `outer` is used again only after the span's last use.
+module Main;
+func Fill(change out: List[u32], in storage: Allocator): Span[u32] { var values = List[u32].Create(4, in: storage) catch { _ => panic, }; values.AddReserved(42); out = values; return out.AsSpan(); }
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[u32].Create(1) catch { _ => panic, };
+    let x = Fill(change outer);
+    let seen = Head(x);
+    outer = List[u32].Create(1) catch { _ => panic, };
+    return i32.Truncate(seen) + i32.Truncate(outer.Count());
+}

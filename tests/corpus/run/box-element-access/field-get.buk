@@ -1,0 +1,12 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+module Main;
+struct Holder { Value: Box[Span[u8]]; }
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Head(s: Span[u8]): i32 { return i32.From(Read(s)); }
+export func Main(in storage: Allocator): i32 {
+    let a: [u8; 2] = [42, 7];
+    let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let holder = Holder { Value: take box }; return Head(holder.Value.Get());
+}

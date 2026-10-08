@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM124 @ 9:51
+// BF-G4A: returning a write token out of an owned Take holder whose other field owns
+// storage is a partial move (SEM124). It was a MIR032 internal error on PR66 and PR69.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct P { Span: MutableSpan[u8]; L: List[u32]; }
+func Project(take p: P): MutableSpan[u8] { return p.Span; }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 4] = [42; 4];
+    let l = List[u32].Create(4) catch { _ => panic, };
+    var s = Project(P { Span: a.AsMutableSpan(), L: l });
+    W(s);
+    return i32.From(a[1]);
+}

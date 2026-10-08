@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM150
+// expect-verdict: reject SEM356
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): SEM150 becomes SEM356, as its default-view sibling (completion matrix, run 87f0caf0).
 module Main;
 interface Wrap { func Make(self, take value: Box[List[Span[u8]]]): Box[List[Span[u8]]] { return value; } }
 struct P { Tag: u8; }

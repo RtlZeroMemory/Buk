@@ -135,6 +135,13 @@ type PrimitiveEffect =
 
 [<RequireQualifiedAccess>]
 module PrimitiveEffect =
+    // Only authenticated fixed extent plus a literal index proves total access.
+    // Unknown/dependent lengths and runtime span counts keep their panic edge.
+    let checkedIndex (length: uint64 option) (index: uint64 option) =
+        match length, index with
+        | Some length, Some index when index < length -> PrimitiveEffect.Total
+        | _ -> PrimitiveEffect.CheckedIndex
+
     let operationName =
         function
         | PrimitiveEffect.Total -> "total operation"

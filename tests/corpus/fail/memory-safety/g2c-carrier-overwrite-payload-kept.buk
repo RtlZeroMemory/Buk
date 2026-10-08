@@ -1,10 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 19:5
 // expect-error: SEM202 @ 19:5
 // expect-error: SEM202 @ 20:5
-// expect-error: SEM202 @ 20:5
+// (point-sensitive reaching stores: the former extra reports were false conflicts)
+// (point-sensitive reaching stores: the former extra reports were false conflicts)
+// (point-sensitive reaching stores: the former extra reports were false conflicts)
 // Twin of tests/borrow-matrix/g2c/carrier-overwrite-payload-kept.buk.
 // G2c twin of q01: the first closure is moved into a tuple payload before the overwrite, and the payload runs while s is live.
 module Main;

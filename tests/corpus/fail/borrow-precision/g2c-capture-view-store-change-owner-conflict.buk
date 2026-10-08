@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// The Change-capture twin: a view of an array captured by Change, stored into another Change capture, borrows a in the creator.
+module Main;
+
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(_) => 42, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let other: [u8; 2] = [1; 2];
+    var chosen = other.AsSpan();
+    var pick: scoped func change() = [change chosen, change a] || { chosen = a.AsSpan(); };
+    pick();
+    a[0] = 7;
+    return Head(chosen);
+}

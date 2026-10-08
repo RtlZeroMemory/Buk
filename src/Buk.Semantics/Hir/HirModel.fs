@@ -340,9 +340,11 @@ module HirOperation =
 
     /// The primitive effect of an expression's own operation, or None for a form that is not a
     /// primitive operation (calls, callable calls, panic and trap have their own contracts).
-    let expressionEffect (kind: HirExpressionKind) =
+    let expressionEffect (arrayLength: TypeId -> uint64 option) (kind: HirExpressionKind) =
         match kind with
         | HirUnary(operation, _) -> Some(unaryEffect operation)
+        | HirBinary(left, HirFixedArrayIndex, { Kind = HirUnsignedConstant index }) ->
+            Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))
         | HirBinary(_, operation, _) -> Some(binaryEffect operation)
         | HirListAdd(false, _, _, _, _, _, _) -> Some PrimitiveEffect.CheckedCapacity
         | HirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
@@ -664,6 +666,19 @@ module HirTypeDefinition =
                 Map.tryFind typeId fixedArrays
                 |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))
             (fun typeId -> Map.tryFind typeId typeDefinitions |> Option.map borrowView)
+
+/// HIR's callable identities, keyed as the binder interns them: by the completed EL1
+/// reading over the one classifier (CALLABLE-IDENTITY-EL1-001). A substituted contract is
+/// completed before lookup, so a generic application's callable parameter meets the
+/// concrete spelling's identity.
+type HirCallableIdentities =
+    { ByShape: Map<CallableContract, TypeId>
+      Classifier: BorrowClassifierOf<VirtualType> }
+
+[<RequireQualifiedAccess>]
+module HirCallableIdentities =
+    let tryFind (identities: HirCallableIdentities) contract =
+        Map.tryFind (CallableContract.identity identities.Classifier contract) identities.ByShape
 
 type HirFunctionTemplate =
     { Body: HirBody

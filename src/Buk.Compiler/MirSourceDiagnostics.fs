@@ -285,8 +285,14 @@ module internal MirSourceDiagnostics =
                     [ otherOrigins.IssuedOrigin, issued
                       otherOrigins.WitnessUseOrigin, $"{otherItem} is also used later here" ])
 
+            let id =
+                match conflict.Error, conflict.LoanKind with
+                | ConflictingAccess(_, _, ScopeEndAccess), BackingLoan when origins.SourceIsScratchAllocator ->
+                    "SEM329"
+                | _ -> "SEM202"
+
             sourced,
-            { Id = "SEM202"
+            { Id = id
               Category = Semantic
               Stage = "borrow"
               // A diagnostic without a source range is package-level (decision MD3).

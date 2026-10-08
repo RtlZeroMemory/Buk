@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:5
+// FR25: the span of a nested array's indexed element borrows the array, so writing the
+// element while the span lives is rejected.
+module Main;
+func Read(s: Span[u8], i: usize): u8 { return match s.GetChecked(i) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [[u8; 2]; 2] = [[1, 2], [30, 9]];
+    let s = a[1].AsSpan();
+    a[1][0] = 5;
+    return i32.From(Read(s, 0));
+}

@@ -59,6 +59,27 @@ module internal BoundFlow =
         | BoundBinary(_, BoundFixedArrayIndex, _) -> true
         | _ -> false
 
+    // A projected token of a newly produced product has no stored holder to
+    // retire. Lowering decomposes that owner through its exact-cover pattern;
+    // semantic cleanup obligations still require their explicit disposition.
+    let freshProjection isWriteToken isMustDrop (expression: BoundExpression) =
+        let rec root (value: BoundExpression) selected =
+            match value.Kind with
+            | BoundPass(_, _, _, _, nested)
+            | BoundTransfer(false, None, nested) -> root nested selected
+            | BoundField(receiver, _) -> root receiver true
+            | BoundCall _
+            | BoundCallableCall _
+            | BoundInterfaceCall _
+            | BoundProduct _
+            | BoundSumCase _
+            | BoundFixedArray _
+            | BoundUnary(BoundBoxIntoInner, _)
+            | BoundUnary(BoundOwnedArrayFromList, _) -> selected && not (isMustDrop value.Type)
+            | _ -> false
+
+        isWriteToken expression.Type && root expression false
+
     // The structural child view of a bound expression: immediate operands in
     // source/operation order, without interpreting calls, ownership or effects.
     // Collectors that must see every nested expression recurse through it, so a
@@ -340,9 +361,9 @@ module internal BoundFlow =
 
     // This conservative storage-exit fact is deliberately different from certain
     // divergence. Keep its admitted operation cases and short-circuit order.
-    let rec mayExitBeforeStorage (expression: BoundExpression) =
+    let rec mayExitBeforeStorage arrayLength (expression: BoundExpression) =
         let any values =
-            values |> List.exists mayExitBeforeStorage
+            values |> List.exists (mayExitBeforeStorage arrayLength)
 
         match expression.Kind with
         | BoundPanic
@@ -354,7 +375,7 @@ module internal BoundFlow =
         | BoundInterfaceCall _ -> true
         // A primitive operation that may panic or trap is an exit (the canonical table, BA4).
         | kind when
-            BoundOperation.expressionEffect kind
+            BoundOperation.expressionEffect arrayLength kind
             |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect)
             ->
             true
@@ -365,11 +386,11 @@ module internal BoundFlow =
         | BoundUnary(_, value)
         | BoundField(value, _)
         | BoundIs(value, _, _, _, _)
-        | BoundAwait(_, value) -> mayExitBeforeStorage value
-        | BoundBinary(left, _, right) -> mayExitBeforeStorage left || mayExitBeforeStorage right
-        | BoundProduct(_, fields) -> fields |> List.exists (snd >> mayExitBeforeStorage)
+        | BoundAwait(_, value) -> mayExitBeforeStorage arrayLength value
+        | BoundBinary(left, _, right) -> mayExitBeforeStorage arrayLength left || mayExitBeforeStorage arrayLength right
+        | BoundProduct(_, fields) -> fields |> List.exists (snd >> mayExitBeforeStorage arrayLength)
         | BoundFixedArray values -> any values
-        | BoundFixedArrayRepeat(value, _) -> mayExitBeforeStorage value
+        | BoundFixedArrayRepeat(value, _) -> mayExitBeforeStorage arrayLength value
         | BoundSumCase(_, _, values) -> any values
         | BoundMatch _
         | BoundCatch _

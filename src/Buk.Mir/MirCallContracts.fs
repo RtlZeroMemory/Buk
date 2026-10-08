@@ -19,11 +19,16 @@ module internal MirCallContracts =
         | InterfacePanic of FunctionId
 
     let panicSummary
+        (fixedArrays: Map<TypeId, MirFixedArray>)
         (effectiveFunctions: MirFunction list)
         (imports: MirImportedFunction list)
         (applications: MirFunctionApplication list)
         (conformances: MirConformance list)
         =
+        let arrayLength typeId =
+            Map.tryFind typeId fixedArrays
+            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length)
+
         let directParents = Dictionary<FunctionId, ResizeArray<FunctionId>>()
         let interfaceParents = Dictionary<FunctionId, ResizeArray<FunctionId>>()
         let applicationsByTemplate = Dictionary<FunctionId, ResizeArray<FunctionId>>()
@@ -91,7 +96,7 @@ module internal MirCallContracts =
                         | Some MirPanic
                         | Some(MirCheckedBinary _) -> true
                         | Some(MirCheckedRefCount _) -> true
-                        | _ -> blockHasCheckedIndex block))
+                        | _ -> blockHasCheckedIndex arrayLength block))
             then
                 markFunction function'.FunctionId
 
@@ -491,7 +496,16 @@ module internal MirCallContracts =
                     | MirUnary(MirBoxIntoInner, { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
                         source = parameterLocal
                         ->
-                        Set.singleton (Transferred value.Type), Set.empty
+                        // Match the authenticated cleanup of the transferred payload.
+                        // A destination without static cleanup still only transfers it.
+                        let disposition =
+                            match Map.tryFind local cleanupDispositionsByLocal with
+                            | Some(Discharged _ as cleanup) -> cleanup
+                            | Some(EnvironmentDischarged _)
+                            | None -> Transferred value.Type
+                            | Some _ -> Transferred value.Type
+
+                        Set.singleton disposition, Set.empty
                     | _ -> analyzeValue (failurePayloadLocal = Some local) value
                 | MirStoreField(_, _, value) -> analyzeValue false value
                 | MirEvaluate value -> analyzeValue false value
@@ -968,7 +982,13 @@ module internal MirCallContracts =
 
                     // A primitive operation's panic and trap come from the canonical table (BA4).
                     let primitiveSafe kind =
-                        match MirOperation.valueEffect kind with
+                        match
+                            MirOperation.valueEffect
+                                (fun typeId ->
+                                    Map.tryFind typeId fixedArrays
+                                    |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                                kind
+                        with
                         | Some effect ->
                             (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
                             && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
@@ -1344,7 +1364,12 @@ module internal MirCallContracts =
             |> Map.ofList
 
         let panicFunctions, panicInterfaceMethods =
-            panicSummary effectiveFunctions body.ImportedFunctions body.FunctionApplications body.Conformances
+            panicSummary
+                fixedArrays
+                effectiveFunctions
+                body.ImportedFunctions
+                body.FunctionApplications
+                body.Conformances
 
         let nonPanicSignatures =
             signatures

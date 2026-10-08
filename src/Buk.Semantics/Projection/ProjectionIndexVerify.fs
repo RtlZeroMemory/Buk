@@ -635,6 +635,11 @@ module internal ProjectionIndexVerify =
                     match declaration.Shape with
                     | TypeDeclaration _ when not parameters.IsEmpty ->
                         SemanticTypeCatalog.registerDeclaredTemplate catalog (id declaration.DeclarationKey)
+
+                        SemanticTypeCatalog.registerTemplateParameters
+                            catalog
+                            (id declaration.DeclarationKey)
+                            (parameters |> List.map _.TypeId)
                     | InterfaceDeclaration value ->
                         SemanticTypeCatalog.registerParameter
                             catalog

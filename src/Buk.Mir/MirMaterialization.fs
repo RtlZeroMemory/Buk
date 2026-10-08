@@ -53,7 +53,6 @@ type internal MirSubstitutionCatalog =
 
 module internal MirMaterialization =
     open MirFacts
-    open MirRelationInference
 
     let createSubstitutionCatalog
         (body: UncheckedMir)
@@ -113,6 +112,20 @@ module internal MirMaterialization =
 
         for template in body.TypeTemplates do
             SemanticTypeCatalog.registerDeclaredTemplate semanticCatalog template.Definition.TypeId
+
+            SemanticTypeCatalog.registerTemplateParameters
+                semanticCatalog
+                template.Definition.TypeId
+                (template.Parameters |> List.map _.TypeId)
+
+            SemanticTypeCatalog.registerBorrowType
+                semanticCatalog
+                template.Definition.TypeId
+                (MirParameterPassing.borrowView template.Definition)
+
+        // MIR's views of its types key callable identity as the binder's do (EL1).
+        for KeyValue(typeId, definition) in typeDefinitions do
+            SemanticTypeCatalog.registerBorrowType semanticCatalog typeId (MirParameterPassing.borrowView definition)
 
         for array in fixedArrays.Values do
             SemanticTypeCatalog.registerFixedArray
@@ -572,7 +585,17 @@ module internal MirMaterialization =
 
                 typeId
 
+    // Callable identity is keyed by the completed contract (EL1), as the semantic catalog
+    // keys it: a substituted spelling meets the concrete one.
+    let completedCallable (catalog: MirSubstitutionCatalog) (contract: CallableContract) =
+        SemanticTypeCatalog.completedCallable
+            catalog.SemanticCatalog
+            (SemanticContext.builtins catalog.Context)
+            contract
+
     let internCallable (catalog: MirSubstitutionCatalog) (contract: CallableContract) =
+        let contract = completedCallable catalog contract
+
         match catalog.InternedCallablesByKey.TryGetValue contract with
         | true, typeId -> typeId
         | _ ->
@@ -737,6 +760,8 @@ module internal MirMaterialization =
                             if replacement = original then
                                 typeId
                             else
+                                let replacement = completedCallable catalog replacement
+
                                 match Map.tryFind replacement callablesByKey with
                                 | Some identity -> identity
                                 | None when catalog.InternMissingApplications -> internCallable catalog replacement

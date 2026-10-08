@@ -1,16 +1,17 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM168 @ 13:13
+// expect-error: SEM168 @ 14:13
 // H-16: a fixed-array index is a checked operation, so a defer that writes an
 // element is not proven panic-free (language/ownership.md, defer; arrays.md,
 // indexing). The audit's expected exit 42 was corrected to SEM168.
+// BA13: a constant in-bounds index is panic-free, so this negative uses a runtime index.
 module Main;
 
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 
-func Run(change a: [u8; 4]): i32
+func Run(change a: [u8; 4], index: usize): i32
 {
-    defer { a[0] = 7; }
+    defer { a[index] = 7; }
     let v = a.AsSpan();
     return i32.From(ReadS(v));
 }
@@ -18,5 +19,5 @@ func Run(change a: [u8; 4]): i32
 export func Main(): i32
 {
     var a: [u8; 4] = [42; 4];
-    return Run(change a);
+    return Run(change a, 0);
 }

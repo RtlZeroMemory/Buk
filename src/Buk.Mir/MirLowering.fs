@@ -688,12 +688,15 @@ module internal MirLowering =
         // temporary is extended. The binder rejects observing a MustDrop temporary (SEM166),
         // whose obligation no scope end discharges. Returns the load of the hidden local, or
         // None when the value is no owned temporary (left unchanged).
-        let materializeOwnedTemporary origin (block: BlockDraft) (value: MirValue) =
+        // A fresh product decomposed by a token projection is stored whether or not it
+        // needs cleanup (materializeFreshTokenProjection); every other owned temporary is
+        // stored only when its scope end must clean it up.
+        let materializeTemporary anyOwned origin (block: BlockDraft) (value: MirValue) =
             if
                 MirValue.isProducedInPlace value
                 && block.Terminator.IsNone
                 && not (isCopy value.Type)
-                && requiresCleanupWith true value.Type
+                && (anyOwned || requiresCleanupWith true value.Type)
             then
                 let local = allocateLocal ()
                 addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
@@ -705,6 +708,9 @@ module internal MirLowering =
                       Type = value.Type }
             else
                 None
+
+        let materializeOwnedTemporary origin block value =
+            materializeTemporary false origin block value
 
         // An observed field of an owned temporary (`View(Box2 { V: Mk() }.V)`) is read from
         // the temporary stored in its statement's hidden local, so the observation is a
@@ -773,7 +779,7 @@ module internal MirLowering =
                 && MirValue.isProducedInPlace root
                 && not (semanticObligation root.Type)
                 ->
-                materializeOwnedTemporary origin block root
+                materializeTemporary true origin block root
                 |> Option.map (fun stored -> project stored fields)
             | _ -> None
 
@@ -964,7 +970,10 @@ module internal MirLowering =
 
                 { Kind = MirLoadLocal local
                   Type = value.Type }
-            | MirInvokeSuccess _ when not (isCopy value.Type && carriesView value.Type) -> value
+            // A sequenced checked result that later operands outlive (an await among them)
+            // is a frame value of its own: it is snapshotted below, so liveness and the
+            // suspension plan see the result, not the inputs that produced it.
+            | MirInvokeSuccess _ when not sequenceOrdinary && not (isCopy value.Type && carriesView value.Type) -> value
             | _ when
                 isCopy value.Type
                 && value.Type <> builtins.Allocator
@@ -1238,13 +1247,58 @@ module internal MirLowering =
 
                     let carriersBefore = resultCarriers
 
+                    // A completed computation has its own point. A closure literal only
+                    // captures places; its callee reads them through the literal's
+                    // environment (callable result backing), so it stays inline.
+                    let rec closureLiteral (expression: HirExpression) =
+                        match expression.Kind with
+                        | HirClosedThunk _ -> true
+                        | HirPass(_, _, _, _, inner) -> closureLiteral inner
+                        | _ -> false
+
+                    // A compiler-known view or conversion of a place (`a.AsSpan()`) runs
+                    // no code: its loan is the argument's own lend, as an inline operand.
+                    let rec placeOperation (expression: HirExpression) =
+                        match expression.Kind with
+                        | HirUnary(_, operand) -> not (runsCode operand)
+                        | HirPass(_, _, _, _, inner) -> placeOperation inner
+                        | _ -> false
+
+                    // An aggregate constructor computes nothing of its own: it is a
+                    // computation only when one of its parts runs code, so a constant
+                    // literal, or one of places passed whole (`take Carrier { Target:
+                    // first, ... }`), stays inline and gets no sequenced point of its own.
+                    // A pass of a place itself still copies it there.
+                    let rec computesValue (expression: HirExpression) =
+                        match expression.Kind with
+                        | HirPass(_,
+                                  _,
+                                  _,
+                                  _,
+                                  ({ Kind = HirProduct _ | HirFixedArray _ | HirFixedArrayRepeat _ | HirSumCase _ } as inner)) ->
+                            computesValue inner
+                        | HirProduct _
+                        | HirFixedArray _
+                        | HirFixedArrayRepeat _
+                        | HirSumCase _ -> HirExpression.children expression |> List.exists computesValue
+                        | _ -> runsCode expression
+
+                    let computed expression =
+                        computesValue expression
+                        && not (closureLiteral expression)
+                        && not (placeOperation expression)
+
                     let block, sequenced =
                         if rest.IsEmpty && sequenceFinal && not keepLentPlace then
                             sequenceValue expression.Origin block value
                         elif rest.IsEmpty && not keepLentPlace && isCopy value.Type && carriesView value.Type then
                             // A checked result needs a carrier at call entry. Ordinary
                             // operands already expose their existing loan facts.
-                            block, snapshotValue false expression.Origin block value
+                            block, snapshotValue (computed expression) expression.Origin block value
+                        elif rest.IsEmpty && not keepLentPlace && isCopy value.Type && computed expression then
+                            // A completed argument computation has its own point:
+                            // input loans end before the consumer's call accesses.
+                            sequenceValue expression.Origin block value
                         elif rest.IsEmpty || keepLentPlace then
                             block, value
                         else
@@ -1687,7 +1741,13 @@ module internal MirLowering =
             | HirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
                 result (MirInterfaceMethodAddress(subject, interfaceId, target, arguments))
             | HirTransfer(retires, disarm, transferred) ->
+                let source = transferred
                 let block, transferred = lowerExpression block transferred
+
+                let retires =
+                    match retires, disarm, source.Kind, transferred.Kind with
+                    | false, None, HirField _, MirLoadLocal _ when not (isCopy transferred.Type) -> true
+                    | _ -> retires
 
                 block,
                 { Kind = MirTransfer(retires, disarm, transferred)
@@ -1728,6 +1788,9 @@ module internal MirLowering =
                         ->
                         true
                     | Take, false, None, HirTryResult _, MirLoadLocal _ when not (isCopy passed.Type) -> true
+                    // Exact-cover decomposition materializes the selected token
+                    // of a fresh product in its own local. The consumer moves it.
+                    | Take, false, None, HirField _, MirLoadLocal _ when not (isCopy passed.Type) -> true
                     | _ -> retires
 
                 block,
@@ -3117,7 +3180,17 @@ module internal MirLowering =
                     | HirSpanSlice -> MirSpanSlice
                     | HirMutableSpanSlice -> MirMutableSpanSlice
 
-                if block.Terminator.IsSome || not (requiresCheckedTerminator operation) then
+                if
+                    block.Terminator.IsSome
+                    || not (
+                        MirOperation.valueEffect
+                            (fun typeId ->
+                                Map.tryFind typeId fixedArrays
+                                |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                            (MirBinary(left, operation, right))
+                        |> Option.exists PrimitiveEffect.mayPanic
+                    )
+                then
                     block,
                     { Kind = MirBinary(left, operation, right)
                       Type = expression.Type }
@@ -3396,8 +3469,11 @@ module internal MirLowering =
                         // A view local (a BA10 exclusive alias among them) is matched in
                         // place, as `is` observes it: its bindings are lent out of the
                         // viewed place and the view stays (HirOwnershipVerification). A
-                        // view formed from a field for this match is still stored once.
+                        // view formed from a field for this match is still stored once. A
+                        // field place is never moved by a match (its moving spelling is a
+                        // field transfer first); write tokens bound out of it reborrow (OD2b).
                         && ((observedSubject.Kind.IsMirLoadLocal && isBorrowingView observedSubject.Type)
+                            || not (observedSubject.Kind.IsMirLoadLocal || isBorrowingView observedSubject.Type)
                             || (match Map.tryFind observedSubject.Type typeDefinitions with
                                 | Some definition ->
                                     match definition.Kind with

@@ -2339,8 +2339,16 @@ export func Snapshot[T](ignored: T): i32
                         "module Main; import Model.Core.{Borrow, BorrowFallible, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
             with
+            // The nested fallible call is a computed final argument with its own point
+            // (BORROW-PRECISION-CLOSEOUT-001, ruling 4): the conflict is located at the
+            // exclusive borrow of `box` while `borrowed` is live (formerly SEM354).
             | Error(ConsumerDiagnostics diagnostics) ->
-                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM354")
+                Assert.Contains(
+                    diagnostics,
+                    fun diagnostic ->
+                        diagnostic.Id = "SEM202"
+                        && diagnostic.Message = "'box' is changed here while 'borrowed', which borrows from it, is still live"
+                )
             | result -> failwithf "expected imported invoke loan conflict, got %A" result
 
             let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get

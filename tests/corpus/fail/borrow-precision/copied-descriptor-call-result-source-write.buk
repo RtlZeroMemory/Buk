@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM202 @ 13:5
+// A copied descriptor's call result still carries its source's loan: writing the array
+// the copied span borrows while the result lives is rejected.
+module Main;
+func Id(s: Span[u8]): Span[u8] { return s; }
+func Count(s: Span[u8]): i32 { return i32.Truncate(s.Count()); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [1; 4];
+    var x = a.AsSpan();
+    let s = Id(x);
+    a[0] = 2;
+    return Count(s);
+}

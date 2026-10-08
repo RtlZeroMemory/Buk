@@ -122,6 +122,7 @@ module SemanticTypeCatalog =
               ConstantArgumentsByTerm: Dictionary<ScalarConstantTerm, SemanticConstantArgument>
               ForeignByShape: Dictionary<CCallingConvention * TypeId list * TypeId, SemanticTypeDefinition>
               DefinitionsById: Dictionary<TypeId, SemanticTypeDefinition>
+              BorrowTypes: Dictionary<TypeId, BorrowTypeView<TypeId>>
               ArraysById: Dictionary<TypeId, SemanticFixedArray>
               CallablesByShape: Dictionary<CallableContract, TypeId>
               CallablesById: Dictionary<TypeId, CallableContract>
@@ -136,6 +137,8 @@ module SemanticTypeCatalog =
               GeneratedApplications: ResizeArray<Application>
               ParametersById: Dictionary<TypeId, SemanticGenericParameter>
               DeclaredTemplates: HashSet<TypeId>
+              TemplateParameters: Dictionary<TypeId, TypeId list>
+              PendingCallables: HashSet<TypeId>
               Foreign: ResizeArray<SemanticTypeDefinition>
               Callables: ResizeArray<SemanticTypeDefinition>
               Tuples: ResizeArray<SemanticTypeDefinition>
@@ -151,6 +154,12 @@ module SemanticTypeCatalog =
           ConstantArgumentsById = Dictionary()
           ConstantArgumentsByTerm = Dictionary()
           DefinitionsById = Dictionary<_, _>(definitions |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+          BorrowTypes =
+            Dictionary<_, _>(
+                definitions
+                |> List.map (fun value -> value.TypeId, SemanticBorrowTypes.describe value)
+                |> Map.ofList
+            )
           ArraysById = Dictionary<_, _>(arrays |> Seq.map (fun value -> KeyValuePair(value.TypeId, value)))
           ForeignByShape =
             Dictionary<_, _>(
@@ -210,6 +219,8 @@ module SemanticTypeCatalog =
           GeneratedApplications = ResizeArray()
           ParametersById = Dictionary()
           DeclaredTemplates = HashSet()
+          TemplateParameters = Dictionary()
+          PendingCallables = HashSet()
           Foreign = ResizeArray()
           Callables = ResizeArray()
           Tuples = ResizeArray()
@@ -274,6 +285,11 @@ module SemanticTypeCatalog =
     let registerDeclaredTemplate catalog typeId =
         catalog.DeclaredTemplates.Add typeId |> ignore
 
+    // A declared template's parameters, in order: the virtual-substitution adapter binds
+    // them to an unmaterialized application's arguments (CALLABLE-IDENTITY-EL1-001).
+    let registerTemplateParameters catalog typeId (parameters: TypeId list) =
+        catalog.TemplateParameters[typeId] <- parameters
+
     let tryTemplate catalog builtins typeId =
         if catalog.DeclaredTemplates.Contains typeId then
             Some(DeclaredTemplate typeId)
@@ -306,8 +322,75 @@ module SemanticTypeCatalog =
         | true, application -> Some application
         | _ -> None
 
-    let tryCallableByShape catalog contract =
-        match catalog.CallablesByShape.TryGetValue contract with
+    // Layer adapters publish their existing authenticated type views. A missing
+    // nominal/application view remains unknown until its owner completes it;
+    // it must not be mistaken for a field-less scalar during callable interning.
+    let registerBorrowType catalog typeId view = catalog.BorrowTypes[typeId] <- view
+
+    // The one virtual-substitution classifier behind callable identity: registered views
+    // (a builtin application reads its builtin view), an application without a view
+    // through its declared template's view and parameters, and a type with none of these
+    // that is no builtin is not known yet (a generic parameter, or a nominal still being
+    // completed), never a field-less scalar.
+    // The one virtual-substitution classifier behind callable identity over this
+    // catalog's registered views, applications and declared template parameters.
+    let private callableClassifier catalog (builtins: BuiltinTypes) borrowType fixedArray application =
+        SemanticBorrowTypes.virtualCatalog
+            builtins
+            catalog.ParametersById.ContainsKey
+            borrowType
+            (fun typeId ->
+                fixedArray typeId
+                |> Option.map (fun (array: SemanticFixedArray) ->
+                    array.ElementTypeId, ConstantExtent.isZero array.Length))
+            (fun typeId ->
+                application typeId
+                |> Option.map (fun (application: Application) -> application.TemplateTypeId, application.Arguments))
+            (fun typeId ->
+                match catalog.TemplateParameters.TryGetValue typeId with
+                | true, parameters -> borrowType typeId |> Option.map (fun view -> parameters, view)
+                | _ -> None)
+        |> BorrowClassifier.createVirtual
+
+    let private callableClassifierOf catalog builtins =
+        let borrowType typeId =
+            match catalog.BorrowTypes.TryGetValue typeId with
+            | true, view -> Some view
+            | _ -> None
+
+        callableClassifier catalog builtins borrowType (tryFixedArray catalog) (tryApplicationById catalog)
+
+    let completedCallable catalog builtins contract =
+        CallableContract.identity (callableClassifierOf catalog builtins) contract
+
+    // The callables whose stored contract is not its own identity key: interned by spelling
+    // while a nominal they name had no view yet (provisional). Reconciliation
+    // (completeIdentities) settles them. A pending callable whose reading becomes known
+    // leaves the pending set; one over a generic parameter stays pending and settled.
+    let unsettledCallables catalog builtins =
+        let classifier = callableClassifierOf catalog builtins
+
+        catalog.PendingCallables
+        |> Seq.toList
+        |> List.choose (fun typeId ->
+            match catalog.CallablesById.TryGetValue typeId with
+            | true, contract ->
+                if CallableContract.identity classifier contract <> contract then
+                    Some typeId
+                else
+                    if not (CallableContract.identityPending classifier contract) then
+                        catalog.PendingCallables.Remove typeId |> ignore
+
+                    None
+            | _ ->
+                catalog.PendingCallables.Remove typeId |> ignore
+                None)
+
+    // Callable identity is keyed by the completed contract: an unannotated callable and its
+    // equivalent annotated spelling are one type (EL1, RE3). A reading that is missing or
+    // still undetermined keeps the spelling (EL1 rule 3).
+    let tryCallableByShape catalog builtins contract =
+        match catalog.CallablesByShape.TryGetValue(completedCallable catalog builtins contract) with
         | true, identity -> Some identity
         | _ -> None
 
@@ -319,10 +402,16 @@ module SemanticTypeCatalog =
     // IR adapters already own these identities and need no fabricated source
     // definition. Source definitions remain in their existing publication table.
     let registerCallableIdentity catalog typeId contract =
+        registerBorrowType catalog typeId (BorrowLender None)
         catalog.CallablesById[typeId] <- contract
         catalog.CallablesByShape[contract] <- typeId
 
     let registerTupleIdentity catalog typeId elements =
+        registerBorrowType
+            catalog
+            typeId
+            (BorrowComposite(false, false, elements |> List.mapi (fun index value -> string index, value), [], elements))
+
         catalog.TuplesById[typeId] <- elements
         catalog.TuplesByShape[elements] <- typeId
 
@@ -331,6 +420,7 @@ module SemanticTypeCatalog =
     // Source import construction retains its stricter duplicate-shape admission.
     let registerDefinition catalog (definition: SemanticTypeDefinition) =
         catalog.DefinitionsById[definition.TypeId] <- definition
+        registerBorrowType catalog definition.TypeId (SemanticBorrowTypes.describe definition)
 
         match definition.Kind with
         | CallableType contract -> registerCallableIdentity catalog definition.TypeId contract
@@ -420,10 +510,14 @@ module SemanticTypeCatalog =
 
             catalog.Foreign.Add created
             catalog.DefinitionsById.Add(typeId, created)
+            registerBorrowType catalog typeId (SemanticBorrowTypes.describe created)
             catalog.ForeignByShape.Add((convention, parameters, result), created)
             typeId, context
 
     let requestCallable catalog context contract =
+        let classifier = callableClassifierOf catalog (SemanticContext.builtins context)
+        let contract = CallableContract.identity classifier contract
+
         match catalog.CallablesByShape.TryGetValue contract with
         | true, existing -> existing, context
         | _ ->
@@ -434,7 +528,12 @@ module SemanticTypeCatalog =
 
             catalog.Callables.Add created
             catalog.DefinitionsById.Add(typeId, created)
+            registerBorrowType catalog typeId (SemanticBorrowTypes.describe created)
             registerCallableIdentity catalog typeId contract
+
+            if CallableContract.identityPending classifier contract then
+                catalog.PendingCallables.Add typeId |> ignore
+
             typeId, context
 
     let requestTuple catalog context elements =
@@ -460,6 +559,7 @@ module SemanticTypeCatalog =
             let created = definition typeId "<tuple>" (TupleType elements) false fields
             catalog.Tuples.Add created
             catalog.DefinitionsById.Add(typeId, created)
+            registerBorrowType catalog typeId (SemanticBorrowTypes.describe created)
             registerTupleIdentity catalog typeId elements
             typeId, context
 
@@ -631,3 +731,411 @@ module SemanticTypeCatalog =
     let registerConstantArgument catalog (argument: SemanticConstantArgument) =
         catalog.ConstantArgumentsById[argument.TypeId] <- argument
         catalog.ConstantArgumentsByTerm.TryAdd(argument.Term, argument) |> ignore
+
+    // Declarations may intern a callable before its nominal inputs are complete.
+    // Close those readings without forcing a definition, then merge the structural
+    // parents whose keys changed. The transient forest is discarded after every
+    // catalog index is rebuilt; callers must rewrite their owned references with
+    // the returned representative maps before resuming declaration/body work.
+    let internal completeIdentities catalog builtins checkWork =
+        let parents = Dictionary<TypeId, TypeId>()
+
+        let root value =
+            let mutable current = value
+            let path = ResizeArray<TypeId>()
+
+            while parents.ContainsKey current do
+                checkWork ()
+                path.Add current
+                current <- parents[current]
+
+            for item in path do
+                parents[item] <- current
+
+            current
+
+        let maps () =
+            { SemanticIdentity.empty with
+                Types =
+                    parents.Keys
+                    |> Seq.toList
+                    |> List.map (fun value -> value, root value)
+                    |> Map.ofList }
+
+        let merge left right =
+            let left, right = root left, root right
+
+            if left = right then
+                false
+            else
+                // Imported IDs are reserved before source IDs. Keeping the first
+                // identity preserves that already authenticated representative.
+                let first, later = min left right, max left right
+                parents[later] <- first
+                true
+
+        let callableRows =
+            catalog.CallablesById
+            |> Seq.map (fun (KeyValue(id, value)) -> id, value)
+            |> Seq.toList
+
+        let tupleRows =
+            catalog.TuplesById
+            |> Seq.map (fun (KeyValue(id, value)) -> id, value)
+            |> Seq.toList
+
+        let definitions = catalog.DefinitionsById.Values |> Seq.toList
+        let arrays = catalog.ArraysById.Values |> Seq.toList
+        let constructors = catalog.ConstructorsById.Values |> Seq.toList
+        let applications = catalog.ApplicationsById.Values |> Seq.toList
+        let constants = catalog.ConstantArgumentsById.Values |> Seq.toList
+        let selectedForeign = catalog.ForeignByShape.Values |> Seq.toList
+        let selectedArrays = catalog.ArraysByShape.Values |> Seq.toList
+        let selectedConstructors = catalog.ConstructorsByShape.Values |> Seq.toList
+        let selectedApplications = catalog.ApplicationsByShape.Values |> Seq.toList
+        let selectedConstants = catalog.ConstantArgumentsByTerm.Values |> Seq.toList
+
+        let classifier maps =
+            let views =
+                catalog.BorrowTypes
+                |> Seq.map (fun (KeyValue(id, value)) ->
+                    SemanticIdentity.typeId maps id, SemanticIdentity.borrowView maps value)
+                |> Map.ofSeq
+
+            let arrays =
+                arrays
+                |> List.map (SemanticIdentity.array maps)
+                |> List.map (fun value -> value.TypeId, value)
+                |> Map.ofList
+
+            let applications =
+                applications
+                |> List.map (fun value ->
+                    SemanticIdentity.typeId maps value.TypeId,
+                    { TypeId = SemanticIdentity.typeId maps value.TypeId
+                      TemplateTypeId = SemanticIdentity.typeId maps value.TemplateTypeId
+                      Arguments = List.map (SemanticIdentity.typeId maps) value.Arguments })
+                |> Map.ofList
+
+            callableClassifier
+                catalog
+                builtins
+                (fun typeId -> Map.tryFind typeId views)
+                (fun typeId -> Map.tryFind typeId arrays)
+                (fun typeId -> Map.tryFind typeId applications)
+
+        // Existing represented aliases retain their established selection unless
+        // EL1 completion changes a component key. This pass replaces identities
+        // created by incomplete readings, not unrelated import alias policy.
+        let mutable changedIdentity = false
+
+        let group changed (rows: (TypeId * 'Shape * bool) list) =
+            rows
+            |> List.groupBy (fun (_, shape, _) -> shape)
+            |> List.iter (fun (_, entries) ->
+                if changed || entries |> List.exists (fun (_, _, changed) -> changed) then
+                    match entries with
+                    | (first, _, _) :: rest ->
+                        for later, _, _ in rest do
+                            if merge first later then
+                                changedIdentity <- true
+                    | [] -> ())
+
+        let mutable repeat = true
+
+        // ponytail: scan the finite catalog after each merge round; shared inference
+        // work accounting bounds this simple closure, without a second graph owner.
+        while repeat do
+            changedIdentity <- false
+            let current = maps ()
+            let classifier = classifier current
+            let mapType = SemanticIdentity.typeId current
+
+            group
+                true
+                (callableRows
+                 |> List.map (fun (id, contract) ->
+                     checkWork ()
+
+                     id,
+                     SemanticIdentity.callable current contract
+                     |> CallableContract.identity classifier,
+                     true))
+
+            group
+                false
+                (tupleRows
+                 |> List.map (fun (id, elements) ->
+                     checkWork ()
+                     let shape = List.map mapType elements
+                     id, shape, shape <> elements))
+
+            group
+                false
+                (definitions
+                 |> List.choose (fun value ->
+                     checkWork ()
+
+                     match value.Kind with
+                     | CFunctionPointerType(convention, parameters, result) ->
+                         let shape = convention, List.map mapType parameters, mapType result
+                         Some(value.TypeId, shape, shape <> (convention, parameters, result))
+                     | _ -> None))
+
+            group
+                false
+                (arrays
+                 |> List.map (fun value ->
+                     checkWork ()
+                     let mapped = SemanticIdentity.array current value
+                     let shape = mapped.ElementTypeId, mapped.Length
+                     value.TypeId, shape, shape <> (value.ElementTypeId, value.Length)))
+
+            group
+                false
+                (constructors
+                 |> List.map (fun value ->
+                     checkWork ()
+                     let mapped = SemanticIdentity.constructor current value
+                     let shape = mapped.TemplateTypeId, mapped.Arguments
+                     value.TypeId, shape, shape <> (value.TemplateTypeId, value.Arguments)))
+
+            group
+                false
+                (applications
+                 |> List.map (fun value ->
+                     checkWork ()
+                     let shape = mapType value.TemplateTypeId, List.map mapType value.Arguments
+                     value.TypeId, shape, shape <> (value.TemplateTypeId, value.Arguments)))
+
+            group
+                false
+                (constants
+                 |> List.map (fun value ->
+                     checkWork ()
+                     let shape = SemanticIdentity.scalarTerm current value.Term
+                     value.TypeId, shape, shape <> value.Term))
+
+            repeat <- changedIdentity
+
+        let current = maps ()
+        let fields = Dictionary<FieldId, FieldId>()
+        let cases = Dictionary<CaseId, CaseId>()
+
+        let definitionsById =
+            definitions |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+        let pairFields (left: SemanticField list) (right: SemanticField list) =
+            if
+                List.map (fun (value: SemanticField) -> value.Name) left
+                <> List.map (fun (value: SemanticField) -> value.Name) right
+            then
+                invalidOp "callable identity completion changed a represented field shape"
+
+            List.iter2
+                (fun (left: SemanticField) (right: SemanticField) ->
+                    if
+                        SemanticIdentity.typeId current left.Type
+                        <> SemanticIdentity.typeId current right.Type
+                    then
+                        invalidOp "callable identity completion changed a represented field type"
+
+                    if left.FieldId <> right.FieldId then
+                        fields[left.FieldId] <- right.FieldId)
+                left
+                right
+
+        for definition in definitions do
+            checkWork ()
+            let canonical = SemanticIdentity.typeId current definition.TypeId
+
+            if canonical <> definition.TypeId then
+                match Map.tryFind canonical definitionsById with
+                | Some target ->
+                    pairFields definition.Fields target.Fields
+
+                    if
+                        List.map (fun (value: SemanticCase) -> value.Name) definition.Cases
+                        <> List.map (fun (value: SemanticCase) -> value.Name) target.Cases
+                    then
+                        invalidOp "callable identity completion changed a represented case shape"
+
+                    List.iter2
+                        (fun (left: SemanticCase) (right: SemanticCase) ->
+                            cases[left.CaseId] <- right.CaseId
+                            pairFields left.Fields right.Fields)
+                        definition.Cases
+                        target.Cases
+                | None when definition.Fields.IsEmpty && definition.Cases.IsEmpty -> ()
+                | None -> invalidOp "callable identity completion lost a represented parent"
+
+        let current =
+            { current with
+                Fields = fields |> Seq.map (fun (KeyValue(id, value)) -> id, value) |> Map.ofSeq
+                Cases = cases |> Seq.map (fun (KeyValue(id, value)) -> id, value) |> Map.ofSeq }
+
+        let classifier = classifier current
+
+        let complete contract =
+            SemanticIdentity.callable current contract
+            |> CallableContract.identity classifier
+
+        let current =
+            { current with
+                CallableContracts =
+                    callableRows
+                    |> List.map (fun (id, value) -> SemanticIdentity.typeId current id, complete value)
+                    |> Map.ofList }
+
+        let definition value =
+            SemanticIdentity.definition current value
+
+        let representatives getId values =
+            values
+            |> Seq.filter (fun value -> SemanticIdentity.typeId current (getId value) = getId value)
+            |> Seq.toList
+
+        let replace (table: Dictionary<'Key, 'Value>) rows =
+            table.Clear()
+
+            for key, value in rows do
+                checkWork ()
+                table[key] <- value
+
+        let replaceValues (values: ResizeArray<'Value>) getId rewrite =
+            let rows = representatives getId values |> List.map rewrite
+            values.Clear()
+            values.AddRange rows
+
+        replace
+            catalog.DefinitionsById
+            (representatives (fun (value: SemanticTypeDefinition) -> value.TypeId) definitions
+             |> List.map (fun value -> value.TypeId, definition value))
+
+        replace
+            catalog.BorrowTypes
+            (catalog.BorrowTypes
+             |> Seq.toList
+             |> representatives (fun (KeyValue(id, _)) -> id)
+             |> List.map (fun (KeyValue(id, value)) -> id, SemanticIdentity.borrowView current value))
+
+        replace
+            catalog.CallablesById
+            (representatives fst callableRows
+             |> List.map (fun (id, value) -> id, complete value))
+
+        replace
+            catalog.CallablesByShape
+            (catalog.CallablesById
+             |> Seq.map (fun (KeyValue(id, value)) -> value, id)
+             |> Seq.toList)
+
+        replace
+            catalog.TuplesById
+            (representatives fst tupleRows
+             |> List.map (fun (id, values) -> id, List.map (SemanticIdentity.typeId current) values))
+
+        replace
+            catalog.TuplesByShape
+            (catalog.TuplesById
+             |> Seq.map (fun (KeyValue(id, values)) -> values, id)
+             |> Seq.toList)
+
+        replace
+            catalog.ForeignByShape
+            (selectedForeign
+             |> List.map (fun value -> catalog.DefinitionsById[SemanticIdentity.typeId current value.TypeId])
+             |> Seq.choose (fun value ->
+                 match value.Kind with
+                 | CFunctionPointerType(convention, parameters, result) ->
+                     Some((convention, parameters, result), value)
+                 | _ -> None)
+             |> Seq.toList)
+
+        let arrays =
+            representatives (fun (value: SemanticFixedArray) -> value.TypeId) arrays
+            |> List.map (SemanticIdentity.array current)
+
+        replace catalog.ArraysById (arrays |> List.map (fun value -> value.TypeId, value))
+
+        replace
+            catalog.ArraysByShape
+            (selectedArrays
+             |> List.map (fun value -> catalog.ArraysById[SemanticIdentity.typeId current value.TypeId])
+             |> List.map (fun value -> (value.ElementTypeId, value.Length), value))
+
+        let constructors =
+            representatives (fun (value: SemanticTypeConstructor) -> value.TypeId) constructors
+            |> List.map (SemanticIdentity.constructor current)
+
+        replace catalog.ConstructorsById (constructors |> List.map (fun value -> value.TypeId, value))
+
+        replace
+            catalog.ConstructorsByShape
+            (selectedConstructors
+             |> List.map (fun value -> catalog.ConstructorsById[SemanticIdentity.typeId current value.TypeId])
+             |> List.map (fun value -> (value.TemplateTypeId, value.Arguments), value))
+
+        let application (value: Application) =
+            { TypeId = SemanticIdentity.typeId current value.TypeId
+              TemplateTypeId = SemanticIdentity.typeId current value.TemplateTypeId
+              Arguments = List.map (SemanticIdentity.typeId current) value.Arguments }
+
+        let applications =
+            representatives (fun (value: Application) -> value.TypeId) applications
+            |> List.map application
+
+        replace catalog.ApplicationsById (applications |> List.map (fun value -> value.TypeId, value))
+
+        replace
+            catalog.ApplicationsByShape
+            (selectedApplications
+             |> List.map (fun value -> catalog.ApplicationsById[SemanticIdentity.typeId current value])
+             |> List.map (fun value -> (value.TemplateTypeId, value.Arguments), value.TypeId))
+
+        replace
+            catalog.RepresentedApplications
+            (catalog.RepresentedApplications.Values
+             |> Seq.toList
+             |> representatives (fun (value: SemanticTypeApplication) -> value.TypeId)
+             |> List.map (SemanticIdentity.application current)
+             |> List.map (fun value -> value.TypeId, value))
+
+        let constants =
+            representatives (fun (value: SemanticConstantArgument) -> value.TypeId) constants
+            |> List.map (SemanticIdentity.constantArgument current)
+
+        replace catalog.ConstantArgumentsById (constants |> List.map (fun value -> value.TypeId, value))
+
+        replace
+            catalog.ConstantArgumentsByTerm
+            (selectedConstants
+             |> List.map (fun value -> catalog.ConstantArgumentsById[SemanticIdentity.typeId current value.TypeId])
+             |> List.map (fun value -> value.Term, value))
+
+        replace
+            catalog.ParametersById
+            (catalog.ParametersById.Values
+             |> Seq.toList
+             |> List.map (SemanticIdentity.parameter current)
+             |> List.map (fun value -> value.TypeId, value))
+
+        replace
+            catalog.AssociatedConstantSignatures
+            (catalog.AssociatedConstantSignatures
+             |> Seq.toList
+             |> List.map (fun (KeyValue(key, (arity, valueType))) ->
+                 key, (arity, SemanticIdentity.typeId current valueType)))
+
+        replaceValues catalog.Foreign (fun (value: SemanticTypeDefinition) -> value.TypeId) definition
+        replaceValues catalog.Callables (fun (value: SemanticTypeDefinition) -> value.TypeId) definition
+        replaceValues catalog.Tuples (fun (value: SemanticTypeDefinition) -> value.TypeId) definition
+        replaceValues catalog.Arrays (fun (value: SemanticFixedArray) -> value.TypeId) (SemanticIdentity.array current)
+
+        replaceValues
+            catalog.Constructors
+            (fun (value: SemanticTypeConstructor) -> value.TypeId)
+            (SemanticIdentity.constructor current)
+
+        replaceValues catalog.GeneratedApplications (fun (value: Application) -> value.TypeId) application
+        current

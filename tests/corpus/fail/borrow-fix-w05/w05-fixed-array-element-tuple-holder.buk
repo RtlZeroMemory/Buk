@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM202 @ 11:40
-// expect-error: SEM202 @ 11:60
+// expect-error: SEM125 @ 11:40
+// Former oracle: SEM202 @ 11:60
 // Mirror of tests/borrow-matrix/w05/fixed-array-element-tuple-holder.buk.
 // W05: a fixed-array token inside a tuple field through a whole-holder alias; `W2(s.T.0[0], h.T.0[0])` is rejected (base: wrong code).
 module Main;
