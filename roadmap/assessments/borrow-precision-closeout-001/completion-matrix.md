@@ -216,4 +216,3 @@ Entry points for PR70, which adopts the completed catalog:
 | K4(a) fail-closed check | implemented-unverified | `reconcileCallableIdentities` and the binding seal raise an invariant failure on a provisional or retired identity; no corpus row trips it (run 0164e9e9) |
 | K4(e) G[T] -> G[Box[T]] | implemented-unverified | the virtual walk spends `VirtualSubstitutionBudget` and reads as unknown; GR1 rejects the program |
 | Failed hypothesis | recorded | Demand-completing a not-started nominal before interning gave a false SEM292 for an alias pair over a by-value cycle, so it was dropped for provisional interning plus reconciliation |
-

@@ -1,5 +1,5 @@
 // corpus: run
-// deps: 
+// deps:
 // expect-exit: 49
 // Exact surviving probe: tests/borrow-matrix/w05/fixed-array-element-other-index-valid.buk
 module Main;

@@ -1,5 +1,5 @@
 // corpus: run
-// deps: 
+// deps:
 // expect-exit: 42
 // Exact surviving probe: tests/borrow-matrix/g4b2b5/fresh-span-take-argument-valid.buk
 module Main;
