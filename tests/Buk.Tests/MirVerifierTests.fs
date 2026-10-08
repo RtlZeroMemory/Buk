@@ -642,7 +642,7 @@ type MirVerifierTests() =
     member _.``constructor capture transfer must follow call operands``() =
         let bound =
             Helpers.bind
-                "module Main; struct Output { Work: func take(): usize; Tag: i32; } func Later(divisor: i32): i32 { return 42; } func Invoke(take action: func take(): usize): usize { return action(); } func Make(take incoming: OwnedArray[i32]): usize { let tag = Later(1); let output = Output { Work: [take incoming] || incoming.Count(), Tag: tag }; output.Tag; return Invoke(take output.Work); } export func Main(): i32 { return 42; }"
+                "module Main; struct Output { Action: func take(): usize; Tag: i32; } func Later(divisor: i32): i32 { return 42; } func Invoke(take action: func take(): usize): usize { return action(); } func Make(take incoming: OwnedArray[i32]): usize { let tag = Later(1); let output = Output { Action: [take incoming] || incoming.Count(), Tag: tag }; output.Tag; return Invoke(take output.Action); } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context

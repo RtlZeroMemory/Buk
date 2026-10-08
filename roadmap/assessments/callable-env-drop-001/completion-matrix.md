@@ -1,93 +1,332 @@
 # CALLABLE-ENV-DROP-001 completion matrix
 
-Status of 8 October 2026, third writer, Phase B checkpoint at rotation. Nothing here is a landing
-claim. "Base" means the slice's base: integration `19ad0512` merged into the slice
-(`384a0288`), built in a separate worktree (`ced-base-384a`) and run with the same
-selections as the branch.
+Status of 8 October 2026, fourth writer, at READY. "Base" means the ERA1 integration tip that
+the branch last merged (`6f4e3550`, worktree `ced-base-6f4e`), built, granted and run with the
+same selection as the branch, unless a row names the earlier bases: `ced-base-384a` (the
+original slice base, integration `19ad0512` merged into the slice at `384a0288`) and
+`ced-base-3e1d` (Phase A plus the first integration merge, the "before Phase B" state).
 
-**Checkpoint state (third writer).** Phase A is implemented and green against the base:
-no test fails on the branch only (K43b selections below), and the five fixes made after
-those runs were re-run (see "Phase A green re-run"). `format` is applied. `check` passes
-every step except one architecture gate, OwnershipDefinitionGateTests "the effect walkers
-classify operators only through the primitive effect table" (`BoundFlow.fs`, which this
-slice does not touch), which fails on the base identically. `test -Affected` cannot
-narrow (`Syntax.fs` and the integration base's Std.Kernel edits require the full suite).
+## Summary
 
-## Phase B checkpoint (third writer, at rotation)
+Phase A and Phase B are implemented (spec "Two phases", amendments 1–4, K43a, K44). An
+unmarked `func take` value is a storage owner whose obligation-free environment is reclaimed
+exactly once through the descriptor's cleanup word on every end of ownership other than a
+Take invocation (CE1); `must_drop func take` is the obligation permission, a MustDrop root
+under the existing law (CE2, CE3, CE9); environment classes come from the captured types
+(CE4); `@default_noop` admits an unmarked callable payload by type (CE5); `use` takes an
+annotation (CE6); the Std one-shot callbacks are `must_drop` (CE7, Runtime `Scope.Spawn`
+excepted by K44); SEM418/SEM419 are new and SEM321 is retired (CE8). Every acceptance item
+has a row below with its before and after result and a disposition. Deferrals: O22 waits on
+the integration must-fix A35 (REPAIR), O24 and the runtime Scope cells moved to
+ASYNC-SCOPES-001 (K44, NEW); `erased-interface-owner` and B9 are N/A (no owned erased
+callable or interface value exists today).
 
-**Merges and Step 0.** The branch merged `origin/slice/era1-integration-001` twice (merge
-commits): at `8ce6c44e` (A23/A24 placement, A25, A27; commit `3e1dedb6`) and at `a709a625`
-(A12-A14, A28-A33, A33 included; commit `cc644aa1`). Step 0's prerequisite re-run on the
-first merged base (probes `.buk/impl-probes/s0*.buk`, the appendix A shapes as written):
-A-1 42, A-2 42, A-3 42, A-4 SEM349 @ 27:9 at the `await` (A24's located rejection), A-5 42,
-P15 42, P16 42. Phase B is unblocked.
+Merges of `origin/slice/era1-integration-001` (merge commits, never rebases): `3e1dedb6`
+(at `8ce6c44e`: A23/A24 placement, A25, A27), `cc644aa1` (at `a709a625`: A12-A14,
+A28-A33), `2eccbb82` (at `6f4e3550`: A26, A28, the A33 size-ceiling repair `a27c374a`).
 
-**Phase B implemented (commits `b6469340`, `694f5bbd`).**
-- Step 2: `classifyType` makes an unmarked `func take` StorageReclaim and a repeatable callable
-  none; `CallableEnvironmentObligation` is deleted. The CE5 value proof
-  (`OwnershipObligations.expressionObligationFree`) uses the CE4 classifier (a type parameter
-  fails closed in DeclarationCompletion, which has no MustDrop scope).
-- Step 3: SEM321 deleted with its machinery (`requireDischarge`, `storedClosureProblem`,
-  `storedClosureResult`, `owningClosureEnvironment`, `BoundFlow.owningClosureCandidates`/
-  `movedLocal`/`storedComponents`, `LocalBinding.CallableEnvironmentObligation`, A31's
-  `binaryStoresOperand` whose one consumer it was); `canImplicitlyRetire` admits unmarked
-  callables in the binder, `HirTypes` and MIR (`retirable`); CE5 by type in
-  `ensureDefaultNoopConformance` and in `ProjectionConformanceVerify`'s default-noop check.
-- Step 4: `MirStorageOwners` (moved from MirModel into MirFacts.fs) gains the callable root
-  (`CallableContract.storageRoot`); `MirFacts.storageReachableTypes` (the verifiers' set),
-  MirTransforms, MIR042 and LayoutPlan's `StorageTypes` read it; closure plans reclaim an
-  unmarked callable capture (`Reclaims`) and keep an action for a `must_drop` one; MIR079
-  rejects a semantic action in an unmarked closure's plan and accepts an unmarked callable
-  capture either reclaimed or disposed of by a moved `use` registration (one of the two).
-  MirAsync cancellation reclaims follow `storageOwnerTypes`; T9 holds through
-  `retiredByActions` (a rollback `MirCallableCleanup` retires the operand).
-- Step 5: `LlvmCleanup.reclaimValueWith` reclaims a callable through
-  `dischargeCallableEnvironment` (the one route; `emitClosureCleanup`'s inline copy deleted);
-  LayoutPlan's cleanup children skip empty fixed arrays, as the shared closure does.
-- Found and fixed in the feature: MIR057 internal error for a `use`-bound Take callable on a
-  failure edge (`MirCallContracts` now reads the expanded `MirCallableDischarge`); before,
-  `failure-edge-use` was MIR057 on the base and on Phase A.
-- Partial moves: the binder rejects moving `h.W` out of a Holder with a storage sibling
-  (SEM124, BF-G4A), pinned by the fail cell `invoke-field-sibling`; `h.W()` is not callable
-  syntax (SEM105).
+## Acceptance matrix
 
-**Early review folds (impl-early-s1/s2/s3).** Done: SEM418 checks every capture for a
-canonical cleanup first and fails closed on a missing capture record (s1 F1, s2 F5.5; cells
-`cleanup-order-*`); parameter and struct-field origins for SEM418's note (s1 F2, s2 F6; tests
-pending); no doubled note prefix; `callableStart` looks ahead for `func` (s1 F3; the
-identifier cell extension is pending); CE9 at projection admission (s2 F4; forgery test
-pending); projected callable roots from the contract (s2 F5.1); one reaching closure for
-LayoutPlan (s2 F5.2); MirStorageOwners in MirFacts (s2 F5.3); the witness comment (s2
-F5.4); `CallableIdentityFlags` replaces eight positional bools (s2 F5.6); the five Std run
-cells (s3 F1: `thread-spawn-resource`, `thread-scope-child-resource`, `discharge-default`,
-`runtime-host-policy`; `thread-spawn-not-started` is covered by ThreadNativeFixtureTests
-"Thread rejected Work cleans captured resource without invoking body", which counts the
-cleanup on platform and allocation start failures, since a corpus run cannot force a start
-failure); a counted cleanup cell (`must-drop-counted-cleanup`, Shared/Atomic counter); B3's
-List instance; the A33 cell `must-drop-use-across-panic`. Pending: see the handoff
-(`.buk/rotation/handoff-g4.md`).
+Cells live in `tests/corpus/{run,fail}/callable-env-drop/`. "Before" is the cell on the
+Phase A state (`ced-base-3e1d`, run `ebdc4e91`, per-cell records in
+`.buk/impl-evidence/phase-b-cells-before.txt`) or, for the Phase A cells, on the original
+base (`.buk/impl-evidence/phase-a-cells-before.txt`; a cell that spells `must_drop` or an
+annotated `use` does not parse there). "After" is the final branch run (all pass). 103 is the
+process exit's storage-leak report.
 
-**Phase B cells.** 57 run and 56 fail cells under `callable-env-drop/` pass (run
-`fa2fb7d6`, 113/113, before `must-drop-use-across-panic`, which ran 42 as a probe). "Before"
-for every cell on the Phase A state (`ced-base-3e1d` = `3e1dedb6`, run `ebdc4e91`):
-`.buk/impl-evidence/phase-b-cells-before.txt`. K39 shapes exited 103 there (`param-drop`,
-`param-drop-nested`, `param-conditional-false`, `holder-field`, `call-result-unused`,
-`discard`, `var-overwrite`, `generic-drop`, `generic-container`, `generic-take-capture-list`);
-A20 shapes and the storage variants were SEM321; `failure-edge-use` MIR057 and
-`cleanup-order-resource-first` MIR079 (internal errors); `cleanup-order-thread-spawn`
-compiled (a capture without canonical cleanup was admitted into Thread work);
-`discharge-default` SEM144. The Std cells, the async Copy cells and
-`async-call-result-storage` already passed on the Phase A state. `erased-interface-owner` is
-N/A: `Box[erased I]` is unimplemented (only borrowed `erased I` parameters exist), so no
-owned erased interface value can hold a callable; B9 likewise N/A unless erased callable
-types parse (unchecked).
+### Storage reclaim (run, exit 42)
 
-**Last comparison.** Broad focused selection (callable/closure/MIR/projection/foundation
-F# classes and the closure corpus dirs) on the Phase B core: branch `4fa675f0` against base
-`08dda8ed` (`ced-base-3e1d`): 0 branch-only failures after the note-prefix test update
-(compare.py and compare_corpus.py).
+| Cell | Before | After / disposition |
+| --- | --- | --- |
+| `param-drop` (P1) | 103 | 42 |
+| `param-drop-nested` | 103 | 42 |
+| `param-invoke` | 42 | 42 |
+| `param-conditional-true` / `-false` | 42 / 103 | 42 / 42 |
+| `holder-field` (P12) | 103 | 42 |
+| `holder-field-literal` | SEM321 @ 21:25 | 42 |
+| `a20-box-payload`, `a20-let-control`, `a20-let-into-field`, `a20-list-element`, `a20-tuple-element`, `a20-union-payload` | SEM321 each (moved from `fail/closure-obligation/`) | 42 each |
+| `a20-field-without-obligation` | 42 | 42 (moved, comment updated) |
+| `union-tuple-array` | SEM321 ×4 | 42 |
+| `box-list-elements` | SEM321 ×3 | 42 |
+| `local-let` | SEM321 @ 20:5 | 42 |
+| `call-result-unused` (P20) | 103 | 42 |
+| `discard` | 103 | 42 |
+| `var-overwrite` (P21) | 103 | 42 |
+| `field-overwrite` (`h.W = ...` through `change`, `MutView.Set`) | SEM203, SEM321 ×2 | 42 |
+| `pattern-binding` (match arm, tuple destructure) | SEM321 ×2 | 42 |
+| `invoke-field-sibling` | SEM321 @ 23:25 | the located partial-move rejection the spec allows: fail cell, SEM124 (moving `h.W` out of a Holder with a storage sibling, BF-G4A); `h.W()` is not call syntax (SEM105) |
+| `generic-drop` (P19) | 103 | 42 |
+| `generic-container` | 103 | 42 |
+| `return-early-break` | SEM321 ×2 | 42 |
+| `failure-edge-use` | internal MIR057 | 42 (MIR057 fixed in the feature, `MirCallContracts` reads the expanded `MirCallableDischarge`) |
+| `failure-before-entry` | 42 | 42 |
+| `copy-borrow-captures` | 42 | 42 |
+| `capture-free` | 42 | 42 |
+| `move-only-capture` (N3) | 42 | 42 |
+| `erased-interface-owner` | — | N/A: `Box[erased I]` is unimplemented (only borrowed `erased I` parameters exist), so no owned erased interface value can hold a callable |
 
-## Phase A items (spec "Two phases", amendments s2-N1, ced-final F1, K43a, K44)
+### Async placement (run, exit 42, or the located rejection A24 chose)
+
+| Cell | Before | After |
+| --- | --- | --- |
+| `async-field-copy` / `-storage` | 42 / SEM321 | 42 / 42 |
+| `async-union-copy` / `-storage` | 42 / SEM321 | 42 / 42 |
+| `async-list-copy` / `-storage` | 42 / SEM321 | 42 / 42 |
+| `async-call-result-copy` / `-storage` | 42 / 42 | 42 / 42 |
+| `async-loop-copy` / `-storage` (fail cells) | SEM349 / SEM321 @ 31:24 | SEM349 @ 22:9 / @ 32:9, A24's located placement rejection (A-6) |
+
+### Obligation-carrying environments (run, exit 42)
+
+| Cell | Before | After |
+| --- | --- | --- |
+| `must-drop-use-param`, `must-drop-invoke-first`, `must-drop-forward`, `must-drop-use-local`, `must-drop-generic`, `must-drop-widening`, `obligation-carrier-capture`, `type-parameter-permitted` | did not parse on 384a (`must_drop`); 42 on the Phase A state | 42 |
+| `must-drop-aggregate` | SEM321 @ 16:29 | 42 |
+| `must-drop-counted-cleanup` (cleanup counted once through a Shared/Atomic counter) | 42 | 42 |
+| `must-drop-use-across-panic` (s2 F1, A33) | internal MIR015 before A33 | 42 |
+| `thread-spawn-resource` | 42 | 42 |
+| `thread-spawn-not-started` | — | covered by ThreadNativeFixtureTests "Thread rejected Work cleans captured resource without invoking body" (both InlineData: platform and allocation start failures, cleanup once, body never run); a corpus run cannot force a start failure |
+| `thread-scope-child-resource` | 42 | 42 |
+| `runtime-scope-child`, `runtime-scope-capacity` | — | moved to ASYNC-SCOPES-001 (K44, NEW) |
+| `discharge-default` | SEM144 @ ? | 42 |
+| `runtime-host-policy` | 42 | 42 |
+
+### Rejections (fail; every header pins `@ line:col`)
+
+| Cell | After (pinned) | Before |
+| --- | --- | --- |
+| `param-obligation` | SEM418 @ 21:18 | compiled on 384a |
+| `param-resource-explicit`, `callkeep-obligation`, `let-immediate-invoke`, `inferred-capture`, `spawn-like-unmarked` (B6), `template-permitted-capture`, `type-parameter-unbounded` | SEM418 | compiled on 384a |
+| `payload-element-obligation-{union,tuple,box,list}`, `let-obligation` | SEM418 | SEM321 on 384a |
+| `use-annotation-obligation` | SEM418 | SYN078 on 384a |
+| `nested-must-drop-capture` | SEM418 "through callable 'job'" | did not parse |
+| `shared-capture` | SEM418 | internal HIR046 on 384a |
+| `no-canonical-cleanup` | SEM418 "no canonical cleanup" | did not parse |
+| `a20-struct-field` | SEM418 at `take items` | SEM321 @ 22:25 (23:25 in the original file) |
+| `cleanup-order-bare-first`, `cleanup-order-resource-first`, `cleanup-order-thread-spawn` (s1 F1: every capture checked for a canonical cleanup first, both orders and the Thread.Spawn site) | SEM418 @ 13:60 / 13:68 / 15:33 | Phase A state: SEM418 / internal MIR079 / compiled (a capture without canonical cleanup was admitted into Thread work) |
+| `type-parameter-literal` | SEM299 @ 10:17 | same |
+| `runtime-scope-resource-child` (K44) | SEM095 at `Spawn` | same |
+| `narrowing-coercion` / `narrowing-assignment` | SEM019 / SEM025 with the permission note | did not parse |
+| `change-slot-invariance`, `invariant-list` | SEM019 | did not parse |
+| `let-must-drop` | SEM166 @ 11:5 | did not parse |
+| `must-drop-falls-through` | SEM170 @ 7:56, the `return` exit (spec row corrected: "at the exit") | did not parse |
+| `must-drop-panic-edge` | SEM170 at `x + 1` | did not parse |
+| `must-drop-overwrite-local` / `-field` | SEM149 @ 8:5 / SEM203 @ 10:5 | did not parse |
+| `must-drop-unbounded-generic` | SEM095 @ 11:16 | did not parse |
+| `must-drop-fallible` | SEM174 @ 11:21 | did not parse |
+| `discharge-must-drop-slot` | SEM144 @ 12:1 | SEM144 on the Phase A state |
+| `conformance-drops-permission` | SEM100 | did not parse |
+| `repeatable-must-drop-{look,change}` | SEM419 | did not parse |
+| `extern-must-drop` | SYN106 @ 11:29 (+ the parser's recovery cascade SYN107-SYN109, SYN009, all pinned) | same parse |
+| `prefix-order-noalloc` / `-repeated` | SYN179 @ 8:18 / 8:20 (+ SYN180, SYN181 pinned) | same parse |
+| `use-annotation-mismatch` / `-scalar` | SEM022 @ 9:5 / SEM164 @ 8:5 | SYN078 |
+| `escape-change-field`, `escape-mutview-set`, `escape-returned-{box,option,union}`, `escape-returned-wrap` | SEM351 (BF-G12) at the escaping store or return, each pinned | SEM321 (SEM203 for the MutView one) |
+| `precedence-repeatable` / `-escaping` / `-environment` / `-frame-escape` | SEM227 @ 13:18 / SEM299 @ 13:17 / SEM418 / SEM351 @ 13:5 | first two same, third compiled |
+| `trusted-header-unmarked` | FfiTests theory (below), SEM306 for each of the four kinds | — |
+| `var-widening` | not a separate cell: an unannotated closure-literal `var` is SEM299, an annotated one is `narrowing-assignment`, and a `must_drop` `var` is SEM166 first | — |
+
+### Boundaries and grammar
+
+| Item | Evidence | State |
+| --- | --- | --- |
+| B1 null cleanup word folds | BackendTests "a capture-free closure reclaim folds to no cleanup call" (O2 build: the raw IR has the guarded indirect call, the optimized IR none; runs 42) | done |
+| B2 callable capture with a capture-free value is storage-only | `run/.../callable-capture-storage-only` | done (42; 42 before) |
+| B3 unbounded generic Take capture | `generic-take-capture-list` (103 before) and `-scalar` | done |
+| B4 zero-iteration loop and `break` | `loop-zero-and-break` (SEM321 ×2 before) | done |
+| B5 `escaping` unaffected | `precedence-escaping` (SEM299) | done |
+| B6 user Spawn-like unmarked | `spawn-like-unmarked` (SEM418) | done |
+| B7 `must_drop` as an identifier | `must-drop-identifier`: a local, a parameter (also of callable type, `must_drop: func(): i32`), a field and a function named `must_drop` (s1 F3) | done |
+| B8 printing | check output: SemanticClosureTests pins `'scoped must_drop func take(): i32 [noalloc nopanic notrap]'` (the display prints restrictions as a suffix for every callable type); hover: ProjectionFormatTests pins that source-free hover names the projected callable type by its structural key, which carries the flag (marked and unmarked keys differ); explain names types by their catalog name (no separate printer) | done; display form recorded |
+| B9 `Box[erased must_drop func take(): i32]` | erased callable types do not parse (`erased` takes only interfaces: SYN009/SYN007 probes `b9`, `b9b`) | N/A |
+
+### Exactly-once native oracles (RuntimeCancellationTests)
+
+| Rows | Test (theory) | State |
+| --- | --- | --- |
+| O1-O10, O15-O18 (24 InlineData: param drop/invoke, conditional true/false, var overwrite, struct field, union payload, Box, reserved List, nested drop/invoke, generic drop, failure-edge `use`, failure before entry, callee Panic, break, continue ×3, body fails, body panics, caller Panic, `MutView.Replace` then drop, field overwrite, match arm, tuple destructure) | "callable environments reclaim their storage exactly once on every exit" | pass: each tag released once, no duplicate, no allocation error (the environments' own blocks included), cleanup_count 0; Panic rows exit through a must-drop guard that checks the counts on the panic edge |
+| O19 | — | not a run: the located SEM124 rejection `invoke-field-sibling` |
+| O11-O14 | "must_drop callable environments clean up exactly once" (Resource + List captures; `use` in callee, invoked, forwarded twice, `use` across a controlled Panic) | pass: cleanup_count exactly 1, List released once |
+| O20 | "thread scope default discharge releases a rejected body's storage once" (capacity 1000000: backing refused, body never runs; capacity 1: body runs) | pass |
+| O21 | "callable environments held across await release once on completion and cancellation" (field, union, List, call result, unmarked local over an OwnedArray, `must_drop` local by `use`; FRAME_SLOTS 8 completes, 3 cancels while suspended: 12 rows) | pass; the loop shape is the located SEM349 (A-6) |
+| O22 | cancellation inside an awaited `w()` of a suspending Take callable | **blocked(A35)**: awaiting any suspending Take callable value is the internal "MIR052 taken callable has no canonical rollback place" (`MirTransforms.canonicalRollbackOrigins`), on `384a`, `3e1d` and the branch alike, whatever the environment (repro: `type Work = func take(): i32 suspends; let w: Work = [copy k, runtime] \|\| { await runtime.Yield(); return k; }; return await w();`, also through a `take w: Work` parameter or `use`). Integration must-fix A35 owns it; dependency(A35, integration), verdict REPAIR. The row is added once A35 lands. |
+| O23 | "thread spawn work releases its environment exactly once" (storage, resource) | pass |
+| O24 | — | moved to ASYNC-SCOPES-001 (K44, NEW) |
+
+### Verifier tripwires
+
+| Item | Test | State |
+| --- | --- | --- |
+| MIR042, unmarked callable owner | MirVerifierTests "unreclaimed callable storage owners are rejected at a controlled exit" (callable-local) | done |
+| MIR042, Holder with a callable field (reaching set) | same theory (holder-field); plus "an aggregate reaching a storage owner must be reclaimed on every exit" | done |
+| MIR055, dropped `must_drop` owner | MirVerifierTests "must_drop callable owners stay MustDrop to MIR verification" (marked row: MIR025/MIR055; unmarked twin admissible) | done |
+| MIR079, static `@cleanup` action in an unmarked plan | MirVerifierTests "an unmarked closure plan cannot run a static cleanup action" (the permission and root forged off a Resource-owning closure's type) | done |
+| MIR079, storage-only plan | MirBorrowTests "CodegenReady authenticates storage-only closure environment plans" (one `Reclaims` entry, no action; omitted and foreign reclaims rejected) | done |
+| HIR tripwire | MirVerifierTests "HIR rejects an unmarked closure type over an obligation capture" (HIR079) | done |
+| Classification rows in every layer | OwnershipAgreementTests "callable environment classes agree in every layer" (unmarked Take StorageReclaim, `must_drop` Cleanup, repeatable none, in binder `classifyType`, HIR MustDrop/Copy/retire facts and MIR `MustDropRoot`/`MirStorageOwners`; unbounded `T` capture storage-class and MustDrop-permitted `T` obligation-class through the shared classifier, the binder admitting the first and SEM418 at the second) and "callable roots agree with the obligation permission in every layer" | done; the instances of the unbounded template run in `generic-take-capture-list`/`-scalar` (a MIR-layer template row through the test pipeline is integration item A36, below) |
+
+### Projection and source-free
+
+| Item | Test | State |
+| --- | --- | --- |
+| Flag round trip and type key | ProjectionFormatTests "callable must_drop permission round-trips and keys the callable type" | done |
+| Root bits both ways, flipped flag | ProjectionHostileTests "callable must_drop permission and root bits cannot be forged in a projected type" | done |
+| CE9 at admission (s2 F4) | ProjectionHostileTests "a repeatable callable type cannot carry the must_drop permission in a projection" (a consistent identity key and root bits on a repeatable type are rejected; the same rewrite of a Take type is admitted) | done |
+| `param-drop`, `G[T]`, `param-obligation`, `must-drop-use-param` source free | ProjectionExecutionTests "callable must_drop permission is equal source free" (producer exports `Drop`, `G[T]`, `Hold`, `Keep[T]`; with and without the producer source: 42, 42, SEM418 at the same consumer span) | done |
+| CE5 by type through the projection | ProjectionExecutionTests "default noop capability is authenticated and equal source free" (an unmarked library callable type admits a storage-owning closure by type, 42 without leak) | done |
+
+### Message texts
+
+SemanticClosureTests: "SEM418 names the capture, its obligation path and the must_drop fix",
+"SEM418 relates the annotation, parameter or field that declares the expected type" (s1 F2,
+s2 F6: the related span is the `let` annotation, the callee's parameter for an argument, the
+struct field for a field initializer), "must_drop texts name the repeatable kind and the
+narrowing coercion" (SEM419, the SEM019 note, B8; one `note:` prefix only).
+
+## Early review folds (impl-early-s1/s2/s3, Phase A at `dda44971`)
+
+| Finding | Disposition |
+| --- | --- |
+| s1 F1 every capture checked | done: canonical cleanup checked for every obligation capture first, then the permission; cells `cleanup-order-*` (both orders, Thread.Spawn site) |
+| s1 F2 / s2 F6 note origins | done: argument (`headerParameterOrigins`) and struct-field (`fieldOrigin`) origins, no doubled prefix; SemanticClosureTests related-span test; alias and type-parameter origins are not emitted (structural identities): spec section 8 amended, decision log CE8 status, `compiler/diagnostics.md` |
+| s1 F3 `must_drop` identifier | done: `callableStart` lookahead; cell extended (parameter, callable-typed parameter, field, function) |
+| s1 F4 / s3 F2 trusted-header theory | done: FfiTests "trusted callback start headers must carry the must_drop permission" over retained-callback-start, structured-callback-scope, structured-child-start and runtime-host-entry (marked binds, unmarked SEM306), and runtime-scope-spawn keeps its base shape (K44) |
+| escaping-precedence pin | done (SEM299 @ 13:17) |
+| s2 F1 MIR015 across panic | A33 landed; cell `must-drop-use-across-panic` 42; O14 pass |
+| s2 F4 CE9 at admission | done (code and hostile test) |
+| s2 F5.1-F5.6 | done (projected roots from the contract; one reaching closure for LayoutPlan; MirStorageOwners in MirFacts; witness comment; missing capture record fails closed; `CallableIdentityFlags`) |
+| s3 F1 Std cells, O11-O14, O20, O23, B3 List, classification rows, MIR055 tripwire, counted cell | done (rows above) |
+| s3 F1 B9 | N/A (erased callable types do not parse) |
+| s3 F3 matrix prose | done: gate run `651a34bf`, slice tests `463f4ae4`; base non-corpus 3570 raw / 3500 dedup, branch 3577 raw; corpus 2016/2073 cases; the one branch-only failure of `67cc64e9` ("must_drop callable owners stay MustDrop to MIR flow verification") was rewritten as "... to MIR verification" and passes; base numeric JSON `.buk/impl-evidence/numeric-policy-base-384a.json`; `must-drop-falls-through` pins SEM170 at the exit |
+| s3 F4 pin positions | done: every fail cell's header pins `@ line:col` (15 cells pinned this generation, each verified at the intended token) |
+| s3 F5 rows | done: RuntimeCancellationTests "Change replacement ..." is verify-only and stays masked by C19 SEM416 on base and branch alike; the MirVerifierTests comment row (below); evidence IDs (Evidence) |
+| s3 F6 B8 | done (B8 row) |
+
+## Migration rows
+
+Grep-to-zero for the Std-returned work and body Discharge providers (spec migration table):
+every `Name(take x.Work` call with `,` or `)` after it resolves to a local `func Name`
+whose parameter list spells `must_drop`, and no `Discharge[scoped func take(change
+ThreadScope` remains. At Phase A: 173 `.buk` files with 362 calls and 11 F# files with 60
+calls, 0 unmarked receivers, 0 unmarked providers; rerun on the final branch (`grep0.py`): 188 files under `tests/` with 427 calls (corpus, borrow-matrix mirrors and F#) and none under `lib/`, 0 unmarked receivers, 0 unmarked providers. (The restored constructor-capture MIR test names its struct field `Action`, so the pattern does not take it for Std-returned work.)
+
+| Row | Phase | State |
+| --- | --- | --- |
+| Std-returned work helpers and `Discharge[scoped must_drop func take(change ThreadScope[...]) ...]` providers in corpus, borrow-matrix mirrors and F# files | A | done (grep-to-zero above; one receiver the first pattern missed, `InvokeAfter(take failure.Work, ...)` in `fail/memory-safety/structured-child-returned-work-beside-capture.buk`, was migrated) |
+| FfiTests `Trusted.Thread` mirror; AsyncExecutionTests and ProjectionConcurrencyTests `RuntimeHost` mirrors | A | done |
+| ProjectionConcurrencyTests body callable expects `MustDrop = true` | A | done |
+| CheckedArithmeticNativeTests "erased constants preserve immediate closure discharge" → "erased constants preserve closure use registration" | A | done; three rows 42 (base: the old name, one 42 and two SEM321 rows) |
+| MirVerifierTests "ownership-bearing closure environments require use on every terminal path" → "must_drop closure locals require use on every terminal path" (+ `use` twin) | A | done |
+| MirVerifierTests "constructor storage transfer must follow call operands" | B | done: back to its pre-A20 closure form and name, "constructor capture transfer must follow call operands" (a storage-capturing closure in a field is admitted again; the forged MIR places a call after the closure's Take capture: MIR056) |
+| MirVerifierTests "interface dispatcher composes block capture disposition" | A | `must_drop` marked; fails on base and branch alike (C19 SEM416) |
+| MirAsyncTests "repeatable retained closure generations reject before aliasing cleanup or frame reuse" | A/B | owned row SEM166 (A); storage twin (B): a per-iteration storage closure kept across the `await` reaches CodegenReady (A23/A24's generation rule) |
+| MirAsyncTests "Take nested closures across await retain every environment" | B | done: the outer plan has no action and one `Reclaims` entry of the inner unmarked `Work` (the base test had no plan assertion; added) |
+| MirBorrowTests "Take capture disarms caller cleanup only at construction" | A | done |
+| MirBorrowTests "CodegenReady authenticates closure environment cleanup plans" | A/B | marked (A); storage variant (B) as the separate test "CodegenReady authenticates storage-only closure environment plans" |
+| NativeCallableTests "independent packages ..." and "transferred callable captures preserve backing and cleanup once" | A | done |
+| ClosureContextTests "principal Take capture transfers a custom cleanup owner whole" | A | done |
+| SemanticExplanationTests (two tests) | A | done (explain over `must_drop` sources) |
+| BlockClosureTests (two tests), NativeExecutionTests "whole call inference ..." | A | marked; fail on base and branch alike (C19 SEM416) |
+| ResidualCaptureNativeTests `captures` group (K43a) | A | done; stops at the base's C19 SEM416, as on base |
+| SemanticFoundationNativeTests "default noop callable evidence is exact owned environment evidence" (K43a) | A | done |
+| SemanticFoundationTests "generic lexical conformance matches nested callable contracts exactly" (K43a; invocation-mode row in B) | A/B | done |
+| SemanticFoundationTests "default noop rejects storage and reference-count obligations" | — | unchanged (non-callable payloads), passes |
+| ProjectionExecutionTests "default noop capability is authenticated and equal source free" (K43a; by-type row in B) | A/B | done |
+| RuntimeCancellationTests "Change replacement has one final caller owner on completion and cancellation" | — | verify only: masked by C19 SEM416 on base and branch alike; its `RejectedBodyDischarge` pattern runs in `runtime-host-policy` and in the O21 oracle (passing) |
+| panic-edge cells | A | done (`implicit-take-capture-consumed-first` 42; `implicit-take-capture-across-call` SEM170 moved 22:59 → 22:69, the same `PanicBefore(flag)` token) |
+| g12 cells and their three borrow-matrix mirrors | A | done (mirrors byte-identical apart from headers; the two run cells stop at the base's C19 SEM416 as on base) |
+| `fail/closure-obligation/a20-struct-field.buk` → `fail/callable-env-drop/` | A | done (SEM418) |
+| The six A20 Box cells and the A20 run cell → `run/callable-env-drop/` | B | done (42; `closure-obligation/` deleted) |
+| The SEM321 carve-out → `let-immediate-invoke` | A | done (SEM418) |
+| Catch-all (s3-N2): A33's `run/closure-environment/use-callable-panic-edge-taken.buk` and `-taken-capture.buk`, which arrived with the integration merge `cc644aa1` | B | SEM418 after the merge; their `Run(take j: ...)` parameter now spells `must_drop` (the closure takes a `@must_drop` Resource); 101 and 42 as their headers state |
+
+## Evidence
+
+- **Final focused branch run** (after merge `2eccbb82`, granted): run `6c4e7860`, 2045
+  results, 1889 passed, 156 failed. The selection: the callable-env-drop, closure-environment,
+  panic-edge, borrow-fix-g12, store-reclaim and memory-safety-003 corpus dirs, and the F#
+  classes MirAsync, MirBorrow, MirVerifier, SemanticClosure, NativeCallable, ClosureContext,
+  SemanticFoundation*, CheckedArithmeticNative, ResidualCaptureNative, Projection*,
+  OwnershipAgreement, BlockClosure, Backend, FactProducerGate, SourceSyntax,
+  RuntimeCancellation, Ffi, ThreadNativeFixture, CallableIdentity, MustDropUse,
+  SemanticExplanation. Every test of the evidence plan passed (`evidence_claims.py`, no
+  problem). The failures sampled are the C19 SEM416 debt (g12 cells, NativeCallable,
+  ThreadNativeFixture snapshot rows, Projection* source-free rows). The base comparison
+  (`ced-base-6f4e`, same selection plus `closure-obligation/`) was running at rotation:
+  PENDING (handoff g5).
+- **Earlier comparisons.** Phase B core `4fa675f0` against `ced-base-3e1d`: 0 branch-only
+  failures (compare.py, compare_corpus.py). After the A33 merge (run `db368346`): one
+  branch-only failure, FactProducerGateTests "borrow functions stay within the size
+  ceiling", which A33's growth of `validExpandedCleanupInstruction` caused on the
+  integration tip itself (fixed upstream at `a27c374a`, merged in `2eccbb82`), and the two
+  A33 cells now migrated.
+- **evidenceClaims**: generator `.buk/impl-probes/evidence_claims.py <trx> [out.json]`
+  (ignored; modeled on RECURSIVE-STORAGE-001's). It maps the seven
+  `CALLABLEENVDROP001.*` IDs, the two std rows and the `state:implemented` claim
+  (storage-reclaim corpus + exactly-once oracles) to exact TRX names and fails on a missing
+  or non-passing test. Draft from the focused run:
+  `.buk/impl-evidence/evidence-claims-draft.json` (43, 17, 64, 40, 4, 11, 5; std 5 and 1;
+  state 83 tests). The S3 run's TRX must regenerate it (corpus shard class names follow
+  the case list).
+- **Ledgers**: `status/language-capabilities.json` row `lang.callable-environment-disposal`
+  (implemented; depends on `lang.mustdrop-use-static-cleanup` and `lang.ownership-modes`;
+  blockers ASYNC-SCOPES-001 (K44) and CallableBox; seven evidence IDs);
+  `status/stdlib-capabilities.json` `std.advanced-concurrency` and `std.async-core` gain
+  `CALLABLEENVDROP001.must-drop-corpus` (states unchanged). The ledger schema has no notes
+  field, so `lang.mustdrop-use-static-cleanup` is named by the new row's dependency only.
+  `compiler-architecture.json` and `compiler-primitives.json`: no change (no file added).
+- **Evidence bindings** (spec "Evidence bindings"): the panic-edge cells keep their paths,
+  so `MUSTDROPPANICEDGE001.take-parameter-panic-edge-corpus` names are unchanged; the
+  renamed F# tests (CheckedArithmeticNativeTests "... closure use registration",
+  MirVerifierTests "must_drop closure locals require use ...", "constructor capture transfer
+  ...") are not named by the CORECLOSURE001 IDs in the repository; their historical
+  receipts are not re-certified (validation policy).
+
+## Performance
+
+- Numeric policy: Phase A measured (base 384a mirWork 9757663, importedBytes 13500167;
+  branch 9757663 / 13500327, +160 for the projected `must_drop` flags). After Phase B and the
+  last merge: `grants` reported compliant=True; the mirWork/importedBytes re-measure
+  (`pwsh ./tools/buk.ps1 numeric-policy -Strict -Output <json>`) is PENDING (handoff g5).
+  Limits unchanged (MaxMirWork 10000000).
+- bsum native size: `Buk.Bsum.exe` 237,568 bytes on the Phase A state (`3e1d`) and on the
+  Phase B core (`4fa675f0`): unchanged, as expected (bsum has no closures). Final remeasure
+  PENDING.
+
+## Flagship use (P3)
+
+Checked on the merged base: the ten `.buk` sources of `dogfood/bsum`, `dogfood/Rift` and
+`dogfood/Weave` contain no closure literal, no `func take` and no callable type (grep for
+`||`, `func take`, `func(`: zero matches). No natural one-shot callback exists, so the
+waiver "no natural use in flagship/dogfood" stands; the Std concurrency migration (CE7) is
+the first real use.
+
+## Found during implementation
+
+- Fixed in the feature: MIR057 for a `use`-bound Take callable on a failure edge
+  (`failure-edge-use`).
+- Reported, not fixed here (integration):
+  - A35: awaiting any suspending Take callable value is the internal MIR052 (O22 above).
+  - A36: `Helpers.codegenReadySource`/`tryAdmitSemanticGenericUnchecked` reject a template
+    closure with a Take capture of `T` (`func Hold[T](take t: T): i32 { return Drop([take
+    t] || 1); }`) as "MIR079 invalid callable closure" at SemanticGeneric verification,
+    while `bukc build` compiles and runs the same program (base `384a` identical). No cell
+    depends on it; the OwnershipAgreementTests classification row keeps its MIR layer on
+    non-generic types for that reason.
+  - HIR048 for `job(x + 1)` on a `func take` parameter; MIR079 for a closure taking an
+    imported `@must_drop` type with exported `@cleanup` across packages; stale locks (A32);
+    the effect-walker gate (A31). A `Thread.Scope` body taking a `use`-bound resource is
+    SEM174 for the capture (no verified disposition on Scope's failure edge).
+- SEM173: a `must_drop` closure argument must follow an argument that can exit (the
+  existing MustDrop transfer law; O14 binds `Big()` first). An unmarked storage closure is
+  not an owned-disposition transfer there (`ownedDispositionShape` counts builtin storage
+  owners), and the caller reclaims it when a later argument exits (O8, O9 pass).
+
+## Open for the owner (final report)
+
+CE2 and CE6 (flagged at design), CE7's AT4 amendment (decision log AT4 note).
+
+## Phase A record
+
+### Phase A items (spec "Two phases", amendments s2-N1, ced-final F1, K43a, K44)
 
 | Item | State | Where |
 | --- | --- | --- |
@@ -112,113 +351,10 @@ F# classes and the closure corpus dirs) on the Phase B core: branch `4fa675f0` a
 | Default witness disposal of a `must_drop` payload (CE5 D2) | done | `ConformanceBinding.defaultNoopImplementation` |
 | HIR ownership visits the structured-scope primitive's operands | done | `HirOwnershipVerification.fs` |
 | HIR tripwire (SEM418 twin) | done | `HirExpressionVerification` (`obligationClassTakeCapture`, `HIR079 unmarked callable closure takes an obligation-carrying capture`) |
-| Shared MIR storage-owner predicate (no callable root) | done | `MirModel.fs` `MirStorageOwners`; `MirTransforms`, `LayoutPlan`, MIR042 |
+| Shared MIR storage-owner predicate (no callable root in Phase A) | done; Phase B moved it to `MirFacts.fs` and added the callable root | `MirStorageOwners`; `MirTransforms`, `LayoutPlan`, MIR042, `MirFacts.storageReachableTypes` |
 | `locks -Apply`, `grants` | done after every Std edit | |
-| Docs | done for Phase A: callables (spelling row, the obligation permission, the erased contract, the CE7 sentence), grammar, syntax, generics, ownership (MustDrop roots, the `must_drop` value proof and witness disposal), memory-storage, native-threading, runtime-async, synchronization, foundation API (section 7 signatures and its Runtime sentence), compiler diagnostics (Callable environments table), HIR, MIR, projection-interface; decision log CE2/CE7/CE8 (K44) and the AT4 note; ASYNC-SCOPES-001 (K44 deferral) | Phase B adds storage reclaim (sections 0 and 2), CE5's by-type default, SEM321's retirement and the ledgers |
+| Docs | done for Phase A: callables (spelling row, the obligation permission, the erased contract, the CE7 sentence), grammar, syntax, generics, ownership (MustDrop roots, the `must_drop` value proof and witness disposal), memory-storage, native-threading, runtime-async, synchronization, foundation API (section 7 signatures and its Runtime sentence), compiler diagnostics (Callable environments table), HIR, MIR, projection-interface; decision log CE2/CE7/CE8 (K44) and the AT4 note; ASYNC-SCOPES-001 (K44 deferral) | Phase B added: callables (environment lifetime, storage reclaim), ownership (CE5 by type, callable storage owners), MIR, LLVM backend, diagnostics (SEM418 origins, SEM321 retired), decision log CE1-CE10 statuses, the ledgers, the spec status |
 | Numeric policy before/after | base (`ced-base-384a`, granted): mirWork 9757663, importedBytes 13500167, compliant; branch: mirWork 9757663 (unchanged), importedBytes 13500327 (+160, the `must_drop` flag in the projected Std.Thread and RuntimeHost callable types), compliant. Limits unchanged (MaxMirWork 10000000, MaxImportedBytes 128 MiB). The earlier "before" file (mirWork 14654) was a non-compliant run before grants (37 unqualified sources) and is not a measurement | `.buk/impl-evidence/numeric-policy-after.json` |
-
-## Migration rows
-
-| Row | Phase | State |
-| --- | --- | --- |
-| Std-returned work helpers and `Discharge[scoped must_drop func take(change ThreadScope[...]) ...]` providers: corpus and borrow-matrix files | A | done. Grep-to-zero (patterns: every `Name(take x.Work` call with `,` or `)` after it resolves to a local `func Name` whose parameter list spells `must_drop`; `Discharge\[scoped func take\(change ThreadScope`): 173 `.buk` files with 362 calls and 11 F# files with 60 calls, 0 unmarked receivers; 0 unmarked providers. One receiver the first pattern missed (`InvokeAfter(take failure.Work, change value)` in `fail/memory-safety/structured-child-returned-work-beside-capture.buk`) was migrated in this checkpoint |
-| The same in the F# files, `Dispatch` helpers in ThreadSpawnNativeTests/ThreadCrossingTests | A | done |
-| FfiTests `Trusted.Thread` mirror; AsyncExecutionTests and ProjectionConcurrencyTests `RuntimeHost` mirrors | A | done |
-| ProjectionConcurrencyTests body callable expects `MustDrop = true` | A | done |
-| CheckedArithmeticNativeTests "erased constants preserve closure use registration" | A | done; the three rows pass (base: the old name, one 42 and two SEM321 rows) |
-| MirVerifierTests "must_drop closure locals require use on every terminal path" (+ `use` twin) | A | done; passes |
-| MirVerifierTests "interface dispatcher composes block capture disposition" | A | `must_drop` marked; fails on base and branch alike (C19 SEM416) |
-| MirAsyncTests "repeatable retained closure generations ..." owned row SEM166 | A | done, passes; the storage twin is Phase B |
-| MirBorrowTests "Take capture disarms caller cleanup only at construction" | A | done, passes |
-| MirBorrowTests "CodegenReady authenticates closure environment cleanup plans" | A | done, passes; the storage variant is Phase B |
-| NativeCallableTests "independent packages ..." and "transferred callable captures ..." | A | done, pass |
-| ClosureContextTests "principal Take capture transfers a custom cleanup owner whole" | A | done, passes |
-| SemanticExplanationTests (two tests) | A | done, pass (explain over `must_drop` sources) |
-| BlockClosureTests (two tests), NativeExecutionTests "whole call inference ..." | A | marked; fail on base and branch alike (C19 SEM416) |
-| ResidualCaptureNativeTests `captures` group (moved to Phase A by K43a) | A | done: `use action: scoped must_drop func take(): i32 = ...`, nested `Invoke(must_drop func take action())`; the group now stops at the base's C19 SEM416 (`List[Resource].Create` without `try`), as on base |
-| SemanticFoundationNativeTests "default noop callable evidence is exact owned environment evidence" (K43a) | A | done, passes |
-| SemanticFoundationTests "generic lexical conformance matches nested callable contracts exactly" (K43a) | A | done, passes; the repeatable `LookWork` row stays unmarked (SEM419) |
-| ProjectionExecutionTests "default noop capability is authenticated and equal source free" (K43a) | A | done, passes: library `Work` marked, `Resource`'s cleanup exported (an importer cannot see a private `@cleanup`, so the capture has no canonical cleanup there, as `use` is SEM165), the SEM299 row on a local unmarked type; the by-type row is Phase B |
-| panic-edge cells | A | done: `run/panic-edge/implicit-take-capture-consumed-first.buk` 42; `fail/panic-edge/implicit-take-capture-across-call.buk` SEM170 moved from 22:59 to 22:69, the same `PanicBefore(flag)` token (the line gained `must_drop `) |
-| g12 cells and their three borrow-matrix mirrors | A | done: `type Work = must_drop ...`; `Pass` forwards with `return take work;` (the MustDrop return law, SEM120 otherwise, as for a `@must_drop` struct on base); `return-mustdrop-ownedarray-capture` uses `use w: Work = ...`; the two run cells stop at the base's C19 SEM416 as on base; mirrors byte-identical apart from headers |
-| `fail/closure-obligation/a20-struct-field.buk` | A | moved to `fail/callable-env-drop/a20-struct-field.buk`: SEM418 at the `take items` entry (base: SEM321 @ 23:25) |
-| The six A20 Box cells and the A20 run cell | B | done: moved to `run/callable-env-drop/a20-*.buk` (exit 42; SEM321 before), `closure-obligation/` deleted |
-| SemanticFoundationTests "generic lexical conformance ..." invocation-mode row | B | done: CE5 admits a repeatable payload by type, so the row now asks the provider question in the other direction (a repeatable provider does not serve a `must_drop` Take payload, SEM144); a by-type row binds |
-| The `Reclaims` plan assertions (MirAsyncTests "Take nested closures across await ...", MirBorrowTests storage variant), MirAsyncTests repeatable storage twin, MirVerifierTests "constructor storage transfer ..." comment, CE5's by-type ProjectionExecutionTests row | B | pending (handoff g4) |
-
-## Acceptance cells
-
-Before = the base compiler (`ced-base-384a`), recorded per cell in
-`.buk/impl-evidence/phase-a-cells-before.txt` (ignored). After = this checkpoint. A cell
-whose program uses `must_drop` or an annotated `use` does not parse on the base (SYN, or
-SYN078 for the annotated `use`). Before, for the cells that parse: `param-obligation`,
-`param-resource-explicit`, `callkeep-obligation`, `inferred-capture`,
-`let-immediate-invoke`, `precedence-environment`, `spawn-like-unmarked`,
-`template-permitted-capture` and `type-parameter-unbounded` compiled (the obligation was
-admitted into an unmarked type); `let-obligation` and the four `payload-element-obligation`
-cells were SEM321; `a20-struct-field` was SEM321 @ 22:25; `shared-capture` was an internal
-error (HIR046); `precedence-repeatable`, `precedence-escaping`, `type-parameter-literal`
-and `runtime-scope-resource-child` already gave their diagnostics; the run cells
-`capture-free`, `copy-borrow-captures`, `move-only-capture`, `must-drop-identifier` and
-`generic-take-capture-scalar` already ran 42.
-
-### Phase A fail cells (`tests/corpus/fail/callable-env-drop/`)
-
-| Cell | After (header, all passing) | Before |
-| --- | --- | --- |
-| `param-obligation` | SEM418 @ 21:18 | see "Before results" |
-| `param-resource-explicit` | SEM418 | |
-| `callkeep-obligation` | SEM418 | |
-| `payload-element-obligation-{union,tuple,box,list}` | SEM418 each | |
-| `let-obligation`, `let-immediate-invoke`, `use-annotation-obligation` | SEM418 | |
-| `inferred-capture` | SEM418 at the body's `take r` | |
-| `nested-must-drop-capture` | SEM418 "through callable 'job'" | |
-| `shared-capture` | SEM418 | |
-| `no-canonical-cleanup` | SEM418, "no canonical cleanup" variant | |
-| `type-parameter-unbounded` | SEM418 | |
-| `type-parameter-literal` | SEM299 | |
-| `spawn-like-unmarked` (B6) | SEM418 | |
-| `template-permitted-capture` | SEM418 at the template | |
-| `a20-struct-field` | SEM418 | |
-| `precedence-repeatable` / `-escaping` / `-environment` / `-frame-escape` | SEM227 / SEM299 (the escaping rule) / SEM418 / SEM351 | |
-| `narrowing-coercion` | SEM019 with the note | |
-| `narrowing-assignment` | SEM025 with the note | |
-| `change-slot-invariance` | SEM019 | |
-| `invariant-list` | SEM019 | |
-| `let-must-drop` | SEM166 | |
-| `must-drop-falls-through` | SEM170 at the exit (the spec row said SEM166; corrected) | |
-| `must-drop-panic-edge` | SEM170 at `x + 1` (the program binds `let y = x + 1;` before `job()`; `job(x + 1)` hits the base's HIR048, reported) | |
-| `must-drop-overwrite-local` | SEM149 | |
-| `must-drop-overwrite-field` | SEM203 | |
-| `must-drop-unbounded-generic` | SEM095 | |
-| `must-drop-fallible` | SEM174 | |
-| `conformance-drops-permission` | SEM100 (the existing conformance-signature mismatch) | |
-| `repeatable-must-drop-{look,change}` | SEM419 | |
-| `extern-must-drop` | SYN106 with the parser's recovery cascade (SYN107, SYN108, SYN109, SYN009), the same cascade as `scoped` there | |
-| `prefix-order-{noalloc,repeated}` | SYN179 with its recovery cascade (SYN180, SYN181) | |
-| `use-annotation-mismatch` | SEM022 | |
-| `use-annotation-scalar` | SEM164 | |
-| `runtime-scope-resource-child` (K44) | SEM095 at the `Spawn` call | SEM095 at the same place |
-
-`var-widening` is not a separate cell: an unannotated closure-literal `var` is SEM299,
-an annotated one is the adopted form `narrowing-assignment` covers, and a `must_drop`
-`var` is SEM166 first, so the widening direction cannot be written. The `escape-*`
-cells (storage captures escaping) and `discharge-must-drop-slot` are Phase B.
-
-### Phase A run cells (`tests/corpus/run/callable-env-drop/`), all exit 42
-
-`must-drop-use-param`, `must-drop-invoke-first`, `must-drop-forward`,
-`must-drop-use-local`, `must-drop-generic`, `must-drop-widening`,
-`obligation-carrier-capture`, `type-parameter-permitted` (an unscoped `Job`: a scoped one
-is SEM299 through `Hold`'s result, and the generic passes it on, since `use` of a bounded
-`W` is SEM165), `capture-free`, `copy-borrow-captures`, `move-only-capture` (N3),
-`must-drop-identifier` (B7), `generic-take-capture-scalar` (B3, `i32`).
-`must-drop-aggregate` needs SEM321's retirement (Phase A still reports SEM321 for a
-closure stored in a field) and moves to Phase B with the other storage and A20 cells.
-
-### Moved by K44 to ASYNC-SCOPES-001 (deferral verdict NEW)
-
-`runtime-scope-child`, `runtime-scope-capacity`, oracle O24.
 
 ### F# tests added in Phase A
 
@@ -235,7 +371,7 @@ closure stored in a field) and moves to Phase B with the other storage and A20 c
 | ProjectionExecutionTests "callable must_drop permission is equal source free" | `must-drop-use-param` and `param-obligation` with and without the producer source |
 | FfiTests "trusted callback start headers must carry the must_drop permission" | SEM306 for a forged unmarked header (`trusted-header-unmarked`) |
 
-## Evidence (K43b)
+### Phase A evidence (K43b)
 
 - Non-corpus selection (`(SemanticCore|Projection|HIR|MIR|BorrowCore|Query|StdCore|SourceSyntax|Semantics|Callable|AdvancedConcurrency|Async|Cleanup|MemorySafety|SharedWeak|FFI|HirVerifier|MirVerifier|Inference|Specialization|HKT|LLVM)&!Corpus`):
   base 3500 results, 442 failed; branch 3577 results, 443 failed. Keyed by test name:
@@ -261,7 +397,7 @@ closure stored in a field) and moves to Phase B with the other storage and A20 c
   directories `.buk/borrow-matrix/ced-g2-branch` and, in the base worktree,
   `ced-g2-base`. The g12 mirror edits came after this run.
 
-### Phase A green re-run (third writer)
+#### Phase A green re-run (third writer)
 
 - Focused re-run of the five post-run fixes and the slice's cells (filter: callable-env-drop/,
   panic-edge/, borrow-fix-g12/, structured-child-returned, SEM418/must_drop F# tests): 90
@@ -279,21 +415,3 @@ closure stored in a field) and moves to Phase B with the other storage and A20 c
   remains; the Scope.Spawn closed-work extraction (an existing `rejects` site) was renamed
   in the allowlist. Gates and the slice's tests pass after the fix (run `463f4ae4`, apart
   from the base's effect-walker gate).
-
-## Base bugs found (reported to the coordinator; not fixed here)
-
-- HIR048 "invalid storage transfer placement" (internal error) when a `func take`
-  callable parameter is invoked with an argument that may panic (`job(x + 1)`); base and
-  branch alike.
-- MIR079 "invalid callable closure cleanup plan" (internal error) for a closure that takes
-  an imported `@must_drop` type whose `@cleanup` is exported, across packages; base and
-  branch alike.
-- Locks stale on the integration base (C19 edited dogfood without relocking); regenerated
-  here.
-- OwnershipDefinitionGateTests "the effect walkers classify operators only through the
-  primitive effect table" fails on the base (`BoundFlow.fs`: 1 site outside the owner), so
-  `check` cannot pass on this base.
-
-## Open for the owner (final report)
-
-CE2 and CE6 (flagged at design), CE7's AT4 amendment (decision log AT4 note).

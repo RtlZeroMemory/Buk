@@ -8,7 +8,7 @@
 | Unblocks | Passing, storing and dropping closures that own storage without leaks; closures that own resources across function boundaries with a checked disposal; [RECURSIVE-RESOURCE-001](RECURSIVE-RESOURCE-001.md) item 6 (callable members in recursive storage); the AT4 one-shot lock and once callbacks of [STD-PLATFORM-001](STD-PLATFORM-001.md) and [ASYNC-WAITABLES-001](ASYNC-WAITABLES-001.md) |
 | Decisions | CE1–CE10 (accepted by the coordinator under owner delegation, 8 October 2026; CE2, CE6 and CE7's AT4 amendment are flagged for owner ratification). Builds on MustDrop and StorageReclaim ([ownership](../../language/ownership.md)), BF-G3, MP1, BA12, AT4 (amended by CE7), RE3/RE6 and BF-G12. Replaces the A20 rule (ERA1 integration, landing with PR69). |
 | Profile | stdlib-core |
-| Status | designed (8 October 2026; design review round 1 applied). The owner authorized implementation to start at once; a separate writer implements it. CE2, CE6 and the AT4 amendment of CE7 are flagged for owner ratification in the final report. |
+| Status | landed in the ERA1 integration (PR74, 8 October 2026; Phase A and Phase B per amendments 1–4, K43a, K44; evidence in the [completion matrix](../assessments/callable-env-drop-001/completion-matrix.md)). O22 waits on the integration must-fix A35. CE2, CE6 and the AT4 amendment of CE7 are flagged for owner ratification. |
 
 ## Goal
 
