@@ -101,11 +101,15 @@ type SemanticClosureTests() =
             |> Helpers.get
 
         // Kernel is split by concern (SB5, SB14): the canonical declarations stay in the root
-        // module, the scalar families are the generated Std.Kernel.Scalars.
+        // module, the scalar families are the generated Std.Kernel.Scalars, and the float
+        // operations and float text conversions (FLOAT-001) are Std.Kernel.Float and
+        // Std.Kernel.FloatText.
         let moduleOf (declarations: Map<'Id, string>) id = Map.find id declarations
 
         Assert.Equal<string list>(
             [ "Std.Kernel"
+              "Std.Kernel.Float"
+              "Std.Kernel.FloatText"
               "Std.Kernel.Format"
               "Std.Kernel.Functions"
               "Std.Kernel.Scalars"
