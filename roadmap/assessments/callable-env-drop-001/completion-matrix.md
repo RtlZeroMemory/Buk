@@ -1,6 +1,6 @@
 # CALLABLE-ENV-DROP-001 completion matrix
 
-Status of 8 October 2026, fourth writer, at READY. "Base" means the ERA1 integration tip that
+Status of 8 October 2026, fifth writer, at READY. "Base" means the ERA1 integration tip that
 the branch last merged (`6f4e3550`, worktree `ced-base-6f4e`), built, granted and run with the
 same selection as the branch, unless a row names the earlier bases: `ced-base-384a` (the
 original slice base, integration `19ad0512` merged into the slice at `384a0288`) and
@@ -240,18 +240,33 @@ calls, 0 unmarked receivers, 0 unmarked providers; rerun on the final branch (`g
 
 ## Evidence
 
-- **Final focused branch run** (after merge `2eccbb82`, granted): run `6c4e7860`, 2045
-  results, 1889 passed, 156 failed. The selection: the callable-env-drop, closure-environment,
-  panic-edge, borrow-fix-g12, store-reclaim and memory-safety-003 corpus dirs, and the F#
-  classes MirAsync, MirBorrow, MirVerifier, SemanticClosure, NativeCallable, ClosureContext,
+- **Final focused branch run** (tree of `2c36e71d`, the merge `2eccbb82` plus docs and one
+  test field rename; built and granted): run `ac15cf99`, 2045 results, 1889 passed, 156
+  failed (the earlier run `6c4e7860` at `2eccbb82` gave the same counts and the same
+  failures). The selection: the callable-env-drop, closure-environment, panic-edge,
+  borrow-fix-g12, store-reclaim and memory-safety-003 corpus dirs, and the F# classes
+  MirAsync, MirBorrow, MirVerifier, SemanticClosure, NativeCallable, ClosureContext,
   SemanticFoundation*, CheckedArithmeticNative, ResidualCaptureNative, Projection*,
   OwnershipAgreement, BlockClosure, Backend, FactProducerGate, SourceSyntax,
   RuntimeCancellation, Ffi, ThreadNativeFixture, CallableIdentity, MustDropUse,
-  SemanticExplanation. Every test of the evidence plan passed (`evidence_claims.py`, no
-  problem). The failures sampled are the C19 SEM416 debt (g12 cells, NativeCallable,
-  ThreadNativeFixture snapshot rows, Projection* source-free rows). The base comparison
-  (`ced-base-6f4e`, same selection plus `closure-obligation/`) was running at rotation:
-  PENDING (handoff g5).
+  SemanticExplanation. Every test of the evidence plan passed (`evidence_claims.py` over
+  `ac15cf99`, no problem), including the renamed MirVerifierTests "constructor capture
+  transfer must follow call operands".
+- **Base comparison** (`ced-base-6f4e` = integration `6f4e3550`, built and granted, the same
+  selection plus `closure-obligation/`): run `e3e7900c`, 1872 results, 156 failed. Every one
+  of the branch's 156 failures fails on the base under the same key (corpus case path, or
+  the full F# test name) with the same diagnostic IDs at the same positions; no test fails
+  on the branch only, and no base failure passes on the branch. They are 152 C19 SEM416
+  failures (FfiTests 41, NativeCallableTests 25, SemanticFoundationTests 20,
+  MirVerifierTests 8, RuntimeCancellationTests 8, BlockClosureTests 7,
+  SemanticExplanationTests 7, ThreadNativeFixtureTests 6, BackendTests 4, MustDropUseTests
+  4, ProjectionExecutionTests 4, SemanticFoundationGenericTests 4, CheckedArithmeticNative 3,
+  ProjectionHostileTests 3, SemanticFoundationOwnershipTests 3, the three g12 cells,
+  AsyncExecutionTests 1, ResidualCaptureNativeTests 1) and four other base failures
+  (OwnershipAgreementTests "the copy scalar set is the scalar identities of the table";
+  SemanticFoundationGenericTests "using selection has no local fallback or ambiguity", three
+  rows). Classifier: scratchpad `g5classify.py`; per-failure record
+  `.buk/impl-evidence/base-comparison-6f4e.tsv` (ignored).
 - **Earlier comparisons.** Phase B core `4fa675f0` against `ced-base-3e1d`: 0 branch-only
   failures (compare.py, compare_corpus.py). After the A33 merge (run `db368346`): one
   branch-only failure, FactProducerGateTests "borrow functions stay within the size
@@ -283,13 +298,17 @@ calls, 0 unmarked receivers, 0 unmarked providers; rerun on the final branch (`g
 ## Performance
 
 - Numeric policy: Phase A measured (base 384a mirWork 9757663, importedBytes 13500167;
-  branch 9757663 / 13500327, +160 for the projected `must_drop` flags). After Phase B and the
-  last merge: `grants` reported compliant=True; the mirWork/importedBytes re-measure
-  (`pwsh ./tools/buk.ps1 numeric-policy -Strict -Output <json>`) is PENDING (handoff g5).
-  Limits unchanged (MaxMirWork 10000000).
-- bsum native size: `Buk.Bsum.exe` 237,568 bytes on the Phase A state (`3e1d`) and on the
-  Phase B core (`4fa675f0`): unchanged, as expected (bsum has no closures). Final remeasure
-  PENDING.
+  branch 9757663 / 13500327, +160 for the projected `must_drop` flags). Final, after Phase B
+  and the last merge (`pwsh ./tools/buk.ps1 numeric-policy -Strict -Output <json>`, both
+  granted, 39 sources, 0 violations, compliant): base `6f4e3550` mirWork 9441660,
+  importedBytes 13500167; branch `2c36e71d` mirWork 9441660 (unchanged), importedBytes
+  13500327 (+160, the same projected flags). Limits unchanged (MaxMirWork 10000000).
+  Records `.buk/impl-evidence/numeric-policy-base-6f4e.json` and
+  `numeric-policy-phase-b.json` (ignored).
+- bsum native size (`measure -Mode native -Manifest dogfood/bsum/buk.toml -BuildOut <dir>`):
+  `Buk.Bsum.exe` 237,568 bytes on base `6f4e3550` and on the branch `2c36e71d`, as on the
+  Phase A state (`3e1d`) and the Phase B core (`4fa675f0`): unchanged, as expected (bsum has
+  no closures). The single wall-clock samples on the shared machine are not a claim.
 
 ## Flagship use (P3)
 
