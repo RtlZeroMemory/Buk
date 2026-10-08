@@ -86,13 +86,22 @@ TRX (MEMORY-SAFETY-003).
    - The `set-owned` and `source-free` residual groups get their own classes,
      `ResidualOwnedReplacementNativeTests` and
      `ResidualSourceFreeNativeTests`.
-   - The snapshot and published-artifact engine-agreement Facts move out of
-     `BorrowMatrixToolTests` into `BorrowMatrixSnapshotEngineTests` and
-     `BorrowMatrixArtifactEngineTests`.
+   - Three engine-agreement Facts move out of `BorrowMatrixToolTests`. The
+     in-process snapshot Fact goes to `BorrowMatrixSnapshotEngineTests`. The
+     published-artifact Fact and the fake-compiler Fact for both engines go
+     to `BorrowMatrixArtifactEngineTests`.
 4. **Determinism.** A new tool test builds one fake-compiler plan with 1 and
    with 4 workers, and as two shards that share 3 workers. It checks that the
-   recorded outcomes are byte for byte equal. The runner's self-test checks
-   the shard assignment, twin grouping included, and `classify -Shard`.
+   recorded outcomes are byte for byte equal. A second test checks that two
+   shards over shared workers of `Jobs` 2 never run more than two compiles at
+   once, and that a timeout in one shard stops the other shard's later cases.
+   The runner's self-test checks:
+   - the shard assignment, twin grouping included, with twin cycles refused;
+   - `classify -Shard`, including an empty shard and a plan without `shards`;
+   - that actions other than `classify` refuse `-Shard`.
+
+   Each sample class takes its shard index from its own name, which is the
+   only source of the index.
 5. **Documents:**
    - the validation policy's borrow-matrix sample paragraph, with a note on the
      worker count;
@@ -109,6 +118,19 @@ A change there needs a full-suite measurement. The O2 locked-build Fact
 profile's stale-lock check depends on the previous profile's lock, so it
 cannot be split without rewriting the body. Its class started at minute 0 and
 ended at 5.8 in the measured run.
+
+Possible follow-up (review finding H7, measured at this slice's S3): each
+shard's `Parallel.ForEach` may hold up to `jobs` thread-pool threads, which
+block on the shared worker gate. With 4 shards and 8 jobs, up to 24 threads
+wait at once. Correctness is unaffected, because compiles and their time
+limits run on dedicated threads and the case-limit clock starts only after the
+gate is taken. Other suite tests can still be slowed while the pool injects
+threads. The alternatives were rejected for now:
+- a per-shard degree (`jobs / shards`) would leave workers idle at an uneven
+  tail;
+- one shared queue across the shards is a larger redesign of the engine.
+
+Take it up if the S3 shows thread-pool starvation.
 
 ## Acceptance
 

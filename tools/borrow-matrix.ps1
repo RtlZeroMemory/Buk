@@ -27,10 +27,12 @@
 #             with -Shard), and exits 1 when a class of the plan's failOn
 #             occurs (a case without an outcome is a tool error);
 #   selftest  checks the header grammar (known-failure marks included), the
-#             verdict classes, the twin comparison, the base seed, classify on
-#             synthetic outcomes, the case limit with a fake compiler that
-#             never exits and the judgement of failed builds with fake
-#             compilers, without a real compiler.
+#             verdict classes, the twin comparison, the base seed, the plan's
+#             shard assignment (twin groups, cycles refused), the default
+#             worker count under DOTNET_PROCESSOR_COUNT, classify on synthetic
+#             outcomes (classify -Shard included), the case limit with a fake
+#             compiler that never exits and the judgement of failed builds with
+#             fake compilers, without a real compiler.
 # Why and how: tests/borrow-matrix/README.md is the format reference. A case is
 # one .buk file (package `probe`, entry src/main.buk), a directory holding
 # main.buk and lib.buk (lib.buk is module Lib of a separate
@@ -134,6 +136,7 @@ function Get-DefaultJobs { return [Math]::Max(1, [Math]::Min(8, [int][Math]::Flo
 
 if (-not $PSBoundParameters.ContainsKey('Jobs')) { $Jobs = Get-DefaultJobs }
 $ShardIndex = if ($PSBoundParameters.ContainsKey('Shard')) { $Shard } else { $null }
+if ($null -ne $ShardIndex -and $Action -cne 'classify') { throw "-Shard selects the shard that classify judges; $Action takes none" }
 
 # ---- Case headers ----
 
@@ -712,7 +715,8 @@ function New-PlanEntries($Cases, [string] $RunDirectory, [switch] $Explain) {
 # Gives each plan entry (one per case of $Cases, in order) its shard, 0 to
 # $Shards - 1. A twin group (a base case and every twin that compares with it,
 # through any chain of twins) is one unit, so each twin is classified in its
-# base case's shard; the groups take the shards round-robin in plan order.
+# base case's shard; the groups take the shards round-robin in plan order. A
+# chain of twins that returns to one of its cases has no base and is refused.
 function Set-PlanShards($Entries, $Cases, [int] $Shards) {
     if ($Shards -lt 1) { throw 'a plan needs at least one shard' }
     $byId = @{}
@@ -721,7 +725,8 @@ function Set-PlanShards($Entries, $Cases, [int] $Shards) {
     for ($index = 0; $index -lt $Cases.Count; $index++) {
         $root = $Cases[$index]
         $seen = @{}
-        while ($root.header.twinOf -and -not $seen.ContainsKey($root.id)) {
+        while ($root.header.twinOf) {
+            if ($seen.ContainsKey($root.id)) { throw "the twin cases $(@($seen.Keys | Sort-Object) -join ', ') form a cycle without a base case" }
             $seen[$root.id] = $true
             $baseId = Resolve-TwinBase $root.id $root.header.twinOf $byId
             if (-not $baseId) { break }
@@ -1099,7 +1104,7 @@ function Invoke-Classify([string] $RunDirectory, $Only = $null) {
     if ($plan.runnerRevision -cne $script:ExecutionIdentity.runnerRevision -or $plan.generatorRevision -cne $script:ExecutionIdentity.generatorRevision) { throw 'plan differs from captured tool identity' }
     $script:GeneratedRoot = $plan.generatedRoot
     # Every case belongs to exactly one shard of the plan.
-    $shards = $plan.shards
+    $shards = if ($plan.PSObject.Properties.Name -contains 'shards') { $plan.shards } else { $null }
     if ($shards -isnot [long] -or $shards -lt 1) { throw "$planPath names no shard count" }
     foreach ($entry in @($plan.cases)) {
         if ($entry.PSObject.Properties.Name -notcontains 'shard' -or $entry.shard -isnot [long] -or $entry.shard -lt 0 -or $entry.shard -ge $shards) { throw "the plan's case $($entry.id) has no shard of 0 to $($shards - 1)" }
@@ -1331,10 +1336,8 @@ function Invoke-CompareAction {
 
 # ---- Self-test ----
 
-# classify on a synthetic planned run: outcomes of every class, a missing and a
-# malformed outcome, and the plan's failOn. The run lives in the system temporary
-# directory and is removed afterwards.
-# The plan's shards and the default worker count.
+# The plan's shard assignment (twin groups and cycles) and the default worker
+# count, which DOTNET_PROCESSOR_COUNT must not lower.
 function Test-ShardSelf([scriptblock] $Check) {
     $case = { param([string] $Id, [string] $TwinOf) [pscustomobject]@{ id = $Id; header = [pscustomobject]@{ twinOf = $TwinOf } } }
     $cases = @(
@@ -1349,6 +1352,14 @@ function Test-ShardSelf([scriptblock] $Check) {
     $threw = $false
     try { Set-PlanShards $entries $cases 0 } catch { $threw = $true }
     & $Check 'plan: a plan needs a shard' $threw
+    $cycle = @((& $case 'g/x.buk' 'y.buk'), (& $case 'g/y.buk' 'x.buk'), (& $case 'g/z.buk' $null))
+    $threw = $false
+    try { Set-PlanShards @($cycle | ForEach-Object { [ordered]@{ id = $_.id } }) $cycle 2 } catch { $threw = $_.Exception.Message.Contains('form a cycle') }
+    & $Check 'plan: twins that form a cycle are refused' $threw
+    foreach ($action in 'run', 'plan', 'snapshot') {
+        $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, $action, '-Shard', '1', '-Output', (Join-Path ([IO.Path]::GetTempPath()) 'buk-borrow-matrix-unused')) $RepositoryRoot @{} 60
+        & $Check "$action refuses -Shard" ($child.exitCode -ne 0 -and $child.stderr.Contains('-Shard selects the shard that classify judges'))
+    }
     # DOTNET_PROCESSOR_COUNT changes what .NET reports, not the logical CPU count the default reads.
     $probe = "function Get-LogicalProcessorCount {${function:Get-LogicalProcessorCount}}; ""`$(Get-LogicalProcessorCount) `$([Environment]::ProcessorCount)"""
     $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-NonInteractive', '-Command', $probe) $RepositoryRoot @{ DOTNET_PROCESSOR_COUNT = '1' } 60
@@ -1359,6 +1370,9 @@ function Test-ShardSelf([scriptblock] $Check) {
     if ($IsWindows) { & $Check 'jobs: Windows reads NUMBER_OF_PROCESSORS' ($logical -eq [int] $env:NUMBER_OF_PROCESSORS) }
 }
 
+# classify on a synthetic planned run: outcomes of every class, a missing and a
+# malformed outcome, the plan's failOn and its shards (classify -Shard). The run
+# lives in the system temporary directory and is removed afterwards.
 function Test-ClassifySelf([scriptblock] $Check) {
     $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-matrix-selftest-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -1442,6 +1456,18 @@ function Test-ClassifySelf([scriptblock] $Check) {
         $threw = $false
         try { Invoke-Classify $run | Out-Null } catch { $threw = $_.Exception.Message.Contains('has no shard') }
         & $Check 'classify: a case without a shard of the plan is refused' $threw
+        $entries[0].shard = 0
+        $plan.shards = 3
+        $plan.cases = @($entries)
+        [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+        $threw = $false
+        try { Invoke-Classify $run 2 | Out-Null } catch { $threw = $_.Exception.Message.Contains('lists no case in shard 2') }
+        & $Check 'classify -Shard: an empty shard is refused' $threw
+        $plan.Remove('shards')
+        [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+        $threw = $false
+        try { Invoke-Classify $run | Out-Null } catch { $threw = $_.Exception.Message.Contains('names no shard count') }
+        & $Check 'classify: a plan without a shard count is refused' $threw
         $plan.shards = 1
         foreach ($entry in $entries) { $entry.shard = 0 }
         foreach ($entry in $entries) {

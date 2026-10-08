@@ -1426,8 +1426,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
             | "source-free" -> sourceFree fixture
             | _ -> failwithf "unknown residual payload group %s" group)
 
-// ResidualReplacementNativeTests runs the SmallList and OwnedArray Set replacement programs for
-// every argument kind, outcome and exit.
+// ResidualReplacementNativeTests runs the SmallList Set replacement programs for every argument
+// kind, outcome and exit (OwnedArray's are ResidualOwnedReplacementNativeTests'), and checks that
+// the shard classes name every group exactly once.
 [<Trait("Slice", "native")>]
 type ResidualReplacementNativeTests() =
     [<Fact; Trait("Category", "StdCore")>]

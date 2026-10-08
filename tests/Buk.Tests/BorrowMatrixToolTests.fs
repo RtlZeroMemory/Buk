@@ -1427,6 +1427,110 @@ type BorrowMatrixToolTests() =
             Assert.Contains(expected, fun record -> record.Contains "SEM351"))
 
     [<Fact>]
+    member _.``shards that share their workers build at most Jobs cases at once and share the timeout stop``() =
+        Helpers.withArtifactRoot "borrow-matrix-shared-workers" (fun artifacts ->
+            let planned run name : BorrowMatrixEngine.PlannedCase =
+                let directory = Path.Combine(artifacts, run, name)
+                Directory.CreateDirectory directory |> ignore
+
+                { Id = name
+                  Kind = "file"
+                  Directory = directory
+                  Manifest = Some(Path.Combine(directory, "buk.toml"))
+                  Dependencies = []
+                  Explain = false }
+
+            let rejected manifest =
+                BorrowMatrixEngine.buildFailure
+                    manifest
+                    (UserDiagnostics
+                        [ { Id = "SEM202"
+                            Category = DiagnosticCategory.Semantic
+                            Stage = "borrow-matrix-test"
+                            FileId = None
+                            Range = None
+                            Message = "a rejection"
+                            Related = []
+                            Notes = [] } ])
+
+            let compiler build : BorrowMatrixEngine.Compiler =
+                { Grant = fun _ _ _ -> failwith "no grant is asked"
+                  Build = build
+                  ExplainBorrow = fun _ _ -> failwith "no explanation is asked" }
+
+            let shard (plan: BorrowMatrixEngine.Plan) (index: int) =
+                { plan with
+                    Cases =
+                        plan.Cases
+                        |> List.indexed
+                        |> List.filter (fun (at, _) -> at % 2 = index)
+                        |> List.map snd }
+
+            // Two shards with eight slow compiles each build concurrently over shared workers of Jobs 2:
+            // at no moment do more than two compiles run.
+            let running = ref 0
+            let peak = ref 0
+
+            let slow =
+                compiler (fun _ manifest _ ->
+                    let now = Threading.Interlocked.Increment(&running.contents)
+
+                    lock peak (fun () -> peak.Value <- max peak.Value now)
+                    Threading.Thread.Sleep 100
+                    Threading.Interlocked.Decrement(&running.contents) |> ignore
+                    rejected manifest)
+
+            let bounded: BorrowMatrixEngine.Plan =
+                { CaseLimit = TimeSpan.FromSeconds 30.0
+                  StopAfterTimeouts = 2
+                  Jobs = 2
+                  Cases = [ for index in 0..15 -> planned "bounded" $"case-{index:D2}" ] }
+
+            let shared = BorrowMatrixEngine.workers bounded
+
+            [| for index in 0..1 ->
+                   Task.Run(fun () -> BorrowMatrixEngine.buildWith shared slow (shard bounded index) |> ignore) |]
+            |> Task.WaitAll
+
+            Assert.InRange(peak.Value, 1, 2)
+
+            // A compile that times out in one shard stops the other shard's later cases too.
+            use release = new Threading.ManualResetEventSlim(false)
+
+            try
+                let stopping: BorrowMatrixEngine.Plan =
+                    { CaseLimit = TimeSpan.FromSeconds 1.0
+                      StopAfterTimeouts = 1
+                      Jobs = 1
+                      Cases = [ for index in 0..5 -> planned "stopping" $"case-{index:D2}" ] }
+
+                let shared = BorrowMatrixEngine.workers stopping
+
+                let hanging =
+                    compiler (fun _ _ _ ->
+                        release.Wait(TimeSpan.FromMinutes 2.0) |> ignore
+
+                        { ExitCode = 1
+                          Stdout = ""
+                          Stderr = "" })
+
+                Assert.Equal(1, BorrowMatrixEngine.buildWith shared hanging (shard stopping 0))
+                Assert.Equal(1, BorrowMatrixEngine.buildWith shared slow (shard stopping 1))
+
+                for case in (shard stopping 1).Cases do
+                    let outcome =
+                        JsonNode.Parse(File.ReadAllText(Path.Combine(case.Directory, "outcome.json")))
+
+                    Assert.Equal("tool-error", outcome["kind"].GetValue<string>())
+
+                    Assert.Equal(
+                        "not built: the engine stopped after 1 compile(s) timed out",
+                        outcome["failure"].GetValue<string>()
+                    )
+            finally
+                release.Set())
+
+    [<Fact>]
     member _.``the runner's self-test passes``() =
         let exitCode, output =
             BorrowMatrixTools.pwsh
@@ -1750,16 +1854,20 @@ module internal BorrowMatrixSample =
           Workers: BorrowMatrixEngine.Workers
           Remaining: int ref }
 
-    /// The shard index of every sample shard class (BorrowMatrixSampleShard<N>Tests), sorted.
+    /// The shard a sample shard class runs: the N of its name BorrowMatrixSampleShard<N>Tests, the
+    /// one source of the index, so a class's name and the shard it builds cannot disagree.
+    let shardOf (owner: Type) =
+        let matched = Regex.Match(owner.Name, "^BorrowMatrixSampleShard([0-9]+)Tests$")
+
+        if matched.Success then
+            Some(int matched.Groups[1].Value)
+        else
+            None
+
+    /// The shard index of every sample shard class, sorted.
     let shardClasses () =
         typeof<BorrowMatrixEngine.Plan>.Assembly.GetTypes()
-        |> Array.choose (fun owner ->
-            let matched = Regex.Match(owner.Name, "^BorrowMatrixSampleShard([0-9]+)Tests$")
-
-            if matched.Success then
-                Some(int matched.Groups[1].Value)
-            else
-                None)
+        |> Array.choose shardOf
         |> Array.sort
         |> List.ofArray
 
@@ -1863,37 +1971,36 @@ module internal BorrowMatrixSample =
             Threading.Interlocked.Decrement(&sample.Remaining.contents) = 0
             && Environment.GetEnvironmentVariable "BUK_KEEP_TEST_ARTIFACTS" <> "1"
         then
-            try
-                Directory.Delete(sample.Root, true)
-            with
-            | :? IOException
-            | :? UnauthorizedAccessException -> ()
+            Helpers.tryDeleteTree (DirectoryInfo sample.Root)
 
 /// One shard of the S3 sample. Each concrete class below is its own xUnit collection, so the shards
-/// run in parallel with the rest of the suite; BorrowMatrixSample checks that the classes name every
-/// shard of the plan exactly once.
+/// run in parallel with the rest of the suite. A class runs the shard its name gives
+/// (BorrowMatrixSample.shardOf); BorrowMatrixSample checks that the classes name every shard of the
+/// plan exactly once.
 [<AbstractClass>]
-type BorrowMatrixSampleShardTests(shard: int, output: ITestOutputHelper) =
+type BorrowMatrixSampleShardTests(output: ITestOutputHelper) =
     [<Fact>]
-    member _.``the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error``() =
-        BorrowMatrixSample.runShard shard output.WriteLine
+    member this.``the S3 sample shard of the borrow matrix has no internal error, wrong code or tool error``() =
+        match BorrowMatrixSample.shardOf (this.GetType()) with
+        | Some shard -> BorrowMatrixSample.runShard shard output.WriteLine
+        | None -> failwithf "%s is not named BorrowMatrixSampleShard<N>Tests" (this.GetType().Name)
 
 [<Trait("Category", "BorrowMatrixSample")>]
 [<Trait("Slice", "borrow")>]
 type BorrowMatrixSampleShard0Tests(output: ITestOutputHelper) =
-    inherit BorrowMatrixSampleShardTests(0, output)
+    inherit BorrowMatrixSampleShardTests(output)
 
 [<Trait("Category", "BorrowMatrixSample")>]
 [<Trait("Slice", "borrow")>]
 type BorrowMatrixSampleShard1Tests(output: ITestOutputHelper) =
-    inherit BorrowMatrixSampleShardTests(1, output)
+    inherit BorrowMatrixSampleShardTests(output)
 
 [<Trait("Category", "BorrowMatrixSample")>]
 [<Trait("Slice", "borrow")>]
 type BorrowMatrixSampleShard2Tests(output: ITestOutputHelper) =
-    inherit BorrowMatrixSampleShardTests(2, output)
+    inherit BorrowMatrixSampleShardTests(output)
 
 [<Trait("Category", "BorrowMatrixSample")>]
 [<Trait("Slice", "borrow")>]
 type BorrowMatrixSampleShard3Tests(output: ITestOutputHelper) =
-    inherit BorrowMatrixSampleShardTests(3, output)
+    inherit BorrowMatrixSampleShardTests(output)

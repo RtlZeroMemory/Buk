@@ -8,6 +8,9 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
 - `BorrowMatrixToolTests` (`Category=BorrowMatrix`): generator determinism,
   the sample and triples selections, the runner's compiler-free self-test and
   this store's headers;
+- `BorrowMatrixSnapshotEngineTests` and `BorrowMatrixArtifactEngineTests`
+  (`Category=BorrowMatrix`): the agreement of the in-process and command-line
+  engines;
 - `BorrowMatrixSampleShard0Tests` to `BorrowMatrixSampleShard3Tests`
   (`Category=BorrowMatrixSample`): the S3 sample, one class per shard.
 
@@ -89,8 +92,9 @@ outcome. With `-Bukc <path>` the cases build through that compiler's command
 line in worker processes: the route for a compiler other than the checkout's
 build, such as the copied base compiler with which a writer snapshots new
 cases (it has no test assembly). Both engines read a compiler's output by the
-same rules into the same outcome record (`BorrowMatrixToolTests` checks it with
-the real compiler and with a fake one that fails, faults and hangs); the runner
+same rules into the same outcome record (`BorrowMatrixSnapshotEngineTests`
+checks it with the real compiler, `BorrowMatrixArtifactEngineTests` with a fake
+one that fails, faults and hangs); the runner
 alone classifies the outcomes. In-process compiles run on threads with bukc's
 command stack (`Program.CommandStackBytes`), so a compile that overflows the
 stack from the command line overflows in-process too (it ends the engine and
