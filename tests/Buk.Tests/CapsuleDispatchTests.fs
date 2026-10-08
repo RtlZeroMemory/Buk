@@ -797,16 +797,25 @@ type CapsuleDispatchTests() =
         | Ok _ -> failwith "a growing instantiation compiled source-free"
         | Error failure -> located (sprintf "%A" failure)
 
-        // A growing constant argument is rendered by value.
+        // A growing constant argument is rendered by value, at the consumer's call. The
+        // consumer binder reaches the conformance's self-referential constant substitution
+        // (N := N + 1) as well, which is SEM325 by design, exactly as for a local generic
+        // (corpus fail/generics/recursion-growing-const-argument); ERA1 A28 records this.
         let growingConstant =
             "module Main; import Climb.{Climb, Grow}; struct Arr[const N: usize] { V: i32; } conform[const N: usize] Arr[N] to Grow { func Up(self, n: i32): i32 { if n == 0 { return self.V; } let next = n - 1; return Climb(Arr[N + 1] { V: self.V }, next); } } export func Main(): i32 { return Arr[0] { V: 42 }.Up(2); }"
+
+        let constantCallStart =
+            growingConstant.IndexOf("Climb(Arr[N + 1]", StringComparison.Ordinal)
 
         match CapsuleChains.sourceFree output [ "cpd-grow", true ] growingConstant with
         | Ok _ -> failwith "a growing constant instantiation compiled source-free"
         | Error failure ->
             let text = sprintf "%A" failure
             Assert.Contains("SEM385", text)
-            Assert.Matches(@"\[\d+\] after \[\d+\]", text)
+            Assert.Matches(@"\[Arr\[\d+\]\] after \[Arr\[\d+\]\]", text)
+            Assert.Contains($"Start = {constantCallStart}", text)
+            Assert.Contains("SEM325", text)
+            Assert.DoesNotContain("BND001", text)
 
         ignore root
 
