@@ -13,7 +13,7 @@
 module Main;
 
 import Std.IO.{Reader};
-import Std.IO.Buffered.{LineError, LineReader};
+import Std.IO.Buffered.{LineReader};
 
 import Std.Kernel.Format.{DisplayFormat, Hex, TextWriter};
 import Std.Platform.{ConsoleError, Output};
@@ -112,8 +112,8 @@ func Step(change lines: LineReader, change input: Script, change output: Output,
     var failure = 0;
     let next = lines.ReadLine(change input) catch
     {
-        .Allocation(_) => Failed(change failure, 1),
-        .Reader(_) => Failed(change failure, 2),
+        error: AllocError => Failed(change failure, 1),
+        error: ScriptError => Failed(change failure, 2),
     };
     if failure == 1 { output.WriteLine("allocation failed"); }
     if failure == 2 { output.WriteLine("reader failed"); }

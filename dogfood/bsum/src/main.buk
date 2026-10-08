@@ -1,6 +1,5 @@
 module Main;
 
-import Std.Kernel.{From};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, Output};
 import Bsum.Aggregate.{FieldMode};
 import Bsum.Cli.{IsInputArgument, IsStandardInput, Parse, UsageProblem};
@@ -17,22 +16,10 @@ const InputFailureExit: i32 = 1;
 const UsageExit: i32 = 2;
 const OperationalExit: i32 = 2;
 
-union BsumError { Console(ConsoleError), Allocation(AllocError) }
-
-conform BsumError to From[ConsoleError]
-{
-    func From(take value: ConsoleError): BsumError { return .Console(value); }
-}
-
-conform BsumError to From[AllocError]
-{
-    func From(take value: AllocError): BsumError { return .Allocation(value); }
-}
-
 // One table row per input, in argument order. `-` reads standard input from
 // its current position, so a second `-` after a drained pipe counts nothing;
 // with no input arguments standard input is the only input.
-func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fails BsumError
+func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fails ConsoleError | AllocError
 {
     var rows = try List[FileRow].Create(arguments.Count());
     var failed = false;
@@ -104,7 +91,8 @@ func Usage(problem: UsageProblem, arguments: Args): i32 fails ConsoleError
     return UsageExit;
 }
 
-func Run(in storage: Allocator): i32 fails BsumError
+// bsum's own failures form a set: each member propagates by identity (ERROR-COMPOSE-001).
+func Run(in storage: Allocator): i32 fails ConsoleError | AllocError
 {
     let arguments = Args.Current();
     return match Parse(arguments)
@@ -115,13 +103,8 @@ func Run(in storage: Allocator): i32 fails BsumError
     };
 }
 
-func OperationalFailure(error: BsumError): i32
+func OperationalFailure(message: StringView): i32
 {
-    let message = match error
-    {
-        .Console(.WriteFailed) => "bsum: cannot write output\n",
-        .Allocation(_) => "bsum: out of memory\n",
-    };
     var output = ErrorOutput.Standard;
     output.WriteFormat($"{message}") catch { _ => {}, };
     return OperationalExit;
@@ -129,5 +112,9 @@ func OperationalFailure(error: BsumError): i32
 
 export func Main(in storage: Allocator): i32
 {
-    return Run() catch { error => OperationalFailure(error), };
+    return Run() catch
+    {
+        error: ConsoleError => OperationalFailure("bsum: cannot write output\n"),
+        error: AllocError => OperationalFailure("bsum: out of memory\n"),
+    };
 }

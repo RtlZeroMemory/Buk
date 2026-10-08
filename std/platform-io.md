@@ -106,19 +106,20 @@ storage; `Std.IO` itself depends on nothing (decision SI5). Its `LineReader`
 yields byte lines from any Reader (decision SI3b):
 
     var lines = LineReader.Create(4096, in: storage);
-    let line = lines.ReadLine(change input);
+    let line = try lines.ReadLine(change input);
 
 `Create(capacity, in storage)` allocates the initial buffer;
 `ReadLine(change self, change input: R, in storage): Option[Span[u8]] fails
-LineError[R.Error]` grows it when a line exceeds the initial capacity. A line
+R.Error | AllocError` grows it when a line exceeds the initial capacity. A line
 ends at a line feed; a carriage return directly before it
 belongs to the terminator, any other carriage return is content, and a final
 unterminated line is a line. The yielded span excludes the terminator, borrows
 the reader until the next call and is raw bytes with no UTF-8 claim; text lines
 wait for checked UTF-8 admission ([UNICODE-001](../roadmap/slices/UNICODE-001.md)).
 `capacity` is an initial capacity, including room for a terminator. Growth
-reclaims the replaced buffer at assignment. `LineError[E]` has `Reader(E)` and
-`Allocation(AllocError)` cases; either failure preserves buffered bytes so the
+reclaims the replaced buffer at assignment. The failure set has the reader's
+`R.Error` and `AllocError` as members, handled by type-ascribed arms
+(`error: AllocError =>`); either failure preserves buffered bytes so the
 next call can resume. The latter occurs before reading more input. A call after
 `None` also reads the input again. The buffered remainder belongs to one input,
 so every call on a reader passes the same input. LineReader is not an Iterator.

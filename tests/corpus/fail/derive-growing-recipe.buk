@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM080
+// C11 / GR1 (ERROR-COMPOSE-001): a derived type whose recursive field instantiates
+// itself at a strictly larger argument (G[T] holds G[Box[T]]) has no finite
+// instantiation; it is a located error, never a hang or an internal error.
+module Main;
+import Std.Kernel.{Eq};
+
+@derive(Eq)
+union G[T] { Leaf(T), Grow(Box[G[Box[T]]]) }
+
+export func Main(): i32
+{
+    let leaf: G[i32] = .Leaf(42);
+    if leaf == G[i32].Leaf(42) { return 42; }
+    return 1;
+}

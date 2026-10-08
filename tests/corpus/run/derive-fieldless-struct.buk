@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C13 (ERROR-COMPOSE-001): a fieldless struct derives Eq, Hash and Ord natively.
+// Every two values are equal and compare Equal, and the derived Hash runs.
+module Main;
+import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering};
+
+@derive(Eq, Hash, Ord)
+struct Marker {}
+
+export func Main(): i32
+{
+    let left = Marker {};
+    let right = Marker {};
+    if left != right or left < right or left > right { return 1; }
+    // HashState is opaque: the derived Hash is exercised, not compared.
+    _ = left.Hash(HashState.Seed(3));
+    return match left.Compare(right) { .Equal => 42, .Less => 3, .Greater => 4, };
+}

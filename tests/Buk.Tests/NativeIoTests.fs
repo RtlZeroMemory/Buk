@@ -727,7 +727,7 @@ path = "vendor/probe.lib"
             """module Main;
 
 import Std.IO.{Copy, CopyError};
-import Std.IO.Buffered.{LineError, LineReader};
+import Std.IO.Buffered.{LineReader};
 
 import Std.Kernel.Format.{DisplayFormat, Hex};
 import Std.Platform.{Args, ConsoleError, Input, InputError, Output};
@@ -777,8 +777,8 @@ func Step(change lines: LineReader, change input: Input, change output: Output, 
     var outcome = Outcome.End;
     let next = lines.ReadLine(change input) catch
     {
-        .Allocation(_) => Record(change outcome, .Allocation),
-        .Reader(error) => Record(change outcome, .Failed(error)),
+        error: AllocError => Record(change outcome, .Allocation),
+        error: InputError => Record(change outcome, .Failed(error)),
     };
     if next is .Some(line)
     {

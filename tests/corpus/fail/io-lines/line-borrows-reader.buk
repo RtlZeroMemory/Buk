@@ -5,7 +5,7 @@
 // still used is rejected.
 module Main;
 
-import Std.IO.Buffered.{LineError, LineReader};
+import Std.IO.Buffered.{LineReader};
 import Std.Platform.{Input, InputError};
 
 func Count(line: Option[Span[u8]]): usize
@@ -13,7 +13,7 @@ func Count(line: Option[Span[u8]]): usize
     return match line { .None => 0, .Some(bytes) => bytes.Count(), };
 }
 
-func Run(in storage: Allocator): usize fails LineError[InputError]
+func Run(in storage: Allocator): usize fails InputError | AllocError
 {
     var input = Input.Standard;
     var lines = LineReader.Create(8) catch { _ => panic, };

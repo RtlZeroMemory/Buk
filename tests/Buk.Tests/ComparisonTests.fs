@@ -12,6 +12,60 @@ open Xunit
 
 [<Trait("Slice", "semantics")>]
 type ComparisonTests() =
+    // Links the source-free consumer against the published Kernel and model objects
+    // and runs it (the producer sources are already deleted).
+    let runSourceFree (consumer: string) (output: string) (model: string) =
+        let packages =
+            [ "Buk.Std.Kernel", true; model, true ]
+            |> List.map (fun (package, direct) ->
+                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), direct)
+
+        let host = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) packages
+            |> Helpers.get
+
+        let consumerObject = Path.Combine(output, "source-free.obj")
+        File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+
+        let linker =
+            Helpers.executableOnPath (
+                if OperatingSystem.IsWindows() then
+                    "lld-link.exe"
+                else
+                    "clang"
+            )
+
+        let executable = Path.Combine(output, "source-free.exe")
+
+        let plan =
+            Buk.Compiler.Service.createLinkPlanMany
+                host
+                linker
+                [ consumerObject
+                  Path.Combine(output, "Buk.Std.Kernel" + extension)
+                  Path.Combine(output, model + extension) ]
+                executable
+            |> Buk.Compiler.Service.verifyLinkPlan
+            |> Helpers.get
+            |> LinkPlan.value
+
+        let start =
+            ProcessStartInfo(
+                plan.LinkerPath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        plan.Arguments |> List.iter start.ArgumentList.Add
+        use link = Process.Start start
+        link.WaitForExit()
+        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+        Helpers.run executable
+
     let declarations =
         """module Main;
 import Std.Kernel.{Eq, Ord, Ordering};
@@ -310,56 +364,48 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             File.Delete path
             Assert.False(File.Exists path)
 
-        let packages =
-            [ "Buk.Std.Kernel", true; "comparisonmodel", true ]
-            |> List.map (fun (package, direct) ->
-                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), direct)
+        Assert.Equal(42, runSourceFree consumer output "comparisonmodel")
 
-        let host = Buk.Project.Target.admittedHost () |> Helpers.get
+    // C13 (ERROR-COMPOSE-001): a fieldless struct's derived Eq/Hash/Ord are published and
+    // execute from the .bki with the producer's sources deleted.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Native")>]
+    member _.``fieldless derived Eq Hash and Ord execute with producer source deleted``() =
+        let consumer =
+            "module Main; import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering}; import Fieldless.Model.{Marker, Same}; export func Main(): i32 { let left = Marker {}; let right = Marker {}; if left != right or left < right or not Same(left, right) { return 1; } _ = left.Hash(HashState.Seed(5)); return match left.Compare(right) { .Equal => 42, .Less => 3, .Greater => 4, }; }"
 
-        let compiled =
-            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) packages
-            |> Helpers.get
+        let app = Helpers.tempKernelSourcePackage consumer
+        let root = Directory.GetParent(app).FullName
+        let model = Path.Combine(root, "Model")
+        Directory.CreateDirectory(Path.Combine(model, "src")) |> ignore
+        let modelSource = Path.Combine(model, "src", "model.buk")
 
-        let consumerObject = Path.Combine(output, "source-free.obj")
-        File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
-        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        File.WriteAllText(
+            modelSource,
+            "module Fieldless.Model; import Std.Kernel.{Eq, Hash, HashState, Ord, Ordering}; @derive(Eq, Hash, Ord) export struct Marker {} export func Same[T](left: T, right: T): bool requires T: Ord { return left <= right and left >= right; }"
+        )
 
-        let linker =
-            Helpers.executableOnPath (
-                if OperatingSystem.IsWindows() then
-                    "lld-link.exe"
-                else
-                    "clang"
-            )
+        File.WriteAllText(
+            Path.Combine(model, "buk.toml"),
+            "[package]\nname = \"fieldlessmodel\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+        )
 
-        let executable = Path.Combine(output, "source-free.exe")
+        let manifest = Path.Combine(app, "buk.toml")
+        File.AppendAllText(manifest, "model = { path = \"../Model\" }\n")
 
-        let plan =
-            Buk.Compiler.Service.createLinkPlanMany
-                host
-                linker
-                [ consumerObject
-                  Path.Combine(output, "Buk.Std.Kernel" + extension)
-                  Path.Combine(output, "comparisonmodel" + extension) ]
-                executable
-            |> Buk.Compiler.Service.verifyLinkPlan
-            |> Helpers.get
-            |> LinkPlan.value
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
 
-        let start =
-            ProcessStartInfo(
-                plan.LinkerPath,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        plan.Arguments |> List.iter start.ArgumentList.Add
-        use link = Process.Start start
-        link.WaitForExit()
-        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
-        Assert.Equal(42, Helpers.run executable)
+        for path in
+            [ modelSource; Path.Combine(app, "src", "main.buk") ]
+            @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
+            File.Delete path
+
+        Assert.Equal(42, runSourceFree consumer output "fieldlessmodel")
 
     [<Fact>]
     member _.``vacuous derive selectors get one diagnostic each and a selector-removal fix``() =

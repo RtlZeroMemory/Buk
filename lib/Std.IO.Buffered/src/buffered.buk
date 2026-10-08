@@ -6,13 +6,6 @@ import Std.Memory.{BoundsError};
 
 const NoProgressCount: usize = 0;
 
-// Stand-in for the failure set `R.Error | AllocError` (IT1).
-export union LineError[E]
-{
-    Reader(E),
-    Allocation(AllocError),
-}
-
 const LineFeed: u8 = 10;
 const CarriageReturn: u8 = 13;
 const FirstByte: usize = 0;
@@ -168,10 +161,10 @@ func ReadSpace[R](change input: R, bytes: MutableSpan[u8], filled: usize): usize
     }
 
     // The next line without its terminator, or None at end of input; the line
-    // borrows the reader until the next call. Reader(error) and
-    // Allocation(error) keep the buffered bytes for the next call.
+    // borrows the reader until the next call. A reader failure (R.Error) and an
+    // allocation failure (AllocError) keep the buffered bytes for the next call.
     export func ReadLine[R](change self, change input: R, in storage: Allocator): Option[Span[u8]]
-        fails LineError[R.Error] requires R: Reader + MustDrop
+        fails R.Error | AllocError requires R: Reader + MustDrop
     {
         loop
         {
@@ -187,14 +180,8 @@ func ReadSpace[R](change input: R, bytes: MutableSpan[u8], filled: usize): usize
                 self.Value.Ended = false;
                 return .None;
             }
-            PrepareSpace(change self.Value) catch
-            {
-                error => fail LineError[R.Error].Allocation(take error),
-            };
-            let count = ReadSpace(change input, self.Value.Bytes.AsMutableSpan(), self.Value.Filled) catch
-            {
-                error => fail LineError[R.Error].Reader(take error),
-            };
+            try PrepareSpace(change self.Value);
+            let count = try ReadSpace(change input, self.Value.Bytes.AsMutableSpan(), self.Value.Filled);
             if count == NoProgressCount { self.Value.Ended = true; }
             self.Value.Filled = self.Value.Filled + count;
         }

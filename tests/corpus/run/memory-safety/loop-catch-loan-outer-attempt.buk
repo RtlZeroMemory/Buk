@@ -4,7 +4,7 @@
 // An attempted line stored into an outer carrier ends its borrow when overwritten.
 module Main;
 
-import Std.IO.Buffered.{LineError, LineReader};
+import Std.IO.Buffered.{LineReader};
 
 import Std.Platform.{Input, InputError};
 
@@ -13,7 +13,7 @@ export func Main(in storage: Allocator): i32
     var input = Input.Standard;
     var lines = LineReader.Create(64) catch { _ => panic, };
     var count = 0;
-    var next: Result[Option[Span[u8]], LineError[InputError]] = .Ok(.None);
+    var next: Result[Option[Span[u8]], InputError | AllocError] = .Ok(.None);
     loop
     {
         next = attempt lines.ReadLine(change input);

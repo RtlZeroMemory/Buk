@@ -7,7 +7,7 @@
 module Main;
 
 import Std.IO.{ReadUpTo};
-import Std.IO.Buffered.{LineError, LineReader};
+import Std.IO.Buffered.{LineReader};
 import Std.Platform.{Input, InputError};
 
 func ReadAll(in storage: Allocator): i32 fails InputError
@@ -26,7 +26,7 @@ func ReadAll(in storage: Allocator): i32 fails InputError
     return 42;
 }
 
-func Lines(in storage: Allocator): i32 fails LineError[InputError]
+func Lines(in storage: Allocator): i32 fails InputError | AllocError
 {
     var input = Input.Standard;
     var lines = LineReader.Create(8) catch { _ => panic, };

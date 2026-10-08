@@ -700,12 +700,32 @@ module internal MirSummaryScheduler =
     /// transfer from an input that holds no view is allocation backing
     /// (RelationDescriptor.refines). A generic parameter's type is not known to
     /// `classifier`, so its transfer is compared.
+    /// An empty slot reading (a generic Self result) cannot name the Owned fact a
+    /// specialized body infers for a result that can carry a borrow (`bottom`): that fact
+    /// only adds the guarantee that the result holds none, so it refines the empty reading,
+    /// as the verifier's slot check admits it (MirContracts.invalidConformanceTarget).
+    /// A stated slot reading stays exact.
     let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
+        let actual =
+            if
+                not (RelationDescriptor.isUnspecified expected)
+                && (RelationDescriptor.relations expected).IsEmpty
+                && not (RelationDescriptor.isUnspecified function'.Relations)
+            then
+                RelationDescriptor.relations function'.Relations
+                |> List.filter (function
+                    | Owned _ -> false
+                    | _ -> true)
+                |> RelationDescriptor.create
+                |> Result.defaultValue function'.Relations
+            else
+                function'.Relations
+
         RelationDescriptor.refines
             (MirFacts.functionSignature function')
             (BorrowClassifier.holdsNoView classifier function'.HasReceiver (function'.Parameters |> List.map _.Type))
             expected
-            function'.Relations
+            actual
 
     // An application's function: its template's body under the application's identity and
     // relation contract (P3b's members, the verifier's and P6's binding targets read it).
