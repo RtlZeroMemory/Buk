@@ -9,8 +9,8 @@ func Keep(take r: Resource): Resource [noalloc, no_panic] { return take r; }
 func Twice(change r: Resource, take a: Resource, take b: Resource)
 {
     use old = Keep(take r);
-    r = a;
-    r = b;
+    r = take a;
+    r = take b;
 }
 export func Main(): i32
 {

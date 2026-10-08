@@ -1,8 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Runtime
-// expect-error: SEM207 @ 14:5
+// expect-error: SEM207 @ 15:5
 // ERA1 A38/A41 (decision GC4): a MustDrop Change parameter moved out into a `use` registration and still moved out at
-// a suspension. A cancellation there would leave the caller's `use` place moved out; rejected at the await.
+// a suspension. A cancellation there would leave the caller's `use` place moved out; rejected at the await. The
+// restore after it keeps its visible `take` (ruling K64).
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
 @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }
@@ -12,7 +13,8 @@ func Swap[C](runtime: Runtime[C], change r: Resource): i32
 {
     use old = Keep(take r);
     await runtime.Yield();
-    r = Resource { Value: 2 };
+    use next = Resource { Value: 2 };
+    r = take next;
     return old.Value;
 }
 func Serve[C](runtime: Runtime[C]): i32

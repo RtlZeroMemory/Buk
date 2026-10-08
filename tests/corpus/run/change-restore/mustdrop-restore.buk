@@ -20,7 +20,7 @@ func Keep(take h: Handle): Handle [noalloc, no_panic] { return take h; }
 func Swap(change h: Handle, take next: Handle)
 {
     use old = Keep(take h);
-    h = next;
+    h = take next;
 }
 func Run(flag: Shared[Flag])
 {

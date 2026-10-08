@@ -78,9 +78,11 @@ caller's value: a value that is not proven Copy may be moved out of it only when
 the place is restored before every exit, and an exit that leaves it moved out
 (a return, a failure edge, the closing brace, an operation that may panic, or a
 suspension, where a cancellation exits) is SEM207 at that exit. The place is
-restored by an ordinary assignment, which moves its operand without `take`; this
-holds for a storage owner and for a MustDrop place, whose assignment is admitted
-only while the place is moved out, so no obligation is overwritten. BORROW-DIAGNOSTICS-001 implements this source check for
+restored by an assignment. A storage owner's restore moves a named operand
+without a marker, as for any non-Copy value; a MustDrop place is restored with
+`h = take next;`, since a MustDrop value keeps its visible `take` in every store,
+and its assignment is admitted only while the place is moved out, so no
+obligation is overwritten. BORROW-DIAGNOSTICS-001 implements this source check for
 an expression closure's synthesized return in this PR, while preserving the
 independent HIR restoration invariant. A Take capture of a non-Copy Look
 parameter likewise reports SEM207 at the capture.

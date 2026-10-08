@@ -11036,7 +11036,9 @@ module internal BodyBinding =
 
                 // `take` names the move of a non-Copy value into a field or an element
                 // (ownership.md). A local assignment moves without the marker, and a Copy
-                // value is copied.
+                // value is copied; a MustDrop value keeps its visible `take` in every store,
+                // so it is the one local assignment operand that admits (and needs) the
+                // marker, as when it restores a Change place (A41, ruling K64).
                 let takeAdmitted =
                     match syntax with
                     | PassingExpression _ ->
@@ -11044,7 +11046,7 @@ module internal BodyBinding =
                         | ValueDestination
                         | ResultDestination
                         | BindingInitializer -> true
-                        | LocalPlace _ -> false
+                        | LocalPlace _ -> isMustDrop expectedTransferType
                         | ProjectedPlace -> not (isCopy expectedTransferType)
                     // `take … with` and an unmarked operand are not this marker.
                     | _ -> true
@@ -11239,15 +11241,12 @@ module internal BodyBinding =
                         elif
                             not explicitTake
                             && not (isCopy expectedTransferType)
-                            && (not (isMustDrop expectedTransferType) || destination.IsLocalPlace)
+                            && not (isMustDrop expectedTransferType)
                             && storedOwner.IsSome
                         then
                             // Storing a named non-Copy value, including one of an unproven
                             // generic type, moves it: the binding retires here, so a later use
-                            // is SEM117 at that use, as for an explicit `take`. A local
-                            // assignment moves without the marker (ownership.md), so this
-                            // includes a MustDrop value restoring a Change parameter (A41);
-                            // elsewhere a MustDrop operand needs its explicit `take`.
+                            // is SEM117 at that use, as for an explicit `take`.
                             let token, local = storedOwner.Value
 
                             StorageBinding.transferOwner bodyTree bodyState token (expressionRange syntax) value local

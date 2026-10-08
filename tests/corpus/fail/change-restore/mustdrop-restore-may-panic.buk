@@ -1,9 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory, Std.Sync
-// expect-error: SEM207 @ 21:21
+// expect-error: SEM207 @ 21:28
 // ERA1 A41 (decision GC4): the Panic-edge twin of run/change-restore/mustdrop-restore. The restoring value is built
 // after the move-out by a call that may panic (`Retain`), so that Panic edge exits with the caller's `use` place
-// moved out. Reported at the panicking operation.
+// moved out. Reported at the panicking operation. The restore keeps its visible `take` (ruling K64).
 module Main;
 import Std.Sync.{LoadOrder, RmwOrder};
 struct Flag { Hit: Atomic[i32]; }
@@ -18,7 +18,8 @@ func Keep(take h: Handle): Handle [noalloc, no_panic] { return take h; }
 func Swap(change h: Handle, flag: Shared[Flag])
 {
     use old = Keep(take h);
-    h = Handle { F: flag.Retain() };
+    use next = Handle { F: flag.Retain() };
+    h = take next;
 }
 func Run(flag: Shared[Flag])
 {
