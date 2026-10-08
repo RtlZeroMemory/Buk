@@ -85,7 +85,7 @@ type RecursiveObligationRoot =
     | Unproven
 
 /// One member step of a path to an obligation root: the member's label and its type.
-type ObligationStep = { Member: string; Type: TypeId }
+type RecursiveObligationStep = { Member: string; Type: TypeId }
 
 [<RequireQualifiedAccess>]
 module OwnershipObligations =
@@ -614,7 +614,7 @@ module OwnershipObligations =
         (tryDefinition: TypeId -> SemanticTypeDefinition option)
         (tryFixedArrayElement: TypeId -> TypeId option)
         (allocator: TypeId)
-        (starts: ObligationStep list)
+        (starts: RecursiveObligationStep list)
         =
         let visited = HashSet<TypeId>()
         let mutable nodes = 0
@@ -625,7 +625,7 @@ module OwnershipObligations =
         while found.IsNone && not remaining.IsEmpty do
             let start = remaining.Head
             remaining <- remaining.Tail
-            let pending = Queue<ObligationStep list>()
+            let pending = Queue<RecursiveObligationStep list>()
             pending.Enqueue [ start ]
 
             while found.IsNone && pending.Count > 0 do

@@ -3222,8 +3222,10 @@ module internal DeclarationCompletion =
                             |> Option.bind (DeclarationIndex.tryTemplate state.SourceTemplates)
                             |> Option.map _.Syntax.Range
 
+                        let earlierArguments = earlier.Arguments |> List.map describe |> String.concat ", "
+
                         let message =
-                            $"generic application has expanding recursive value layout: '{describe application.TypeId}' re-enters its template with larger arguments than [{earlier.Arguments |> List.map describe |> String.concat ", "}]"
+                            $"generic application has expanding recursive value layout: '{describe application.TypeId}' re-enters its template with larger arguments than [{earlierArguments}]"
 
                         state.Errors.Add(
                             match origin with

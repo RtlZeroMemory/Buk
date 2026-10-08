@@ -1111,6 +1111,11 @@ module Binding =
                                 |> List.map (fun template ->
                                     template.Definition.TypeId, template.Parameters |> List.map _.TypeId)
                                 |> Map.ofList
+                              ConstantParameter =
+                                fun typeId ->
+                                    match SemanticTypeCatalog.tryConstantArgument typeCatalog typeId with
+                                    | Some { Term = { Expression = ScalarParameter parameter } } -> Some parameter
+                                    | _ -> None
                               Declarations =
                                 allDefinitions
                                 |> List.map (fun (header, definition) -> header.TypeId, header.Name, definition.Origin)

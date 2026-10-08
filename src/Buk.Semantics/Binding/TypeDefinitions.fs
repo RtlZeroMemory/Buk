@@ -996,6 +996,8 @@ module internal TypeDefinitions =
           // Every type template's parameters, local and imported: the application of a
           // template to its own parameters is that template's declaration in the graph.
           TemplateParameters: Map<TypeId, TypeId list>
+          // The const parameter a constant argument names, when it is exactly one.
+          ConstantParameter: TypeId -> TypeId option
           // The current package's nominal declarations and type templates, with their
           // names and declaration ranges.
           Declarations: (TypeId * string * TextRange) list
@@ -1129,15 +1131,21 @@ module internal TypeDefinitions =
             |> List.map (fun (typeId, name, range) -> typeId, (name, range))
             |> Map.ofList
 
+        let isParameter (parameter: TypeId) (argument: TypeId) =
+            argument = parameter || facts.ConstantParameter argument = Some parameter
+
         let redirect typeId =
             match facts.Applications.TryGetValue typeId with
             | true,
               { Template = DeclaredTemplate template
-                Arguments = arguments } when
-                Map.tryFind template facts.TemplateParameters = Some arguments
-                && facts.Definitions.ContainsKey template
-                ->
-                template
+                Arguments = arguments } when facts.Definitions.ContainsKey template ->
+                match Map.tryFind template facts.TemplateParameters with
+                | Some parameters when
+                    parameters.Length = arguments.Length
+                    && List.forall2 isParameter parameters arguments
+                    ->
+                    template
+                | _ -> typeId
             | _ -> typeId
 
         let edges typeId =
@@ -1174,7 +1182,7 @@ module internal TypeDefinitions =
             | RecursiveObligationRoot.ErasedInterface -> "an erased interface owner"
             | RecursiveObligationRoot.Unproven -> "an obligation it cannot prove absent"
 
-        let describePath (path: ObligationStep list) =
+        let describePath (path: RecursiveObligationStep list) =
             match path with
             | [] -> ""
             | first :: _ ->
@@ -1183,7 +1191,7 @@ module internal TypeDefinitions =
 
                 $" through {first.Member} ({types})"
 
-        let obligation (members: Set<TypeId>) (starts: ObligationStep list) =
+        let obligation (members: Set<TypeId>) (starts: RecursiveObligationStep list) =
             OwnershipObligations.recursiveStorageObligation
                 facts.IsUnbounded
                 (fun typeId -> BuiltinTypes.tryIdentity facts.Builtins typeId |> Option.isSome)
@@ -1202,7 +1210,7 @@ module internal TypeDefinitions =
                 | Some array ->
                     [ ({ Member = "element"
                          Type = array.ElementTypeId }
-                      : ObligationStep) ]
+                      : RecursiveObligationStep) ]
                 | None -> []
 
         for members in components do
