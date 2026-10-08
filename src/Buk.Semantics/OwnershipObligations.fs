@@ -87,6 +87,8 @@ module OwnershipObligations =
         | BuiltinTypeIdentity.U32
         | BuiltinTypeIdentity.U64
         | BuiltinTypeIdentity.USize
+        | BuiltinTypeIdentity.F32
+        | BuiltinTypeIdentity.F64
         | BuiltinTypeIdentity.Bool
         | BuiltinTypeIdentity.Rune
         | BuiltinTypeIdentity.Unit

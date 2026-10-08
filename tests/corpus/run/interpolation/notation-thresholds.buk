@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: 10|100|120|1000000000000000|1e+16|16777220|0.0001|1e-5
+// expect-stdout: 10|100|120|1e+15|1e+16|1.67772e+7|0.0001|1e-5
+// expect-stdout: 10|100|120|1e+15|1e+16|1.68e+7|0.0001|1e-5
+// expect-stdout:
+// FB5: default shortest output is plain for decimal exponents in [-4, 16); g follows
+// C %g (scientific when the exponent is below -4 or at least P, default P 6).
+module Main;
+import Std.Platform.{Output};
+func Line(change output: Output, a: f64, b: f64, c: f64, d: f64, e: f64, f: f32, g: f64, h: f64)
+{
+    output.WriteFormat($"{a}|{b}|{c}|{d}|{e}|{f}|{g}|{h}\n") catch { _ => panic, };
+    output.WriteFormat($"{a:g}|{b:g}|{c:g}|{d:g}|{e:g}|{f:g}|{g:g}|{h:g}\n") catch { _ => panic, };
+    output.WriteFormat($"{a:.3g}|{b:.3g}|{c:.3g}|{d:.3g}|{e:.3g}|{f:.3g}|{g:.3g}|{h:.3g}\n") catch { _ => panic, };
+}
+export func Main(): i32
+{
+    var output = Output.Standard;
+    let large: f32 = 16777220.0;
+    Line(change output, 10.0, 100.0, 120.0, 1.0e15, 1.0e16, large, 0.0001, 0.00001);
+    return 42;
+}

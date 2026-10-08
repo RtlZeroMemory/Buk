@@ -95,3 +95,14 @@ Also a source-free case.
 
 Rift reports through `equal.Display(change output)` inside its `[noalloc]`
 report path (see FLAGSHIP-001).
+
+## Adoption list
+
+D-2026-10-07-22 retains `dogfood/Rift/src/main.buk` `Report`'s direct
+`Output.Write` sequence until this slice supplies concrete generic effect
+facts. Its `[noalloc]` contract and the three `NativeDogfoodTests`
+`Rift reports directly without allocation and preserves sink failure` cases
+(`true`, `false`, `closed`) remain unchanged. INTERP-001 does not own this
+effect inference migration. Literal-only `WriteUsage` and
+`ReportOperationalFailure` may remain direct writes; uniform spelling is not
+an adoption requirement.

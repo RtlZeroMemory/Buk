@@ -3,6 +3,7 @@
 module Std.Kernel.Scalars;
 
 import Std.Kernel.{Eq, From, NumericConversionError, Ord, Ordering, TryFrom};
+import Std.Kernel.Float.{FloatValue};
 
 // Eq and Ord follow the builtin comparison operators.
 
@@ -1078,4 +1079,441 @@ conform C.Size to From[usize]
 conform usize to From[C.Size]
 {
     func From(take value: C.Size): usize { return usize.From(value); }
+}
+
+conform C.Float to From[f32]
+{
+    func From(take value: f32): C.Float { return C.Float.From(value); }
+}
+
+conform f32 to From[C.Float]
+{
+    func From(take value: C.Float): f32 { return f32.From(value); }
+}
+
+conform C.Double to From[f64]
+{
+    func From(take value: f64): C.Double { return C.Double.From(value); }
+}
+
+conform f64 to From[C.Double]
+{
+    func From(take value: C.Double): f64 { return f64.From(value); }
+}
+
+// Float policy stays ordinary Buk; the compiler supplies only IEEE machine operations.
+const F32SignMask: u32 = 0x80000000;
+const F32InfinityBits: u32 = 0x7f800000;
+const F32PositiveZero: f32 = 0.0;
+
+conform f32 to FloatValue
+{
+    func IsNaN(self): bool { return self != self; }
+    func IsInfinite(self): bool { return (self.ToBits() & ~F32SignMask) == F32InfinityBits; }
+    func IsFinite(self): bool { return (self.ToBits() & ~F32SignMask) < F32InfinityBits; }
+    func Min(self, other: f32): f32
+    {
+        if self != self { return other; }
+        if other != other { return self; }
+        if self == F32PositiveZero and other == F32PositiveZero
+        { return f32.FromBits(self.ToBits() | other.ToBits()); }
+        if self < other { return self; }
+        return other;
+    }
+    func Max(self, other: f32): f32
+    {
+        if self != self { return other; }
+        if other != other { return self; }
+        if self == F32PositiveZero and other == F32PositiveZero
+        { return f32.FromBits(self.ToBits() & other.ToBits()); }
+        if self > other { return self; }
+        return other;
+    }
+    func TotalCompare(self, other: f32): Ordering
+    {
+        var left = self.ToBits();
+        var right = other.ToBits();
+        if (left & F32SignMask) != 0 { left = ~left; }
+        else { left ^= F32SignMask; }
+        if (right & F32SignMask) != 0 { right = ~right; }
+        else { right ^= F32SignMask; }
+        if left < right { return .Less; }
+        if left > right { return .Greater; }
+        return .Equal;
+    }
+}
+
+conform f32 to From[i8]
+{
+    func From(take value: i8): f32 { return f32.From(value); }
+}
+
+conform f32 to From[i16]
+{
+    func From(take value: i16): f32 { return f32.From(value); }
+}
+
+conform f32 to From[u8]
+{
+    func From(take value: u8): f32 { return f32.From(value); }
+}
+
+conform f32 to From[u16]
+{
+    func From(take value: u16): f32 { return f32.From(value); }
+}
+
+const F32I8Minimum: f32 = -128.0;
+const F32I8ExclusiveMaximum: f32 = 128.0;
+conform i8 to TryFrom[f32]
+{
+    func TryFrom(value: f32): i8 fails NumericConversionError
+    {
+        if not (value >= F32I8Minimum and value < F32I8ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return i8.FromTrustedIntegral(value); }
+    }
+}
+
+const F32I16Minimum: f32 = -32768.0;
+const F32I16ExclusiveMaximum: f32 = 32768.0;
+conform i16 to TryFrom[f32]
+{
+    func TryFrom(value: f32): i16 fails NumericConversionError
+    {
+        if not (value >= F32I16Minimum and value < F32I16ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return i16.FromTrustedIntegral(value); }
+    }
+}
+
+const F32I32Minimum: f32 = -2147483648.0;
+const F32I32ExclusiveMaximum: f32 = 2147483648.0;
+conform i32 to TryFrom[f32]
+{
+    func TryFrom(value: f32): i32 fails NumericConversionError
+    {
+        if not (value >= F32I32Minimum and value < F32I32ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return i32.FromTrustedIntegral(value); }
+    }
+}
+
+const F32I64Minimum: f32 = -9223372036854775808.0;
+const F32I64ExclusiveMaximum: f32 = 9223372036854775808.0;
+conform i64 to TryFrom[f32]
+{
+    func TryFrom(value: f32): i64 fails NumericConversionError
+    {
+        if not (value >= F32I64Minimum and value < F32I64ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return i64.FromTrustedIntegral(value); }
+    }
+}
+
+const F32IsizeMinimum: f32 = -9223372036854775808.0;
+const F32IsizeExclusiveMaximum: f32 = 9223372036854775808.0;
+conform isize to TryFrom[f32]
+{
+    func TryFrom(value: f32): isize fails NumericConversionError
+    {
+        if not (value >= F32IsizeMinimum and value < F32IsizeExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return isize.FromTrustedIntegral(value); }
+    }
+}
+
+const F32U8Minimum: f32 = 0.0;
+const F32U8ExclusiveMaximum: f32 = 256.0;
+conform u8 to TryFrom[f32]
+{
+    func TryFrom(value: f32): u8 fails NumericConversionError
+    {
+        if not (value >= F32U8Minimum and value < F32U8ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return u8.FromTrustedIntegral(value); }
+    }
+}
+
+const F32U16Minimum: f32 = 0.0;
+const F32U16ExclusiveMaximum: f32 = 65536.0;
+conform u16 to TryFrom[f32]
+{
+    func TryFrom(value: f32): u16 fails NumericConversionError
+    {
+        if not (value >= F32U16Minimum and value < F32U16ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return u16.FromTrustedIntegral(value); }
+    }
+}
+
+const F32U32Minimum: f32 = 0.0;
+const F32U32ExclusiveMaximum: f32 = 4294967296.0;
+conform u32 to TryFrom[f32]
+{
+    func TryFrom(value: f32): u32 fails NumericConversionError
+    {
+        if not (value >= F32U32Minimum and value < F32U32ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return u32.FromTrustedIntegral(value); }
+    }
+}
+
+const F32U64Minimum: f32 = 0.0;
+const F32U64ExclusiveMaximum: f32 = 18446744073709551616.0;
+conform u64 to TryFrom[f32]
+{
+    func TryFrom(value: f32): u64 fails NumericConversionError
+    {
+        if not (value >= F32U64Minimum and value < F32U64ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return u64.FromTrustedIntegral(value); }
+    }
+}
+
+const F32UsizeMinimum: f32 = 0.0;
+const F32UsizeExclusiveMaximum: f32 = 18446744073709551616.0;
+conform usize to TryFrom[f32]
+{
+    func TryFrom(value: f32): usize fails NumericConversionError
+    {
+        if not (value >= F32UsizeMinimum and value < F32UsizeExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return usize.FromTrustedIntegral(value); }
+    }
+}
+const F64SignMask: u64 = 0x8000000000000000;
+const F64InfinityBits: u64 = 0x7ff0000000000000;
+const F64PositiveZero: f64 = 0.0;
+
+conform f64 to FloatValue
+{
+    func IsNaN(self): bool { return self != self; }
+    func IsInfinite(self): bool { return (self.ToBits() & ~F64SignMask) == F64InfinityBits; }
+    func IsFinite(self): bool { return (self.ToBits() & ~F64SignMask) < F64InfinityBits; }
+    func Min(self, other: f64): f64
+    {
+        if self != self { return other; }
+        if other != other { return self; }
+        if self == F64PositiveZero and other == F64PositiveZero
+        { return f64.FromBits(self.ToBits() | other.ToBits()); }
+        if self < other { return self; }
+        return other;
+    }
+    func Max(self, other: f64): f64
+    {
+        if self != self { return other; }
+        if other != other { return self; }
+        if self == F64PositiveZero and other == F64PositiveZero
+        { return f64.FromBits(self.ToBits() & other.ToBits()); }
+        if self > other { return self; }
+        return other;
+    }
+    func TotalCompare(self, other: f64): Ordering
+    {
+        var left = self.ToBits();
+        var right = other.ToBits();
+        if (left & F64SignMask) != 0 { left = ~left; }
+        else { left ^= F64SignMask; }
+        if (right & F64SignMask) != 0 { right = ~right; }
+        else { right ^= F64SignMask; }
+        if left < right { return .Less; }
+        if left > right { return .Greater; }
+        return .Equal;
+    }
+}
+
+conform f64 to From[i8]
+{
+    func From(take value: i8): f64 { return f64.From(value); }
+}
+
+conform f64 to From[i16]
+{
+    func From(take value: i16): f64 { return f64.From(value); }
+}
+
+conform f64 to From[i32]
+{
+    func From(take value: i32): f64 { return f64.From(value); }
+}
+
+conform f64 to From[u8]
+{
+    func From(take value: u8): f64 { return f64.From(value); }
+}
+
+conform f64 to From[u16]
+{
+    func From(take value: u16): f64 { return f64.From(value); }
+}
+
+conform f64 to From[u32]
+{
+    func From(take value: u32): f64 { return f64.From(value); }
+}
+
+const F64I8Minimum: f64 = -128.0;
+const F64I8ExclusiveMaximum: f64 = 128.0;
+conform i8 to TryFrom[f64]
+{
+    func TryFrom(value: f64): i8 fails NumericConversionError
+    {
+        if not (value >= F64I8Minimum and value < F64I8ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return i8.FromTrustedIntegral(value); }
+    }
+}
+
+const F64I16Minimum: f64 = -32768.0;
+const F64I16ExclusiveMaximum: f64 = 32768.0;
+conform i16 to TryFrom[f64]
+{
+    func TryFrom(value: f64): i16 fails NumericConversionError
+    {
+        if not (value >= F64I16Minimum and value < F64I16ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return i16.FromTrustedIntegral(value); }
+    }
+}
+
+const F64I32Minimum: f64 = -2147483648.0;
+const F64I32ExclusiveMaximum: f64 = 2147483648.0;
+conform i32 to TryFrom[f64]
+{
+    func TryFrom(value: f64): i32 fails NumericConversionError
+    {
+        if not (value >= F64I32Minimum and value < F64I32ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return i32.FromTrustedIntegral(value); }
+    }
+}
+
+const F64I64Minimum: f64 = -9223372036854775808.0;
+const F64I64ExclusiveMaximum: f64 = 9223372036854775808.0;
+conform i64 to TryFrom[f64]
+{
+    func TryFrom(value: f64): i64 fails NumericConversionError
+    {
+        if not (value >= F64I64Minimum and value < F64I64ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return i64.FromTrustedIntegral(value); }
+    }
+}
+
+const F64IsizeMinimum: f64 = -9223372036854775808.0;
+const F64IsizeExclusiveMaximum: f64 = 9223372036854775808.0;
+conform isize to TryFrom[f64]
+{
+    func TryFrom(value: f64): isize fails NumericConversionError
+    {
+        if not (value >= F64IsizeMinimum and value < F64IsizeExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return isize.FromTrustedIntegral(value); }
+    }
+}
+
+const F64U8Minimum: f64 = 0.0;
+const F64U8ExclusiveMaximum: f64 = 256.0;
+conform u8 to TryFrom[f64]
+{
+    func TryFrom(value: f64): u8 fails NumericConversionError
+    {
+        if not (value >= F64U8Minimum and value < F64U8ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return u8.FromTrustedIntegral(value); }
+    }
+}
+
+const F64U16Minimum: f64 = 0.0;
+const F64U16ExclusiveMaximum: f64 = 65536.0;
+conform u16 to TryFrom[f64]
+{
+    func TryFrom(value: f64): u16 fails NumericConversionError
+    {
+        if not (value >= F64U16Minimum and value < F64U16ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return u16.FromTrustedIntegral(value); }
+    }
+}
+
+const F64U32Minimum: f64 = 0.0;
+const F64U32ExclusiveMaximum: f64 = 4294967296.0;
+conform u32 to TryFrom[f64]
+{
+    func TryFrom(value: f64): u32 fails NumericConversionError
+    {
+        if not (value >= F64U32Minimum and value < F64U32ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return u32.FromTrustedIntegral(value); }
+    }
+}
+
+const F64U64Minimum: f64 = 0.0;
+const F64U64ExclusiveMaximum: f64 = 18446744073709551616.0;
+conform u64 to TryFrom[f64]
+{
+    func TryFrom(value: f64): u64 fails NumericConversionError
+    {
+        if not (value >= F64U64Minimum and value < F64U64ExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return u64.FromTrustedIntegral(value); }
+    }
+}
+
+const F64UsizeMinimum: f64 = 0.0;
+const F64UsizeExclusiveMaximum: f64 = 18446744073709551616.0;
+conform usize to TryFrom[f64]
+{
+    func TryFrom(value: f64): usize fails NumericConversionError
+    {
+        if not (value >= F64UsizeMinimum and value < F64UsizeExclusiveMaximum)
+        { fail NumericConversionError.OutOfRange; }
+        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }
+        unsafe "finite integral input lies within the exact destination range"
+        { return usize.FromTrustedIntegral(value); }
+    }
+}
+
+conform f64 to From[f32]
+{
+    func From(take value: f32): f64 { return f64.From(value); }
 }

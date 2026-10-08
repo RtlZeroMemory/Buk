@@ -51,6 +51,12 @@ type internal MirSubstitutionCatalog =
       SymbolicAssociated: Set<TypeId * TypeId list>
       ActiveAssociated: HashSet<TypeId * TypeId list> }
 
+/// Which function applications a materialization produces. ReachableApplications
+/// materializes only those a root or an already materialized body targets.
+type internal MaterializationSelection =
+    | AllApplications
+    | ReachableApplications of roots: FunctionId list * targets: (MirFunction -> FunctionId list)
+
 module internal MirMaterialization =
     open MirFacts
 
@@ -182,6 +188,7 @@ module internal MirMaterialization =
 
             match value.Kind with
             | MirInt32Constant number -> term (ScalarValue(ScalarInt32 number))
+            | MirFloatConstant number -> term (ScalarValue(ScalarFloatBits number))
             | MirInt64Constant number -> term (ScalarValue(ScalarInt64 number))
             | MirUnsignedConstant number -> term (ScalarValue(ScalarUnsigned number))
             | MirBooleanConstant value -> term (ScalarValue(ScalarBoolean value))
@@ -277,6 +284,11 @@ module internal MirMaterialization =
             | _ -> ()
 
         TypeNormalization.enableAssociatedSelection normalization
+
+        TypeNormalization.registerCopyProof normalization (fun constraints subject ->
+            let copyBound = GenericBounds.copyBounds constraints
+            let queries = copyQueries builtins typeDefinitions fixedArrays copyBound
+            queries.Bound subject)
 
         { Builtins = builtins
           Context = body.Context
@@ -1499,12 +1511,28 @@ module internal MirMaterialization =
     // These applications are discovered by materialization. Their lowered call sites
     // already use the template contract; discovery has no additional source origin.
     let private concreteFunctionApplication
+        (catalog: MirSubstitutionCatalog)
         functionId
         bodyId
         templateId
         arguments
         (template: MirFunctionTemplate)
         : MirFunctionApplication =
+        // Each discovered application owns fresh lowered locals, including
+        // snapshots introduced by MIR lowering. Reusing template locals aliases
+        // distinct concrete bodies and violates the global LocalId frontier.
+        let locals =
+            [ yield! template.Function.Parameters |> List.map _.LocalId
+              for block in template.Function.Blocks do
+                  yield!
+                      block.Instructions
+                      |> List.choose (MirInstruction.declaration >> Option.map (fun (local, _, _) -> local)) ]
+            |> List.distinct
+            |> List.map (fun source ->
+                let target, context = SemanticContext.addLocal catalog.Context
+                catalog.Context <- context
+                source, target)
+
         { FunctionId = functionId
           BodyId = bodyId
           TemplateFunctionId = templateId
@@ -1513,7 +1541,7 @@ module internal MirMaterialization =
           Blocking = template.Function.Blocking
           Arguments = arguments
           GenerativeDomain = None
-          LocalIds = []
+          LocalIds = locals
           InstantiationOrigin = None
           Concrete = true
           Relations = template.Function.Relations }
@@ -1525,7 +1553,7 @@ module internal MirMaterialization =
     // concurrency/compiler primitives, seed every imported FunctionApplication, or
     // retain a conformance after intern fails. Selectable adapter recipes such as
     // Iterator.Next must still intern so Instantiated can rewrite the invoke.
-    let internal internConcreteConformanceMethods (checkWork: unit -> unit) (body: UncheckedMir) =
+    let internal internConcreteConformanceMethods checkWork builtins constantFailures (body: UncheckedMir) =
         let functionTemplates =
             body.FunctionTemplates
             |> mapWithWork checkWork (fun template -> template.Function.FunctionId, template)
@@ -1608,7 +1636,7 @@ module internal MirMaterialization =
             template.Function.ConcurrencyPrimitive.IsSome
             || template.Function.CompilerPrimitive.IsSome
 
-        let intern templateId arguments (template: MirFunctionTemplate) =
+        let intern catalog templateId arguments (template: MirFunctionTemplate) =
             if skipInternTemplate template then
                 false
             elif not (residualGeneric arguments) && existing.Add((templateId, arguments)) then
@@ -1616,61 +1644,82 @@ module internal MirMaterialization =
                 let bodyId = BodyId.create (snd nextIdentity)
                 nextIdentity <- fst nextIdentity + 1, snd nextIdentity + 1
 
-                extras.Add(concreteFunctionApplication functionId bodyId templateId arguments template)
+                extras.Add(concreteFunctionApplication catalog functionId bodyId templateId arguments template)
 
                 true
             else
                 false
 
-        let typeApplicationsByKey =
-            body.TypeApplications
-            |> mapWithWork checkWork (fun application ->
-                (application.TemplateTypeId, application.Arguments), application)
-
         let interfacesById =
             body.Interfaces
             |> mapWithWork checkWork (fun interface' -> interface'.InterfaceId, interface')
 
-        let substitute subst typeId =
-            let rec go visiting current =
-                if Set.contains current visiting then
-                    current
-                elif Map.containsKey current subst then
-                    go (Set.add current visiting) subst[current]
-                else
-                    match Map.tryFind current typeApplications with
-                    | None -> current
-                    | Some application ->
-                        let arguments = application.Arguments |> List.map (go (Set.add current visiting))
+        let interfaceMethods =
+            body.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.Methods
+                |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
+            |> Map.ofList
 
-                        if arguments = application.Arguments then
-                            current
-                        else
-                            Map.tryFind (application.TemplateTypeId, arguments) typeApplicationsByKey
-                            |> Option.map _.TypeId
-                            |> Option.defaultValue current
+        let interfaceApplications =
+            body.FunctionApplications
+            |> mapWithWork checkWork (fun application -> application.FunctionId, application)
 
-            go Set.empty typeId
+        // Nested receivers may first become concrete while following a generic
+        // method body. Use the materialization catalog to intern their identities
+        // before selecting the conformance; returning these facts keeps later
+        // function materialization on the same identities and semantic context.
+        let _, catalog =
+            structuralTypeSubstitutionCatalogWithWork checkWork builtins constantFailures body
+
+        catalog.InternMissingApplications <- true
+        let substitute = substituteWithCatalog checkWork catalog
+
+        let applicationFacts () =
+            catalog.InternedById.Values
+            |> Seq.fold
+                (fun facts application ->
+                    checkWork ()
+                    Map.add application.TypeId application facts)
+                typeApplications
 
         let interfaceValueCall (value: MirValue) =
             match value.Kind with
-            | MirInterfaceCall(receiver, interfaceId, slot, _, _)
-            | MirInterfaceMethodAddress(receiver, interfaceId, slot, _) -> Some(receiver, interfaceId, slot)
+            | MirInterfaceCall(receiver, interfaceId, slot, _, interfaceArguments)
+            | MirInterfaceMethodAddress(receiver, interfaceId, slot, interfaceArguments) ->
+                Some(receiver, interfaceId, slot, interfaceArguments)
             | _ -> None
 
         let terminatorCall terminator =
             match terminator with
-            | Some(MirInterfaceInvoke(receiver, interfaceId, slot, _, _, _, _))
-            | Some(MirInterfaceInvokeNoPanic(receiver, interfaceId, slot, _, _, _))
-            | Some(MirInterfaceInvokePanic(receiver, interfaceId, slot, _, _, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(receiver, interfaceId, slot, _, _, _, _, _)) ->
-                Some(receiver, interfaceId, slot)
+            | Some(MirInterfaceInvoke(receiver, interfaceId, slot, _, _, _, interfaceArguments))
+            | Some(MirInterfaceInvokeNoPanic(receiver, interfaceId, slot, _, _, interfaceArguments))
+            | Some(MirInterfaceInvokePanic(receiver, interfaceId, slot, _, _, _, interfaceArguments))
+            | Some(MirInterfaceInvokeFailurePanic(receiver, interfaceId, slot, _, _, _, _, interfaceArguments)) ->
+                Some(receiver, interfaceId, slot, interfaceArguments)
             | _ -> None
 
         let collectInvokes subst (function': MirFunction) =
+            // Method-generic slots are applications, not binding slot identities.
+            // Preserve their substituted arguments when following a selected body;
+            // otherwise nested dispatch loses W and its concrete implementation.
+            let selected (receiver, interfaceId, slot, interfaceArguments) =
+                selectInterfaceMethod interfaceMethods interfaceApplications slot
+                |> Option.bind (fun ((owner, _, method'), arguments) ->
+                    if owner = interfaceId && method'.Parameters.Length = arguments.Length then
+                        Some(
+                            substitute subst receiver,
+                            interfaceId,
+                            method'.FunctionId,
+                            interfaceArguments |> List.map (substitute subst),
+                            arguments |> List.map (substitute subst)
+                        )
+                    else
+                        None)
+
             let rec collect (value: MirValue) =
-                [ match interfaceValueCall value with
-                  | Some(receiver, interfaceId, slot) -> yield substitute subst receiver, interfaceId, slot
+                [ match interfaceValueCall value |> Option.bind selected with
+                  | Some invoke -> yield invoke
                   | None -> ()
                   yield! MirValue.children value |> List.collect collect ]
 
@@ -1678,71 +1727,85 @@ module internal MirMaterialization =
             |> List.collect (fun block ->
                 (block.Instructions |> List.collect MirInstruction.values |> List.collect collect)
                 @ (MirTerminator.blockValues block.Terminator |> List.collect collect)
-                @ (match terminatorCall block.Terminator with
-                   | Some(receiver, interfaceId, slot) -> [ substitute subst receiver, interfaceId, slot ]
+                @ (match terminatorCall block.Terminator |> Option.bind selected with
+                   | Some invoke -> [ invoke ]
                    | None -> []))
 
-        let pending = Queue<TypeId * InterfaceId * FunctionId>()
-        let seen = HashSet<TypeId * InterfaceId * FunctionId>()
+        let pending = Queue<TypeId * InterfaceId * FunctionId * TypeId list * TypeId list>()
+        let seen = HashSet<TypeId * InterfaceId * FunctionId * TypeId list * TypeId list>()
         let opaqueSubjects = body.OpaqueInterfaces |> List.map _.TypeId |> Set.ofList
 
         let erasedSubjects = body.ErasedInterfaces |> List.map _.TypeId |> Set.ofList
 
-        for function' in body.Functions do
-            if function'.ConcurrencyPrimitive.IsNone && function'.CompilerPrimitive.IsNone then
-                for invoke in collectInvokes Map.empty function' do
+        let pendingFunctions = Queue<Map<TypeId, TypeId> * MirFunction>()
+        let seenFunctions = HashSet<FunctionId * Map<TypeId, TypeId>>()
+
+        let enqueueFunction subst (function': MirFunction) =
+            if seenFunctions.Add(function'.FunctionId, subst) then
+                pendingFunctions.Enqueue(subst, function')
+
+        // Follow only applications reached from executable bodies. A generic
+        // caller may call a concrete generic method directly, whose own body
+        // dispatches through a slot. Looking only at the first caller misses
+        // that slot; seeding every imported recipe reaches unused adapters.
+        let drainFunctions () =
+            while pendingFunctions.Count > 0 do
+                checkWork ()
+                let subst, function' = pendingFunctions.Dequeue()
+
+                for invoke in collectInvokes subst function' do
                     pending.Enqueue invoke
 
-        // Walk FunctionApplications that executable functions actually call.
-        // Seeding every imported recipe interns unused Iterator.Next (Selectable)
-        // into Instantiated and fails Direct RuntimeHost with MIR051.
-        let referencedApplications =
-            HashSet(
-                body.Functions
-                |> List.collect (MirFacts.functionFunctionTargets checkWork typeDefinitions Map.empty)
-            )
+                for target in functionFunctionTargets checkWork typeDefinitions Map.empty function' do
+                    match Map.tryFind target interfaceApplications with
+                    | Some application ->
+                        match Map.tryFind application.TemplateFunctionId functionTemplates with
+                        | Some template when
+                            not (skipInternTemplate template)
+                            && template.Parameters.Length = application.Arguments.Length
+                            ->
+                            let arguments = application.Arguments |> List.map (substitute subst)
 
-        for application in body.FunctionApplications do
-            checkWork ()
+                            if not (residualGeneric arguments) then
+                                let selected =
+                                    List.zip (template.Parameters |> List.map _.TypeId) arguments |> Map.ofList
 
-            if referencedApplications.Contains application.FunctionId then
-                match Map.tryFind application.TemplateFunctionId functionTemplates with
-                | Some template when
-                    template.Parameters.Length = application.Arguments.Length
-                    && not (skipInternTemplate template)
-                    ->
-                    let subst =
-                        List.zip (template.Parameters |> List.map _.TypeId) application.Arguments
-                        |> Map.ofList
+                                enqueueFunction selected template.Function
+                        | _ -> ()
+                    | None -> ()
 
-                    for invoke in collectInvokes subst template.Function do
-                        pending.Enqueue invoke
-                | _ -> ()
+        for function' in body.Functions do
+            if function'.ConcurrencyPrimitive.IsNone && function'.CompilerPrimitive.IsNone then
+                enqueueFunction Map.empty function'
+
+        drainFunctions ()
 
         while pending.Count > 0 do
             checkWork ()
-            let subject, interfaceId, slot = pending.Dequeue()
+
+            let subject, interfaceId, slot, interfaceArguments, methodArguments =
+                pending.Dequeue()
 
             if
-                residualGeneric [ subject ]
+                residualGeneric (subject :: interfaceArguments @ methodArguments)
                 || opaqueSubjects.Contains subject
                 || erasedSubjects.Contains subject
-                || not (seen.Add(subject, interfaceId, slot))
+                || not (seen.Add(subject, interfaceId, slot, interfaceArguments, methodArguments))
             then
                 ()
             else
                 match Map.tryFind interfaceId interfacesById with
-                | Some interface' when interface'.Parameters.IsEmpty ->
+                | Some interface' when interface'.Parameters.Length = interfaceArguments.Length ->
                     match
                         selectExactConformance
                             constructors
-                            typeApplications
+                            (applicationFacts ())
                             typeDefinitions
                             fixedArrays
                             conformances
                             subject
                             interface'.InterfaceId
-                            []
+                            interfaceArguments
                     with
                     | ExactConformance(conformance, bindings) ->
                         match conformance.MethodBindings |> List.tryFind (fun binding -> binding.Slot = slot) with
@@ -1755,14 +1818,17 @@ module internal MirMaterialization =
                                 let conformanceArgs =
                                     conformance.Parameters |> List.map (fun parameter -> mapped parameter.TypeId)
 
+                                let explicitArguments = conformanceArgs @ methodArguments
+
                                 let internArgs =
-                                    if template.Parameters.Length = conformanceArgs.Length then
-                                        Some conformanceArgs
+                                    if template.Parameters.Length = explicitArguments.Length then
+                                        Some explicitArguments
                                     elif binding.Kind = DefaultFulfillment then
                                         let ownerPrefix =
                                             substitute bindings conformance.TargetTypeId
                                             :: (conformance.InterfaceArguments |> List.map (substitute bindings))
                                             @ (conformance.AssociatedTypes |> List.map (substitute bindings))
+                                            @ methodArguments
 
                                         if template.Parameters.Length = ownerPrefix.Length then
                                             Some ownerPrefix
@@ -1773,27 +1839,33 @@ module internal MirMaterialization =
 
                                 match internArgs with
                                 | Some arguments ->
-                                    if intern binding.Target arguments template then
+                                    if intern catalog binding.Target arguments template then
                                         internedConformances.Add conformance.ConformanceId |> ignore
 
                                     let subst =
                                         List.zip (template.Parameters |> List.map _.TypeId) arguments |> Map.ofList
 
-                                    for invoke in collectInvokes subst template.Function do
-                                        pending.Enqueue invoke
+                                    enqueueFunction subst template.Function
+                                    drainFunctions ()
                                 | None -> ()
                             | _ -> ()
                         | _ -> ()
                     | _ -> ()
                 | _ -> ()
 
-        List.ofSeq extras, Set.ofSeq internedConformances
+        { body with
+            Context = catalog.Context
+            TypeApplications = body.TypeApplications @ List.ofSeq catalog.InternedById.Values
+            Types = body.Types @ List.ofSeq catalog.InternedStructuralTypes
+            FunctionApplications = body.FunctionApplications @ List.ofSeq extras },
+        Set.ofSeq internedConformances
 
     let internal materializeFunctionsWithWork
         (checkWork: unit -> unit)
         builtins
         constantFailures
         concreteOnly
+        (selection: MaterializationSelection)
         (body: UncheckedMir)
         =
         let materializedTypes, internedApps, appContext =
@@ -2041,7 +2113,9 @@ module internal MirMaterialization =
                 internedFailures[functionId] <-
                     collapseNever (template.Function.FailureType |> Option.map (substituteType substitution))
 
-                pendingApplications.Enqueue(concreteFunctionApplication functionId bodyId templateId arguments template)
+                pendingApplications.Enqueue(
+                    concreteFunctionApplication substitutionCatalog functionId bodyId templateId arguments template
+                )
 
                 functionId
 
@@ -2302,6 +2376,7 @@ module internal MirMaterialization =
                                 | Ok { Expression = ScalarValue literal } ->
                                     match literal with
                                     | ScalarInt32 number -> MirInt32Constant number
+                                    | ScalarFloatBits number -> MirFloatConstant number
                                     | ScalarInt64 number -> MirInt64Constant number
                                     | ScalarUnsigned number -> MirUnsignedConstant number
                                     | ScalarBoolean flag -> MirBooleanConstant flag
@@ -2327,6 +2402,7 @@ module internal MirMaterialization =
                                 | Ok { Expression = ScalarValue literal } ->
                                     match literal with
                                     | ScalarInt32 number -> MirInt32Constant number
+                                    | ScalarFloatBits number -> MirFloatConstant number
                                     | ScalarInt64 number -> MirInt64Constant number
                                     | ScalarUnsigned number -> MirUnsignedConstant number
                                     | ScalarBoolean flag -> MirBooleanConstant flag
@@ -2522,6 +2598,8 @@ module internal MirMaterialization =
                             | MirBinary(left, operation, right) -> MirBinary(value left, operation, value right)
                             | MirAtomicOperation(operation, plan, arguments) ->
                                 MirAtomicOperation(operation, plan, arguments |> List.map value)
+                            | MirFloatOperation(operation, arguments) ->
+                                MirFloatOperation(operation, arguments |> List.map value)
                             | MirIntegerNamed(operation, arguments) ->
                                 MirIntegerNamed(operation, arguments |> List.map value)
                             | MirStructuredCallbackScope(target, arguments) ->
@@ -3221,22 +3299,65 @@ module internal MirMaterialization =
             |> List.collect (functionFunctionTargets checkWork concreteTypes Map.empty)
             |> Set.ofList
 
-        let materializedExisting =
+        let eligible =
             body.FunctionApplications
             |> List.filter (fun application ->
                 not concreteOnly
                 || application.Concrete
                 || (rootTargets.Contains application.FunctionId
                     && not (residualGeneric application.Arguments)))
-            |> List.choose tryMaterialize
 
-        let extras = ResizeArray<MirFunction>()
+        let materialized =
+            match selection with
+            | AllApplications ->
+                let materializedExisting = eligible |> List.choose tryMaterialize
+                let extras = ResizeArray<MirFunction>()
 
-        while pendingApplications.Count > 0 do
-            checkWork ()
-            tryMaterialize (pendingApplications.Dequeue()) |> Option.iter extras.Add
+                while pendingApplications.Count > 0 do
+                    checkWork ()
+                    tryMaterialize (pendingApplications.Dequeue()) |> Option.iter extras.Add
 
-        materializedExisting @ List.ofSeq extras
+                materializedExisting @ List.ofSeq extras
+            | ReachableApplications(roots, targets) ->
+                // Only applications that a root or an already reached body names are
+                // materialized; the result is the reached subset of AllApplications, in
+                // the same order (existing applications first, then interned ones).
+                let candidates = Dictionary<FunctionId, int * MirFunctionApplication>()
+
+                eligible
+                |> List.iteri (fun index application -> candidates[application.FunctionId] <- (index, application))
+
+                let mutable nextExtra = eligible.Length
+
+                let registerPending () =
+                    while pendingApplications.Count > 0 do
+                        checkWork ()
+                        let application = pendingApplications.Dequeue()
+                        candidates[application.FunctionId] <- (nextExtra, application)
+                        nextExtra <- nextExtra + 1
+
+                let reached = ResizeArray<int * MirFunction>()
+                let visited = HashSet<FunctionId>()
+                let pending = Queue<FunctionId>(roots: FunctionId seq)
+
+                while pending.Count > 0 do
+                    checkWork ()
+                    let target = pending.Dequeue()
+
+                    if visited.Add target then
+                        match candidates.TryGetValue target with
+                        | true, (index, application) ->
+                            match tryMaterialize application with
+                            | Some function' ->
+                                registerPending ()
+                                reached.Add(index, function')
+                                targets function' |> List.iter pending.Enqueue
+                            | None -> registerPending ()
+                        | false, _ -> ()
+
+                reached |> Seq.sortBy fst |> Seq.map snd |> List.ofSeq
+
+        materialized
         |> fun functions ->
             functions,
             List.ofSeq substitutionCatalog.InternedById.Values,
@@ -3247,7 +3368,7 @@ module internal MirMaterialization =
         let failures = ResizeArray<Diagnostic>()
 
         let values, _, _, _ =
-            materializeFunctionsWithWork ignore builtins failures concreteOnly body
+            materializeFunctionsWithWork ignore builtins failures concreteOnly AllApplications body
 
         if failures.Count = 0 then
             Ok values

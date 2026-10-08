@@ -167,6 +167,7 @@ module internal MirFacts =
                 // visited below. New value forms must make this choice explicitly.
                 | MirConstantParameter _
                 | MirScalarConstantRecipe _
+                | MirFloatConstant _
                 | MirInt32Constant _
                 | MirInt64Constant _
                 | MirUnsignedConstant _
@@ -184,6 +185,7 @@ module internal MirFacts =
                 | MirUnary _
                 | MirBinary _
                 | MirAtomicOperation _
+                | MirFloatOperation _
                 | MirIntegerNamed _
                 | MirStructuredCallbackScope _
                 | MirProduct _
@@ -245,6 +247,7 @@ module internal MirFacts =
         | MirScratchAllocator(owner, _) -> Some owner
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -265,6 +268,7 @@ module internal MirFacts =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1555,6 +1559,7 @@ module internal MirFacts =
             facts.State
             (fun typeId ->
                 IntegerConversion.isPrimitiveScalar builtins typeId
+                || FloatOperation.isFloat builtins typeId
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.AllocError
@@ -2332,6 +2337,7 @@ module internal MirFacts =
                     EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                 | MirAtomicOperation(_, _, arguments) ->
                     EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
+                | MirFloatOperation(_, arguments)
                 | MirIntegerNamed(_, arguments) -> nested arguments
                 | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease),
                            value) ->
@@ -2470,7 +2476,9 @@ module internal MirFacts =
             |> Set.union (
                 BuiltinTypeIdentity.all
                 |> List.map (fst >> BuiltinTypes.id builtins)
-                |> List.filter (IntegerConversion.isPrimitiveScalar builtins)
+                |> List.filter (fun typeId ->
+                    IntegerConversion.isPrimitiveScalar builtins typeId
+                    || FloatOperation.isFloat builtins typeId)
                 |> Set.ofList
             )
             |> Set.add builtins.Bool

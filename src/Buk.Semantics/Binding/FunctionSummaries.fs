@@ -99,6 +99,7 @@ module internal FunctionSummaries =
                 | BoundInterfaceCall(_, _, _, _, _, arguments, _)
                 | BoundBoxCreate(_, _, arguments)
                 | BoundAtomicOperation(_, _, arguments)
+                | BoundFloatOperation(_, arguments)
                 | BoundIntegerNamed(_, arguments)
                 | BoundSumCase(_, _, arguments)
                 | BoundFixedArray arguments -> pushExpressions arguments
@@ -254,6 +255,7 @@ module internal FunctionSummaries =
                     | BoundFail _ -> false
                     | BoundInterfaceCall(_, _, _, failure, _, arguments, _) -> many arguments && failure.IsNone
                     | BoundAtomicOperation(_, _, arguments)
+                    | BoundFloatOperation(_, arguments)
                     | BoundIntegerNamed(_, arguments)
                     | BoundBoxCreate(_, _, arguments) -> many arguments
                     | BoundCall(target, _, _, arguments) -> many arguments && infallible state visiting target
@@ -387,6 +389,7 @@ module internal FunctionSummaries =
                             |> Option.exists (fun method' ->
                                 (not requireNoPanic || method'.NoPanic) && (not requireNoTrap || method'.NoTrap)))
                     | BoundAtomicOperation(_, _, arguments)
+                    | BoundFloatOperation(_, arguments)
                     | BoundIntegerNamed(_, arguments) -> many arguments
                     | BoundCallableCall(callable, _, _, arguments) ->
                         many (callable :: arguments)
@@ -530,6 +533,7 @@ module internal FunctionSummaries =
                         EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                     | BoundAtomicOperation(_, _, arguments) ->
                         EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
+                    | BoundFloatOperation(_, arguments)
                     | BoundIntegerNamed(_, arguments) -> nested arguments
                     | BoundUnary((BoundListDischargeRemaining | BoundSmallListDischargeRemaining | BoundSharedRelease | BoundWeakRelease),
                                  value) ->
@@ -650,6 +654,7 @@ module internal FunctionSummaries =
                     match expression.Kind with
                     | BoundBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | BoundAtomicOperation(_, _, arguments) -> many arguments && not requirePure
+                    | BoundFloatOperation(_, arguments)
                     | BoundIntegerNamed(_, arguments) -> many arguments
                     | BoundBoxCreate _
                     | BoundListReserve _
@@ -921,6 +926,7 @@ module internal FunctionSummaries =
         | BoundTrap -> Some("trap", [ "may trap" ])
         | BoundConstantParameter _
         | BoundAssociatedConstant _
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -943,6 +949,7 @@ module internal FunctionSummaries =
         | BoundProduct _
         | BoundFixedArray _
         | BoundFixedArrayRepeat _
+        | BoundFloatOperation _
         | BoundIntegerNamed _
         | BoundField _
         | BoundSumCase _

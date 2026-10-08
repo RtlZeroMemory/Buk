@@ -1136,6 +1136,7 @@ module internal BorrowIssue =
         // a closure through its capture loans, and a repeated element is Copy (SEM217).
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1149,6 +1150,7 @@ module internal BorrowIssue =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirFixedArrayRepeat _
         | MirCaseTest _
@@ -1719,6 +1721,7 @@ module internal BorrowIssue =
             | MirLoadLocal local -> findLocal seen local at
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1734,6 +1737,7 @@ module internal BorrowIssue =
             | MirUnary _
             | MirBinary _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _

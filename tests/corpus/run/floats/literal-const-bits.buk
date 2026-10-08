@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+const Narrow: f32 = 16_777_217.0;
+const Tiny: f32 = 1.401298464324817e-45;
+const NegativeZero: f64 = -0.0;
+const CopiedZero: f64 = NegativeZero;
+const Tiny64: f64 = 4.9406564584124654e-324;
+// Just above a binary32 halfway point; parsing first as f64 would lose it.
+const DirectRounded: f32 = 1.0000000596046448;
+const HalfwayEven: f32 = 1.000000059604644775390625;
+
+export func Main(): i32
+{
+    let runtimeNarrow: f32 = 16_777_217.0;
+    let runtimeTiny: f32 = 1.401298464324817e-45;
+    if Narrow.ToBits() != runtimeNarrow.ToBits() { return 1; }
+    if Narrow.ToBits() != 0x4b800000 { return 2; }
+    if Tiny.ToBits() != 1 or Tiny.ToBits() != runtimeTiny.ToBits() { return 3; }
+    if NegativeZero.ToBits() != 0x8000000000000000 { return 4; }
+    if CopiedZero.ToBits() != NegativeZero.ToBits() { return 5; }
+    if Tiny64.ToBits() != 1 { return 6; }
+    if DirectRounded.ToBits() != 0x3f800001 { return 7; }
+    if HalfwayEven.ToBits() != 0x3f800000 { return 8; }
+    return 42;
+}

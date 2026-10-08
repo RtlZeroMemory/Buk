@@ -151,6 +151,7 @@ module internal PlaceBinding =
         | BoundField(receiver, field) -> Some(receiver, field)
         | BoundConstantParameter _
         | BoundAssociatedConstant _
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -180,6 +181,7 @@ module internal PlaceBinding =
         | BoundProduct _
         | BoundFixedArray _
         | BoundFixedArrayRepeat _
+        | BoundFloatOperation _
         | BoundIntegerNamed _
         | BoundSumCase _
         | BoundMatch _
@@ -204,6 +206,7 @@ module internal PlaceBinding =
         | BoundBinary(left, _, right) -> Choice2Of2 [ left; right ]
         | BoundConstantParameter _
         | BoundAssociatedConstant _
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -232,6 +235,7 @@ module internal PlaceBinding =
         | BoundProduct _
         | BoundFixedArray _
         | BoundFixedArrayRepeat _
+        | BoundFloatOperation _
         | BoundIntegerNamed _
         | BoundSumCase _
         | BoundMatch _

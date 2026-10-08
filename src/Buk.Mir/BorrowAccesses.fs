@@ -1189,6 +1189,7 @@ module internal BorrowAccesses =
             | MirClosedThunk(_, captures, _, _, _) -> (captures |> List.collect (snd >> roots)) @ nested
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1208,6 +1209,7 @@ module internal BorrowAccesses =
             | MirUnary _
             | MirBinary _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _
@@ -1290,6 +1292,7 @@ module internal BorrowAccesses =
             | MirTransfer _
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1308,6 +1311,7 @@ module internal BorrowAccesses =
             | MirUnary _
             | MirBinary _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirFixedArrayValue _
@@ -1478,6 +1482,7 @@ module internal BorrowAccesses =
                   Kind = ReadAccess })
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1498,6 +1503,7 @@ module internal BorrowAccesses =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1600,6 +1606,7 @@ module internal BorrowAccesses =
             | _ -> ()
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1620,6 +1627,7 @@ module internal BorrowAccesses =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1688,6 +1696,7 @@ module internal BorrowAccesses =
                     addAccess MoveAccess passed
                 | MirConstantParameter _
                 | MirScalarConstantRecipe _
+                | MirFloatConstant _
                 | MirInt32Constant _
                 | MirInt64Constant _
                 | MirUnsignedConstant _
@@ -1708,6 +1717,7 @@ module internal BorrowAccesses =
                 | MirUnary _
                 | MirBinary _
                 | MirAtomicOperation _
+                | MirFloatOperation _
                 | MirIntegerNamed _
                 | MirStructuredCallbackScope _
                 | MirProduct _
@@ -1726,6 +1736,7 @@ module internal BorrowAccesses =
         | MirCallableCall(callable, arguments) -> addCallAccesses pointId (directCall value) (callable :: arguments)
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1742,6 +1753,7 @@ module internal BorrowAccesses =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -2079,6 +2091,7 @@ module internal BorrowAccesses =
                 @ nested
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -2099,6 +2112,7 @@ module internal BorrowAccesses =
             | MirUnary _
             | MirBinary _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _

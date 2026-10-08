@@ -1,3 +1,10 @@
+// What this file is:
+// Numeric-policy classification and whole-package qualification tests.
+// What it does:
+// Checks named initializer ranges, source coverage and authenticated report inputs.
+// Why and how:
+// Original token ranges distinguish code inside interpolation holes from literal text;
+// qualification establishes that syntactic constant ranges belong to valid source.
 namespace Buk.Tests
 
 open System
@@ -38,6 +45,7 @@ type NumericPolicyTests() =
 
     [<Theory>]
     [<InlineData("const Answer = 42;")>]
+    [<InlineData("const Answer: f32 = 1.25; const Zero: f64 = -0.0;")>]
     [<InlineData("struct Owner { const Answer = 42; }")>]
     [<InlineData("struct Owner[T] { const Answer = 42; }")>]
     [<InlineData("enum Owner { Case, const Answer = 42; }")>]
@@ -63,6 +71,9 @@ type NumericPolicyTests() =
     [<InlineData("func Read() { values[3]; Generic[42](); }", "3,42")>]
     [<InlineData("func Read(value: i32) { match value { 1 => value, 2..=4 => value, _ => value, }; }", "4")>]
     [<InlineData("func Read(): i32 { return 3 + 0003 + 12 + 0010; }", "3,0003,12,0010")>]
+    [<InlineData("func Read() { let value = 0.0 + 1.0 + 2.0 + 1e-45 + 3_4.5; }", "0.0,1.0,2.0,1e-45,3_4.5")>]
+    [<InlineData("func Read() { let text = $\"1.25 {2.0:.2} {42}\"; }", "2.0,42")>]
+    [<InlineData("func Read() { let text = $\"{2.0:>12.3} {7:<1_0} {1.5:.2g} {3:x}\"; }", "2.0,12,3,7,1_0,1.5,3")>]
     member _.``numeric policy reports original token ranges outside initializer values``
         (declarations: string, expected: string)
         =
@@ -421,7 +432,11 @@ type NumericPolicyTests() =
     member _.``numeric policy qualifies real imported library constants for both targets without Main``() =
         let root = temporaryInventory ()
 
-        createPackage root "numbers" "src" "module Numbers; export const Answer: i32 = 42;"
+        createPackage
+            root
+            "numbers"
+            "src"
+            "module Numbers; export const Answer: i32 = 42; export const Fraction: f32 = 1.5; export const SignedZero: f64 = -0.0;"
         |> ignore
 
         let manifest, source =
@@ -493,7 +508,7 @@ type NumericPolicyTests() =
 
     [<Theory>]
     [<InlineData("const Value: bool = 1;")>]
-    [<InlineData("const Value = 1.5;")>]
+    [<InlineData("const Value = 1.5 + 2.0;")>]
     [<InlineData("const Value = [1, 2];")>]
     [<InlineData("const Value = 0xfg;")>]
     [<InlineData("const Value = $\"123\";")>]

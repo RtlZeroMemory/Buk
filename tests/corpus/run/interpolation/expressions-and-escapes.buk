@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: {3}|inner=4|5|a:b|yes|6
+// expect-stdout:
+module Main;
+import Std.Platform.{Output};
+struct Cell { Value: i32; }
+func Add(left: i32, right: i32): i32 { return left + right; }
+export func Main(): i32
+{
+    var output = Output.Standard;
+    output.WriteFormat($"{{{(1 + 2)}}}|{$"inner={4}"}|{Cell { Value: 5 }.Value}|{"a:b"}|{match true { true => "yes", false => "no", }}|{Add(2, 4)}\n") catch { _ => panic, };
+    return 42;
+}

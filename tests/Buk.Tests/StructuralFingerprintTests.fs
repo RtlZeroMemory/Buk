@@ -352,11 +352,13 @@ type StructuralFingerprintTests() =
         let expected =
             // PR56 added InstantiationOrigin to the generic application record.
             // Its None participates in the complete root; later phases erase it.
-            [ "9fdd69c9e5961d1f98ced787a072db497da82e2e2eee442df663dde8d55c8b6b"
-              "987604175d9a4662447c20cc8c0ea510d31cc8e2812d2b9cef3a2145faa240c9"
-              "ba018d371da18edf5d9e8ceb4dfe556c6934603fba91cd3869434f7ed88bdc33"
-              "1636410f15b66a853935d378f82cbe8bc3369a7d84c46c2a9c132fff354da4b9"
-              "f9cdb76225cf437bff4d34f57ad78ed2509c6b438e9bacfd89d42e95793767b0" ]
+            // FLOAT-001 adds the f32/f64 builtin identities and float MIR cases, which
+            // every sealed root contains from the generic phase on.
+            [ "dfa3d35c59dbbd57f8dab02222b5de5b0158b0aa29ea65251e2c51f71a5d9644"
+              "317dc73e02a6e90f5cdf673f8291bd87460aadaa4c3f9111e6dbdf2ee8f3bb78"
+              "b2fafdc53ced5d8416dcc4cd2dd1b2cccf6ab1daf4f49afa537fd8e636d41baf"
+              "a128dafdf084ff46fa400c7b0775416690531eebb5b880fc5cfa2d1d3f37c5b9"
+              "68b83d532a95abff71859932c20631d141fefd2b6d9fa9e290d76232dd5b2333" ]
 
         if actual <> expected then
             let captured = String.concat "|" actual

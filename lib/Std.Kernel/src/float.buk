@@ -1,0 +1,22 @@
+// Same-width total comparison and special-value policy for IEEE scalars.
+// Machine arithmetic, rounding and representation operations are inherent.
+module Std.Kernel.Float;
+
+import Std.Kernel.{Ordering};
+
+export interface FloatValue
+{
+    func IsNaN(self): bool [pure, noalloc];
+    func IsInfinite(self): bool [pure, noalloc];
+    func IsFinite(self): bool [pure, noalloc];
+    func Min(self, other: Self): Self [pure, noalloc];
+    func Max(self, other: Self): Self [pure, noalloc];
+    func TotalCompare(self, other: Self): Ordering [pure, noalloc];
+}
+
+// Representation order distinguishes both zeros and every NaN sign/payload.
+export func TotalCompare[T](left: T, right: T): Ordering
+    requires T: FloatValue
+{
+    return left.TotalCompare(right);
+}

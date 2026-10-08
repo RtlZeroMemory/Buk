@@ -1130,12 +1130,27 @@ module internal ProjectionClosure =
                                             |> Option.bind (stable >> Result.toOption))
                                         |> Set.ofList
 
+                                    // A builtin application has the same public head owner
+                                    // as its builtin template, even without a source type
+                                    // declaration. Keep its exact application in the public
+                                    // conformance closure so the index normalizes the head.
+                                    let builtinApplications =
+                                        typeApplications
+                                        |> List.filter (fun application ->
+                                            BuiltinTypeIdentity.tryParseStableKey (
+                                                StableKey.value application.TemplateKey
+                                            )
+                                            |> Option.isSome)
+                                        |> List.map _.TypeKey
+                                        |> Set.ofList
+
                                     let publicConformances =
                                         conformances
                                         |> List.filter (fun conformance ->
                                             not (importedConformanceKeys.Contains conformance.ConformanceKey))
                                         |> List.filter (fun conformance ->
                                             (exportedTypeOwners.Contains conformance.TargetTypeKey
+                                             || builtinApplications.Contains conformance.TargetTypeKey
                                              || (foreignTypeOwners.Contains conformance.TargetTypeKey
                                                  && ProjectionIdentity.ownedByPackage
                                                      package
@@ -1204,6 +1219,11 @@ module internal ProjectionClosure =
                                                  result :: (failure |> Option.toList) @ parameters
                                              | _ -> [])
                                             @ (shape.GenericParameters |> List.map snd)
+                                            @ (shape.Constraints
+                                               |> List.collect (fun constraint' ->
+                                                   constraint'.SubjectTypeKey
+                                                   :: constraint'.InterfaceKey
+                                                   :: constraint'.ArgumentTypeKeys))
                                             @ (shape.Fields |> List.map _.TypeKey)
                                             @ (shape.Cases
                                                |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))

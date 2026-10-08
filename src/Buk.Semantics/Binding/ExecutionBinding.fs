@@ -52,6 +52,7 @@ module internal ExecutionBinding =
         | BoundCall(_, _, _, values)
         | BoundInterfaceCall(_, _, _, _, _, values, _)
         | BoundAtomicOperation(_, _, values)
+        | BoundFloatOperation(_, values)
         | BoundIntegerNamed(_, values)
         | BoundBoxCreate(_, _, values)
         | BoundSumCase(_, _, values)

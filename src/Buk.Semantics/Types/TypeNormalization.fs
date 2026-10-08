@@ -1221,12 +1221,15 @@ module TypeNormalization =
     let provesPrerequisites state context available bindings constraints =
         provesPrerequisitesWithBudget state context (Meta.constantBudget ()) available bindings constraints
 
-    let matchConformance state context conformanceId subject arguments =
+    let matchConformanceWithConstraints state context available conformanceId subject arguments =
         run state context (fun execution ->
             let rule = state.Rules[conformanceId]
 
             matchHead state rule subject arguments
-            |> Option.filter (fun bindings -> provesIn execution [] bindings rule.Prerequisites))
+            |> Option.filter (fun bindings -> provesIn execution available bindings rule.Prerequisites))
+
+    let matchConformance state context conformanceId subject arguments =
+        matchConformanceWithConstraints state context [] conformanceId subject arguments
 
     // Directional source matching permits partial bindings and visits the target
     // before interface arguments. The shared graph matcher pops its roots in

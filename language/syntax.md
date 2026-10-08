@@ -25,6 +25,9 @@ free of MustDrop obligations. See [control and patterns](control-patterns.md#con
 Its normative segment, escaped-brace, width, precision, and specifier grammar
 is in [grammar.md](grammar.md); braces contain ordinary expressions and static
 specifiers, never runtime format parsing.
+Static interpolation is implemented through ordinary typed formatting products
+and shared captures. Sink spelling, supported presentations, evaluation order
+and backing rules are owned by [formatting](../std/formatting.md).
 
 The current compiler uses `func`, name-first parameters, an optional `: ReturnType`, an
 optional fails clause, an optional execution clause, and one optional trailing

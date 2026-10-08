@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: 1|1|2a
+// expect-stdout:
+module Main;
+import Std.Kernel.Format.{FormatSpecValue};
+import Std.Platform.{Output};
+export func Main(): i32
+{
+    let formatted = FormatSpecValue[f64] { Value: 1.0, Width: 0, Alignment: 0, Style: 3, Precision: 0, Radix: 10 };
+    let number: u64 = 42;
+    var output = Output.Standard;
+    output.WriteFormat($"{formatted}|{1.0:.0g}|{number:x}\n") catch { _ => panic, };
+    return 42;
+}

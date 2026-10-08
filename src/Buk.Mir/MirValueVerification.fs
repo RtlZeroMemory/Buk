@@ -449,6 +449,11 @@ module internal MirValueVerification =
             else
                 match value.Kind with
                 | MirInt32Constant _ when value.Type = builtins.I32 -> Ok()
+                | MirFloatConstant bits when
+                    value.Type = builtins.F64
+                    || (value.Type = builtins.F32 && bits <= uint64 System.UInt32.MaxValue)
+                    ->
+                    Ok()
                 | MirInt64Constant number when IntegerConversion.signedConstantFits builtins value.Type number -> Ok()
                 | MirScalarConstantRecipe term when
                     typeFacts.ExpectedPhase = SemanticGeneric && term.ValueType = value.Type
@@ -922,6 +927,13 @@ module internal MirValueVerification =
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirRawPointer((NullableReadPointer | NullableMutablePointer), _) } -> verify operand
                     | _ -> Error "MIR081 invalid nullable pointer test"
+                | MirUnary(MirBorrowPlace, operand) ->
+                    let trackedPlace = MirFacts.heldPlace operand || MirValue.isViewRead operand
+
+                    match Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirView payload } when payload = operand.Type && trackedPlace ->
+                        verifyPassed Look operand
+                    | _ -> Error "MIR070 invalid shared place capture"
                 | MirUnary(MirViewRead, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirView payload } when value.Type = payload -> verify operand
@@ -2010,6 +2022,20 @@ module internal MirValueVerification =
                         verified |> List.tryFind Result.isError |> Option.defaultValue (Ok())
                     else
                         Error "MIR083 invalid atomic operation"
+                | MirFloatOperation(operation, operands) ->
+                    if
+                        FloatOperation.valid
+                            builtins
+                            operation
+                            value.Type
+                            (List.map (fun (operand: MirValue) -> operand.Type) operands)
+                    then
+                        operands
+                        |> List.map verify
+                        |> List.tryFind Result.isError
+                        |> Option.defaultValue (Ok())
+                    else
+                        Error "MIR004 invalid float operation"
                 | MirIntegerNamed(operation, operands) ->
                     let signed typeId =
                         IntegerConversion.admitted builtins typeId |> Option.exists snd
@@ -2161,6 +2187,7 @@ module internal MirValueVerification =
                         comparison
                         && (value.Type <> builtins.Bool
                             || (not (isInteger left.Type)
+                                && not (FloatOperation.isFloat builtins left.Type)
                                 && left.Type <> builtins.Bool
                                 && left.Type <> builtins.Rune))
                     then

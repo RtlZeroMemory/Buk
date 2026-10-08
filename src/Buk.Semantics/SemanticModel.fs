@@ -238,6 +238,27 @@ module InferredBorrowOrigin =
                             |> Result.map (Option.map (fun added -> added @ accumulated))))
                 (Ok(Some []))
 
+/// Machine float operations are total IEEE operations. Representation conversions
+/// have explicit domains; ordinary arithmetic never inherits integer Panic edges.
+type FloatOperation =
+    | FloatNegate
+    | FloatAdd
+    | FloatSubtract
+    | FloatMultiply
+    | FloatDivide
+    | FloatRemainder
+    | FloatAbs
+    | FloatSqrt
+    | FloatRound
+    | FloatFloor
+    | FloatCeil
+    | FloatTrunc
+    | FloatMulAdd
+    | FloatToBits
+    | FloatFromBits
+    | FloatConvert
+    | FloatIntegralConvert
+
 type BoundUnaryOperator =
     | BoundNegate
     | BoundNot
@@ -247,6 +268,7 @@ type BoundUnaryOperator =
     | BoundPointerNullable
     | BoundPointerIsNotNull
     | BoundViewRead
+    | BoundBorrowPlace
     | BoundPointerRead
     | BoundPointerTake
     | BoundOwnedArrayAsPointer
@@ -465,6 +487,89 @@ module IntegerConversion =
 
     let name builtins typeId =
         identity builtins typeId |> Option.map BuiltinTypeIdentity.name
+
+[<RequireQualifiedAccess>]
+module FloatOperation =
+    let all =
+        [ FloatNegate, "negate"
+          FloatAdd, "add"
+          FloatSubtract, "subtract"
+          FloatMultiply, "multiply"
+          FloatDivide, "divide"
+          FloatRemainder, "remainder"
+          FloatAbs, "abs"
+          FloatSqrt, "sqrt"
+          FloatRound, "round"
+          FloatFloor, "floor"
+          FloatCeil, "ceil"
+          FloatTrunc, "trunc"
+          FloatMulAdd, "mul-add"
+          FloatToBits, "to-bits"
+          FloatFromBits, "from-bits"
+          FloatConvert, "convert"
+          FloatIntegralConvert, "integral-convert" ]
+
+    let name operation =
+        all |> List.find (fst >> (=) operation) |> snd
+
+    let tryParse name =
+        all
+        |> List.tryPick (fun (operation, spelling) -> if spelling = name then Some operation else None)
+
+    let isFloat (builtins: BuiltinTypes) typeId =
+        typeId = builtins.F32 || typeId = builtins.F64
+
+    let bitsType (builtins: BuiltinTypes) typeId =
+        if typeId = builtins.F32 then builtins.U32 else builtins.U64
+
+    let constantFits (builtins: BuiltinTypes) typeId bits =
+        typeId = builtins.F64
+        || (typeId = builtins.F32 && bits <= uint64 System.UInt32.MaxValue)
+
+    let cBridgeSource (builtins: BuiltinTypes) typeId =
+        if typeId = builtins.CFloat then Some builtins.F32
+        elif typeId = builtins.CDouble then Some builtins.F64
+        else None
+
+    let exactConversion (builtins: BuiltinTypes) source target =
+        (source = builtins.F32 && target = builtins.F64)
+        || (cBridgeSource builtins source = Some target)
+        || (cBridgeSource builtins target = Some source)
+        || (isFloat builtins target
+            && (IntegerConversion.admitted builtins source
+                |> Option.exists (fun (width, signed) ->
+                    width - (if signed then 1 else 0) <= (if target = builtins.F32 then 24 else 53))))
+
+    let receiverOperation =
+        function
+        | "Abs" -> Some(FloatAbs, 0)
+        | "Sqrt" -> Some(FloatSqrt, 0)
+        | "Round" -> Some(FloatRound, 0)
+        | "Floor" -> Some(FloatFloor, 0)
+        | "Ceil" -> Some(FloatCeil, 0)
+        | "Trunc" -> Some(FloatTrunc, 0)
+        | "MulAdd" -> Some(FloatMulAdd, 2)
+        | "ToBits" -> Some(FloatToBits, 0)
+        | _ -> None
+
+    let valid (builtins: BuiltinTypes) operation result operands =
+        match operation, operands with
+        | FloatToBits, [ source ] -> isFloat builtins source && result = bitsType builtins source
+        | FloatFromBits, [ source ] -> isFloat builtins result && source = bitsType builtins result
+        | FloatConvert, [ source ] ->
+            (isFloat builtins result
+             && (isFloat builtins source || (IntegerConversion.admitted builtins source).IsSome))
+            || cBridgeSource builtins source = Some result
+            || cBridgeSource builtins result = Some source
+        | FloatIntegralConvert, [ source ] ->
+            isFloat builtins source && (IntegerConversion.admitted builtins result).IsSome
+        | (FloatAdd | FloatSubtract | FloatMultiply | FloatDivide | FloatRemainder), [ left; right ] ->
+            isFloat builtins result && left = result && right = result
+        | FloatMulAdd, [ first; second; third ] ->
+            isFloat builtins result && first = result && second = result && third = result
+        | (FloatNegate | FloatAbs | FloatSqrt | FloatRound | FloatFloor | FloatCeil | FloatTrunc), [ source ] ->
+            isFloat builtins result && source = result
+        | _ -> false
 
 type BoundFailureConversion =
     | BoundFailureIdentity
@@ -734,6 +839,8 @@ and BoundExpressionKind =
     | BoundConstantParameter of TypeId
     | BoundAssociatedConstant of AssociatedConstantSelection
     | BoundInt32Constant of int32
+    /// Raw IEEE bits; the selected f32/f64 type determines their width.
+    | BoundFloatConstant of uint64
     | BoundInt64Constant of int64
     | BoundUnsignedConstant of uint64
     | BoundStringConstant of ImmutableBytes
@@ -785,6 +892,7 @@ and BoundExpressionKind =
     | BoundFixedArray of BoundExpression list
     | BoundFixedArrayRepeat of BoundExpression * ConstantExtent
     | BoundIntegerNamed of IntegerNamedOperation * BoundExpression list
+    | BoundFloatOperation of FloatOperation * BoundExpression list
     | BoundField of BoundExpression * FieldId
     | BoundSumCase of TypeId * CaseId * BoundExpression list
     | BoundMatch of BoundExpression * LocalId * BoundMatchArm list * LocalId
@@ -878,6 +986,7 @@ module BoundParts =
         | BoundBoxCreate(_, _, values)
         | BoundInterfaceCall(_, _, _, _, _, values, _)
         | BoundAtomicOperation(_, _, values)
+        | BoundFloatOperation(_, values)
         | BoundIntegerNamed(_, values)
         | BoundFixedArray values
         | BoundSumCase(_, _, values) -> values
@@ -895,6 +1004,7 @@ module BoundParts =
         | BoundCatch(value, _, handler, _) -> [ value; handler ]
         | BoundConstantParameter _
         | BoundAssociatedConstant _
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -959,6 +1069,7 @@ module BoundOperation =
         | BoundPointerNullable
         | BoundPointerIsNotNull
         | BoundViewRead
+        | BoundBorrowPlace
         | BoundPointerRead
         | BoundPointerTake
         | BoundOwnedArrayAsPointer
@@ -1096,6 +1207,7 @@ module BoundOperation =
         | BoundPointerNullable
         | BoundPointerIsNotNull
         | BoundViewRead
+        | BoundBorrowPlace
         | BoundPointerRead
         | BoundPointerTake
         | BoundPointerReinterpret
@@ -1201,6 +1313,7 @@ module BoundOperation =
     /// primitive operation (calls, callable calls, panic and trap have their own contracts).
     let expressionEffect (arrayLength: TypeId -> uint64 option) (kind: BoundExpressionKind) =
         match kind with
+        | BoundFloatOperation _ -> Some PrimitiveEffect.Total
         | BoundUnary(operation, _) -> Some(unaryEffect operation)
         | BoundBinary(left, BoundFixedArrayIndex, { Kind = BoundUnsignedConstant index }) ->
             Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))
@@ -1215,6 +1328,7 @@ module BoundOperation =
 // TypeId domain, while ValueType is the actual scalar type checked by ConstKind.
 type ScalarConstantValue =
     | ScalarInt32 of int32
+    | ScalarFloatBits of uint64
     | ScalarInt64 of int64
     | ScalarUnsigned of uint64
     | ScalarBoolean of bool

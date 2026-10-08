@@ -439,7 +439,7 @@ module internal MemberBinding =
                         let arguments = (conformance.Parameters |> List.map _.TypeId) @ supplied
 
                         if candidate.GenericParameters.Length = arguments.Length then
-                            yield candidate, arguments
+                            yield candidate, arguments, conformance.Constraints
         }
 
     // How a call supplies an interface method's own generic arguments.

@@ -137,6 +137,7 @@ module internal BorrowPlaces =
                 operand
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -157,6 +158,7 @@ module internal BorrowPlaces =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _

@@ -21,6 +21,8 @@ type BuiltinTypes =
       U32: TypeId
       U64: TypeId
       USize: TypeId
+      F32: TypeId
+      F64: TypeId
       Bool: TypeId
       Rune: TypeId
       Unit: TypeId
@@ -81,6 +83,8 @@ module BuiltinTypes =
         | BuiltinTypeIdentity.U32 -> builtins.U32
         | BuiltinTypeIdentity.U64 -> builtins.U64
         | BuiltinTypeIdentity.USize -> builtins.USize
+        | BuiltinTypeIdentity.F32 -> builtins.F32
+        | BuiltinTypeIdentity.F64 -> builtins.F64
         | BuiltinTypeIdentity.Bool -> builtins.Bool
         | BuiltinTypeIdentity.Rune -> builtins.Rune
         | BuiltinTypeIdentity.Unit -> builtins.Unit
@@ -138,6 +142,8 @@ module BuiltinTypes =
           builtins.U32
           builtins.U64
           builtins.USize
+          builtins.F32
+          builtins.F64
           builtins.Bool
           builtins.Rune
           builtins.Unit ]
@@ -175,7 +181,7 @@ module SemanticContext =
           NextBody = 1
           NextLocal = 1
           NextCleanup = 1
-          NextType = 54
+          NextType = 56
           NextField = 1
           NextCase = 1
           NextInterface = BuiltinBoundIdentity.firstDeclared
@@ -233,7 +239,9 @@ module SemanticContext =
               I16 = TypeId.create 50
               ISize = TypeId.create 51
               U64 = TypeId.create 52
-              Rune = TypeId.create 53 } }
+              Rune = TypeId.create 53
+              F32 = TypeId.create 54
+              F64 = TypeId.create 55 } }
 
     let builtins context = context.Builtins
 

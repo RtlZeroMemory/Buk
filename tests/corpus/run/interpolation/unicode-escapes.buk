@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: [A]{x}é 7
+// expect-stdout:
+// Interpolation text admits the ordinary string escapes, including `\u{…}`;
+// `\u{7B}` writes a literal brace and does not open a hole.
+module Main;
+import Std.Platform.{Output};
+export func Main(): i32
+{
+    let value = 7;
+    var output = Output.Standard;
+    output.WriteFormat($"[\u{41}]\u{7B}x\u{7D}\u{e9} {value}\n") catch { _ => panic, };
+    return 42;
+}

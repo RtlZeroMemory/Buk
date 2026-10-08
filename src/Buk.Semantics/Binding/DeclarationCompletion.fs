@@ -5056,6 +5056,21 @@ module internal DeclarationCompletion =
         | Error problem, _
         | _, Error problem -> ConformanceDeclarations.addProblem draft problem
         | Ok targetTypeId, Ok(interface', interfaceArguments) ->
+            if
+                FloatOperation.isFloat state.Builtins targetTypeId
+                && (state.AuthenticatedProtocols
+                    |> Map.exists (fun identity interfaceId ->
+                        interfaceId = interface'.InterfaceId
+                        && not (AuthenticatedProtocolIdentity.admitsFloatTarget identity)))
+            then
+                ConformanceDeclarations.addProblem
+                    draft
+                    (diagnostic
+                        "SEM381"
+                        state.Tree
+                        syntax.Range
+                        "IEEE floats cannot conform to Eq or Ord; use Float.TotalCompare for total order")
+
             match (findDefinition state bindInitializer) targetTypeId, interface'.Name, interfaceArguments with
             | Ok(Some definition), _, [] when
                 TypeDefinitions.isTagOnly definition
@@ -5758,9 +5773,6 @@ module internal DeclarationCompletion =
         let headers = state.Headers
         let authenticatedTypes = state.Names.AuthenticatedTypes
 
-        let requestFunctionApplication =
-            requestFunctionApplicationWithConstraints state bindInitializer header.Constraints
-
         let selectedInterface =
             match qualifier with
             | Some interfaceId -> Some interfaceId
@@ -5927,14 +5939,24 @@ module internal DeclarationCompletion =
                     |> Result.bind (fun _ ->
                         (requestInterfaceFunctionApplication state bindInitializer) (Some name.Range) method' supplied
                         |> Result.map (fun functionId ->
-                            for candidate, implementationArguments in
+                            for candidate, implementationArguments, conformanceConstraints in
                                 MemberBinding.interfaceImplementationRequests
                                     state.ConformanceDeclarations
                                     headers
                                     interface'.InterfaceId
                                     method'.Name
                                     supplied do
-                                match requestFunctionApplication candidate implementationArguments with
+                                // The conformance's parameters remain symbolic here. Its
+                                // prerequisites are the implementation's local assumptions;
+                                // the caller supplies the method arguments' evidence.
+                                match
+                                    requestFunctionApplicationWithConstraints
+                                        state
+                                        bindInitializer
+                                        (conformanceConstraints @ header.Constraints)
+                                        candidate
+                                        implementationArguments
+                                with
                                 | Ok _ -> ()
                                 | Error problem -> errors.Add problem
 

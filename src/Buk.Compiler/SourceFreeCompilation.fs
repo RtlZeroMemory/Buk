@@ -546,6 +546,7 @@ module internal SourceFreeCompilationHost =
                              |> Option.map _.DeclarationKey)
                          dependency.AuthenticatedTypeKeys
                          contracts
+                         tree
                    Unexported =
                      fun path member' -> $"module {path} of package '{package}' does not export '{member'.Text}'" }
                 : DependencyImports.Dependency))

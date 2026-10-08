@@ -792,6 +792,7 @@ module internal MirCallContracts =
                     pushValues arguments
                 | MirInterfaceCall(_, _, _, arguments, _)
                 | MirAtomicOperation(_, _, arguments)
+                | MirFloatOperation(_, arguments)
                 | MirIntegerNamed(_, arguments)
                 | MirFixedArrayValue arguments
                 | MirSumCase(_, _, arguments) -> pushValues arguments
@@ -900,6 +901,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && cleanupFunctionSafe visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments
+                        | MirFloatOperation(_, arguments)
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, _, arguments, _) -> many arguments
                         | MirCallableCall(callable, arguments) -> many (callable :: arguments)
@@ -1001,6 +1003,7 @@ module internal MirCallContracts =
                         | MirCall(target, arguments) ->
                             many arguments && functionExitSafe requireNoPanic requireNoTrap visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments
+                        | MirFloatOperation(_, arguments)
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) -> many arguments && interfaceSafe slot
                         | MirCallableCall(callable, arguments) ->
@@ -1110,6 +1113,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && effectFunctionSafe requirePure visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments && not requirePure
+                        | MirFloatOperation(_, arguments)
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
@@ -1208,6 +1212,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && functionNonBlocking visiting target
                         | MirAtomicOperation _ -> false
+                        | MirFloatOperation(_, arguments)
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments

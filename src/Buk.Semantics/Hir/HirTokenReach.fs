@@ -89,6 +89,7 @@ module HirTokenReach =
             |> ReachStep.Join
         | HirConstantParameter _
         | HirAssociatedConstant _
+        | HirFloatConstant _
         | HirInt32Constant _
         | HirInt64Constant _
         | HirUnsignedConstant _
@@ -106,6 +107,7 @@ module HirTokenReach =
         | HirSmallListSet _
         | HirInterfaceCall _
         | HirAtomicOperation _
+        | HirFloatOperation _
         | HirIntegerNamed _
         | HirStructuredCallbackScope _
         | HirIs _

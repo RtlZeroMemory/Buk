@@ -51,6 +51,7 @@ module internal MirRelationInference =
         | MirBinary _
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -69,6 +70,7 @@ module internal MirRelationInference =
         | MirOpaquePack _
         | MirErasedPack _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -284,6 +286,7 @@ module internal MirRelationInference =
             | None -> captureFlows canHold (fun _ _ -> true) modes
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -303,6 +306,7 @@ module internal MirRelationInference =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -348,6 +352,7 @@ module internal MirRelationInference =
             | MirClosedThunk _ -> [ value ]
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -366,6 +371,7 @@ module internal MirRelationInference =
             | MirUnary _
             | MirBinary _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _
@@ -960,6 +966,8 @@ module internal MirRelationInference =
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)
             | MirUnary(MirViewRead, nested)
+            // An interpolation capture is a readonly view of its operand's place.
+            | MirUnary(MirBorrowPlace, nested)
             | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSharedGet),
                        nested)
             | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> Some nested
@@ -1287,6 +1295,7 @@ module internal MirRelationInference =
             match value.Kind with
             | MirScalarConstantRecipe _
             | MirConstantParameter _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1733,6 +1742,7 @@ module internal MirRelationInference =
             | MirBinary _
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1751,6 +1761,7 @@ module internal MirRelationInference =
             | MirOpaquePack _
             | MirErasedPack _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _

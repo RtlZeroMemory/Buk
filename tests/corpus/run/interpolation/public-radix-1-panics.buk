@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 101
+module Main;
+import Std.Kernel.Format.{StaticFormatValue};
+import Std.Kernel.FloatText.{FloatTextCapacity};
+export func Main(): i32
+{
+    var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
+    let number: u8 = 100;
+    let text = number.Render(0, 0, 1, change buffer);
+    return i32.Truncate(text.ByteLength());
+}

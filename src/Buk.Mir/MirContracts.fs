@@ -537,6 +537,7 @@ module internal MirContracts =
             || ((typeIdentities @ opaqueTypeIdentities)
                 |> List.exists (fun typeId ->
                     IntegerConversion.isPrimitiveScalar builtins typeId
+                    || FloatOperation.isFloat builtins typeId
                     || typeId = builtins.Bool
                     || typeId = builtins.Unit
                     || typeId = builtins.StringView
@@ -752,6 +753,7 @@ module internal MirContracts =
                     | MirCall(_, values)
                     | MirInterfaceCall(_, _, _, values, _)
                     | MirAtomicOperation(_, _, values)
+                    | MirFloatOperation(_, values)
                     | MirIntegerNamed(_, values)
                     | MirFixedArrayValue values
                     | MirSumCase(_, _, values) -> many values
@@ -1284,6 +1286,7 @@ module internal MirContracts =
                              && (Map.containsKey application.FunctionId functionsById
                                  || Map.containsKey application.FunctionId signatures))
                      )))
+
 
         // Instantiated MIR keeps generic conformance bindings after
         // FunctionTemplates are wiped. Residual template ids have no
@@ -2883,6 +2886,14 @@ module internal MirContracts =
                 |> List.exists (fun conformance ->
                     match Map.tryFind conformance.InterfaceId interfacesById with
                     | None -> true
+                    | Some _ when
+                        FloatOperation.isFloat builtins conformance.TargetTypeId
+                        && (body.AuthenticatedProtocols
+                            |> Map.exists (fun identity interfaceId ->
+                                interfaceId = conformance.InterfaceId
+                                && not (AuthenticatedProtocolIdentity.admitsFloatTarget identity)))
+                        ->
+                        true
                     | Some _ when
                         (expectedPhase = SemanticGeneric || expectedPhase = Instantiated)
                         && constructors.ContainsKey conformance.TargetTypeId

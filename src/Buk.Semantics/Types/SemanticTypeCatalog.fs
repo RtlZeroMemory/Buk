@@ -625,6 +625,7 @@ module SemanticTypeCatalog =
                 | ScalarInt64 value when value = System.Int64.MinValue -> System.Int64.MaxValue / 2L
                 | ScalarInt64 value -> min (abs value) (System.Int64.MaxValue / 2L)
                 | ScalarUnsigned value -> int64 (min value (uint64 (System.Int64.MaxValue / 2L)))
+                | ScalarFloatBits _
                 | ScalarBoolean _ -> 0L
             | _ -> 0L
 

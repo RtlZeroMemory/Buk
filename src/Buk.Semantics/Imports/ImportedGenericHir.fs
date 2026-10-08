@@ -229,18 +229,47 @@ module ImportedGenericHir =
         |> Option.iter (TypeNormalization.registerNeverType normalization)
 
         // A conformance prerequisite `requires T: Copy` holds by the shape of the completed
-        // representation, including the types this completion generates.
+        // representation, including the types this completion generates. The prepared type
+        // facts depend only on the append-only generated collections, so they are rebuilt
+        // only when one of them has grown since the previous proof, not once per query.
+        let mutable preparedCopyFacts = None
+
+        let copyFacts () =
+            let frontier =
+                generatedTypes.Count, generatedTypeApplications.Count, fixedArrays.Count
+
+            match preparedCopyFacts with
+            | Some(known, facts) when known = frontier -> facts
+            | _ ->
+                let snapshot =
+                    { hir with
+                        Context = applicationContext
+                        Types = hir.Types @ Seq.toList generatedTypes
+                        FunctionTemplates = hir.FunctionTemplates @ importedHirTemplates
+                        TypeApplications = hir.TypeApplications @ Seq.toList generatedTypeApplications
+                        FixedArrays = fixedArrays.Values |> Seq.toList }
+
+                let builtins = SemanticContext.builtins applicationContext
+                let authority = HirAuthority.checkAuthority (builtins, snapshot)
+
+                let types, _ =
+                    HirTypes.prepareTypes (
+                        authority.AllBodies,
+                        builtins,
+                        authority.CExports,
+                        authority.PrimitiveTemplateIds,
+                        snapshot
+                    )
+
+                let facts = builtins, types.FixedArrays, types.TypeDefinitions
+                preparedCopyFacts <- Some(frontier, facts)
+                facts
+
         TypeNormalization.registerCopyProof normalization (fun available typeId ->
-            let definitions =
-                Seq.append hir.Types generatedTypes
-                |> Seq.map (fun definition -> definition.TypeId, definition)
-                |> Map.ofSeq
+            let builtins, fixedArrayFacts, definitions = copyFacts ()
 
             HirTypes.dispositionCopyUnderWithFacts
-                (SemanticContext.builtins program.Module.Context,
-                 fixedArrays |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq,
-                 definitions,
-                 GenericBounds.copyBounds available)
+                (builtins, fixedArrayFacts, definitions, GenericBounds.copyBounds available)
                 typeId)
 
         // Directory inherits Iterator.Map. Reconstruction substitutes Self.Item
@@ -578,6 +607,7 @@ module ImportedGenericHir =
                     HirAwait(site, expression nested)
                 | HirBlockValue(statements, tail) -> HirBlockValue(List.map statement statements, expression tail)
                 | HirAtomicOperation(operation, plan, values) -> HirAtomicOperation(operation, plan, many values)
+                | HirFloatOperation(operation, values) -> HirFloatOperation(operation, many values)
                 | HirIntegerNamed(operation, values) -> HirIntegerNamed(operation, many values)
                 | HirStructuredCallbackScope(target, values) ->
                     HirStructuredCallbackScope(canonicalFunction target, many values)
@@ -592,6 +622,7 @@ module ImportedGenericHir =
                     )
                 | HirConstantParameter _
                 | HirAssociatedConstant _
+                | HirFloatConstant _
                 | HirInt32Constant _
                 | HirInt64Constant _
                 | HirUnsignedConstant _
@@ -799,14 +830,18 @@ module ImportedGenericHir =
                 pending.Enqueue application
                 application
 
-        let matchConformance (conformance: SemanticConformance) actual arguments =
-            TypeNormalization.matchConformance
-                normalization
-                applicationContext
-                conformance.ConformanceId
-                actual
-                arguments
-            |> finishNormalization
+        let matchConformance available (conformance: SemanticConformance) actual arguments =
+            let result =
+                TypeNormalization.matchConformanceWithConstraints
+                    normalization
+                    applicationContext
+                    available
+                    conformance.ConformanceId
+                    actual
+                    arguments
+                |> finishNormalization
+
+            result
 
         TypeNormalization.enableAssociatedSelection normalization
 
@@ -907,6 +942,14 @@ module ImportedGenericHir =
                 Hir.bodyClosureFields template.Body
                 |> List.choose (fun field -> Map.tryFind field closureFieldOwners)
                 |> List.iter (substituteType substitution >> ignore)
+
+                let available =
+                    template.Constraints
+                    |> List.map (fun constraint' ->
+                        ({ Subject = substituteType substitution constraint'.Subject
+                           InterfaceId = constraint'.InterfaceId
+                           Arguments = constraint'.Arguments |> List.map (substituteType substitution) }
+                        : SemanticConstraint))
 
                 for target in Hir.bodyCallTargets template.Body do
                     match byId.TryGetValue target with
@@ -1019,7 +1062,7 @@ module ImportedGenericHir =
                     program.Module.Conformances
                     |> List.choose (fun conformance ->
                         if conformance.InterfaceId = interfaceId then
-                            matchConformance conformance actualSubject actualInterfaceArguments
+                            matchConformance available conformance actualSubject actualInterfaceArguments
                             |> Option.map (fun bindings -> conformance, bindings)
                         else
                             None)

@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Platform
+// expect-error: SEM309
+// TextWriter permits allocating sinks; a generic Display slot does not promise noalloc.
+module Main;
+import Std.Platform.{Output};
+export func Main(): i32 [noalloc]
+{
+    var output = Output.Standard;
+    output.WriteFormat($"{42}") catch { _ => panic, };
+    return 42;
+}

@@ -8,7 +8,7 @@
 | Unblocks | readable output, test messages, logging |
 | Decisions | P2 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -21,22 +21,19 @@ string and involves no runtime format parsing.
 - Lexer and parser for interpolated literals: segments, escaped braces
   `{{ }}`, embedded expressions, static specifiers (width, precision, alignment,
   radix) per the grammar owner.
-- Binder: each hole requires `Format` (TEXT-001) and a supported specifier.
+- Binder: each hole requires nominal `DisplayFormat` and a supported specifier.
   Specifiers are validated statically.
-- Lowering: an interpolation used as a sink argument (`output.Write($"…")`)
-  lowers to a sequence of sink writes, with no allocation. `String.Format($"…",
+- Lowering: `output.WriteFormat($"…")` uses typed ordinary products and
+  formatter dispatch to stream sink writes, with no formatting allocation. `String.Format($"…",
   in: storage)` is the one owned materializer and names its storage
   ([formatting](../../std/formatting.md)); there is no `ToString` and no
   eager-concatenation route.
 - The numeric policy treats literals inside holes as code (existing rule).
 
 - Sink spelling: names never overload (SEM090), and `TextWriter` has exactly
-  one member, `Write(StringView)` (TEXT-001). Writing a format expression
-  therefore needs either a distinct name or a lowering of
-  `writer.Write($"…")` into a sequence of `Write`/`Display` calls. Decide
-  which in the design gate, and update `std/formatting.md` and
-  `std/foundation-api.md` accordingly (the `FormatExpr` members there are
-  design, not API).
+  one member, `Write(StringView)` (TEXT-001). Decision IB1 selects distinct
+  `WriteFormat` and `AppendFormat` names; `std/formatting.md` and
+  `std/foundation-api.md` describe the ordinary generic products and sinks.
 
 ## Out of scope
 
@@ -44,7 +41,7 @@ Runtime format strings; localization (globalization lane).
 
 ## Acceptance
 
-- Holes of every Std `Format` type.
+- Holes of every admitted Std `DisplayFormat` type and nominal user conformers.
 - An unknown specifier is rejected at compile time.
 - A non-Format hole is rejected naming the type.
 - Brace escapes work.
@@ -73,4 +70,7 @@ write them.
 
 ## Flagship use
 
-All flagship output uses interpolation.
+bsum and Weave assembled output use interpolation. Decision IB3 retains
+Rift's existing direct noalloc report until GENERIC-EFFECT-001 supplies concrete
+generic effect facts; its three native report tests remain unchanged. Literal
+output and Std.Testing's existing Expect/ExpectEqual need no spelling migration.

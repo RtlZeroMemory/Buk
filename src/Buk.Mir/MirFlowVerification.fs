@@ -1057,8 +1057,10 @@ module internal MirFlowVerification =
 
                 let rec validCleanupValue (value: MirValue) =
                     (IntegerConversion.isPrimitiveScalar builtins value.Type
+                     || FloatOperation.isFloat builtins value.Type
                      || value.Type = builtins.Bool)
                     && (match value.Kind with
+                        | MirFloatConstant _
                         | MirInt32Constant _
                         | MirInt64Constant _
                         | MirUnsignedConstant _
@@ -3252,20 +3254,14 @@ module internal MirFlowVerification =
                                             | Ok(), Ok _ -> ()
                                             | Error value, _
                                             | _, Error value -> setProblem flowState <| Some value
-                                        | Some failureType ->
+                                        | Some _ ->
                                             setProblem flowState
-                                            <| Some
-                                                $"MIR039 panic invoke requires a panic-capable interface method (specialized failure #{TypeId.value failureType} slot=#{FunctionId.value slot} subject=#{TypeId.value subject})"
+                                            <| Some "MIR039 panic invoke requires a panic-capable interface method"
                                     | None ->
                                         setProblem flowState <| Some "MIR039 invalid panic interface invoke signature"
-                                | Some((owner, _, method'), _) when owner = interfaceId ->
-                                    setProblem flowState
-                                    <| Some
-                                        $"MIR039 panic invoke requires a panic-capable interface method (invalid concrete target slot=#{FunctionId.value slot} subject=#{TypeId.value subject} failure={method'.FailureType |> Option.map TypeId.value})"
                                 | _ ->
                                     setProblem flowState
-                                    <| Some
-                                        $"MIR039 panic invoke requires a panic-capable interface method (unselected slot=#{FunctionId.value slot} interface=#{InterfaceId.value interfaceId})"
+                                    <| Some "MIR039 panic invoke requires a panic-capable interface method"
                             | Some(MirInterfaceInvokeFailurePanic(subject,
                                                                   interfaceId,
                                                                   slot,

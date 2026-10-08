@@ -32,6 +32,13 @@ func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocErro
 
 @move_only export opaque String: List[u8]
 {
+    export func Format[T](value: T, in storage: Allocator): String fails AllocError
+        requires T: DisplayFormat
+    {
+        var builder = StringBuilder.Create(0);
+        value.Display(change builder);
+        return builder.Build();
+    }
     export func ToOwned(value: StringView, in storage: Allocator): String fails AllocError
     {
         var bytes = List[u8].Create(value.ByteLength());
@@ -91,6 +98,9 @@ func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocErro
     {
         AppendText(change self.Value, text);
     }
+
+    export func AppendFormat[T](change self, value: T) fails AllocError requires T: DisplayFormat
+    { value.Display(change self); }
 
     export func Build(take self): String
     {

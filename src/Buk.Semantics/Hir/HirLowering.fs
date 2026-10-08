@@ -39,6 +39,7 @@ module internal HirLowering =
             | BoundConstantParameter parameter -> HirConstantParameter parameter
             | BoundAssociatedConstant selection -> HirAssociatedConstant selection
             | BoundInt32Constant value -> HirInt32Constant value
+            | BoundFloatConstant bits -> HirFloatConstant bits
             | BoundInt64Constant value -> HirInt64Constant value
             | BoundUnsignedConstant value -> HirUnsignedConstant value
             | BoundStringConstant value -> HirStringConstant value
@@ -116,6 +117,7 @@ module internal HirLowering =
             | BoundUnary(BoundNullPointer, operand) -> HirUnary(HirNullPointer, lowerExpression operand)
             | BoundUnary(BoundPointerNullable, operand) -> HirUnary(HirPointerNullable, lowerExpression operand)
             | BoundUnary(BoundPointerIsNotNull, operand) -> HirUnary(HirPointerIsNotNull, lowerExpression operand)
+            | BoundUnary(BoundBorrowPlace, operand) -> HirUnary(HirBorrowPlace, lowerExpression operand)
             | BoundUnary(BoundViewRead, operand) -> HirUnary(HirViewRead, lowerExpression operand)
             | BoundUnary(BoundPointerRead, operand) -> HirUnary(HirPointerRead, lowerExpression operand)
             | BoundUnary(BoundPointerTake, operand) -> HirUnary(HirPointerTake, lowerExpression operand)
@@ -190,6 +192,8 @@ module internal HirLowering =
             | BoundAtomicOperation(operation, plan, operands) ->
                 HirAtomicOperation(operation, plan, operands |> List.map lowerExpression)
             | BoundIntegerNamed(operation, operands) -> HirIntegerNamed(operation, operands |> List.map lowerExpression)
+            | BoundFloatOperation(operation, operands) ->
+                HirFloatOperation(operation, operands |> List.map lowerExpression)
             | BoundStructuredCallbackScope(target, operands) ->
                 HirStructuredCallbackScope(target, operands |> List.map lowerExpression)
             | BoundMutableSpanGetDisjointMutChecked(left, right, errorType, outOfBounds, duplicate, failure) ->

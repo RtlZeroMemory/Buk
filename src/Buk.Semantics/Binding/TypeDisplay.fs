@@ -148,6 +148,7 @@ module internal TypeDisplay =
                             | _ -> text)
 
                     match term.Expression with
+                    | ScalarValue(ScalarFloatBits bits) -> Some($"float bits {bits}")
                     | ScalarValue(ScalarInt32 value) -> Some(string value)
                     | ScalarValue(ScalarInt64 value) -> Some(string value)
                     | ScalarValue(ScalarUnsigned value) -> Some(string value)

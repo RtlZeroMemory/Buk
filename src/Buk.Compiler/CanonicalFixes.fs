@@ -19,11 +19,13 @@ module internal CanonicalFixes =
         let expressionRange =
             function
             | IntegerExpression token
+            | FloatExpression token
             | CharacterExpression token
             | StringExpression token
             | BooleanExpression(token, _)
             | NameExpression token -> token.Range
             | CaseExpression(_, range)
+            | InterpolationExpression(_, range)
             | PassingExpression(_, _, range)
             | WithUpdateExpression(_, _, _, range)
             | FailExpression(_, range)
@@ -324,6 +326,7 @@ module internal CanonicalFixes =
                     && local = trueLocal
                     && local = falseLocal
                     && (match boundInitial.Kind with
+                        | BoundFloatConstant _
                         | BoundInt32Constant _
                         | BoundInt64Constant _
                         | BoundUnsignedConstant _

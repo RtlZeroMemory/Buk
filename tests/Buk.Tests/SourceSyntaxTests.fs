@@ -140,6 +140,30 @@ type SourceSyntaxTests() =
         Assert.Empty parsed.Diagnostics
         Assert.Equal(extent.Value, actual)
 
+    // A number after a member dot is a positional member, never a float; a float
+    // literal elsewhere keeps its fraction. A Unicode escape's brace stays inside
+    // interpolation text and does not open a hole.
+    [<Theory;
+      InlineData("t.0.1", "Identifier Dot Integer Dot Integer");
+      InlineData("t.0.1 + 1.5", "Identifier Dot Integer Dot Integer Plus Floating");
+      InlineData("t . 12.3", "Identifier Dot Integer Dot Integer");
+      InlineData("0.1 + t.2", "Floating Plus Identifier Dot Integer");
+      InlineData("$\"\\u{7B}{x}\"",
+                 "InterpolationStart InterpolationText InterpolationHoleStart Identifier InterpolationHoleEnd InterpolationEnd");
+      InlineData("\"\\u{7B}\"", "String")>]
+    member _.``member positions and Unicode escapes keep their token kinds``(text: string, kinds: string) =
+        let lexemes, diagnostics = Lexer.lex (Helpers.source text)
+        Assert.Empty diagnostics
+
+        let actual =
+            lexemes
+            |> Array.choose (function
+                | Token token when token.Kind <> EndOfFile -> Some(string token.Kind)
+                | _ -> None)
+            |> String.concat " "
+
+        Assert.Equal(kinds, actual)
+
     [<Theory; InlineData(""); InlineData("Capacity Capacity"); InlineData("Capacity +")>]
     member _.``expression token entry rejects missing and trailing syntax``(expression: string) =
         let lexemes, _ = Lexer.lex (Helpers.source expression)

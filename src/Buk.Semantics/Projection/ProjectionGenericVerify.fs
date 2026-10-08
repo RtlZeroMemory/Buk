@@ -134,6 +134,11 @@ module internal ProjectionGenericVerify =
                  | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _, _, _) ->
                      result :: (failure |> Option.toList) @ parameters
                  | _ -> [])
+                @ (shape.Constraints
+                   |> List.collect (fun constraint' ->
+                       constraint'.SubjectTypeKey
+                       :: constraint'.InterfaceKey
+                       :: constraint'.ArgumentTypeKeys))
                 @ (shape.Fields |> List.map _.TypeKey)
                 @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
                 @ Option.toList shape.IntegerRepresentation

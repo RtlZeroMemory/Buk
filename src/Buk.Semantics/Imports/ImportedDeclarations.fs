@@ -116,6 +116,7 @@ module ImportedDeclarations =
                   Origin = range }
 
             match value with
+            | FloatBitsConstantContract bits -> literal (BoundFloatConstant bits)
             | Int32ConstantContract value -> literal (BoundInt32Constant value)
             | Int64ConstantContract value -> literal (BoundInt64Constant value)
             | UnsignedConstantContract value ->

@@ -43,11 +43,18 @@ patterns of every integer width and Rune, and standard input, landed in wave 2.
 PR67 landed pattern alternatives, literal text constants, the canonical
 prelude `Result`, value `if`, block arms, empty products, discard and fallible
 Main. Missing today:
-- floats;
-- number parsing, float formatting and `$"…"` interpolation;
+- number parsing (PARSE-001);
 - HashMap and Arena;
 - a Buk test framework;
 - a formatter and an LSP.
+
+FLOAT-001 / INTERP-001 landed IEEE `f32`/`f64`, static float formatting and
+typed `$"…"` interpolation (`WriteFormat`, `AppendFormat`, `String.Format` with
+named storage); the [acceptance manifest](roadmap/assessments/float-interpolation-001/README.md)
+and [completion matrix](roadmap/assessments/float-interpolation-001/completion-matrix.md)
+record the finite scope and evidence. Linux native execution is not claimed.
+Generic noalloc inference and Rift report adoption stay with
+GENERIC-EFFECT-001.
 
 ## Where truth lives
 

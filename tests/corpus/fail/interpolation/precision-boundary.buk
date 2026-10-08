@@ -1,0 +1,5 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM344
+module Main;
+export func Main(): i32 { let pack = $"{1.25:.325}"; return 42; }

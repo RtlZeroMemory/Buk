@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: |é  |  true|  42   |2a|101010|1.25|1.250000|1.25e+0|1.23e+3|-0.00|1.2345679|
+// expect-stdout:
+module Main;
+import Std.Platform.{Output};
+export func Main(): i32
+{
+    var output = Output.Standard;
+    let number: u32 = 42;
+    let single: f32 = 1.23456789;
+    output.WriteFormat($"|{'é':<3}|{true:>6}|{42:^7}|{number:x}|{number:b}|{1.25:.2}|{1.25:f}|{1.25:.2e}|{1234.0:.3g}|{-0.0:.2}|{single}|\n") catch { _ => panic, };
+    return 42;
+}

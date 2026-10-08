@@ -129,6 +129,7 @@ module ImportedTypeCatalog =
                 ScalarValue(
                     match value with
                     | Int32ConstantContract number -> ScalarInt32 number
+                    | FloatBitsConstantContract bits -> ScalarFloatBits bits
                     | Int64ConstantContract number -> ScalarInt64 number
                     | UnsignedConstantContract number -> ScalarUnsigned number
                     | BooleanConstantContract value -> ScalarBoolean value
@@ -160,6 +161,7 @@ module ImportedTypeCatalog =
                 ScalarValueContract(
                     match value with
                     | ScalarInt32 number -> Int32ConstantContract number
+                    | ScalarFloatBits number -> FloatBitsConstantContract number
                     | ScalarInt64 number -> Int64ConstantContract number
                     | ScalarUnsigned number -> UnsignedConstantContract number
                     | ScalarBoolean value -> BooleanConstantContract value

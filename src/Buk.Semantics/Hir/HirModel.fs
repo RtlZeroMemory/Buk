@@ -18,6 +18,7 @@ type HirUnaryOperator =
     | HirPointerNullable
     | HirPointerIsNotNull
     | HirViewRead
+    | HirBorrowPlace
     | HirPointerRead
     | HirPointerTake
     | HirOwnedArrayAsPointer
@@ -171,6 +172,7 @@ and HirExpressionKind =
     | HirConstantParameter of TypeId
     | HirAssociatedConstant of AssociatedConstantSelection
     | HirInt32Constant of int32
+    | HirFloatConstant of uint64
     | HirInt64Constant of int64
     | HirUnsignedConstant of uint64
     | HirStringConstant of ImmutableBytes
@@ -202,6 +204,7 @@ and HirExpressionKind =
     | HirBinary of HirExpression * HirBinaryOperator * HirExpression
     | HirAtomicOperation of AtomicOperation * AtomicSemanticPlan * HirExpression list
     | HirIntegerNamed of IntegerNamedOperation * HirExpression list
+    | HirFloatOperation of FloatOperation * HirExpression list
     | HirStructuredCallbackScope of FunctionId * HirExpression list
     // The checked operation carries the ordinary failure edge while preserving
     // the authenticated, atomic disjoint-view result contract.
@@ -258,6 +261,7 @@ module HirOperation =
         | HirPointerNullable
         | HirPointerIsNotNull
         | HirViewRead
+        | HirBorrowPlace
         | HirPointerRead
         | HirPointerTake
         | HirOwnedArrayAsPointer
@@ -373,6 +377,7 @@ module HirOperation =
     /// primitive operation (calls, callable calls, panic and trap have their own contracts).
     let expressionEffect (arrayLength: TypeId -> uint64 option) (kind: HirExpressionKind) =
         match kind with
+        | HirFloatOperation _ -> Some PrimitiveEffect.Total
         | HirUnary(operation, _) -> Some(unaryEffect operation)
         | HirBinary(left, HirFixedArrayIndex, { Kind = HirUnsignedConstant index }) ->
             Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))
@@ -477,6 +482,7 @@ module HirExpression =
         | HirBoxCreate(_, _, values)
         | HirInterfaceCall(_, _, _, _, _, values, _)
         | HirAtomicOperation(_, _, values)
+        | HirFloatOperation(_, values)
         | HirIntegerNamed(_, values)
         | HirFixedArray values
         | HirSumCase(_, _, values) -> expressions values
@@ -495,6 +501,7 @@ module HirExpression =
             |> expressions
         | HirConstantParameter _
         | HirAssociatedConstant _
+        | HirFloatConstant _
         | HirInt32Constant _
         | HirInt64Constant _
         | HirUnsignedConstant _

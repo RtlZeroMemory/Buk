@@ -169,21 +169,30 @@ module internal MirVerification =
                 |> List.map (fun (owner, values) -> owner, List.map snd values)
                 |> Map.ofList
 
+            // A body's targets are a pure function of that body; verification asks for
+            // the same caller repeatedly (once per generated application's evidence).
             let functionTargets =
-                MirFacts.functionFunctionTargets checkWork effectiveTypeDefinitions cleanupTargets
+                let targetsOf =
+                    MirFacts.functionFunctionTargets checkWork effectiveTypeDefinitions cleanupTargets
+
+                let known = Dictionary<MirFunction, FunctionId list>(HashIdentity.Reference)
+
+                fun (function': MirFunction) ->
+                    match known.TryGetValue function' with
+                    | true, targets -> targets
+                    | false, _ ->
+                        let targets = targetsOf function'
+                        known[function'] <- targets
+                        targets
 
             let mutable generatedTypeApplications = []
 
             let effectiveFunctions =
                 if expectedPhase = SemanticGeneric then
-                    let applications, internedApplications, _, _ =
-                        materializeFunctionsWithWork checkWork builtins constantFailures false body
-
-                    generatedTypeApplications <- internedApplications
-
                     // Constant typing can leave an application whose call was
-                    // short-circuited away. Retain its metadata, but verify a
-                    // symbolic body only when an executable/metadata edge needs it.
+                    // short-circuited away. Retain its metadata, but materialize and
+                    // verify a symbolic body only when an executable/metadata edge
+                    // needs it.
                     let originals = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
                     let targets = functionTargets
 
@@ -218,25 +227,16 @@ module internal MirVerification =
                                       | Committed target -> Some target
                                       | _ -> None)) ]
 
-                    let byId =
-                        applications
-                        |> List.map (fun function' -> function'.FunctionId, function')
-                        |> Map.ofList
+                    let applications, internedApplications, _, _ =
+                        materializeFunctionsWithWork
+                            checkWork
+                            builtins
+                            constantFailures
+                            false
+                            (ReachableApplications(roots, targets))
+                            body
 
-                    let needed = HashSet<FunctionId>()
-                    let pending = Queue<FunctionId>(roots)
-
-                    while pending.Count > 0 do
-                        checkWork ()
-                        let target = pending.Dequeue()
-
-                        if needed.Add target then
-                            Map.tryFind target byId
-                            |> Option.iter (fun function' -> targets function' |> List.iter pending.Enqueue)
-
-                    let applications =
-                        applications
-                        |> List.filter (fun function' -> needed.Contains function'.FunctionId)
+                    generatedTypeApplications <- internedApplications
 
                     for application in applications do
                         generatedBodies.Add(application.FunctionId, application.BodyId) |> ignore
@@ -354,9 +354,7 @@ module internal MirVerification =
                     tuplesByKey
                     body.Interfaces
                     body.Conformances
-                    (body.Types
-                     |> List.map (fun definition -> definition.TypeId, definition)
-                     |> Map.ofList)
+                    effectiveTypeDefinitions
 
             // A symbolic copy owns only the free parameters of its exact template
             // substitution. The witness set contains materializer outputs, not raw bodies.

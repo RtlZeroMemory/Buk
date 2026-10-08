@@ -10,11 +10,19 @@
       "version": "0.1.0",
       "manifest": "../../../../../lib/Std.Kernel/buk.toml",
       "manifestHash": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
-      "sourceHash": "1f49d0a6ba7193cc10805a0476c06d734a33e19bba946bc80a9bd255c87e776f",
+      "sourceHash": "2dbe763ab4b5a4fa8dbc6897c5d59111cc2b1b8d1826056d12b285ee78bd70a8",
       "sources": [
         {
+          "path": "../../../../../lib/Std.Kernel/src/float-text.buk",
+          "hash": "6a643af71f4978fc85cb2792459cd30e0cbcaeb7ade59d299dc02ea542c8a2cd"
+        },
+        {
+          "path": "../../../../../lib/Std.Kernel/src/float.buk",
+          "hash": "d1a06da4abdfe0495c16118c35fceb899198e0a1d1d35937825ef9c31ba5ea7f"
+        },
+        {
           "path": "../../../../../lib/Std.Kernel/src/format.buk",
-          "hash": "b105f2b66804db25b9ec072215913ae6d5a3199c7fea59a2dc05df9e76e6933d"
+          "hash": "46cc1e452438872f4b1c1dac91b9dccf822c9a3e4283621781cee513faf896aa"
         },
         {
           "path": "../../../../../lib/Std.Kernel/src/functions.buk",
@@ -22,18 +30,18 @@
         },
         {
           "path": "../../../../../lib/Std.Kernel/src/kernel.buk",
-          "hash": "f77557bed18c9aaccf9a0ece07bd1ac7adc7ab8d7b6847f205667fd304180f0d"
+          "hash": "f04d7738b10fd75bc151603cc5772693191a70e69990860e4db05f0b4229bc7b"
         },
         {
           "path": "../../../../../lib/Std.Kernel/src/scalars.buk",
-          "hash": "4d6bd4665a65a0145e9ac0c8f05eea27c1fceb2dcadb724f3dad4a7fba568c7d"
+          "hash": "bbb682a018ca251db18e691292f9bda5d991c44a201f65c840fb2abacb6808d7"
         },
         {
           "path": "../../../../../lib/Std.Kernel/src/text.buk",
           "hash": "6e5db3ae82f79093b9ba1c2088dc18b02d87e61417fdf6917d957969a89fb8e8"
         }
       ],
-      "identity": "741193ce86c64b1df8361a2efd8308511c1ac72d1dcd94e383086762a59fdfeb",
+      "identity": "799e5f121da0eacf4200487d2ccc2b2744816078a8fd3c6fc8d943f3689b4552",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],
@@ -52,13 +60,13 @@
           "hash": "74dd154b894821a63d652ce56b2b07c585f56dd3e4d8a096f7ec24cc7655a0a7"
         }
       ],
-      "identity": "c7bac309b181aed80ecb656d2cd84064bd2bc25b446077c5752797f1845b5b52",
+      "identity": "880ea59d48ab19fb5583f34f4f726a3789cd226d09164115fe887c688717b675",
       "dependencies": [
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
           "version": "0.1.0",
-          "identity": "741193ce86c64b1df8361a2efd8308511c1ac72d1dcd94e383086762a59fdfeb"
+          "identity": "799e5f121da0eacf4200487d2ccc2b2744816078a8fd3c6fc8d943f3689b4552"
         }
       ],
       "nativeInputs": [],

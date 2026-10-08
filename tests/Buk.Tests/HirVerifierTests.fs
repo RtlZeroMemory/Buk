@@ -16,6 +16,128 @@ open Xunit
 type HirVerifierTests() =
 
     [<Theory;
+      InlineData("high-bits");
+      InlineData("arity");
+      InlineData("mixed-width");
+      InlineData("integer-domain");
+      Trait("Category", "HIR")>]
+    member _.``HIR float admission rejects malformed bits operations and domains``(mutation: string) =
+        let bound =
+            Helpers.bind "module Main; func Value(): f32 { return 1.25; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        Hir.verify builtins hir |> Helpers.get |> ignore
+
+        let rewrite (value: HirExpression) =
+            let operand =
+                { value with
+                    Kind = HirFloatConstant 0x3f800000UL }
+
+            let kind =
+                match mutation with
+                | "high-bits" -> HirFloatConstant 0x100000000UL
+                | "arity" -> HirFloatOperation(FloatAdd, [ operand ])
+                | "mixed-width" -> HirFloatOperation(FloatAdd, [ operand; { operand with Type = builtins.F64 } ])
+                | _ -> HirFloatOperation(FloatIntegralConvert, [ operand ])
+
+            { value with Kind = kind }
+
+        let bodies =
+            hir.Bodies
+            |> List.map (fun body ->
+                if body.ResultType <> builtins.F32 then
+                    body
+                else
+                    let statements =
+                        body.Statements
+                        |> List.map (function
+                            | HirReturn(local, value, range) -> HirReturn(local, rewrite value, range)
+                            | statement -> statement)
+
+                    { body with Statements = statements })
+
+        let forged = { hir with Bodies = bodies }
+        Assert.True(Hir.verify builtins forged |> Result.isError)
+
+    // Each mutation breaks exactly one shared-capture rule: the valid control admits,
+    // a mismatched payload or a MutView result is HIR054, and a Change pass is not a
+    // well-formed capture operand (HIR003).
+    [<Theory;
+      InlineData("valid", "");
+      InlineData("payload", "HIR054");
+      InlineData("mutview", "HIR054");
+      InlineData("change", "HIR003");
+      Trait("Category", "HIR");
+      Trait("Category", "BorrowCore")>]
+    member _.``HIR shared capture requires exact payload and Look authority``(mutation: string, code: string) =
+        let bound =
+            Helpers.bind
+                "module Main; func Observe(value: i32, borrowed: View[i32], writable: MutView[i32]) { let alias = borrowed; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let bodies =
+            hir.Bodies
+            |> List.map (fun body ->
+                if body.Name <> "Observe" then
+                    body
+                else
+                    let parameter = body.Parameters[0]
+                    let borrowed = body.Parameters[1]
+                    let writable = body.Parameters[2]
+
+                    let statements =
+                        body.Statements
+                        |> List.map (function
+                            | HirLocalDeclaration(local, mutable', value, range) ->
+                                changed <- changed + 1
+
+                                let operand =
+                                    { value with
+                                        Kind = HirLocal parameter.LocalId
+                                        Type = parameter.Type }
+
+                                let operand, resultType =
+                                    match mutation with
+                                    | "payload" ->
+                                        { operand with
+                                            Kind = HirLocal borrowed.LocalId
+                                            Type = borrowed.Type },
+                                        value.Type
+                                    | "mutview" -> operand, writable.Type
+                                    | "change" ->
+                                        { operand with
+                                            Kind = HirPass(0, Change, false, None, operand) },
+                                        value.Type
+                                    | _ -> operand, value.Type
+
+                                HirLocalDeclaration(
+                                    local,
+                                    mutable',
+                                    { value with
+                                        Kind = HirUnary(HirBorrowPlace, operand)
+                                        Type = resultType },
+                                    range
+                                )
+                            | statement -> statement)
+
+                    { body with Statements = statements })
+
+        let forged = { hir with Bodies = bodies }
+        Assert.Equal(1, changed)
+
+        match Hir.verify builtins forged, code with
+        | Ok _, "" -> ()
+        | Error problem, expected when expected <> "" -> Assert.Contains(expected, sprintf "%A" problem)
+        | result, _ -> failwithf "%s: unexpected verification result %A" mutation result
+
+    [<Theory;
       InlineData("holder");
       InlineData("orphan");
       InlineData("generic-holder");

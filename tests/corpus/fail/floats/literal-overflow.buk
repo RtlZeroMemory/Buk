@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 7:21
+// expect-error: SEM006 @ 8:23
+// FB6: a finite decimal literal that rounds to infinity at its type is rejected.
+module Main;
+export func Main(): i32 {
+    let wide: f64 = 1e309;
+    let narrow: f32 = 3.5e38;
+    return 42;
+}

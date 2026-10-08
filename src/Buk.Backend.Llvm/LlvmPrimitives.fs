@@ -554,7 +554,54 @@ module internal LlvmPrimitives =
             | _ -> invalidOp $"named integer operation reached LLVM with an invalid shape: {operation}"
 
 
+        let emitFloatOperation operation (operands: MirValue list) =
+            let values = operands |> List.map (emitValue functionState)
+            let resultType = llvmType value.Type
+
+            let call stem =
+                let suffix = if value.Type = unit.Builtins.F32 then "f32" else "f64"
+
+                let fn, fnType =
+                    intrinsic ($"llvm.{stem}.{suffix}") resultType (values |> List.map _.TypeOf |> List.toArray)
+
+                builder.BuildCall2(fnType, fn, List.toArray values, $"float_{stem}")
+
+            match operation, operands, values with
+            | FloatNegate, _, [ source ] -> builder.BuildFNeg(source, "float_negate")
+            | FloatAdd, _, [ left; right ] -> builder.BuildFAdd(left, right, "float_add")
+            | FloatSubtract, _, [ left; right ] -> builder.BuildFSub(left, right, "float_subtract")
+            | FloatMultiply, _, [ left; right ] -> builder.BuildFMul(left, right, "float_multiply")
+            | FloatDivide, _, [ left; right ] -> builder.BuildFDiv(left, right, "float_divide")
+            | FloatRemainder, _, [ left; right ] -> builder.BuildFRem(left, right, "float_remainder")
+            | FloatAbs, _, _ -> call "fabs"
+            | FloatSqrt, _, _ -> call "sqrt"
+            | FloatRound, _, _ -> call "round"
+            | FloatFloor, _, _ -> call "floor"
+            | FloatCeil, _, _ -> call "ceil"
+            | FloatTrunc, _, _ -> call "trunc"
+            | FloatMulAdd, _, _ -> call "fma"
+            | (FloatToBits | FloatFromBits), _, [ source ] -> builder.BuildBitCast(source, resultType, "float_bits")
+            | FloatConvert, [ operand ], [ source ] when
+                FloatOperation.cBridgeSource unit.Builtins operand.Type = Some value.Type
+                || FloatOperation.cBridgeSource unit.Builtins value.Type = Some operand.Type
+                ->
+                source
+            | FloatConvert, [ operand ], [ source ] ->
+                match IntegerConversion.admitted unit.Builtins operand.Type with
+                | Some(_, true) -> builder.BuildSIToFP(source, resultType, "signed_to_float")
+                | Some(_, false) -> builder.BuildUIToFP(source, resultType, "unsigned_to_float")
+                | None when operand.Type = value.Type -> source
+                | None when operand.Type = unit.Builtins.F32 -> builder.BuildFPExt(source, resultType, "float_widen")
+                | None -> builder.BuildFPTrunc(source, resultType, "float_narrow")
+            | FloatIntegralConvert, _, [ source ] ->
+                match IntegerConversion.admitted unit.Builtins value.Type with
+                | Some(_, true) -> builder.BuildFPToSI(source, resultType, "float_to_signed")
+                | Some(_, false) -> builder.BuildFPToUI(source, resultType, "float_to_unsigned")
+                | _ -> invalidOp "verified float integral conversion has noninteger result"
+            | _ -> invalidOp "verified float operation has invalid operands"
+
         match value.Kind with
+        | MirFloatOperation(operation, operands) -> emitFloatOperation operation operands
         | MirUnary(MirSharedGet, operand) ->
             let payload, _, controlType, control = sharedParts "shared_get" operand
             let plan = sharedControlPlan payload
@@ -803,6 +850,7 @@ module internal LlvmPrimitives =
                 LLVMValueRef.CreateConstNull(llvmType operand.Type),
                 "pointer_is_not_null"
             )
+        | MirUnary(MirBorrowPlace, operand) -> addressOf functionState operand
         | MirUnary(MirViewRead, operand) ->
             builder.BuildLoad2(llvmType value.Type, emitValue functionState operand, "view_read")
         | MirUnary((MirPointerRead | MirPointerTake | MirOutTake | MirAssumeInit), operand) ->
@@ -2087,6 +2135,18 @@ module internal LlvmPrimitives =
             | MirShiftLeft
             | MirShiftRight -> invalidOp "checked shift remained nested at LLVM emission"
             | MirStructuredChildStart _ -> invalidOp "structured child start reached generic binary emission"
+            | MirEqual when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOEQ, left, right, "float_eq")
+            | MirNotEqual when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealUNE, left, right, "float_ne")
+            | MirLess when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOLT, left, right, "float_lt")
+            | MirLessEqual when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOLE, left, right, "float_le")
+            | MirGreater when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOGT, left, right, "float_gt")
+            | MirGreaterEqual when FloatOperation.isFloat unit.Builtins leftType ->
+                builder.BuildFCmp(LLVMRealPredicate.LLVMRealOGE, left, right, "float_ge")
             | MirEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, left, right, "eq")
             | MirNotEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, left, right, "ne")
             | MirLess ->

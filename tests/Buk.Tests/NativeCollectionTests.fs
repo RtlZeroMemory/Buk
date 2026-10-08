@@ -24,6 +24,454 @@ open Xunit
 [<Trait("Slice", "native")>]
 type NativeCollectionTests() =
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Ffi")>]
+    member _.``float C bridges retain width signed zero and NaN bits through host ABI``() =
+        let source =
+            """@link(test) module Main;
+export extern unsafe func round_single(value: C.Float): C.Float [noalloc, no_panic, no_trap];
+export extern unsafe func round_double(value: C.Double): C.Double [noalloc, no_panic, no_trap];
+export extern unsafe func add_single(left: C.Float, right: C.Float): C.Float [noalloc, no_panic, no_trap];
+export extern unsafe func add_double(left: C.Double, right: C.Double): C.Double [noalloc, no_panic, no_trap];
+export func Main(): i32
+{
+    let singleZero: f32 = -0.0;
+    let doubleZero: f64 = -0.0;
+    let singleNan = f32.FromBits(0xffc12345);
+    let doubleNan = f64.FromBits(0xfff8123456789abc);
+    unsafe "the C fixture uses matching IEEE scalar declarations and returns arguments unchanged" {
+        if f32.From(round_single(C.Float.From(singleZero))).ToBits() != singleZero.ToBits() { return 1; }
+        if f64.From(round_double(C.Double.From(doubleZero))).ToBits() != doubleZero.ToBits() { return 2; }
+        if f32.From(round_single(C.Float.From(singleNan))).ToBits() != singleNan.ToBits() { return 3; }
+        if f64.From(round_double(C.Double.From(doubleNan))).ToBits() != doubleNan.ToBits() { return 4; }
+        let single: f32 = 1.25;
+        if f32.From(add_single(C.Float.From(single), C.Float.From(single))) != 2.5 { return 5; }
+        if f64.From(add_double(C.Double.From(1.25), C.Double.From(2.75))) != 4.0 { return 6; }
+    }
+    return 42;
+}"""
+
+        let native =
+            """float round_single(float value) { return value; }
+double round_double(double value) { return value; }
+float add_single(float left, float right) { return left + right; }
+double add_double(double left, double right) { return left + right; }
+"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative "float-native-bridges" source native (RuntimeSupport.expectExit 42)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    member _.``interpolation evaluates before writes and cleans owners on sink and hole failure without formatting allocation``
+        ()
+        =
+        let source =
+            """@link(test) module Main;
+import Std.Kernel.{Option};
+import Std.Kernel.Text.{TextEquals};
+import Std.Kernel.Format.{TextWriter,DisplayFormat};
+export extern unsafe func mark_eval(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_display(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_write(length: C.Size, first: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func counts_match(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func begin_presentations(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func presentation_counts_match(): i32 [noalloc, no_panic, no_trap];
+union E { Alloc(AllocError), Stop }
+@move_only struct Item { Data: OwnedArray[u8]; Id: i32; }
+conform Item to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        unsafe "observe display separately from hole evaluation" { mark_display(self.Id); }
+        self.Id.Display(change writer);
+    }
+}
+struct Sink { Writes: usize; }
+conform Sink to TextWriter
+{
+    type Error = E;
+    func Write(change self, text: StringView) fails E
+    {
+        if TextEquals(text, "!") { fail .Stop; }
+        let first = match text.GetByteChecked(0) { .None => -1, .Some(value) => i32.From(value), };
+        unsafe "observe output and reject writes before every hole was evaluated" { mark_write(C.Size.From(text.ByteLength()), first); }
+        self.Writes = self.Writes + 1;
+    }
+}
+func Make(id: i32, in storage: Allocator): Item fails E
+{
+    let bytes = OwnedArray[u8].Create(1, |index| 0) catch { error => fail E.Alloc(error), };
+    unsafe "observe a hole after its backing was allocated" { mark_eval(id); }
+    return Item { Data: bytes, Id: id };
+}
+func FailHole(): i32 fails E
+{
+    unsafe "observe the later failing hole" { mark_eval(4); }
+    fail .Stop;
+}
+func SinkFailure(in storage: Allocator): i32 fails E
+{
+    var sink = Sink { Writes: 0 };
+    $"{Make(1)}!{Make(2)}".Display(change sink);
+    return 0;
+}
+func HoleFailure(in storage: Allocator): i32 fails E
+{
+    var sink = Sink { Writes: 0 };
+    $"{Make(3)}{FailHole()}".Display(change sink);
+    return 0;
+}
+func Presentations(): i32 fails E
+{
+    var sink = Sink { Writes: 0 };
+    let single: f32 = 1.23456789;
+    let unsigned: u64 = 42;
+    $"{1.25}|{single}|{-0.0:.2}|{1234.0:.3g}|{unsigned:x}|{unsigned:b}|{true:>6}|{'é':<3}|{42:^7}".Display(change sink);
+    return 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    let first = SinkFailure() catch { .Stop => 1, .Alloc(_) => 0, };
+    let second = HoleFailure() catch { .Stop => 1, .Alloc(_) => 0, };
+    if first != 1 or second != 1 { return 1; }
+    unsafe "all temporary owners have left both failure scopes" {
+        if counts_match() != 1 { return 2; }
+        begin_presentations();
+    }
+    let result = Presentations() catch { _ => 3, };
+    if result != 0 { return 3; }
+    unsafe "numeric and padded presentations allocate no backing" {
+        if presentation_counts_match() != 1 { return 4; }
+    }
+    return 42;
+}"""
+
+        let native =
+            """#if defined(_WIN32)
+typedef unsigned long long SIZE_T;
+#define ALIGN16 __declspec(align(16))
+#else
+typedef unsigned long SIZE_T;
+#define ALIGN16 __attribute__((aligned(16)))
+#endif
+ALIGN16 static unsigned char backing[3][128];
+static int attempts, allocations, frees, invalid_frees, released[3];
+static int evaluations, displays, writes, written, invalid_order, presentations, presentation_attempts;
+void mark_eval(int value) { evaluations = evaluations * 10 + value; }
+void mark_display(int value) { displays = displays * 10 + value; }
+void mark_write(SIZE_T length, int first) {
+    if (!presentations && evaluations != 12) invalid_order++;
+    writes++;
+    if (length) written = first;
+}
+int counts_match(void) {
+    return attempts == 3 && allocations == 3 && frees == 3 && invalid_frees == 0 &&
+           evaluations == 1234 && displays == 1 && writes == 2 &&
+           written == '1' && invalid_order == 0;
+}
+void begin_presentations(void) { presentations = 1; writes = 0; presentation_attempts = attempts; }
+int presentation_counts_match(void) {
+    return attempts == presentation_attempts && allocations == 3 && frees == 3 && invalid_frees == 0 && writes > 0;
+}
+static void* allocate(SIZE_T bytes) {
+    attempts++;
+    if (allocations >= 3 || bytes > sizeof(backing[0])) return (void*)0;
+    return backing[allocations++];
+}
+static void release(void* value) {
+    if (!value) return;
+    for (int i = 0; i < allocations; i++) {
+        if (value == backing[i] && !released[i]) { released[i] = 1; frees++; return; }
+    }
+    invalid_frees++;
+}
+#if defined(_WIN32)
+typedef unsigned long DWORD;
+void* GetProcessHeap(void) { return (void*)1; }
+void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; return allocate(bytes); }
+void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) {
+    (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0;
+}
+int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; release(value); return 1; }
+#else
+void* malloc(SIZE_T bytes) { return allocate(bytes); }
+void* realloc(void* value, SIZE_T bytes) { if (!value) return allocate(bytes); (void)bytes; return (void*)0; }
+void free(void* value) { release(value); }
+#endif"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            "interpolation-failure-order"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    member _.``owned interpolation allocates only named storage and releases it on allocation failure``() =
+        let source =
+            """@link(test) module Main;
+import Std.Memory.Text.{String};
+import Std.Kernel.Text.{TextEquals};
+export extern unsafe func begin_epoch(failAt: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func check_epoch(attempts: i32, allocated: i32, released: i32): i32 [noalloc, no_panic, no_trap];
+func Success(in storage: Allocator): i32 fails AllocError
+{
+    let text = String.Format($"{42}");
+    if not TextEquals(text.AsView(), "42") { return 1; }
+    unsafe "the owned result retains exactly one allocation in its named storage" {
+        if check_epoch(2, 1, 0) != 1 { return 2; }
+    }
+    return 0;
+}
+func Failure(in storage: Allocator): i32 fails AllocError
+{
+    let text = String.Format($"a{42}xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+    return i32.Truncate(text.ByteLength());
+}
+export func Main(in storage: Allocator): i32
+{
+    unsafe "start a fresh native allocation observation" { begin_epoch(0); }
+    let success = Success() catch { _ => 3, };
+    if success != 0 { return success; }
+    unsafe "the owned result is released after its scope ends" {
+        if check_epoch(2, 1, 1) != 1 { return 4; }
+        begin_epoch(1);
+    }
+    let initialFailure = Failure() catch { _ => -1, };
+    if initialFailure != -1 { return 5; }
+    unsafe "initial allocation failure owns no backing" {
+        if check_epoch(1, 0, 0) != 1 { return 6; }
+        begin_epoch(3);
+    }
+    let growthFailure = Failure() catch { _ => -1, };
+    if growthFailure != -1 { return 7; }
+    unsafe "a later failing write releases the builder's earlier allocation" {
+        if check_epoch(3, 1, 1) != 1 { return 8; }
+    }
+    return 42;
+}"""
+
+        let native =
+            """#if defined(_WIN32)
+typedef unsigned long long SIZE_T;
+#define ALIGN16 __declspec(align(16))
+#else
+typedef unsigned long SIZE_T;
+#define ALIGN16 __attribute__((aligned(16)))
+#endif
+ALIGN16 static unsigned char backing[4][1024];
+static int attempts, allocated, released, fail_at, invalid, next, active[4];
+void begin_epoch(int failAt) {
+    for (int i = 0; i < 4; i++) if (active[i]) invalid++;
+    attempts = allocated = released = 0; fail_at = failAt;
+}
+int check_epoch(int expectedAttempts, int expectedAllocated, int expectedReleased) {
+    return !invalid && attempts == expectedAttempts && allocated == expectedAllocated && released == expectedReleased;
+}
+static void* allocate(SIZE_T bytes) {
+    if (++attempts == fail_at) return (void*)0;
+    if (next == 4 || bytes > sizeof(backing[0])) { invalid++; return (void*)0; }
+    active[next] = 1; allocated++; return backing[next++];
+}
+static void* grow(void* value, SIZE_T bytes) {
+    if (++attempts == fail_at) return (void*)0;
+    for (int i = 0; i < next; i++) {
+        if (value == backing[i] && active[i] && bytes <= sizeof(backing[0])) return value;
+    }
+    invalid++; return (void*)0;
+}
+static void release(void* value) {
+    if (!value) return;
+    for (int i = 0; i < next; i++) {
+        if (value == backing[i] && active[i]) { active[i] = 0; released++; return; }
+    }
+    invalid++;
+}
+#if defined(_WIN32)
+typedef unsigned long DWORD;
+void* GetProcessHeap(void) { return (void*)1; }
+void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; return allocate(bytes); }
+void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; return grow(value, bytes); }
+int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; release(value); return 1; }
+#else
+void* malloc(SIZE_T bytes) { return allocate(bytes); }
+void* realloc(void* value, SIZE_T bytes) { return value ? grow(value, bytes) : allocate(bytes); }
+void free(void* value) { release(value); }
+#endif"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNativeDependencies
+            "interpolation-owned-allocation"
+            [ "memory", "Std.Memory" ]
+            source
+            native
+            (RuntimeSupport.expectExit 42)
+
+    // A source-free consumer of a generic interpolation report: a real typed writer
+    // error stops at a selected write after a written prefix, the computed owner hole
+    // is released exactly once on both the failing and the successful route, and the
+    // same consumer behaves identically after the library and Kernel sources are gone.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "BorrowCore")>]
+    member _.``generic interpolation report surfaces typed sink failure and releases owners with sources deleted``() =
+        let program =
+            """module Main;
+import Report.Model.{FreeCount, Report};
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
+union SinkError { Full(i32) }
+@move_only struct Item { Data: OwnedArray[u8]; Id: i32; }
+conform Item to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { self.Id.Display(change writer); }
+}
+struct Sink { Writes: i32; FailAt: i32; Bytes: [u8; 32]; Count: usize; }
+conform Sink to TextWriter
+{
+    type Error = SinkError;
+    func Write(change self, text: StringView) fails SinkError
+    {
+        if self.Writes == self.FailAt { fail SinkError.Full(self.Writes); }
+        self.Writes = self.Writes + 1;
+        for value in text.AsBytes() { self.Bytes[self.Count] = value; self.Count = self.Count + 1; }
+    }
+}
+func Make(id: i32, in storage: Allocator): Item
+{
+    let bytes = OwnedArray[u8].Create(1, |index| 0) catch { _ => panic, };
+    return Item { Data: bytes, Id: id };
+}
+func Emit(change sink: Sink, in storage: Allocator): i32 fails SinkError
+{
+    Report(change sink, Make(7), -0.0);
+    return 0;
+}
+func Prefix(sink: Sink): bool
+{
+    let expected: [u8; 17] = [91, 55, 93, 32, 32, 32, 45, 48, 32, 49, 46, 50, 53, 32, 45, 48, 55];
+    if sink.Count > 17 { return false; }
+    var index: usize = 0;
+    while index < sink.Count {
+        if sink.Bytes[index] != expected[index] { return false; }
+        index = index + 1;
+    }
+    return true;
+}
+func Run(in storage: Allocator): i32
+{
+    let start = FreeCount();
+    var complete = Sink { Writes: 0, FailAt: -1, Bytes: [0; 32], Count: 0 };
+    let succeeded = Emit(change complete) catch { .Full(_) => 1, };
+    if succeeded != 0 or complete.Count != 17 or not Prefix(complete) { return 1; }
+    if FreeCount() - start != 1 { return 2; }
+    let before = FreeCount();
+    var partial = Sink { Writes: 0, FailAt: 2, Bytes: [0; 32], Count: 0 };
+    let failed = Emit(change partial) catch { .Full(at) => at + 100, };
+    if failed != 102 or partial.Writes != 2 { return 3; }
+    if partial.Count == 0 or partial.Count >= 17 or not Prefix(partial) { return 4; }
+    if FreeCount() - before != 1 { return 5; }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run(); }"""
+
+        let app = Helpers.tempKernelSourcePackage program
+        let root = Path.GetDirectoryName app
+        let library = Path.Combine(root, "report")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(library, "vendor")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        // Nested generic formatting: Report forwards to Inner, whose interpolation
+        // captures the generic value by readonly view, a padded signed zero, a float
+        // precision and a default signed zero, and writes through the caller's writer error.
+        File.WriteAllText(
+            librarySource,
+            "@link(test) module Report.Model; import Std.Kernel.Format.{DisplayFormat, TextWriter}; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export func FreeCount(): i32 { return unsafe \"observe owner cleanup through the native test boundary\" { free_count() }; } func Inner[W, T](change writer: W, value: T, zero: f64) fails W.Error requires W: TextWriter, T: DisplayFormat { $\"[{value}] {zero:>4} {1.25:.2} {zero}{value}\".Display(change writer); } export func Report[W, T](change writer: W, value: T, zero: f64) fails W.Error requires W: TextWriter, T: DisplayFormat { Inner(change writer, value, zero); }"
+        )
+
+        let cSource = Path.Combine(library, "cleanup.c")
+
+        let objectName =
+            if OperatingSystem.IsWindows() then
+                "cleanup.obj"
+            else
+                "cleanup.o"
+
+        let cObject = Path.Combine(library, "vendor", objectName)
+
+        File.WriteAllText(
+            cSource,
+            if OperatingSystem.IsWindows() then
+                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; }"
+            else
+                "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; }"
+        )
+
+        let start =
+            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+        Helpers.nativeCCompileArguments cSource cObject
+        |> List.iter start.ArgumentList.Add
+
+        use child = Process.Start start
+        let error = child.StandardError.ReadToEnd()
+        child.WaitForExit()
+        Assert.True(child.ExitCode = 0, error)
+
+        let target = Target.admittedHost () |> Helpers.get
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            $"""[package]
+name = "reportmodel"
+kind = "library"
+root = "src"
+[dependencies]
+kernel = {{ path = "../Std.Kernel" }}
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Report.Model"]
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "cleanup" }}]
+[native.test.targets."{target.Triple}".inputs.cleanup]
+kind = "object-file"
+path = "vendor/{objectName}"
+"""
+        )
+
+        File.AppendAllText(manifest, "report = { path = \"../report\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "reportmodel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(app, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let consumer = File.ReadAllText(Path.Combine(app, "src", "main.buk"))
+        File.Delete librarySource
+        File.Delete(Path.Combine(app, "src", "main.buk"))
+        Directory.Delete(Path.Combine(root, "Std.Kernel", "src"), true)
+
+        let bundle =
+            [ StableKey.create "reportmodel" |> Helpers.get, Path.Combine(output, "reportmodel.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree target (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                [ cObject ]
+                (Path.Combine(app, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
     member _.``owner field reconstruction preserves payload and releases each allocation once``() =
         let source =

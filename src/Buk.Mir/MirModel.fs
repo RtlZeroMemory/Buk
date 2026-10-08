@@ -38,6 +38,7 @@ type MirUnaryOperator =
     | MirPointerNullable
     | MirPointerIsNotNull
     | MirViewRead
+    | MirBorrowPlace
     | MirPointerRead
     | MirPointerTake
     | MirOwnedArrayAsPointer
@@ -173,6 +174,7 @@ type MirValueKind =
     | MirConstantParameter of TypeId
     | MirScalarConstantRecipe of ScalarConstantTerm
     | MirInt32Constant of int32
+    | MirFloatConstant of uint64
     | MirInt64Constant of int64
     | MirUnsignedConstant of uint64
     | MirStringConstant of ImmutableBytes
@@ -193,6 +195,7 @@ type MirValueKind =
     | MirBinary of MirValue * MirBinaryOperator * MirValue
     | MirAtomicOperation of AtomicOperation * AtomicSemanticPlan * MirValue list
     | MirIntegerNamed of IntegerNamedOperation * MirValue list
+    | MirFloatOperation of FloatOperation * MirValue list
     | MirStructuredCallbackScope of FunctionId * MirValue list
     | MirProduct of TypeId * (FieldId * MirValue) list
     | MirFixedArrayValue of MirValue list
@@ -210,6 +213,49 @@ and MirValue = { Kind: MirValueKind; Type: TypeId }
 
 [<RequireQualifiedAccess>]
 module internal MirValue =
+    /// A read through a typed view already denotes its payload's address. Capture
+    /// preserves that address rather than materializing a copy of the payload.
+    let isViewRead (value: MirValue) =
+        match value.Kind with
+        | MirUnary(MirViewRead, _) -> true
+        | MirUnary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> false
+
     // The canonical child traversal: a value's immediate nested values, exhaustive over
     // MirValueKind (BA3). Producers that must see every nested value walk through it.
     let children (value: MirValue) =
@@ -227,6 +273,7 @@ module internal MirValue =
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
         | MirAtomicOperation(_, _, values)
+        | MirFloatOperation(_, values)
         | MirIntegerNamed(_, values)
         | MirStructuredCallbackScope(_, values)
         | MirFixedArrayValue values
@@ -238,6 +285,7 @@ module internal MirValue =
         // Leaves, listed so that a new value form must state its children (BA3).
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -287,12 +335,14 @@ module internal MirValue =
         | MirCasePayload _
         | MirAwait _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirClosedThunk _
         | MirBinary _
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -321,6 +371,7 @@ module internal MirValue =
         // forms at the consumer instead (its operand), and never any other value.
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -337,6 +388,7 @@ module internal MirValue =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -360,6 +412,7 @@ module internal MirValue =
         | MirTransfer(_, _, nested) -> closureSource nested
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -378,6 +431,7 @@ module internal MirValue =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1018,6 +1072,7 @@ module MirOperation =
     // must not mint a second, overlapping exclusive loan.
     let private classifyUnary =
         function
+        | MirBorrowPlace -> classifyLoan (loan SharedOperationLoan true direct) |> preservesPlace
         | MirBoxGet -> classifyLoan (loan SharedOperationLoan false direct)
         | MirBoxGetMut -> classifyLoan (loan ExclusiveOperationLoan true direct)
         | MirSharedGet -> classifyLoan (loan SharedOperationLoan true direct)
@@ -1193,6 +1248,7 @@ module MirOperation =
         | MirConstantParameter _
         | MirScalarConstantRecipe _
         | MirInt32Constant _
+        | MirFloatConstant _
         | MirInt64Constant _
         | MirUnsignedConstant _
         | MirStringConstant _
@@ -1213,6 +1269,7 @@ module MirOperation =
         | MirBinary _
         | MirAtomicOperation _
         | MirIntegerNamed _
+        | MirFloatOperation _
         | MirStructuredCallbackScope _
         | MirProduct _
         | MirFixedArrayValue _
@@ -1240,6 +1297,7 @@ module MirOperation =
                   Classification = binaryClassification typeDefinitions value.Type operation }
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1258,6 +1316,7 @@ module MirOperation =
         | MirOpaquePack _
         | MirErasedPack _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1284,6 +1343,7 @@ module MirOperation =
         | MirPointerNullable
         | MirPointerIsNotNull
         | MirViewRead
+        | MirBorrowPlace
         | MirPointerRead
         | MirPointerTake
         | MirOwnedArrayAsPointer
@@ -1410,6 +1470,7 @@ module MirOperation =
     /// primitive operation (calls and callable calls have their own contracts).
     let valueEffect (arrayLength: TypeId -> uint64 option) (kind: MirValueKind) =
         match kind with
+        | MirFloatOperation _ -> Some PrimitiveEffect.Total
         | MirUnary(operation, _) -> Some(unaryEffect operation)
         | MirBinary(left, MirFixedArrayIndex, { Kind = MirUnsignedConstant index }) ->
             Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))

@@ -414,11 +414,13 @@ module internal BindingModel =
     let expressionRange (expression: ExpressionSyntax) =
         match expression with
         | IntegerExpression token
+        | FloatExpression token
         | CharacterExpression token
         | StringExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range
         | CaseExpression(_, range)
+        | InterpolationExpression(_, range)
         | PassingExpression(_, _, range)
         | WithUpdateExpression(_, _, _, range)
         | FailExpression(_, range)
@@ -493,7 +495,13 @@ module internal BindingModel =
         | TrapExpression _
         | CallExpression _
         | AwaitExpression _ -> true
+        | InterpolationExpression(parts, _) ->
+            parts
+            |> List.exists (function
+                | FormatText _ -> false
+                | FormatHole(value, _, _) -> expressionMayDiverge value)
         | IntegerExpression _
+        | FloatExpression _
         | CharacterExpression _
         | StringExpression _
         | BooleanExpression _

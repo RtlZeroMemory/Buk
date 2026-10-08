@@ -751,6 +751,7 @@ module internal PackageCompilation =
                                  identity)
                          (canonicalTypeKeys library)
                          contracts
+                         tree
                    Unexported = unexportedMember library libraryTree }
                 : DependencyImports.Dependency))
 

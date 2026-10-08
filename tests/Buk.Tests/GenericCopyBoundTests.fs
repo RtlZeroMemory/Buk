@@ -873,3 +873,71 @@ type GenericCopyBoundTests() =
         // The capsule verifier re-derives the rows per definition as well: the public rows
         // stay honest and only Hold's capsule definition drops its row.
         refused "shared-key-capsule-row-dropped" "dispositions" (forgeWith shared "Hold" false id (Some []))
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generic interface method retains its conformance prerequisites on both paths``() =
+        let library =
+            CapsuleChains.library
+                "gcb-method"
+                []
+                "module BoundedMethod; export interface Value { func Read(self): i32; } export interface Sink { func Offset(self): i32; } export interface Emit { func Emit[S](self, sink: S): i32 requires S: Sink; } export struct Holder[T] requires T: Copy, T: Value { Value: T; } conform[T] Holder[T] to Emit requires T: Copy, T: Value { func Emit[S](self, sink: S): i32 requires S: Sink { return self.Value.Read() + sink.Offset(); } }"
+
+        let consumer =
+            "module Main; import BoundedMethod.{Value, Sink, Emit, Holder}; struct Number { Value: i32; } conform Number to Value { func Read(self): i32 { return self.Value; } } struct Zero { Value: i32; } conform Zero to Sink { func Offset(self): i32 { return self.Value; } } export func Main(): i32 { let holder = Holder { Value: Number { Value: 42 } }; return holder.Emit(Zero { Value: 0 }); }"
+
+        CapsuleChains.assertBothPaths [ library ] consumer [ "gcb-method" ] [ "gcb-method", true ]
+        |> ignore
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``float constants arithmetic and closures preserve bits with sources deleted``() =
+        let library =
+            CapsuleChains.library
+                "float-bits"
+                []
+                "module Floats; export const SignedZero: f32 = -0.0; export func Twice(value: f64): f64 { return value * 2.0; } export func Apply[T](value: T, transform: func(T): T): T requires T: Copy { return transform(value); }"
+
+        let consumer =
+            "module Main; import Floats.{SignedZero, Twice, Apply}; export func Main(): i32 { if SignedZero.ToBits() != 0x80000000 { return 1; } if Twice(1.25) != 2.5 { return 2; } let value: f32 = Apply(1.25, |value| value + 0.5); if value.ToBits() != 0x3fe00000 { return 3; } return 42; }"
+
+        CapsuleChains.assertBothPaths [ library ] consumer [ "float-bits" ] [ "float-bits", true ]
+        |> ignore
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``interpolation generic readonly capture and precision survive deleted sources``() =
+        let library =
+            CapsuleChains.library
+                "format-capture"
+                [ "Std.Kernel" ]
+                "module Captures; import Std.Kernel.Format.{DisplayFormat, TextWriter}; export func Report[W,T](change writer: W, value: T) fails W.Error requires W: TextWriter, T: DisplayFormat { $\"{value}:{1.25:.2}\".Display(change writer); }"
+
+        let consumer =
+            "module Main; import Captures.{Report}; import Std.Kernel.{Never}; import Std.Kernel.Format.{TextWriter, DisplayFormat}; struct Sink { Bytes: [u8; 8]; Count: usize; } conform Sink to TextWriter { type Error = Never; func Write(change self, text: StringView) fails Never { for value in text.AsBytes() { self.Bytes[self.Count] = value; self.Count = self.Count + 1; } } } @move_only struct Token { Value: i32; } conform Token to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { self.Value.Display(change writer); } } export func Main(): i32 { var sink = Sink { Bytes: [0; 8], Count: 0 }; let token = Token { Value: 42 }; Report(change sink, token); if sink.Count != 7 { return 1; } let expected: [u8; 7] = [52, 50, 58, 49, 46, 50, 53]; var index: usize = 0; while index < 7 { if sink.Bytes[index] != expected[index] { return 2; } index = index + 1; } return 42; }"
+
+        CapsuleChains.assertBothPathsWith
+            [ library ]
+            consumer
+            [ "format-capture"; "Std.Kernel" ]
+            [ "Buk.Std.Kernel" ]
+            [ "format-capture", true; "Buk.Std.Kernel", true ]
+        |> ignore
+
+    // A generic function returning a capture of its Look parameter carries the ordinary
+    // result relation from source and after its library and Kernel sources are deleted.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``returned generic interpolation capture borrows its parameter with sources deleted``() =
+        let library =
+            CapsuleChains.library
+                "format-return"
+                [ "Std.Kernel" ]
+                "module Returns; import Std.Kernel.Format.{DisplayFormat, FormatPair, FormatValue}; export func Capture[T](value: T): FormatPair[FormatValue[StringView], FormatValue[View[T]]] requires T: DisplayFormat { return $\"{value}\"; }"
+
+        let consumer =
+            "module Main; import Returns.{Capture}; import Std.Kernel.{Never}; import Std.Kernel.Format.{TextWriter, DisplayFormat}; struct Sink { Bytes: [u8; 4]; Count: usize; } conform Sink to TextWriter { type Error = Never; func Write(change self, text: StringView) fails Never { for value in text.AsBytes() { self.Bytes[self.Count] = value; self.Count = self.Count + 1; } } } @move_only struct Token { Value: i32; } conform Token to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { self.Value.Display(change writer); } } export func Main(): i32 { var sink = Sink { Bytes: [0; 4], Count: 0 }; let token = Token { Value: 42 }; let pack = Capture(token); pack.Display(change sink); if sink.Count != 2 or sink.Bytes[0] != 52 or sink.Bytes[1] != 50 { return 1; } return 42; }"
+
+        CapsuleChains.assertBothPathsWith
+            [ library ]
+            consumer
+            [ "format-return"; "Std.Kernel" ]
+            [ "Buk.Std.Kernel" ]
+            [ "format-return", true; "Buk.Std.Kernel", true ]
+        |> ignore

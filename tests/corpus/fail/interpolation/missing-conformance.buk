@@ -1,0 +1,6 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM342
+module Main;
+struct Plain { Value: i32; }
+export func Main(): i32 { let pack = $"{Plain { Value: 42 }}"; return 42; }

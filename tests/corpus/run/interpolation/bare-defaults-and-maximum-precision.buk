@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: 1.23457e+6|1.500000e+0|1.250000|1.23457
+// expect-stdout: 1.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+// expect-stdout:
+// Bare g, e and f use precision six; the maximum precision 324 is admitted at the
+// placeholder.
+module Main;
+import Std.Platform.{Output};
+export func Main(): i32
+{
+    var output = Output.Standard;
+    output.WriteFormat($"{1234567.0:g}|{1.5:e}|{1.25:f}|{1.234567:g}\n") catch { _ => panic, };
+    output.WriteFormat($"{1.0:.324}\n") catch { _ => panic, };
+    return 42;
+}

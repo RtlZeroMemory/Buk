@@ -596,6 +596,7 @@ module internal SemanticExplanations =
                     | BoundCall(_, _, _, values)
                     | BoundInterfaceCall(_, _, _, _, _, values, _)
                     | BoundAtomicOperation(_, _, values)
+                    | BoundFloatOperation(_, values)
                     | BoundIntegerNamed(_, values)
                     | BoundStructuredCallbackScope(_, values)
                     | BoundFixedArray values
@@ -633,6 +634,7 @@ module internal SemanticExplanations =
                         :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
                     | BoundAssociatedConstant _
                     | BoundConstantParameter _
+                    | BoundFloatConstant _
                     | BoundInt32Constant _
                     | BoundInt64Constant _
                     | BoundUnsignedConstant _

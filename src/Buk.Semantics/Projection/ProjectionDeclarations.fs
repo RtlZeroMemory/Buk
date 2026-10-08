@@ -35,6 +35,7 @@ module internal ProjectionDeclarations =
             |> List.exists (fun definition -> definition.TypeId = typeId && definition.Kind = FlagsEnumType)
 
         match expression.Kind with
+        | BoundFloatConstant bits -> Ok(FloatBitsConstantContract bits)
         | BoundInt32Constant value -> Ok(Int32ConstantContract value)
         | BoundInt64Constant value -> Ok(Int64ConstantContract value)
         | BoundUnsignedConstant value -> Ok(UnsignedConstantContract value)
@@ -55,6 +56,7 @@ module internal ProjectionDeclarations =
             |> Result.bind (fun term ->
                 match term.Expression with
                 | ScalarValue(ScalarInt32 value) -> Ok(Int32ConstantContract value)
+                | ScalarValue(ScalarFloatBits value) -> Ok(FloatBitsConstantContract value)
                 | ScalarValue(ScalarInt64 value) -> Ok(Int64ConstantContract value)
                 | ScalarValue(ScalarUnsigned value) -> Ok(UnsignedConstantContract value)
                 | ScalarValue(ScalarBoolean value) -> Ok(BooleanConstantContract value)
@@ -319,6 +321,7 @@ module internal ProjectionDeclarations =
             | BoundAttempt(value, _, _, _, _) -> nested access value
             | BoundAssociatedConstant _ -> access
             | BoundConstantParameter _
+            | BoundFloatConstant _
             | BoundInt32Constant _
             | BoundInt64Constant _
             | BoundUnsignedConstant _
@@ -335,6 +338,7 @@ module internal ProjectionDeclarations =
                 captures |> List.fold (fun access (_, value) -> nested access value) access
             | BoundCall(_, _, _, arguments)
             | BoundAtomicOperation(_, _, arguments)
+            | BoundFloatOperation(_, arguments)
             | BoundIntegerNamed(_, arguments)
             | BoundStructuredCallbackScope(_, arguments) ->
                 arguments |> List.fold (fun access value -> nested access value) access
