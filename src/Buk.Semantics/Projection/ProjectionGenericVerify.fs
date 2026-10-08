@@ -131,8 +131,9 @@ module internal ProjectionGenericVerify =
                  | ScalarConstantArgumentContract term -> scalarConstantDependencies term
                  | OpaqueContract key -> [ key ]
                  | CFunctionPointerContract(_, parameters, result) -> result :: parameters
-                 | CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } ->
-                     result :: (failure |> Option.toList) @ parameters
+                 | CallableTypeContract { ParameterKeys = parameters
+                                          ResultKey = result
+                                          FailureKey = failure } -> result :: (failure |> Option.toList) @ parameters
                  | _ -> [])
                 @ (shape.Constraints
                    |> List.collect (fun constraint' ->
@@ -1284,7 +1285,9 @@ module internal ProjectionGenericVerify =
                                     elements |> List.iter pending.Push
                                 | _,
                                   _,
-                                  Some { Shape = TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } } } ->
+                                  Some { Shape = TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters
+                                                                                                 ResultKey = result
+                                                                                                 FailureKey = failure } } } ->
                                     (parameters @ [ result ] @ Option.toList failure) |> List.iter pending.Push
                                 | _ -> ()
 

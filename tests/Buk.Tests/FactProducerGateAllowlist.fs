@@ -380,7 +380,8 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindBinary", 2, all [ rejects; fallsBack ]
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindRetainedCall", 1, rejects
               "prepareDefinition/prepareOrdinary/bindExpressionCore", 3, all [ fallsBack; absent ]
-              "prepareDefinition/prepareOrdinary/bindExpressionCore/resultType", 2, rejects
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/resultType", 1, rejects
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/functionId", 1, rejects
               "prepareDefinition/prepareOrdinary/bindExpressionCore/outgoing", 1, absent
               "prepareDefinition/prepareOrdinary/bindExpressionCore/ownsFreshResult", 1, accepts
               "prepareDefinition/prepareOrdinary/bindExpressionCore/boundSubject", 2, fallsBack

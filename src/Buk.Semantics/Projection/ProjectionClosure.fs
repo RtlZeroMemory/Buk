@@ -987,7 +987,9 @@ module internal ProjectionClosure =
                                                     | OpaqueInlineContract -> []
                                                     | CFunctionPointerContract(_, parameters, result) ->
                                                         result :: parameters
-                                                    | CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } ->
+                                                    | CallableTypeContract { ParameterKeys = parameters
+                                                                             ResultKey = result
+                                                                             FailureKey = failure } ->
                                                         result :: Option.toList failure @ parameters
                                                     | _ -> []
 
@@ -1207,7 +1209,9 @@ module internal ProjectionClosure =
                                              | OpaqueInlineContract -> []
                                              | CFunctionPointerContract(_, parameters, result) ->
                                                  result :: parameters
-                                             | CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } ->
+                                             | CallableTypeContract { ParameterKeys = parameters
+                                                                      ResultKey = result
+                                                                      FailureKey = failure } ->
                                                  result :: (failure |> Option.toList) @ parameters
                                              | _ -> [])
                                             @ (shape.GenericParameters |> List.map snd)
@@ -2002,7 +2006,9 @@ module internal ProjectionClosure =
                                                     match declaration.Shape with
                                                     | TypeDeclaration shape ->
                                                         match shape.Kind with
-                                                        | CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } ->
+                                                        | CallableTypeContract { ParameterKeys = parameters
+                                                                                 ResultKey = result
+                                                                                 FailureKey = failure } ->
                                                             result :: (failure |> Option.toList) @ parameters
                                                             |> List.choose (fun key ->
                                                                 Map.tryFind key genericParameterHashes)

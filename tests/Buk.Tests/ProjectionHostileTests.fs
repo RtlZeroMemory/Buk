@@ -293,7 +293,9 @@ type ProjectionHostileTests() =
                                     TypeDeclaration
                                         { type' with
                                             Kind =
-                                                CallableTypeContract { callable with Relations = replacement } } }
+                                                CallableTypeContract
+                                                    { callable with
+                                                        Relations = replacement } } }
                         | _ -> declaration
                     | _ -> declaration)
 
@@ -409,9 +411,8 @@ type ProjectionHostileTests() =
                 match declaration.Shape with
                 | TypeDeclaration type' ->
                     match type'.Kind with
-                    | CallableTypeContract { ParameterModes = parameterModes; ParameterKeys = parameters } when
-                        parameterModes = [ mode ]
-                        ->
+                    | CallableTypeContract { ParameterModes = parameterModes
+                                             ParameterKeys = parameters } when parameterModes = [ mode ] ->
                         Some(declaration.Name, parameters)
                     | _ -> None
                 | _ -> None)
@@ -436,7 +437,9 @@ type ProjectionHostileTests() =
                                         TypeDeclaration
                                             { type' with
                                                 Kind =
-                                                    CallableTypeContract { callable with ParameterKeys = bufferParameters } } }
+                                                    CallableTypeContract
+                                                        { callable with
+                                                            ParameterKeys = bufferParameters } } }
                             | _ -> declaration
                         | _ -> declaration) }
 

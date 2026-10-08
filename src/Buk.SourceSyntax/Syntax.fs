@@ -250,22 +250,24 @@ and CallableParameterSyntax =
       Range: TextRange }
 
 and CallableTypeSyntax =
-    { Unsafe: bool
-      Scoped: bool
-      Escaping: bool
-      /// The `must_drop` obligation permission (CE2): the token's range when spelled.
-      /// The binder rejects it on a repeatable invocation kind (SEM419).
-      MustDrop: TextRange option
-      NoAlloc: bool
-      NonBlocking: bool
-      NoPanic: bool
-      NoTrap: bool
-      Invocation: PassingMode
-      Parameters: CallableParameterSyntax list
-      Result: TypeSyntax option
-      Failure: TypeSyntax option
-      Execution: ExecutionSyntax option
-      Effects: BracketItemSyntax list }
+    {
+        Unsafe: bool
+        Scoped: bool
+        Escaping: bool
+        /// The `must_drop` obligation permission (CE2): the token's range when spelled.
+        /// The binder rejects it on a repeatable invocation kind (SEM419).
+        MustDrop: TextRange option
+        NoAlloc: bool
+        NonBlocking: bool
+        NoPanic: bool
+        NoTrap: bool
+        Invocation: PassingMode
+        Parameters: CallableParameterSyntax list
+        Result: TypeSyntax option
+        Failure: TypeSyntax option
+        Execution: ExecutionSyntax option
+        Effects: BracketItemSyntax list
+    }
 
 and BracketItemSyntax =
     { Tokens: Token list; Range: TextRange }

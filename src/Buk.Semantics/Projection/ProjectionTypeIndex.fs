@@ -211,7 +211,9 @@ module internal ProjectionTypeIndex =
               | CFunctionPointerContract(_, parameters, result) ->
                   yield result
                   yield! parameters
-              | CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } ->
+              | CallableTypeContract { ParameterKeys = parameters
+                                       ResultKey = result
+                                       FailureKey = failure } ->
                   yield result
                   yield! Option.toList failure
                   yield! parameters

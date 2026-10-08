@@ -926,7 +926,23 @@ module ImportedTypeCatalog =
                                     parameters |> List.map resolveType,
                                     resolveType result
                                 )
-                            | CallableTypeContract { UnsafeCallerObligation = unsafe'; Scoped = scoped; Escaping = escaping; MustDrop = mustDrop; NoAlloc = noAlloc; NonBlocking = nonblocking; NoPanic = noPanic; NoTrap = noTrap; Invocation = invocation; ParameterModes = modes; ParameterKeys = parameters; ResultKey = result; FailureKey = failure; Execution = execution; Effects = effects; Relations = relations; Accesses = accesses } ->
+                            | CallableTypeContract { UnsafeCallerObligation = unsafe'
+                                                     Scoped = scoped
+                                                     Escaping = escaping
+                                                     MustDrop = mustDrop
+                                                     NoAlloc = noAlloc
+                                                     NonBlocking = nonblocking
+                                                     NoPanic = noPanic
+                                                     NoTrap = noTrap
+                                                     Invocation = invocation
+                                                     ParameterModes = modes
+                                                     ParameterKeys = parameters
+                                                     ResultKey = result
+                                                     FailureKey = failure
+                                                     Execution = execution
+                                                     Effects = effects
+                                                     Relations = relations
+                                                     Accesses = accesses } ->
                                 CallableType
                                     { UnsafeCallerObligation = unsafe'
                                       Scoped = scoped
@@ -1054,7 +1070,9 @@ module ImportedTypeCatalog =
             | TypeDeclaration { Kind = TupleContract elements } ->
                 elements
                 |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
-            | TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } } ->
+            | TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters
+                                                              ResultKey = result
+                                                              FailureKey = failure } } ->
                 (result :: (parameters @ Option.toList failure))
                 |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
             | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
@@ -1551,7 +1569,23 @@ module ImportedTypeCatalog =
                                     | OpaqueInlineContract -> OpaqueType builtins.Unit
                                     | CFunctionPointerContract(convention, parameters, result) ->
                                         CFunctionPointerType(convention, parameters |> List.map typeId, typeId result)
-                                    | CallableTypeContract { UnsafeCallerObligation = unsafe'; Scoped = scoped; Escaping = escaping; MustDrop = mustDrop; NoAlloc = noAlloc; NonBlocking = nonblocking; NoPanic = noPanic; NoTrap = noTrap; Invocation = invocation; ParameterModes = modes; ParameterKeys = parameters; ResultKey = result; FailureKey = failure; Execution = execution; Effects = effects; Relations = relations; Accesses = accesses } ->
+                                    | CallableTypeContract { UnsafeCallerObligation = unsafe'
+                                                             Scoped = scoped
+                                                             Escaping = escaping
+                                                             MustDrop = mustDrop
+                                                             NoAlloc = noAlloc
+                                                             NonBlocking = nonblocking
+                                                             NoPanic = noPanic
+                                                             NoTrap = noTrap
+                                                             Invocation = invocation
+                                                             ParameterModes = modes
+                                                             ParameterKeys = parameters
+                                                             ResultKey = result
+                                                             FailureKey = failure
+                                                             Execution = execution
+                                                             Effects = effects
+                                                             Relations = relations
+                                                             Accesses = accesses } ->
                                         CallableType
                                             { UnsafeCallerObligation = unsafe'
                                               Scoped = scoped

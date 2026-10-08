@@ -1,16 +1,17 @@
 # CALLABLE-ENV-DROP-001 completion matrix
 
-Status of 8 October 2026, second writer, Phase A checkpoint. Nothing here is a landing
+Status of 8 October 2026, third writer, Phase A green checkpoint. Nothing here is a landing
 claim. "Base" means the slice's base: integration `19ad0512` merged into the slice
 (`384a0288`), built in a separate worktree (`ced-base-384a`) and run with the same
 selections as the branch.
 
-**Checkpoint state (second writer's rotation).** Phase A is implemented; it is not yet
-declared green. The last runs (below) show no branch-only failure against the base. Five
-small fixes made after those runs have not been re-run: the field-path case of
-SemanticClosureTests' SEM418 message test, the `InvokeAfter` receiver, the two g12 `Pass`
-returns and the panic-edge header position. `format`, `check`, the numeric-policy "after"
-report and `test -Affected` are also still to do.
+**Checkpoint state (third writer).** Phase A is implemented and green against the base:
+no test fails on the branch only (K43b selections below), and the five fixes made after
+those runs were re-run (see "Phase A green re-run"). `format` is applied. `check` passes
+every step except one architecture gate, OwnershipDefinitionGateTests "the effect walkers
+classify operators only through the primitive effect table" (`BoundFlow.fs`, which this
+slice does not touch), which fails on the base identically. `test -Affected` cannot
+narrow (`Syntax.fs` and the integration base's Std.Kernel edits require the full suite).
 
 ## Phase A items (spec "Two phases", amendments s2-N1, ced-final F1, K43a, K44)
 
@@ -40,7 +41,7 @@ report and `test -Affected` are also still to do.
 | Shared MIR storage-owner predicate (no callable root) | done | `MirModel.fs` `MirStorageOwners`; `MirTransforms`, `LayoutPlan`, MIR042 |
 | `locks -Apply`, `grants` | done after every Std edit | |
 | Docs | done for Phase A: callables (spelling row, the obligation permission, the erased contract, the CE7 sentence), grammar, syntax, generics, ownership (MustDrop roots, the `must_drop` value proof and witness disposal), memory-storage, native-threading, runtime-async, synchronization, foundation API (section 7 signatures and its Runtime sentence), compiler diagnostics (Callable environments table), HIR, MIR, projection-interface; decision log CE2/CE7/CE8 (K44) and the AT4 note; ASYNC-SCOPES-001 (K44 deferral) | Phase B adds storage reclaim (sections 0 and 2), CE5's by-type default, SEM321's retirement and the ledgers |
-| Numeric policy before/after | before `.buk/impl-evidence/numeric-policy-before.json` (mirWork 14654, importedBytes 366078); after: see "Evidence" | |
+| Numeric policy before/after | base (`ced-base-384a`, granted): mirWork 9757663, importedBytes 13500167, compliant; branch: mirWork 9757663 (unchanged), importedBytes 13500327 (+160, the `must_drop` flag in the projected Std.Thread and RuntimeHost callable types), compliant. Limits unchanged (MaxMirWork 10000000, MaxImportedBytes 128 MiB). The earlier "before" file (mirWork 14654) was a non-compliant run before grants (37 unqualified sources) and is not a measurement | `.buk/impl-evidence/numeric-policy-after.json` |
 
 ## Migration rows
 
@@ -184,6 +185,25 @@ closure stored in a field) and moves to Phase B with the other storage and A20 c
   directories `.buk/borrow-matrix/ced-g2-branch` and, in the base worktree,
   `ced-g2-base`. The g12 mirror edits came after this run.
 
+### Phase A green re-run (third writer)
+
+- Focused re-run of the five post-run fixes and the slice's cells (filter: callable-env-drop/,
+  panic-edge/, borrow-fix-g12/, structured-child-returned, SEM418/must_drop F# tests): 90
+  tests, 85 pass; the 5 failures (`fail/borrow-fix-g12/return-mustdrop-ownedarray-capture`,
+  `run/borrow-fix-g12/generic-{list,ownedarray}-closure-dropped`,
+  `run/memory-safety/structured-child-returned-work`,
+  `fail/memory-safety/structured-child-returned-work-beside-capture`) report exactly the
+  base's positioned diagnostics (all C19 SEM416), confirmed by the same selection on the
+  base (`ced-base-384a` run `b48f182c`; branch run `3f41e6bc`).
+- g12 borrow-matrix mirrors (`.buk/borrow-matrix/ced-g3-g12`): ok 20, false-rejection 2,
+  wrong-diagnostic 1; the three non-ok cases are the same C19 SEM416 as the corpus cells.
+- `check` found one new catch-all over bound expression forms in `closureEnvironmentProblem`
+  (FactProducerGateTests). Fixed at the owner: the SEM418 check now takes the closure's
+  function id from its callers, which already match `BoundClosedThunk`, so no default arm
+  remains; the Scope.Spawn closed-work extraction (an existing `rejects` site) was renamed
+  in the allowlist. Gates and the slice's tests pass after the fix (run `463f4ae4`, apart
+  from the base's effect-walker gate).
+
 ## Base bugs found (reported to the coordinator; not fixed here)
 
 - HIR048 "invalid storage transfer placement" (internal error) when a `func take`
@@ -194,6 +214,9 @@ closure stored in a field) and moves to Phase B with the other storage and A20 c
   branch alike.
 - Locks stale on the integration base (C19 edited dogfood without relocking); regenerated
   here.
+- OwnershipDefinitionGateTests "the effect walkers classify operators only through the
+  primitive effect table" fails on the base (`BoundFlow.fs`: 1 site outside the owner), so
+  `check` cannot pass on this base.
 
 ## Open for the owner (final report)
 

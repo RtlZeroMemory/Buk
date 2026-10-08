@@ -2020,8 +2020,7 @@ type ProjectionFormatTests() =
             |> List.find (_.DeclarationKey >> (=) effectful)
             |> _.Shape
             |> function
-                | TypeDeclaration { Kind = CallableTypeContract { Effects = effects } } ->
-                    effects
+                | TypeDeclaration { Kind = CallableTypeContract { Effects = effects } } -> effects
                 | _ -> failwith "expected effectful callable"
 
         Assert.Equal<EffectDomain list>([ EffectDomain.Thread ], effectfulContract.Domains)

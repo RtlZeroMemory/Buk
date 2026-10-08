@@ -4188,8 +4188,7 @@ type MirVerifierTests() =
         Assert.Equal(1, removed.Count)
 
         match admitted, marked with
-        | Error message, true ->
-            Assert.True(message.StartsWith "MIR025" || message.StartsWith "MIR055", message)
+        | Error message, true -> Assert.True(message.StartsWith "MIR025" || message.StartsWith "MIR055", message)
         | Ok _, false -> ()
         | Ok _, true -> failwith "an unregistered must_drop callable owner was admitted"
         | Error message, false -> failwithf "an unmarked callable owner needed a registration: %s" message

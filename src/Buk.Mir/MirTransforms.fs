@@ -3438,7 +3438,9 @@ module internal MirTransforms =
                             let available =
                                 match value.Kind with
                                 | MirLoadLocal local
-                                | MirTransfer(_, _, { Kind = MirLoadLocal local }) when storageOwnerTypes.Contains value.Type ->
+                                | MirTransfer(_, _, { Kind = MirLoadLocal local }) when
+                                    storageOwnerTypes.Contains value.Type
+                                    ->
                                     Set.remove local available
                                 | _ -> available
 

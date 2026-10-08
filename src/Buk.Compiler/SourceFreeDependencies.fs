@@ -121,8 +121,7 @@ module internal SourceFreeDependencies =
         declarations
         |> List.collect (fun declaration ->
             match declaration.Shape with
-            | TypeDeclaration { Kind = CallableTypeContract { Relations = relations } } ->
-                relations
+            | TypeDeclaration { Kind = CallableTypeContract { Relations = relations } } -> relations
             | _ -> [])
 
     let nestedIdentityKey owner category name =
@@ -1354,7 +1353,9 @@ module internal SourceFreeDependencies =
                                           | CFunctionPointerContract(_, parameters, result) ->
                                               yield result
                                               yield! parameters
-                                          | CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } ->
+                                          | CallableTypeContract { ParameterKeys = parameters
+                                                                   ResultKey = result
+                                                                   FailureKey = failure } ->
                                               yield result
                                               yield! failure |> Option.toList
                                               yield! parameters

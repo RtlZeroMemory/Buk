@@ -925,7 +925,8 @@ type OwnershipAgreementTests() =
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
 
-        let expected (invocation: PassingMode) mustDrop = (invocation = Take || mustDrop), mustDrop
+        let expected (invocation: PassingMode) mustDrop =
+            (invocation = Take || mustDrop), mustDrop
 
         let semantic =
             program.Module.Types
@@ -947,7 +948,8 @@ type OwnershipAgreementTests() =
 
         let mutable mir = []
 
-        let generic = hirProgram |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let generic =
+            hirProgram |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
 
         Pipeline.tryAdmitSemanticGenericUnchecked
             (fun body ->

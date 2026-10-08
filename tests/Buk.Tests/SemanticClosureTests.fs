@@ -548,12 +548,15 @@ type SemanticClosureTests() =
         let single (source: string) =
             match Helpers.bind (prefix + source + " export func Main(): i32 { return 42; }") with
             | Error diagnostics ->
-                let problem = Assert.Single(diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM418"))
+                let problem =
+                    Assert.Single(diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM418"))
+
                 problem
             | Ok _ -> failwithf "expected SEM418 for %s" source
 
         let annotated =
-            single "func Run(take r: Resource): i32 { let w: scoped func take(): i32 = [take r] || Release(take r); return 0; }"
+            single
+                "func Run(take r: Resource): i32 { let w: scoped func take(): i32 = [take r] || Release(take r); return 0; }"
 
         Assert.Equal(
             "closure environment takes 'r' (Resource), which carries a cleanup obligation; the expected callable type 'scoped func take(): i32' admits only obligation-free environments",
@@ -571,22 +574,29 @@ type SemanticClosureTests() =
         // A display with a restriction suffix is not source, so the help falls back to the
         // plain example.
         let restricted =
-            single "func Drop(take w: scoped noalloc func take(): i32): i32 { return 0; } func Run(take r: Resource): i32 { return Drop([take r] || Release(take r)); }"
+            single
+                "func Drop(take w: scoped noalloc func take(): i32): i32 { return 0; } func Run(take r: Resource): i32 { return Drop([take r] || Release(take r)); }"
 
         Assert.Contains("(for example `type Work = must_drop func take(): i32;`)", restricted.Notes.Head)
 
         let field =
-            single "struct Pair { File: Resource; Id: i32; @cleanup func Close(take self) { return match self { Pair { File: file, Id: id } => file.Close(), }; } } type Work = func take(): i32; func Drop(take w: Work): i32 { return 0; } func Run(take pair: Pair): i32 { return Drop([take pair] || 1); }"
+            single
+                "struct Pair { File: Resource; Id: i32; @cleanup func Close(take self) { return match self { Pair { File: file, Id: id } => file.Close(), }; } } type Work = func take(): i32; func Drop(take w: Work): i32 { return 0; } func Run(take pair: Pair): i32 { return Drop([take pair] || 1); }"
 
-        Assert.Contains("takes 'pair' (Pair), which carries a cleanup obligation through field 'File' (Resource);", field.Message)
+        Assert.Contains(
+            "takes 'pair' (Pair), which carries a cleanup obligation through field 'File' (Resource);",
+            field.Message
+        )
 
         let nested =
-            single "type Work = func take(): i32; func Drop(take w: Work): i32 { return 0; } func Run(take job: must_drop func take(): i32): i32 { return Drop([take job] || job()); }"
+            single
+                "type Work = func take(): i32; func Drop(take w: Work): i32 { return 0; } func Run(take job: must_drop func take(): i32): i32 { return Drop([take job] || job()); }"
 
         Assert.Contains("through callable 'job' (must_drop func take(): i32)", nested.Message)
 
         let bare =
-            single "@must_drop struct Bare { Value: i32; } func Open(take b: Bare): i32 { return match b { Bare { Value: value } => value, }; } func Run(take job: must_drop func take(): i32): i32 { return job(); } func Start(take b: Bare): i32 { return Run([take b] || Open(take b)); }"
+            single
+                "@must_drop struct Bare { Value: i32; } func Open(take b: Bare): i32 { return match b { Bare { Value: value } => value, }; } func Run(take job: must_drop func take(): i32): i32 { return job(); } func Start(take b: Bare): i32 { return Run([take b] || Open(take b)); }"
 
         Assert.Equal(
             "closure environment takes 'b' (Bare), which has no canonical cleanup, so no callable type can hold it",

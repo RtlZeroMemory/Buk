@@ -2924,8 +2924,7 @@ module internal BodyBinding =
 
             // A type parameter of this body, or an associated type projected from one.
             let isTemplateParameter =
-                let parameters =
-                    header.GenericParameters |> List.map _.TypeId |> Set.ofList
+                let parameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
 
                 DeclarationCompletion.projectedFrom declarationState parameters.Contains
 
@@ -2964,8 +2963,7 @@ module internal BodyBinding =
             // `must_drop` callable names itself, a member names its field.
             let captureObligationPath (capture: ClosureTakeCapture) =
                 match tryDefinition capture.Type with
-                | Some { Kind = CallableType _ } ->
-                    $" through callable '{capture.Name}' ({describeType capture.Type})"
+                | Some { Kind = CallableType _ } -> $" through callable '{capture.Name}' ({describeType capture.Type})"
                 | Some definition when not definition.MustDropRoot ->
                     definition.Fields @ (definition.Cases |> List.collect _.Fields)
                     |> List.tryFind (fun field -> captureObligation field.Type)
@@ -2991,57 +2989,55 @@ module internal BodyBinding =
                 else
                     $"type Work = {split String.Empty text};"
 
-            // SEM418, the one conversion owner (CE2, CE8): a closed thunk receiving the callable
-            // type `expected`. `permitted` says whether the target admits obligations (a
-            // `must_drop` type). Every obligation-class capture needs a canonical cleanup,
-            // whatever the target.
-            let closureEnvironmentProblem (expectedText: string) permitted (thunk: BoundExpression) =
-                match thunk.Kind with
-                | BoundClosedThunk(functionId, _, _, _) ->
-                    match bodyState.ClosureTakeCaptures.TryGetValue functionId with
-                    | true, captures ->
-                        captures
-                        |> List.tryFind (_.Type >> captureObligation)
-                        |> Option.bind (fun capture ->
-                            let described = describeType capture.Type
+            // SEM418, the one conversion owner (CE2, CE8): the closed thunk of closure function
+            // `functionId` receiving the callable type `expected`. `permitted` says whether the
+            // target admits obligations (a `must_drop` type). Every obligation-class capture needs
+            // a canonical cleanup, whatever the target.
+            let closureEnvironmentProblem (expectedText: string) permitted functionId =
+                match bodyState.ClosureTakeCaptures.TryGetValue functionId with
+                | true, captures ->
+                    captures
+                    |> List.tryFind (_.Type >> captureObligation)
+                    |> Option.bind (fun capture ->
+                        let described = describeType capture.Type
 
-                            if not (captureHasCanonicalCleanup capture.Type) then
-                                Some
-                                    { diagnostic
-                                          "SEM418"
-                                          bodyTree
-                                          capture.Witness
-                                          $"closure environment takes '{capture.Name}' ({described}), which has no canonical cleanup, so no callable type can hold it" with
-                                        Notes =
-                                            [ $"help: consume '{capture.Name}' before creating the closure, or pass it to the closure as an argument" ] }
-                            elif permitted then
-                                None
-                            else
-                                let help =
-                                    $"help: declare it `must_drop` (for example `{mustDropExample expectedText}`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep '{capture.Name}' outside the closure"
+                        if not (captureHasCanonicalCleanup capture.Type) then
+                            Some
+                                { diagnostic
+                                      "SEM418"
+                                      bodyTree
+                                      capture.Witness
+                                      $"closure environment takes '{capture.Name}' ({described}), which has no canonical cleanup, so no callable type can hold it" with
+                                    Notes =
+                                        [ $"help: consume '{capture.Name}' before creating the closure, or pass it to the closure as an argument" ] }
+                        elif permitted then
+                            None
+                        else
+                            let help =
+                                $"help: declare it `must_drop` (for example `{mustDropExample expectedText}`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep '{capture.Name}' outside the closure"
 
-                                Some
-                                    { diagnostic
-                                          "SEM418"
-                                          bodyTree
-                                          capture.Witness
-                                          $"closure environment takes '{capture.Name}' ({described}), which carries a cleanup obligation{captureObligationPath capture}; the expected callable type '{expectedText}' admits only obligation-free environments" with
-                                        Related =
-                                            bodyState.ExpectedOrigin
-                                            |> Option.map (fun origin ->
-                                                { Span = origin
-                                                  Label = "the expected type is declared here" })
-                                            |> Option.toList
-                                        Notes = [ help ] })
-                    | _ -> None
+                            Some
+                                { diagnostic
+                                      "SEM418"
+                                      bodyTree
+                                      capture.Witness
+                                      $"closure environment takes '{capture.Name}' ({described}), which carries a cleanup obligation{captureObligationPath capture}; the expected callable type '{expectedText}' admits only obligation-free environments" with
+                                    Related =
+                                        bodyState.ExpectedOrigin
+                                        |> Option.map (fun origin ->
+                                            { Span = origin
+                                              Label = "the expected type is declared here" })
+                                        |> Option.toList
+                                    Notes = [ help ] })
                 | _ -> None
 
-            // The environment check where a trusted concurrency surface retypes closed work to
-            // its declared callable parameter type (ConcurrencyBinding's entry points).
-            let admitClosedWork expected (work: BoundExpression) =
+            // The environment check where a trusted concurrency surface retypes the closed work of
+            // closure function `functionId` to its declared callable parameter type
+            // (ConcurrencyBinding's entry points).
+            let admitClosedWork expected functionId =
                 match tryDefinition expected with
                 | Some { Kind = CallableType contract } ->
-                    match closureEnvironmentProblem (describeType expected) contract.MustDrop work with
+                    match closureEnvironmentProblem (describeType expected) contract.MustDrop functionId with
                     | Some problem -> Error problem
                     | None -> Ok()
                 | _ -> Ok()
@@ -5037,7 +5033,7 @@ module internal BodyBinding =
                                         (isAllocatorType Set.empty storage.Type))
                                 |> Result.bind (fun storage ->
                                     match work.Kind with
-                                    | BoundClosedThunk(_, captures, resultType, failureType) when
+                                    | BoundClosedThunk(functionId, captures, resultType, failureType) when
                                         captures
                                         |> List.forall (fun (_, capture) ->
                                             retainedCaptureSend capture |> Option.defaultValue false)
@@ -5059,7 +5055,8 @@ module internal BodyBinding =
                                                 |> Result.bind (bodySpecializeFunction range target)
                                                 |> Result.bind (fun target ->
                                                     match target.ParameterTypes with
-                                                    | callableType :: _ -> admitClosedWork callableType work
+                                                    | callableType :: _ ->
+                                                        admitClosedWork callableType functionId
                                                     | [] -> Ok()
                                                     |> Result.bind (fun () ->
                                                         ConcurrencyBinding.retainedStart
@@ -6584,8 +6581,10 @@ module internal BodyBinding =
                                         range
                                         "capturing closure cannot satisfy an escaping callable without explicit stable storage"
                                 )
-                            | BoundClosedThunk(_, _, resultType, failureType) ->
-                                match closureEnvironmentProblem (describeType expected) contract.MustDrop callable with
+                            | BoundClosedThunk(functionId, _, resultType, failureType) ->
+                                match
+                                    closureEnvironmentProblem (describeType expected) contract.MustDrop functionId
+                                with
                                 | Some problem -> Error problem
                                 | None ->
                                     Ok
@@ -8371,9 +8370,10 @@ module internal BodyBinding =
                             |> Result.bind (fun (structuredTarget, requirements) ->
                                 bindRepeatedCallback range requirements arguments
                                 |> Result.bind (fun work ->
-                                    let resultType, failureType =
+                                    let functionId, resultType, failureType =
                                         match work.Kind with
-                                        | BoundClosedThunk(_, _, resultType, failureType) -> resultType, failureType
+                                        | BoundClosedThunk(functionId, _, resultType, failureType) ->
+                                            functionId, resultType, failureType
                                         | _ -> invalidOp "Scope.Spawn did not bind closed work"
 
                                     // Both children's outcomes cross to the scope's thread:
@@ -8382,7 +8382,7 @@ module internal BodyBinding =
                                     |> Result.bind (fun () ->
                                         match structuredTarget with
                                         | Some(target, expectedWork) ->
-                                            admitClosedWork expectedWork work
+                                            admitClosedWork expectedWork functionId
                                             |> Result.bind (fun () ->
                                                 ConcurrencyBinding.structuredSpawn
                                                     bodyTree

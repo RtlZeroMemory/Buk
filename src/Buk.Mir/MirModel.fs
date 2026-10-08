@@ -2027,7 +2027,9 @@ module MirStorageOwners =
     /// element. A root's own payload adds nothing (the root already owns storage).
     let reachingWithWork checkWork (types: MirTypeDefinition list) (fixedArrays: MirFixedArray list) =
         let definitions =
-            types |> List.map (fun definition -> definition.TypeId, definition) |> Map.ofList
+            types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
 
         let arrays =
             fixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList

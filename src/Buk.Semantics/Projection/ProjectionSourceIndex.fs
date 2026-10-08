@@ -404,7 +404,8 @@ module internal ProjectionSourceIndex =
                                                               NoTrap = contract.NoTrap
                                                               Invocation = contract.Invocation
                                                               ParameterModes = contract.ParameterModes
-                                                              ParameterKeys = keys |> List.take contract.ParameterTypes.Length
+                                                              ParameterKeys =
+                                                                keys |> List.take contract.ParameterTypes.Length
                                                               ResultKey = keys[contract.ParameterTypes.Length]
                                                               FailureKey =
                                                                 if contract.FailureType.IsSome then
@@ -412,7 +413,8 @@ module internal ProjectionSourceIndex =
                                                                 else
                                                                     None
                                                               Execution = executionContract contract.Execution
-                                                              Effects = effectContract contract.Effects contract.Blocking
+                                                              Effects =
+                                                                effectContract contract.Effects contract.Blocking
                                                               Relations = relationHashes
                                                               Accesses = accesses }
                                                       GenericParameters = []
