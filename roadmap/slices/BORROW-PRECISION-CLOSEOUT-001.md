@@ -7,7 +7,7 @@
 | Depends on | BORROW-QUALIFICATION-001; CALLABLE-RESULT-BACKING-001; INFER-CALL-ANCHOR-001 (landed); MEMORY-SAFETY-003 and REVIEW-TIERS-001 before final integration |
 | Decisions | Owner parallel delivery authorization, 7 October 2026; EL1, EL1a, RE3, RE6, BA1, BA2, BA9, BA10, BA12, BA13, BA16, DG1, DG2, OG1 |
 | Profile | stdlib-core |
-| Status | implementation-active |
+| Status | landed |
 
 ## Contract
 

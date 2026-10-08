@@ -155,9 +155,14 @@ module internal BorrowRecovery =
             | Some descriptor when source = current.Place && descriptor <> source -> [ source; descriptor ]
             | _ -> [ source ]
 
+        // Only a capture loan a shared loan can inherit is upstream of it: a capture's
+        // backing loan stays with the closure, whose own carrier liveness keeps it
+        // (a backing upstream would read as weakening the shared loan, MIR061).
         let upstreamLoans =
             if current.Kind = SharedLoan then
-                expansion.Imported @ expansion.CaptureGuards
+                expansion.Imported
+                @ (expansion.CaptureGuards
+                   |> List.filter (fun (guard, _) -> preserves guard.Kind current.Kind))
             else
                 expansion.Imported
 

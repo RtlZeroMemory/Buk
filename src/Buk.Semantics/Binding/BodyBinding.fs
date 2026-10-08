@@ -1677,7 +1677,10 @@ module internal BodyBinding =
                 | None -> None
 
             let letInitializerProblem range (value: BoundExpression) =
-                if isNonCopyViewField value then
+                // A write token read out of a View's field is a shared downgrade (OD2b),
+                // as the same field read through a Look parameter is: binding it copies no
+                // ownership, and TokenReach rejects a write through the binding.
+                if isNonCopyViewField value && not (isWriteToken value.Type) then
                     Some(
                         diagnostic
                             "SEM206"

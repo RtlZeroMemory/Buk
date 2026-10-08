@@ -166,17 +166,17 @@ type SemanticExplanationTests() =
             | "nested-callback-origin"
             | "nested-return-origin"
             | "callback-index-origin"
-            // Retention inference has no constant-index or store-order precision: these
-            // two keep an upper bound (sound for callers; backlog). The closure-only
-            // independent shapes are exact since G2c (thunk retention contracts) and
-            // retain nothing.
-            | "callback-index-independent"
             | "callback-alias"
-            | "callback-alias-overwritten"
             // Retention inference does not follow the field overwrite: the published
             // retention is an upper bound (sound for callers; backlog).
             | "local-field-overwritten" -> Some 1
             | "separate" -> Some 2
+            // Point-sensitive retention inference (BORROW-PRECISION-CLOSEOUT-001) follows
+            // the constant index and the overwritten alias inside the closure, so these
+            // independent shapes retain nothing, as the other closure-only independent
+            // shapes do since G2c (formerly an upper bound of `borrowed`).
+            | "callback-index-independent"
+            | "callback-alias-overwritten"
             | _ -> None
 
         let parameter index =

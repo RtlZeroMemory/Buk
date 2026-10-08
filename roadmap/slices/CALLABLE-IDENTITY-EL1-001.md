@@ -8,7 +8,7 @@
 | Unblocks | migrating redundant relation annotations away from callable types in published signatures |
 | Decisions | RE3 (amended), RE6, EL1, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 

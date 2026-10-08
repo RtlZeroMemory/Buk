@@ -114,6 +114,60 @@ programs, or false rejections.
 | fail/box-take/argument-keep-write | fixed oracle: the IntoInner Span carries `a`'s loan, so Keep's result borrows `a`; SEM202 at the write (16:5). This is consistent with the valid twin run/borrow-precision/box-take-argument-keep-valid; PR66's SEM354 claimed that a computed argument was outlived |
 | fail/relations/g2a-wc15-result-field-after-change-pass | fixed (group 1, propagation), 1f6b1901. GetB's contract target moved from `result` to the more precise `result.X` (MirRelationInference.pointRead), which exposed an older caller defect that PR66 shares: a call result naming a read-only Copy descriptor held by value took a loan of the argument local's storage (`var h = hp; let s = GetBX(h); return s` is SEM351 on PR66 too). BorrowIssue.issueCallResultLoans now copies such a descriptor (Span, string view, view struct of descriptors): it re-issues the loans the source place carries for the new carrier. Regressions: run/borrow-precision/copied-descriptor-call-result (4 shapes; the PR66 bukc gives SEM351). Negatives: copied-descriptor-call-result-source-write (SEM202), copied-descriptor-local-array-escape (SEM351). overwrite-kill-self-derived and g2a-hidden-change-result-loan stay rejected; a first version that only appended the carrier accepted both, so loans are re-issued and a view struct that is itself the borrowed leaf is excluded |
 
+## Generations 4 and 5 (8 October 2026)
+
+Generation 4 commits: 68062770, 065271a5, fc122148, b5f1621e. Generation 5 commits:
+37ed6941, the decision-log commit, 5452e1d7 and the rr31 and docs commits after it.
+Broad run `99c6ff99` (b5f1621e) selected the corpus, the 291 rows, BorrowMatrixSample,
+Category=BorrowMatrix and eight touched classes. It passed 4744 of 4747, and the three
+failures are dispositioned below.
+
+| Item | Owner | Disposition | Evidence |
+| --- | --- | --- | --- |
+| await-call-result-loan-write (duplicate SEM202) | MirAsync.primitive (moved-instruction origins), MirAdmission.primitiveWithWork | done (68062770) | fail/memory-safety/await-result-loan-write-*; run 99c6ff99 |
+| shared-pointer-carriers-distinct-borrows (duplicate SEM202) | MirLowering: a whole pass of an aggregate of places stays inline | done (68062770) | run 99c6ff99 |
+| g2c capture-view-store-shared-conflict (unsound acceptance) | BorrowRecovery.namedOrigins names the physical view | done (065271a5) | fail/borrow-precision/g2c-capture-view-store-*-conflict and their run twin |
+| Scratch storage escaping through return or fail (unsound acceptance) | BorrowIssue.scratchBackingOwners, rejectExitScratchBacking; decision BP-SCRATCH-EXIT | done (065271a5) | fail/borrow-precision/scratch-exit-* (5 cases); rr11-unrelated stays accepted |
+| Stable-array re-sourcing lost the descriptor place | BorrowForwarding descriptors, BorrowRecovery SourceExpansion.Descriptors | done (065271a5) | fail/borrow-precision/stable-array-loan-* (2), stringview-live-backing |
+| A snapshot of a lending call result passed as a view argument | BorrowCalls.valueBoundaryAt | done (065271a5) | fail/borrow-precision/callable-result-snapshot-* (2); copy-environment returns to the PR66 oracle 9:5 |
+| Capture forwarding through callable results (coordinator ruling) | computedResultOrigins, source expansion offers capture loans to shared loans only; decision BP-CAPTURE-INHERIT | done (b5f1621e) | fail/borrow-precision/callable-result-{stored-through-identity,field-through-identity,field-stored-through-identity,field-projected-by-call} with 3 run twins; CapsuleDispatchTests `imported borrowing identities keep closure capture loans source-free` |
+| Matrix headers | probes only (no generated output) | done (065271a5) | 22 stale known-failure marks removed; 27 wrong-diagnostic and 24 obsolete wrong-code oracles annotated `// Oracle (BORROW-PRECISION-CLOSEOUT-001)`; df01/h16 accept 42 (BA13) |
+| Recursive inference charging | MirAdmission/Pipeline/MirSummaryScheduler work threading; BorrowExports.inferReturning MIR061 | done (065271a5) | SummaryProductionTests `recursive contract inference charges the owner budget and fails closed on exhaustion` |
+| Callback counters, hostile Discharged, direct span index cells, index RHS, Weak/Upgrade order and source-free Upgrade | RuntimeCancellation, MustDropUse, MirVerifier, SharedWeak owners | done (fc122148 and earlier) | RuntimeCancellationTests callback theory (4 modes: 11/23/42 plus a preallocated replacement); MustDropUseTests hostile Discharged; MirVerifierTests span index; corpus span-index-compound-rhs-*, weak-upgrade-*; SharedWeakTests (2 facts); all passed in run 99c6ff99 |
+| RuntimeCancellationTests `Box payload storage owners ... (shape: "box-in-box")` SEM351 | g4b2b4 temporary-argument class | open, sound (a rejection); also failing at 065271a5 | run 99c6ff99 |
+| BorrowRelationNativeTests `boundary return loans import into MIR NLL` | obsolete oracle (decision BP-FIELD-STORE-CALL) | done (37ed6941). The 556a41dc checkpoint carries a field-stored call result's loans. The test now asserts the acceptance plus two conflict twins (a later Edit, a copy of the holder) | corpus field-store-call-result-{valid, source-write, copy-source-write} |
+| BorrowRelationNativeTests `source-free write token lends exclusive subviews and keeps shared downgrade` | BorrowIssue.callRetentions (all view aliases), viewedStep (a token from a case payload); decision BP-VIEW-ALIAS-RETENTION | done (37ed6941). Unsound acceptance introduced by 556a41dc, found by bisection (afbba24a already failed; PR66 passed) | corpus mutview-{retention-call-source-write, exchange-call-source-write, retention-call-holder-write, set-holder-source-write}, run mutview-retention-call-valid |
+| `slot.Set(b.AsSpan()); b[0] = 0; holders[0][0]` and the call form | the same owner | done (37ed6941). An unsound acceptance that PR66 shares | mutview-set-holder-source-write, mutview-retention-call-holder-write |
+| A taken token stored through `alias = slots.AsMutableSpan(); match alias.GetMutChecked(0)` into a Change parameter, after which its source is written (PR66 exit 7) | MirRelationInference.elementRootOf (case payload, GetMutChecked, AsMutableSpan, token copies) | done (37ed6941). An unsound acceptance that PR66 shares | fail view-alias-retention-source-write, element-token-retention-source-write, view-alias-index-retention-source-write; run element-token-retention-valid, view-alias-index-retention-valid; the matrix g4a take-owner row (exit 42) |
+| exchange-old-payload-backing; BorrowRelationNativeTests exchange cell (mutateOld = false) | precision regression accepted for soundness (coordinator ruling, 8 October) | dependency(REPLACE-RESULT-BACKING-001) | moved to fail/borrow-precision (SEM202 @16:5); the F# cell asserts SEM202 at the write for both cells |
+| K18 p7c: a Change-capture closure whose shared result passes through IdS | BorrowRecovery.originalSourcesCore/reborrowedSources/expandLoanSources (SameAuthorityLoans pairing) | done (37ed6941) | fail change-capture-{result-through-identity, result-through-two, inner-result-through-identity, result-reinvoke-live}; run change-capture-result-through-identity-valid |
+| Failed hypothesis (generation 4) | | recorded | Exempting capture guards in the BorrowsSlot filter alone rejected the valid twin at `let v = IdS(r)`, where the inherited loan conflicted with the closure's own guard |
+| Failed hypothesis (generation 5) | | recorded | Converting a Replace payload observation's access origins to backing in MirRelationInference.factsAt did not change the inferred ExclusiveBorrow(result, slot); the relation facility belongs to REPLACE-RESULT-BACKING-001 |
+
+### Census (74 rows; approved verdict table)
+
+Census `census-g5-head` with the 37ed6941 bukc: 41 of 74 rows match their canonical
+expectation (36 at b5f1621e; 8 on PR66). There is no regression against PR66. The
+binder repairs after that census (r9, t2, z5, z6, rr31) are evidenced by their
+corpus cases. Each row's disposition is in `manifest.json`.
+
+| Rows | Disposition |
+| --- | --- |
+| r9, t2 | done (5452e1d7): BodyBinding held-token reborrow in match, MirLowering observes a field subject in place. Corpus held-token-match{,-nested}; twins held-token-match-source-write (SEM202), held-token-match-take-consumes (SEM207) |
+| z5, z6 | done (5452e1d7): PlaceBinding.mutableReceiver accepts an available BA10 alias root; HIR and MIR verify the receiver in place. Corpus field-alias-{storage-set, list-add}; twin field-alias-holder-replaced-live (SEM202) |
+| i3v2 | done (37ed6941): BorrowForwarding.ownReferent compares the exact destination place. Corpus i3v2-change-param-{field-narrow-in-place, narrow-in-place} plus 5 negatives |
+| rr26 | done (37ed6941): BorrowPlaces.affineValueFor folds constant plus constant, with a u64 overflow guard. Corpus affine-constant-local-pair, plus the twin affine-constant-local-same-element (SEM125) |
+| f18 | done (37ed6941): DependencyImports supplies Range/RangeInclusive/RangeIter nameless (MN8; decision BP-PRODUCED-RANGE). Corpus f18-* (4 run, 2 fail) |
+| rr31 | done: BodyBinding.letInitializerProblem. A write token read out of a View field is a shared downgrade (OD2b); MEMORY-SAFETY-003 records no rr31 disposition. Corpus view-item-token-field-alias (4), and view-item-token-field-alias-write (SEM202) |
+| capture-view-store-transitive-{valid,conflict} | stale oracle, respelled with a local view `right` (approved). Re-pointing a Change parameter inside a closure stays fail-closed SEM351 |
+| f03, c04 (x2), fr03 (x2), ie40 (x2) | gated (excluded public failure-root algebra; BA8: failures have no relation slot). Pinned at SEM351 |
+| rr15b, rr15d (x2 each) | gated (RR15: excluded opaque associated ItemRelation). Pinned at SEM202 |
+| rr19a, rr19b, box-take assign-field-valid, g4b2b4 field-store-{product,token}-valid, g10b2-overwritten-in-block-valid | gated(FIELD-STORE-LOAN-001). Pinned at SEM351 |
+| rr21 | dependency(BORROW-PRECISION-SURVIVORS-001), flow-sensitive token reach. Pinned at SEM202 @12:77 |
+| rr23 | obsolete-oracle (BA16, ratified by the owner: a let-move of a write token is a move access). SEM202 |
+| md02 (SEM166), fx03 (SEM095, BF-G3), vt04 (SEM031/SEM205; malformed, superseded by corpus borrow-fix-g6b vt04-*), ra02b (SEM019), rr29 (SEM125, BA12), rr30b (SEM117, PR56), fx06/w05/rr12 (SEM351, BF-G12) | obsolete-oracle. Each is rejected, with the diagnostic its later decision names |
+| t1/closure-in-both-packages | harness: a package-directory case that census.py cannot build; it is covered by its BorrowMatrix row |
+
 ## Handoff items and umbrella requirements
 
 | Item | Disposition |

@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 42
+// A shared result borrowed from a closure whose capture is a view inherits only the capture loans a shared loan preserves; the capture's backing stays with the closure (the checkpoint raised MIR061).
+module Main; type Work = func(): Span[i32] [relation result = .SharedFrom(self)]; func Observe(work: Work): usize { let value = work(); return value.Count(); } func Borrow(work: Work): Span[i32] [relation result = .SharedFrom(work)] { return work(); } export func Main(): i32 { var values = [42]; let span = values.AsSpan(); let action: Work = || span; let count = Observe(action); return i32.Truncate(count) + 41; }
