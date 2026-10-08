@@ -127,6 +127,7 @@ module internal FactProducerGateAllowlist =
             (mir "BorrowForwarding")
             [ "forwardStores/readPoint", 1, fallsBack
               "consumedByTakeAtTerminator/failureDischarges", 1, selects
+              "backedOnlyByParameterAllocators", 1, selects
               "closureSources", 1, absent
               "callDropsProvenance", 1, absent
               "rejectDroppedProvenance/ordinaryValue", 1, absent

@@ -268,7 +268,22 @@ module internal BorrowIssue =
                     && (BoundarySignature.item signature.HasReceiver target arguments
                         |> Option.exists (fun argument -> canHold argument.Type))
                     ->
-                    viewedAliases origins targetPlace
+                    // A view whose referent can hold no borrow retains only by rebinding
+                    // the view itself (`slot = replacement`): its aliases and the place it
+                    // views keep nothing.
+                    let referentHolds =
+                        BoundarySignature.item signature.HasReceiver target arguments
+                        |> Option.bind (fun argument -> Map.tryFind argument.Type origins.Boundary.Calls.Definitions)
+                        |> Option.forall (fun definition ->
+                            match definition.Kind with
+                            | MirMutView payload
+                            | MirMutableSpan payload -> canHold payload
+                            | _ -> true)
+
+                    (if referentHolds then
+                         viewedAliases origins targetPlace
+                     else
+                         [ targetPlace ])
                     |> List.map (fun alias ->
                         { Point = point
                           IssuePoint = issuePoint

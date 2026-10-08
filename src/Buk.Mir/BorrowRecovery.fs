@@ -245,9 +245,13 @@ module internal BorrowRecovery =
                 else
                     None)
 
+        // A capture loan inherited by a shared read (BP-CAPTURE-INHERIT) has no sibling
+        // kinds: the backing of what it captured stays with the closure, whose carrier
+        // liveness keeps it, so only the upstream loans it preserves are forwarded.
         if
-            upstream
-            |> List.exists (fun (issue: LoanIssue, _) -> siblingKinds |> List.exists (preserves issue.Kind) |> not)
+            not (isCaptureGuard expansion current)
+            && upstream
+               |> List.exists (fun (issue: LoanIssue, _) -> siblingKinds |> List.exists (preserves issue.Kind) |> not)
         then
             state.Problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
 

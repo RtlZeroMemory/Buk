@@ -1677,10 +1677,13 @@ module internal BodyBinding =
                 | None -> None
 
             let letInitializerProblem range (value: BoundExpression) =
-                // A write token read out of a View's field is a shared downgrade (OD2b),
+                // A write token stored in a View's field is a shared downgrade (OD2b),
                 // as the same field read through a Look parameter is: binding it copies no
                 // ownership, and TokenReach rejects a write through the binding.
-                if isNonCopyViewField value && not (isWriteToken value.Type) then
+                if
+                    isNonCopyViewField value
+                    && not (projectedFieldType value |> Option.exists isWriteToken)
+                then
                     Some(
                         diagnostic
                             "SEM206"
@@ -10362,6 +10365,9 @@ module internal BodyBinding =
                         | BoundCall _
                         | BoundCallableCall _
                         | BoundInterfaceCall _ -> None
+                        // A closure's environment is frame-local: its escape, scratch-backed
+                        // captures included, is the MIR export check's (BF-G12, SEM351).
+                        | BoundClosedThunk _ -> None
                         | _ -> BoundFlow.expressionChildren expression |> List.tryPick scratchBacking
 
                 let scratchEscapes local expression =

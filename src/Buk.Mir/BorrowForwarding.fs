@@ -1279,11 +1279,50 @@ module internal BorrowForwarding =
                   SourceLocal = None }
                 $"MIR061 borrowed result cannot escape into {destination}"
 
+    // A call result whose only dependency is the storage of this body's own allocator
+    // parameters (`Inner(take a)` allocating in the caller-supplied `storage`) borrows
+    // nothing the body owns: that storage outlives the body, so the result needs no
+    // exact materialization (RuntimeCancellationTests box-in-box).
+    let private backedOnlyByParameterAllocators
+        (context: ForwardingContext)
+        ((signature: BoundarySignature), _, relations, _, arguments: MirValue list)
+        =
+        let recovery = context.Recovery
+
+        let parameterAllocator (source: BoundaryPlace) =
+            source.Path.IsEmpty
+            && (BoundarySignature.item signature.HasReceiver source arguments
+                |> Option.exists (fun argument ->
+                    argument.Type = recovery.Builtins.Allocator
+                    && (place recovery.Boundary.Calls.Definitions [] argument
+                        |> Option.exists (fun place ->
+                            place.Projections.IsEmpty
+                            && recovery.Function.Parameters
+                               |> List.exists (fun parameter -> parameter.LocalId = place.Root)))))
+
+        let results =
+            RelationDescriptor.lending signature relations
+            |> RelationDescriptor.relations
+            |> List.choose (function
+                | BackedBy({ Root = ResultRoot }, sources) -> Some(Some sources)
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | ExclusiveBorrow({ Root = ResultRoot }, _)
+                | InvalidatedBy({ Root = ResultRoot }, _)
+                | RetainedUntil({ Root = ResultRoot }, _)
+                | GenerationBound({ Root = ResultRoot }, _) -> Some None
+                | _ -> None)
+
+        not results.IsEmpty
+        && results
+           |> List.forall (function
+               | Some sources -> sources |> List.forall parameterAllocator
+               | None -> false)
+
     let rec private materializedBorrowedCalls (context: ForwardingContext) (value: MirValue) =
         let materializedBorrowedCalls = materializedBorrowedCalls context
 
         match resolvedCall context.Origins value with
-        | Some call when borrowsResult call -> [ value ]
+        | Some call when borrowsResult call && not (backedOnlyByParameterAllocators context call) -> [ value ]
         | Some(_, _, _, _, arguments) -> arguments |> List.collect materializedBorrowedCalls
         | _ ->
             match value.Kind with

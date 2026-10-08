@@ -182,6 +182,11 @@ module internal Provenance =
             let block = blocks[blockId]
             let mutable state = incoming[blockId]
 
+            // Copy operands the lowering snapshots for an argument list (sequenced
+            // computations) stay readable as their computation until the consuming
+            // instruction: the extent of an imported result proof sees through them.
+            let mutable snapshots: Map<LocalId, MirValue> = Map.empty
+
             let extentCovers (available: MirValue option) (required: MirValue) =
                 match available, required.Kind with
                 | _, MirUnsignedConstant 0UL -> true
@@ -264,6 +269,8 @@ module internal Provenance =
                                     | MirPass(_, _, _, _, nested)
                                     | MirTransfer(_, _, nested)
                                     | MirUnary(MirIntegerConvert ExactIntegerConversion, nested) -> extentValue nested
+                                    | MirLoadLocal local when snapshots.ContainsKey local ->
+                                        extentValue snapshots[local]
                                     | MirCall(target, [ nested ]) when
                                         exactConversionFunctions.Contains target
                                         && nested.Type = builtins.USize
@@ -435,6 +442,11 @@ module internal Provenance =
                         | None -> collected
                     | _ -> collected
 
+            let rec changes (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, Change, _, _, _) -> true
+                | _ -> MirValue.children value |> List.exists changes
+
             for index, instruction in List.indexed block.Instructions do
                 if error.IsNone then
                     match instruction with
@@ -504,6 +516,13 @@ module internal Provenance =
                               Lost = state.Lost |> Set.filter (fun place -> place.Root <> local) }
                     | MirStorageReclaim _ -> ()
                     | _ -> ()
+
+                    snapshots <-
+                        match instruction with
+                        | MirDeclareLocal _ -> snapshots
+                        | MirSnapshotLocal(local, value) when (pointerKind value.Type).IsNone && not (changes value) ->
+                            Map.add local value snapshots
+                        | _ -> Map.empty
 
             if error.IsNone then
                 let terminatorValues = MirTerminator.blockValues block.Terminator
