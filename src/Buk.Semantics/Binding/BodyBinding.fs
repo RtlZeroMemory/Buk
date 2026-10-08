@@ -2907,6 +2907,37 @@ module internal BodyBinding =
                             candidate
                     ))
 
+            // Only invocation or a `use` binding discharges an ownership-bearing closure
+            // environment (SEM321). A field, case payload, element or storage owner holding
+            // one would drop it with the aggregate, and that cleanup never runs the
+            // environment's, so the value is rejected where it is stored, as an assignment
+            // of it is. A `let` local carrying such an environment is the same value.
+            let storedClosureProblem (value: BoundExpression) =
+                let obligationLocal =
+                    BoundFlow.movedLocal value
+                    |> Option.exists (fun localId ->
+                        bodyState.Locals.Values
+                        |> Seq.exists (fun local -> local.Id = localId && local.CallableEnvironmentObligation))
+
+                if obligationLocal || owningClosureEnvironment value then
+                    Some(
+                        diagnostic
+                            "SEM321"
+                            bodyTree
+                            value.Origin
+                            "ownership-bearing closure environment cannot be stored in an aggregate or storage owner; invoke it or bind it with use"
+                    )
+                else
+                    None
+
+            // A construction that stores such a closure among its components is rejected.
+            let storedClosureResult (result: Result<BoundExpression, Diagnostic>) =
+                result
+                |> Result.bind (fun expression ->
+                    match BoundFlow.storedComponents expression |> List.tryPick storedClosureProblem with
+                    | Some problem -> Error problem
+                    | None -> Ok expression)
+
             let rec bindRepeatedCallback
                 (range: TextRange)
                 (requirements: CallbackRequirements)
@@ -3781,7 +3812,7 @@ module internal BodyBinding =
                         | _ -> ()
                     | _ -> ()
 
-                    result
+                    storedClosureResult result
 
             and bindBinary range (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
                 match operator with
@@ -8957,6 +8988,12 @@ module internal BodyBinding =
                                         range
                                         "Box.IntoInner requires ownership of its receiver"
                                 )
+                            // A read through a local's view (a BA10 field alias of a borrowed
+                            // match or `is` payload) lends its Box, as a View local does.
+                            elif (PlaceBinding.viewReadOfLocal receiver).IsSome then
+                                Error(
+                                    diagnostic "SEM207" bodyTree range "Box.IntoInner cannot take a Box through a view"
+                                )
                             else
                                 Ok
                                     { Kind =
@@ -10582,9 +10619,13 @@ module internal BodyBinding =
                                                 let local = bodyState.Locals[name.Text]
 
                                                 // A BA10 exclusive alias is matched in place
-                                                // through its MutView (aliasSubject); it stays.
+                                                // through its MutView (aliasSubject); it stays. A
+                                                // borrowed subject (a Look parameter) lends its
+                                                // payloads and is never retired by the match.
                                                 if
-                                                    local.Available && not (bodyState.FieldAliases.Contains local.Id)
+                                                    local.Available
+                                                    && not (bodyState.FieldAliases.Contains local.Id)
+                                                    && not (borrowedBound subject)
                                                 then
                                                     retire local |> ignore
 
@@ -11785,6 +11826,11 @@ module internal BodyBinding =
                         None
                     | Ok target, Ok value ->
                         match target.Kind, BoundFlow.placeRoot target with
+                        | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), _ when
+                            (storedClosureProblem value).IsSome
+                            ->
+                            storedClosureProblem value |> Option.iter bodyState.Errors.Add
+                            None
                         | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), _ when writesRangeIterCursor target ->
                             bodyState.Errors.Add(
                                 diagnostic

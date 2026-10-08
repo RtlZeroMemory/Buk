@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM321 @ 12:27
+// K37 A20: a closure that owns a Box capture cannot become a tuple element.
+module Main;
+type Work = func take(): i32;
+func Read(take b: Box[i32]): i32 { return b.IntoInner(); }
+
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[i32].Create(5) catch { _ => trap, };
+    let t: (Work, i32) = ([take b] || Read(take b), 1);
+    return 42;
+}

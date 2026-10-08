@@ -874,3 +874,109 @@ module internal BoundFlow =
             | BoundMatch(_, _, arms, _) -> yield! arms |> Seq.collect (_.Value >> owningClosureCandidates)
             | _ -> ()
         }
+
+    // The local a value moves or passes whole (`f`, `take f`), seen through its transfer and
+    // pass wrappers; every other form names none.
+    let rec movedLocal (expression: BoundExpression) : LocalId option =
+        match expression.Kind with
+        | BoundLocal local -> Some local
+        | BoundTransfer(_, _, inner)
+        | BoundPass(_, _, _, _, inner) -> movedLocal inner
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundFloatConstant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundCall _
+        | BoundCallableCall _
+        | BoundClosedThunk _
+        | BoundBoxCreate _
+        | BoundListReserve _
+        | BoundListAdd _
+        | BoundSmallListSet _
+        | BoundInterfaceCall _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundUnary _
+        | BoundBinary _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundMutableSpanGetDisjointMutChecked _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundFloatOperation _
+        | BoundField _
+        | BoundSumCase _
+        | BoundMatch _
+        | BoundBlockValue _
+        | BoundIs _
+        | BoundFail _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundTryResult _
+        | BoundAwait _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> None
+
+    // The values one construction stores: product fields, case payloads, array elements,
+    // a Box payload, a List or SmallList element and a MutView slot's new value. The
+    // aggregate (or storage owner) owns each afterwards; its cleanup is their only disposition.
+    let storedComponents (expression: BoundExpression) : BoundExpression list =
+        match expression.Kind with
+        | BoundProduct(_, fields) -> fields |> List.map snd
+        | BoundSumCase(_, _, values)
+        | BoundFixedArray values
+        | BoundBoxCreate(_, _, values) -> values
+        | BoundFixedArrayRepeat(value, _)
+        | BoundListAdd(_, _, value, _, _, _, _)
+        | BoundSmallListSet(_, _, value, _, _, _, _)
+        | BoundBinary(_, (BoundListAddReserved | BoundViewSet | BoundViewReplace), value) -> [ value ]
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundFloatConstant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundCall _
+        | BoundCallableCall _
+        | BoundClosedThunk _
+        | BoundListReserve _
+        | BoundInterfaceCall _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundUnary _
+        | BoundBinary _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundMutableSpanGetDisjointMutChecked _
+        | BoundIntegerNamed _
+        | BoundFloatOperation _
+        | BoundField _
+        | BoundMatch _
+        | BoundBlockValue _
+        | BoundIs _
+        | BoundFail _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundTryResult _
+        | BoundAwait _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> []
