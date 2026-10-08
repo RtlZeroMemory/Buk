@@ -218,10 +218,27 @@ module internal BorrowExports =
             authenticateCallEvents context pointId call
             checkArguments pointId call
 
+        // A MutView write lends its receiver as a call lends a Look argument (A13).
+        let checkViewWrite = BorrowArguments.viewWriteChecker origins recovery context.State
+
         for pointId, _, instruction, roots in context.Entries do
             roots
             |> List.collect values
             |> List.iter (fun value -> directCall value |> Option.iter (checkCall pointId))
+
+            for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
+                checkViewWrite pointId receiver incoming
+
+            instruction
+            |> Option.bind MirInstruction.viewPayloadStore
+            |> Option.iter (fun (local, incoming) ->
+                Map.tryFind local context.State.LocalTypes
+                |> Option.iter (fun typeId ->
+                    checkViewWrite
+                        pointId
+                        { Kind = MirLoadLocal local
+                          Type = typeId }
+                        incoming))
 
             if instruction.IsNone then
                 Map.tryFind pointId terminators

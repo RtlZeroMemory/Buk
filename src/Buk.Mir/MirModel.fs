@@ -753,6 +753,27 @@ module MirInstruction =
         | MirStorageReclaim _ -> None
 
     /// An argument window event: its id, and the reserved place's value when it opens.
+    /// A MutView Set: the payload store through the view held by the local (the verifier
+    /// admits an empty field path only for it). Replace is the value MirViewReplace
+    /// (MirOperation.payloadWrites).
+    let viewPayloadStore =
+        function
+        | MirStoreField(local, [], value) -> Some(local, value)
+        | MirStoreField _
+        | MirReserveArgument _
+        | MirReleaseArgument _
+        | MirDeclareLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
+        | MirSnapshotLocal _
+        | MirEvaluate _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> None
+
     let argumentWindow =
         function
         | MirReserveArgument(window, value) -> Some(window, Some value)
