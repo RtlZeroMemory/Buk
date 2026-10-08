@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:9
+// An Upgrade of a Weak whose Shared lives in a scratch block, returned out of the
+// block, outlives the scratch region (BORROW-PRECISION-CLOSEOUT-001).
+module Main;
+struct Cell { Value: i32; }
+func Upgraded(in storage: Allocator): Option[Shared[Cell]] {
+    scratch 256 as temp {
+        use owner = Shared[Cell].Create(Cell { Value: 42 }, in: temp) catch { _ => panic, };
+        use weak = owner.Downgrade();
+        return weak.Upgrade();
+    }
+}
+func Read(take owner: Shared[Cell]): i32 { let value = owner.Get().Value; owner.Release(); return value; }
+export func Main(in storage: Allocator): i32 { return match Upgraded() { .None => 0, .Some(owner) => Read(take owner), }; }
