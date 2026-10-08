@@ -56,7 +56,7 @@ protocol.
   - the current `Std.Runtime.Mutex.WithLock`, `WithLockUntil` and `Repair`,
     with a Look `self` receiver as the Foundation declares.
 
-  `Once.GetOrInit` takes a `func take init`. The callee registers the callable
+  `Once.GetOrInit` takes a `must_drop func take init` (decision CE7). The callee registers the callable
   for ordinary cleanup at entry (`use pending = take action;`) and invocation
   consumes it. That registration on a generic `func take` parameter inside Std
   is a prerequisite capability: the first AT4 corpus cases exercise it, and if
