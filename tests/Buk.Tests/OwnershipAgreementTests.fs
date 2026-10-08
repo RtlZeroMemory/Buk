@@ -542,6 +542,8 @@ type OwnershipAgreementTests() =
               builtins.U32
               builtins.U64
               builtins.USize
+              builtins.F32
+              builtins.F64
               builtins.Bool
               builtins.Rune
               builtins.Unit

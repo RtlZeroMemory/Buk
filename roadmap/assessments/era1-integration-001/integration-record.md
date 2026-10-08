@@ -16,6 +16,7 @@ that a clean textual merge did not show, and the runs that checked them.
 | 3 | `affd9ed3` | PR68 `81c2bac1` | 22 conflicted files, resolved below; gate reconciliation in `cefc82d0` |
 | 4 | `a307e0c1` | origin/main `d3af066b` | docs only (OR1–OR5), no conflicts |
 | 5 | `150c64dd` | PR70 `d3f6bbcc` | 24 conflicted files, resolved below |
+| 6 | `014cd5a3` | RECURSIVE-STORAGE-001 `ef7eb58b` (K55) | 2 conflicted files (lane rows), resolved below; one interaction fix (A34) |
 
 ## PR67 merge (step 2)
 
@@ -94,6 +95,46 @@ every Std-dependent case fails until the C19 library pass. The rest are gate row
 code (catch-all and size ratchets, synthetic origins, identity-minting admissions) and the
 fingerprint goldens; they are handled with the PR70 remainder below.
 
+## RECURSIVE-STORAGE-001 merge (step 6, ruling K55)
+
+RS last merged this branch at `c0104ffa`, so A11 and A27 were already in it. Since then this
+branch added A13, A14, A26, A28, A33, the K38/A29/K48/A34 crash group and two merge oracles;
+the source files these share with RS (BorrowAccesses, MirFlowVerification, BodyBinding,
+CapsuleDispatchTests, SemanticFoundationTests) merged textually, and the build passed with no
+change. The 10 tracked locks are current after the merge; `grants` passes (numeric policy
+compliant).
+
+| Owner | Conflict | Decision |
+| --- | --- | --- |
+| Lane rows (`roadmap/roadmap.md`, `roadmap/slices/README.md`) | RS added RECURSIVE-TRAVERSAL-001 and RECURSIVE-RESOURCE-001 (proposed) to lane C and its landing note; this branch added CONST-SUBSTITUTION-001 to lane G. Each side's other row was otherwise identical (checked). | RS's lane C row and this branch's lane G row. |
+| `fail/recursive-storage/bounded-template-capture` (interaction with A34) | The cell's closure `[take tree] \|\| 1` held its MustDrop-bounded capture in an expression body, which A34 now reports as SEM170 (twice: at the body and, as for a block body, at the enclosing return) before the SEM321 environment rule. | The cell's subject is SEM321 for a closure dropped uncalled, so its body now transfers the capture (`type Work[T] = func take(): T`, `\|\| Consume(take tree)`); SEM321 at the binding (header 14:65). The duplicate SEM170 of a held capture is the block body's pre-existing behaviour, not new. |
+
+Runs on the merged tree: `0c82e983` (RS focused selection `focused-filter4.txt` plus the
+corpus, Borrow, MemorySafety, MutView, Closure, Callable, MirVerifier, gate and
+SemanticFoundation selection): 4,983/5,344; against the pre-merge run `03604d2d` no common
+test regressed. Every RS cell passed except bounded-template-capture: 113/114
+recursive-storage corpus cells, the 28 derive cells, RuntimeCancellationTests recursive 33/33,
+ComparisonTests recursive 4/4, CapsuleDispatchTests growing 6/6, BackendTests 5/5,
+SemanticFoundationTests RS 12/12, ThreadCrossingTests 2/2, SummaryProductionTests 28/28,
+FactProducerGateTests 28/28, ModulePackageTests 1/1. After the cell fix: `0ffaa954` (3/3:
+bounded-template-capture and the two p4 cells below). The other failures are SEM416 C19 debt
+or the known C19 rows (BlockClosureTests SEM169, MirVerifierTests SEM174, noalloc-console-writers
+SEM309).
+
+A26 repros p4/p4n (RS reviewer probes, a recursive Box list of span-carrying nodes popped
+through a union cursor) were SEM202 before A26 and SEM150 on this branch before the merge; they
+run 42 now: `run/borrow-precision/a26-recursive-node-pop-loop` and `-pop-once`.
+
+C11 (PR70) is delivered by RECURSIVE-STORAGE-001 (rulings K30/K32 moot): its derive cells
+(`run/derive-recursive-box` restored, `run/recursive-storage/derive-*`) pass, and
+`fail/derive-growing-recipe` stays the GR1 cell (SEM080 once; RS6 removed the SEM150).
+
+Evidence: RS's claims generator is carried into this branch's evidence tooling as
+`.buk/rotation/tools/rs_evidence_claims.py` (copy of the RS worktree's
+`.buk/impl-probes/evidence_claims.py`); on run `0c82e983` it produced RS's 14 entries with one
+problem, the bounded-template-capture cell fixed above. The combined
+`evidence-claims.json` takes these entries from the final run.
+
 ## PR69 review round 1 fixes (on this branch)
 
 Consolidation: the coordinator's `consolidation-r1.md` (A1–A15) of the PR69 tier-C review.
@@ -156,6 +197,7 @@ SEM356 there only because P3b could not derive it. The corpus and matrix twins
 | A34 | done (this commit) | K53: an expression-bodied closure (`[take r] || r.Marker`) skipped the exit checks of a `return`, so a MustDrop Take capture it still held reached HIR046 (infrastructure). `BodyBinding` closure binding now passes `validateMustDropExit false` to `ClosureBinding.expressionBody`: SEM170 at the expression, as the block body `{ return r.Marker; }` already reported. SemanticFoundationTests "generic lexical conformance matches nested callable contracts exactly" held its capture in an expression body (now SEM170 first); its input now consumes the capture (`Finish(take resource)`), keeping the SEM144 subject. | fail/memory-safety/a34-expression-closure-holds-mustdrop-capture (SEM170 @ 13:29), run/memory-safety/a34-expression-closure-consumes-mustdrop-capture (42); runs 03604d2d, 86a3d67f |
 | MIR063 (K48) | done (this commit) | Pre-existing on main: an unsafe call in dead code after `return` inside an unsafe block was ICE MIR063 (the MIR authority compared HIR's unsafe call sites with the lowered calls, and lowering never reaches dead code). `MirLowering`: the unsafe sites that no lowered MIR target authenticates (`expectedUnsafeOrigins` left after `authenticateLocation`) leave the MIR's `UnsafeCalls`. | probes .buk/probe/mir063 (42), a25/variants/k48 (42; main MIR063); cell run/control/k48-unsafe-call-after-return (42); run 03604d2d |
 | T2 (merge oracle) | this commit | SemanticFoundationGenericTests "using selection has no local fallback or ambiguity" still listed `Observe(box: Box[i32])`, `Replace(change box: Box[i32])` and an interface method with a Look Box parameter as rejections; PR70's decision D-2026-10-07-19 admits ordinary Look and Change Box parameters (BoxParameterTests owns that contract), so the three rows were obsolete oracles from the PR70 merge. They moved to the acceptance theory "ordinary Look and Change Box parameters build" (the interface is renamed from `Bad`, and `Shared` is reserved, SEM085). | run 86a3d67f (36/36) |
+| T3 (merge oracle) | this commit | OwnershipAgreementTests "the copy scalar set is the scalar identities of the table" listed the scalar table without PR68's `f32` and `f64`, which the ownership table classifies as Copy scalars; an outdated oracle from the PR68 merge (found by the CALLABLE-ENV-DROP-001 base comparison on 6f4e3550, with the three T2 rows). Both floats are in the expected set. | run 379e4b63 (OwnershipAgreementTests 20/20) |
 
 Pre-existing defect, now fixed (K38, row above): `==` on storage-owning struct temporaries (user or derived Eq)
 was an infrastructure HIR048 error on main 1a694005 too; it is the located SEM173.

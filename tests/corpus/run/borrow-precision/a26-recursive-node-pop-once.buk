@@ -1,0 +1,35 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 A26 (K41, K55): RECURSIVE-STORAGE-001 reviewer probe p4n, the one-pop twin of
+// a26-recursive-node-pop-loop (SEM202 before A26; SEM150 before RECURSIVE-STORAGE-001).
+module Main;
+
+struct Node { S: Span[u8]; Next: Option[Box[Node]]; }
+
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 1] = [1; 1];
+    var b: [u8; 2] = [2; 2];
+    var c: [u8; 3] = [3; 3];
+    let n3 = Node { S: c.AsSpan(), Next: .None };
+    let b3 = Box[Node].Create(take n3) catch { _ => panic, };
+    let n2 = Node { S: b.AsSpan(), Next: .Some(take b3) };
+    let b2 = Box[Node].Create(take n2) catch { _ => panic, };
+    let n1 = Node { S: a.AsSpan(), Next: .Some(take b2) };
+    let b1 = Box[Node].Create(take n1) catch { _ => panic, };
+    var cursor: Option[Box[Node]] = .Some(take b1);
+    var count = 0;
+    let next = cursor;
+    match next
+    {
+        .None => { cursor = .None; },
+        .Some(boxed) =>
+        {
+            let node = boxed.IntoInner();
+            count = count + 1;
+            cursor = node.Next;
+        },
+    };
+    return count + 41;
+}
