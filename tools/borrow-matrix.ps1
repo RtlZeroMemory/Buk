@@ -1,7 +1,7 @@
 # What this file is: the borrow-matrix runner of BORROW-MATRIX-001:
 # `pwsh ./tools/borrow-matrix.ps1 <action>`. Part 1 made it a measurement tool,
 # run on demand; part 2 adds the plan of the S3 sample, whose verdicts the test
-# suite checks in-process (BorrowMatrixSampleTests).
+# suite checks in-process, one shard per class (BorrowMatrixSampleShard<N>Tests).
 # What it does:
 #   run       builds (and, when accepted, runs) every case under -Path (default
 #             the audit's program store, tests/borrow-matrix/audit), or the cases
@@ -20,10 +20,12 @@
 #             seed, a 100-case sample of the full product seeded by the base
 #             commit, and the fixed core: the store's known-hole programs and
 #             every hand-written regression (each program outside audit/);
+#             each case gets one of the plan's shards, a twin its base case's;
 #   classify  reads the outcome.json that an engine wrote for each case of a
-#             planned run, classifies them like `run`, writes results.json and
-#             report.md, and exits 1 when a class of the plan's failOn occurs
-#             (a case without an outcome is a tool error);
+#             planned run (with -Shard, of that shard only), classifies them
+#             like `run`, writes results.json and report.md (into shard-<n>
+#             with -Shard), and exits 1 when a class of the plan's failOn
+#             occurs (a case without an outcome is a tool error);
 #   selftest  checks the header grammar (known-failure marks included), the
 #             verdict classes, the twin comparison, the base seed, classify on
 #             synthetic outcomes, the case limit with a fake compiler that
@@ -84,7 +86,10 @@ param(
     [string] $Output,
     # compare: the baseline snapshot.
     [string] $Baseline,
-    [ValidateRange(1, 64)] [int] $Jobs = [Math]::Max(1, [Math]::Min(8, [int][Math]::Floor([Environment]::ProcessorCount / 2))),
+    # run/snapshot/plan: the parallel workers (default half the logical CPUs, at most 8; see Get-DefaultJobs).
+    [ValidateRange(1, 64)] [int] $Jobs,
+    # classify: classify only this shard of a planned run (plan.json `shards`).
+    [ValidateRange(0, 63)] [int] $Shard,
     # run: the classes that make the run exit 1.
     [string[]] $FailOn = @('internal-error', 'wrong-code', 'tool-error', 'stale-known-failure', 'false-rejection', 'wrong-diagnostic', 'twin-mismatch', 'no-verdict'),
     [ValidateSet('source-path', 'published-artifact')] [string] $LibraryMode = 'source-path',
@@ -104,6 +109,31 @@ $script:LibraryInputHash = $null
 $script:RunSources = @()
 if (-not $RepositoryRoot) { $RepositoryRoot = Split-Path -Parent $PSScriptRoot }
 $RepositoryRoot = [IO.Path]::GetFullPath($RepositoryRoot)
+
+# The machine's logical CPU count as the operating system reports it:
+# NUMBER_OF_PROCESSORS on Windows, `nproc` (else `getconf _NPROCESSORS_ONLN`)
+# elsewhere. [Environment]::ProcessorCount is only the fallback, since
+# DOTNET_PROCESSOR_COUNT overrides it: an S3 run with DOTNET_PROCESSOR_COUNT=1
+# built the whole sample with one worker.
+function Get-LogicalProcessorCount {
+    $count = 0
+    if ($IsWindows) { [void][int]::TryParse("$env:NUMBER_OF_PROCESSORS", [ref] $count) }
+    else {
+        foreach ($probe in @(@('nproc'), @('getconf', '_NPROCESSORS_ONLN'))) {
+            if ($count -gt 0) { break }
+            $tool = Get-Command $probe[0] -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($tool) { [void][int]::TryParse("$(& $tool.Source @($probe | Select-Object -Skip 1) 2>$null)".Trim(), [ref] $count) }
+        }
+    }
+    if ($count -lt 1) { $count = [Environment]::ProcessorCount }
+    return $count
+}
+
+# The default worker count: half the logical CPUs, at least 1 and at most 8.
+function Get-DefaultJobs { return [Math]::Max(1, [Math]::Min(8, [int][Math]::Floor((Get-LogicalProcessorCount) / 2))) }
+
+if (-not $PSBoundParameters.ContainsKey('Jobs')) { $Jobs = Get-DefaultJobs }
+$ShardIndex = if ($PSBoundParameters.ContainsKey('Shard')) { $Shard } else { $null }
 
 # ---- Case headers ----
 
@@ -556,14 +586,23 @@ function Get-VerdictSignature($Outcome) {
 # the twin is wrong; an ok twin that differs becomes twin-mismatch (the rewrite
 # found what the verdict oracle alone did not: an internal error of the base, or
 # two admissible verdicts of an `either` cell).
+# The id of the case that the twin $Id (header `twin: $TwinOf ...`) compares
+# with: $TwinOf beside the twin, else $TwinOf as an id; $null when $Ids (a
+# hashtable keyed by case id) holds neither.
+function Resolve-TwinBase([string] $Id, [string] $TwinOf, $Ids) {
+    $baseId = (Join-Path (Split-Path -Parent $Id) $TwinOf).Replace('\', '/')
+    if ($Ids.ContainsKey($baseId)) { return $baseId }
+    if ($Ids.ContainsKey($TwinOf)) { return $TwinOf }
+    return $null
+}
+
 function Compare-MatrixTwins($Records) {
     $byId = @{}
     foreach ($record in $Records) { $byId[$record.id] = $record }
     foreach ($record in $Records) {
         if (-not $record.twinOf) { continue }
-        $baseId = (Join-Path (Split-Path -Parent $record.id) $record.twinOf).Replace('\', '/')
-        if (-not $byId.ContainsKey($baseId)) { $baseId = $record.twinOf }
-        if (-not $byId.ContainsKey($baseId)) { $record.twin = [ordered]@{ base = $record.twinOf; rewrite = $record.rewrite; equal = $null; note = 'the base case is not in this run' }; if ($record.class -cin @('ok', 'known-failure', 'unsupported')) { $record.class = 'twin-mismatch' }; continue }
+        $baseId = Resolve-TwinBase $record.id $record.twinOf $byId
+        if (-not $baseId) { $record.twin = [ordered]@{ base = $record.twinOf; rewrite = $record.rewrite; equal = $null; note = 'the base case is not in this run' }; if ($record.class -cin @('ok', 'known-failure', 'unsupported')) { $record.class = 'twin-mismatch' }; continue }
         $base = $byId[$baseId]
         $mine = Get-VerdictSignature $record.outcome
         $theirs = Get-VerdictSignature $base.outcome
@@ -670,12 +709,36 @@ function New-PlanEntries($Cases, [string] $RunDirectory, [switch] $Explain) {
         })
 }
 
+# Gives each plan entry (one per case of $Cases, in order) its shard, 0 to
+# $Shards - 1. A twin group (a base case and every twin that compares with it,
+# through any chain of twins) is one unit, so each twin is classified in its
+# base case's shard; the groups take the shards round-robin in plan order.
+function Set-PlanShards($Entries, $Cases, [int] $Shards) {
+    if ($Shards -lt 1) { throw 'a plan needs at least one shard' }
+    $byId = @{}
+    foreach ($case in $Cases) { $byId[$case.id] = $case }
+    $groups = @{}
+    for ($index = 0; $index -lt $Cases.Count; $index++) {
+        $root = $Cases[$index]
+        $seen = @{}
+        while ($root.header.twinOf -and -not $seen.ContainsKey($root.id)) {
+            $seen[$root.id] = $true
+            $baseId = Resolve-TwinBase $root.id $root.header.twinOf $byId
+            if (-not $baseId) { break }
+            $root = $byId[$baseId]
+        }
+        if (-not $groups.ContainsKey($root.id)) { $groups[$root.id] = $groups.Count % $Shards }
+        $Entries[$index].shard = $groups[$root.id]
+    }
+}
+
 # The in-process engine: writes the plan of $Cases and runs the test assembly's
 # BorrowMatrixEngineRunTests on it, which builds every case with $Jobs workers
 # and writes each outcome; its output goes to engine.log in the run directory.
 function Invoke-InProcessRun($Cases, [string] $RunDirectory, [switch] $Explain) {
     $entries = @(New-PlanEntries $Cases $RunDirectory -Explain:$Explain)
-    $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 'run'; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; cases = $entries; generatedRoot = $script:GeneratedRoot; failOn = $PlanFailOn; runnerRevision = (Get-FileHash $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant(); generatorRevision = (Get-FileHash (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1') -Algorithm SHA256).Hash.ToLowerInvariant(); base = (& git -C $RepositoryRoot rev-parse HEAD); seed = $Seed; selections = @(); sources = $script:RunSources }
+    Set-PlanShards $entries @($Cases) 1
+    $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 'run'; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; shards = 1; cases = $entries; generatedRoot = $script:GeneratedRoot; failOn = $PlanFailOn; runnerRevision = (Get-FileHash $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant(); generatorRevision = (Get-FileHash (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1') -Algorithm SHA256).Hash.ToLowerInvariant(); base = (& git -C $RepositoryRoot rev-parse HEAD); seed = $Seed; selections = @(); sources = $script:RunSources }
     [IO.File]::WriteAllText((Join-Path $RunDirectory 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
     $log = Join-Path $RunDirectory 'engine.log'
     $arguments = @('test', $script:TestAssembly, '--filter', 'Category=BorrowMatrixEngine', '--results-directory', (Join-Path $RunDirectory 'test-results'), '--logger', 'console;verbosity=normal')
@@ -938,7 +1001,11 @@ $PlanFailOn = @('internal-error', 'wrong-code', 'tool-error', 'stale-known-failu
 # base commit gives, so successive landings check different programs.
 $S3PairsSeed = 1
 $S3SampleSize = 100
-$PlanSchema = 'buk.borrow-matrix-plan.v1'
+$PlanSchema = 'buk.borrow-matrix-plan.v2'
+# The shards of the S3 sample: BorrowMatrixSampleShard0Tests to
+# BorrowMatrixSampleShard3Tests each build and classify one; the test suite
+# checks that its shard classes match this count.
+$S3Shards = 4
 # The store's staged audit probes; every other stored program is a hand-written regression.
 $AuditPrefix = 'tests/borrow-matrix/audit/'
 
@@ -998,24 +1065,28 @@ function Invoke-PlanAction {
     $core = @($store | Where-Object { @($_.header.holes).Count -or -not $_.id.StartsWith($AuditPrefix, [StringComparison]::Ordinal) })
     $regressions = @($core | Where-Object { -not $_.id.StartsWith($AuditPrefix, [StringComparison]::Ordinal) }).Count
     if (-not $core.Count) { throw 'the plan has no stored case' }
-    $entries = @(New-PlanEntries (@($generated) + @($core)) $runDirectory)
+    $planned = @(@($generated) + @($core))
+    $entries = @(New-PlanEntries $planned $runDirectory)
+    Set-PlanShards $entries $planned $S3Shards
     $document = [ordered]@{
         schemaVersion = $PlanSchema; plan = 's3'; base = $commit; seed = $rotating
         generatorRevision = $selections[0].generatorRevision
         runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        failOn = $PlanFailOn; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; generatedRoot = $script:GeneratedRoot; selections = $selections
+        failOn = $PlanFailOn; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; shards = $S3Shards; generatedRoot = $script:GeneratedRoot; selections = $selections
         storeCases = $core.Count; regressionCases = $regressions
         sources = @(@($selections | ForEach-Object { "generated/$($_.name) ($($_.selection), seed $($_.seed))" }) + @('tests/borrow-matrix (programs with a hole, and every program outside audit/)'))
         cases = $entries
     }
     [IO.File]::WriteAllText((Join-Path $runDirectory 'plan.json'), ($document | ConvertTo-Json -Depth 8), $utf8)
     Save-ExecutionIdentity $runDirectory (Resolve-Engine)
-    Write-Host "borrow-matrix plan s3: $($entries.Count) case(s) ($(($selections | ForEach-Object { "$($_.name) $($_.cases)" }) -join ', '), store $($core.Count) of which $regressions outside audit/), base $commit, seed $rotating, generator $($document.generatorRevision.Substring(0, 16)) -> $runDirectory"
+    Write-Host "borrow-matrix plan s3: $($entries.Count) case(s) ($(($selections | ForEach-Object { "$($_.name) $($_.cases)" }) -join ', '), store $($core.Count) of which $regressions outside audit/), $S3Shards shards, $Jobs worker(s), base $commit, seed $rotating, generator $($document.generatorRevision.Substring(0, 16)) -> $runDirectory"
 }
 
 # Classifies the outcomes of a planned run and writes its results.json and
-# report.md. The engine that built the cases names itself in engine.json.
-function Invoke-Classify([string] $RunDirectory) {
+# report.md. The engine that built the cases names itself in engine.json. With
+# $Only (a shard of the plan) it classifies only that shard's cases and writes
+# its results.json and report.md into <run>/shard-<n>.
+function Invoke-Classify([string] $RunDirectory, $Only = $null) {
     $planPath = Join-Path $RunDirectory 'plan.json'
     if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) { throw "$RunDirectory holds no plan.json" }
     $plan = Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json -Depth 10
@@ -1027,33 +1098,48 @@ function Invoke-Classify([string] $RunDirectory) {
     if ($engine.engine -cne $script:ExecutionIdentity.compiler.engine -or [IO.Path]::GetFullPath($engine.compiler) -cne [IO.Path]::GetFullPath($script:ExecutionIdentity.compiler.compiler)) { throw 'engine differs from captured execution identity' }
     if ($plan.runnerRevision -cne $script:ExecutionIdentity.runnerRevision -or $plan.generatorRevision -cne $script:ExecutionIdentity.generatorRevision) { throw 'plan differs from captured tool identity' }
     $script:GeneratedRoot = $plan.generatedRoot
-    $cases = @(foreach ($entry in @($plan.cases)) {
+    # Every case belongs to exactly one shard of the plan.
+    $shards = $plan.shards
+    if ($shards -isnot [long] -or $shards -lt 1) { throw "$planPath names no shard count" }
+    foreach ($entry in @($plan.cases)) {
+        if ($entry.PSObject.Properties.Name -notcontains 'shard' -or $entry.shard -isnot [long] -or $entry.shard -lt 0 -or $entry.shard -ge $shards) { throw "the plan's case $($entry.id) has no shard of 0 to $($shards - 1)" }
+    }
+    $selected = @($plan.cases)
+    $reportDirectory = $RunDirectory
+    if ($null -ne $Only) {
+        if ($Only -ge $shards) { throw "the plan has $shards shard(s); there is no shard $Only" }
+        $selected = @($selected | Where-Object { $_.shard -eq $Only })
+        $reportDirectory = Join-Path $RunDirectory "shard-$Only"
+        New-Item -ItemType Directory -Force -Path $reportDirectory | Out-Null
+    }
+    $cases = @(foreach ($entry in $selected) {
             $case = New-MatrixCase $entry.kind $entry.path
             if ($case.id -cne $entry.id) { throw "the plan's case $($entry.id) now reads as $($case.id)" }
             if ($entry.inputSha256 -cne $case.inputSha256) { throw "the plan's input changed: $($entry.id)" }
             $case
         })
-    if (-not $cases.Count) { throw "$planPath lists no case" }
+    if (-not $cases.Count) { throw "$planPath lists no case$(if ($null -ne $Only) { " in shard $Only" })" }
     $failOn = @($plan.failOn)
     foreach ($name in $failOn) { if ($ClassNames -cnotcontains $name) { throw "the plan's failOn names the unknown class '$name'" } }
     $records = @(Read-MatrixRecords $cases (Join-Path $RunDirectory 'cases'))
     $facts = [ordered]@{
         plan = $plan.plan; base = $plan.base; seed = $plan.seed; generatorRevision = $plan.generatorRevision; runnerRevision = $plan.runnerRevision
-        selections = $plan.selections; failOn = $failOn; description = "plan $($plan.plan), base $($plan.base), seed $($plan.seed), generator $("$($plan.generatorRevision)".Substring(0, 16))"
+        selections = $plan.selections; failOn = $failOn; description = "plan $($plan.plan), base $($plan.base), seed $($plan.seed), generator $("$($plan.generatorRevision)".Substring(0, 16))$(if ($null -ne $Only) { ", shard $Only of $shards" })"
     }
+    if ($null -ne $Only) { $facts.shard = $Only; $facts.shards = $shards }
     $identity = $script:ExecutionIdentity.compiler
-    $counts = Write-MatrixReport $records $RunDirectory $identity (Read-Holes) @($plan.sources) $facts
-    if ($WriteSnapshot) { Write-VerdictSnapshot $records $RunDirectory $identity @($plan.sources) }
-    return [pscustomobject]@{ counts = $counts; failing = @($failOn | Where-Object { $counts[$_] }); description = "$($facts.description), runner $("$($plan.runnerRevision)".Substring(0, 16)), compiler $($identity.engine) $($identity.compilerSha256)"; cases = $records.Count }
+    $counts = Write-MatrixReport $records $reportDirectory $identity (Read-Holes) @($plan.sources) $facts
+    if ($WriteSnapshot) { Write-VerdictSnapshot $records $reportDirectory $identity @($plan.sources) }
+    return [pscustomobject]@{ counts = $counts; failing = @($failOn | Where-Object { $counts[$_] }); description = "$($facts.description), runner $("$($plan.runnerRevision)".Substring(0, 16)), compiler $($identity.engine) $($identity.compilerSha256)"; cases = $records.Count; reportDirectory = $reportDirectory }
 }
 
 function Invoke-ClassifyAction {
     if (-not $Output) { throw 'classify needs -Output <run directory>' }
     $runDirectory = Get-RunDirectory
-    $result = Invoke-Classify $runDirectory
+    $result = Invoke-Classify $runDirectory $ShardIndex
     $summary = ($result.counts.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '
     Write-Host "borrow-matrix classify: $($result.cases) case(s), $summary ($($result.description))"
-    Write-Host "report: $(Join-Path $runDirectory 'report.md')"
+    Write-Host "report: $(Join-Path $result.reportDirectory 'report.md')"
     if ($result.failing.Count) { Write-Host "FAIL borrow-matrix: $(($result.failing | ForEach-Object { "$_ $($result.counts[$_])" }) -join ', ')"; exit 1 }
     Write-Host 'PASS borrow-matrix classify'
 }
@@ -1248,6 +1334,31 @@ function Invoke-CompareAction {
 # classify on a synthetic planned run: outcomes of every class, a missing and a
 # malformed outcome, and the plan's failOn. The run lives in the system temporary
 # directory and is removed afterwards.
+# The plan's shards and the default worker count.
+function Test-ShardSelf([scriptblock] $Check) {
+    $case = { param([string] $Id, [string] $TwinOf) [pscustomobject]@{ id = $Id; header = [pscustomobject]@{ twinOf = $TwinOf } } }
+    $cases = @(
+        (& $case 'g/a.buk' $null), (& $case 'g/b-twin.buk' 'b.buk'), (& $case 'g/b.buk' $null), (& $case 'g/c.buk' $null)
+        (& $case 'g/b-twin-twin.buk' 'b-twin.buk'), (& $case 'g/d.buk' $null), (& $case 'g/lost.buk' 'absent.buk'))
+    $entries = @($cases | ForEach-Object { [ordered]@{ id = $_.id } })
+    Set-PlanShards $entries $cases 2
+    $shards = ($entries | ForEach-Object { "$($_.id)=$($_.shard)" }) -join ','
+    & $Check 'plan: twin groups take shards round-robin and a twin shares its base case''s shard' ($shards -ceq 'g/a.buk=0,g/b-twin.buk=1,g/b.buk=1,g/c.buk=0,g/b-twin-twin.buk=1,g/d.buk=1,g/lost.buk=0')
+    Set-PlanShards $entries $cases 1
+    & $Check 'plan: one shard holds every case' (@($entries | Where-Object { $_.shard -ne 0 }).Count -eq 0)
+    $threw = $false
+    try { Set-PlanShards $entries $cases 0 } catch { $threw = $true }
+    & $Check 'plan: a plan needs a shard' $threw
+    # DOTNET_PROCESSOR_COUNT changes what .NET reports, not the logical CPU count the default reads.
+    $probe = "function Get-LogicalProcessorCount {${function:Get-LogicalProcessorCount}}; ""`$(Get-LogicalProcessorCount) `$([Environment]::ProcessorCount)"""
+    $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-NonInteractive', '-Command', $probe) $RepositoryRoot @{ DOTNET_PROCESSOR_COUNT = '1' } 60
+    $counts = @("$($child.stdout)".Trim() -split '\s+')
+    $logical = Get-LogicalProcessorCount
+    & $Check 'jobs: the logical CPU count ignores DOTNET_PROCESSOR_COUNT' ($child.exitCode -eq 0 -and $counts.Count -eq 2 -and [int] $counts[0] -eq $logical -and [int] $counts[1] -eq 1)
+    & $Check 'jobs: the default is half the logical CPUs, at least 1 and at most 8' ((Get-DefaultJobs) -eq [Math]::Max(1, [Math]::Min(8, [int][Math]::Floor($logical / 2))))
+    if ($IsWindows) { & $Check 'jobs: Windows reads NUMBER_OF_PROCESSORS' ($logical -eq [int] $env:NUMBER_OF_PROCESSORS) }
+}
+
 function Test-ClassifySelf([scriptblock] $Check) {
     $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-matrix-selftest-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -1285,9 +1396,9 @@ function Test-ClassifySelf([scriptblock] $Check) {
                 foreach ($key in $outcome.Keys) { $full[$key] = $outcome[$key] }
                 [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ($full | ConvertTo-Json -Depth 4), $utf8)
             }
-            [ordered]@{ id = $case.id; inputSha256 = $case.inputSha256; kind = 'file'; path = $file; directory = $directory; manifest = $null; deps = @() }
+            [ordered]@{ id = $case.id; inputSha256 = $case.inputSha256; kind = 'file'; path = $file; directory = $directory; manifest = $null; deps = @(); shard = 0 }
         }
-        $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 's3'; base = ('0' * 40); seed = 0; generatorRevision = (Get-FileHash (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1')).Hash.ToLowerInvariant(); runnerRevision = (Get-FileHash $PSCommandPath).Hash.ToLowerInvariant(); failOn = $PlanFailOn; generatedRoot = $programs; selections = @(); storeCases = 0; sources = @('selftest'); cases = @($entries) }
+        $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 's3'; base = ('0' * 40); seed = 0; generatorRevision = (Get-FileHash (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1')).Hash.ToLowerInvariant(); runnerRevision = (Get-FileHash $PSCommandPath).Hash.ToLowerInvariant(); failOn = $PlanFailOn; generatedRoot = $programs; selections = @(); storeCases = 0; sources = @('selftest'); shards = 1; cases = @($entries) }
         [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
         $threw = $false
         try { Invoke-Classify $run | Out-Null } catch { $threw = $threw -or $_.Exception.Message -match 'engine\.json' }
@@ -1309,6 +1420,30 @@ function Test-ClassifySelf([scriptblock] $Check) {
         & $Check 'classify: the report names a timed-out case with its limit' ($report -cmatch "(?m)^- \*\*internal-error\*\* ``generated/timed-out\.buk``: .*timed out after $CaseSeconds s")
         & $Check 'classify: the report names the slowest compile and the case limit' ($report.Contains("Slowest compile: $CaseSeconds s (``generated/timed-out.buk``); the case limit is $CaseSeconds s."))
         & $Check 'classify: the report names the plan' ((Get-Content -LiteralPath (Join-Path $run 'report.md') -Raw).Contains('plan s3, base 0000000000000000000000000000000000000000, seed 0'))
+        # Shards: each shard classifies exactly its own cases into shard-<n>, and
+        # the shards' records together are the whole run's.
+        $plan.shards = 2
+        for ($index = 0; $index -lt @($entries).Count; $index++) { $entries[$index].shard = $index % 2 }
+        $plan.cases = @($entries)
+        [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+        $whole = @((Get-Content -LiteralPath (Join-Path $run 'results.json') -Raw | ConvertFrom-Json -Depth 24).cases | ForEach-Object { "$($_.id)=$($_.class)" })
+        $sharded = @(foreach ($shard in 0, 1) {
+                $part = Invoke-Classify $run $shard
+                & $Check "classify -Shard $shard`: only the shard's cases, reported in shard-$shard" ($part.cases -eq @($entries | Where-Object { $_.shard -eq $shard }).Count -and (Test-Path -LiteralPath (Join-Path $run "shard-$shard/report.md")))
+                (Get-Content -LiteralPath (Join-Path $run "shard-$shard/results.json") -Raw | ConvertFrom-Json -Depth 24).cases | ForEach-Object { "$($_.id)=$($_.class)" }
+            })
+        & $Check 'classify -Shard: the shards classify every case once, as the whole run does' ((@($sharded | Sort-Object) -join ';') -ceq (@($whole | Sort-Object) -join ';'))
+        $threw = $false
+        try { Invoke-Classify $run 2 | Out-Null } catch { $threw = $_.Exception.Message.Contains('no shard 2') }
+        & $Check 'classify -Shard: a shard outside the plan is refused' $threw
+        $entries[0].shard = 2
+        $plan.cases = @($entries)
+        [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+        $threw = $false
+        try { Invoke-Classify $run | Out-Null } catch { $threw = $_.Exception.Message.Contains('has no shard') }
+        & $Check 'classify: a case without a shard of the plan is refused' $threw
+        $plan.shards = 1
+        foreach ($entry in $entries) { $entry.shard = 0 }
         foreach ($entry in $entries) {
             $name = [IO.Path]::GetFileNameWithoutExtension($entry.path)
             $plan.cases = @($entry)
@@ -1611,6 +1746,7 @@ function Invoke-SelfTest {
         try { Get-BaseSeed $bad | Out-Null } catch { $threw = $true }
         & $check "seed: '$bad' is refused" $threw
     }
+    Test-ShardSelf $check
     Test-ClassifySelf $check
     Test-ComparisonSelf $check
     Test-CaseLimitSelf $check

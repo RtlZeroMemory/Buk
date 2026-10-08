@@ -8,7 +8,8 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
 - `BorrowMatrixToolTests` (`Category=BorrowMatrix`): generator determinism,
   the sample and triples selections, the runner's compiler-free self-test and
   this store's headers;
-- `BorrowMatrixSampleTests` (`Category=BorrowMatrixSample`): the S3 sample.
+- `BorrowMatrixSampleShard0Tests` to `BorrowMatrixSampleShard3Tests`
+  (`Category=BorrowMatrixSample`): the S3 sample, one class per shard.
 
 - `audit/`: the 518 programs of the [borrow audit](../../roadmap/assessments/borrow-audit-2026-09.md)
   (sections 2, 6 and 7), staged here until the slice that owns each hole turns
@@ -109,7 +110,9 @@ A run writes `results.json` and `report.md` into its directory (default
 wrong code, a tool error, stale mark, false rejection, wrong diagnostic, twin
 mismatch or missing verdict. `-FailOn` can select measurement classes; qualification
 comparison always enforces its complete evidence policy. `-Jobs` sets the workers (default
-half the hardware threads, at most 8): parallel compiles in-process, which reuse
+half the logical CPUs, at least 1 and at most 8; the count comes from the
+operating system, `NUMBER_OF_PROCESSORS` on Windows and `nproc` elsewhere, so
+`DOTNET_PROCESSOR_COUNT` does not lower it): parallel compiles in-process, which reuse
 libraries through the compiler's in-memory memo and attach no persistent cache,
 or worker processes on the command line, each with its own compiler cache under
 `.buk/borrow-matrix/cache`. Neither engine touches the user's cache.
@@ -185,9 +188,12 @@ SEM351 control stays explicitly outside the parameter-mediated model.
 
 ## The S3 sample
 
-`BorrowMatrixSampleTests` runs in every full suite, so in the `tests` step of
-every building S3 profile (`stdlib-core` among them), and alone with
-`test -Filter "Category=BorrowMatrixSample"`. It holds, deterministically:
+The sample runs in every full suite, so in the `tests` step of every building
+S3 profile (`stdlib-core` among them), and alone with
+`test -Filter "Category=BorrowMatrixSample"`. It is one plan in four shards,
+the test classes `BorrowMatrixSampleShard0Tests` to
+`BorrowMatrixSampleShard3Tests`, which xUnit runs as parallel collections. It
+holds, deterministically:
 - the pairwise set of seed 1 (184 cases today), so every pair of dimension
   values is checked on every landing;
 - a sample of 100 distinct programs of the full product (`sample:100`) whose
@@ -236,17 +242,29 @@ The report and the test output name the slowest compile beside the limit.
 
 `borrow-matrix.ps1 plan -Output <new directory>` writes the cases and
 `plan.json` (the base commit, the seed, the generator and runner revisions,
-every selection and case). The test builds and runs every case in-process, as
-the corpus runner does (about two seconds of thread time per case against
-seven from the command line), and writes each outcome in this runner's worker
-format; `borrow-matrix.ps1 classify -Output <directory>` then classifies them,
-writes `results.json` and `report.md` (with the compiler identity: a digest of
-every compiler assembly) and exits 1 on an **internal error, wrong code, a
+the worker count, every selection and case, and each case's shard). The first
+shard test to start writes the plan, once per test process; the others wait
+for it. The plan step checks that the plan holds every hand-written
+regression, that there is one test class per shard, and that the shards are
+non-empty, disjoint and together the plan; a failure there fails every shard.
+The plan gives the shards round-robin to twin groups in plan order (a twin
+shares its base case's shard, so each twin comparison stays within one shard).
+Each shard test builds and runs its cases in-process, as the corpus runner
+does (about two seconds of thread time per case against seven from the
+command line), with the workers that all shards share: at most the plan's
+`jobs` cases build at once, and timed-out compiles in any shard count toward
+`stopAfterTimeouts`. It writes each outcome in this runner's worker format;
+`borrow-matrix.ps1 classify -Output <directory> -Shard <n>` then classifies
+that shard's cases, writes `shard-<n>/results.json` and `shard-<n>/report.md`
+(with the compiler identity: a digest of every compiler assembly; without
+`-Shard`, `classify` judges every case and writes into the run directory) and
+exits 1 on an **internal error, wrong code, a
 tool error, stale known-failure mark, false rejection, wrong diagnostic,
 twin mismatch or missing verdict** (a case without a readable outcome is a
 tool error). Known failures and explicitly unsupported cases stay visible in
-the declared scope. The test prints the plan and the counts
-into its output, which the S3 test evidence (TRX) keeps.
+the declared scope. Each shard test prints the plan and its counts
+into its output, which the S3 test evidence (TRX) keeps. A failed or missing
+shard is a failed test, so the `tests` step fails.
 
 The base commit is `BUK_BORROW_MATRIX_BASE` when set (`validate` and the train
 set it to the candidate's base identity, which the receipt records, and the

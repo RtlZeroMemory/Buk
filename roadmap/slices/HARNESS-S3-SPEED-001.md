@@ -1,0 +1,133 @@
+# HARNESS-S3-SPEED-001: a shorter S3 without a weaker gate
+
+| Field | Value |
+| --- | --- |
+| Lane | H |
+| Minimum review tier | C (the S3 sample is publication evidence; `tools/`) |
+| Depends on | none |
+| Unblocks | faster landings for every later slice |
+| Decisions | HS1, HS2; P1; owner request of 8 October 2026 |
+| Profile | foundation |
+| Status | landed |
+
+## Goal
+
+Bring the S3 wall time down substantially, toward 13–15 minutes, without
+weakening any gate. The tests, assertions and coverage stay the same. So do the
+deterministic borrow-matrix sample (`BUK_BORROW_MATRIX_BASE` reproduces it)
+and the evidence semantics of the receipt.
+
+## Why now
+
+The owner asked for this slice on 8 October 2026 because the ~30-minute S3
+slows every landing. The measurements below come from PR66's S3 receipt and
+TRX (MEMORY-SAFETY-003).
+
+- The S3 took 28.6 min: about 2.5 min of build and 26 min of tests. The tests
+  step ran 7,779 tests on 12 xUnit threads, 11,290 test-seconds in all.
+- Every test except one had finished by minute 16. The p95 was 14.6 min and
+  the p50 8 min.
+- The exception was the borrow-matrix sample, a single Fact that ran for
+  24 min 22 s: "built 3005 case(s) in-process in 1408 s with 1 worker(s)".
+- The cause of the single worker: `tools/borrow-matrix.ps1` derived its default
+  worker count from `[Environment]::ProcessorCount`. That run set the
+  process-local `DOTNET_PROCESSOR_COUNT=1`, so .NET (and so pwsh) reported one
+  CPU on a 16-thread host.
+- Without the sample, the end of the suite was set by serial collections that
+  started late. `CorpusTests1` started at minute 11.9 and ended at 16.1. The
+  corpus shards `CorpusTests3` and `CorpusTests5` ran about 700 s each.
+- Other long single tests:
+  - `ResidualConstructionNativeTests`: two groups, 151 s and 96 s.
+  - `ResidualReplacementNativeTests`: 107 s and 89 s.
+  - The O2 locked-build identity Fact of `OptimizationTests`: 194 s.
+  - The published-artifact engine agreement of `BorrowMatrixToolTests`:
+    164 s. That class took 415 s in all.
+
+## Scope
+
+1. **Worker count from the real logical CPU count.** The default `-Jobs` of
+   `borrow-matrix.ps1` reads the operating system's logical CPU count:
+   - `NUMBER_OF_PROCESSORS` on Windows;
+   - `nproc` on Linux and macOS, falling back to `getconf _NPROCESSORS_ONLN`;
+   - `[Environment]::ProcessorCount` only when neither answers.
+
+   `DOTNET_PROCESSOR_COUNT` therefore does not affect it. The cap is
+   unchanged: half the count, at least 1 and at most 8. `-Jobs` stays the
+   explicit override.
+2. **The S3 sample in shards.**
+   - The plan stays one shared, deterministic plan. Its base, seed and cases
+     are unchanged, and it is written once per test process.
+   - `plan` assigns every case exactly one of four shards (`shards`, and each
+     case's `shard`, schema `buk.borrow-matrix-plan.v2`). Twin groups take
+     shards round-robin in plan order, and a twin shares its base case's shard,
+     so every twin comparison happens within one shard.
+   - The test classes `BorrowMatrixSampleShard0Tests` to
+     `BorrowMatrixSampleShard3Tests` are separate xUnit collections. Each one
+     builds its own shard's cases.
+   - The shards share one worker pool, so at most the plan's `jobs` cases build
+     at once across all of them. Compiles that time out in any shard count
+     toward the plan's `stopAfterTimeouts`.
+   - Each shard classifies its cases with `classify -Shard <n>`, which writes
+     `shard-<n>/results.json` and `shard-<n>/report.md`. The classify gate
+     fails the shard's test on the same classes as before.
+   - The shared plan step asserts the following, and a failure there fails
+     every shard:
+     - the plan holds every hand-written regression;
+     - there is one class per shard, so a missing class fails the other
+       shards;
+     - no shard is empty;
+     - the shards are disjoint and their union is the plan.
+   - A failed or missing shard is therefore a failed test, and the `tests`
+     step fails on it.
+3. **Long serial collections split** into separate xUnit collections, with
+   their bodies and assertions unchanged:
+   - The corpus runs as 16 shards instead of 8 (`CorpusTests0` to
+     `CorpusTests15`). The existing partition test still covers them.
+   - The `set-owned` and `source-free` residual groups get their own classes,
+     `ResidualOwnedReplacementNativeTests` and
+     `ResidualSourceFreeNativeTests`.
+   - The snapshot and published-artifact engine-agreement Facts move out of
+     `BorrowMatrixToolTests` into `BorrowMatrixSnapshotEngineTests` and
+     `BorrowMatrixArtifactEngineTests`.
+4. **Determinism.** A new tool test builds one fake-compiler plan with 1 and
+   with 4 workers, and as two shards that share 3 workers. It checks that the
+   recorded outcomes are byte for byte equal. The runner's self-test checks
+   the shard assignment, twin grouping included, and `classify -Shard`.
+5. **Documents:**
+   - the validation policy's borrow-matrix sample paragraph, with a note on the
+     worker count;
+   - `tests/borrow-matrix/README.md`;
+   - the comments in `tools/buk.ps1` and `tools/borrow-matrix.ps1`;
+   - the corpus and test-suite mapping documents;
+   - the shard count in `CONTEXT.md` and `CLAUDE.md`.
+
+Out of scope, recorded as a measured follow-up: raising `maxParallelThreads`
+(12) in `xunit.runner.json`. The 12 xUnit threads, the sample's workers and
+the child processes of the native tests already saturate the 16 logical CPUs.
+A change there needs a full-suite measurement. The O2 locked-build Fact
+(194 s) stays one Fact: its iterations share one package lock, and each
+profile's stale-lock check depends on the previous profile's lock, so it
+cannot be split without rewriting the body. Its class started at minute 0 and
+ended at 5.8 in the measured run.
+
+## Acceptance
+
+1. With `DOTNET_PROCESSOR_COUNT=1` in the environment, the default worker
+   count still comes from the real logical CPU count (runner self-test).
+2. Every planned case is built and classified exactly once across the four
+   shards. The shard union equals the plan and the shards are disjoint
+   (asserted in the shared plan step).
+3. A failing shard fails its test. A missing shard class fails the other
+   shards.
+4. The outcomes are equal for 1 worker, 4 workers and two shards that share
+   3 workers.
+5. Test-step estimate: about 13.6 min at 12 threads, which is the floor set by
+   the 9,828 test-seconds outside the sample. S3 should then take about
+   16–17 min. The coordinator measures the real number at this slice's S3.
+
+## Measurements
+
+These runs used the harness from this slice's worktree with
+`pwsh ./tools/buk.ps1 test -Filter ...`, without `DOTNET_PROCESSOR_COUNT`, on
+the shared host (16 logical CPUs, other lanes active). The results are filled
+in below.

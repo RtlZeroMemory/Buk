@@ -235,14 +235,21 @@ Compile-only acceptance cannot replace execution, and an exit code alone never
 relabels a failure as success.
 
 **The borrow-matrix sample.** Every full suite, and so the `tests` step of every
-building profile, runs `BorrowMatrixSampleTests`, a bounded, deterministic
+building profile, runs the four shard classes `BorrowMatrixSampleShard0Tests`
+to `BorrowMatrixSampleShard3Tests` of one bounded, deterministic
 sample of the borrow matrix
 ([BORROW-MATRIX-001](../roadmap/slices/BORROW-MATRIX-001.md) part 2): the
 pairwise set of a fixed seed, 100 programs of the full product seeded by the
 base commit, every stored known-hole program and every hand-written
 regression of the store. It fails on an internal error (a case whose compile
 exceeds the case limit is one), wrong code, a case it could not judge or a
-stale known-failure mark. `validate` and the train set
+stale known-failure mark. One plan, written once per test process, gives every
+case exactly one shard; each shard builds and classifies its cases, and a
+failed or missing shard fails the `tests` step. The sample's worker count
+comes from the machine's real logical CPU count (`NUMBER_OF_PROCESSORS` on
+Windows, `nproc` elsewhere), not from .NET's processor count, which
+`DOTNET_PROCESSOR_COUNT` overrides; the shards share those workers.
+`validate` and the train set
 `BUK_BORROW_MATRIX_BASE` to the candidate's base identity, so the receipt's
 base reproduces the sample ([format and commands](../tests/borrow-matrix/README.md#the-s3-sample)).
 The rest of the matrix runs on demand only; there is no scheduled run.

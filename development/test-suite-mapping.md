@@ -71,9 +71,9 @@ stayed in their previous type.
 | `NativeExecutionTests` | `NativeStartupTests` | `native` | startup argument views respect startup and snapshot lifetimes; startup argument consumer uses successful rejected and early-exit pattern inputs |
 | `NativeExecutionTests` | `NativePublishedReaderTests` | `native` | generic inherent Reader adapter preserves distinct errors through published IO; returned and stored backing stay independent through published generic carriers; whole Change retention agrees through published Reader capsules; ReadExact transports owned reader errors through published capsules; multiple direct public dependencies compile and link once |
 | `NativeExecutionTests` | `NativeWriteFailureTests` | `native` | WriteAll and Copy preserve owned failure payloads after progress; Output Writer reports invalid stdout and empty WriteAll never invokes its writer; From Take preserves Copy reuse unless explicitly taken; native failure barriers precede one conversion and identity bypasses From; From result cannot borrow storage from its consumed source |
-| `NativeCollectionTests` | `ResidualReplacementNativeTests`, `ResidualExitNativeTests`, `ResidualCaptureNativeTests`, `ResidualOperandNativeTests`, `ResidualConstructionNativeTests` | `native` | owned collections discharge residual resource payloads (see below) |
+| `NativeCollectionTests` | `ResidualReplacementNativeTests`, `ResidualOwnedReplacementNativeTests`, `ResidualExitNativeTests`, `ResidualCaptureNativeTests`, `ResidualOperandNativeTests`, `ResidualConstructionNativeTests`, `ResidualSourceFreeNativeTests` | `native` | owned collections discharge residual resource payloads (see below) |
 | `OptimizationTests` | `OptimizationConsumerTests` | `optimization` | O2 preserves representative range collection and file consumers |
-| *(new)* | `CorpusTests0` … `CorpusTests7` | `corpus` | corpus case, one row per `tests/corpus` file; eight shards that run in parallel (each takes every eighth case) |
+| *(new)* | `CorpusTests0` … `CorpusTests15` | `corpus` | corpus case, one row per `tests/corpus` file; sixteen shards that run in parallel (each takes every sixteenth case) |
 
 A theory whose rows were divided between two classes keeps one body in a
 shared case module (`ThreadMixedCaptureCase`, `ThreadScopeSplitCase`,
@@ -96,6 +96,6 @@ were private `let` helpers of the runtime classes.
 - `SemanticTests.fs` → header/resource/foundation/must-drop files, with foundation native cases split by domain.
 - `MemoryBorrowTests.fs` → explanation, primitive memory, borrow relations, plus native borrow execution.
 - `BackendTests.fs` → backend LLVM vs semantic closure.
-- `NativeResidualPayloadTests.fs` holds `ResidualPayloadCases` and its five shard classes.
+- `NativeResidualPayloadTests.fs` holds `ResidualPayloadCases` and its seven shard classes.
 
 Category, HostileTestId and PrimitiveEvidence attributes are unchanged.
