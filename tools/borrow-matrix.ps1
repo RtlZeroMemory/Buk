@@ -1356,10 +1356,14 @@ function Test-ShardSelf([scriptblock] $Check) {
     $threw = $false
     try { Set-PlanShards @($cycle | ForEach-Object { [ordered]@{ id = $_.id } }) $cycle 2 } catch { $threw = $_.Exception.Message.Contains('form a cycle') }
     & $Check 'plan: twins that form a cycle are refused' $threw
-    foreach ($action in 'run', 'plan', 'snapshot') {
-        $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, $action, '-Shard', '1', '-Output', (Join-Path ([IO.Path]::GetTempPath()) 'buk-borrow-matrix-unused')) $RepositoryRoot @{} 60
-        & $Check "$action refuses -Shard" ($child.exitCode -ne 0 -and $child.stderr.Contains('-Shard selects the shard that classify judges'))
+    $unused = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-matrix-shard-refusal-' + [guid]::NewGuid().ToString('N'))
+    try {
+        foreach ($action in 'run', 'plan', 'snapshot') {
+            $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, $action, '-Shard', '1', '-Output', $unused) $RepositoryRoot @{} 60
+            & $Check "$action refuses -Shard" ($child.exitCode -ne 0 -and $child.stderr.Contains('-Shard selects the shard that classify judges'))
+        }
     }
+    finally { if (Test-Path -LiteralPath $unused) { Remove-Item -LiteralPath $unused -Recurse -Force } }
     # DOTNET_PROCESSOR_COUNT changes what .NET reports, not the logical CPU count the default reads.
     $probe = "function Get-LogicalProcessorCount {${function:Get-LogicalProcessorCount}}; ""`$(Get-LogicalProcessorCount) `$([Environment]::ProcessorCount)"""
     $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-NonInteractive', '-Command', $probe) $RepositoryRoot @{ DOTNET_PROCESSOR_COUNT = '1' } 60
