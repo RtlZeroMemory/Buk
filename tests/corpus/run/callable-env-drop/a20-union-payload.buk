@@ -1,7 +1,8 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM321 @ 12:23
-// K37 A20: a closure that owns a Box capture cannot become a case payload; the union's cleanup would drop it without running its environment's.
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001 (moved from the K37 A20 cells, SEM321 there): a closure that owns a Box
+// capture, kept as a case payload, is reclaimed with the union (a leak exits 103).
 module Main;
 type Work = func take(): i32;
 func Read(take b: Box[i32]): i32 { return b.IntoInner(); }

@@ -1995,6 +1995,13 @@ module CallableContract =
 
     let mustDropRoot (contract: CallableContract) = contract.MustDrop
 
+    /// Whether a callable type is a storage owner (CE1): an unmarked `func take` value owns an
+    /// obligation-free environment, which every end of its ownership other than invocation
+    /// reclaims through the descriptor's cleanup word. A repeatable value is borrow-only; a
+    /// `must_drop` one is disposed of explicitly.
+    let storageRoot (contract: CallableContract) =
+        contract.Invocation = Take && not contract.MustDrop
+
     let hasResultFact (contract: CallableContract) =
         RelationDescriptor.relations contract.Relations
         |> List.exists (function

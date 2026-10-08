@@ -720,14 +720,13 @@ module internal ConformanceBinding =
 
                 ownerPrefix @ methodArguments)
 
-    // Construct the already-admitted private default-Noop witness from IDs the
-    // module allocated after merging ordinary bodies. The Take payload is safely
-    // disposable by the prior conformance admission; this body returns Unit and
-    // introduces no allocator, cleanup, execution or hidden ownership machinery.
-    // The compiler-owned zero-state witness. Its Take parameter is disposed of on return:
-    // a `must_drop` callable payload through its environment cleanup (`callableDisposal`, a
-    // `use` of the parameter, which lowers to a retiring MirCallableDischarge; CE5), and
-    // any other admitted payload carries nothing to dispose of.
+    // The compiler-owned zero-state witness of an already-admitted default-Noop conformance,
+    // built from IDs the module allocated after merging ordinary bodies. It returns Unit and
+    // introduces no allocator, execution or hidden ownership machinery. Its Take parameter is
+    // disposed of on return (CE5): a `must_drop` callable payload through its environment
+    // cleanup (`callableDisposal`, a `use` of the parameter, which lowers to a retiring
+    // MirCallableDischarge); an unmarked callable payload is a storage owner that the exit's
+    // storage reclaim releases (CE1); any other admitted payload carries nothing to dispose of.
     let defaultNoopImplementation
         unitType
         conformanceId

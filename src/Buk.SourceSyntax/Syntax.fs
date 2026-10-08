@@ -1556,16 +1556,31 @@ module Parser =
         let identifier text =
             at Identifier && (current ()).Text = text
 
+        // A callable type starts with `func`, possibly after `unsafe` and the contextual prefix
+        // words (`scoped`, `escaping`, `must_drop`, `noalloc`, `nonblocking`, `no_panic`,
+        // `no_trap`), in any order: the signature parser reports a misordered or repeated prefix
+        // (SYN179). The prefix words stay ordinary identifiers elsewhere, so a run of them is a
+        // callable start only when `func` follows it.
         let callableStart () =
-            at FuncKeyword
-            || at UnsafeKeyword
-            || identifier "scoped"
-            || identifier "escaping"
-            || identifier "must_drop"
-            || identifier "noalloc"
-            || identifier "nonblocking"
-            || identifier "no_panic"
-            || identifier "no_trap"
+            let prefix (token: Token) =
+                token.Kind = UnsafeKeyword
+                || (token.Kind = Identifier
+                    && (match token.Text with
+                        | "scoped"
+                        | "escaping"
+                        | "must_drop"
+                        | "noalloc"
+                        | "nonblocking"
+                        | "no_panic"
+                        | "no_trap" -> true
+                        | _ -> false))
+
+            let rec scan offset =
+                position + offset < tokens.Length
+                && (tokens[position + offset].Kind = FuncKeyword
+                    || (prefix tokens[position + offset] && scan (offset + 1)))
+
+            scan 0
 
         let parseInvocation () =
             if at ChangeKeyword then

@@ -646,7 +646,7 @@ type SemanticClosureTests() =
             Assert.Equal("SEM019", problem.Id)
 
             Assert.Equal<string list>(
-                [ "note: a must_drop callable may carry cleanup obligations; 'func take(): i32' admits only obligation-free environments" ],
+                [ "a must_drop callable may carry cleanup obligations; 'func take(): i32' admits only obligation-free environments" ],
                 problem.Notes
             )
         | Ok _ -> failwith "a must_drop value narrowed to an unmarked callable type"

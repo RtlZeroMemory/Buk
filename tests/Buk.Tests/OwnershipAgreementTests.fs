@@ -491,11 +491,11 @@ type OwnershipAgreementTests() =
         for KeyValue(name, kind) in semantic do
             let semanticRoot =
                 OwnershipObligations.semanticRepresentation kind false
-                |> OwnershipObligations.storageOwnerRoot
+                |> OwnershipObligations.builtinStorageOwner
 
             let mirRoot =
                 MirFacts.ownershipRepresentation mir[name] false
-                |> OwnershipObligations.storageOwnerRoot
+                |> OwnershipObligations.builtinStorageOwner
 
             Assert.Equal(semanticRoot, mirRoot)
             Assert.Equal(List.contains name [ "Box"; "List"; "OwnedArray" ], semanticRoot)

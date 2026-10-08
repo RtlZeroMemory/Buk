@@ -30,7 +30,6 @@ type internal LocalBinding =
       // somewhere in this body", which the whole-body borrowed-binding rule needs.
       mutable Transferred: bool
       mutable NoopEvidence: BoundExpression option
-      mutable CallableEnvironmentObligation: bool
       // Where the source introduced the binding, for diagnostics located at it;
       // closure-frame shadows carry none.
       Origin: TextRange option }
@@ -228,7 +227,6 @@ module internal BodyState =
                   Retirements = 0
                   Transferred = false
                   NoopEvidence = None
-                  CallableEnvironmentObligation = false
                   Origin = Some range }
             )
 
@@ -327,7 +325,6 @@ module internal BodyState =
               Retirements = 0
               Transferred = false
               NoopEvidence = None
-              CallableEnvironmentObligation = false
               Origin = Some range }
         )
 
@@ -429,7 +426,6 @@ module internal BodyState =
               Retirements = 0
               Transferred = false
               NoopEvidence = None
-              CallableEnvironmentObligation = false
               Origin = None }
 
     // A closure temporarily replaces these context fields, not the semantic

@@ -2510,7 +2510,13 @@ module internal MirTransforms =
                                         MirCanonicalFieldCleanup(field, capture.Type),
                                         MirClosureStaticCleanup(field, capture.Type, target)
                                     )
-                                | Some _, None when takeCallableTypes.Contains capture.Type ->
+                                // A `must_drop` callable capture is disposed of by its cleanup
+                                // word as an action; an unmarked one is a storage owner, which
+                                // the plan's Reclaims reclaim (CE1).
+                                | Some _, None when
+                                    takeCallableTypes.Contains capture.Type
+                                    && not (storageOwnerTypes.Contains capture.Type)
+                                    ->
                                     Some(
                                         order,
                                         MirCanonicalFieldCleanup(field, capture.Type),

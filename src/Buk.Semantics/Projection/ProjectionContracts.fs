@@ -131,6 +131,19 @@ type TypeDeclarationContract =
       Cases: CaseContract list
       IntegerRepresentation: StableKey option }
 
+[<RequireQualifiedAccess>]
+module internal CallableShapeContract =
+    /// The identity flags of a projected callable shape (StableIdentity.callableTypeIdentity).
+    let identityFlags (shape: CallableShapeContract) : CallableIdentityFlags =
+        { UnsafeCallerObligation = shape.UnsafeCallerObligation
+          Scoped = shape.Scoped
+          Escaping = shape.Escaping
+          MustDrop = shape.MustDrop
+          NoAlloc = shape.NoAlloc
+          NonBlocking = shape.NonBlocking
+          NoPanic = shape.NoPanic
+          NoTrap = shape.NoTrap }
+
 /// The ownership roots a callable type's contract implies (CE2): a `func take`
 /// callable is MoveOnly, and a `must_drop` one is a MustDrop (and MoveOnly) root.
 /// The import derives a callable type's roots here instead of trusting the shape,

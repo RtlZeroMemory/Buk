@@ -1258,7 +1258,9 @@ module internal HirTypes =
                     | None -> isCopy typeId
                     | Some definition ->
                         match definition.Kind with
-                        | HirCallable _
+                        // An unmarked callable is reclaimed as storage (CE1); a `must_drop`
+                        // one is MustDrop, rejected above.
+                        | HirCallable _ -> true
                         | HirShared _
                         | HirWeak _
                         | HirErasedInterface _ -> false

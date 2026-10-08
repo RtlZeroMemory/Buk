@@ -172,6 +172,33 @@ module StableKey =
         else
             Some root
 
+/// The contract flags that enter a callable type's structural identity, in identity order.
+/// The semantic contract (`ofContract`) and the projected shape
+/// (`CallableShapeContract.identityFlags`) both build it, so one record carries them to
+/// `StableIdentity.callableTypeIdentity` and a new flag is one field, not another
+/// positional argument at every caller.
+type internal CallableIdentityFlags =
+    { UnsafeCallerObligation: bool
+      Scoped: bool
+      Escaping: bool
+      MustDrop: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      NoPanic: bool
+      NoTrap: bool }
+
+[<RequireQualifiedAccess>]
+module internal CallableIdentityFlags =
+    let ofContract (contract: CallableContract) : CallableIdentityFlags =
+        { UnsafeCallerObligation = contract.UnsafeCallerObligation
+          Scoped = contract.Scoped
+          Escaping = contract.Escaping
+          MustDrop = contract.MustDrop
+          NoAlloc = contract.NoAlloc
+          NonBlocking = contract.NonBlocking
+          NoPanic = contract.NoPanic
+          NoTrap = contract.NoTrap }
+
 [<RequireQualifiedAccess>]
 module internal StableIdentity =
     let declarationKey package moduleName kind name =
@@ -399,14 +426,7 @@ module internal StableIdentity =
         |> Result.defaultWith invalidOp
 
     let callableTypeIdentity
-        (unsafeCallerObligation: bool)
-        (scoped: bool)
-        (escaping: bool)
-        (mustDrop: bool)
-        (noAlloc: bool)
-        (nonBlocking: bool)
-        (noPanic: bool)
-        (noTrap: bool)
+        (flags: CallableIdentityFlags)
         (invocation: PassingMode)
         (parameterModes: PassingMode list)
         referencedTypes
@@ -428,14 +448,14 @@ module internal StableIdentity =
 
         String.concat
             "|"
-            [ string unsafeCallerObligation
-              string scoped
-              string escaping
-              string mustDrop
-              string noAlloc
-              string nonBlocking
-              string noPanic
-              string noTrap
+            [ string flags.UnsafeCallerObligation
+              string flags.Scoped
+              string flags.Escaping
+              string flags.MustDrop
+              string flags.NoAlloc
+              string flags.NonBlocking
+              string flags.NoPanic
+              string flags.NoTrap
               string invocation
               String.concat "," (parameterModes |> List.map string)
               String.concat "," (referencedTypes |> List.map StableKey.value)

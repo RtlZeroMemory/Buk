@@ -4168,16 +4168,31 @@ module internal DeclarationCompletion =
             typeId
         |> OwnershipObligations.isNoopSafe
 
+    // CE5's value proof over the environment classifier (CE4). The default-noop evidence
+    // carries no MustDrop scope, so every type parameter fails closed as a MustDrop root.
     and expressionObligationFree
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         expression
         =
-        OwnershipObligations.expressionIsNoopSafe
-            (SemanticTypeCatalog.parameters state.TypeCatalog
-             |> Seq.map _.TypeId
-             |> Set.ofSeq)
-            (tryObligationDefinition state bindInitializer)
+        let parameters =
+            SemanticTypeCatalog.parameters state.TypeCatalog
+            |> Seq.map _.TypeId
+            |> Set.ofSeq
+
+        OwnershipObligations.expressionObligationFree
+            (OwnershipObligations.environmentCaptureObligation
+                (OwnershipObligations.isCopyScalar state.Builtins)
+                (fun typeId ->
+                    if parameters.Contains typeId then
+                        Some OwnershipObligations.mustDropParameterShape
+                    else
+                        match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
+                        | Some array ->
+                            Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
+                        | None ->
+                            (tryObligationDefinition state bindInitializer) typeId
+                            |> Option.map OwnershipObligations.semanticCleanupShape))
             expression
 
     and scopedCarrier (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
@@ -4520,10 +4535,14 @@ module internal DeclarationCompletion =
         arguments
         (payloadEvidence: BoundExpression list)
         =
+        // CE5: an unmarked callable payload is obligation-free by its type contract, for
+        // one-shot boundaries and slots alike; a `must_drop` one needs the value proof at a
+        // one-shot boundary (no evidence for a slot).
         let payloadAdmitted =
             match arguments with
             | [ payload ] ->
                 match (tryObligationDefinition state bindInitializer) payload with
+                | Some { Kind = CallableType contract } when not contract.MustDrop -> true
                 | Some { Kind = CallableType _ } ->
                     not payloadEvidence.IsEmpty
                     && (payloadEvidence |> List.forall (expressionObligationFree state bindInitializer))

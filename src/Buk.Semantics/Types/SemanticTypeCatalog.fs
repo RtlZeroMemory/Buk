@@ -871,14 +871,7 @@ module SemanticTypeCatalog =
 
                             let identity =
                                 StableIdentity.callableTypeIdentity
-                                    contract.UnsafeCallerObligation
-                                    contract.Scoped
-                                    contract.Escaping
-                                    contract.MustDrop
-                                    contract.NoAlloc
-                                    contract.NonBlocking
-                                    contract.NoPanic
-                                    contract.NoTrap
+                                    (CallableIdentityFlags.ofContract contract)
                                     contract.Invocation
                                     contract.ParameterModes
                                     referenced

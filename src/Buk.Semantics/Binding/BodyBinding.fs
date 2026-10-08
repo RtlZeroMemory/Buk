@@ -1483,6 +1483,27 @@ module internal BodyBinding =
                       Origin = value.Origin }
                 | _ -> value
 
+            // The source declaration of each parameter slot of `target` (the receiver has none), for
+            // diagnostics that name where an argument's expected type is declared. An imported
+            // header's syntax is synthetic and gives none.
+            let headerParameterOrigins (target: FunctionHeader) =
+                let declared (range: TextRange) =
+                    if SyntheticOrigin.isSynthetic range then
+                        None
+                    else
+                        Some range
+
+                (if target.HasReceiver then [ None ] else [])
+                @ (target.Syntax.Parameters |> List.map (_.Range >> declared))
+
+            // The source declaration of a field of a type, when the type is declared in this
+            // package's source (an imported field's origin is synthetic).
+            let fieldOrigin (field: SemanticField) =
+                if SyntheticOrigin.isSynthetic field.Origin then
+                    None
+                else
+                    Some field.Origin
+
             let withExpectedOrigin origin action =
                 let previous = bodyState.ExpectedOrigin
                 bodyState.ExpectedOrigin <- origin
@@ -1636,7 +1657,10 @@ module internal BodyBinding =
                             | None -> isCopy typeId
                             | Some definition ->
                                 match definition.Kind with
-                                | CallableType _
+                                // An unmarked callable's environment is obligation-free: its old
+                                // value is reclaimed as storage (CE1). A `must_drop` one is
+                                // MustDrop, rejected above.
+                                | CallableType _ -> true
                                 | SharedType _
                                 | WeakType _
                                 | ErasedInterfaceType _ -> false
@@ -1671,9 +1695,9 @@ module internal BodyBinding =
                     expectedContract.MustDrop <> actualContract.MustDrop
                     ->
                     if actualContract.MustDrop then
-                        [ $"note: a must_drop callable may carry cleanup obligations; '{describeType expected}' admits only obligation-free environments" ]
+                        [ $"a must_drop callable may carry cleanup obligations; '{describeType expected}' admits only obligation-free environments" ]
                     else
-                        [ $"note: a change slot keeps its callable type exactly; '{describeType actual}' does not widen to '{describeType expected}' there" ]
+                        [ $"a change slot keeps its callable type exactly; '{describeType actual}' does not widen to '{describeType expected}' there" ]
                 | _ -> []
 
             let isNeverType typeId =
@@ -1960,7 +1984,6 @@ module internal BodyBinding =
 
             let requiresConsistentOwnership (local: LocalBinding) =
                 isMustDrop local.Type
-                || local.CallableEnvironmentObligation
                 || (not bodyState.BodyIsCleanup
                     && bodyState.BodyParameters
                        |> List.exists (fun parameter ->
@@ -2912,16 +2935,6 @@ module internal BodyBinding =
                 tryDefinition typeId
                 |> Option.orElseWith (fun () -> TypeDefinitions.bodyBuiltinObligation builtins typeId)
 
-            let owningClosureEnvironment expression =
-                BoundFlow.owningClosureCandidates expression
-                |> Seq.exists (fun candidate ->
-                    not (
-                        OwnershipObligations.expressionIsNoopSafe
-                            (header.GenericParameters |> List.map _.TypeId |> Set.ofList)
-                            tryObligationDefinition
-                            candidate
-                    ))
-
             // A type parameter of this body, or an associated type projected from one.
             let isTemplateParameter =
                 let parameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
@@ -2992,44 +3005,47 @@ module internal BodyBinding =
             // SEM418, the one conversion owner (CE2, CE8): the closed thunk of closure function
             // `functionId` receiving the callable type `expected`. `permitted` says whether the
             // target admits obligations (a `must_drop` type). Every obligation-class capture needs
-            // a canonical cleanup, whatever the target.
+            // a canonical cleanup, whatever the target, so all of them are checked for one before
+            // the permission is: the first capture without one is the "no canonical cleanup"
+            // variant; otherwise an unmarked target reports the first obligation-class capture.
+            // Every closure this body binds records its Take captures (possibly none), so a
+            // missing entry is an invariant failure, never an obligation-free environment.
             let closureEnvironmentProblem (expectedText: string) permitted functionId =
-                match bodyState.ClosureTakeCaptures.TryGetValue functionId with
-                | true, captures ->
-                    captures
-                    |> List.tryFind (_.Type >> captureObligation)
-                    |> Option.bind (fun capture ->
-                        let described = describeType capture.Type
+                let obligations =
+                    match bodyState.ClosureTakeCaptures.TryGetValue functionId with
+                    | true, captures -> captures |> List.filter (_.Type >> captureObligation)
+                    | _ -> invalidOp "SEM418 closure environment has no recorded Take captures"
 
-                        if not (captureHasCanonicalCleanup capture.Type) then
-                            Some
-                                { diagnostic
-                                      "SEM418"
-                                      bodyTree
-                                      capture.Witness
-                                      $"closure environment takes '{capture.Name}' ({described}), which has no canonical cleanup, so no callable type can hold it" with
-                                    Notes =
-                                        [ $"help: consume '{capture.Name}' before creating the closure, or pass it to the closure as an argument" ] }
-                        elif permitted then
-                            None
-                        else
-                            let help =
-                                $"help: declare it `must_drop` (for example `{mustDropExample expectedText}`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep '{capture.Name}' outside the closure"
+                match obligations |> List.tryFind (_.Type >> captureHasCanonicalCleanup >> not) with
+                | Some capture ->
+                    Some
+                        { diagnostic
+                              "SEM418"
+                              bodyTree
+                              capture.Witness
+                              $"closure environment takes '{capture.Name}' ({describeType capture.Type}), which has no canonical cleanup, so no callable type can hold it" with
+                            Notes =
+                                [ $"help: consume '{capture.Name}' before creating the closure, or pass it to the closure as an argument" ] }
+                | None when permitted -> None
+                | None ->
+                    obligations
+                    |> List.tryHead
+                    |> Option.map (fun capture ->
+                        let help =
+                            $"help: declare it `must_drop` (for example `{mustDropExample expectedText}`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep '{capture.Name}' outside the closure"
 
-                            Some
-                                { diagnostic
-                                      "SEM418"
-                                      bodyTree
-                                      capture.Witness
-                                      $"closure environment takes '{capture.Name}' ({described}), which carries a cleanup obligation{captureObligationPath capture}; the expected callable type '{expectedText}' admits only obligation-free environments" with
-                                    Related =
-                                        bodyState.ExpectedOrigin
-                                        |> Option.map (fun origin ->
-                                            { Span = origin
-                                              Label = "the expected type is declared here" })
-                                        |> Option.toList
-                                    Notes = [ help ] })
-                | _ -> None
+                        { diagnostic
+                              "SEM418"
+                              bodyTree
+                              capture.Witness
+                              $"closure environment takes '{capture.Name}' ({describeType capture.Type}), which carries a cleanup obligation{captureObligationPath capture}; the expected callable type '{expectedText}' admits only obligation-free environments" with
+                            Related =
+                                bodyState.ExpectedOrigin
+                                |> Option.map (fun origin ->
+                                    { Span = origin
+                                      Label = "the expected type is declared here" })
+                                |> Option.toList
+                            Notes = [ help ] })
 
             // The environment check where a trusted concurrency surface retypes the closed work of
             // closure function `functionId` to its declared callable parameter type
@@ -3041,37 +3057,6 @@ module internal BodyBinding =
                     | Some problem -> Error problem
                     | None -> Ok()
                 | _ -> Ok()
-
-            // Only invocation or a `use` binding discharges an ownership-bearing closure
-            // environment (SEM321). A field, case payload, element or storage owner holding
-            // one would drop it with the aggregate, and that cleanup never runs the
-            // environment's, so the value is rejected where it is stored, as an assignment
-            // of it is. A `let` local carrying such an environment is the same value.
-            let storedClosureProblem (value: BoundExpression) =
-                let obligationLocal =
-                    BoundFlow.movedLocal value
-                    |> Option.exists (fun localId ->
-                        bodyState.Locals.Values
-                        |> Seq.exists (fun local -> local.Id = localId && local.CallableEnvironmentObligation))
-
-                if obligationLocal || owningClosureEnvironment value then
-                    Some(
-                        diagnostic
-                            "SEM321"
-                            bodyTree
-                            value.Origin
-                            "ownership-bearing closure environment cannot be stored in an aggregate or storage owner; invoke it or bind it with use"
-                    )
-                else
-                    None
-
-            // A construction that stores such a closure among its components is rejected.
-            let storedClosureResult (result: Result<BoundExpression, Diagnostic>) =
-                result
-                |> Result.bind (fun expression ->
-                    match BoundFlow.storedComponents expression |> List.tryPick storedClosureProblem with
-                    | Some problem -> Error problem
-                    | None -> Ok expression)
 
             let rec bindRepeatedCallback
                 (range: TextRange)
@@ -3967,7 +3952,7 @@ module internal BodyBinding =
                         | _ -> ()
                     | _ -> ()
 
-                    storedClosureResult result
+                    result
 
             and bindBinary range (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
                 match operator with
@@ -4425,6 +4410,7 @@ module internal BodyBinding =
                     (boundReceiver: BoundExpression option)
                     (inferredCall: (FunctionHeader * TypeId option list * TypeId option) option)
                     (callConstraints: SemanticConstraint list)
+                    (parameterOrigins: TextRange option list)
                     (name: Token)
                     (parameterNames: string list)
                     (parameterRoles: ParameterRole list)
@@ -4680,10 +4666,17 @@ module internal BodyBinding =
                                     { problem with
                                         Related = problem.Related @ defaults })
 
-                        // A selected slot owns its expected type; the enclosing
-                        // result annotation is not the argument's source origin.
+                        // A selected slot owns its expected type: its origin is the parameter's
+                        // declaration when the callee is declared in this package's source, never
+                        // the enclosing result annotation.
                         let bindArgument index mode typeId syntax =
-                            withExpectedOrigin None (fun () -> bindArgumentCore index mode typeId syntax)
+                            let origin =
+                                if parameterOrigins.Length = parameterTypes.Length then
+                                    parameterOrigins[index]
+                                else
+                                    None
+
+                            withExpectedOrigin origin (fun () -> bindArgumentCore index mode typeId syntax)
 
                         let boundValues = ResizeArray<BoundExpression>()
 
@@ -4827,7 +4820,7 @@ module internal BodyBinding =
                             else
                                 Ok values)
 
-                let bindArguments = bindArgumentsWithConstraints None None []
+                let bindArguments = bindArgumentsWithConstraints None None [] []
 
                 // Hidden-address MutView methods use the existing authenticated payload
                 // read/store route. Set retires the old owner; Replace returns that owner.
@@ -4963,6 +4956,7 @@ module internal BodyBinding =
                             boundReceiver
                             None
                             target.Constraints
+                            (headerParameterOrigins target)
                             name
                             target.ParameterNames
                             target.ParameterRoles
@@ -5140,6 +5134,7 @@ module internal BodyBinding =
                                     boundReceiver
                                     (Some(target, explicitArguments, expectedResult))
                                     target.Constraints
+                                    (headerParameterOrigins target)
                                     name
                                     target.ParameterNames
                                     target.ParameterRoles
@@ -5381,6 +5376,7 @@ module internal BodyBinding =
                         boundReceiver
                         None
                         []
+                        []
                         name
                         parameterNames
                         parameterRoles
@@ -5459,6 +5455,7 @@ module internal BodyBinding =
                                 receiver
                                 (Some(target, omitted, expectedResult))
                                 target.Constraints
+                                (headerParameterOrigins target)
                                 name
                                 parameterNames
                                 parameterRoles
@@ -9892,7 +9889,9 @@ module internal BodyBinding =
                         ConstructionBinding.prepareProduct bodyTree range fields definition opaqueLocal
                         |> Result.bind (fun (_, fields) ->
                             fields
-                            |> List.map (fun (field, syntax) -> field, bindTransfer field.Type syntax)
+                            |> List.map (fun (field, syntax) ->
+                                field,
+                                withExpectedOrigin (fieldOrigin field) (fun () -> bindTransfer field.Type syntax))
                             |> ConstructionBinding.collectFields
                             |> Result.bind (fun values ->
                                 ConstructionBinding.completeProduct
@@ -11209,21 +11208,6 @@ module internal BodyBinding =
 
             and bindStatementSequence (loopDepth: int) (statements: StatementSyntax list) : BoundStatement list =
                 let bound = ResizeArray<BoundStatement>()
-                let mutable pending = None
-
-                let requireDischarge () =
-                    pending
-                    |> Option.iter (fun (local: LocalBinding, range) ->
-                        if local.Available then
-                            bodyState.Errors.Add(
-                                diagnostic
-                                    "SEM321"
-                                    bodyTree
-                                    range
-                                    "ownership-bearing closure environment requires immediate discharge or use"
-                            ))
-
-                    pending <- None
 
                 for statement in statements do
                     let beforeErrors = bodyState.Errors.Count
@@ -11237,23 +11221,10 @@ module internal BodyBinding =
                         bodyState.IncompleteFlow <- true
 
                     match statement, next with
-                    | ConstantStatement _, None when bodyState.Errors.Count = beforeErrors -> ()
-                    | _ -> requireDischarge ()
-
-                    match statement, next with
                     | TupleBindingStatement _, Some(BoundBlock(declarations, _)) -> declarations |> List.iter bound.Add
                     | _, Some declaration -> bound.Add declaration
                     | _, None -> ()
 
-                    match next with
-                    | Some(BoundLocalDeclaration(localId, _, value, range)) when owningClosureEnvironment value ->
-                        pending <-
-                            bodyState.Locals.Values
-                            |> Seq.tryFind (_.Id >> (=) localId)
-                            |> Option.map (fun local -> local, range)
-                    | _ -> ()
-
-                requireDischarge ()
                 bound |> Seq.toList
 
             and bindNestedStatements loopDepth statements =
@@ -11487,7 +11458,6 @@ module internal BodyBinding =
                     | _, Error problem -> reject problem
                     | Some _, Ok value when
                         not (isMustDrop value.Type)
-                        && not (owningClosureEnvironment value)
                         && (tryDefinition value.Type
                             |> Option.exists (fun definition ->
                                 match definition.Kind with
@@ -11499,7 +11469,7 @@ module internal BodyBinding =
                     | Some _, Ok value when retainsOwnerLocal value ->
                         reject (diagnostic "SEM171" bodyTree range "use initializer must create a fresh owner")
                     | Some name, Ok value ->
-                        let callable = owningClosureEnvironment value || takeCallable value.Type
+                        let callable = takeCallable value.Type
 
                         match
                             if callable then
@@ -11726,9 +11696,6 @@ module internal BodyBinding =
                                 scratchBacking value
                                 |> Option.iter (fun scratch -> bodyState.ScratchBackings[id] <- scratch)
 
-                                bodyState.Locals[name.Text].CallableEnvironmentObligation <-
-                                    owningClosureEnvironment value
-
                                 bodyState.Locals[name.Text].Borrowed <- not (isCopy value.Type) && borrowedBound value
 
                                 if kind <> Mutable || (isCallableType value.Type && knownBody value) then
@@ -11839,33 +11806,13 @@ module internal BodyBinding =
                         )
 
                         None
-                    | (true, local), Ok _ when
-                        not (canImplicitlyRetire local.Type)
-                        // An unmarked callable local is exempt unless its environment owns
-                        // an obligation (SEM321); a `must_drop` one is MustDrop by its type.
-                        && not (
-                            isCallableType local.Type
-                            && not (isMustDrop local.Type)
-                            && not local.CallableEnvironmentObligation
-                        )
-                        && local.Available
-                        ->
+                    | (true, local), Ok _ when not (canImplicitlyRetire local.Type) && local.Available ->
                         bodyState.Errors.Add(
                             diagnostic
                                 "SEM149"
                                 bodyTree
                                 range
                                 $"assignment would discard the old {describeType local.Type} value, whose cleanup is a semantic or unproven obligation; move or dispose the old value first"
-                        )
-
-                        None
-                    | (true, _), Ok value when owningClosureEnvironment value ->
-                        bodyState.Errors.Add(
-                            diagnostic
-                                "SEM321"
-                                bodyTree
-                                range
-                                "ownership-bearing closure environment requires an explicit use binding"
                         )
 
                         None
@@ -12043,11 +11990,6 @@ module internal BodyBinding =
                         None
                     | Ok target, Ok value ->
                         match target.Kind, BoundFlow.placeRoot target with
-                        | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), _ when
-                            (storedClosureProblem value).IsSome
-                            ->
-                            storedClosureProblem value |> Option.iter bodyState.Errors.Add
-                            None
                         | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), _ when writesRangeIterCursor target ->
                             bodyState.Errors.Add(
                                 diagnostic

@@ -361,14 +361,7 @@ module internal ProjectionSourceIndex =
 
                                     let identity =
                                         callableTypeIdentity
-                                            contract.UnsafeCallerObligation
-                                            contract.Scoped
-                                            contract.Escaping
-                                            contract.MustDrop
-                                            contract.NoAlloc
-                                            contract.NonBlocking
-                                            contract.NoPanic
-                                            contract.NoTrap
+                                            (CallableIdentityFlags.ofContract contract)
                                             contract.Invocation
                                             contract.ParameterModes
                                             keys
@@ -422,14 +415,10 @@ module internal ProjectionSourceIndex =
                                                       Representation = None
                                                       Sealed = false
                                                       InlineOpaque = false
-                                                      MoveOnlyRoot =
-                                                        definition
-                                                        |> Option.map _.MoveOnlyRoot
-                                                        |> Option.defaultValue (contract.Invocation = Take)
-                                                      MustDropRoot =
-                                                        definition
-                                                        |> Option.map _.MustDropRoot
-                                                        |> Option.defaultValue false
+                                                      // The roots of a callable type are its
+                                                      // contract's (CE2), in every layer.
+                                                      MoveOnlyRoot = CallableContract.moveOnlyRoot contract
+                                                      MustDropRoot = CallableContract.mustDropRoot contract
                                                       NoSendRoot =
                                                         definition
                                                         |> Option.map _.NoSendRoot

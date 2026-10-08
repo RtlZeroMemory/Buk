@@ -15,7 +15,6 @@ type OwnershipObligation =
     | NoDispositionObligation
     | CleanupObligation
     | StorageReclaimObligation
-    | CallableEnvironmentObligation
     | NestedObligation of OwnershipObligation list
     | UnknownObligation
 
@@ -133,8 +132,9 @@ module OwnershipObligations =
         | BuiltinTypeIdentity.SmallList -> BuiltinOwnership.InlineCollection
         | BuiltinTypeIdentity.SmallListIterator -> BuiltinOwnership.InlineIterator
 
-    /// Storage reclaim belongs to a builtin root, not to every allocation-backed claim.
-    let storageOwnerRoot representation =
+    /// A builtin storage owner (Box, List, OwnedArray), not every allocation-backed claim.
+    /// MIR's storage-reclaim roots (MirStorageOwners) add the unmarked `func take` callable.
+    let builtinStorageOwner representation =
         match representation with
         | BuiltinRepresentation(identity, _) -> builtinOwnership identity = BuiltinOwnership.StorageOwner
         | DeclaredRepresentation
@@ -511,7 +511,11 @@ module OwnershipObligations =
                     | Some definition ->
                         let representation, representationMembers =
                             match definition.Kind, semanticRepresentation definition.Kind definition.InlineOpaque with
-                            | CallableType _, _ -> CallableEnvironmentObligation, []
+                            // An unmarked `func take` owns an obligation-free environment that
+                            // its death reclaims (CE1); a repeatable callable is borrow-only. A
+                            // `must_drop` one is a MustDrop root, classified above.
+                            | CallableType contract, _ when contract.Invocation = Take -> StorageReclaimObligation, []
+                            | CallableType _, _ -> NoDispositionObligation, []
                             | _, BuiltinRepresentation(identity, payload) ->
                                 match builtinOwnership identity with
                                 | BuiltinOwnership.StorageOwner -> StorageReclaimObligation, []
@@ -708,23 +712,24 @@ module OwnershipObligations =
 
     let isNoopSafe = ((=) NoDispositionObligation)
 
-    // Borrowed passes and function addresses are harmless; owned thunks inspect their
-    // captures and reject repeated thunk types on that path. This expression recursion
-    // has no separate work/depth counter; fallback type classification has graph limits.
-    let expressionIsNoopSafe
-        (genericParameters: Set<TypeId>)
-        (tryDefinition: TypeId -> SemanticTypeDefinition option)
-        expression
-        =
-        let rec safe visiting (expression: BoundExpression) =
+    // CE5's value proof for a `must_drop` callable payload: whether a callable value's
+    // environment is obligation-free. Borrowed passes and function addresses are; an owned
+    // thunk is when each Take capture is, and repeated thunk types on one path are not. Any
+    // other value is classified by its type with the environment classifier (CE4,
+    // `environmentCaptureObligation` over the caller's shapes), so a storage capture is
+    // obligation-free (its owner reclaims it) and an obligation-class one is not. This
+    // expression recursion has no separate work/depth counter; the classifier has graph
+    // limits.
+    let expressionObligationFree (captureObligation: TypeId -> bool) expression =
+        let rec free visiting (expression: BoundExpression) =
             match expression.Kind with
             | BoundPass(_, (Look | Change), _, _, _) -> true
             | BoundPass(_, Take, _, _, value)
-            | BoundTransfer(_, _, value) -> safe visiting value
+            | BoundTransfer(_, _, value) -> free visiting value
             | BoundClosedThunk(_, captures, _, _) ->
                 not (Set.contains expression.Type visiting)
-                && (captures |> List.forall (snd >> safe (Set.add expression.Type visiting)))
+                && (captures |> List.forall (snd >> free (Set.add expression.Type visiting)))
             | BoundFunctionAddress _ -> true
-            | _ -> classifyType genericParameters tryDefinition expression.Type |> isNoopSafe
+            | _ -> not (captureObligation expression.Type)
 
-        safe Set.empty expression
+        free Set.empty expression

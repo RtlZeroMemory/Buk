@@ -480,7 +480,9 @@ module internal ProjectionConformanceVerify =
                                         valid <- false
                                     else
                                         match type'.Kind with
-                                        | CallableTypeContract _ -> valid <- false
+                                        // CE5: an unmarked callable is obligation-free by its type
+                                        // contract (a `must_drop` one is a MustDrop root, above).
+                                        | CallableTypeContract _ -> ()
                                         | OpaqueContract representation -> enqueue substitutions representation
                                         | TupleContract elements -> elements |> List.iter (enqueue substitutions)
                                         | _ -> ()
@@ -673,15 +675,7 @@ module internal ProjectionConformanceVerify =
                                     match Map.tryFind key byKey with
                                     | Some { Shape = TypeDeclaration type' } ->
                                         match type'.Kind with
-                                        | CallableTypeContract { UnsafeCallerObligation = unsafeCallerObligation
-                                                                 Scoped = scoped
-                                                                 Escaping = escaping
-                                                                 MustDrop = mustDrop
-                                                                 NoAlloc = noAlloc
-                                                                 NonBlocking = nonBlocking
-                                                                 NoPanic = noPanic
-                                                                 NoTrap = noTrap
-                                                                 Invocation = invocation
+                                        | CallableTypeContract({ Invocation = invocation
                                                                  ParameterModes = parameterModes
                                                                  ParameterKeys = parameterTypes
                                                                  ResultKey = resultType
@@ -689,7 +683,7 @@ module internal ProjectionConformanceVerify =
                                                                  Execution = execution
                                                                  Effects = effects
                                                                  Relations = relations
-                                                                 Accesses = accesses } ->
+                                                                 Accesses = accesses } as callable) ->
                                             let parameters = parameterTypes |> List.map value
                                             let result = value resultType
                                             let failure = failureType |> Option.map value
@@ -697,14 +691,7 @@ module internal ProjectionConformanceVerify =
 
                                             let identity =
                                                 callableTypeIdentity
-                                                    unsafeCallerObligation
-                                                    scoped
-                                                    escaping
-                                                    mustDrop
-                                                    noAlloc
-                                                    nonBlocking
-                                                    noPanic
-                                                    noTrap
+                                                    (CallableShapeContract.identityFlags callable)
                                                     invocation
                                                     parameterModes
                                                     referenced

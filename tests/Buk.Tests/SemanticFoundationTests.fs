@@ -504,8 +504,11 @@ type SemanticFoundationTests() =
               // Fixed result/failure members are part of the callable identity.
               "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped must_drop noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,i32]] { func Cleanup(take value: Work[T,i32]) [noalloc, no_panic, no_trap] { use discard: scoped must_drop noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take value: Work[bool,bool], using cleanup: Cleanup[Work[bool,bool]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: Work[bool,bool], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
               "callable invocation mode mismatch",
-              // Invocation authority cannot be widened while selecting a provider.
-              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type TakeWork[T] = scoped must_drop noalloc no_panic no_trap func take(): T; type LookWork[T] = scoped noalloc no_panic no_trap func(): T; enum Provider { Value } conform[T] Provider to Cleanup[TakeWork[T]] { func Cleanup(take value: TakeWork[T]) [noalloc, no_panic, no_trap] { use discard: scoped must_drop noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take value: LookWork[i32], using cleanup: Cleanup[LookWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: LookWork[i32], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
+              // Invocation authority cannot be widened while selecting a provider: a repeatable
+              // callable's provider does not serve a `must_drop` Take payload. (A repeatable
+              // payload cannot be `must_drop`, SEM419, so CE5 admits its default by type; the
+              // provider question is asked in this direction.)
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type TakeWork[T] = scoped must_drop noalloc no_panic no_trap func take(): T; type LookWork[T] = scoped noalloc no_panic no_trap func(): T; enum Provider { Value } conform[T] Provider to Cleanup[LookWork[T]] { func Cleanup(take value: LookWork[T]) [noalloc, no_panic, no_trap] { return; } } func Through(take value: TakeWork[i32], using cleanup: Cleanup[TakeWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: TakeWork[i32], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
               "callable execution mismatch",
               // Direct and Suspending callable ceilings are distinct conformance evidence.
               "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type DirectWork[T] = scoped must_drop noalloc no_panic no_trap func take(): T; type SuspendsWork[T] = scoped must_drop noalloc no_panic no_trap func take(): T suspends; enum Provider { Value } conform[T] Provider to Cleanup[DirectWork[T]] { func Cleanup(take value: DirectWork[T]) [noalloc, no_panic, no_trap] { use discard: scoped must_drop noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take value: SuspendsWork[i32], using cleanup: Cleanup[SuspendsWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take value: SuspendsWork[i32], using provider: Provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }" ]
@@ -521,6 +524,13 @@ type SemanticFoundationTests() =
         match Helpers.bind ownedDefault with
         | Error diagnostics -> Assert.Equal("SEM144", diagnostics.Head.Id)
         | Ok _ -> failwith "an owned callable environment reached the default-noop provider"
+
+        // CE5: an unmarked callable payload is obligation-free by its type, repeatable kinds
+        // included, so its default is admitted without a provider or value evidence.
+        let byType =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type LookWork[T] = scoped noalloc no_panic no_trap func(): T; type TakeWork[T] = scoped noalloc no_panic no_trap func take(): T; func ThroughLook(take value: LookWork[i32], using cleanup: Cleanup[LookWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func ThroughTake(take value: TakeWork[i32], using cleanup: Cleanup[TakeWork[i32]]): i32 { cleanup.Cleanup(take value); return 0; } func Look(take value: LookWork[i32]): i32 { return ThroughLook(take value); } func Take(take value: TakeWork[i32]): i32 { return ThroughTake(take value); } export func Main(): i32 { return 42; }"
+
+        byType |> Helpers.bind |> Helpers.get |> ignore
 
         let storedDefaults =
             [ "capture-free", "let work: Work = || 1; return Through(take work);"

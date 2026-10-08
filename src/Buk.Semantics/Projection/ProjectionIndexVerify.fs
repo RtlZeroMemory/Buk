@@ -295,14 +295,7 @@ module internal ProjectionIndexVerify =
         && nonBlocking = (effects.Blocking = BlockingPolicy.NonBlocking)
 
     let callableTypeIdentity
-        (unsafeCallerObligation: bool)
-        (scoped: bool)
-        (escaping: bool)
-        (mustDrop: bool)
-        (noAlloc: bool)
-        (nonBlocking: bool)
-        (noPanic: bool)
-        (noTrap: bool)
+        (flags: CallableIdentityFlags)
         (invocation: PassingMode)
         (parameterModes: PassingMode list)
         referencedTypes
@@ -312,14 +305,7 @@ module internal ProjectionIndexVerify =
         (accesses: BoundaryAccess list)
         =
         StableIdentity.callableTypeIdentity
-            unsafeCallerObligation
-            scoped
-            escaping
-            mustDrop
-            noAlloc
-            nonBlocking
-            noPanic
-            noTrap
+            flags
             invocation
             parameterModes
             referencedTypes
@@ -863,14 +849,7 @@ module internal ProjectionIndexVerify =
 
                                     let identity =
                                         callableTypeIdentity
-                                            contract.UnsafeCallerObligation
-                                            contract.Scoped
-                                            contract.Escaping
-                                            contract.MustDrop
-                                            contract.NoAlloc
-                                            contract.NonBlocking
-                                            contract.NoPanic
-                                            contract.NoTrap
+                                            (CallableIdentityFlags.ofContract contract)
                                             contract.Invocation
                                             contract.ParameterModes
                                             referenced
@@ -1154,15 +1133,7 @@ module internal ProjectionIndexVerify =
 
     let validCallableTypeIdentity declarationKey kind =
         match kind with
-        | CallableTypeContract { UnsafeCallerObligation = unsafeCallerObligation
-                                 Scoped = scoped
-                                 Escaping = escaping
-                                 MustDrop = mustDrop
-                                 NoAlloc = noAlloc
-                                 NonBlocking = nonBlocking
-                                 NoPanic = noPanic
-                                 NoTrap = noTrap
-                                 Invocation = invocation
+        | CallableTypeContract({ Invocation = invocation
                                  ParameterModes = parameterModes
                                  ParameterKeys = parameters
                                  ResultKey = result
@@ -1170,17 +1141,10 @@ module internal ProjectionIndexVerify =
                                  Execution = execution
                                  Effects = effects
                                  Relations = relations
-                                 Accesses = accesses } ->
+                                 Accesses = accesses } as callable) ->
             let identity =
                 callableTypeIdentity
-                    unsafeCallerObligation
-                    scoped
-                    escaping
-                    mustDrop
-                    noAlloc
-                    nonBlocking
-                    noPanic
-                    noTrap
+                    (CallableShapeContract.identityFlags callable)
                     invocation
                     parameterModes
                     (parameters @ [ result ] @ (failure |> Option.toList))
@@ -2265,6 +2229,8 @@ module internal ProjectionIndexVerify =
                             || (parameters |> List.exists (validType declaration >> not))
                         | CallableTypeContract { Scoped = scoped
                                                  Escaping = escaping
+                                                 MustDrop = mustDrop
+                                                 Invocation = invocation
                                                  NonBlocking = nonBlocking
                                                  ParameterModes = modes
                                                  ParameterKeys = parameters
@@ -2277,6 +2243,9 @@ module internal ProjectionIndexVerify =
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
                             || not (validEffectContract nonBlocking effects)
                             || scoped && escaping
+                            // CE9: the obligation permission applies only to a `func take`
+                            // type; a repeatable kind cannot take its environment.
+                            || (mustDrop && invocation <> Take)
                             // CE2: the root bits must agree with the contract; a hostile
                             // shape that flips either is rejected.
                             || type'.MoveOnlyRoot <> ProjectedCallableRoots.moveOnly type'
