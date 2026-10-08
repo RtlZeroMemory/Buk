@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM123 @ 12:5
+// A break between the retirement and the restoring assignment leaves the outer binding
+// retired on the break edge: the restore at the body's end does not cover it.
+module Main;
+func Bump(take tail: List[i32]): List[i32] { return take tail; }
+export func Main(in storage: Allocator): i32
+{
+    var chain = List[i32].Create(1) catch { _ => panic, };
+    var i = 0;
+    while i < 10
+    {
+        let next = Bump(take chain);
+        if i == 5 { break; }
+        chain = next;
+        i = i + 1;
+    }
+    return 42;
+}
