@@ -98,6 +98,10 @@ InternalAbi provides compiler-owned cross-frame Panic propagation and cleanup.
 Its machine strategy may be a hidden internal control result or target-native
 unwind machinery, but both implement identical Buk semantics and expose no
 source exception model. A verified no_panic call has no Panic continuation.
+A library function's Panic exit is part of its published contract. The projection
+publishes it from the HIR exit facts; the library's own ABI keeps that exit even when
+MIR proves the body cannot panic; and a library build whose projected exit and
+emitted ABI disagree fails with BKI505 (decision EI-PUBLISHED-PANIC).
 Panic never unwinds across C: every C call/export/callback plan either maps it
 through an authenticated treaty/containment rule or terminates the declared
 fatal domain. Trap remains fatal with no trapped-frame cleanup.
