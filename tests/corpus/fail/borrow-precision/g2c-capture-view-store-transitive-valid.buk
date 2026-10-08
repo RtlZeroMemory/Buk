@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM351 @ 12:5
-// Exact surviving probe: tests/borrow-matrix/g2c/capture-view-store-transitive-valid.buk
+// The pre-respelling form of tests/borrow-matrix/g2c/capture-view-store-transitive-valid.buk (which now re-points a local view and runs 42): re-pointing the Change parameter `right` itself inside the closure stays fail-closed SEM351.
 module Main;
 import Std.Kernel.{Range};
 func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

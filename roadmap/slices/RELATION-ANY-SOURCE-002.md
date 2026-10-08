@@ -113,3 +113,14 @@ Re-checked on `3ebacc43` and again on `f6db3b2d` (unchanged; IE-20 is SEM019 on 
 | one source-lending predicate | `sourceLends` has 8 uses in 3 binder files | open (CS-12) |
 | overlapping sources (`.SharedFrom(other, other.Bytes)`) | admitted, runs (ra06) | open (identity not normalized or rejected) |
 | panic edge and source-free negatives | not re-checked (tests) | open |
+
+## After BORROW-PRECISION-CLOSEOUT-001 (PR69)
+
+PR69 took this slice's surviving propagation scope into its group 1 (view, field,
+container and callback propagation) and group 2 (retention targets). Its manifest
+(`requirementDispositions`, RELATION-ANY-SOURCE-002) records those census rows as done,
+with the field stores of places moved to [FIELD-STORE-LOAN-001](FIELD-STORE-LOAN-001.md)
+and the Replace result relation to
+[REPLACE-RESULT-BACKING-001](REPLACE-RESULT-BACKING-001.md). The items in the table above
+were not part of that scope and keep their verdicts (for example, `sourceLends` still has
+8 uses in 3 binder files).

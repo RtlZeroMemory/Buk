@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM329
-// Oracle (BORROW-PRECISION-CLOSEOUT-001): SEM329 at the scratch region end (binder region rule) replaces the later borrow report; the corpus mirror carries the same oracle (completion matrix, SEM329 relabels).
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): SEM329 at the scratch region end (the MIR scope-end rule for a scratch backing loan, compiler/diagnostics.md) replaces the later borrow report; the corpus mirror carries the same oracle (completion matrix, SEM329 relabels).
 // G10B2 consumer of the relaxed materialization rule (review c F1): the scratch-allocated call
 // result reaches the retaining helper inside a case payload (.Some) passed by Take.
 module Main;
