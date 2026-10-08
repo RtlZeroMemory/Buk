@@ -4,8 +4,10 @@
 // Classifies borrow, allocation, callable and shared-Copy carriers, and indexes their
 // field and case names for one immutable MIR type catalog.
 // Why and how:
-// P3 inference and P6 lifetime recovery consume the same catalog without depending
-// on each other's algorithms. The caller builds these facts once per type snapshot.
+// P3 inference and P6 lifetime recovery consume the same catalog, so neither keeps its
+// own copy of these type facts. Inference reuses recovery's canonical boundary-value
+// recovery (BorrowRecovery.recoverBoundaryValues, through RelationProgram.Recovery)
+// rather than a second algorithm. The caller builds these facts once per type snapshot.
 namespace Buk.Mir
 
 open Buk.Base

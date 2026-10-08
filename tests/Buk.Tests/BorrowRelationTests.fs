@@ -157,7 +157,8 @@ type BorrowRelationTests() =
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
 
         let produced =
-            MirLowering.lower builtins hir |> MirSummaryScheduler.produce builtins
+            MirLowering.lower builtins hir
+            |> MirSummaryScheduler.produceWithWork ignore builtins
 
         let named name =
             let id =
@@ -366,7 +367,8 @@ type BorrowRelationTests() =
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
 
         let produced =
-            MirLowering.lower builtins hir |> MirSummaryScheduler.produce builtins
+            MirLowering.lower builtins hir
+            |> MirSummaryScheduler.produceWithWork ignore builtins
 
         let named name =
             let id =

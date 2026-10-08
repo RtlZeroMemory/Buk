@@ -1705,13 +1705,8 @@ module internal MirSummaryScheduler =
     /// P3, P3b and P3c with the schedule's pass budget: a component whose members name
     /// `places` boundary places in all (latticePaths) may iterate places x places + 1
     /// times, a bound of its lattice height plus the confirming pass (RR-13).
-    let internal produceWithBudget passBudget builtins body =
-        produceWithBudgetAndWork ignore passBudget builtins body
-
     let internal produceWithWork checkWork builtins body =
         produceWithBudgetAndWork checkWork (fun places -> places * places + 1) builtins body
-
-    let internal produce builtins body = produceWithWork ignore builtins body
 
     /// P6 at SemanticGeneric: every body-bearing function and template has exactly one
     /// contract state, and a Verified relation or access contract equals its body's
@@ -1916,9 +1911,6 @@ module internal MirSummaryScheduler =
           Location = location
           SourceLocal = None }
 
-    let internal verifyVerified builtins states body =
-        verifyVerifiedWithWork ignore builtins states body
-
     /// P6's located refinements at SemanticGeneric (decision BA6): a conformance member
     /// whose relations or accesses do not refine its interface method's (SEM356, at the
     /// member), an interface default body whose relations do not refine its method's
@@ -2087,7 +2079,7 @@ module internal MirSummaryScheduler =
                                     (Some(block.Id, index))))))
 
         // SEM201 at the first access of a body outside its stated ceiling (a capsule's
-        // published contract is checked as an imported fact, in verifyVerified).
+        // published contract is checked as an imported fact, in verifyVerifiedWithWork).
         let accesses = accessProgram program body
 
         let ceilings =

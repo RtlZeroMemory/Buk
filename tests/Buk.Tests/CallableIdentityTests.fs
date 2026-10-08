@@ -67,6 +67,22 @@ module internal CallableIdentityCases =
     let a =
         "export struct A { Cb: func(b: B): Span[u8]; Stated: func(b: B): Span[u8] [relation result = .SharedFrom(self, b)]; }"
 
+    // The narrower stated reading (`b` only, without the environment) is a different callable
+    // type: keying callables by shape alone would merge it with the implied reading.
+    let narrower =
+        "export struct A { Cb: func(b: B): Span[u8]; Stated: func(b: B): Span[u8] [relation result = .SharedFrom(self, b)]; Narrow: func(b: B): Span[u8] [relation result = .SharedFrom(b)]; }"
+
+    // A non-generic library spelling of the implied and the explicit alias; the consumer meets
+    // them in an invariant position (an array element) from source and source-free.
+    let aliasLibrary =
+        CapsuleChains.library
+            "AliasShapes"
+            []
+            "module AliasShapes; export struct B { Bytes: [u8; 4]; } export type Implied = func(b: B): Span[u8]; export type Explicit = func(b: B): Span[u8] [relation result = .SharedFrom(self, b)]; export func First(b: B): Span[u8] { return b.Bytes.AsSpan(); }"
+
+    let aliasConsumer =
+        "module Main; import AliasShapes.{B, Explicit, First, Implied}; export func Main(): i32 { let implied: Implied = First; let fields = [implied]; let values: [Explicit; 1] = fields; let f = values[0]; let b = B { Bytes: [7; 4] }; return i32.Truncate(f(b).Count()) + 38; }"
+
     let aliased =
         "export type Implied = func(b: B): Span[u8]; export type Explicit = func(b: B): Span[u8] [relation result = .SharedFrom(self, b)]; export struct A { Cb: Implied; Stated: Explicit; }"
 
@@ -130,3 +146,97 @@ type CallableIdentityTests() =
 
         CapsuleChains.assertBothPaths [ library ] consumer [ "GenericShapes" ] [ "GenericShapes", true ]
         |> ignore
+
+    [<Fact>]
+    member _.``a narrower stated callable reading keeps a distinct bki key``() =
+        for types in
+            [ CallableIdentityCases.structs
+                  [ "shapes.buk",
+                    "module Shapes; "
+                    + CallableIdentityCases.narrower
+                    + " "
+                    + CallableIdentityCases.byValue ]
+                  "Shapes" ] do
+            Assert.Equal(
+                CallableIdentityCases.fieldKey types "A" "Cb",
+                CallableIdentityCases.fieldKey types "A" "Stated"
+            )
+
+            Assert.NotEqual(
+                CallableIdentityCases.fieldKey types "A" "Cb",
+                CallableIdentityCases.fieldKey types "A" "Narrow"
+            )
+
+    [<Fact>]
+    member _.``a non-generic exported implied alias is the explicit alias in an invariant position on both paths``() =
+        CapsuleChains.assertBothPaths
+            [ CallableIdentityCases.aliasLibrary ]
+            CallableIdentityCases.aliasConsumer
+            [ "AliasShapes" ]
+            [ "AliasShapes", true ]
+        |> ignore
+
+    // EL1 tripwires (K4a): a callable interned while a nominal it names has no view keeps its
+    // spelling key (pending). Once the nominal's view is known that key is no longer its
+    // identity: the condition on which the binder's seal check and the reconciliation fail
+    // closed. Reconciliation re-keys it, and an explicit spelling of the same reading interned
+    // meanwhile merges into one identity, which after the nominal phase is the other tripwire.
+    [<Fact>]
+    member _.``a provisional callable identity is unsettled until reconciliation merges its spellings``() =
+        let bound =
+            Helpers.bind
+                "module Main; struct B { Bytes: [u8; 4]; } type Implied = func(b: B): Span[u8]; type Explicit = func(b: B): Span[u8] [relation result = .SharedFrom(self, b)]; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let context = bound.Module.Context
+        let builtins = SemanticContext.builtins context
+        let b = bound.Module.Types |> List.find (fun definition -> definition.Name = "B")
+
+        let contracts =
+            bound.Module.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | CallableType contract -> Some contract
+                | _ -> None)
+
+        // The bound program completed every callable: both spellings are one identity there.
+        let completed = Assert.Single(contracts |> List.distinct)
+        Assert.NotEmpty(RelationDescriptor.relations completed.Relations)
+
+        // A catalog that knows every type but B, as the binder's is while B is completing.
+        let catalog =
+            SemanticTypeCatalog.create
+                (bound.Module.Types
+                 |> List.filter (fun definition ->
+                     definition.TypeId <> b.TypeId
+                     && (match definition.Kind with
+                         | CallableType _ -> false
+                         | _ -> true)))
+                bound.Module.FixedArrays
+                []
+
+        for application in bound.Module.TypeApplications do
+            SemanticTypeCatalog.registerApplication
+                catalog
+                { TypeId = application.TypeId
+                  TemplateTypeId = application.TemplateTypeId
+                  Arguments = application.Arguments }
+
+        let implied, context =
+            SemanticTypeCatalog.requestCallable
+                catalog
+                context
+                { completed with
+                    Relations = RelationDescriptor.independent }
+
+        let explicit, _ = SemanticTypeCatalog.requestCallable catalog context completed
+        Assert.NotEqual(implied, explicit)
+        Assert.Empty(SemanticTypeCatalog.unsettledCallables catalog builtins)
+
+        SemanticTypeCatalog.registerBorrowType catalog b.TypeId (SemanticBorrowTypes.describe b)
+        Assert.Equal<TypeId list>([ implied ], SemanticTypeCatalog.unsettledCallables catalog builtins)
+
+        let maps = SemanticTypeCatalog.completeIdentities catalog builtins ignore
+        Assert.NotEmpty(maps.Types)
+        Assert.Equal(SemanticIdentity.typeId maps implied, SemanticIdentity.typeId maps explicit)
+        Assert.Empty(SemanticTypeCatalog.unsettledCallables catalog builtins)

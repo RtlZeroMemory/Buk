@@ -97,7 +97,7 @@ module internal MirAuthority =
         |> Map.ofList
 
     /// The authority of a SemanticGeneric body whose contracts the summary scheduler
-    /// produced with `contractStates` (MirSummaryScheduler.produce).
+    /// produced with `contractStates` (MirSummaryScheduler.produceWithWork).
     let captureEventEffectAuthority
         (builtins: BuiltinTypes)
         (contractStates: Map<FunctionId, MirContractStates>)
