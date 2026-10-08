@@ -636,27 +636,28 @@ module internal ProjectionDeclarations =
                                   | Some failure -> resolveType failure |> Result.map Some
                                   | None -> Ok None)
                                  |> Result.map (fun failure ->
-                                     CallableTypeContract(
-                                         contract.UnsafeCallerObligation,
-                                         contract.Scoped,
-                                         contract.Escaping,
-                                         contract.NoAlloc,
-                                         contract.NonBlocking,
-                                         contract.NoPanic,
-                                         contract.NoTrap,
-                                         contract.Invocation,
-                                         contract.ParameterModes,
-                                         parameters,
-                                         result,
-                                         failure,
-                                         executionContract contract.Execution,
-                                         effectContract contract.Effects contract.Blocking,
-                                         (if RelationDescriptor.isUnspecified contract.Relations then
-                                              []
-                                          else
-                                              [ relationHash relationSummaries contract.Relations ]),
-                                         AccessSummary.accesses contract.AccessSummary
-                                     ))))
+                                     CallableTypeContract
+                                         { UnsafeCallerObligation = contract.UnsafeCallerObligation
+                                           Scoped = contract.Scoped
+                                           Escaping = contract.Escaping
+                                           MustDrop = contract.MustDrop
+                                           NoAlloc = contract.NoAlloc
+                                           NonBlocking = contract.NonBlocking
+                                           NoPanic = contract.NoPanic
+                                           NoTrap = contract.NoTrap
+                                           Invocation = contract.Invocation
+                                           ParameterModes = contract.ParameterModes
+                                           ParameterKeys = parameters
+                                           ResultKey = result
+                                           FailureKey = failure
+                                           Execution = executionContract contract.Execution
+                                           Effects = effectContract contract.Effects contract.Blocking
+                                           Relations =
+                                             if RelationDescriptor.isUnspecified contract.Relations then
+                                                 []
+                                             else
+                                                 [ relationHash relationSummaries contract.Relations ]
+                                           Accesses = AccessSummary.accesses contract.AccessSummary })))
                      | _ -> Error(VerificationFailed "BKI211 unsupported projected type kind"))
                     |> Result.map (fun kind ->
                         let typeTemplate =
@@ -680,23 +681,8 @@ module internal ProjectionDeclarations =
                             inheritedCapsule
                             |> Option.orElseWith (fun () ->
                                 match kind with
-                                | CallableTypeContract(_,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       parameters,
-                                                       result,
-                                                       failure,
-                                                       _,
-                                                       _,
-                                                       _,
-                                                       _) ->
-                                    result :: (failure |> Option.toList) @ parameters
+                                | CallableTypeContract shape ->
+                                    shape.ResultKey :: (shape.FailureKey |> Option.toList) @ shape.ParameterKeys
                                     |> List.choose (fun key -> Map.tryFind key externalGenericParameterHashes)
                                     |> List.distinct
                                     |> function

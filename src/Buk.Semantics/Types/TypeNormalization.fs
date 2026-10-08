@@ -325,6 +325,7 @@ module TypeNormalization =
         left.UnsafeCallerObligation = right.UnsafeCallerObligation
         && left.Scoped = right.Scoped
         && left.Escaping = right.Escaping
+        && left.MustDrop = right.MustDrop
         && left.NoAlloc = right.NoAlloc
         && left.NonBlocking = right.NonBlocking
         && left.Effects = right.Effects

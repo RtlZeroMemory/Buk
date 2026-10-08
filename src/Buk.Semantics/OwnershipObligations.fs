@@ -238,6 +238,11 @@ module OwnershipObligations =
     let mustDropParameterShape<'typeId> : CleanupShape<'typeId> =
         CleanupAggregate(true, [])
 
+    /// The shape of a type parameter outside every MustDrop scope (decision BF-G3): its
+    /// arguments carry no cleanup obligation, so it carries none, whatever an instance owns.
+    let unboundedParameterShape<'typeId> : CleanupShape<'typeId> =
+        CleanupAggregate(false, [])
+
     /// The MustDrop shape of a container whose discharge policy disposes of each remaining
     /// item at instantiation (a `List` of a MustDrop-scope payload, decision BF-G3 ruling A):
     /// no MustDrop owner in the template.
@@ -371,6 +376,17 @@ module OwnershipObligations =
                             pending.Push elementType
 
         required || not bounded
+
+    /// CE4: whether a closure environment's Take capture of this type is obligation-class,
+    /// read from the captured type, never the captured value. A MustDrop root, an exact
+    /// `@cleanup` type, an obligation carrier, a Shared or Weak claim, a `must_drop`
+    /// callable, an aggregate containing one, and a type parameter in the MustDrop scope
+    /// are; a missing definition or an exhausted walk fails closed. Each layer's shape
+    /// adapter applies BF-G3's bounds: a permitted parameter is `mustDropParameterShape`,
+    /// any other one `unboundedParameterShape`. Storage owners and MoveOnly values that
+    /// reach no obligation (a `@move_only` token) are not.
+    let environmentCaptureObligation isCopyScalar tryShape capturedType =
+        requiresCleanup UnknownRequiresCleanup isCopyScalar tryShape capturedType
 
     // Explicit postorder frames avoid recursive type traversal. An active back-edge
     // provisionally satisfies Copy; a completed member result takes precedence.

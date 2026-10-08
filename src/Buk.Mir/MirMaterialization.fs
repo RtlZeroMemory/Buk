@@ -667,8 +667,8 @@ module internal MirMaterialization =
                           Sealed = false
                           InlineOpaque = false
                           ModuleOwned = false
-                          MoveOnlyRoot = contract.Invocation = Take
-                          MustDropRoot = false
+                          MoveOnlyRoot = CallableContract.moveOnlyRoot contract
+                          MustDropRoot = CallableContract.mustDropRoot contract
                           NoSendRoot = false
                           NoSuspendRoot = false
                           Fields = []
@@ -1597,7 +1597,8 @@ module internal MirMaterialization =
                         match definition.Kind with
                         | MirCallable contract ->
                             { definition with
-                                MoveOnlyRoot = contract.Invocation = Take }
+                                MoveOnlyRoot = CallableContract.moveOnlyRoot contract
+                                MustDropRoot = CallableContract.mustDropRoot contract }
                         | _ -> definition
                         |> Some))
         |> fun definitions ->

@@ -769,11 +769,10 @@ module internal LayoutPlanning =
             let storageRoots =
                 mir.Types
                 |> List.choose (fun definition ->
-                    match definition.Kind with
-                    | MirBox _
-                    | MirList _
-                    | MirOwnedArray _ -> Some definition.TypeId
-                    | _ -> None)
+                    if MirStorageOwners.isRoot definition.Kind then
+                        Some definition.TypeId
+                    else
+                        None)
 
             let storageTypes = propagateCleanupFacts storageRoots
 

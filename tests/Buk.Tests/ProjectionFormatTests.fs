@@ -2020,7 +2020,7 @@ type ProjectionFormatTests() =
             |> List.find (_.DeclarationKey >> (=) effectful)
             |> _.Shape
             |> function
-                | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, effects, _, _) } ->
+                | TypeDeclaration { Kind = CallableTypeContract { Effects = effects } } ->
                     effects
                 | _ -> failwith "expected effectful callable"
 
@@ -2061,7 +2061,7 @@ type ProjectionFormatTests() =
                 imported.Contracts |> List.find (_.DeclarationKey >> (=) borrowed)
 
             match importedCallable.Shape with
-            | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, _, relationHashes, _) } ->
+            | TypeDeclaration { Kind = CallableTypeContract { Relations = relationHashes } } ->
                 Assert.NotEmpty relationHashes
                 Assert.Contains(imported.Relations, fun relation -> relation.Hash = List.head relationHashes)
             | _ -> failwith "expected imported callable relation contract"
@@ -2078,45 +2078,15 @@ type ProjectionFormatTests() =
                     match declaration.Shape with
                     | TypeDeclaration type' ->
                         match type'.Kind with
-                        | CallableTypeContract(unsafeCallerObligation,
-                                               scoped,
-                                               escaping,
-                                               noAlloc,
-                                               nonBlocking,
-                                               noPanic,
-                                               noTrap,
-                                               invocation,
-                                               modes,
-                                               parameters,
-                                               result,
-                                               failure,
-                                               execution,
-                                               effects,
-                                               relations,
-                                               accesses) ->
+                        | CallableTypeContract callable ->
                             { declaration with
                                 Shape =
                                     TypeDeclaration
                                         { type' with
                                             Kind =
-                                                CallableTypeContract(
-                                                    unsafeCallerObligation,
-                                                    scoped,
-                                                    escaping,
-                                                    noAlloc,
-                                                    not nonBlocking,
-                                                    noPanic,
-                                                    noTrap,
-                                                    invocation,
-                                                    modes,
-                                                    parameters,
-                                                    result,
-                                                    failure,
-                                                    execution,
-                                                    effects,
-                                                    relations,
-                                                    accesses
-                                                ) } }
+                                                CallableTypeContract
+                                                    { callable with
+                                                        NonBlocking = not callable.NonBlocking } } }
                         | _ -> failwith "expected callable type"
                     | _ -> failwith "expected callable declaration"
                 else
@@ -2147,46 +2117,17 @@ type ProjectionFormatTests() =
             |> List.map (fun declaration ->
                 if declaration.DeclarationKey = effectful then
                     match declaration.Shape with
-                    | TypeDeclaration({ Kind = CallableTypeContract(unsafe',
-                                                                    scoped,
-                                                                    escaping,
-                                                                    noAlloc,
-                                                                    nonBlocking,
-                                                                    noPanic,
-                                                                    noTrap,
-                                                                    invocation,
-                                                                    modes,
-                                                                    parameters,
-                                                                    result,
-                                                                    failure,
-                                                                    execution,
-                                                                    effects,
-                                                                    relations,
-                                                                    accesses) } as type') ->
+                    | TypeDeclaration({ Kind = CallableTypeContract callable } as type') ->
                         { declaration with
                             Shape =
                                 TypeDeclaration
                                     { type' with
                                         Kind =
-                                            CallableTypeContract(
-                                                unsafe',
-                                                scoped,
-                                                escaping,
-                                                noAlloc,
-                                                nonBlocking,
-                                                noPanic,
-                                                noTrap,
-                                                invocation,
-                                                modes,
-                                                parameters,
-                                                result,
-                                                failure,
-                                                execution,
-                                                { effects with
-                                                    Domains = [ EffectDomain.Thread; EffectDomain.Thread ] },
-                                                relations,
-                                                accesses
-                                            ) } }
+                                            CallableTypeContract
+                                                { callable with
+                                                    Effects =
+                                                        { callable.Effects with
+                                                            Domains = [ EffectDomain.Thread; EffectDomain.Thread ] } } } }
                     | _ -> failwith "expected effectful callable declaration"
                 else
                     declaration)

@@ -285,22 +285,7 @@ type ProjectionHostileTests() =
                     match declaration.Shape with
                     | TypeDeclaration type' ->
                         match type'.Kind with
-                        | CallableTypeContract(unsafeCallerObligation,
-                                               scoped,
-                                               escaping,
-                                               noAlloc,
-                                               nonBlocking,
-                                               noPanic,
-                                               noTrap,
-                                               invocation,
-                                               parameterModes,
-                                               parameters,
-                                               result,
-                                               failure,
-                                               execution,
-                                               effects,
-                                               relations,
-                                               accesses) when relations |> List.contains exclusive ->
+                        | CallableTypeContract callable when callable.Relations |> List.contains exclusive ->
                             changed <- true
 
                             { declaration with
@@ -308,24 +293,7 @@ type ProjectionHostileTests() =
                                     TypeDeclaration
                                         { type' with
                                             Kind =
-                                                CallableTypeContract(
-                                                    unsafeCallerObligation,
-                                                    scoped,
-                                                    escaping,
-                                                    noAlloc,
-                                                    nonBlocking,
-                                                    noPanic,
-                                                    noTrap,
-                                                    invocation,
-                                                    parameterModes,
-                                                    parameters,
-                                                    result,
-                                                    failure,
-                                                    execution,
-                                                    effects,
-                                                    replacement,
-                                                    accesses
-                                                ) } }
+                                                CallableTypeContract { callable with Relations = replacement } } }
                         | _ -> declaration
                     | _ -> declaration)
 
@@ -374,7 +342,7 @@ type ProjectionHostileTests() =
                 match declaration.Shape with
                 | TypeDeclaration type' ->
                     match type'.Kind with
-                    | CallableTypeContract(_, _, _, _, _, _, _, _, parameterModes, parameters, _, _, _, _, _, _) when
+                    | CallableTypeContract { ParameterModes = parameterModes; ParameterKeys = parameters } when
                         parameterModes = [ mode ]
                         ->
                         Some(declaration.Name, parameters)
@@ -395,45 +363,13 @@ type ProjectionHostileTests() =
                         match declaration.Shape with
                         | TypeDeclaration type' when declaration.Name = reborrowName ->
                             match type'.Kind with
-                            | CallableTypeContract(unsafeCallerObligation,
-                                                   scoped,
-                                                   escaping,
-                                                   noAlloc,
-                                                   nonBlocking,
-                                                   noPanic,
-                                                   noTrap,
-                                                   invocation,
-                                                   parameterModes,
-                                                   _,
-                                                   result,
-                                                   failure,
-                                                   execution,
-                                                   effects,
-                                                   relations,
-                                                   accesses) ->
+                            | CallableTypeContract callable ->
                                 { declaration with
                                     Shape =
                                         TypeDeclaration
                                             { type' with
                                                 Kind =
-                                                    CallableTypeContract(
-                                                        unsafeCallerObligation,
-                                                        scoped,
-                                                        escaping,
-                                                        noAlloc,
-                                                        nonBlocking,
-                                                        noPanic,
-                                                        noTrap,
-                                                        invocation,
-                                                        parameterModes,
-                                                        bufferParameters,
-                                                        result,
-                                                        failure,
-                                                        execution,
-                                                        effects,
-                                                        relations,
-                                                        accesses
-                                                    ) } }
+                                                    CallableTypeContract { callable with ParameterKeys = bufferParameters } } }
                             | _ -> declaration
                         | _ -> declaration) }
 

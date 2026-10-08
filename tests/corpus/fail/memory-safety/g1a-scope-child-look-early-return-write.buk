@@ -8,7 +8,7 @@ import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
 
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Run(flag: bool, in storage: Allocator): i32 fails AllocError
 {

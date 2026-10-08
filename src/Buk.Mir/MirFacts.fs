@@ -113,6 +113,8 @@ type internal MirTypeFacts =
       ExpectedPhase: MirPhase
       Definitions: Map<TypeId, MirTypeDefinition>
       FixedArrays: Map<TypeId, MirFixedArray>
+      // The shared storage-owner reaching set (MirStorageOwners), for MIR042.
+      StorageOwnerTypes: Lazy<Set<TypeId>>
       Copy: MirCopyQueries
       RequiresCleanup: TypeId -> bool
       Constructors: Map<TypeId, MirTypeConstructor>
@@ -1320,6 +1322,7 @@ module internal MirFacts =
                 left.UnsafeCallerObligation = right.UnsafeCallerObligation
                 && left.Scoped = right.Scoped
                 && left.Escaping = right.Escaping
+                && left.MustDrop = right.MustDrop
                 && left.NoAlloc = right.NoAlloc
                 && left.NonBlocking = right.NonBlocking
                 && left.Effects = right.Effects

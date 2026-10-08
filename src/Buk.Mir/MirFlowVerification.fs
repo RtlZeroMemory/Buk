@@ -2510,6 +2510,8 @@ module internal MirFlowVerification =
                                     )
                                     && not (available.Contains parameter.LocalId)))
 
+                        // MIR042 over the shared storage-owner reaching set: a root or an
+                        // aggregate that reaches one is reclaimed on every controlled exit.
                         let hasUnreclaimedStorage available =
                             validatingExits
                             && (expectedPhase = Primitive || expectedPhase = CodegenReady)
@@ -2518,12 +2520,7 @@ module internal MirFlowVerification =
                                     not (borrowedStorageParameters.Contains local)
                                     && not (ownershipFacts.BorrowedLocals.Contains local)
                                     && (Map.tryFind local locals
-                                        |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-                                        |> Option.exists (fun definition ->
-                                            match definition.Kind with
-                                            | MirBox _
-                                            | MirList _ -> true
-                                            | _ -> false))))
+                                        |> Option.exists typeFacts.StorageOwnerTypes.Value.Contains)))
 
                         let hasUnresolvedOwner facts failureEdge (available: Set<LocalId>) =
                             let hasLocalOwner = available |> Set.exists (unresolvedLocalOwner facts)

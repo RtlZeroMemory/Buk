@@ -199,7 +199,7 @@ export opaque Runtime[C]: RuntimeConfig
     }
 }
 
-export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends;
+export type RuntimeHostBody[C,R,E] = scoped must_drop func take(Runtime[C]): R fails E suspends;
 
 export struct RuntimeHost
 {
@@ -207,7 +207,7 @@ export struct RuntimeHost
     @generative(C)
     export func Run[C,R,E](
         config: RuntimeConfig,
-        func take body(Runtime[C]): R fails E suspends,
+        must_drop func take body(Runtime[C]): R fails E suspends,
         using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]],
         in storage: Allocator,
     ): R fails RuntimeRunError[E]
@@ -390,6 +390,7 @@ export union ScopeSpawn[T,E,W]
 
     @trusted(runtime-scope-spawn)
     export func Spawn[T,W](change self, take work: W): ScopeSpawn[T,E,W]
+        requires W: MustDrop
     {
         trap;
     }

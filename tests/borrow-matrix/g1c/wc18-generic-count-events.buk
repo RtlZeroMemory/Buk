@@ -12,7 +12,7 @@ func CountEvents[E](take outcome: ThreadScopeOutcome[E]): i32
     use events = outcome.IntoEvents();
     return i32.Truncate(events.Count());
 }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;

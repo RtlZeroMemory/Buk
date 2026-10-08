@@ -253,6 +253,9 @@ and CallableTypeSyntax =
     { Unsafe: bool
       Scoped: bool
       Escaping: bool
+      /// The `must_drop` obligation permission (CE2): the token's range when spelled.
+      /// The binder rejects it on a repeatable invocation kind (SEM419).
+      MustDrop: TextRange option
       NoAlloc: bool
       NonBlocking: bool
       NoPanic: bool
@@ -363,7 +366,7 @@ and StatementSyntax =
     | BreakStatement of TextRange
     | ContinueStatement of TextRange
     | DeferStatement of StatementSyntax list * TextRange
-    | UseStatement of Token option * ExpressionSyntax * TextRange
+    | UseStatement of Token option * TypeSyntax option * ExpressionSyntax * TextRange
     | ScratchStatement of ExpressionSyntax * Token option * StatementSyntax list * TextRange
     | UnsafeStatement of Token option * StatementSyntax list * TextRange
     | BlockStatement of StatementSyntax list * TextRange
@@ -471,7 +474,7 @@ module SyntaxParts =
         | AssignmentStatement(_, _, nested, _)
         | ExpressionStatement(nested, _)
         | DiscardStatement(nested, _)
-        | UseStatement(_, nested, _) -> [ SyntaxPart.Expression nested ]
+        | UseStatement(_, _, nested, _) -> [ SyntaxPart.Expression nested ]
         | ReturnStatement(nested, _) -> nested |> Option.map SyntaxPart.Expression |> Option.toList
         | FieldAssignmentStatement(target, _, nested, _) ->
             [ SyntaxPart.Expression target; SyntaxPart.Expression nested ]
@@ -1556,6 +1559,7 @@ module Parser =
             || at UnsafeKeyword
             || identifier "scoped"
             || identifier "escaping"
+            || identifier "must_drop"
             || identifier "noalloc"
             || identifier "nonblocking"
             || identifier "no_panic"
@@ -1792,6 +1796,13 @@ module Parser =
 
                 let scoped = takeFlag "scoped"
                 let escaping = takeFlag "escaping"
+
+                let mustDrop =
+                    if identifier "must_drop" then
+                        Some((advance ()).Range)
+                    else
+                        None
+
                 let noAlloc = takeFlag "noalloc"
                 let nonblocking = takeFlag "nonblocking"
                 let noPanic = takeFlag "no_panic"
@@ -1816,6 +1827,7 @@ module Parser =
                         { Unsafe = unsafe
                           Scoped = scoped
                           Escaping = escaping
+                          MustDrop = mustDrop
                           NoAlloc = noAlloc
                           NonBlocking = nonblocking
                           NoPanic = noPanic
@@ -3357,10 +3369,20 @@ module Parser =
             | UseKeyword ->
                 advance () |> ignore
                 let name = expect "SYN077" Identifier "expected resource binding name"
+
+                // `use name: Type = expression;` gives the initializer its expected type,
+                // as `let` does (CE6).
+                let annotation =
+                    if at Colon then
+                        advance () |> ignore
+                        Some(parseType ())
+                    else
+                        None
+
                 expect "SYN078" Equal "expected '=' in resource binding" |> ignore
                 let value = parseExpression ()
                 expect "SYN079" Semicolon "expected ';' after resource binding" |> ignore
-                UseStatement(name, value, rangeFrom start)
+                UseStatement(name, annotation, value, rangeFrom start)
             | ScratchKeyword ->
                 advance () |> ignore
                 let capacity = parseExpression ()
@@ -3532,19 +3554,31 @@ module Parser =
             expect "SYN006" LeftParen "expected '('" |> ignore
             let parameters = ResizeArray<ParameterSyntax>()
 
+            // A declaration-shaped callback starts with `func`, or with the `must_drop`
+            // obligation permission before it (CE2).
             let declarationCallableStart () =
-                if not (at FuncKeyword) then
+                let funcOffset =
+                    if
+                        identifier "must_drop"
+                        && position + 1 < tokens.Length
+                        && tokens[position + 1].Kind = FuncKeyword
+                    then
+                        1
+                    else
+                        0
+
+                if funcOffset = 0 && not (at FuncKeyword) then
                     false
                 else
                     let nameOffset =
                         if
-                            position + 1 < tokens.Length
-                            && (tokens[position + 1].Kind = ChangeKeyword
-                                || tokens[position + 1].Kind = TakeKeyword)
+                            position + funcOffset + 1 < tokens.Length
+                            && (tokens[position + funcOffset + 1].Kind = ChangeKeyword
+                                || tokens[position + funcOffset + 1].Kind = TakeKeyword)
                         then
-                            2
+                            funcOffset + 2
                         else
-                            1
+                            funcOffset + 1
 
                     position + nameOffset + 1 < tokens.Length
                     && tokens[position + nameOffset].Kind = Identifier
@@ -3585,6 +3619,12 @@ module Parser =
                     let parameterStart = (current ()).Range.Start
 
                     if declarationCallableStart () then
+                        let mustDrop =
+                            if identifier "must_drop" then
+                                Some((advance ()).Range)
+                            else
+                                None
+
                         advance () |> ignore
                         let invocation = parseInvocation ()
                         let parameterName = expect "SYN016" Identifier "expected callback parameter name"
@@ -3631,6 +3671,7 @@ module Parser =
                                     { Unsafe = false
                                       Scoped = true
                                       Escaping = false
+                                      MustDrop = mustDrop
                                       NoAlloc = effectNames.Contains "noalloc"
                                       NonBlocking = effectNames.Contains "nonblocking"
                                       NoPanic = effectNames.Contains "no_panic"

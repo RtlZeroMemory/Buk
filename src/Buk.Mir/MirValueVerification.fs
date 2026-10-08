@@ -2383,6 +2383,9 @@ module internal MirValueVerification =
                                     actual.UnsafeCallerObligation = expected.UnsafeCallerObligation
                                     && actual.Scoped = expected.Scoped
                                     && actual.Escaping = expected.Escaping
+                                    // CE2: an unmarked value widens into a `must_drop` field,
+                                    // never the reverse (the twin of CallableContract.satisfies).
+                                    && (expected.MustDrop || not actual.MustDrop)
                                     && actual.NoAlloc = expected.NoAlloc
                                     && actual.NonBlocking = expected.NonBlocking
                                     && actual.Effects = expected.Effects

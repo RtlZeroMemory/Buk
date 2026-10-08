@@ -115,7 +115,11 @@ module internal TypeDisplay =
 
                     let restrictions = if restrictions = "" then "" else " [" + restrictions + "]"
 
-                    $"{unsafePrefix}{scope}func{invocation}({parameters}){result}{failure}{relations}{restrictions}"
+                    // The obligation permission is a prefix in its canonical place, after
+                    // the scope (grammar: callable_signature).
+                    let permission = if contract.MustDrop then "must_drop " else ""
+
+                    $"{unsafePrefix}{scope}{permission}func{invocation}({parameters}){result}{failure}{relations}{restrictions}"
 
                 let extent =
                     function

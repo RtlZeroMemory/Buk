@@ -6,7 +6,7 @@
 module Main;
 import Std.Thread.{Spawn};
 struct Seed { Value: i32; }
-func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }
+func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }
 func Run(in storage: Allocator): i32
 {
     var seed = Seed { Value: 40 };

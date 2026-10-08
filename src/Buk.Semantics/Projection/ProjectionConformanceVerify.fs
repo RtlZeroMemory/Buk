@@ -566,22 +566,7 @@ module internal ProjectionConformanceVerify =
                                 match Map.tryFind key byKey with
                                 | Some { Shape = TypeDeclaration type' } ->
                                     match type'.Kind with
-                                    | CallableTypeContract(_,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           parameters,
-                                                           result,
-                                                           failure,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _) -> parameters @ [ result ] @ Option.toList failure
+                                    | CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } -> parameters @ [ result ] @ Option.toList failure
                                     | CFunctionPointerContract(_, parameters, result) -> parameters @ [ result ]
                                     | TupleContract elements -> elements
                                     | ScalarConstantArgumentContract term -> scalarConstantDependencies term
@@ -685,22 +670,7 @@ module internal ProjectionConformanceVerify =
                                     match Map.tryFind key byKey with
                                     | Some { Shape = TypeDeclaration type' } ->
                                         match type'.Kind with
-                                        | CallableTypeContract(unsafeCallerObligation,
-                                                               scoped,
-                                                               escaping,
-                                                               noAlloc,
-                                                               nonBlocking,
-                                                               noPanic,
-                                                               noTrap,
-                                                               invocation,
-                                                               parameterModes,
-                                                               parameterTypes,
-                                                               resultType,
-                                                               failureType,
-                                                               execution,
-                                                               effects,
-                                                               relations,
-                                                               accesses) ->
+                                        | CallableTypeContract { UnsafeCallerObligation = unsafeCallerObligation; Scoped = scoped; Escaping = escaping; MustDrop = mustDrop; NoAlloc = noAlloc; NonBlocking = nonBlocking; NoPanic = noPanic; NoTrap = noTrap; Invocation = invocation; ParameterModes = parameterModes; ParameterKeys = parameterTypes; ResultKey = resultType; FailureKey = failureType; Execution = execution; Effects = effects; Relations = relations; Accesses = accesses } ->
                                             let parameters = parameterTypes |> List.map value
                                             let result = value resultType
                                             let failure = failureType |> Option.map value
@@ -711,6 +681,7 @@ module internal ProjectionConformanceVerify =
                                                     unsafeCallerObligation
                                                     scoped
                                                     escaping
+                                                    mustDrop
                                                     noAlloc
                                                     nonBlocking
                                                     noPanic

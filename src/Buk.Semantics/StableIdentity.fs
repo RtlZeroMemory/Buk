@@ -402,6 +402,7 @@ module internal StableIdentity =
         (unsafeCallerObligation: bool)
         (scoped: bool)
         (escaping: bool)
+        (mustDrop: bool)
         (noAlloc: bool)
         (nonBlocking: bool)
         (noPanic: bool)
@@ -430,6 +431,7 @@ module internal StableIdentity =
             [ string unsafeCallerObligation
               string scoped
               string escaping
+              string mustDrop
               string noAlloc
               string nonBlocking
               string noPanic

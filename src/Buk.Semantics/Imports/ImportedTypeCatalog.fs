@@ -395,6 +395,7 @@ module ImportedTypeCatalog =
                                     contract.UnsafeCallerObligation
                                     contract.Scoped
                                     contract.Escaping
+                                    contract.MustDrop
                                     contract.NoAlloc
                                     contract.NonBlocking
                                     contract.NoPanic
@@ -925,26 +926,12 @@ module ImportedTypeCatalog =
                                     parameters |> List.map resolveType,
                                     resolveType result
                                 )
-                            | CallableTypeContract(unsafe',
-                                                   scoped,
-                                                   escaping,
-                                                   noAlloc,
-                                                   nonblocking,
-                                                   noPanic,
-                                                   noTrap,
-                                                   invocation,
-                                                   modes,
-                                                   parameters,
-                                                   result,
-                                                   failure,
-                                                   execution,
-                                                   effects,
-                                                   relations,
-                                                   accesses) ->
+                            | CallableTypeContract { UnsafeCallerObligation = unsafe'; Scoped = scoped; Escaping = escaping; MustDrop = mustDrop; NoAlloc = noAlloc; NonBlocking = nonblocking; NoPanic = noPanic; NoTrap = noTrap; Invocation = invocation; ParameterModes = modes; ParameterKeys = parameters; ResultKey = result; FailureKey = failure; Execution = execution; Effects = effects; Relations = relations; Accesses = accesses } ->
                                 CallableType
                                     { UnsafeCallerObligation = unsafe'
                                       Scoped = scoped
                                       Escaping = escaping
+                                      MustDrop = mustDrop
                                       NoAlloc = noAlloc
                                       NonBlocking = nonblocking
                                       Effects = Set.ofList effects.Domains
@@ -996,8 +983,8 @@ module ImportedTypeCatalog =
                               ModuleOwned = false
                               Representation = shape.Representation
                               Kind = kind
-                              MoveOnlyRoot = shape.MoveOnlyRoot
-                              MustDropRoot = shape.MustDropRoot
+                              MoveOnlyRoot = ProjectedCallableRoots.moveOnly shape
+                              MustDropRoot = ProjectedCallableRoots.mustDrop shape
                               NoSendRoot = shape.NoSendRoot
                               NoSuspendRoot = shape.NoSuspendRoot
                               Fields = importedFields
@@ -1067,22 +1054,7 @@ module ImportedTypeCatalog =
             | TypeDeclaration { Kind = TupleContract elements } ->
                 elements
                 |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
-            | TypeDeclaration { Kind = CallableTypeContract(_,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            parameters,
-                                                            result,
-                                                            failure,
-                                                            _,
-                                                            _,
-                                                            _,
-                                                            _) } ->
+            | TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } } ->
                 (result :: (parameters @ Option.toList failure))
                 |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
             | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
@@ -1579,26 +1551,12 @@ module ImportedTypeCatalog =
                                     | OpaqueInlineContract -> OpaqueType builtins.Unit
                                     | CFunctionPointerContract(convention, parameters, result) ->
                                         CFunctionPointerType(convention, parameters |> List.map typeId, typeId result)
-                                    | CallableTypeContract(unsafe',
-                                                           scoped,
-                                                           escaping,
-                                                           noAlloc,
-                                                           nonblocking,
-                                                           noPanic,
-                                                           noTrap,
-                                                           invocation,
-                                                           modes,
-                                                           parameters,
-                                                           result,
-                                                           failure,
-                                                           execution,
-                                                           effects,
-                                                           relations,
-                                                           accesses) ->
+                                    | CallableTypeContract { UnsafeCallerObligation = unsafe'; Scoped = scoped; Escaping = escaping; MustDrop = mustDrop; NoAlloc = noAlloc; NonBlocking = nonblocking; NoPanic = noPanic; NoTrap = noTrap; Invocation = invocation; ParameterModes = modes; ParameterKeys = parameters; ResultKey = result; FailureKey = failure; Execution = execution; Effects = effects; Relations = relations; Accesses = accesses } ->
                                         CallableType
                                             { UnsafeCallerObligation = unsafe'
                                               Scoped = scoped
                                               Escaping = escaping
+                                              MustDrop = mustDrop
                                               NoAlloc = noAlloc
                                               NonBlocking = nonblocking
                                               Effects = Set.ofList effects.Domains
@@ -1618,8 +1576,8 @@ module ImportedTypeCatalog =
                                               EntersRuntimeHost = false
                                               Relations = resolveRelations relations
                                               AccessSummary = AccessSummary.create accesses }
-                                  MoveOnlyRoot = shape.MoveOnlyRoot
-                                  MustDropRoot = shape.MustDropRoot
+                                  MoveOnlyRoot = ProjectedCallableRoots.moveOnly shape
+                                  MustDropRoot = ProjectedCallableRoots.mustDrop shape
                                   NoSendRoot = shape.NoSendRoot
                                   NoSuspendRoot = shape.NoSuspendRoot
                                   Fields = fields

@@ -1921,36 +1921,10 @@ module internal MirTransforms =
         let fixedArrays =
             body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
-        let typeIds = Seq.append definitions.Keys fixedArrays.Keys
-
-        let storageTypes =
-            SemanticTypeGraph.typesReachingWithWork
-                checkWork
-                typeIds
-                (fun typeId ->
-                    match Map.tryFind typeId definitions with
-                    | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
-                    | Some definition ->
-                        definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                        |> List.map _.Type
-                    | None when
-                        fixedArrays.ContainsKey typeId
-                        && not (ConstantExtent.isZero fixedArrays[typeId].Length)
-                        ->
-                        [ fixedArrays[typeId].ElementTypeId ]
-                    | None -> [])
-                (body.Types
-                 |> Seq.choose (fun definition ->
-                     match definition.Kind with
-                     | MirBox _
-                     | MirList _
-                     | MirOwnedArray _ -> Some definition.TypeId
-                     | _ -> None))
-
-        let boxTypes =
-            (body.Types |> List.map _.TypeId) @ (body.FixedArrays |> List.map _.TypeId)
-            |> List.filter storageTypes.Contains
-            |> Set.ofList
+        // The shared storage-owner reaching set (MirStorageOwners): reclaims at every
+        // controlled exit, overwrite and discard follow it.
+        let storageOwnerTypes =
+            MirStorageOwners.reachingWithWork checkWork body.Types body.FixedArrays
 
         let cleanupTargets =
             [ yield!
@@ -2166,7 +2140,7 @@ module internal MirTransforms =
             let requiresRollback typeId =
                 cleanupTargets.ContainsKey typeId
                 || takeCallableTypes.Contains typeId
-                || boxTypes.Contains typeId
+                || storageOwnerTypes.Contains typeId
 
             let canonicalRollbackOrigins stack terminator =
                 let temporaryOwners = inlineClosureTakenLocals terminator
@@ -2568,7 +2542,7 @@ module internal MirTransforms =
                             |> List.choose (fun (field, capture) ->
                                 match capture.Kind with
                                 | MirPass(_, Take, true, _, passed) when
-                                    boxTypes.Contains capture.Type && not (dischargedFields.Contains field)
+                                    storageOwnerTypes.Contains capture.Type && not (dischargedFields.Contains field)
                                     ->
                                     transferredPlace passed |> Option.map (fun _ -> field, capture.Type)
                                 | _ -> None) }
@@ -2874,7 +2848,7 @@ module internal MirTransforms =
                             // type's synthesized cleanup function; a retiring transfer here would
                             // leave the backing unreclaimed (WC-18).
                             let operand =
-                                if boxTypes.Contains ownerType then
+                                if storageOwnerTypes.Contains ownerType then
                                     owner
                                 else
                                     { Kind = MirTransfer(true, None, owner)
@@ -3250,7 +3224,7 @@ module internal MirTransforms =
             incoming[entry] <-
                 function'.Parameters
                 |> List.choose (fun parameter ->
-                    if parameter.Mode = Take && boxTypes.Contains parameter.Type then
+                    if parameter.Mode = Take && storageOwnerTypes.Contains parameter.Type then
                         Some parameter.LocalId
                     else
                         None)
@@ -3290,7 +3264,7 @@ module internal MirTransforms =
 
                         if
                             not (borrowed.Contains local)
-                            && (Map.tryFind local localTypes |> Option.exists boxTypes.Contains)
+                            && (Map.tryFind local localTypes |> Option.exists storageOwnerTypes.Contains)
                         then
                             available <- Set.add local available
                     | MirStoreField(_, _, value) -> available <- retirements available value
@@ -3408,7 +3382,7 @@ module internal MirTransforms =
 
                                             let reclaims =
                                                 cancellationStorageReclaims
-                                                    boxTypes
+                                                    storageOwnerTypes
                                                     localTypes
                                                     order
                                                     takenPlaces
@@ -3436,7 +3410,7 @@ module internal MirTransforms =
                                             ->
                                             reclaimsOf ((=) local) @ [ instruction ]
                                         | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when
-                                            boxTypes.Contains value.Type
+                                            storageOwnerTypes.Contains value.Type
                                             && (before.Contains local || changedParameters.Contains local)
                                             ->
                                             [ MirStorageReclaim
@@ -3444,7 +3418,7 @@ module internal MirTransforms =
                                                     FieldPath = []
                                                     Type = value.Type }
                                               instruction ]
-                                        | MirStoreField(local, path, value) when boxTypes.Contains value.Type ->
+                                        | MirStoreField(local, path, value) when storageOwnerTypes.Contains value.Type ->
                                             [ MirStorageReclaim
                                                   { Root = local
                                                     FieldPath = path
@@ -3464,7 +3438,7 @@ module internal MirTransforms =
                             let available =
                                 match value.Kind with
                                 | MirLoadLocal local
-                                | MirTransfer(_, _, { Kind = MirLoadLocal local }) when boxTypes.Contains value.Type ->
+                                | MirTransfer(_, _, { Kind = MirLoadLocal local }) when storageOwnerTypes.Contains value.Type ->
                                     Set.remove local available
                                 | _ -> available
 

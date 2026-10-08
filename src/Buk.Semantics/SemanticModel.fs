@@ -1522,6 +1522,10 @@ type CallableContract =
     { UnsafeCallerObligation: bool
       Scoped: bool
       Escaping: bool
+      /// The obligation permission (CE2): a `must_drop func take` value may own an
+      /// environment that carries cleanup obligations, and the type is a MustDrop
+      /// root. An unmarked callable admits only obligation-free environments.
+      MustDrop: bool
       NoAlloc: bool
       NonBlocking: bool
       Effects: Set<EffectDomain>
@@ -1981,6 +1985,13 @@ module BorrowClassifier =
 
 [<RequireQualifiedAccess>]
 module CallableContract =
+    /// The ownership roots of a callable type (CE2, CE3), one rule for every layer's
+    /// catalog: a `func take` value owns its environment, so it is MoveOnly; a
+    /// `must_drop` value may carry cleanup obligations, so it is also a MustDrop root.
+    let moveOnlyRoot (contract: CallableContract) = contract.Invocation = Take || contract.MustDrop
+
+    let mustDropRoot (contract: CallableContract) = contract.MustDrop
+
     let hasResultFact (contract: CallableContract) =
         RelationDescriptor.relations contract.Relations
         |> List.exists (function
@@ -2152,6 +2163,9 @@ module CallableContract =
             required.UnsafeCallerObligation = actual.UnsafeCallerObligation
             && (required.Scoped || not actual.Scoped)
             && (not required.Escaping || actual.Escaping)
+            // CE2: an unmarked (obligation-free) value widens into a `must_drop`
+            // requirement; a `must_drop` value never satisfies an unmarked one.
+            && (required.MustDrop || not actual.MustDrop)
             && (not required.NoAlloc || actual.NoAlloc)
             && (not required.NonBlocking || actual.NonBlocking)
             && EffectFacts.within

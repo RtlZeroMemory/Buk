@@ -10,7 +10,7 @@ struct Cell { Value: i32; }
 func Write(cell: MutView[Cell], value: i32) { cell.Value = value; return; }
 
 func Touch(change span: MutableSpan[Cell], value: i32) { match span.GetMutChecked(0) { .None => {}, .Some(cell) => Write(cell, value), }; }
-func Consume(func take work() fails i32): i32 { work() catch { _ => {}, }; return 0; }
+func Consume(must_drop func take work() fails i32): i32 { work() catch { _ => {}, }; return 0; }
 func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {

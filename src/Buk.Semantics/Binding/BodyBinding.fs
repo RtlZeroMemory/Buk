@@ -2907,6 +2907,155 @@ module internal BodyBinding =
                             candidate
                     ))
 
+            // A type parameter of this body, or an associated type projected from one.
+            let isTemplateParameter =
+                let parameters =
+                    header.GenericParameters |> List.map _.TypeId |> Set.ofList
+
+                DeclarationCompletion.projectedFrom declarationState parameters.Contains
+
+            // CE4: the one environment classifier over the binder catalog. A Take capture is
+            // obligation-class by its captured type (OwnershipObligations), with BF-G3's
+            // bounds: a MustDrop-scope parameter is an obligation root, any other carries
+            // none. Builtins without a definition take their obligation-free shape.
+            let captureObligation typeId =
+                OwnershipObligations.environmentCaptureObligation
+                    (OwnershipObligations.isCopyScalar builtins)
+                    (fun typeId ->
+                        match bodyTryFixedArray typeId with
+                        | _ when inMustDropScope typeId -> Some OwnershipObligations.mustDropParameterShape
+                        | _ when isTemplateParameter typeId -> Some OwnershipObligations.unboundedParameterShape
+                        | Some array ->
+                            Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
+                        | None ->
+                            tryObligationDefinition typeId
+                            |> Option.map OwnershipObligations.semanticCleanupShape)
+                    typeId
+
+            // An obligation-class capture's one canonical cleanup (CE4, callables' erasure
+            // rule): an exact `@cleanup` (a carrier's captured Discharge policy included) or a
+            // Take callable's own environment cleanup. Without one, no callable type can
+            // hold the capture.
+            let captureHasCanonicalCleanup typeId =
+                match tryDefinition typeId with
+                | Some { Kind = CallableType contract } when contract.Invocation = Take -> true
+                | _ ->
+                    match bodyResolveCleanup typeId with
+                    | Ok(Some _) -> true
+                    | Ok None
+                    | Error _ -> false
+
+            // Where the obligation of an obligation-class capture comes from, for SEM418: a
+            // `must_drop` callable names itself, a member names its field.
+            let captureObligationPath (capture: ClosureTakeCapture) =
+                match tryDefinition capture.Type with
+                | Some { Kind = CallableType _ } ->
+                    $" through callable '{capture.Name}' ({describeType capture.Type})"
+                | Some definition when not definition.MustDropRoot ->
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                    |> List.tryFind (fun field -> captureObligation field.Type)
+                    |> Option.map (fun field -> $" through field '{field.Name}' ({describeType field.Type})")
+                    |> Option.defaultValue ""
+                | _ -> ""
+
+            // The `must_drop` spelling of a displayed callable type, for SEM418's help: the
+            // permission follows the unsafe and scope prefixes (callable_signature).
+            let markedCallableText (text: string) =
+                let rec split (prefix: string) (rest: string) =
+                    match
+                        [ "unsafe "; "scoped "; "escaping " ]
+                        |> List.tryFind (fun word -> rest.StartsWith(word, StringComparison.Ordinal))
+                    with
+                    | Some word -> split (prefix + word) (rest.Substring word.Length)
+                    | None -> prefix + "must_drop " + rest
+
+                split "" text
+
+            // SEM418, the one conversion owner (CE2, CE8): a closed thunk receiving the callable
+            // type `expected`. `permitted` says whether the target admits obligations (a
+            // `must_drop` type, or a MustDrop-permitted type parameter of a trusted surface);
+            // `parameterHelp` replaces the help at such a surface. Every obligation-class capture
+            // needs a canonical cleanup, whatever the target.
+            let closureEnvironmentProblem
+                (expectedText: string)
+                permitted
+                (parameterHelp: string option)
+                (thunk: BoundExpression)
+                =
+                match thunk.Kind with
+                | BoundClosedThunk(functionId, _, _, _) ->
+                    match bodyState.ClosureTakeCaptures.TryGetValue functionId with
+                    | true, captures ->
+                        captures
+                        |> List.tryFind (_.Type >> captureObligation)
+                        |> Option.bind (fun capture ->
+                            let described = describeType capture.Type
+
+                            if not (captureHasCanonicalCleanup capture.Type) then
+                                Some
+                                    { diagnostic
+                                          "SEM418"
+                                          bodyTree
+                                          capture.Witness
+                                          $"closure environment takes '{capture.Name}' ({described}), which has no canonical cleanup, so no callable type can hold it" with
+                                        Notes =
+                                            [ $"help: consume '{capture.Name}' before creating the closure, or pass it to the closure as an argument" ] }
+                            elif permitted then
+                                None
+                            else
+                                let help =
+                                    match parameterHelp with
+                                    | Some help -> help
+                                    | None ->
+                                        $"help: declare it `must_drop` (for example `type Work = {markedCallableText expectedText};`) so every holder disposes of the callable explicitly; or invoke the closure here; or keep '{capture.Name}' outside the closure"
+
+                                Some
+                                    { diagnostic
+                                          "SEM418"
+                                          bodyTree
+                                          capture.Witness
+                                          $"closure environment takes '{capture.Name}' ({described}), which carries a cleanup obligation{captureObligationPath capture}; the expected callable type '{expectedText}' admits only obligation-free environments" with
+                                        Related =
+                                            bodyState.ExpectedOrigin
+                                            |> Option.map (fun origin ->
+                                                { Span = origin
+                                                  Label = "the expected type is declared here" })
+                                            |> Option.toList
+                                        Notes = [ help ] })
+                    | _ -> None
+                | _ -> None
+
+            // The environment check where a trusted concurrency surface retypes closed work to
+            // its declared callable parameter type (ConcurrencyBinding's entry points).
+            let admitClosedWork expected (work: BoundExpression) =
+                match tryDefinition expected with
+                | Some { Kind = CallableType contract } ->
+                    match closureEnvironmentProblem (describeType expected) contract.MustDrop None work with
+                    | Some problem -> Error problem
+                    | None -> Ok()
+                | _ -> Ok()
+
+            // Std.Runtime `Scope.Spawn[T,W]` types its work by the type parameter W (section 3,
+            // rule 8): obligation-carrying work needs `requires W: MustDrop` on the surface.
+            let admitRuntimeWork receiverType (methodName: Token) (work: BoundExpression) =
+                let permitted =
+                    match bodyResolveOwnedFunction true receiverType methodName with
+                    | Ok(Some target) ->
+                        target.ParameterTypes
+                        |> List.tryItem 1
+                        |> Option.exists (GenericBounds.mustDropSubjects target.Constraints).Contains
+                    | _ -> false
+
+                match
+                    closureEnvironmentProblem
+                        "W"
+                        permitted
+                        (Some "help: add `requires W: MustDrop` to the surface's work type parameter")
+                        work
+                with
+                | Some problem -> Error problem
+                | None -> Ok()
+
             // Only invocation or a `use` binding discharges an ownership-bearing closure
             // environment (SEM321). A field, case payload, element or storage owner holding
             // one would drop it with the aggregate, and that cleanup never runs the
@@ -3030,6 +3179,19 @@ module internal BodyBinding =
                                 captureBindings
                                 |> List.choose (fun (capture, binding) ->
                                     if capture.Mode = CaptureTake then Some binding else None)
+                                |> ResizeArray
+
+                            // Take captures with their witnesses, in capture order (SEM418).
+                            let takeWitnesses =
+                                captureBindings
+                                |> List.choose (fun (capture, binding) ->
+                                    if capture.Mode = CaptureTake then
+                                        Some
+                                            { Name = capture.Name.Text
+                                              Type = binding.Type
+                                              Witness = capture.Range }
+                                    else
+                                        None)
                                 |> ResizeArray
 
                             captureBindings
@@ -3219,6 +3381,11 @@ module internal BodyBinding =
                                         if demand.Mode = Take then
                                             takenCaptures.Add binding
 
+                                            takeWitnesses.Add
+                                                { Name = name
+                                                  Type = binding.Type
+                                                  Witness = demand.Witness }
+
                                             for owner, target, problem in takeCandidates do
                                                 if owner = pair.Key then
                                                     match target with
@@ -3341,6 +3508,8 @@ module internal BodyBinding =
 
                                     let environmentType, fields =
                                         bodyAllocateClosureEnvironment closureRange header.GenericParameters captures
+
+                                    bodyState.ClosureTakeCaptures[functionId] <- takeWitnesses |> Seq.toList
 
                                     Ok
                                         { Kind =
@@ -4898,9 +5067,17 @@ module internal BodyBinding =
                                                     ExpressionInference.completeArguments bodyTree target
                                                 )
                                                 |> Result.bind (bodySpecializeFunction range target)
-                                                |> Result.bind (
-                                                    ConcurrencyBinding.retainedStart bodyTree range storage work
-                                                )))
+                                                |> Result.bind (fun target ->
+                                                    match target.ParameterTypes with
+                                                    | callableType :: _ -> admitClosedWork callableType work
+                                                    | [] -> Ok()
+                                                    |> Result.bind (fun () ->
+                                                        ConcurrencyBinding.retainedStart
+                                                            bodyTree
+                                                            range
+                                                            storage
+                                                            work
+                                                            target))))
                                     | BoundClosedThunk(_, captures, _, _) when
                                         captures
                                         |> List.exists (fun (_, capture) ->
@@ -6404,8 +6581,8 @@ module internal BodyBinding =
                     | Error problem, _ -> Error problem
                     | _, Error problem -> Error problem
                 | ClosureExpression _ ->
-                    match bodyState.ExpectedType |> Option.bind tryDefinition with
-                    | Some { Kind = CallableType contract } ->
+                    match bodyState.ExpectedType, bodyState.ExpectedType |> Option.bind tryDefinition with
+                    | Some expected, Some { Kind = CallableType contract } ->
                         bindRepeatedCallback range (ClosureBinding.callableRequirements contract) [ syntax ]
                         |> Result.bind (fun callable ->
                             match callable.Kind with
@@ -6418,13 +6595,16 @@ module internal BodyBinding =
                                         "capturing closure cannot satisfy an escaping callable without explicit stable storage"
                                 )
                             | BoundClosedThunk(_, _, resultType, failureType) ->
-                                Ok
-                                    { callable with
-                                        Type =
-                                            bodyRequestCallableType
-                                                { contract with
-                                                    ResultType = resultType
-                                                    FailureType = failureType } }
+                                match closureEnvironmentProblem (describeType expected) contract.MustDrop None callable with
+                                | Some problem -> Error problem
+                                | None ->
+                                    Ok
+                                        { callable with
+                                            Type =
+                                                bodyRequestCallableType
+                                                    { contract with
+                                                        ResultType = resultType
+                                                        FailureType = failureType } }
                             | _ -> Ok callable)
                     | _ -> Error(diagnostic "SEM299" bodyTree range "closure requires an expected callable type")
                 | AwaitExpression(operand, range) ->
@@ -8212,21 +8392,25 @@ module internal BodyBinding =
                                     |> Result.bind (fun () ->
                                         match structuredTarget with
                                         | Some(target, expectedWork) ->
-                                            ConcurrencyBinding.structuredSpawn
-                                                bodyTree
-                                                range
-                                                receiver
-                                                work
-                                                resultType
-                                                failureType
-                                                expectedWork
-                                                (tryDefinition expectedWork)
-                                                target
+                                            admitClosedWork expectedWork work
+                                            |> Result.bind (fun () ->
+                                                ConcurrencyBinding.structuredSpawn
+                                                    bodyTree
+                                                    range
+                                                    receiver
+                                                    work
+                                                    resultType
+                                                    failureType
+                                                    expectedWork
+                                                    (tryDefinition expectedWork)
+                                                    target)
                                         | None ->
-                                            bodyResolveOwnedGenericApplication
-                                                receiverType
-                                                methodName
-                                                [ resultType; work.Type ]
+                                            admitRuntimeWork receiverType methodName work
+                                            |> Result.bind (fun () ->
+                                                bodyResolveOwnedGenericApplication
+                                                    receiverType
+                                                    methodName
+                                                    [ resultType; work.Type ])
                                             |> Result.bind (
                                                 ConcurrencyBinding.runtimeSpawn bodyTree range receiver work
                                             )))))
@@ -9394,6 +9578,7 @@ module internal BodyBinding =
                                     | _ -> invalidOp "Scope.Spawn did not bind closed work"
 
                                 requireThreadOutcomeSend "Scope.Spawn" range resultType failureType
+                                |> Result.bind (fun () -> admitRuntimeWork receiver.Type methodName work)
                                 |> Result.bind (fun () ->
                                     bodyResolveOwnedGenericApplication
                                         receiver.Type
@@ -11265,13 +11450,40 @@ module internal BodyBinding =
                                 Some(BoundBlock(bindScopedStatements loopDepth body, range))
                             finally
                                 bodyState.ActiveUnsafeReason <- previous
-                | UseStatement(name, initializer, range) ->
+                | UseStatement(name, annotation, initializer, range) ->
+                    // `use name: Type = expression;` gives the initializer its expected type,
+                    // as `let` does (CE6); the binding then follows the unannotated rules.
+                    let declared =
+                        annotation
+                        |> Option.map (fun syntax -> bodyResolveType (BodyState.constantScope bodyState) (Some syntax))
+
+                    let bindInitial syntax =
+                        match declared with
+                        | Some(Ok type') ->
+                            withExpectedOrigin (annotation |> Option.map _.Range) (fun () ->
+                                bindExpected type' bindExpression syntax)
+                        | _ -> bindExpression syntax
+
                     let boundInitializer =
-                        match initializer with
-                        | PassingExpression(Take, operand, _) ->
-                            bindExpression operand
-                            |> Result.bind (fun value -> bindOrdinaryTransfer value.Type (Some value) initializer)
-                        | _ -> bindExpression initializer
+                        match declared with
+                        | Some(Error problem) -> Error problem
+                        | _ ->
+                            match initializer with
+                            | PassingExpression(Take, operand, _) ->
+                                bindInitial operand
+                                |> Result.bind (fun value -> bindOrdinaryTransfer value.Type (Some value) initializer)
+                            | _ -> bindInitial initializer
+                            |> Result.bind (fun value ->
+                                match declared, name with
+                                | Some(Ok type'), Some name when type' <> value.Type ->
+                                    Error(
+                                        diagnostic
+                                            "SEM022"
+                                            bodyTree
+                                            range
+                                            $"binding '{name.Text}' initializer has the wrong type: {typeMismatch type' value.Type}"
+                                    )
+                                | _ -> Ok value)
 
                     // A rejected resource binding poisons its name; see BodyState.poison.
                     let reject problem =

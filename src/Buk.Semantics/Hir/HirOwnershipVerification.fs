@@ -790,6 +790,10 @@ module internal HirOwnershipVerification =
         | HirFixedArray values -> values |> fold (Ok available)
         | HirFixedArrayRepeat(value, _) -> ownershipExpression deferred required locals available value
         | HirSumCase(_, _, values) -> values |> fold (Ok available)
+        // The structured scope primitive's operands are evaluated in order; its body and
+        // discharge are retiring transfers of the trusted wrapper's parameters (a
+        // `must_drop` body is a MustDrop owner the transfer consumes, CE7).
+        | HirStructuredCallbackScope(_, values) -> values |> fold (Ok available)
         | HirIs(subject, _, _, _, _) -> ownershipExpression deferred required locals available subject
         | HirMatch(subject, _, arms, _) ->
             let borrowedLocals =

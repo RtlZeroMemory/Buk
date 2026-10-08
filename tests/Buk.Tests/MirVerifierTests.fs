@@ -2824,7 +2824,7 @@ type MirVerifierTests() =
     [<Fact; Trait("Category", "MIR"); Trait("Category", "Callable")>]
     member _.``interface dispatcher composes block capture disposition``() =
         let source =
-            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } interface Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32; } enum Policy { Value } conform Policy to Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } } func Work(take owner: Resource): i32 fails i32 { return Policy.Dispatch(|| { owner.Close(); return 42; }); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } interface Dispatcher { func Dispatch(must_drop func take action(): i32 fails i32): i32 fails i32; } enum Policy { Value } conform Policy to Dispatcher { func Dispatch(must_drop func take action(): i32 fails i32): i32 fails i32 { return action(); } } func Work(take owner: Resource): i32 fails i32 { return Policy.Dispatch(|| { owner.Close(); return 42; }); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -4096,8 +4096,11 @@ type MirVerifierTests() =
             )
         | Ok _ -> failwith "invalid field update crossed MIR admission"
 
+    // A resource-owning closure local is a `must_drop` callable (CALLABLE-ENV-DROP-001): `let`
+    // cannot hold it on any terminal path (SEM166), and `use` registers its environment
+    // cleanup for every one of them.
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Cleanup")>]
-    member _.``ownership-bearing closure environments require use on every terminal path``() =
+    member _.``must_drop closure locals require use on every terminal path``() =
         let suffixes =
             [ "return", "return 42;"
               "typed failure", "fail E.Bad;"
@@ -4105,14 +4108,18 @@ type MirVerifierTests() =
               "cancellation", "let resumed = await waiter.Wait(); resumed; return 42;" ]
 
         for description, suffix in suffixes do
-            let source =
-                $"module Main; enum E {{ Bad }} type Work = scoped func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} func Run(waiter: erased Waiter): i32 fails E {{ use resource = Resource {{ Value: 42 }}; let action: Work = [take resource] || Consume(take resource); {suffix} }} export func Main(): i32 {{ return 42; }}"
+            for binding in [ "let"; "use" ] do
+                let source =
+                    $"module Main; enum E {{ Bad }} type Work = scoped must_drop func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} func Run(waiter: erased Waiter): i32 fails E {{ use resource = Resource {{ Value: 42 }}; {binding} action: Work = [take resource] || Consume(take resource); {suffix} }} export func Main(): i32 {{ return 42; }}"
 
-            let context = Helpers.semanticContext ()
+                let context = Helpers.semanticContext ()
 
-            match Helpers.parse source |> Binding.bindModule context with
-            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM321")
-            | Ok _ -> failwith $"{description} abandoned an ownership-bearing closure environment"
+                match Helpers.parse source |> Binding.bindModule context, binding with
+                | Error diagnostics, "let" -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM166")
+                | Ok _, "use" -> ()
+                | Ok _, _ -> failwith $"{description} abandoned a must_drop closure local"
+                | Error diagnostics, _ ->
+                    failwith $"{description} rejected a use-bound must_drop closure local: %A{diagnostics}"
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``noalloc bodies cannot hide indirect allocation``() =

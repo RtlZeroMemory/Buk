@@ -11,13 +11,13 @@ func SlowStore(change target: i32, value: i32) { let s = Slow(0); target = s + v
 func SlowArr(change target: i32, values: [i32; 64]) { let s = Slow(0); target = s + values[3]; }
 
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Clobber(n: i32): i32 { var x: [i32; 256] = [n; 256]; x[1] = n + 1; return x[1] + x[255]; }
 func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32 { body(change scope); }
 enum BodyDischarge { Policy }
-conform BodyDischarge to Discharge[scoped func take(change ThreadScope[i32]) fails i32]
+conform BodyDischarge to Discharge[scoped must_drop func take(change ThreadScope[i32]) fails i32]
 {
-    func Discharge(take value: scoped func take(change ThreadScope[i32]) fails i32) [noalloc, no_panic, no_trap] { use r = take value; return; }
+    func Discharge(take value: scoped must_drop func take(change ThreadScope[i32]) fails i32) [noalloc, no_panic, no_trap] { use r = take value; return; }
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {

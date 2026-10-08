@@ -473,7 +473,7 @@ module internal BindingModel =
         | AssignmentStatement(_, _, value, _)
         | ExpressionStatement(value, _)
         | DiscardStatement(value, _)
-        | UseStatement(_, value, _) -> expressionMayDiverge value
+        | UseStatement(_, _, value, _) -> expressionMayDiverge value
         | FieldAssignmentStatement(target, _, value, _) -> expressionMayDiverge target || expressionMayDiverge value
         | IfStatement(condition, whenTrue, whenFalse, _, _) ->
             expressionMayDiverge condition

@@ -2007,3 +2007,47 @@ type internal EventEffectAuthority =
       OpaqueOwnedTypes: Set<TypeId>
       SealedTypes: Set<TypeId>
       SealedOwnedTypes: Set<TypeId> }
+
+/// The one storage-owner predicate (CALLABLE-ENV-DROP-001, Step 4): the root kinds whose
+/// death runs StorageReclaim, and the types that reach one. MirTransforms' reclaims,
+/// LayoutPlan's storage and discharge seeds and MIR042's exit check read it, so no
+/// layer keeps its own root list.
+[<RequireQualifiedAccess>]
+module MirStorageOwners =
+    /// A storage-owner root: Box, List and OwnedArray.
+    let isRoot (kind: MirTypeKind) =
+        match kind with
+        | MirBox _
+        | MirList _
+        | MirOwnedArray _ -> true
+        | _ -> false
+
+    /// The storage-owner types of a program: the roots and every type that reaches one
+    /// through a field, a case field, a SmallList payload or a non-empty fixed-array
+    /// element. A root's own payload adds nothing (the root already owns storage).
+    let reachingWithWork checkWork (types: MirTypeDefinition list) (fixedArrays: MirFixedArray list) =
+        let definitions =
+            types |> List.map (fun definition -> definition.TypeId, definition) |> Map.ofList
+
+        let arrays =
+            fixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        SemanticTypeGraph.typesReachingWithWork
+            checkWork
+            (Seq.append definitions.Keys arrays.Keys)
+            (fun typeId ->
+                match Map.tryFind typeId definitions with
+                | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
+                | Some definition ->
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                    |> List.map _.Type
+                | None ->
+                    match Map.tryFind typeId arrays with
+                    | Some array when not (ConstantExtent.isZero array.Length) -> [ array.ElementTypeId ]
+                    | _ -> [])
+            (types
+             |> Seq.choose (fun definition ->
+                 if isRoot definition.Kind then
+                     Some definition.TypeId
+                 else
+                     None))

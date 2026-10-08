@@ -211,7 +211,7 @@ module internal ProjectionTypeIndex =
               | CFunctionPointerContract(_, parameters, result) ->
                   yield result
                   yield! parameters
-              | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _, _, _) ->
+              | CallableTypeContract { ParameterKeys = parameters; ResultKey = result; FailureKey = failure } ->
                   yield result
                   yield! Option.toList failure
                   yield! parameters
@@ -399,7 +399,7 @@ module internal ProjectionTypeIndex =
                 match declaration.Shape with
                 | TypeDeclaration type' ->
                     match type'.Kind with
-                    | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _)
+                    | CallableTypeContract { Escaping = true }
                     | CFunctionPointerContract _ -> Some key
                     | _ -> None
                 | _ -> None)
@@ -590,40 +590,12 @@ module internal ProjectionTypeIndex =
                                     | OpaqueInlineContract -> OpaqueInlineContract
                                     | TupleContract elements -> TupleContract(elements |> List.map replace)
                                     | FailureSetContract members -> FailureSetContract(members |> List.map replace)
-                                    | CallableTypeContract(unsafeCallerObligation,
-                                                           scoped,
-                                                           escaping,
-                                                           noAlloc,
-                                                           nonBlocking,
-                                                           noPanic,
-                                                           noTrap,
-                                                           invocation,
-                                                           modes,
-                                                           parameters,
-                                                           result,
-                                                           failure,
-                                                           execution,
-                                                           effects,
-                                                           relations,
-                                                           accesses) ->
-                                        CallableTypeContract(
-                                            unsafeCallerObligation,
-                                            scoped,
-                                            escaping,
-                                            noAlloc,
-                                            nonBlocking,
-                                            noPanic,
-                                            noTrap,
-                                            invocation,
-                                            modes,
-                                            parameters |> List.map replace,
-                                            replace result,
-                                            failure |> Option.map replace,
-                                            execution,
-                                            effects,
-                                            relations,
-                                            accesses
-                                        )
+                                    | CallableTypeContract callable ->
+                                        CallableTypeContract
+                                            { callable with
+                                                ParameterKeys = callable.ParameterKeys |> List.map replace
+                                                ResultKey = replace callable.ResultKey
+                                                FailureKey = callable.FailureKey |> Option.map replace }
                                     | other -> other
 
                                 result <-

@@ -94,6 +94,7 @@ module internal ProjectionIndexVerify =
         bool ->
         bool ->
         bool ->
+        bool ->
         PassingMode ->
         PassingMode list ->
         StableKey list ->

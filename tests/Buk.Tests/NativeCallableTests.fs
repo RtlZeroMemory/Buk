@@ -67,8 +67,7 @@ export func Function{moduleName}(): noalloc no_panic no_trap func(): i32 {{ retu
 func Consume(take value: Resource): i32 [noalloc, no_panic, no_trap] {{ value.Close(); return {answer}; }}
 func RunOwner(count: MutPtr[i32], trace: MutPtr[i32], mode: i32): i32 fails E {{
     use resource = Resource {{ Count: count, Trace: trace }};
-    let actionValue: scoped noalloc no_panic no_trap func take(): i32 = || Consume(take resource);
-    use action = take actionValue;
+    use action: scoped must_drop noalloc no_panic no_trap func take(): i32 = || Consume(take resource);
     if mode == 0 {{ return action(); }}
     if mode == 2 {{ fail .Bad; }}
     return {answer};
@@ -244,7 +243,7 @@ export func Main(): i32 {
     @cleanup func Close(take self) [noalloc, no_panic, no_trap] { Mark(0, self.Id); }
 }
 func Consume(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); }
-func Call[T](take f: scoped noalloc no_panic no_trap func take(): T): T { return f(); }
+func Call[T](take f: scoped must_drop noalloc no_panic no_trap func take(): T): T { return f(); }
 func Id(value: i32): i32 { return value; }
 func ReadSpan(s: Span[i32]): i32 { unsafe "test result points to the nonempty caller array" { return s.AsPointer().Read(); } }
 func Run(): i32 {

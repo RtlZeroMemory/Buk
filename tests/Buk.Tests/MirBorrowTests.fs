@@ -1192,7 +1192,7 @@ type MirBorrowTests() =
 
         let hir =
             Helpers.parse
-                $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take value: Resource): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let actionValue: scoped func take(): i32 = {captures} || Consume(take resource); use action = take actionValue; return action(); }}"
+                $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take value: Resource): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; use action: scoped must_drop func take(): i32 = {captures} || Consume(take resource); return action(); }}"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1210,7 +1210,7 @@ type MirBorrowTests() =
         let closureId, captured =
             main.Statements
             |> List.pick (function
-                | HirLocalDeclaration(_, _, { Kind = HirClosedThunk(target, values, _, _) }, _) ->
+                | HirUse(_, _, _, { Kind = HirClosedThunk(target, values, _, _) }, _) ->
                     Some(target, snd (Assert.Single values))
                 | _ -> None)
 
@@ -1268,7 +1268,7 @@ type MirBorrowTests() =
 
         let validReady =
             Helpers.codegenReadySource
-                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Alternate(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } export func Main(): i32 { use first = Resource { Value: 20 }; use second = Resource { Value: 22 }; let actionValue: scoped func take(): i32 = [take first, take second] || Consume(take first) + Consume(take second); use action = take actionValue; return action(); }"
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Alternate(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } export func Main(): i32 { use first = Resource { Value: 20 }; use second = Resource { Value: 22 }; use action: scoped must_drop func take(): i32 = [take first, take second] || Consume(take first) + Consume(take second); return action(); }"
 
         let valid = Pipeline.value validReady
 

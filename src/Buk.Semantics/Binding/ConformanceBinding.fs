@@ -724,6 +724,10 @@ module internal ConformanceBinding =
     // module allocated after merging ordinary bodies. The Take payload is safely
     // disposable by the prior conformance admission; this body returns Unit and
     // introduces no allocator, cleanup, execution or hidden ownership machinery.
+    // The compiler-owned zero-state witness. Its Take parameter is disposed of on return:
+    // a `must_drop` callable payload through its environment cleanup (`callableDisposal`, a
+    // `use` of the parameter, which lowers to a retiring MirCallableDischarge; CE5), and
+    // any other admitted payload carries nothing to dispose of.
     let defaultNoopImplementation
         unitType
         conformanceId
@@ -733,6 +737,7 @@ module internal ConformanceBinding =
         bodyId
         parameterLocal
         resultLocal
+        (callableDisposal: (CleanupId * LocalId) option)
         : BoundFunction =
         let origin = SyntheticOrigin.range
 
@@ -748,6 +753,27 @@ module internal ConformanceBinding =
             { Kind = BoundUnitConstant
               Type = unitType
               Origin = origin }
+
+        let disposal =
+            callableDisposal
+            |> Option.map (fun (cleanupId, heldLocal) ->
+                BoundUse(
+                    cleanupId,
+                    heldLocal,
+                    CallableEnvironmentCleanupTarget payload,
+                    { Kind =
+                        BoundTransfer(
+                            true,
+                            None,
+                            { Kind = BoundLocal parameterLocal
+                              Type = payload
+                              Origin = origin }
+                        )
+                      Type = payload
+                      Origin = origin },
+                    origin
+                ))
+            |> Option.toList
 
         { FunctionId = functionId
           BodyId = bodyId
@@ -780,5 +806,5 @@ module internal ConformanceBinding =
             { ResultType = unitType
               FailureType = None
               Parameters = [ parameter ]
-              Statements = [ BoundReturn(resultLocal, result, origin) ] }
+              Statements = disposal @ [ BoundReturn(resultLocal, result, origin) ] }
           Origin = origin }

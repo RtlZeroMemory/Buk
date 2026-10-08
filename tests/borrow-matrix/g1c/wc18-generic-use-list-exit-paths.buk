@@ -9,7 +9,7 @@ import Std.Thread.{ThreadScopeOutcome};
 import Std.Thread.{ThreadScopeEvent};
 func Add(change total: i32) { total = total + 1; }
 
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Events[E](take outcome: ThreadScopeOutcome[E]): List[ThreadScopeEvent[E]] { return outcome.IntoEvents(); }
 func Drain[E](take events: List[ThreadScopeEvent[E]], early: bool): i32
 {

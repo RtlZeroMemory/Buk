@@ -728,6 +728,16 @@ module internal TypeSyntaxBinding =
         (isCopyScalar: TypeId -> bool)
         =
         match collectResults parameterTypes, resultType, failureType, declaredEffects with
+        // CE9: only a `func take` callable can own its environment; a repeatable kind
+        // is always borrow-only, so the permission would only make a Copy type MoveOnly.
+        | _ when callable.MustDrop.IsSome && callable.Invocation <> Take ->
+            Error(
+                diagnostic
+                    "SEM419"
+                    tree
+                    callable.MustDrop.Value
+                    "must_drop applies only to a `func take` callable type: a repeatable callable cannot take ownership of its environment"
+            )
         | Ok parameterTypes, Ok resultType, Ok failureType, Ok declaredEffects when
             not (callable.Scoped && callable.Escaping)
             && not (callable.NonBlocking && declaredEffects.Blocking = Some BlockingPolicy.Blocking)
@@ -807,6 +817,7 @@ module internal TypeSyntaxBinding =
                 { UnsafeCallerObligation = callable.Unsafe
                   Scoped = callable.Scoped
                   Escaping = callable.Escaping
+                  MustDrop = callable.MustDrop.IsSome
                   NoAlloc = callable.NoAlloc
                   NonBlocking = blocking = BlockingPolicy.NonBlocking
                   Effects = DeclaredEffects.ceilingDomains declaredEffects

@@ -245,7 +245,7 @@ type ClosureContextTests() =
     [<InlineData("")>]
     member _.``principal Take capture transfers a custom cleanup owner whole``(captures: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} struct Wrapper {{ Value: Resource; Tag: i32; @cleanup func Close(take self) {{ self.Value.Close(); return; }} }} func ConsumeWrapper(take value: Wrapper): i32 {{ let result = value.Value.Value; value.Close(); return result; }} func Run(take owner: Wrapper): i32 {{ let actionValue: scoped func take(): i32 = {captures} || ConsumeWrapper(take owner); use action = take actionValue; return action(); }} export func Main(): i32 {{ return Run(take Wrapper {{ Value: Resource {{ Value: 42 }}, Tag: 7 }}); }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} struct Wrapper {{ Value: Resource; Tag: i32; @cleanup func Close(take self) {{ self.Value.Close(); return; }} }} func ConsumeWrapper(take value: Wrapper): i32 {{ let result = value.Value.Value; value.Close(); return result; }} func Run(take owner: Wrapper): i32 {{ use action: scoped must_drop func take(): i32 = {captures} || ConsumeWrapper(take owner); return action(); }} export func Main(): i32 {{ return Run(take Wrapper {{ Value: Resource {{ Value: 42 }}, Tag: 7 }}); }}"
 
         Helpers.codegenReadySource source |> ignore
 
