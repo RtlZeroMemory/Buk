@@ -7,9 +7,10 @@ module Main;
 
 union Chain { Nil, Cons(i32, Box[Chain]) }
 
-func Prepend(value: i32, take tail: Chain, in storage: Allocator): Chain
+func Build(count: i32, in storage: Allocator): Chain
 {
-    return .Cons(value, Box[Chain].Create(take tail) catch { _ => panic, });
+    if count == 0 { return .Nil; }
+    return .Cons(count - 1, Box[Chain].Create(Build(count - 1)) catch { _ => panic, });
 }
 
 func Length(chain: Chain): i32
@@ -24,9 +25,7 @@ func Sum(chain: Chain): i32
 
 export func Main(in storage: Allocator): i32
 {
-    var chain: Chain = .Nil;
-    var i = 0;
-    while i < 10 { chain = Prepend(i, take chain); i = i + 1; }
+    let chain = Build(10);
     if Length(chain) != 10 { return 1; }
     if Sum(chain) != 45 { return 2; }
     return 42;

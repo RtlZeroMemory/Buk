@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1): recursion through an opaque wrapper of List is storage recursion; the wrapper's own
+// declaration gets no diagnostic (it used to be reported through the copied template origin).
+module Main;
+
+opaque Kids[T]: List[T];
+
+struct Tree { Label: i32; Children: Kids[Tree]; }
+
+func Node(label: i32, capacity: usize, in storage: Allocator): Tree
+{
+    return Tree { Label: label, Children: Kids[Tree] { Value: List[Tree].Create(capacity) catch { _ => panic, } } };
+}
+
+func Total(tree: Tree): i32
+{
+    var sum = tree.Label;
+    let kids = tree.Children.Value.AsSpan();
+    var i: usize = 0;
+    while i < kids.Count() { sum = sum + Total(kids[i]); i = i + 1; }
+    return sum;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var root = Node(1, 2);
+    root.Children.Value.AddReserved(Node(20, 0));
+    root.Children.Value.AddReserved(Node(21, 0));
+    if Total(root) != 42 { return 1; }
+    return 42;
+}

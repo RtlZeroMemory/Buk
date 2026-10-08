@@ -53,6 +53,9 @@ module internal LlvmState =
         { mutable NativeThreadThunkIndex: int
           CallableAdapters: Dictionary<FunctionId * TypeId, LLVMValueRef>
           StructuredEventDischarges: Dictionary<TypeId, LLVMValueRef>
-          StringLiterals: Dictionary<string, LLVMValueRef> }
+          StringLiterals: Dictionary<string, LLVMValueRef>
+          // The reclaim routine of each storage-recursive cleanup component, by component Id
+          // (RS4); one per module, created on first use.
+          RecursiveReclaimRoutines: Dictionary<int, LLVMValueRef * LLVMTypeRef> }
 
     type CleanupState = { mutable EmissionWork: int }

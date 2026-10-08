@@ -263,12 +263,29 @@ type NativeThreadRuntimePlan =
       StructuredWork: Map<TypeId, TypeId * CallableContract>
       StructuredBodies: Map<TypeId * TypeId, CallableContract> }
 
-// Exact cleanup target identities and transitive storage/discharge membership.
-// Raw records gain authority only through the complete Codegen admission check.
+// One strongly connected component of the cleanup graph whose cycles all pass through a
+// storage owner's payload (RS4). Its StorageReclaim is one emitted reclaim routine; its
+// owners (the Box, List and OwnedArray members) are where emission cuts to that routine.
+// A blocked component reaches a cleanup obligation: no routine is planned for it, and any
+// emission that reaches one of its owners fails closed (LLVM003).
+type RecursiveCleanupComponent =
+    { Id: int
+      Members: TypeId list
+      Owners: TypeId list
+      Blocked: bool }
+
+type RecursiveCleanupPlan =
+    { Components: RecursiveCleanupComponent list
+      OwnerComponent: Map<TypeId, int> }
+
+// Exact cleanup target identities, transitive storage/discharge membership and the
+// recursive storage components. Raw records gain authority only through the complete
+// Codegen admission check.
 type CleanupDependencyPlan =
     { Targets: Map<TypeId, FunctionId>
       StorageTypes: Set<TypeId>
-      DischargeTypes: Set<TypeId> }
+      DischargeTypes: Set<TypeId>
+      Recursive: RecursiveCleanupPlan }
 
 type LayoutPlan =
     { TypeName: string

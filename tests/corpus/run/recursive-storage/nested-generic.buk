@@ -1,0 +1,44 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4): Tree[Chain[i32]] holds two recursive components in one unit; the tree's routine cuts
+// to the chain's routine for each node value.
+module Main;
+
+union Chain[T] { Nil, Cons(T, Box[Chain[T]]) }
+struct Tree[T] { Value: T; Kids: List[Tree[T]]; }
+
+func Numbers(count: i32, in storage: Allocator): Chain[i32]
+{
+    if count == 0 { return .Nil; }
+    return .Cons(count, Box[Chain[i32]].Create(Numbers(count - 1)) catch { _ => panic, });
+}
+
+func Node(count: i32, capacity: usize, in storage: Allocator): Tree[Chain[i32]]
+{
+    let kids = List[Tree[Chain[i32]]].Create(capacity) catch { _ => panic, };
+    return Tree[Chain[i32]] { Value: Numbers(count), Kids: take kids };
+}
+
+func Length[T](chain: Chain[T]): i32
+{
+    return match chain { .Nil => 0, .Cons(_, rest) => 1 + Length(rest.Get()), };
+}
+
+func Total(tree: Tree[Chain[i32]]): i32
+{
+    var sum = Length(tree.Value);
+    let kids = tree.Kids.AsSpan();
+    var i: usize = 0;
+    while i < kids.Count() { sum = sum + Total(kids[i]); i = i + 1; }
+    return sum;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var root = Node(3, 2);
+    root.Kids.AddReserved(Node(4, 0));
+    root.Kids.AddReserved(Node(5, 0));
+    if Total(root) != 12 { return 1; }
+    return 42;
+}

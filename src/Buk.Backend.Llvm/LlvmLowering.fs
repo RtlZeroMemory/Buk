@@ -150,13 +150,35 @@ module internal LlvmLowering =
                 allocatorReclaim
                 cleanupState
 
-        let reclaimValue = LlvmCleanup.reclaimValue ownsStorage reclaimValueWith
+        let recursiveReclaimRoutines = Dictionary<int, LLVMValueRef * LLVMTypeRef>()
+
+        let recursiveCut =
+            LlvmCleanup.recursiveCut
+                context
+                llvmModule
+                unit
+                mirTypes
+                llvmType
+                (LlvmTypes.sizeOf moduleState typeState)
+                pointerType
+                allocatorReclaim
+                reclaimValueWith
+                recursiveReclaimRoutines
+
+        let reclaimValue =
+            LlvmCleanup.reclaimValue recursiveCut ownsStorage reclaimValueWith
 
         let dischargeOwnedValue =
-            LlvmCleanup.dischargeOwnedValue functions cleanupTarget needsDischarge reclaimValueWith
+            LlvmCleanup.dischargeOwnedValue functions recursiveCut cleanupTarget needsDischarge reclaimValueWith
 
         let reclaimOwnedValue =
-            LlvmCleanup.reclaimOwnedValue functions cleanupTarget ownsStorage needsDischarge reclaimValueWith
+            LlvmCleanup.reclaimOwnedValue
+                functions
+                recursiveCut
+                cleanupTarget
+                ownsStorage
+                needsDischarge
+                reclaimValueWith
 
         let reclaimStorageBacking =
             LlvmCleanup.reclaimStorageBacking context unit allocatorReclaim pointerType
@@ -370,7 +392,8 @@ module internal LlvmLowering =
             { NativeThreadThunkIndex = 0
               CallableAdapters = Dictionary<FunctionId * TypeId, LLVMValueRef>()
               StructuredEventDischarges = Dictionary<TypeId, LLVMValueRef>()
-              StringLiterals = Dictionary<string, LLVMValueRef>(StringComparer.Ordinal) }
+              StringLiterals = Dictionary<string, LLVMValueRef>(StringComparer.Ordinal)
+              RecursiveReclaimRoutines = recursiveReclaimRoutines }
 
         let callableAdapters = caches.CallableAdapters
         let structuredEventDischarges = caches.StructuredEventDischarges
