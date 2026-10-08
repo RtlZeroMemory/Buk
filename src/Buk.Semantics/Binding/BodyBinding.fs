@@ -10613,9 +10613,13 @@ module internal BodyBinding =
                                                 let local = bodyState.Locals[name.Text]
 
                                                 // A BA10 exclusive alias is matched in place
-                                                // through its MutView (aliasSubject); it stays.
+                                                // through its MutView (aliasSubject); it stays. A
+                                                // borrowed subject (a Look parameter) lends its
+                                                // payloads and is never retired by the match.
                                                 if
-                                                    local.Available && not (bodyState.FieldAliases.Contains local.Id)
+                                                    local.Available
+                                                    && not (bodyState.FieldAliases.Contains local.Id)
+                                                    && not (borrowedBound subject)
                                                 then
                                                     retire local |> ignore
 

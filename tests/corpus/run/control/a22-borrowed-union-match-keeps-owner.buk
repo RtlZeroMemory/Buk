@@ -1,0 +1,25 @@
+// corpus: run
+// expect-exit: 42
+// ERA1 A22 (PR70 regression): a match or `is` on a Look parameter whose union carries a
+// @move_only payload borrows the parameter and never retires it, whatever its arms are
+// (a wildcard payload, a wildcard arm, a payload binding read in place). PR70 kept a
+// borrowed subject out of the aggregate-owner path, so it fell to the non-aggregate path
+// that retires the local; the second match was SEM117. Main rejects the payload binding
+// with SEM207 (no PR69/PR70 borrowed bindings), so the whole program is new.
+module Main;
+@move_only struct Token { Value: i32; }
+union State { Empty, Ready(Token) }
+func Observe(state: State): i32
+{
+    let first = match state { .Empty => 0, .Ready(_) => 10, };
+    let second = match state { .Empty => 0, _ => 11, };
+    var third = 0;
+    if state is .Ready(_) { third = 12; }
+    let read = match state { .Empty => 0, .Ready(token) => token.Value, };
+    return first + second + third + read;
+}
+export func Main(in storage: Allocator): i32
+{
+    let state = State.Ready(Token { Value: 8 });
+    return Observe(state) + 1;
+}

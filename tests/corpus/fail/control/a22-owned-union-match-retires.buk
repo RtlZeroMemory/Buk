@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM117 @ 12:26
+// ERA1 A22 negative twin: an owned (Take) subject whose arms consume its payload is
+// retired by the match, so a second match of it is still SEM117.
+module Main;
+@move_only struct Token { Value: i32; }
+union State { Empty, Ready(Token) }
+func Consume(take token: Token): i32 { return token.Value; }
+func Drain(take state: State): i32
+{
+    let first = match state { .Empty => 0, .Ready(token) => Consume(take token), };
+    return first + match state { .Empty => 0, _ => 1, };
+}
+export func Main(in storage: Allocator): i32 { return Drain(take State.Ready(Token { Value: 41 })); }
