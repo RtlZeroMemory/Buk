@@ -446,6 +446,12 @@ module internal FactProducerGateAllowlist =
         inFile
             (mir "MirCleanupVerification")
             [ "borrowedLocals/localTypes", 1, selects
+              // ERROR-COMPOSE-001 (MIR086): the narrowing cast is picked out of the values,
+              // an unlisted predecessor terminator is no selecting test (rejected), and
+              // strip removes only the top transfer; the root is the canonical place root.
+              "invalidFailureSetNarrowing/narrowing", 1, selects
+              "invalidFailureSetNarrowing/selectedAt", 1, rejects
+              "invalidFailureSetNarrowing/strip", 1, keeps
               "borrowedProjectionRoot", 1, absent
               "borrowedLocals/stores", 1, selects
               "verifyCleanupFlow", 1, selects
@@ -646,8 +652,14 @@ module internal FactProducerGateAllowlist =
               "internConcreteConformanceMethods/interfaceValueCall", 1, absent
               "internConcreteConformanceMethods/terminatorCall", 1, absent
               "materializeFunctionsWithWork/tryMaterialize/snapshotAliases", 1, absent
-              "materializeFunctionsWithWork/tryMaterialize/value/kind", 2, leaves
-              "materializeFunctionsWithWork/tryMaterialize/terminator", 1, leaves ]
+              // ERROR-COMPOSE-001 set casts: a member projection that became a set cast, a
+              // collapsed member case and a constant branch are refined; every other form
+              // takes the general rewrite (fallsBack). Retirement markers of moved or
+              // collapsed set owners are picked out of the block (selects).
+              "materializeFunctionsWithWork/tryMaterialize/value/kind", 5, all [ leaves; fallsBack ]
+              "materializeFunctionsWithWork/tryMaterialize/terminator", 2, all [ leaves; fallsBack ]
+              "materializeFunctionsWithWork/tryMaterialize/castRetiredOwners", 2, selects
+              "materializeFunctionsWithWork/tryMaterialize/collapsedSetRetirement", 1, selects ]
 
     /// The other fact producers' catch-alls.
     let catchAlls: (string * string * int * string) list = factCatchAlls @ mirCatchAlls
@@ -704,7 +716,6 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints/bindArgumentCore"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints/bindArgumentCore/bind"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints/bindImplicit"
-              "prepareDefinition/prepareOrdinary/bindExpressionCore/fillOmittedFailureSelection"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindRetainedCall"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindOrdinaryInferredCall"
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindSelectedInterfaceCall"

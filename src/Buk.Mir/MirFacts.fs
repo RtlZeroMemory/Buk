@@ -1276,6 +1276,73 @@ module internal MirFacts =
 
     let conformanceRows (MirConformanceIndex(rows, _)) = rows
 
+    // The child type pairs two structurally matching types expose to conformance
+    // matching: constructor or application arguments, tuple elements, callable
+    // signatures and fixed-array elements. None: the heads differ.
+    let private conformanceChildPairs
+        (constructors: Map<TypeId, MirTypeConstructor>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        expected
+        found
+        =
+        match
+            Map.tryFind expected constructors,
+            Map.tryFind found constructors,
+            Map.tryFind expected typeApplications,
+            Map.tryFind found typeApplications
+        with
+        | Some left, Some right, _, _ when
+            left.TemplateTypeId = right.TemplateTypeId
+            && left.Arguments.Length = right.Arguments.Length
+            ->
+            List.zip left.Arguments right.Arguments
+            |> List.map (function
+                | Some left, Some right -> Some(left, right)
+                | None, None -> None
+                | _ -> Some(expected, found))
+            |> fun pairs ->
+                if pairs |> List.exists ((=) (Some(expected, found))) then
+                    None
+                else
+                    pairs |> List.choose id |> Some
+        | _, _, Some left, Some right when
+            left.TemplateTypeId = right.TemplateTypeId
+            && left.Arguments.Length = right.Arguments.Length
+            ->
+            Some(List.zip left.Arguments right.Arguments)
+        | _ ->
+            match Map.tryFind expected typeDefinitions, Map.tryFind found typeDefinitions with
+            | Some { Kind = MirTuple left }, Some { Kind = MirTuple right } when left.Length = right.Length ->
+                Some(List.zip left right)
+            | Some { Kind = MirCallable left }, Some { Kind = MirCallable right } when
+                left.UnsafeCallerObligation = right.UnsafeCallerObligation
+                && left.Scoped = right.Scoped
+                && left.Escaping = right.Escaping
+                && left.NoAlloc = right.NoAlloc
+                && left.NonBlocking = right.NonBlocking
+                && left.Effects = right.Effects
+                && left.Blocking = right.Blocking
+                && left.NoPanic = right.NoPanic
+                && left.NoTrap = right.NoTrap
+                && left.Invocation = right.Invocation
+                && left.ParameterModes = right.ParameterModes
+                && left.Execution = right.Execution
+                && left.ParameterTypes.Length = right.ParameterTypes.Length
+                && left.FailureType.IsSome = right.FailureType.IsSome
+                ->
+                Some(
+                    (left.ResultType, right.ResultType)
+                    :: (List.zip left.ParameterTypes right.ParameterTypes)
+                    @ (List.zip (left.FailureType |> Option.toList) (right.FailureType |> Option.toList))
+                )
+            | _ ->
+                match Map.tryFind expected fixedArrays, Map.tryFind found fixedArrays with
+                | Some left, Some right when left.Length = right.Length ->
+                    Some [ left.ElementTypeId, right.ElementTypeId ]
+                | _ -> None
+
     let private conformanceQuery
         (constructors: Map<TypeId, MirTypeConstructor>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
@@ -1294,62 +1361,8 @@ module internal MirFacts =
             if matchingWork > 1048576 then
                 invalidOp "BND001 MIR conformance matching exceeds the admitted work budget"
 
-        let matchChildren expected found =
-            match
-                Map.tryFind expected constructors,
-                Map.tryFind found constructors,
-                Map.tryFind expected typeApplications,
-                Map.tryFind found typeApplications
-            with
-            | Some left, Some right, _, _ when
-                left.TemplateTypeId = right.TemplateTypeId
-                && left.Arguments.Length = right.Arguments.Length
-                ->
-                List.zip left.Arguments right.Arguments
-                |> List.map (function
-                    | Some left, Some right -> Some(left, right)
-                    | None, None -> None
-                    | _ -> Some(expected, found))
-                |> fun pairs ->
-                    if pairs |> List.exists ((=) (Some(expected, found))) then
-                        None
-                    else
-                        pairs |> List.choose id |> Some
-            | _, _, Some left, Some right when
-                left.TemplateTypeId = right.TemplateTypeId
-                && left.Arguments.Length = right.Arguments.Length
-                ->
-                Some(List.zip left.Arguments right.Arguments)
-            | _ ->
-                match Map.tryFind expected typeDefinitions, Map.tryFind found typeDefinitions with
-                | Some { Kind = MirTuple left }, Some { Kind = MirTuple right } when left.Length = right.Length ->
-                    Some(List.zip left right)
-                | Some { Kind = MirCallable left }, Some { Kind = MirCallable right } when
-                    left.UnsafeCallerObligation = right.UnsafeCallerObligation
-                    && left.Scoped = right.Scoped
-                    && left.Escaping = right.Escaping
-                    && left.NoAlloc = right.NoAlloc
-                    && left.NonBlocking = right.NonBlocking
-                    && left.Effects = right.Effects
-                    && left.Blocking = right.Blocking
-                    && left.NoPanic = right.NoPanic
-                    && left.NoTrap = right.NoTrap
-                    && left.Invocation = right.Invocation
-                    && left.ParameterModes = right.ParameterModes
-                    && left.Execution = right.Execution
-                    && left.ParameterTypes.Length = right.ParameterTypes.Length
-                    && left.FailureType.IsSome = right.FailureType.IsSome
-                    ->
-                    Some(
-                        (left.ResultType, right.ResultType)
-                        :: (List.zip left.ParameterTypes right.ParameterTypes)
-                        @ (List.zip (left.FailureType |> Option.toList) (right.FailureType |> Option.toList))
-                    )
-                | _ ->
-                    match Map.tryFind expected fixedArrays, Map.tryFind found fixedArrays with
-                    | Some left, Some right when left.Length = right.Length ->
-                        Some [ left.ElementTypeId, right.ElementTypeId ]
-                    | _ -> None
+        let matchChildren =
+            conformanceChildPairs constructors typeApplications typeDefinitions fixedArrays
 
         let candidates interfaceId arity =
             Map.tryFind (interfaceId, arity) conformances |> Option.defaultValue []

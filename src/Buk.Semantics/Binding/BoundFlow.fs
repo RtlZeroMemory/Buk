@@ -97,7 +97,45 @@ module internal BoundFlow =
         | BoundMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
         | BoundFail(_, _, _, failure)
         | BoundTryResult(_, _, _, _, _, _, _, failure) -> Some failure
-        | _ -> None
+        // Every other form carries no failure disposition of its own; handlers (catch,
+        // attempt) and wrappers hold their operands' dispositions on those operands (BA3).
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundFloatConstant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundClosedThunk _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundUnary _
+        | BoundBinary _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundFloatOperation _
+        | BoundField _
+        | BoundSumCase _
+        | BoundMatch _
+        | BoundBlockValue _
+        | BoundIs _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundAwait _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> None
 
     let conversionTargets expression =
         match failureDisposition expression with
@@ -189,14 +227,61 @@ module internal BoundFlow =
             |> List.collect statementExpressions
             |> List.collect expressions
 
-        let calls =
-            values
-            |> List.choose (fun value ->
-                match value.Kind with
-                | BoundCall(target, _, _, _) -> Some(ExecutionCall.Ordinary target)
-                | BoundInterfaceCall(subject, interfaceId, slot, _, _, _, arguments) ->
-                    Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot))
-                | _ -> None)
+        // The execution sites among the visited values: a direct or interface call, or a
+        // callable call (its type). Every other form is no site of its own; `expressions`
+        // already visits its operands (BA3).
+        let site (value: BoundExpression) =
+            match value.Kind with
+            | BoundCall(target, _, _, _) -> Some(ExecutionCall.Ordinary target), None
+            | BoundInterfaceCall(subject, interfaceId, slot, _, _, _, arguments) ->
+                Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot)), None
+            | BoundCallableCall(callable, _, _, _) -> None, Some callable.Type
+            | BoundConstantParameter _
+            | BoundAssociatedConstant _
+            | BoundInt32Constant _
+            | BoundFloatConstant _
+            | BoundInt64Constant _
+            | BoundUnsignedConstant _
+            | BoundStringConstant _
+            | BoundBooleanConstant _
+            | BoundUnitConstant
+            | BoundLocal _
+            | BoundFunctionAddress _
+            | BoundInterfaceMethodAddress _
+            | BoundTransfer _
+            | BoundPass _
+            | BoundClosedThunk _
+            | BoundBoxCreate _
+            | BoundListReserve _
+            | BoundListAdd _
+            | BoundSmallListSet _
+            | BoundOpaquePack _
+            | BoundErasedPack _
+            | BoundUnary _
+            | BoundBinary _
+            | BoundAtomicOperation _
+            | BoundStructuredCallbackScope _
+            | BoundMutableSpanGetDisjointMutChecked _
+            | BoundProduct _
+            | BoundFixedArray _
+            | BoundFixedArrayRepeat _
+            | BoundIntegerNamed _
+            | BoundFloatOperation _
+            | BoundField _
+            | BoundSumCase _
+            | BoundMatch _
+            | BoundBlockValue _
+            | BoundIs _
+            | BoundFail _
+            | BoundCatch _
+            | BoundAttempt _
+            | BoundTryResult _
+            | BoundAwait _
+            | BoundScratchAllocator _
+            | BoundPanic
+            | BoundTrap -> None, None
+
+        let calls = values |> List.choose (site >> fst)
 
         let hostEntry = function'.ConcurrencyPrimitive = Some RuntimeHostEntry
 
@@ -213,12 +298,7 @@ module internal BoundFlow =
             if hostEntry then
                 []
             else
-                values
-                |> List.choose (fun value ->
-                    match value.Kind with
-                    | BoundCallableCall(callable, _, _, _) -> Some callable.Type
-                    | _ -> None)
-                |> List.distinct
+                values |> List.choose (site >> snd) |> List.distinct
           Types = values |> List.map _.Type |> List.distinct
           Intrinsic =
             if hostEntry then

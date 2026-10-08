@@ -463,7 +463,45 @@ module HirExpression =
         | HirMutableSpanGetDisjointMutChecked(_, _, _, _, _, failure)
         | HirFail(_, _, _, failure)
         | HirTryResult(_, _, _, _, _, _, _, failure) -> Some failure
-        | _ -> None
+        // Every other form carries no failure disposition of its own; handlers (catch,
+        // attempt) and wrappers hold their operands' dispositions on those operands (BA3).
+        | HirConstantParameter _
+        | HirAssociatedConstant _
+        | HirInt32Constant _
+        | HirFloatConstant _
+        | HirInt64Constant _
+        | HirUnsignedConstant _
+        | HirStringConstant _
+        | HirBooleanConstant _
+        | HirUnitConstant
+        | HirLocal _
+        | HirFunctionAddress _
+        | HirInterfaceMethodAddress _
+        | HirTransfer _
+        | HirPass _
+        | HirClosedThunk _
+        | HirOpaquePack _
+        | HirErasedPack _
+        | HirUnary _
+        | HirBinary _
+        | HirAtomicOperation _
+        | HirStructuredCallbackScope _
+        | HirProduct _
+        | HirFixedArray _
+        | HirFixedArrayRepeat _
+        | HirIntegerNamed _
+        | HirFloatOperation _
+        | HirField _
+        | HirSumCase _
+        | HirMatch _
+        | HirBlockValue _
+        | HirIs _
+        | HirCatch _
+        | HirAttempt _
+        | HirAwait _
+        | HirScratchAllocator _
+        | HirPanic
+        | HirTrap -> None
 
     let conversionTargets expression =
         match failureDisposition expression with

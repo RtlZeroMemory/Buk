@@ -1239,18 +1239,14 @@ module internal MirCleanupVerification =
             | Some(MirFailureSet members) -> members
             | _ -> [ typeId ]
 
-        let rec root (value: MirValue) =
-            match value.Kind with
-            | MirLoadLocal local -> Some local
-            | MirTransfer(_, _, nested)
-            | MirField(nested, _)
-            | MirCasePayload(nested, _, _, _) -> root nested
-            | _ -> None
-
         let strip (value: MirValue) =
             match value.Kind with
             | MirTransfer(_, _, nested) -> nested
             | _ -> value
+
+        // The frame local whose place the moved receiver names (the canonical place root).
+        let root value =
+            MirValue.argumentWindowRoot (strip value)
 
         functions
         |> List.exists (fun function' ->
@@ -1304,11 +1300,10 @@ module internal MirCleanupVerification =
                                         || root operand |> Option.exists reassigned.Contains)
                                 | _ -> false)
 
+                        // Any whole or field store into a local reassigns (part of) its value.
                         let reassigned =
-                            match instruction with
-                            | MirStoreLocal(local, _)
-                            | MirInitializeLocal(local, _) -> reassigned.Add local
-                            | _ -> reassigned
+                            MirInstruction.writtenLocal instruction
+                            |> Option.fold (fun written local -> Set.add local written) reassigned
 
                         invalid || narrowing, reassigned)
                     (false, Set.empty)

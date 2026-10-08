@@ -121,6 +121,72 @@ module internal BodyBinding =
         | BoundPanic
         | BoundTrap -> rootProblem ()
 
+    // A failure-set member without a direct From into a local nominal union that derives
+    // From gets the machine-applicable repair: add one unary case for that member. The
+    // insertion point is the repair's proof; the canonical fix (CAN022) adds exactly
+    // this case there.
+    let private withDerivedFromRepair
+        (declarationState: DeclarationCompletion.State)
+        (scopeRange: TextRange)
+        target
+        (members: TypeId list)
+        (resolve: TypeId -> Result<_, Diagnostic>)
+        (problem: Diagnostic)
+        resolved
+        =
+        let describe = DeclarationCompletion.typeDisplay declarationState
+
+        let declaration =
+            DeclarationIndex.localTypeHeader declarationState.Names declarationState.SourceApplications target
+            |> Option.filter (fun owner -> ModuleScope.sameModule declarationState.Scope owner.Syntax.Range scopeRange)
+            |> Option.map _.Syntax
+            |> Option.filter (fun syntax ->
+                syntax.Kind = UnionDeclaration
+                && syntax.GenericParameters.IsEmpty
+                && not syntax.Cases.IsEmpty
+                && syntax.Attributes
+                   |> List.exists (fun attribute ->
+                       attribute.Text.StartsWith("derive(", StringComparison.Ordinal)
+                       && attribute.Text.Substring(7).TrimEnd(')').Split(',')
+                          |> Array.exists (fun selector -> selector.Trim() = "From")))
+
+        let missing =
+            members |> List.filter (fun member' -> Result.isError (resolve member'))
+
+        match declaration, missing with
+        | Some syntax, [ member' ] ->
+            let typeName = describe member'
+
+            let caseName =
+                match typeName.IndexOf '[' with
+                | -1 -> typeName
+                | index -> typeName.Substring(0, index)
+
+            let taken =
+                syntax.Cases
+                |> List.exists (fun case -> case.Name |> Option.exists (fun name -> name.Text = caseName))
+
+            if
+                not taken
+                && caseName.Length > 0
+                && Char.IsLetter caseName[0]
+                && caseName
+                   |> Seq.forall (fun character -> Char.IsLetterOrDigit character || character = '_')
+            then
+                let last = List.last syntax.Cases
+
+                // The insertion point is the repair's proof: the canonical fix
+                // (CAN022) adds exactly this case there.
+                Error
+                    { problem with
+                        Related =
+                            problem.Related
+                            @ [ { Span = TextRange.create (TextRange.finish last.Range) 0
+                                  Label = $"add the derived From case `{caseName}({typeName})` here" } ] }
+            else
+                resolved
+        | _ -> resolved
+
     let private prepareDefinition
         (moduleState: ModuleState)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
@@ -239,63 +305,9 @@ module internal BodyBinding =
 
             let resolved = resolve source
 
-            // A set member without a direct From into a local nominal union that derives
-            // From gets the machine-applicable repair: add one unary case for that member.
             match resolved, SemanticTypeCatalog.tryFailureSet declarationState.TypeCatalog source with
             | Error problem, Some members ->
-                let describe = DeclarationCompletion.typeDisplay declarationState
-
-                let declaration =
-                    DeclarationIndex.localTypeHeader declarationState.Names declarationState.SourceApplications target
-                    |> Option.filter (fun owner ->
-                        ModuleScope.sameModule declarationState.Scope owner.Syntax.Range header.Syntax.Range)
-                    |> Option.map _.Syntax
-                    |> Option.filter (fun syntax ->
-                        syntax.Kind = UnionDeclaration
-                        && syntax.GenericParameters.IsEmpty
-                        && not syntax.Cases.IsEmpty
-                        && syntax.Attributes
-                           |> List.exists (fun attribute ->
-                               attribute.Text.StartsWith("derive(", StringComparison.Ordinal)
-                               && attribute.Text.Substring(7).TrimEnd(')').Split(',')
-                                  |> Array.exists (fun selector -> selector.Trim() = "From")))
-
-                let missing =
-                    members |> List.filter (fun member' -> Result.isError (resolve member'))
-
-                match declaration, missing with
-                | Some syntax, [ member' ] ->
-                    let typeName = describe member'
-
-                    let caseName =
-                        match typeName.IndexOf '[' with
-                        | -1 -> typeName
-                        | index -> typeName.Substring(0, index)
-
-                    let taken =
-                        syntax.Cases
-                        |> List.exists (fun case -> case.Name |> Option.exists (fun name -> name.Text = caseName))
-
-                    if
-                        not taken
-                        && caseName.Length > 0
-                        && Char.IsLetter caseName[0]
-                        && caseName
-                           |> Seq.forall (fun character -> Char.IsLetterOrDigit character || character = '_')
-                    then
-                        let last = List.last syntax.Cases
-
-                        // The insertion point is the repair's proof: the canonical fix
-                        // (CAN022) adds exactly this case there.
-                        Error
-                            { problem with
-                                Related =
-                                    problem.Related
-                                    @ [ { Span = TextRange.create (TextRange.finish last.Range) 0
-                                          Label = $"add the derived From case `{caseName}({typeName})` here" } ] }
-                    else
-                        resolved
-                | _ -> resolved
+                withDerivedFromRepair declarationState header.Syntax.Range target members resolve problem resolved
             | _ -> resolved
 
 
