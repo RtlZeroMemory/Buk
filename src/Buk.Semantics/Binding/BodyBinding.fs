@@ -2097,6 +2097,17 @@ module internal BodyBinding =
                     range
                     $"Change parameter '{parameter.Name}' was moved out and is not restored {exit}"
 
+            // A moved Change parameter must be restored before every exit (decision GC4): a
+            // Panic edge and a suspension, where a cancellation exits (A38, A40), included.
+            let changeEdgeDiagnostics edge range =
+                let exit =
+                    match edge with
+                    | PatternBinding.PanicEdge -> "where this operation may panic"
+                    | PatternBinding.CancellationEdge -> "at this suspension, where a cancellation exits"
+
+                movedChangeParameters ()
+                |> Seq.map (fun parameter -> changeExitDiagnostic range parameter exit)
+
             let exitEdgeDiagnostics edge range =
                 // A NoSuspend value may not be held across a suspension at all, registered or
                 // not: MIR reports it there (SEM349), which is that site's one report.
@@ -2136,20 +2147,9 @@ module internal BodyBinding =
                                 parameter.Name
                                 (Some parameter.Origin))
 
-                // A moved Change parameter must be restored before every exit (decision GC4): a
-                // Panic edge and a suspension, where a cancellation exits (A38, A40), included.
-                let changes =
-                    let exit =
-                        match edge with
-                        | PatternBinding.PanicEdge -> "where this operation may panic"
-                        | PatternBinding.CancellationEdge -> "at this suspension, where a cancellation exits"
-
-                    movedChangeParameters ()
-                    |> Seq.map (fun parameter -> changeExitDiagnostic range parameter exit)
-
                 // One report per owner at one operation: nested operators that share
                 // a start (`a + b + c`) would otherwise repeat the same diagnostic.
-                Seq.concat [ owners; parameters; changes ]
+                Seq.concat [ owners; parameters; changeEdgeDiagnostics edge range ]
                 |> Seq.filter (fun (problem: Diagnostic) ->
                     Seq.append bodyState.Errors cancellationEdges
                     |> Seq.exists (fun (known: Diagnostic) ->
@@ -11239,12 +11239,15 @@ module internal BodyBinding =
                         elif
                             not explicitTake
                             && not (isCopy expectedTransferType)
-                            && not (isMustDrop expectedTransferType)
+                            && (not (isMustDrop expectedTransferType) || destination.IsLocalPlace)
                             && storedOwner.IsSome
                         then
                             // Storing a named non-Copy value, including one of an unproven
                             // generic type, moves it: the binding retires here, so a later use
-                            // is SEM117 at that use, as for an explicit `take`.
+                            // is SEM117 at that use, as for an explicit `take`. A local
+                            // assignment moves without the marker (ownership.md), so this
+                            // includes a MustDrop value restoring a Change parameter (A41);
+                            // elsewhere a MustDrop operand needs its explicit `take`.
                             let token, local = storedOwner.Value
 
                             StorageBinding.transferOwner bodyTree bodyState token (expressionRange syntax) value local

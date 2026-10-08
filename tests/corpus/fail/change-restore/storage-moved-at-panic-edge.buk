@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207 @ 14:17
+// ERA1 A40 (decision GC4): the Panic-edge twin of run/change-restore/storage-restore. The storage-owning Change
+// parameter is moved out across a call that may panic, so that Panic edge exits with the caller's place moved out.
+module Main;
+func Make(value: i32, in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| value) catch { _ => trap, }; }
+func Keep(take v: OwnedArray[i32]): OwnedArray[i32] { return v; }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Boom(value: i32): i32 { if value > 0 { panic; } return value; }
+func Swap(change values: OwnedArray[i32], in storage: Allocator): i32
+{
+    let old = Keep(take values);
+    let extra = Boom(Head(old.AsSpan()));
+    values = Make(2, in: storage);
+    return Head(old.AsSpan()) + extra;
+}
+export func Main(in storage: Allocator): i32
+{
+    var values = Make(40, in: storage);
+    let seen = Swap(change values, in: storage);
+    return seen + Head(values.AsSpan());
+}

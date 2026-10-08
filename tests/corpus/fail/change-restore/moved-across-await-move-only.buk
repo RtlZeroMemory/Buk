@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM207 @ 14:5
+// ERA1 A38 (decision GC4): a @move_only Change parameter moved out and still moved out at a suspension; a
+// cancellation there exits with the caller's place moved out. Rejected at the await statement.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+@move_only struct Resource { Value: i32; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Keep(take r: Resource): Resource [noalloc, no_panic] { return take r; }
+func Swap[C](runtime: Runtime[C], change r: Resource): i32
+{
+    let old = Keep(take r);
+    await runtime.Yield();
+    r = Resource { Value: 2 };
+    return old.Value;
+}
+func Serve[C](runtime: Runtime[C]): i32
+{
+    var r = Resource { Value: 40 };
+    let v = await Swap(runtime, change r);
+    return v + r.Value;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

@@ -3,7 +3,9 @@
 // expect-exit: 42
 // ERA1 A41 (decision GC4): a MustDrop Change parameter moved out into a `use` registration and restored by an
 // assignment. The moved-out Handle closes once at the callee's scope end and the restored one once at the caller's;
-// before A41 the restore was the infrastructure error HIR044. 40 + 2 closes.
+// before A41 the restore was the infrastructure error HIR044. The restoring value is built by the caller, so no
+// operation between the move-out and the restore may panic (the Panic-edge twin is
+// fail/change-restore/mustdrop-restore-may-panic). 40 + 2 closes.
 module Main;
 import Std.Sync.{LoadOrder, RmwOrder};
 struct Flag { Hit: Atomic[i32]; }
@@ -15,15 +17,15 @@ struct Flag { Hit: Atomic[i32]; }
 func Mark(take f: Shared[Flag]) [noalloc, no_panic, no_trap] { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
 func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
 func Keep(take h: Handle): Handle [noalloc, no_panic] { return take h; }
-func Swap(change h: Handle, flag: Shared[Flag])
+func Swap(change h: Handle, take next: Handle)
 {
     use old = Keep(take h);
-    h = Handle { F: flag.Retain() };
+    h = next;
 }
 func Run(flag: Shared[Flag])
 {
     use h = Handle { F: flag.Retain() };
-    Swap(change h, flag);
+    Swap(change h, Handle { F: flag.Retain() });
 }
 export func Main(in storage: Allocator): i32
 {
