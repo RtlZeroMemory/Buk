@@ -132,3 +132,47 @@ module internal BorrowForms =
         match passing value with
         | ValuePassing.PassedArgument(_, mode, _, _, _) -> mode
         | ValuePassing.NoPassingForm -> Look
+
+    /// The local a value moves out whole by itself: a retiring transfer of the local, or a
+    /// retiring Take pass of it. Nested values are classified on their own.
+    let movedLocal (value: MirValue) =
+        match value.Kind with
+        | MirTransfer(true, _, { Kind = MirLoadLocal local })
+        | MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) -> Some local
+        | MirTransfer _
+        | MirPass _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None

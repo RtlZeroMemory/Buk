@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A26 (K41): a mutable union local holding an allocator-backed call result carries a
+// result carrier guard. Moving it out whole (`take chain` into the call that replaces it)
+// carries the guarded payload and its backing, so the move ends the guard; it was a
+// false SEM202 "'chain' is moved here while a borrow of it is still live". The last Cons
+// holds 9 and a Box of 9.
+module Main;
+union Chain { Nil, Cons(i32, Box[i32]) }
+func Prepend(value: i32, take tail: Chain, in storage: Allocator): Chain
+{
+    return .Cons(value, Box[i32].Create(value) catch { _ => panic, });
+}
+export func Main(in storage: Allocator): i32
+{
+    var chain: Chain = .Nil;
+    var i = 0;
+    while i < 10 { chain = Prepend(i, take chain); i = i + 1; }
+    return match chain { .Nil => 1, .Cons(v, b) => v + b.IntoInner() + 24, };
+}

@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM329 @ 15:5
+// A26 (K41) escape twin of run/borrow-precision/a26-backed-union-moved: the move of the
+// guarded union carries its scratch backing to `kept`, which outlives the scratch block.
+module Main;
+union Chain { Nil, Cons(i32, Box[i32]) }
+func Prepend(value: i32, take tail: Chain, in storage: Allocator): Chain
+{
+    return .Cons(value, Box[i32].Create(value) catch { _ => panic, });
+}
+export func Main(in storage: Allocator): i32
+{
+    var kept: Chain = .Nil;
+    scratch 256 as temp
+    {
+        var chain = Prepend(1, .Nil, in: temp);
+        kept = chain;
+    }
+    return match kept { .Nil => 0, .Cons(v, b) => b.IntoInner() + 41, };
+}

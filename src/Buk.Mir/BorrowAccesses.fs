@@ -344,6 +344,29 @@ module internal BorrowAccesses =
 
         result |> Seq.distinct |> Seq.toList
 
+    // The locals each point moves out whole (BorrowForms.movedLocal at any depth).
+    let private movedWholeLocals (accessPass: AccessPass) =
+        let rec moved (value: MirValue) =
+            (BorrowForms.movedLocal value |> Option.toList)
+            @ (MirValue.children value |> List.collect moved)
+
+        accessPass.Entries
+        |> List.choose (fun (pointId, _, _, roots) ->
+            match roots |> List.collect moved with
+            | [] -> None
+            | locals -> Some(pointId, Set.ofList locals))
+        |> Map.ofList
+
+    // A result carrier guard (issueResultCarrierGuard) is a shared loan of its own
+    // carrier. Moving the carrier out whole carries the guarded payload, with the loans
+    // that recovery issues again for the destination, so the move is not a use of the
+    // guard and ends it (A26: `var u = Make(); Eat(take u)` was SEM202).
+    let private selfGuard (state: BorrowCollectedLoans) (issue: LoanIssue) (carriers: Place seq) =
+        state.CarrierGuardIds.Contains issue.Loan
+        && not (state.HeldTokenLoans.Contains issue.Loan)
+        && not (state.CaptureLoans.Contains issue.Loan)
+        && Seq.contains issue.Place carriers
+
     // Overwriting a whole carrier ends the loans that it alone holds for its
     // old value. Store recovery issued again, for the copy's own carrier,
     // every loan that a copy of that value still needs; a loan that also
@@ -380,10 +403,22 @@ module internal BorrowAccesses =
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd >> Set.ofList)
 
+        let movedWholeLocals = movedWholeLocals accessPass
+
         let storeKills =
             issues
             |> Seq.choose (fun (issue, carriers) ->
-                if
+                if selfGuard state issue carriers then
+                    let roots = carriers |> Seq.map _.Root |> Set.ofSeq
+
+                    let moves =
+                        movedWholeLocals
+                        |> Map.filter (fun _ locals -> not (Set.intersect locals roots).IsEmpty)
+                        |> Map.keys
+                        |> Set.ofSeq
+
+                    if moves.IsEmpty then None else Some(issue.Loan, moves)
+                elif
                     carrierGuardIds.Contains issue.Loan
                     && not (state.HeldTokenLoans.Contains issue.Loan)
                     && not (state.CaptureLoans.Contains issue.Loan)
@@ -410,6 +445,43 @@ module internal BorrowAccesses =
 
         storeKills
 
+    // The places one point uses for a loan: its values' places and its instruction's
+    // implicit use. Reclaim reads the captured allocator, not borrowed payload elements:
+    // only allocation backing stays live through cleanup. A place rooted in `moved` (a
+    // self guard's carrier moved out whole here, selfGuard) is not a use.
+    let private pointUses
+        (accessPass: AccessPass)
+        valuePlaces
+        (issue: LoanIssue)
+        (moved: Set<LocalId>)
+        instruction
+        (roots: MirValue list)
+        =
+        let implicitUse =
+            match instruction with
+            | Some(MirStoreField(local, _, _)) -> Some { Root = local; Projections = [] }
+            | Some(MirStorageReclaim place) when accessPass.State.AllocationBackingLoans.Contains issue.Loan ->
+                Some
+                    { Root = place.Root
+                      Projections = place.FieldPath |> List.map (snd >> FieldProjection) }
+            | Some(MirStorageReclaim _)
+            | Some(MirDeclareLocal _)
+            | Some((MirInitializeLocal _ | MirStoreLocal _))
+            | Some(MirSnapshotLocal _)
+            | Some(MirEvaluate _)
+            | Some(MirRegisterCleanup _)
+            | Some(MirRunCleanups _)
+            | Some(MirRetireLocal _)
+            | Some(MirStorageDead _)
+            | Some(MirReserveArgument _)
+            | Some(MirReleaseArgument _)
+            | Some(MirCancellationSnapshot _)
+            | Some(MirSuspendPoint _)
+            | None -> None
+
+        (roots |> List.collect valuePlaces) @ (implicitUse |> Option.toList)
+        |> List.filter (fun place -> not (moved.Contains place.Root))
+
     let private loanUses (accessPass: AccessPass) (storeKills: Map<LoanId, Set<PointId>>) =
         let issues = accessPass.State.Issues
         let carrierGuardIds = accessPass.State.CarrierGuardIds
@@ -417,9 +489,11 @@ module internal BorrowAccesses =
         let valuePlaces = valuePlaces accessPass.Origins.Boundary.Calls.Definitions
         let useCarriers = useCarriers accessPass
         let reachable = reachableIn accessPass "loan use recovery"
+        let movedWholeLocals = movedWholeLocals accessPass
 
         let uses =
             [ for issue, carriers in issues do
+                  let movedCarrierEndsGuard = selfGuard accessPass.State issue carriers
                   let carriers = useCarriers issue carriers
                   // A derived loan may reuse a mutable local that held an older
                   // value. Only uses reachable after this issue belong to the
@@ -436,33 +510,13 @@ module internal BorrowAccesses =
                           None
 
                   for pointId, _, instruction, roots in accessPass.Entries do
-                      // Reclaim reads the captured allocator, not borrowed payload
-                      // elements. Only allocation backing stays live through cleanup.
-                      let implicitUse =
-                          match instruction with
-                          | Some(MirStoreField(local, _, _)) -> Some { Root = local; Projections = [] }
-                          | Some(MirStorageReclaim place) when
-                              accessPass.State.AllocationBackingLoans.Contains issue.Loan
-                              ->
-                              Some
-                                  { Root = place.Root
-                                    Projections = place.FieldPath |> List.map (snd >> FieldProjection) }
-                          | Some(MirStorageReclaim _)
-                          | Some(MirDeclareLocal _)
-                          | Some((MirInitializeLocal _ | MirStoreLocal _))
-                          | Some(MirSnapshotLocal _)
-                          | Some(MirEvaluate _)
-                          | Some(MirRegisterCleanup _)
-                          | Some(MirRunCleanups _)
-                          | Some(MirRetireLocal _)
-                          | Some(MirStorageDead _)
-                          | Some(MirReserveArgument _)
-                          | Some(MirReleaseArgument _)
-                          | Some(MirCancellationSnapshot _)
-                          | Some(MirSuspendPoint _)
-                          | None -> None
+                      let moved =
+                          if movedCarrierEndsGuard then
+                              Map.tryFind pointId movedWholeLocals |> Option.defaultValue Set.empty
+                          else
+                              Set.empty
 
-                      let used = (roots |> List.collect valuePlaces) @ (implicitUse |> Option.toList)
+                      let used = pointUses accessPass valuePlaces issue moved instruction roots
 
                       if
                           reachableUses.Contains pointId
