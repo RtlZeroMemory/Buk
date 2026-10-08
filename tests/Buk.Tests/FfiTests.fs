@@ -3569,6 +3569,79 @@ root = "src"
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic |> Result.isError)
         Assert.True(forgedCall)
 
+    // CALLABLE-ENV-DROP-001 (CE7, early review s3 F2): every trusted concurrency surface whose
+    // work or body may own resources declares it `must_drop func take`. For each of the four
+    // kinds (retained callback start, structured callback scope, structured child start,
+    // runtime host entry) the canonical marked header binds and a forged Std-shaped header with
+    // an unmarked work type is not the trusted primitive's shape (SEM306). Runtime `Scope.Spawn`
+    // types its work by an unbounded W and keeps its base shape (amendment K44), so that row
+    // binds either way.
+    [<Theory;
+      InlineData("retained-callback-start");
+      InlineData("structured-callback-scope");
+      InlineData("structured-child-start");
+      InlineData("runtime-host-entry");
+      InlineData("runtime-scope-spawn");
+      Trait("Category", "AdvancedConcurrency");
+      Trait("Category", "Semantics")>]
+    member _.``trusted callback start headers must carry the must_drop permission``(kind: string) =
+        let threadPackage = "thread_work_permission"
+        let kernelPackage = "Buk.Std.Kernel"
+
+        let package, keys, canonical, header =
+            match kind with
+            | "retained-callback-start" ->
+                threadPackage,
+                [ Ffi.trustedFunctionKey threadPackage "Trusted.Thread" "Spawn", TrustedRetainedCallbackStart
+                  Ffi.trustedMemberKey threadPackage "Trusted.Thread" "ThreadHandle" "Join",
+                  TrustedRetainedCallbackFinish ],
+                None,
+                fun (work: string) ->
+                    $"module Trusted.Thread; export union ThreadOutcome[T,E] {{ Completed(T), Failed(E), Panicked(i32), }} export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] {{ @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; }} type ThreadWork[T,E] = scoped must_drop func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] {{ Work: ThreadWork[T,E]; Error: i32; }} @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] {{ Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), }} @trusted(retained-callback-start) export func Spawn[T,E]({work} work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; export func Main(): i32 {{ return 42; }}"
+            | "structured-callback-scope" ->
+                // The body discharge names the canonical Std.Kernel Discharge protocol.
+                kernelPackage,
+                [ Ffi.trustedFunctionKey kernelPackage "Std.Kernel" "Scope", TrustedStructuredCallbackScope ],
+                Helpers.canonicalStdAuthority kernelPackage,
+                fun work ->
+                    $"module Std.Kernel; @default_noop export interface Discharge[T] {{ func Discharge(take value: T) [noalloc, no_panic, no_trap]; }} export view struct ThreadScope[E] {{ Capacity: usize; }} @trusted(structured-callback-scope) export func Scope[E](capacity: usize, {work} body(change ThreadScope[E]) fails E, using bodyDischarge: Discharge[scoped {work}(change ThreadScope[E]) fails E], in storage: Allocator): i32 fails AllocError; export func Main(): i32 {{ return 42; }}"
+            | "structured-child-start" ->
+                threadPackage,
+                [ Ffi.trustedMemberKey threadPackage "Trusted.Thread" "ThreadScope" "Spawn", TrustedStructuredChildStart ],
+                None,
+                fun work ->
+                    $"module Trusted.Thread; export view struct ThreadScope[E] {{ Capacity: usize; @trusted(structured-child-start) export func Spawn(change self, {work} work() fails E): i32; }} export func Main(): i32 {{ return 42; }}"
+            | "runtime-host-entry" ->
+                kernelPackage,
+                [ Ffi.trustedMemberKey kernelPackage "Std.Kernel" "RuntimeHost" "Run", TrustedRuntimeHostEntry ],
+                Helpers.canonicalStdAuthority kernelPackage,
+                fun work ->
+                    $"module Std.Kernel; @default_noop export interface Discharge[T] {{ func Discharge(take value: T) [noalloc, no_panic, no_trap]; }} struct RuntimeConfigStorage {{ Workers: usize; }} export opaque RuntimeConfig: RuntimeConfigStorage {{ }} export opaque Runtime[C]: RuntimeConfig {{ }} export union RuntimeRunError[E] {{ Start(AllocError), Body(E), }} export type RuntimeHostBody[C,R,E] = scoped {work}(Runtime[C]): R fails E suspends; export struct RuntimeHost {{ @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, {work} body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] {{ let runtime = Runtime[C] {{ Value: config }}; return (await body(runtime)) catch {{ error => fail RuntimeRunError[E].Body(error), }}; }} }} export func Main(): i32 {{ return 42; }}"
+            | _ ->
+                threadPackage,
+                [ Ffi.trustedMemberKey threadPackage "Trusted.Runtime" "Scope" "Spawn", TrustedRuntimeScopeSpawn ],
+                None,
+                // The work is an unbounded W, not a callable type: no spelling to mark.
+                fun _ ->
+                    "module Trusted.Runtime; export struct Scope[E] { Capacity: usize; @trusted(runtime-scope-spawn) export func Spawn[T,W](change self, take work: W): i32 { trap; } } export func Main(): i32 { return 42; }"
+
+        let authority =
+            Ffi.grantTrusted true package (Map.ofList keys) "test receipt" |> Helpers.get
+
+        let bind source =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule package None (Some authority) canonical (Helpers.semanticContext ())
+
+        bind (header "must_drop func take") |> Helpers.get |> ignore
+
+        match bind (header "func take"), kind with
+        | Ok _, "runtime-scope-spawn" -> ()
+        | Error diagnostics, "runtime-scope-spawn" ->
+            failwithf "the runtime Scope.Spawn header lost its base shape: %A" diagnostics
+        | Error diagnostics, _ -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
+        | Ok _, _ -> failwith $"an unmarked trusted {kind} header was admitted"
+
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``thread boundary Send proofs are reauthenticated at HIR and MIR``() =
         let context = Helpers.semanticContext ()
@@ -3586,7 +3659,7 @@ root = "src"
             |> Helpers.get
 
         let source =
-            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { Work: ThreadWork[T,E]; Error: i32; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E](func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; struct Seed { Value: i32; } struct ThreadPayload { Value: i32; } struct ThreadFailure { Code: i32; } func RunThreadWork(seed: Seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take failure: ThreadStartFailure[ThreadPayload,ThreadFailure]): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in storage: Allocator): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Spawn([copy seed] || RunThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped must_drop func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { Work: ThreadWork[T,E]; Error: i32; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E](must_drop func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; struct Seed { Value: i32; } struct ThreadPayload { Value: i32; } struct ThreadFailure { Code: i32; } func RunThreadWork(seed: Seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(must_drop func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take failure: ThreadStartFailure[ThreadPayload,ThreadFailure]): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in storage: Allocator): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Spawn([copy seed] || RunThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
 
         let bound =
             source

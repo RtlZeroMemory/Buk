@@ -648,6 +648,26 @@ module internal MirValueVerification =
                                 | MirClosureIntrinsicCleanup(field, _, _)
                                 | MirClosureCallableCleanup(field, _) -> [ field ])
 
+                        // An unmarked callable capture is a storage owner (CE1): the plan
+                        // reclaims it, or disposes of it through the cleanup word when a moved
+                        // `use` registration became its action. Every other Take callable and
+                        // every MustDrop capture is an action.
+                        let callableActionFields =
+                            cleanup.Actions
+                            |> List.choose (function
+                                | MirClosureCallableCleanup(field, _) -> Some field
+                                | MirClosureDeferredThunk _
+                                | MirClosureStaticCleanup _
+                                | MirClosureIntrinsicCleanup _ -> None)
+                            |> Set.ofList
+
+                        let takeCallable typeId =
+                            Map.tryFind typeId typeDefinitions
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | MirCallable contract -> contract.Invocation = Take
+                                | _ -> false)
+
                         let expectedDischarged =
                             captures
                             |> List.rev
@@ -655,14 +675,24 @@ module internal MirValueVerification =
                                 match capture.Kind with
                                 | MirPass(_, Take, true, _, _) when
                                     mustDrop capture.Type
-                                    || (Map.tryFind capture.Type typeDefinitions
-                                        |> Option.exists (fun definition ->
-                                            match definition.Kind with
-                                            | MirCallable contract -> contract.Invocation = Take
-                                            | _ -> false))
+                                    || (takeCallable capture.Type
+                                        && (not (ownsStorage capture.Type) || callableActionFields.Contains field))
                                     ->
                                     Some field
                                 | _ -> None)
+
+                        // MIR079 (CE8): a closure typed as an unmarked callable holds an
+                        // obligation-free environment, so its plan has no semantic action: no
+                        // static `@cleanup`, deferred thunk or intrinsic discharge, and no
+                        // nested `must_drop` callable cleanup. Its word runs only storage reclaim.
+                        let obligationFreePlan =
+                            contract.MustDrop
+                            || (cleanup.Actions
+                                |> List.forall (function
+                                    | MirClosureCallableCleanup(_, typeId) -> not (mustDrop typeId)
+                                    | MirClosureDeferredThunk _
+                                    | MirClosureStaticCleanup _
+                                    | MirClosureIntrinsicCleanup _ -> false))
 
                         let expectedReclaims =
                             captures
@@ -701,6 +731,7 @@ module internal MirValueVerification =
                             Result.isOk capturesValid
                             && (not requireClosureCleanup
                                 || (originsExact
+                                    && obligationFreePlan
                                     && List.forall actionValid originActions
                                     && exactFields discharged expectedDischarged
                                     && cleanup.Reclaims.Length = (cleanup.Reclaims
@@ -2383,6 +2414,9 @@ module internal MirValueVerification =
                                     actual.UnsafeCallerObligation = expected.UnsafeCallerObligation
                                     && actual.Scoped = expected.Scoped
                                     && actual.Escaping = expected.Escaping
+                                    // CE2: an unmarked value widens into a `must_drop` field,
+                                    // never the reverse (the twin of CallableContract.satisfies).
+                                    && (expected.MustDrop || not actual.MustDrop)
                                     && actual.NoAlloc = expected.NoAlloc
                                     && actual.NonBlocking = expected.NonBlocking
                                     && actual.Effects = expected.Effects

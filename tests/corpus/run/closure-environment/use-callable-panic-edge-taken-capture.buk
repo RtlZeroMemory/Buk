@@ -5,7 +5,7 @@
 // closure body closes it, and the Panic edge of `n + 1` discharges the environment.
 module Main;
 @must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
-func Run(take j: func take(): i32, n: i32): i32 { use h = take j; let y = n + 1; return h() - y; }
+func Run(take j: must_drop func take(): i32, n: i32): i32 { use h = take j; let y = n + 1; return h() - y; }
 export func Main(): i32
 {
     use r = Resource { Marker: 45 };

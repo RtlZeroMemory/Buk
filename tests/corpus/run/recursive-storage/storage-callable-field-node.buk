@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// ERA1 integration (I2): an unmarked `func take` member of a recursive node whose environment took a List is
+// a storage owner (CALLABLE-ENV-DROP-001, CE1), so the one reclaim routine releases every member it drops
+// un-invoked through the descriptor's cleanup word. One chain is dropped whole; the other's head is invoked
+// and its rest dropped. A lost callable root in the reaching closure or a skipped environment exits 103.
+module Main;
+type Work = func take(): i32;
+struct Node { Next: Option[Box[Node]]; W: Work; }
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(count: usize, in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(count) catch { _ => trap, };
+    xs.AddReserved(1);
+    return xs;
+}
+export func Main(in storage: Allocator): i32
+{
+    let a = Make(2);
+    let b = Make(3);
+    let c = Make(4);
+    let tail = Box[Node].Create(Node { Next: .None, W: [take a] || Sum(take a) }) catch { _ => trap, };
+    let dropped = Node { Next: .Some(take tail), W: [take b] || Sum(take b) };
+    let d = Make(2);
+    let e = Make(3);
+    let last = Box[Node].Create(Node { Next: .None, W: [take d] || Sum(take d) }) catch { _ => trap, };
+    let head = Node { Next: .Some(take last), W: [take e] || Sum(take e) + 41 };
+    return match head { Node { Next: rest, W: work } => work(), };
+}

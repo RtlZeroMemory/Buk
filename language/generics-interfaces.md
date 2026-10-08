@@ -97,7 +97,14 @@ rejected at the syntax that requests it (SEM150). No admitted reclaim plan
 exists for it, just as GR1's SEM080 rejects an application without a finite
 instantiation ([recursive types](types.md#recursive-types)). `Shared[X]` and
 `Weak[X]` are MustDrop ownership claims, so an unbounded parameter rejects them
-too.
+too, and so is a `must_drop` callable
+([callables](callables.md#the-obligation-permission-must_drop)). Inside a
+template, a closure that took a MustDrop-permitted `T` is obligation-carrying,
+so converting it to an unmarked callable type is SEM418 at the template, and an
+unbounded `T` capture carries no obligation. A closure literal at a
+type-parameter target has no expected callable type (SEM299); an explicit type
+argument (`Hold[Job](...)`) gives it one. No binding surface types closure
+literals by a type parameter today (CALLABLE-ENV-DROP-001, amendment K44).
 
 Recursive storage is obligation-free, so a function or conformance template
 with a MustDrop-permitted parameter `T` may not leave a storage-recursive

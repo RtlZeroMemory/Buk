@@ -423,6 +423,20 @@ module internal DeclarationContracts =
                 && header.Syntax.DeclarationOnly <> bodyRequired
                 && not header.CExported
 
+            // CE7: the work or body a trusted concurrency surface takes may own resources, so
+            // its canonical header declares it `must_drop func take` (an unmarked closure
+            // widens into it). Runtime `Scope.Spawn` types its work by an unbounded W, so a
+            // resource-owning runtime child stays SEM095 at the call until ASYNC-SCOPES-001
+            // types that work as a callable (coordinator-approved amendment K44).
+            let mustDropWork index =
+                header.ParameterTypes
+                |> List.tryItem index
+                |> Option.bind (fun typeId -> Map.tryFind typeId definitionsById)
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | CallableType contract -> contract.Invocation = Take && contract.MustDrop
+                    | _ -> false)
+
             let concurrencyShape primitive =
                 header.CompilerPrimitive.IsNone
                 && (match primitive with
@@ -432,6 +446,7 @@ module internal DeclarationContracts =
                         && not header.HasReceiver
                         && not header.IsCleanup
                         && header.GenerativeParameter.IsSome
+                        && mustDropWork 1
                     | RuntimeScopeSpawn ->
                         common true
                         && header.OwnerTypeId.IsSome
@@ -469,18 +484,21 @@ module internal DeclarationContracts =
                         && header.OwnerTypeId.IsNone
                         && not header.HasReceiver
                         && not header.IsCleanup
+                        && mustDropWork 0
                     | StructuredCallbackScope ->
                         common false
                         && header.OwnerTypeId.IsNone
                         && not header.HasReceiver
                         && not header.IsCleanup
                         && header.ParameterModes = [ Look; Take; Look; Look ]
+                        && mustDropWork 1
                     | StructuredChildStart ->
                         common false
                         && header.OwnerTypeId.IsSome
                         && header.HasReceiver
                         && not header.IsCleanup
-                        && header.ParameterModes = [ Change; Take ])
+                        && header.ParameterModes = [ Change; Take ]
+                        && mustDropWork 1)
 
             let runtimeLinkShape role =
                 header.CompilerPrimitive.IsNone

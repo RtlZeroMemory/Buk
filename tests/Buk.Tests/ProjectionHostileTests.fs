@@ -285,22 +285,7 @@ type ProjectionHostileTests() =
                     match declaration.Shape with
                     | TypeDeclaration type' ->
                         match type'.Kind with
-                        | CallableTypeContract(unsafeCallerObligation,
-                                               scoped,
-                                               escaping,
-                                               noAlloc,
-                                               nonBlocking,
-                                               noPanic,
-                                               noTrap,
-                                               invocation,
-                                               parameterModes,
-                                               parameters,
-                                               result,
-                                               failure,
-                                               execution,
-                                               effects,
-                                               relations,
-                                               accesses) when relations |> List.contains exclusive ->
+                        | CallableTypeContract callable when callable.Relations |> List.contains exclusive ->
                             changed <- true
 
                             { declaration with
@@ -308,24 +293,9 @@ type ProjectionHostileTests() =
                                     TypeDeclaration
                                         { type' with
                                             Kind =
-                                                CallableTypeContract(
-                                                    unsafeCallerObligation,
-                                                    scoped,
-                                                    escaping,
-                                                    noAlloc,
-                                                    nonBlocking,
-                                                    noPanic,
-                                                    noTrap,
-                                                    invocation,
-                                                    parameterModes,
-                                                    parameters,
-                                                    result,
-                                                    failure,
-                                                    execution,
-                                                    effects,
-                                                    replacement,
-                                                    accesses
-                                                ) } }
+                                                CallableTypeContract
+                                                    { callable with
+                                                        Relations = replacement } } }
                         | _ -> declaration
                     | _ -> declaration)
 
@@ -345,6 +315,181 @@ type ProjectionHostileTests() =
             finally
                 if File.Exists path then
                     File.Delete path
+
+    // CALLABLE-ENV-DROP-001: a projected callable type's root bits must agree with its
+    // `must_drop` flag (both ways), and flipping the flag without its structural key is a
+    // forged identity.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``callable must_drop permission and root bits cannot be forged in a projected type``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Callable.Permission; export func Plain(func take action(): i32): i32 { return action(); } export func Marked(must_drop func take action(): i32): i32 { return action(); }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "permission" None None (Helpers.canonicalStdAuthority "permission") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let forge marked (rewrite: TypeDeclarationContract -> CallableShapeContract -> TypeDeclarationContract) =
+            let mutable changed = 0
+
+            let declarations =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration({ Kind = CallableTypeContract callable } as type') when
+                        callable.Invocation = Take && callable.MustDrop = marked
+                        ->
+                        changed <- changed + 1
+
+                        { declaration with
+                            Shape = TypeDeclaration(rewrite type' callable) }
+                    | _ -> declaration)
+
+            Assert.Equal(1, changed)
+
+            { projected with
+                Declarations = declarations }
+
+        let forgeries =
+            [ "marked-without-root", forge true (fun type' _ -> { type' with MustDropRoot = false })
+              "root-without-mark", forge false (fun type' _ -> { type' with MustDropRoot = true })
+              "flag-flipped",
+              forge false (fun type' callable ->
+                  { type' with
+                      Kind = CallableTypeContract { callable with MustDrop = true }
+                      MustDropRoot = true }) ]
+
+        for name, forged in forgeries do
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-callable-permission-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                match Projection.emit ProjectionFixture.trust path forged with
+                | Error(VerificationFailed message) when name = "flag-flipped" -> Assert.Contains("BKI201", message)
+                | Error(VerificationFailed _) -> ()
+                | result -> failwithf "forged callable permission %s reached projection: %A" name result
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+    // CALLABLE-ENV-DROP-001 (CE9, early review s2 F4): projection admission rejects the
+    // `must_drop` permission on a repeatable callable type even when the forged shape is
+    // otherwise consistent (its identity key and root bits match the flag). The same rewrite of a
+    // `func take` type is admitted, so the CE9 clause is what rejects the repeatable one.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a repeatable callable type cannot carry the must_drop permission in a projection``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Callable.Repeatable; export func Look(func action(): i32): i32 { return action(); } export func Plain(func take action(): i32): i32 { return action(); }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "repeatable" None None (Helpers.canonicalStdAuthority "repeatable") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        // Marks the callable type of `invocation` must_drop with a consistent identity key and
+        // root bits, and retargets every parameter that referred to the old key.
+        let mark invocation =
+            let declaration, type', callable =
+                projected.Declarations
+                |> List.pick (fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration({ Kind = CallableTypeContract callable } as type') when
+                        callable.Invocation = invocation
+                        ->
+                        Some(declaration, type', callable)
+                    | _ -> None)
+
+            let forged = { callable with MustDrop = true }
+
+            let identity =
+                ProjectionIndexVerify.callableTypeIdentity
+                    (CallableShapeContract.identityFlags forged)
+                    forged.Invocation
+                    forged.ParameterModes
+                    (forged.ParameterKeys
+                     @ [ forged.ResultKey ]
+                     @ (forged.FailureKey |> Option.toList))
+                    (ProjectionIndexVerify.callableExecutionIdentity forged.Execution)
+                    forged.Effects
+                    (forged.Relations |> List.map ContentHash.value)
+                    forged.Accesses
+
+            let key =
+                StableKey.create ("buk.structural/type/callable/" + identity)
+                |> ProjectionFixture.get
+
+            let retarget (typeKey: StableKey) =
+                if typeKey = declaration.DeclarationKey then
+                    key
+                else
+                    typeKey
+
+            { projected with
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun candidate ->
+                        if candidate.DeclarationKey = declaration.DeclarationKey then
+                            { candidate with
+                                DeclarationKey = key
+                                Shape =
+                                    TypeDeclaration
+                                        { type' with
+                                            Kind = CallableTypeContract forged
+                                            MoveOnlyRoot = true
+                                            MustDropRoot = true } }
+                        else
+                            match candidate.Shape with
+                            | FunctionDeclaration function' ->
+                                { candidate with
+                                    Shape =
+                                        FunctionDeclaration
+                                            { function' with
+                                                Parameters =
+                                                    function'.Parameters
+                                                    |> List.map (fun parameter ->
+                                                        { parameter with
+                                                            TypeKey = retarget parameter.TypeKey }) } }
+                            | _ -> candidate) }
+
+        let emit name forged =
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-callable-repeatable-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                Projection.emit ProjectionFixture.trust path forged
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        match emit "look" (mark Look) with
+        | Error(VerificationFailed message) -> Assert.Contains("invalid typed declaration shape", message)
+        | result -> failwithf "a must_drop repeatable callable type reached projection: %A" result
+
+        match emit "take" (mark Take) with
+        | Ok _ -> ()
+        | result -> failwithf "a consistent must_drop Take callable type was rejected: %A" result
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``exclusive callable relation cannot name a Look source that is not a write token``() =
@@ -374,9 +519,8 @@ type ProjectionHostileTests() =
                 match declaration.Shape with
                 | TypeDeclaration type' ->
                     match type'.Kind with
-                    | CallableTypeContract(_, _, _, _, _, _, _, _, parameterModes, parameters, _, _, _, _, _, _) when
-                        parameterModes = [ mode ]
-                        ->
+                    | CallableTypeContract { ParameterModes = parameterModes
+                                             ParameterKeys = parameters } when parameterModes = [ mode ] ->
                         Some(declaration.Name, parameters)
                     | _ -> None
                 | _ -> None)
@@ -395,45 +539,15 @@ type ProjectionHostileTests() =
                         match declaration.Shape with
                         | TypeDeclaration type' when declaration.Name = reborrowName ->
                             match type'.Kind with
-                            | CallableTypeContract(unsafeCallerObligation,
-                                                   scoped,
-                                                   escaping,
-                                                   noAlloc,
-                                                   nonBlocking,
-                                                   noPanic,
-                                                   noTrap,
-                                                   invocation,
-                                                   parameterModes,
-                                                   _,
-                                                   result,
-                                                   failure,
-                                                   execution,
-                                                   effects,
-                                                   relations,
-                                                   accesses) ->
+                            | CallableTypeContract callable ->
                                 { declaration with
                                     Shape =
                                         TypeDeclaration
                                             { type' with
                                                 Kind =
-                                                    CallableTypeContract(
-                                                        unsafeCallerObligation,
-                                                        scoped,
-                                                        escaping,
-                                                        noAlloc,
-                                                        nonBlocking,
-                                                        noPanic,
-                                                        noTrap,
-                                                        invocation,
-                                                        parameterModes,
-                                                        bufferParameters,
-                                                        result,
-                                                        failure,
-                                                        execution,
-                                                        effects,
-                                                        relations,
-                                                        accesses
-                                                    ) } }
+                                                    CallableTypeContract
+                                                        { callable with
+                                                            ParameterKeys = bufferParameters } } }
                             | _ -> declaration
                         | _ -> declaration) }
 

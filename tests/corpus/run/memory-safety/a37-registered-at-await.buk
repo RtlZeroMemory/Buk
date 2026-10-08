@@ -5,10 +5,12 @@
 // suspension is registered with `use`, so a cancellation there closes it; on completion the
 // registration closes it at scope end (RuntimeCancellationTests "an awaited Take callable is
 // discharged once on completion and cancellation" counts both natively). 10 + 11 + 21.
+// The callable that took a MustDrop Resource is `must_drop` since CALLABLE-ENV-DROP-001 (SEM418 otherwise), so its
+// local is bound with `use` (SEM166 for `let`); ERA1 re-oracle.
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
 @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
-type Work = func take(): i32 suspends;
+type Work = must_drop func take(): i32 suspends;
 func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
 func Body[C](take resource: Resource, runtime: Runtime[C]): i32
 {
@@ -20,7 +22,7 @@ func Serve[C](runtime: Runtime[C]): i32
 {
     use first = Resource { Value: 7 };
     use second = Resource { Value: 4 };
-    let w: Work = [take second, runtime] || { use held = take second; await runtime.Yield(); return held.Value + 7; };
+    use w: Work = [take second, runtime] || { use held = take second; await runtime.Yield(); return held.Value + 7; };
     return await Body(take first, runtime) + await w() + 21;
 }
 export func Main(in storage: Allocator): i32

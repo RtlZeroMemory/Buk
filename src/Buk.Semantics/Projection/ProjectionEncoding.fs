@@ -713,22 +713,7 @@ module internal ProjectionCodec =
                 + StableKey.value result
                 + ":"
                 + items StableKey.value parameters
-            | CallableTypeContract(unsafe',
-                                   scoped,
-                                   escaping,
-                                   noAlloc,
-                                   nonblocking,
-                                   noPanic,
-                                   noTrap,
-                                   invocation,
-                                   modes,
-                                   parameters,
-                                   result,
-                                   failure,
-                                   execution',
-                                   effects,
-                                   relations,
-                                   accesses) ->
+            | CallableTypeContract shape ->
                 let mode =
                     function
                     | Look -> "l"
@@ -736,30 +721,37 @@ module internal ProjectionCodec =
                     | Take -> "t"
 
                 let flags =
-                    [ unsafe'; scoped; escaping; noAlloc; nonblocking; noPanic; noTrap ]
+                    [ shape.UnsafeCallerObligation
+                      shape.Scoped
+                      shape.Escaping
+                      shape.MustDrop
+                      shape.NoAlloc
+                      shape.NonBlocking
+                      shape.NoPanic
+                      shape.NoTrap ]
                     |> List.map boolean
                     |> String.concat ""
 
                 "q:"
                 + flags
                 + ":"
-                + mode invocation
+                + mode shape.Invocation
                 + ":"
-                + execution execution'
+                + execution shape.Execution
                 + ":"
-                + StableKey.value result
+                + StableKey.value shape.ResultKey
                 + ":"
-                + (failure |> Option.map StableKey.value |> Option.defaultValue "-")
+                + (shape.FailureKey |> Option.map StableKey.value |> Option.defaultValue "-")
                 + ":"
-                + items mode modes
+                + items mode shape.ParameterModes
                 + ":"
-                + items StableKey.value parameters
+                + items StableKey.value shape.ParameterKeys
                 + ":"
-                + encodeText (encodeEffectContract effects)
+                + encodeText (encodeEffectContract shape.Effects)
                 + ":"
-                + (relations |> List.map ContentHash.value |> String.concat ",")
+                + (shape.Relations |> List.map ContentHash.value |> String.concat ",")
                 + ":"
-                + (accesses |> List.map access |> String.concat ",")
+                + (shape.Accesses |> List.map access |> String.concat ",")
 
         let representation =
             function
@@ -1124,7 +1116,7 @@ module internal ProjectionCodec =
                         parseItems key parameters
                         |> Result.map (fun parameters -> CFunctionPointerContract(convention, parameters, result))))
             | [| "q"; flags; invocation; execution; result; failure; modes; parameters; effects; relations; accesses |] when
-                flags.Length = 7
+                flags.Length = 8
                 ->
                 let mode =
                     function
@@ -1155,24 +1147,24 @@ module internal ProjectionCodec =
                                                 |> Result.bind (fun relations ->
                                                     parseItems parseAccess accesses
                                                     |> Result.map (fun accesses ->
-                                                        CallableTypeContract(
-                                                            flags[0],
-                                                            flags[1],
-                                                            flags[2],
-                                                            flags[3],
-                                                            flags[4],
-                                                            flags[5],
-                                                            flags[6],
-                                                            invocation,
-                                                            modes,
-                                                            parameters,
-                                                            result,
-                                                            failure,
-                                                            execution,
-                                                            effects,
-                                                            relations,
-                                                            accesses
-                                                        )))))))))))
+                                                        CallableTypeContract
+                                                            { UnsafeCallerObligation = flags[0]
+                                                              Scoped = flags[1]
+                                                              Escaping = flags[2]
+                                                              MustDrop = flags[3]
+                                                              NoAlloc = flags[4]
+                                                              NonBlocking = flags[5]
+                                                              NoPanic = flags[6]
+                                                              NoTrap = flags[7]
+                                                              Invocation = invocation
+                                                              ParameterModes = modes
+                                                              ParameterKeys = parameters
+                                                              ResultKey = result
+                                                              FailureKey = failure
+                                                              Execution = execution
+                                                              Effects = effects
+                                                              Relations = relations
+                                                              Accesses = accesses }))))))))))
             | _ -> invalid ()
 
         let parseFfi value =

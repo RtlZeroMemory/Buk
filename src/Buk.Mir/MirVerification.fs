@@ -927,6 +927,7 @@ module internal MirVerification =
                   ExpectedPhase = expectedPhase
                   Definitions = typeDefinitions
                   FixedArrays = fixedArrays
+                  StorageOwnerTypes = lazy (MirStorageOwners.reachingWithWork ignore body.Types body.FixedArrays)
                   Copy = copyQueries
                   RequiresCleanup = requiresCleanup
                   Constructors = constructors

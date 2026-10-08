@@ -1604,7 +1604,8 @@ module internal MirAsync =
                 match definition.Kind with
                 | MirCallable contract ->
                     { definition with
-                        MoveOnlyRoot = contract.Invocation = Take }
+                        MoveOnlyRoot = CallableContract.moveOnlyRoot contract
+                        MustDropRoot = CallableContract.mustDropRoot contract }
                 | _ -> definition)
 
         let typesById =

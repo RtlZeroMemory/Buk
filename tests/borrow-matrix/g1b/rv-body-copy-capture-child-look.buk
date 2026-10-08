@@ -11,7 +11,7 @@ func SlowSpan(change target: i32, values: Span[i32]) { let s = Slow(0); target =
 func Store(change target: i32, value: i32) { target = value; }
 
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Clobber(n: i32): i32 { var x: [i32; 256] = [n; 256]; x[1] = n + 1; return x[1] + x[255]; }
 func Run(in storage: Allocator): i32 fails AllocError
 {

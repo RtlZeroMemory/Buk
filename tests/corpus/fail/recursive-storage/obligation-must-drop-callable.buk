@@ -1,0 +1,7 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM150 @ 6:1
+// ERA1 integration (I1; RS2 with CALLABLE-ENV-DROP-001's CE2): a `must_drop` callable member is a MustDrop root, so a recursive node that holds one carries a cleanup obligation; the report names the member path (field 'J').
+module Main;
+struct Node { Next: Option[Box[Node]]; J: must_drop func take(): i32; }
+export func Main(): i32 { return 42; }

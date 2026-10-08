@@ -43,7 +43,7 @@ type ThreadCrossingTests() =
         (attribute: string, capture: string, expression: string, diagnosticId: string)
         =
         let source =
-            $"module Main; import Std.Thread.{{Spawn}}; {attribute} struct Seed {{ Value: i32; }} func Change(change seed: Seed): i32 {{ seed.Value = seed.Value + 1; return seed.Value; }} export func Main(in storage: Allocator): i32 {{ var seed = Seed {{ Value: 42 }}; return match Spawn({capture} || {expression}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => value, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; {attribute} struct Seed {{ Value: i32; }} func Change(change seed: Seed): i32 {{ seed.Value = seed.Value + 1; return seed.Value; }} export func Main(in storage: Allocator): i32 {{ var seed = Seed {{ Value: 42 }}; return match Spawn({capture} || {expression}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => value, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](must_drop func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match RuntimeSupport.buildThread "thread-copy-authority" source with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -53,7 +53,7 @@ type ThreadCrossingTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "AdvancedConcurrency")>]
     member _.``Thread Copy cannot detach a borrowed span from its backing``() =
         let source =
-            "module Main; import Std.Thread.{Spawn}; export func Main(in storage: Allocator): i32 { let values = [42]; let span = values.AsSpan(); return match Spawn([copy span] || span.Count(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 42, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+            "module Main; import Std.Thread.{Spawn}; export func Main(in storage: Allocator): i32 { let values = [42]; let span = values.AsSpan(); return match Spawn([copy span] || span.Count(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 42, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
 
         match RuntimeSupport.buildThread "thread-copy-borrowed-span" source with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -63,7 +63,7 @@ type ThreadCrossingTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR")>]
     member _.``later argument failure rejects an unprotected block capture``() =
         let source =
-            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(func take action(): i32 fails i32, seed: i32): i32 fails i32 { return action(); } func Fail(): i32 fails i32 { fail 21; } func Work(take owner: Resource): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, Fail()); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(must_drop func take action(): i32 fails i32, seed: i32): i32 fails i32 { return action(); } func Fail(): i32 fails i32 { fail 21; } func Work(take owner: Resource): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, Fail()); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
 
         let bound = Helpers.bind source |> Helpers.get
 
@@ -84,7 +84,7 @@ type ThreadCrossingTests() =
         match
             RuntimeSupport.buildThread
                 "thread-recursive-box-crossing"
-                "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Next: Box[Node]; } func Launch(take node: Node, in storage: Allocator): i32 { return match Spawn([take node] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(): i32 { return 42; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Next: Box[Node]; } func Launch(take node: Node, in storage: Allocator): i32 { return match Spawn([take node] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(): i32 { return 42; } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM417")
@@ -98,7 +98,7 @@ type ThreadCrossingTests() =
         match
             RuntimeSupport.buildThread
                 "thread-recursive-node-crossing"
-                "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Value: i32; Next: Option[Box[Node]]; } func Sum(node: Node): i32 { return match node.Next { .Some(next) => node.Value + Sum(next.Get()), .None => node.Value, }; } func Launch(take node: Node, in storage: Allocator): i32 { return match Spawn([take node] || Sum(node), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in storage: Allocator): i32 { let tail = Box[Node].Create(Node { Value: 20, Next: .None }) catch { _ => panic, }; return Launch(Node { Value: 22, Next: .Some(take tail) }); } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Value: i32; Next: Option[Box[Node]]; } func Sum(node: Node): i32 { return match node.Next { .Some(next) => node.Value + Sum(next.Get()), .None => node.Value, }; } func Launch(take node: Node, in storage: Allocator): i32 { return match Spawn([take node] || Sum(node), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in storage: Allocator): i32 { let tail = Box[Node].Create(Node { Value: 20, Next: .None }) catch { _ => panic, }; return Launch(Node { Value: 22, Next: .Some(take tail) }); } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         | result -> failwithf "expected the recursive node to cross into Spawn, got %A" result
@@ -108,18 +108,20 @@ type ThreadCrossingTests() =
         match
             RuntimeSupport.buildThread
                 "thread-spawn-raw-pointer"
-                "module Main; import Std.Thread.{Spawn}; export unsafe func Main(in storage: Allocator): i32 { unsafe \"the raw pointer is deliberately unauthenticated crossing evidence\" { let raw = NullableMutPtr[C.Void].Null(); return match Spawn([take raw] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; export unsafe func Main(in storage: Allocator): i32 { unsafe \"the raw pointer is deliberately unauthenticated crossing evidence\" { let raw = NullableMutPtr[C.Void].Null(); return match Spawn([take raw] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM297")
         | result -> failwithf "expected crossing rejection, got %A" result
 
+    // The work releases the guard it took: a body that held it would be SEM170 at the body
+    // first (ERA1 A34), before the crossing check.
     [<Fact; Trait("Category", "AdvancedConcurrency")>]
     member _.``Thread Spawn rejects a NoSend lock guard``() =
         match
             RuntimeSupport.buildThread
                 "thread-spawn-lock-guard"
-                "module Main; import Std.Sync.{Mutex}; import Std.Thread.{Spawn}; struct Cell { Value: i32; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Run(take incoming: Mutex[Cell], in storage: Allocator): i32 { use mutex = Keep(take incoming); use guard = mutex.Lock(); return match Spawn([take guard] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in storage: Allocator): i32 { return match Mutex[Cell].Create(Cell { Value: 42 }) { .Created(mutex) => Run(take mutex), .NotCreated(failure) => 0, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Sync.{Mutex}; import Std.Thread.{Spawn}; struct Cell { Value: i32; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Run(take incoming: Mutex[Cell], in storage: Allocator): i32 { use mutex = Keep(take incoming); use guard = mutex.Lock(); return match Spawn([take guard] || { guard.Release(); return 42; }, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in storage: Allocator): i32 { return match Mutex[Cell].Create(Cell { Value: 42 }) { .Created(mutex) => Run(take mutex), .NotCreated(failure) => 0, }; } func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM297")

@@ -361,13 +361,7 @@ module internal ProjectionSourceIndex =
 
                                     let identity =
                                         callableTypeIdentity
-                                            contract.UnsafeCallerObligation
-                                            contract.Scoped
-                                            contract.Escaping
-                                            contract.NoAlloc
-                                            contract.NonBlocking
-                                            contract.NoPanic
-                                            contract.NoTrap
+                                            (CallableIdentityFlags.ofContract contract)
                                             contract.Invocation
                                             contract.ParameterModes
                                             keys
@@ -392,40 +386,39 @@ module internal ProjectionSourceIndex =
                                               Shape =
                                                 TypeDeclaration
                                                     { Kind =
-                                                        CallableTypeContract(
-                                                            contract.UnsafeCallerObligation,
-                                                            contract.Scoped,
-                                                            contract.Escaping,
-                                                            contract.NoAlloc,
-                                                            contract.NonBlocking,
-                                                            contract.NoPanic,
-                                                            contract.NoTrap,
-                                                            contract.Invocation,
-                                                            contract.ParameterModes,
-                                                            keys |> List.take contract.ParameterTypes.Length,
-                                                            keys[contract.ParameterTypes.Length],
-                                                            (if contract.FailureType.IsSome then
-                                                                 Some keys[keys.Length - 1]
-                                                             else
-                                                                 None),
-                                                            executionContract contract.Execution,
-                                                            effectContract contract.Effects contract.Blocking,
-                                                            relationHashes,
-                                                            accesses
-                                                        )
+                                                        CallableTypeContract
+                                                            { UnsafeCallerObligation = contract.UnsafeCallerObligation
+                                                              Scoped = contract.Scoped
+                                                              Escaping = contract.Escaping
+                                                              MustDrop = contract.MustDrop
+                                                              NoAlloc = contract.NoAlloc
+                                                              NonBlocking = contract.NonBlocking
+                                                              NoPanic = contract.NoPanic
+                                                              NoTrap = contract.NoTrap
+                                                              Invocation = contract.Invocation
+                                                              ParameterModes = contract.ParameterModes
+                                                              ParameterKeys =
+                                                                keys |> List.take contract.ParameterTypes.Length
+                                                              ResultKey = keys[contract.ParameterTypes.Length]
+                                                              FailureKey =
+                                                                if contract.FailureType.IsSome then
+                                                                    Some keys[keys.Length - 1]
+                                                                else
+                                                                    None
+                                                              Execution = executionContract contract.Execution
+                                                              Effects =
+                                                                effectContract contract.Effects contract.Blocking
+                                                              Relations = relationHashes
+                                                              Accesses = accesses }
                                                       GenericParameters = []
                                                       Constraints = []
                                                       Representation = None
                                                       Sealed = false
                                                       InlineOpaque = false
-                                                      MoveOnlyRoot =
-                                                        definition
-                                                        |> Option.map _.MoveOnlyRoot
-                                                        |> Option.defaultValue (contract.Invocation = Take)
-                                                      MustDropRoot =
-                                                        definition
-                                                        |> Option.map _.MustDropRoot
-                                                        |> Option.defaultValue false
+                                                      // The roots of a callable type are its
+                                                      // contract's (CE2), in every layer.
+                                                      MoveOnlyRoot = CallableContract.moveOnlyRoot contract
+                                                      MustDropRoot = CallableContract.mustDropRoot contract
                                                       NoSendRoot =
                                                         definition
                                                         |> Option.map _.NoSendRoot

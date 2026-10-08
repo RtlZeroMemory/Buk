@@ -634,14 +634,15 @@ type MirVerifierTests() =
         | Error message -> Assert.StartsWith("MIR056", message)
         | Ok _ -> failwith "borrowed view read acquired allocation ownership"
 
-    // A constructor's storage transfer must follow every operand that can exit. Source
-    // can no longer store a storage-capturing closure in a field (SEM321, K37 A20), so the
-    // product carries the owner itself; the forged MIR places a call after its transfer.
+    // A constructor's capture transfer must follow every operand that can exit. A
+    // storage-capturing closure is an obligation-free storage owner, so source stores it in a
+    // field again (CALLABLE-ENV-DROP-001 retired K37 A20's SEM321 rule); the forged MIR places
+    // a call after the closure's Take capture.
     [<Fact; Trait("Category", "MIR")>]
-    member _.``constructor storage transfer must follow call operands``() =
+    member _.``constructor capture transfer must follow call operands``() =
         let bound =
             Helpers.bind
-                "module Main; struct Output { Data: OwnedArray[i32]; Tag: i32; } func Later(divisor: i32): i32 { return 42; } func Make(take incoming: OwnedArray[i32]): usize { let tag = Later(1); let output = Output { Data: take incoming, Tag: tag }; output.Tag; return output.Data.Count(); } export func Main(): i32 { return 42; }"
+                "module Main; struct Output { Action: func take(): usize; Tag: i32; } func Later(divisor: i32): i32 { return 42; } func Invoke(take action: func take(): usize): usize { return action(); } func Make(take incoming: OwnedArray[i32]): usize { let tag = Later(1); let output = Output { Action: [take incoming] || incoming.Count(), Tag: tag }; output.Tag; return Invoke(take output.Action); } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -665,12 +666,12 @@ type MirVerifierTests() =
                     | MirProduct(typeId, fields) when typeId = output.TypeId ->
                         changed <- changed + 1
 
-                        let rec containsTransfer (value: MirValue) =
+                        let rec containsCapture (value: MirValue) =
                             match value.Kind with
-                            | MirTransfer(true, _, _) -> true
-                            | _ -> MirValue.children value |> List.exists containsTransfer
+                            | MirPass(_, Take, true, _, _) -> true
+                            | _ -> MirValue.children value |> List.exists containsCapture
 
-                        Assert.True(fields |> List.exists (snd >> containsTransfer))
+                        Assert.True(fields |> List.exists (snd >> containsCapture))
 
                         let fields =
                             fields
@@ -2824,7 +2825,7 @@ type MirVerifierTests() =
     [<Fact; Trait("Category", "MIR"); Trait("Category", "Callable")>]
     member _.``interface dispatcher composes block capture disposition``() =
         let source =
-            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } interface Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32; } enum Policy { Value } conform Policy to Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } } func Work(take owner: Resource): i32 fails i32 { return Policy.Dispatch(|| { owner.Close(); return 42; }); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } interface Dispatcher { func Dispatch(must_drop func take action(): i32 fails i32): i32 fails i32; } enum Policy { Value } conform Policy to Dispatcher { func Dispatch(must_drop func take action(): i32 fails i32): i32 fails i32 { return action(); } } func Work(take owner: Resource): i32 fails i32 { return Policy.Dispatch(|| { owner.Close(); return 42; }); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -4096,8 +4097,11 @@ type MirVerifierTests() =
             )
         | Ok _ -> failwith "invalid field update crossed MIR admission"
 
+    // A resource-owning closure local is a `must_drop` callable (CALLABLE-ENV-DROP-001): `let`
+    // cannot hold it on any terminal path (SEM166), and `use` registers its environment
+    // cleanup for every one of them.
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Cleanup")>]
-    member _.``ownership-bearing closure environments require use on every terminal path``() =
+    member _.``must_drop closure locals require use on every terminal path``() =
         let suffixes =
             [ "return", "return 42;"
               "typed failure", "fail E.Bad;"
@@ -4105,14 +4109,268 @@ type MirVerifierTests() =
               "cancellation", "let resumed = await waiter.Wait(); resumed; return 42;" ]
 
         for description, suffix in suffixes do
-            let source =
-                $"module Main; enum E {{ Bad }} type Work = scoped func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} func Run(waiter: erased Waiter): i32 fails E {{ use resource = Resource {{ Value: 42 }}; let action: Work = [take resource] || Consume(take resource); {suffix} }} export func Main(): i32 {{ return 42; }}"
+            for binding in [ "let"; "use" ] do
+                let source =
+                    $"module Main; enum E {{ Bad }} type Work = scoped must_drop func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} func Run(waiter: erased Waiter): i32 fails E {{ use resource = Resource {{ Value: 42 }}; {binding} action: Work = [take resource] || Consume(take resource); {suffix} }} export func Main(): i32 {{ return 42; }}"
 
-            let context = Helpers.semanticContext ()
+                let context = Helpers.semanticContext ()
 
-            match Helpers.parse source |> Binding.bindModule context with
-            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM321")
-            | Ok _ -> failwith $"{description} abandoned an ownership-bearing closure environment"
+                match Helpers.parse source |> Binding.bindModule context, binding with
+                | Error diagnostics, "let" -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM166")
+                | Ok _, "use" -> ()
+                | Ok _, _ -> failwith $"{description} abandoned a must_drop closure local"
+                | Error diagnostics, _ ->
+                    failwith $"{description} rejected a use-bound must_drop closure local: %A{diagnostics}"
+
+    // CALLABLE-ENV-DROP-001 (MIR covers `must_drop` callables through isMustDrop): a
+    // `must_drop` closure local is a MustDrop owner by its type, so forging away its `use`
+    // registration (and every run of it) breaks MIR's MustDrop provenance; the same forgery
+    // of an unmarked twin, which owns no obligation, stays admissible.
+    [<Theory; InlineData(true); InlineData(false); Trait("Category", "MIR"); Trait("Category", "Callable")>]
+    member _.``must_drop callable owners stay MustDrop to MIR verification``(marked: bool) =
+        let permission = if marked then "must_drop " else ""
+
+        let source =
+            $"module Main; type Work = scoped {permission}func take(): i32; func Run(): i32 {{ use action: Work = || 42; return 7; }} export func Main(): i32 {{ return Run(); }}"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Result.isOk)
+        let mutable removed = Set.empty
+
+        let rewrite (body: UncheckedMir) =
+            let withoutRegistration =
+                body.Functions
+                |> List.map (fun function' ->
+                    { function' with
+                        Blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                { block with
+                                    Instructions =
+                                        block.Instructions
+                                        |> List.choose (function
+                                            | MirRegisterCleanup(cleanup, MirCallableCleanup _) ->
+                                                removed <- Set.add cleanup removed
+                                                None
+                                            | instruction -> Some instruction) }) })
+
+            { body with
+                Functions =
+                    withoutRegistration
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.choose (function
+                                                | MirRunCleanups cleanups ->
+                                                    match cleanups |> List.filter (removed.Contains >> not) with
+                                                    | [] -> None
+                                                    | kept -> Some(MirRunCleanups kept)
+                                                | instruction -> Some instruction) }) }) }
+
+        let admitted = Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic
+        Assert.Equal(1, removed.Count)
+
+        match admitted, marked with
+        | Error message, true -> Assert.True(message.StartsWith "MIR025" || message.StartsWith "MIR055", message)
+        | Ok _, false -> ()
+        | Ok _, true -> failwith "an unregistered must_drop callable owner was admitted"
+        | Error message, false -> failwithf "an unmarked callable owner needed a registration: %s" message
+
+    // CALLABLE-ENV-DROP-001 (MIR042 over the shared storage-owner reaching set): an aggregate
+    // that reaches a storage owner is reclaimed on every controlled exit, not only a root
+    // Box/List/OwnedArray local.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``an aggregate reaching a storage owner must be reclaimed on every exit``() =
+        let source =
+            "module Main; struct Holder { Items: Box[i32]; Id: i32; } func Run(in storage: Allocator): i32 { let holder = Holder { Items: Box[i32].Create(5) catch { _ => trap, }, Id: 1 }; return holder.Id + 41; } export func Main(in storage: Allocator): i32 { return Run(); }"
+
+        let ready = Helpers.codegenReadySource source
+        let mutable removed = 0
+
+        let rewrite (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.filter (function
+                                                | MirStorageReclaim _ ->
+                                                    removed <- removed + 1
+                                                    false
+                                                | _ -> true) }) }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked rewrite ready with
+        | Error message ->
+            Assert.True(removed > 0)
+            Assert.StartsWith("MIR042", message)
+        | Ok _ -> failwith "an unreclaimed storage-owning aggregate was admitted"
+
+    // CALLABLE-ENV-DROP-001 (CE1, spec "Verifier tripwires"): an unmarked `func take` local is a
+    // storage owner, and so is a Holder whose field is one (the shared reaching set); forging
+    // away the reclaim of either at its controlled exit is MIR042.
+    [<Theory;
+      InlineData("callable-local");
+      InlineData("holder-field");
+      Trait("Category", "MIR");
+      Trait("Category", "Callable")>]
+    member _.``unreclaimed callable storage owners are rejected at a controlled exit``(shape: string) =
+        let binding =
+            match shape with
+            | "callable-local" -> "let w: Work = [take b] || Read(take b); return 42;"
+            | _ -> "let h = Holder { W: [take b] || Read(take b), Id: 1 }; return h.Id + 41;"
+
+        let source =
+            $"module Main; type Work = func take(): i32; struct Holder {{ W: Work; Id: i32; }} func Read(take b: Box[i32]): i32 {{ return b.IntoInner(); }} func Run(in storage: Allocator): i32 {{ let b = Box[i32].Create(5) catch {{ _ => trap, }}; {binding} }} export func Main(in storage: Allocator): i32 {{ return Run(); }}"
+
+        let ready = Helpers.codegenReadySource source
+        let mutable removed = 0
+
+        let rewrite (body: UncheckedMir) =
+            let owners =
+                body.Types
+                |> List.filter (fun definition ->
+                    match definition.Kind with
+                    | MirCallable contract -> shape = "callable-local" && contract.Invocation = Take
+                    | _ -> shape = "holder-field" && definition.Name = "Holder")
+                |> List.map _.TypeId
+                |> Set.ofList
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.filter (function
+                                                | MirStorageReclaim place when owners.Contains place.Type ->
+                                                    removed <- removed + 1
+                                                    false
+                                                | _ -> true) }) }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked rewrite ready with
+        | Error message ->
+            Assert.True(removed > 0)
+            Assert.StartsWith("MIR042", message)
+        | Ok _ -> failwith $"an unreclaimed callable storage owner ({shape}) was admitted"
+
+    // CALLABLE-ENV-DROP-001 (CE8, spec "Verifier tripwires"): a closure typed as an unmarked
+    // callable holds an obligation-free environment, so its cleanup plan may not run a static
+    // `@cleanup` action. Forging the `must_drop` permission (and its root) off the type of a
+    // Resource-owning closure leaves such an action in an unmarked plan: MIR079.
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Callable")>]
+    member _.``an unmarked closure plan cannot run a static cleanup action``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } export func Main(): i32 { use first = Resource { Value: 42 }; use action: scoped must_drop func take(): i32 = [take first] || Consume(take first); return action(); }"
+
+        let valid = Pipeline.value ready
+
+        Assert.Contains(
+            valid.Functions |> List.collect _.Blocks |> List.collect _.Instructions,
+            function
+            | MirInitializeLocal(_, { Kind = MirClosedThunk(_, _, _, _, cleanup) })
+            | MirStoreLocal(_, { Kind = MirClosedThunk(_, _, _, _, cleanup) }) ->
+                cleanup.Actions
+                |> List.exists (function
+                    | MirClosureStaticCleanup _ -> true
+                    | _ -> false)
+            | _ -> false
+        )
+
+        let mutable flipped = 0
+
+        let forged =
+            { valid with
+                Types =
+                    valid.Types
+                    |> List.map (fun definition ->
+                        match definition.Kind with
+                        | MirCallable contract when contract.MustDrop ->
+                            flipped <- flipped + 1
+
+                            { definition with
+                                Kind = MirCallable { contract with MustDrop = false }
+                                MustDropRoot = false }
+                        | _ -> definition) }
+
+        Assert.Equal(1, flipped)
+
+        match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
+        | Error problem -> Assert.Contains("MIR079", problem)
+        | Ok _ -> failwith "an unmarked closure plan ran a static cleanup action"
+
+    // CALLABLE-ENV-DROP-001: the HIR twin of SEM418. A closed thunk typed as an unmarked
+    // callable may not take an obligation-class capture; forging the `must_drop` permission
+    // (and its root) off the closure's type is rejected by HIR verification.
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "Callable")>]
+    member _.``HIR rejects an unmarked closure type over an obligation capture``() =
+        let source =
+            "module Main; type Job = scoped must_drop func take(): i32; @must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } } func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; } func Run(take job: Job): i32 { return job(); } export func Main(): i32 { use resource = Resource { Marker: 42 }; return Run([take resource] || Release(take resource)); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins program |> Result.isOk)
+
+        let mutable flipped = 0
+
+        let forged =
+            { program with
+                Types =
+                    program.Types
+                    |> List.map (fun definition ->
+                        match definition.Kind with
+                        | HirCallable contract when contract.MustDrop ->
+                            flipped <- flipped + 1
+
+                            { definition with
+                                Kind = HirCallable { contract with MustDrop = false }
+                                MustDropRoot = false }
+                        | _ -> definition) }
+
+        Assert.Equal(1, flipped)
+
+        Assert.Equal(
+            Error "HIR079 unmarked callable closure takes an obligation-carrying capture",
+            Hir.verify builtins forged
+        )
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``noalloc bodies cannot hide indirect allocation``() =

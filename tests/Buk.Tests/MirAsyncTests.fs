@@ -184,6 +184,7 @@ type MirAsyncTests() =
             { UnsafeCallerObligation = false
               Scoped = true
               Escaping = false
+              MustDrop = false
               NoAlloc = false
               NonBlocking = false
               Effects = Set.empty
@@ -741,6 +742,33 @@ type MirAsyncTests() =
 
         Assert.Equal(2, closureLocals.Length)
 
+        // CALLABLE-ENV-DROP-001 (CE1): the inner unmarked `Work` is a storage-class capture, so
+        // the outer closure's plan reclaims it and runs no action.
+        let callableTypes =
+            raw.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | MirCallable _ -> Some definition.TypeId
+                | _ -> None)
+            |> Set.ofList
+
+        let outerPlan =
+            raw.Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (function
+                | MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) })
+                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) }) when
+                    captures
+                    |> List.exists (fun (_, capture) -> callableTypes.Contains capture.Type)
+                    ->
+                    Some cleanup
+                | _ -> None)
+
+        Assert.Empty(outerPlan.Actions)
+        let _, reclaimed = Assert.Single(outerPlan.Reclaims)
+        Assert.Contains(reclaimed, callableTypes)
+
         Assert.Contains(
             plan.Fields,
             fun (field: AsyncFrameField) ->
@@ -1196,7 +1224,7 @@ type MirAsyncTests() =
             [ "scalar",
               "module Main; type Work = scoped func take(): i32; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { var saved: Work = || 0; let discardedSaved = saved(); var current: Work = || 0; let discardedCurrent = current(); var index = 0; while index < 2 { let snapshot = index; current = [take snapshot] || snapshot; if index == 0 { saved = current; index = 1; } else { let resumed = await waiter.Wait(); resumed; return saved() + current(); } } return 0; } export func Main(): i32 { return 42; }"
               "owned",
-              "module Main; type Work = scoped func take(): i32; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Consume(take resource: Resource): i32 { let value = resource.Value; resource.Close(); return value; } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { var index = 0; while index < 2 { use resource = Resource { Value: index }; let current: Work = [take resource] || Consume(take resource); if index == 0 { index = 1; } else { let resumed = await waiter.Wait(); resumed; return current(); } } return 0; } export func Main(): i32 { return 42; }" ]
+              "module Main; type Work = scoped must_drop func take(): i32; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Consume(take resource: Resource): i32 { let value = resource.Value; resource.Close(); return value; } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { var index = 0; while index < 2 { use resource = Resource { Value: index }; let current: Work = [take resource] || Consume(take resource); if index == 0 { index = 1; } else { let resumed = await waiter.Wait(); resumed; return current(); } } return 0; } export func Main(): i32 { return 42; }" ]
 
         for description, source in sources do
             let context = Helpers.semanticContext ()
@@ -1210,9 +1238,17 @@ type MirAsyncTests() =
             | Error diagnostics ->
                 Assert.Contains(
                     diagnostics,
-                    fun diagnostic -> diagnostic.Id = (if description = "scalar" then "SEM320" else "SEM321")
+                    // The owned generation is a `must_drop` local, which `let` cannot hold (SEM166).
+                    fun diagnostic -> diagnostic.Id = (if description = "scalar" then "SEM320" else "SEM166")
                 )
             | Ok _ -> failwith $"{description} loop admitted aliased closure environment generations"
+
+        // CALLABLE-ENV-DROP-001: the storage twin of the owned row. An unmarked closure that
+        // took a Box is a storage owner that each iteration reclaims, so one generation is live
+        // at the suspension and the loop reaches CodegenReady (A23/A24's generation rule).
+        "module Main; type Work = scoped func take(): i32; func Read(take b: Box[i32]): i32 { return b.IntoInner(); } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter, in storage: Allocator): i32 { var index = 0; while index < 2 { let b = Box[i32].Create(index) catch { _ => trap, }; let current: Work = [take b] || Read(take b); if index == 0 { index = 1; } else { let resumed = await waiter.Wait(); resumed; return current(); } } return 0; } export func Main(): i32 { return 42; }"
+        |> Helpers.codegenReadySource
+        |> ignore
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``a frame closure site may run again only after its earlier environment is no longer used``() =

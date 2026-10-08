@@ -254,7 +254,7 @@ type BlockClosureTests() =
       Trait("Category", "Callable")>]
     member _.``block capture disposition requires invocation on the selected parameter``(dispatch: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Dispatch(invoke: bool, func take action(): i32 fails i32): i32 fails i32 {{ {dispatch} }} func Work(take owner: Resource): i32 fails i32 {{ return Dispatch(true, || {{ owner.Close(); return 42; }}); }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Dispatch(invoke: bool, must_drop func take action(): i32 fails i32): i32 fails i32 {{ {dispatch} }} func Work(take owner: Resource): i32 fails i32 {{ return Dispatch(true, || {{ owner.Close(); return 42; }}); }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM174")
@@ -263,7 +263,7 @@ type BlockClosureTests() =
     [<Fact; Trait("Category", "Callable")>]
     member _.``block capture disposition cannot use another callback parameter``() =
         let source =
-            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(func take kept(): i32 fails i32, func take invoked(): i32 fails i32): i32 fails i32 { use saved = take kept; return invoked(); } func Work(take owner: Resource): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, || { return 42; }); } export func Main(): i32 { return 42; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(must_drop func take kept(): i32 fails i32, must_drop func take invoked(): i32 fails i32): i32 fails i32 { use saved = take kept; return invoked(); } func Work(take owner: Resource): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, || { return 42; }); } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM174")

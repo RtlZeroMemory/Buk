@@ -1051,6 +1051,16 @@ module internal HirExpressionVerification =
                 (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
                 typeId
 
+        // The HIR twin of SEM418 (CE4, CE8): a Take capture whose type carries a cleanup
+        // obligation (a MustDrop root, an obligation carrier, a `must_drop` callable) needs a
+        // `must_drop` callable type. A type parameter counts at its instantiation, as in the
+        // binder, so this never rejects what binding admitted.
+        let obligationClassTakeCapture (capture: HirExpression) =
+            match capture.Kind with
+            | HirPass(_, Take, _, _, _) ->
+                HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions) capture.Type
+            | _ -> false
+
         let drainBodySafe =
             HirCallContracts.drainBodySafeWithFacts (
                 activeAssociatedSubstitutions,
@@ -1528,6 +1538,11 @@ module internal HirExpressionVerification =
                 | _ -> Error "HIR060 invalid function-pointer address"
             | HirClosedThunk(target, captures, resultType, failureType) ->
                 match Map.tryFind expression.Type typeDefinitions, Map.tryFind target callSignatures with
+                | Some { Kind = HirCallable contract }, _ when
+                    not contract.MustDrop
+                    && captures |> List.exists (snd >> obligationClassTakeCapture)
+                    ->
+                    Error "HIR079 unmarked callable closure takes an obligation-carrying capture"
                 | Some { Kind = HirCallable contract }, Some(parameterModes, parameterTypes, result, failure) when
                     resultType = contract.ResultType
                     && failureType = contract.FailureType

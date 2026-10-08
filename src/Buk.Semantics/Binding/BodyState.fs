@@ -30,10 +30,17 @@ type internal LocalBinding =
       // somewhere in this body", which the whole-body borrowed-binding rule needs.
       mutable Transferred: bool
       mutable NoopEvidence: BoundExpression option
-      mutable CallableEnvironmentObligation: bool
       // Where the source introduced the binding, for diagnostics located at it;
       // closure-frame shadows carry none.
       Origin: TextRange option }
+
+/// One Take capture of a closed closure environment, as the environment check reads it
+/// (CE4, CE8): the captured binding's name and type, and its witness, which is the
+/// capture-list entry or, for an inferred capture, its first consuming `take` use.
+type internal ClosureTakeCapture =
+    { Name: string
+      Type: TypeId
+      Witness: TextRange }
 
 // Per-body mutable facts share one capture across the recursive ordinary binder.
 type internal BodyBindingState =
@@ -86,6 +93,9 @@ type internal BodyBindingState =
       mutable IncompleteFlow: bool
       DeferredThunks: ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>
       NestedTargets: HashSet<FunctionId>
+      // The Take captures of each closed thunk this body created, in capture order,
+      // for the environment check where the thunk receives its callable type (SEM418).
+      ClosureTakeCaptures: Dictionary<FunctionId, ClosureTakeCapture list>
       // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
       // Each is stored as a MutView of the payload (the field's exclusive loan) and named
       // in source as the payload place itself.
@@ -137,6 +147,7 @@ module internal BodyState =
           IncompleteFlow = false
           DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
           NestedTargets = HashSet<FunctionId>()
+          ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
           FieldAliases = HashSet<LocalId>() }
 
     let constantScope (bodyState: BodyBindingState) =
@@ -220,7 +231,6 @@ module internal BodyState =
                   Retirements = 0
                   Transferred = false
                   NoopEvidence = None
-                  CallableEnvironmentObligation = false
                   Origin = Some range }
             )
 
@@ -319,7 +329,6 @@ module internal BodyState =
               Retirements = 0
               Transferred = false
               NoopEvidence = None
-              CallableEnvironmentObligation = false
               Origin = Some range }
         )
 
@@ -421,7 +430,6 @@ module internal BodyState =
               Retirements = 0
               Transferred = false
               NoopEvidence = None
-              CallableEnvironmentObligation = false
               Origin = None }
 
     // A closure temporarily replaces these context fields, not the semantic

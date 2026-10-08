@@ -1,9 +1,10 @@
 // corpus: fail
-// expect-error: SEM321 @ 14:65
+// expect-error: SEM418 @ 15:86
 // RECURSIVE-STORAGE-001 (RS2 fail-closed argument): in a template whose T may carry a cleanup obligation, a closure
 // that takes a Tree[T] and is dropped uncalled would leave the recursive value to an implicit environment discharge;
-// the closure-environment rule rejects it at the binding (never LLVM003). The body transfers the capture: a body
-// that held it would be SEM170 first (ERA1 A34, as for a block body).
+// the closure-environment rule rejects it at the capture (SEM418 since CALLABLE-ENV-DROP-001 retired SEM321;
+// ERA1 re-oracle), never LLVM003. The body transfers the capture: a body that held it would be SEM170 first
+// (ERA1 A34, as for a block body).
 module Main;
 union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
 type Work[T] = func take(): T;

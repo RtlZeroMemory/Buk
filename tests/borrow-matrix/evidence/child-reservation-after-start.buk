@@ -4,7 +4,7 @@ module Main;
 import Std.Thread.{Scope, ThreadScopeOutcome};
 func Set(change value: i32) { value = 42; }
 
-func Consume(func take work() fails i32) { work() catch { _ => {}, }; }
+func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; }
 func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; }
 func Run(in storage: Allocator): i32 fails AllocError {
     var value = 0;

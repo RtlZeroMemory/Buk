@@ -1,0 +1,40 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory, Std.Runtime
+// expect-error: SEM349 @ 32:9
+// CALLABLE-ENV-DROP-001: Async placement (loop, storage capture, A-6): the same shape with List-owning closures is
+// admitted by this slice's classification and rejected by A24's placement rule (SEM349).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+type Look = func(): i32;
+func Twice(value: i32): i32 { return value * 2; }
+func Clobber(a: i32, b: i32, c: i32): i32 { let x = a + b; let y = x + c; return y; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Drain(take fs: List[Work]): i32 { var total = 0; for f in take fs { total = total + f(); } return total; }
+func Serve[C](runtime: Runtime[C], seed: i32, in storage: Allocator): i32
+{
+    var fs = List[Work].Create(3) catch { _ => trap, };
+    var i = 0;
+    while i < 3
+    {
+        let xs = Make();
+        let c: Work = [take xs] || Sum(take xs);
+        fs.AddReserved(take c);
+        await runtime.Yield();
+        i = i + 1;
+    }
+    return Drain(take fs) + 36;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, 20), in: storage) catch { _ => 0, };
+}

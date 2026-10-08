@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 13:18
+// CALLABLE-ENV-DROP-001: A closure that took a `must_drop` callable is obligation-carrying itself: the message names
+// the path "through callable 'job'".
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+type Work = func take(): i32;
+func Drop(take w: Work): i32 { return 0; }
+func Run(take job: must_drop func take(): i32): i32
+{
+    return Drop([take job] || job());
+}
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    return Run([take r] || Release(take r));
+}

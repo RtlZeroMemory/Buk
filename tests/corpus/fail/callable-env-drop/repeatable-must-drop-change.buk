@@ -1,0 +1,7 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM419 @ 6:10
+// CALLABLE-ENV-DROP-001: SEM419 on `func change`.
+module Main;
+type F = must_drop func change(): i32;
+export func Main(): i32 { return 42; }

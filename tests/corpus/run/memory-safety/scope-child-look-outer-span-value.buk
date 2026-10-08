@@ -10,7 +10,7 @@ func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0,
 func Store(change target: i32, value: i32) { target = value; }
 
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var values: [i32; 2] = [41, 0];

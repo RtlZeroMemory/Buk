@@ -618,6 +618,7 @@ module internal HirTypes =
                             left.UnsafeCallerObligation = right.UnsafeCallerObligation
                             && left.Scoped = right.Scoped
                             && left.Escaping = right.Escaping
+                            && left.MustDrop = right.MustDrop
                             && left.NoAlloc = right.NoAlloc
                             && left.NonBlocking = right.NonBlocking
                             && left.Effects = right.Effects
@@ -1259,7 +1260,9 @@ module internal HirTypes =
                     | None -> if isCopy typeId then Some [] else None
                     | Some definition ->
                         match definition.Kind with
-                        | HirCallable _
+                        // An unmarked callable is reclaimed as storage (CE1); a `must_drop`
+                        // one is MustDrop, rejected above.
+                        | HirCallable _ -> Some []
                         | HirShared _
                         | HirWeak _
                         | HirErasedInterface _ -> None
@@ -2220,7 +2223,9 @@ module internal HirTypes =
             | HirCallable contract ->
                 not definition.Fields.IsEmpty
                 || not definition.Cases.IsEmpty
-                || definition.MoveOnlyRoot <> (contract.Invocation = Take)
+                || definition.MoveOnlyRoot <> CallableContract.moveOnlyRoot contract
+                || definition.MustDropRoot <> CallableContract.mustDropRoot contract
+                || (contract.MustDrop && contract.Invocation <> Take)
                 || (contract.ParameterTypes |> List.exists (validType >> not))
                 || not (validType contract.ResultType)
                 || (contract.FailureType |> Option.exists (validType >> not))
@@ -2844,7 +2849,8 @@ module internal HirTypes =
                             match definition.Kind with
                             | HirCallable contract ->
                                 { definition with
-                                    MoveOnlyRoot = contract.Invocation = Take }
+                                    MoveOnlyRoot = CallableContract.moveOnlyRoot contract
+                                    MustDropRoot = CallableContract.mustDropRoot contract }
                             | _ -> definition
 
                         program.Types

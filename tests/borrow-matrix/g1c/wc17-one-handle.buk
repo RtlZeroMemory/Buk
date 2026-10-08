@@ -6,7 +6,7 @@ import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 import Std.Thread.{ScopedSpawn};
 
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Handle(take spawn: ScopedSpawn[i32]) {
     match spawn {
         .Started => {},

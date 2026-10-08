@@ -677,9 +677,11 @@ module internal LayoutPlanning =
             definition.Fields @ (definition.Cases |> List.collect _.Fields)
             |> List.map _.Type
         | None ->
-            Map.tryFind typeId fixedArrays
-            |> Option.map (fun array -> [ array.ElementTypeId ])
-            |> Option.defaultValue []
+            // An empty fixed array holds no element, so it reaches nothing (as in
+            // MirStorageOwners' reaching closure).
+            match Map.tryFind typeId fixedArrays with
+            | Some array when not (ConstantExtent.isZero array.Length) -> [ array.ElementTypeId ]
+            | _ -> []
 
     let propagateCleanupFacts (cleanupDependents: Dictionary<TypeId, ResizeArray<TypeId>>) (seeds: seq<TypeId>) =
         let facts = HashSet<TypeId>(seeds)
@@ -811,16 +813,19 @@ module internal LayoutPlanning =
             let propagateCleanupFacts (seeds: seq<TypeId>) =
                 propagateCleanupFacts cleanupDependents seeds
 
+            // The storage-owner roots and their reaching set are MirStorageOwners' (Step 4), the
+            // one predicate MIR reclaims by; discharge propagates from the same roots and the
+            // cleanup targets over the cleanup graph, which also follows owner payloads.
             let storageRoots =
                 mir.Types
                 |> List.choose (fun definition ->
-                    match definition.Kind with
-                    | MirBox _
-                    | MirList _
-                    | MirOwnedArray _ -> Some definition.TypeId
-                    | _ -> None)
+                    if MirStorageOwners.isRoot definition.Kind then
+                        Some definition.TypeId
+                    else
+                        None)
 
-            let storageTypes = propagateCleanupFacts storageRoots
+            let storageTypes =
+                MirStorageOwners.reachingWithWork ignore mir.Types mir.FixedArrays
 
             let dischargeTypes =
                 propagateCleanupFacts (Seq.append storageRoots (cleanupTargets |> Map.keys))
@@ -840,10 +845,11 @@ module internal LayoutPlanning =
 
             // RS2's fail-closed backstop: the types that reach a cleanup obligation root, the
             // MustDrop types and the erased interface owners. A recursive component among
-            // them is blocked. A callable is no root (K46): a repeatable callable is
-            // obligation-free (SEM227), an ownership-bearing closure never reaches recursive
-            // storage (BF-G3, SEM321), and no callable environment is reclaimed before
-            // CALLABLE-ENV-DROP-001, so the routine treats a callable member as a no-op.
+            // them is blocked. A `must_drop` callable is MustDrop (CE2), so it blocks. Any other
+            // callable is no obligation root (K46): a repeatable callable is obligation-free
+            // (SEM227), and an unmarked `func take` member is a storage owner whose
+            // obligation-free environment the routine reclaims through the descriptor's
+            // cleanup word (CE1, LlvmCleanup.reclaimValueWith).
             let obligationTypes =
                 mir.Types
                 |> List.choose (fun definition ->

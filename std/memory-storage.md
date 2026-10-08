@@ -133,6 +133,10 @@ compiler-verified capture-discharge thunk before erasing the environment.
 
 Expected target information also flows through transparent aliases, return
 positions and ordinary generic substitution. The foundation factory's selected
+The erased type's environment cleanup contract is the callable obligation
+permission: `Box[erased func take(...)]` holds obligation-free environments,
+and `Box[erased must_drop func take(...)]` is MustDrop
+([callables](../language/callables.md#the-obligation-permission-must_drop)).
 Discharge[F] consumes an uncommitted callable on allocation rejection; its
 AllocError contract does not promise ownership return. A retaining API that does
 promise return preserves that callable in its declared rejected payload instead.

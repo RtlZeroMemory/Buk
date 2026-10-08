@@ -1530,6 +1530,18 @@ module Binding =
                                 let resultLocal, next = SemanticContext.addLocal declarationState.Context
                                 declarationState.Context <- next
 
+                                // A `must_drop` callable payload is a MustDrop parameter: the
+                                // witness disposes of it through its environment cleanup (CE5).
+                                let callableDisposal =
+                                    match SemanticTypeCatalog.tryCallable declarationState.TypeCatalog payload with
+                                    | Some contract when contract.MustDrop ->
+                                        let cleanupId, next = SemanticContext.addCleanup declarationState.Context
+                                        declarationState.Context <- next
+                                        let heldLocal, next = SemanticContext.addLocal declarationState.Context
+                                        declarationState.Context <- next
+                                        Some(cleanupId, heldLocal)
+                                    | _ -> None
+
                                 functions.Add(
                                     ConformanceBinding.defaultNoopImplementation
                                         builtins.Unit
@@ -1540,6 +1552,7 @@ module Binding =
                                         bodyId
                                         parameterLocal
                                         resultLocal
+                                        callableDisposal
                                 )
 
                                 ConformanceDeclarations.registerDefaultBinding

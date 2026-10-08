@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 12:21
+// CALLABLE-ENV-DROP-001: In a template, a capture of a MustDrop-permitted T is obligation-class, so converting the
+// closure to an unmarked type is SEM418 at the template, with no instance needed. The body moves the capture out
+// (ERA1 re-oracle: a body that held it is SEM170 at the body first, A34).
+module Main;
+type Work[T] = func take(): T;
+func Drop[T](take w: Work[T]): i32 requires T: MustDrop { return 0; }
+func Keep[T](take t: T): i32 requires T: MustDrop
+{
+    return Drop[T]([take t] || { return take t; });
+}
+export func Main(): i32 { return 42; }

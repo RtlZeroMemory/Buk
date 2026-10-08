@@ -1837,7 +1837,7 @@ module internal TypeDefinitions =
             Some application
         | None -> None
 
-    // Body closure-obligation checking first performs its ordinary definition
+    // The body's closure environment classifier (CE4) first performs its ordinary definition
     // demand. Only a missing definition gets this empty builtin fallback; unlike
     // declaration obligation admission, this includes every builtin identity.
     let bodyBuiltinObligation builtins typeId =

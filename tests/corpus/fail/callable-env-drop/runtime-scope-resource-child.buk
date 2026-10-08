@@ -1,0 +1,32 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM095 @ 20:30
+// CALLABLE-ENV-DROP-001, amendment K44: Std.Runtime `Scope.Spawn[T,W]` binds W to the
+// closure's environment type, which cannot be invoked, bound by `use` or forwarded once
+// `Capacity(work)` returns it. So the surface keeps its unbounded W, and a child closure
+// that took a @must_drop Resource is rejected at the call (as on the base), not admitted
+// with work nobody can dispose of. ASYNC-SCOPES-001 types the work as `ChildWork[T,E]`
+// and replaces this cell.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy};
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }
+func Consume(take value: Resource): i32 { let v = value.Value; value.Close(); return v; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; }
+
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    use resource = Resource { Value: 42 };
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let result = match scope.Spawn(|| Consume(take resource))
+    {
+        .Started(child) => match await child.Join() { .Completed(item) => item, _ => 0, },
+        .Capacity(work) => 0,
+    };
+    use outcome = await scope.Finish();
+    return result;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| try await Serve(runtime), in: storage) catch { _ => 0, };
+}

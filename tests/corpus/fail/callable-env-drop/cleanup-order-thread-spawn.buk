@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM418 @ 15:33
+// CALLABLE-ENV-DROP-001: The same check at a trusted concurrency entry (`Thread.Spawn`, `admitClosedWork`): a capture
+// without a canonical cleanup is the variant there too.
+module Main;
+import Std.Thread.{Spawn};
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+@must_drop struct Bare { Marker: i32; }
+func Eat(take b: Bare): i32 { return match b { Bare { Marker: m } => m, }; }
+func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; return 0; }
+func Go(take r: Resource, take b: Bare, in storage: Allocator): i32
+{
+    return match Spawn([take r, take b] || Release(take r) + Eat(take b), in: storage) {
+        .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, },
+        .NotStarted(failure) => Discard(take failure.Work),
+    };
+}
+export func Main(in storage: Allocator): i32 { return Go(Resource { Marker: 1 }, Bare { Marker: 41 }); }

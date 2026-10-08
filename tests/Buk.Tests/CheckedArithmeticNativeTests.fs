@@ -258,21 +258,20 @@ type CheckedArithmeticNativeTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    // CALLABLE-ENV-DROP-001 retired SEM321's next-statement rule: a resource-owning closure
+    // local is a `must_drop` callable bound by `use`, which an erased constant between the
+    // binding and its exits must not disturb (the registration runs the environment cleanup
+    // on the exits that do not invoke the action).
     [<Theory; Trait("Category", "Callable"); Trait("Category", "Cleanup"); Trait("Category", "Native")>]
-    [<InlineData("return action();", true)>]
-    [<InlineData("42; return action();", false)>]
-    [<InlineData("return Answer;", false)>]
-    member _.``erased constants preserve immediate closure discharge``(suffix: string, accepted: bool) =
+    [<InlineData("return action();")>]
+    [<InlineData("42; return action();")>]
+    [<InlineData("return Answer;")>]
+    member _.``erased constants preserve closure use registration``(suffix: string) =
         let source =
-            $"module Main; type Work = scoped func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let action: Work = [take resource] || Consume(take resource); const Answer = 42; {suffix} }}"
+            $"module Main; type Work = scoped must_drop func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; use action: Work = [take resource] || Consume(take resource); const Answer = 42; {suffix} }}"
 
-        if accepted then
-            let artifact = build source
-            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        else
-            match Helpers.bind source with
-            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM321")
-            | Ok _ -> failwith "constant declaration discharged a runtime closure obligation"
+        let artifact = build source
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``local constant short circuit emits no runtime reads or calls``() =

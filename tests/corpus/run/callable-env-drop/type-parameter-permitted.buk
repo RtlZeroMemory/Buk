@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: An explicit type argument types the literal as `Job`; the MustDrop-permitted generic returns
+// it and the caller disposes of it by `use`.
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+type Job = must_drop func take(): i32;
+func Hold[W](take w: W): W requires W: MustDrop { return take w; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    use held: Job = Hold[Job]([take r] || Release(take r));
+    return held();
+}

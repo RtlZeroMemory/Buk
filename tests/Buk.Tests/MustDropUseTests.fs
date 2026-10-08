@@ -36,7 +36,7 @@ type MustDropUseTests() =
             |> List.find (fun function' -> function'.Name.Value.Text = "Main")
             |> _.Body.Head
         with
-        | UseStatement(Some name, _, _) -> Assert.Equal("resource", name.Text)
+        | UseStatement(Some name, None, _, _) -> Assert.Equal("resource", name.Text)
         | statement -> failwithf "unexpected use syntax: %A" statement
 
         Assert.Contains(

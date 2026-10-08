@@ -848,13 +848,13 @@ module internal StorageBinding =
                 [ WhileStatement(condition, body, range) ]
             elif consumingIterable then
                 [ (if consumingMustDrop then
-                       UseStatement(Some iteratorName, iterator, range)
+                       UseStatement(Some iteratorName, None, iterator, range)
                    else
                        BindingStatement(Mutable, Some iteratorName, None, iterator, range))
                   WhileStatement(condition, body, range) ]
             elif alreadyIterator then
                 [ (if consumingIterator then
-                       UseStatement(Some iteratorName, source, range)
+                       UseStatement(Some iteratorName, None, source, range)
                    else
                        BindingStatement(Mutable, Some iteratorName, None, source, range))
                   WhileStatement(condition, body, range) ]

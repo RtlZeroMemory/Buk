@@ -2,9 +2,9 @@
 // deps: Std.Kernel
 // expect-exit: 42
 // RECURSIVE-STORAGE-001 (RS2, coordinator-approved amendment K46): an owned `func take` member of a recursive
-// node is no obligation root (it was SEM150 before K46). Only an obligation-free closure can be stored (an
-// ownership-bearing environment is SEM321, fail/recursive-storage/closure-boundary-*), so the node
-// holds a closure over a Copy value and the chain is reclaimed at scope end; a leak would exit 103.
+// node is no obligation root (it was SEM150 before K46). The node holds a closure over a Copy value and the chain
+// is reclaimed at scope end; a leak would exit 103. Storage-capturing members (SEM321 before CALLABLE-ENV-DROP-001)
+// are the run cells closure-boundary-* and storage-callable-field-node.
 module Main;
 type Work = func take(): i32;
 struct Node { W: Work; Next: Option[Box[Node]]; }

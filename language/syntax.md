@@ -50,7 +50,11 @@ nonescaping by default:
 Use a grouped first-class callable type only when outer parameter disposition
 and invocation kind intentionally differ, such as
 `take handler: (func(Event): Result)`. Callable values and grouped callable types
-use `func`, `func change`, or `func take`.
+use `func`, `func change`, or `func take`. A one-shot callable that may own
+cleanup obligations carries the `must_drop` permission after the scope prefix:
+`func Run(must_drop func take job(): i32)` or
+`take job: scoped must_drop func take(): i32`
+([callables](callables.md#the-obligation-permission-must_drop)).
 
 ## Bindings and passing
 
@@ -163,7 +167,8 @@ Imports are explicit and may be grouped:
     import Std.{Args, Path, Result, String};
 
 `import` occurs at module scope. Resource `use name = expression;` occurs only
-inside a body.
+inside a body; `use name: Type = expression;` gives the initializer its expected
+type as `let` does, which a `must_drop` closure local needs.
 
 Pattern precedence is primary, then optional `name @ pattern`, then
 left-associative `|`. `take` applies only to binding leaves or payload bindings;

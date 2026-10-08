@@ -170,6 +170,11 @@ this value capture; ordinary generated parameters retain their normalized modes.
 Drain captures authenticate positional index, wrapper/value type, Change place
 and nonretiring Copy proof independently of the callback signature.
 
+A closed thunk typed as an unmarked callable has no obligation-class Take
+capture: `HIR079` rejects one (the HIR twin of SEM418, over the shared MustDrop
+predicate, which treats a type parameter at its instantiation as the binder
+does), so a binder gap fails closed instead of reaching codegen.
+
 Scoped closure environment classification is derived from actual HirClosedThunk
 field owners, using the shared expression-child traversal and statement bodies,
 including AwaitFor. Applications sharing that environment's exact template inherit

@@ -551,7 +551,7 @@ type ProjectionConcurrencyTests() =
             |> ProjectionFixture.get
 
         let source =
-            "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { Workers: usize; QueueCapacity: usize; FrameCapacity: usize; FrameBytes: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise[R](in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Exercise2[R](in storage: Allocator): bool { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,bool,i32](config, |runtime| true, in: storage) catch { _ => false, }; }"
+            "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { Workers: usize; QueueCapacity: usize; FrameCapacity: usize; FrameBytes: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped must_drop func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, must_drop func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise[R](in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Exercise2[R](in storage: Allocator): bool { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,bool,i32](config, |runtime| true, in: storage) catch { _ => false, }; }"
 
         let bound =
             Text.admit (SourceFileId.create 702) (Encoding.UTF8.GetBytes source)
@@ -669,28 +669,31 @@ type ProjectionConcurrencyTests() =
                         capsule.PrivateDeclarations
                         |> List.filter (fun declaration ->
                             match declaration.Shape with
-                            | TypeDeclaration { Kind = CallableTypeContract(false,
-                                                                            true,
-                                                                            false,
-                                                                            false,
-                                                                            false,
-                                                                            false,
-                                                                            false,
-                                                                            Take,
-                                                                            [ Look ],
-                                                                            [ parameter ],
-                                                                            result,
-                                                                            Some failure,
-                                                                            SelectableContract,
-                                                                            effects,
-                                                                            _,
-                                                                            _) } ->
-                                StableKey.value declaration.ModuleKey = "buk.structural"
-                                && parameter = runtimeApplication.TypeKey
-                                && result = expectedResult
-                                && failure = i32Key
-                                && effects.Domains = (EffectDomain.all |> List.map fst)
-                                && effects.Blocking = BlockingUnknown
+                            | TypeDeclaration { Kind = CallableTypeContract callable } when
+                                not callable.UnsafeCallerObligation
+                                && callable.Scoped
+                                && not callable.Escaping
+                                && callable.MustDrop
+                                && not callable.NoAlloc
+                                && not callable.NonBlocking
+                                && not callable.NoPanic
+                                && not callable.NoTrap
+                                && callable.Invocation = Take
+                                && callable.ParameterModes = [ Look ]
+                                && callable.Execution = SelectableContract
+                                ->
+                                match callable.ParameterKeys, callable.FailureKey with
+                                | [ parameter ], Some failure ->
+                                    let result = callable.ResultKey
+                                    let effects = callable.Effects
+
+                                    StableKey.value declaration.ModuleKey = "buk.structural"
+                                    && parameter = runtimeApplication.TypeKey
+                                    && result = expectedResult
+                                    && failure = i32Key
+                                    && effects.Domains = (EffectDomain.all |> List.map fst)
+                                    && effects.Blocking = BlockingUnknown
+                                | _ -> false
                             | _ -> false)
                     )
 

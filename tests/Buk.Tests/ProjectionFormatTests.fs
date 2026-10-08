@@ -2020,8 +2020,7 @@ type ProjectionFormatTests() =
             |> List.find (_.DeclarationKey >> (=) effectful)
             |> _.Shape
             |> function
-                | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, effects, _, _) } ->
-                    effects
+                | TypeDeclaration { Kind = CallableTypeContract { Effects = effects } } -> effects
                 | _ -> failwith "expected effectful callable"
 
         Assert.Equal<EffectDomain list>([ EffectDomain.Thread ], effectfulContract.Domains)
@@ -2061,7 +2060,7 @@ type ProjectionFormatTests() =
                 imported.Contracts |> List.find (_.DeclarationKey >> (=) borrowed)
 
             match importedCallable.Shape with
-            | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, _, relationHashes, _) } ->
+            | TypeDeclaration { Kind = CallableTypeContract { Relations = relationHashes } } ->
                 Assert.NotEmpty relationHashes
                 Assert.Contains(imported.Relations, fun relation -> relation.Hash = List.head relationHashes)
             | _ -> failwith "expected imported callable relation contract"
@@ -2078,45 +2077,15 @@ type ProjectionFormatTests() =
                     match declaration.Shape with
                     | TypeDeclaration type' ->
                         match type'.Kind with
-                        | CallableTypeContract(unsafeCallerObligation,
-                                               scoped,
-                                               escaping,
-                                               noAlloc,
-                                               nonBlocking,
-                                               noPanic,
-                                               noTrap,
-                                               invocation,
-                                               modes,
-                                               parameters,
-                                               result,
-                                               failure,
-                                               execution,
-                                               effects,
-                                               relations,
-                                               accesses) ->
+                        | CallableTypeContract callable ->
                             { declaration with
                                 Shape =
                                     TypeDeclaration
                                         { type' with
                                             Kind =
-                                                CallableTypeContract(
-                                                    unsafeCallerObligation,
-                                                    scoped,
-                                                    escaping,
-                                                    noAlloc,
-                                                    not nonBlocking,
-                                                    noPanic,
-                                                    noTrap,
-                                                    invocation,
-                                                    modes,
-                                                    parameters,
-                                                    result,
-                                                    failure,
-                                                    execution,
-                                                    effects,
-                                                    relations,
-                                                    accesses
-                                                ) } }
+                                                CallableTypeContract
+                                                    { callable with
+                                                        NonBlocking = not callable.NonBlocking } } }
                         | _ -> failwith "expected callable type"
                     | _ -> failwith "expected callable declaration"
                 else
@@ -2147,46 +2116,17 @@ type ProjectionFormatTests() =
             |> List.map (fun declaration ->
                 if declaration.DeclarationKey = effectful then
                     match declaration.Shape with
-                    | TypeDeclaration({ Kind = CallableTypeContract(unsafe',
-                                                                    scoped,
-                                                                    escaping,
-                                                                    noAlloc,
-                                                                    nonBlocking,
-                                                                    noPanic,
-                                                                    noTrap,
-                                                                    invocation,
-                                                                    modes,
-                                                                    parameters,
-                                                                    result,
-                                                                    failure,
-                                                                    execution,
-                                                                    effects,
-                                                                    relations,
-                                                                    accesses) } as type') ->
+                    | TypeDeclaration({ Kind = CallableTypeContract callable } as type') ->
                         { declaration with
                             Shape =
                                 TypeDeclaration
                                     { type' with
                                         Kind =
-                                            CallableTypeContract(
-                                                unsafe',
-                                                scoped,
-                                                escaping,
-                                                noAlloc,
-                                                nonBlocking,
-                                                noPanic,
-                                                noTrap,
-                                                invocation,
-                                                modes,
-                                                parameters,
-                                                result,
-                                                failure,
-                                                execution,
-                                                { effects with
-                                                    Domains = [ EffectDomain.Thread; EffectDomain.Thread ] },
-                                                relations,
-                                                accesses
-                                            ) } }
+                                            CallableTypeContract
+                                                { callable with
+                                                    Effects =
+                                                        { callable.Effects with
+                                                            Domains = [ EffectDomain.Thread; EffectDomain.Thread ] } } } }
                     | _ -> failwith "expected effectful callable declaration"
                 else
                     declaration)
@@ -2214,6 +2154,102 @@ type ProjectionFormatTests() =
                     declaration)
 
         reject "c-function" forgedForeignDeclarations
+
+    // CALLABLE-ENV-DROP-001: the `must_drop` permission is the eighth flag of the callable
+    // record, part of the structural type key, and survives a source-free round trip.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``callable must_drop permission round-trips and keys the callable type``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            Text.admit
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes
+                    "module Model.Permission; export func Plain(func take action(): i32): i32 { return action(); } export func Marked(must_drop func take action(): i32): i32 { return action(); } export func Printed(take action: scoped must_drop noalloc no_panic no_trap func take(): i32): i32 { return action(); }")
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let functionDeclaration name =
+            projected.Declarations |> List.find (fun declaration -> declaration.Name = name)
+
+        let parameterType name =
+            match (functionDeclaration name).Shape with
+            | FunctionDeclaration function' -> function'.Parameters.Head.TypeKey
+            | _ -> failwith "expected function declaration"
+
+        let callable (declarations: DeclarationContract list) key =
+            match (declarations |> List.find (_.DeclarationKey >> (=) key)).Shape with
+            | TypeDeclaration({ Kind = CallableTypeContract contract } as type') -> type', contract
+            | _ -> failwith "expected callable type declaration"
+
+        let plain = parameterType "Plain"
+        let marked = parameterType "Marked"
+        Assert.NotEqual(plain, marked)
+
+        let plainType, plainContract = callable projected.Declarations plain
+        let markedType, markedContract = callable projected.Declarations marked
+        Assert.False(plainContract.MustDrop)
+        Assert.True(markedContract.MustDrop)
+        Assert.False(plainType.MustDropRoot)
+        Assert.True(markedType.MustDropRoot)
+        Assert.True(plainType.MoveOnlyRoot)
+        Assert.True(markedType.MoveOnlyRoot)
+
+        let path =
+            Path.Combine(Path.GetTempPath(), $"buk-callable-permission-{Guid.NewGuid():N}.bki")
+
+        try
+            Projection.emit ProjectionFixture.trust path projected
+            |> ProjectionFixture.get
+            |> ignore
+
+            let dependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> ProjectionFixture.get
+
+            let imported =
+                Service.compileSourceFree
+                    [ (functionDeclaration "Plain").DeclarationKey
+                      (functionDeclaration "Marked").DeclarationKey ]
+                    dependency
+                |> ProjectionFixture.get
+
+            let importedType, importedContract = callable imported.Contracts marked
+            Assert.True(importedContract.MustDrop)
+            Assert.True(importedType.MustDropRoot)
+            let _, importedPlain = callable imported.Contracts plain
+            Assert.False(importedPlain.MustDrop)
+
+            // B8: source-free hover names a projected callable type by its structural key,
+            // which carries the permission (the marked and unmarked keys differ above).
+            let hover =
+                Service.dependencyHover (functionDeclaration "Printed").DeclarationKey dependency
+                |> Option.get
+
+            let printed = parameterType "Printed"
+            Assert.Contains($"take action: {StableKey.value printed}", hover)
+            let _, printedContract = callable projected.Declarations printed
+            Assert.True(printedContract.MustDrop)
+        finally
+            if File.Exists path then
+                File.Delete path
 
     [<Fact; Trait("Category", "Architecture"); Trait("Category", "SemanticCore")>]
     member _.``source type nesting retains its admitted boundary``() =

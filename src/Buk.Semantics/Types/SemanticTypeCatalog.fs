@@ -574,7 +574,8 @@ module SemanticTypeCatalog =
             let typeId, context = SemanticContext.addType context
 
             let created =
-                definition typeId "<callable>" (CallableType contract) (contract.Invocation = Take) []
+                { definition typeId "<callable>" (CallableType contract) (CallableContract.moveOnlyRoot contract) [] with
+                    MustDropRoot = CallableContract.mustDropRoot contract }
 
             catalog.Callables.Add created
             catalog.DefinitionsById.Add(typeId, created)
@@ -868,13 +869,7 @@ module SemanticTypeCatalog =
 
                             let identity =
                                 StableIdentity.callableTypeIdentity
-                                    contract.UnsafeCallerObligation
-                                    contract.Scoped
-                                    contract.Escaping
-                                    contract.NoAlloc
-                                    contract.NonBlocking
-                                    contract.NoPanic
-                                    contract.NoTrap
+                                    (CallableIdentityFlags.ofContract contract)
                                     contract.Invocation
                                     contract.ParameterModes
                                     referenced

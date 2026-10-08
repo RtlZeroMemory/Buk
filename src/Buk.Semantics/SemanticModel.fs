@@ -1196,61 +1196,6 @@ module BoundOperation =
         | BoundListAddReserved -> PrimitiveEffect.CheckedCapacity
         | BoundRangeIterStepBy -> PrimitiveEffect.CheckedStep
 
-    /// Whether a binary operator stores its right operand into storage its left operand
-    /// names, which then owns it: a List element added within capacity and a MutView
-    /// slot's new value. Exhaustive, so a new operator states its answer (BA3);
-    /// BoundFlow.storedComponents is the one consumer. A raw pointer write is unsafe code
-    /// whose pointee the binder does not track as an owner.
-    let binaryStoresOperand =
-        function
-        | BoundListAddReserved
-        | BoundViewSet
-        | BoundViewReplace -> true
-        | BoundAnd
-        | BoundOr
-        | BoundBitAnd
-        | BoundBitOr
-        | BoundBitXor
-        | BoundEqual
-        | BoundNotEqual
-        | BoundLess
-        | BoundLessEqual
-        | BoundGreater
-        | BoundGreaterEqual
-        | BoundPointerWrite
-        | BoundPointerOffset
-        | BoundStringGetByteChecked
-        | BoundSpanFromRaw _
-        | BoundMutableSpanFromRaw _
-        | BoundSpanGetChecked
-        | BoundMutableSpanGetChecked
-        | BoundMutableSpanGetMutChecked
-        | BoundFixedArrayGetChecked
-        | BoundFixedArrayGetMutChecked
-        | BoundFixedArrayIntoIter
-        | BoundListGetChecked
-        | BoundSmallListRemove
-        | BoundSmallListDrain
-        | BoundRetainedCallbackStart _
-        | BoundScopeSpawn _
-        | BoundStructuredChildStart _
-        | BoundRangeContains
-        | BoundAdd
-        | BoundSubtract
-        | BoundMultiply
-        | BoundDivide
-        | BoundRemainder
-        | BoundShiftLeft
-        | BoundShiftRight
-        | BoundSpanPrefix
-        | BoundSpanSuffix
-        | BoundMutableSpanSplitAt
-        | BoundMutableSpanGetDisjointMut
-        | BoundFixedArrayIndex
-        | BoundSpanSlice
-        | BoundMutableSpanSlice
-        | BoundRangeIterStepBy -> false
-
     /// Whether a unary operator changes its receiver (the operand): it mutates it or
     /// creates an exclusive borrow of it. Exhaustive, so a new operator states its answer
     /// (BA3); BoundFlow.changedReceiver is the one consumer.
@@ -1574,27 +1519,33 @@ and OpaqueAccess =
       Operations: Set<TypeId * FieldId * OpaqueReceiverMode * BoundaryAccessKind> }
 
 type CallableContract =
-    { UnsafeCallerObligation: bool
-      Scoped: bool
-      Escaping: bool
-      NoAlloc: bool
-      NonBlocking: bool
-      Effects: Set<EffectDomain>
-      Blocking: BlockingPolicy
-      NoPanic: bool
-      NoTrap: bool
-      Invocation: PassingMode
-      ParameterModes: PassingMode list
-      ParameterTypes: TypeId list
-      ResultType: TypeId
-      FailureType: TypeId option
-      Execution: ExecutionKind
-      EntersRuntimeHost: bool
-      // Callable identity carries the same normalized boundary facts as a function.
-      // Empty relations mean that no result contract was supplied or inferred; they
-      // are not an independence proof at a consuming boundary.
-      Relations: RelationDescriptor
-      AccessSummary: AccessSummary }
+    {
+        UnsafeCallerObligation: bool
+        Scoped: bool
+        Escaping: bool
+        /// The obligation permission (CE2): a `must_drop func take` value may own an
+        /// environment that carries cleanup obligations, and the type is a MustDrop
+        /// root. An unmarked callable admits only obligation-free environments.
+        MustDrop: bool
+        NoAlloc: bool
+        NonBlocking: bool
+        Effects: Set<EffectDomain>
+        Blocking: BlockingPolicy
+        NoPanic: bool
+        NoTrap: bool
+        Invocation: PassingMode
+        ParameterModes: PassingMode list
+        ParameterTypes: TypeId list
+        ResultType: TypeId
+        FailureType: TypeId option
+        Execution: ExecutionKind
+        EntersRuntimeHost: bool
+        // Callable identity carries the same normalized boundary facts as a function.
+        // Empty relations mean that no result contract was supplied or inferred; they
+        // are not an independence proof at a consuming boundary.
+        Relations: RelationDescriptor
+        AccessSummary: AccessSummary
+    }
 
 /// How one layer's type catalog classifies types for the EL1 reading: the borrow
 /// shape of a result, whether a value of a type can back a borrow (None while the
@@ -2036,6 +1987,21 @@ module BorrowClassifier =
 
 [<RequireQualifiedAccess>]
 module CallableContract =
+    /// The ownership roots of a callable type (CE2, CE3), one rule for every layer's
+    /// catalog: a `func take` value owns its environment, so it is MoveOnly; a
+    /// `must_drop` value may carry cleanup obligations, so it is also a MustDrop root.
+    let moveOnlyRoot (contract: CallableContract) =
+        contract.Invocation = Take || contract.MustDrop
+
+    let mustDropRoot (contract: CallableContract) = contract.MustDrop
+
+    /// Whether a callable type is a storage owner (CE1): an unmarked `func take` value owns an
+    /// obligation-free environment, which every end of its ownership other than invocation
+    /// reclaims through the descriptor's cleanup word. A repeatable value is borrow-only; a
+    /// `must_drop` one is disposed of explicitly.
+    let storageRoot (contract: CallableContract) =
+        contract.Invocation = Take && not contract.MustDrop
+
     let hasResultFact (contract: CallableContract) =
         RelationDescriptor.relations contract.Relations
         |> List.exists (function
@@ -2207,6 +2173,9 @@ module CallableContract =
             required.UnsafeCallerObligation = actual.UnsafeCallerObligation
             && (required.Scoped || not actual.Scoped)
             && (not required.Escaping || actual.Escaping)
+            // CE2: an unmarked (obligation-free) value widens into a `must_drop`
+            // requirement; a `must_drop` value never satisfies an unmarked one.
+            && (required.MustDrop || not actual.MustDrop)
             && (not required.NoAlloc || actual.NoAlloc)
             && (not required.NonBlocking || actual.NonBlocking)
             && EffectFacts.within

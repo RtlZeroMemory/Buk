@@ -3560,7 +3560,9 @@ module internal MirContracts =
          | MirCallable contract ->
              not definition.Fields.IsEmpty
              || not definition.Cases.IsEmpty
-             || definition.MoveOnlyRoot <> (contract.Invocation = Take)
+             || definition.MoveOnlyRoot <> CallableContract.moveOnlyRoot contract
+             || definition.MustDropRoot <> CallableContract.mustDropRoot contract
+             || (contract.MustDrop && contract.Invocation <> Take)
              || (contract.ParameterTypes |> List.exists (validTypes.Contains >> not))
              || not (validTypes.Contains contract.ResultType)
              || (contract.FailureType |> Option.exists (validTypes.Contains >> not))

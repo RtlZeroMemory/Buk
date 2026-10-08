@@ -9,7 +9,7 @@ func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some
 func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
 func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
 
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Carry(change out: Span[u8], in storage: Allocator) fails AllocError
 {

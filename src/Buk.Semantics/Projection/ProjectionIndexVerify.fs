@@ -295,13 +295,7 @@ module internal ProjectionIndexVerify =
         && nonBlocking = (effects.Blocking = BlockingPolicy.NonBlocking)
 
     let callableTypeIdentity
-        (unsafeCallerObligation: bool)
-        (scoped: bool)
-        (escaping: bool)
-        (noAlloc: bool)
-        (nonBlocking: bool)
-        (noPanic: bool)
-        (noTrap: bool)
+        (flags: CallableIdentityFlags)
         (invocation: PassingMode)
         (parameterModes: PassingMode list)
         referencedTypes
@@ -311,13 +305,7 @@ module internal ProjectionIndexVerify =
         (accesses: BoundaryAccess list)
         =
         StableIdentity.callableTypeIdentity
-            unsafeCallerObligation
-            scoped
-            escaping
-            noAlloc
-            nonBlocking
-            noPanic
-            noTrap
+            flags
             invocation
             parameterModes
             referencedTypes
@@ -441,22 +429,7 @@ module internal ProjectionIndexVerify =
                 declarations
                 |> List.collect (fun declaration ->
                     match declaration.Shape with
-                    | TypeDeclaration { Kind = CallableTypeContract(_,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    relations,
-                                                                    _) } -> relations
+                    | TypeDeclaration { Kind = CallableTypeContract { Relations = relations } } -> relations
                     | _ -> [])
                 |> List.distinct
                 |> List.map (fun hash -> hash, resolveRelation hash |> Result.map (fun summary -> summary.Descriptor))
@@ -677,28 +650,30 @@ module internal ProjectionIndexVerify =
                             catalog
                             (id declaration.DeclarationKey)
                             (List.map id elements)
-                    | TypeDeclaration { Kind = CallableTypeContract(unsafe',
-                                                                    scoped,
-                                                                    escaping,
-                                                                    noAlloc,
-                                                                    nonblocking,
-                                                                    noPanic,
-                                                                    noTrap,
-                                                                    invocation,
-                                                                    modes,
-                                                                    parameters,
-                                                                    result,
-                                                                    failure,
-                                                                    execution,
-                                                                    effects,
-                                                                    relationHashes,
-                                                                    accesses) } ->
+                    | TypeDeclaration { Kind = CallableTypeContract { UnsafeCallerObligation = unsafe'
+                                                                      Scoped = scoped
+                                                                      Escaping = escaping
+                                                                      MustDrop = mustDrop
+                                                                      NoAlloc = noAlloc
+                                                                      NonBlocking = nonblocking
+                                                                      NoPanic = noPanic
+                                                                      NoTrap = noTrap
+                                                                      Invocation = invocation
+                                                                      ParameterModes = modes
+                                                                      ParameterKeys = parameters
+                                                                      ResultKey = result
+                                                                      FailureKey = failure
+                                                                      Execution = execution
+                                                                      Effects = effects
+                                                                      Relations = relationHashes
+                                                                      Accesses = accesses } } ->
                         SemanticTypeCatalog.registerCallableIdentity
                             catalog
                             (id declaration.DeclarationKey)
                             { UnsafeCallerObligation = unsafe'
                               Scoped = scoped
                               Escaping = escaping
+                              MustDrop = mustDrop
                               NoAlloc = noAlloc
                               NonBlocking = nonblocking
                               Effects = Set.ofList effects.Domains
@@ -874,13 +849,7 @@ module internal ProjectionIndexVerify =
 
                                     let identity =
                                         callableTypeIdentity
-                                            contract.UnsafeCallerObligation
-                                            contract.Scoped
-                                            contract.Escaping
-                                            contract.NoAlloc
-                                            contract.NonBlocking
-                                            contract.NoPanic
-                                            contract.NoTrap
+                                            (CallableIdentityFlags.ofContract contract)
                                             contract.Invocation
                                             contract.ParameterModes
                                             referenced
@@ -958,22 +927,9 @@ module internal ProjectionIndexVerify =
                                     | _,
                                       _,
                                       _,
-                                      Some { Shape = TypeDeclaration { Kind = CallableTypeContract(_,
-                                                                                                   _,
-                                                                                                   _,
-                                                                                                   _,
-                                                                                                   _,
-                                                                                                   _,
-                                                                                                   _,
-                                                                                                   _,
-                                                                                                   _,
-                                                                                                   parameters,
-                                                                                                   result,
-                                                                                                   failure,
-                                                                                                   _,
-                                                                                                   _,
-                                                                                                   _,
-                                                                                                   _) } } ->
+                                      Some { Shape = TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters
+                                                                                                     ResultKey = result
+                                                                                                     FailureKey = failure } } } ->
                                         List.iter types.Push (parameters @ [ result ] @ Option.toList failure)
                                     | _ -> ()
 
@@ -1147,22 +1103,9 @@ module internal ProjectionIndexVerify =
                             | _,
                               _,
                               _,
-                              Some { Shape = TypeDeclaration { Kind = CallableTypeContract(_,
-                                                                                           _,
-                                                                                           _,
-                                                                                           _,
-                                                                                           _,
-                                                                                           _,
-                                                                                           _,
-                                                                                           _,
-                                                                                           _,
-                                                                                           parameters,
-                                                                                           result,
-                                                                                           failure,
-                                                                                           _,
-                                                                                           _,
-                                                                                           _,
-                                                                                           _) } } ->
+                              Some { Shape = TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters
+                                                                                             ResultKey = result
+                                                                                             FailureKey = failure } } } ->
                                 List.iter push (parameters @ [ result ] @ Option.toList failure)
                             | _ -> ()
 
@@ -1190,31 +1133,18 @@ module internal ProjectionIndexVerify =
 
     let validCallableTypeIdentity declarationKey kind =
         match kind with
-        | CallableTypeContract(unsafeCallerObligation,
-                               scoped,
-                               escaping,
-                               noAlloc,
-                               nonBlocking,
-                               noPanic,
-                               noTrap,
-                               invocation,
-                               parameterModes,
-                               parameters,
-                               result,
-                               failure,
-                               execution,
-                               effects,
-                               relations,
-                               accesses) ->
+        | CallableTypeContract({ Invocation = invocation
+                                 ParameterModes = parameterModes
+                                 ParameterKeys = parameters
+                                 ResultKey = result
+                                 FailureKey = failure
+                                 Execution = execution
+                                 Effects = effects
+                                 Relations = relations
+                                 Accesses = accesses } as callable) ->
             let identity =
                 callableTypeIdentity
-                    unsafeCallerObligation
-                    scoped
-                    escaping
-                    noAlloc
-                    nonBlocking
-                    noPanic
-                    noTrap
+                    (CallableShapeContract.identityFlags callable)
                     invocation
                     parameterModes
                     (parameters @ [ result ] @ (failure |> Option.toList))
@@ -1308,22 +1238,12 @@ module internal ProjectionIndexVerify =
                     match declaration.Shape with
                     | TypeDeclaration type' ->
                         match type'.Kind with
-                        | CallableTypeContract(_,
-                                               scoped,
-                                               escaping,
-                                               _,
-                                               _,
-                                               _,
-                                               _,
-                                               invocation,
-                                               _,
-                                               callableParameters,
-                                               callableResult,
-                                               callableFailure,
-                                               _,
-                                               _,
-                                               _,
-                                               _) ->
+                        | CallableTypeContract { Scoped = scoped
+                                                 Escaping = escaping
+                                                 Invocation = invocation
+                                                 ParameterKeys = callableParameters
+                                                 ResultKey = callableResult
+                                                 FailureKey = callableFailure } ->
                             parameter.Role = Ordinary
                             && parameter.Mode = Take
                             && scoped
@@ -1411,22 +1331,7 @@ module internal ProjectionIndexVerify =
                  declaration.Relations
                  @ (match declaration.Shape with
                     | InterfaceDeclaration interface' -> interface'.Methods |> List.collect _.Relations
-                    | TypeDeclaration { Kind = CallableTypeContract(_,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    _,
-                                                                    relations,
-                                                                    _) } -> relations
+                    | TypeDeclaration { Kind = CallableTypeContract { Relations = relations } } -> relations
                     | _ -> [])))
             @ (conformances
                |> List.collect (fun conformance ->
@@ -1910,22 +1815,9 @@ module internal ProjectionIndexVerify =
                                             List.iter pending.Push elements
                                         | _,
                                           _,
-                                          Some { Shape = TypeDeclaration { Kind = CallableTypeContract(_,
-                                                                                                       _,
-                                                                                                       _,
-                                                                                                       _,
-                                                                                                       _,
-                                                                                                       _,
-                                                                                                       _,
-                                                                                                       _,
-                                                                                                       _,
-                                                                                                       parameters,
-                                                                                                       result,
-                                                                                                       failure,
-                                                                                                       _,
-                                                                                                       _,
-                                                                                                       _,
-                                                                                                       _) } } ->
+                                          Some { Shape = TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters
+                                                                                                         ResultKey = result
+                                                                                                         FailureKey = failure } } } ->
                                             List.iter pending.Push (parameters @ [ result ] @ Option.toList failure)
                                         | _ -> ()
 
@@ -1980,22 +1872,7 @@ module internal ProjectionIndexVerify =
                         Map.tryFind key byKey
                         |> Option.exists (fun target ->
                             match target.Shape with
-                            | TypeDeclaration { Kind = CallableTypeContract(_,
-                                                                            _,
-                                                                            _,
-                                                                            _,
-                                                                            _,
-                                                                            _,
-                                                                            _,
-                                                                            Take,
-                                                                            _,
-                                                                            _,
-                                                                            _,
-                                                                            _,
-                                                                            _,
-                                                                            _,
-                                                                            _,
-                                                                            _) } -> true
+                            | TypeDeclaration { Kind = CallableTypeContract { Invocation = Take } } -> true
                             | _ -> false))
                     declaration.GenericCapsule.IsSome
                     parameterType
@@ -2350,29 +2227,29 @@ module internal ProjectionIndexVerify =
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
                             || not (validType declaration result)
                             || (parameters |> List.exists (validType declaration >> not))
-                        | CallableTypeContract(_,
-                                               scoped,
-                                               escaping,
-                                               _,
-                                               nonBlocking,
-                                               _,
-                                               _,
-                                               invocation,
-                                               modes,
-                                               parameters,
-                                               result,
-                                               failure,
-                                               _,
-                                               effects,
-                                               _,
-                                               _) ->
+                        | CallableTypeContract { Scoped = scoped
+                                                 Escaping = escaping
+                                                 MustDrop = mustDrop
+                                                 Invocation = invocation
+                                                 NonBlocking = nonBlocking
+                                                 ParameterModes = modes
+                                                 ParameterKeys = parameters
+                                                 ResultKey = result
+                                                 FailureKey = failure
+                                                 Effects = effects } ->
                             let callableType key =
                                 declaredType key || declaration.GenericCapsule.IsSome
 
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
                             || not (validEffectContract nonBlocking effects)
                             || scoped && escaping
-                            || type'.MoveOnlyRoot <> (invocation = Take)
+                            // CE9: the obligation permission applies only to a `func take`
+                            // type; a repeatable kind cannot take its environment.
+                            || (mustDrop && invocation <> Take)
+                            // CE2: the root bits must agree with the contract; a hostile
+                            // shape that flips either is rejected.
+                            || type'.MoveOnlyRoot <> ProjectedCallableRoots.moveOnly type'
+                            || type'.MustDropRoot <> ProjectedCallableRoots.mustDrop type'
                             || modes.Length <> parameters.Length
                             || not (callableType result)
                             || (failure |> Option.exists (callableType >> not))

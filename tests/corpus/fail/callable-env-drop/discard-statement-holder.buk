@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM149 @ 21:5
+// expect-error: SEM149 @ 23:5
+// CALLABLE-ENV-DROP-001 (K58): a bare statement discard of an aggregate that reaches an unmarked
+// `func take` member is SEM149, capture-free or storage-capturing; `_ = Keep(...)` reclaims it
+// (run cell `discard-explicit-holder`).
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    return xs;
+}
+struct Holder { W: Work; Id: i32; }
+func Keep(take w: Work): Holder { return Holder { W: w, Id: 1 }; }
+export func Main(in storage: Allocator): i32
+{
+    Keep(|| 1);
+    let xs = Make();
+    Keep([take xs] || Sum(take xs));
+    return 42;
+}

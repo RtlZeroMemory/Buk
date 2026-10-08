@@ -131,8 +131,9 @@ module internal ProjectionGenericVerify =
                  | ScalarConstantArgumentContract term -> scalarConstantDependencies term
                  | OpaqueContract key -> [ key ]
                  | CFunctionPointerContract(_, parameters, result) -> result :: parameters
-                 | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _, _, _) ->
-                     result :: (failure |> Option.toList) @ parameters
+                 | CallableTypeContract { ParameterKeys = parameters
+                                          ResultKey = result
+                                          FailureKey = failure } -> result :: (failure |> Option.toList) @ parameters
                  | _ -> [])
                 @ (shape.Constraints
                    |> List.collect (fun constraint' ->
@@ -274,7 +275,7 @@ module internal ProjectionGenericVerify =
                 match declaration.Shape with
                 | TypeDeclaration type' ->
                     match type'.Kind with
-                    | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _) ->
+                    | CallableTypeContract { Escaping = true } ->
                         generativeDomains
                         |> List.exists (fun domain ->
                             projectedTypeContainsIndexed allTypeIndex Map.empty domain declaration.DeclarationKey
@@ -793,7 +794,7 @@ module internal ProjectionGenericVerify =
             resolvedCapsuleTypeShape key
             |> Option.exists (fun shape ->
                 match shape.Kind with
-                | CallableTypeContract(_, _, _, _, _, _, _, Take, _, _, _, _, _, _, _, _) -> true
+                | CallableTypeContract { Invocation = Take } -> true
                 | _ -> false)
 
         // A capsule is shared by its owner and never copied (decision CP2): every
@@ -1021,7 +1022,7 @@ module internal ProjectionGenericVerify =
             resolvedCapsuleTypeShape key
             |> Option.bind (fun shape ->
                 match shape.Kind with
-                | CallableTypeContract(unsafe', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> Some unsafe'
+                | CallableTypeContract { UnsafeCallerObligation = unsafe' } -> Some unsafe'
                 | _ -> None)
 
         let validUnsafeCallEvidence required owner target category (node: GenericHirNode) =
@@ -1284,22 +1285,9 @@ module internal ProjectionGenericVerify =
                                     elements |> List.iter pending.Push
                                 | _,
                                   _,
-                                  Some { Shape = TypeDeclaration { Kind = CallableTypeContract(_,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               parameters,
-                                                                                               result,
-                                                                                               failure,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _,
-                                                                                               _) } } ->
+                                  Some { Shape = TypeDeclaration { Kind = CallableTypeContract { ParameterKeys = parameters
+                                                                                                 ResultKey = result
+                                                                                                 FailureKey = failure } } } ->
                                     (parameters @ [ result ] @ Option.toList failure) |> List.iter pending.Push
                                 | _ -> ()
 

@@ -365,8 +365,7 @@ module internal FactProducerGateAllowlist =
               "expandNoopEvidence/expand", 1, fallsBack
               "statementDivergesWithFacts", 1, leaves
               "retainedOwnerLocals", 1, leaves
-              "transferRequirements", 3, all [ fallsBack; leaves ]
-              "owningClosureCandidates", 1, leaves ]
+              "transferRequirements", 3, all [ fallsBack; leaves ] ]
         @ inFile
             (binding "BodyBinding")
             [ "prepareDefinition/prepareOrdinary/knownBody", 1, fallsBack // no adoption: a call through the local needs a full reading (SEM357)
@@ -380,12 +379,12 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindBinary", 2, all [ rejects; fallsBack ]
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindRetainedCall", 1, rejects
               "prepareDefinition/prepareOrdinary/bindExpressionCore", 3, all [ fallsBack; absent ]
-              "prepareDefinition/prepareOrdinary/bindExpressionCore/resultType", 2, rejects
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/resultType", 1, rejects
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/functionId", 1, rejects
               "prepareDefinition/prepareOrdinary/bindExpressionCore/outgoing", 1, absent
               "prepareDefinition/prepareOrdinary/bindExpressionCore/ownsFreshResult", 1, accepts
               "prepareDefinition/prepareOrdinary/bindExpressionCore/boundSubject", 2, fallsBack
               "prepareDefinition/prepareOrdinary/bindOrdinaryTransferInto/externalFieldAuthority", 1, absent
-              "prepareDefinition/prepareOrdinary/bindStatementSequence", 1, selects
               "prepareDefinition/prepareOrdinary/bindStatement", 8, all [ fallsBack; absent; rejects; accepts ]
               "prepareDefinition/prepareOrdinary/bindStatement/moved", 1, accepts
               "prepareDefinition/prepareOrdinary/bindStatement/elementLocals", 1, selects

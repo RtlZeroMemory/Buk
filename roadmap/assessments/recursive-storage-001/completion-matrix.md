@@ -186,8 +186,9 @@ All pass, each with the codes and positions in its header:
   bounded-template-async-let (SEM166: a `let` of `Tree[T]` cannot exist in the template).
 - Boundaries that are not RS2: obligation-erased-field (SEM180 alone: source cannot store an
   erased owner), allocator-member (SEM148 alone: Allocator is no root).
-- K46 closure boundary: closure-boundary-node-field, -case-payload, -list-element (SEM321),
-  -mustdrop-template, -mustdrop-capture (SEM166), -erased-argument (SEM193).
+- K46 closure boundary: closure-boundary-node-field, -case-payload, -list-element (SEM321; run
+  cells since the ERA1 merge of CALLABLE-ENV-DROP-001, which retired SEM321 and reclaims the
+  environment), -mustdrop-template, -mustdrop-capture (SEM166), -erased-argument (SEM193).
 - Growth: growing-through-box (SEM080), growing-mutual, -template-only, -inline (SEM080 alone, no
   hang), derive-growing-recipe (SEM080 alone).
 - Borrowing: dense-scc-stable-owner (SEM202 for ten mutually recursive types; MIR061 internal

@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170 @ 8:13
+// CALLABLE-ENV-DROP-001: MP1: `x + 1` may panic before the invocation, leaving the `must_drop` parameter undisposed.
+module Main;
+func Run(take job: must_drop func take(): i32, x: i32): i32
+{
+    let y = x + 1;
+    return job() + y;
+}
+export func Main(): i32 { return Run(|| 41, 0); }

@@ -197,6 +197,18 @@ a consumer of several such bundles sees one declaration. Verification rejects a
 structural declaration whose key does not match its shape or whose module key
 names a package module.
 
+A callable type contract (`CallableShapeContract`) is a record with eight flags:
+unsafe caller obligation, `scoped`, `escaping`, the `must_drop` obligation
+permission, `noalloc`, `nonblocking`, `no_panic` and `no_trap`
+([callables](../language/callables.md#the-obligation-permission-must_drop)).
+The permission is part of the structural key, so a marked and an unmarked type
+are distinct declarations. The declaration's root bits are derived from the
+contract (`ProjectedCallableRoots`): MoveOnly for a `func take` or `must_drop`
+type, MustDrop exactly for a `must_drop` type. Verification rejects a callable
+declaration whose root bits disagree with its flag in either direction, and the
+importer derives the roots from the contract rather than trusting the bits. The
+eighth flag advanced the cohort to `projection-20`.
+
 Constructor holes/aliases, associated constructors, Iterator Item/Error/
 ItemRelation/Next, callable kind/capture ceilings and erased-environment cleanup
 contract, error merges, using-parameter markers/labels/types/constraints/

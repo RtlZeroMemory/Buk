@@ -659,8 +659,15 @@ module internal LlvmConcurrency =
             builder.PositionAtEnd joinedAll
             (allocatorReclaim builder) provider contextWord scopeBacking "structured_scope_complete"
 
+            // The events List's captured policy: the event type's structural discharge. A
+            // MustDrop event type always gets one, even when it has nothing to discharge,
+            // because a collection's policy word is never zero for a MustDrop payload (K46 (B):
+            // LlvmCleanup.requirePolicyWord traps on a zero word).
             let eventDischargeWord =
-                if dischargeTypes.Contains shape.EventType then
+                if
+                    dischargeTypes.Contains shape.EventType
+                    || unit.Layout.Cleanup.MustDropTypes.Contains shape.EventType
+                then
                     let discharge =
                         match structuredEventDischarges.TryGetValue shape.EventType with
                         | true, discharge -> discharge

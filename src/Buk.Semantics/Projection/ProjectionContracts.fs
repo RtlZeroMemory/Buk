@@ -16,7 +16,7 @@ open Buk.Base
 // ProjectionCohort pins the wire/compiler compatibility identity used at admission.
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
-    let current = "buk-0.1|projection-19|generic-ir-9|relation-2|async-abi-1"
+    let current = "buk-0.1|projection-20|generic-ir-9|relation-2|async-abi-1"
 
 type ParameterContract =
     { Name: string
@@ -66,6 +66,29 @@ type EffectContract =
     { Domains: EffectDomain list
       Blocking: BlockingPolicy }
 
+/// A callable type's projected contract: its flags (the `must_drop` obligation
+/// permission among them, CE2), invocation, signature keys, execution, effect
+/// ceiling, relation hashes and access summary. A record, so a new contract
+/// component is one field and not another positional edit at every reader.
+type CallableShapeContract =
+    { UnsafeCallerObligation: bool
+      Scoped: bool
+      Escaping: bool
+      MustDrop: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      NoPanic: bool
+      NoTrap: bool
+      Invocation: PassingMode
+      ParameterModes: PassingMode list
+      ParameterKeys: StableKey list
+      ResultKey: StableKey
+      FailureKey: StableKey option
+      Execution: ExecutionContract
+      Effects: EffectContract
+      Relations: ContentHash list
+      Accesses: BoundaryAccess list }
+
 type TypeKindContract =
     | ScalarConstantArgumentContract of ScalarConstantTermContract
     | StructContract
@@ -78,23 +101,7 @@ type TypeKindContract =
     | OpaqueContract of StableKey
     | OpaqueInlineContract
     | CFunctionPointerContract of CCallingConvention * StableKey list * StableKey
-    | CallableTypeContract of
-        bool *
-        bool *
-        bool *
-        bool *
-        bool *
-        bool *
-        bool *
-        PassingMode *
-        PassingMode list *
-        StableKey list *
-        StableKey *
-        StableKey option *
-        ExecutionContract *
-        EffectContract *
-        ContentHash list *
-        BoundaryAccess list
+    | CallableTypeContract of CallableShapeContract
 
 type FieldContract = { Name: string; TypeKey: StableKey }
 
@@ -123,6 +130,35 @@ type TypeDeclarationContract =
       Fields: FieldContract list
       Cases: CaseContract list
       IntegerRepresentation: StableKey option }
+
+[<RequireQualifiedAccess>]
+module internal CallableShapeContract =
+    /// The identity flags of a projected callable shape (StableIdentity.callableTypeIdentity).
+    let identityFlags (shape: CallableShapeContract) : CallableIdentityFlags =
+        { UnsafeCallerObligation = shape.UnsafeCallerObligation
+          Scoped = shape.Scoped
+          Escaping = shape.Escaping
+          MustDrop = shape.MustDrop
+          NoAlloc = shape.NoAlloc
+          NonBlocking = shape.NonBlocking
+          NoPanic = shape.NoPanic
+          NoTrap = shape.NoTrap }
+
+/// The ownership roots a callable type's contract implies (CE2): a `func take`
+/// callable is MoveOnly, and a `must_drop` one is a MustDrop (and MoveOnly) root.
+/// The import derives a callable type's roots here instead of trusting the shape,
+/// and `ProjectionIndexVerify` rejects a shape whose root bits disagree.
+[<RequireQualifiedAccess>]
+module ProjectedCallableRoots =
+    let moveOnly (shape: TypeDeclarationContract) =
+        match shape.Kind with
+        | CallableTypeContract callable -> callable.Invocation = Take || callable.MustDrop
+        | _ -> shape.MoveOnlyRoot
+
+    let mustDrop (shape: TypeDeclarationContract) =
+        match shape.Kind with
+        | CallableTypeContract callable -> callable.MustDrop
+        | _ -> shape.MustDropRoot
 
 type RelationApplicationContract =
     { Name: string

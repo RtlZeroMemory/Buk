@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: A later argument fails before entry: the caller still owns the constructed closure and
+// reclaims it; the callee never runs.
+module Main;
+type Work = func take(): i32;
+func Sum(take xs: List[i32]): i32 { return i32.Truncate(xs.AsSpan().Count()); }
+func Make(in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(1);
+    xs.AddReserved(2);
+    return xs;
+}
+func Pass(take w: Work): Work { return w; }
+union E { Bad }
+func Next(): i32 fails E { fail E.Bad; }
+func Two(take w: Work, n: i32): i32 { return w() + n; }
+func Run(in storage: Allocator): i32 fails E
+{
+    let xs = Make();
+    return Two([take xs] || Sum(take xs), try Next());
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 42, }; }

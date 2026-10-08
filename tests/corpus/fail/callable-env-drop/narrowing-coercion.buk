@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM019 @ 9:83
+// CALLABLE-ENV-DROP-001: A `must_drop` value never narrows to an unmarked callable type: SEM019 with the permission
+// note.
+module Main;
+type Work = func take(): i32;
+func Plain(take w: Work): i32 { return w(); }
+func Run(take job: must_drop func take(): i32): i32 { use held = take job; return Plain(take held); }
+export func Main(): i32 { return Run(|| 42); }

@@ -1,7 +1,7 @@
 // deps: Std.Kernel, Std.Thread
-// expect-verdict: reject SEM144|SEM206
-// Review (a) probe p05: the child Look-captures a List the body took by value. Rejected
-// before the G1b rule by the probe's List.Add spelling (SEM144, SEM206); kept as a boundary.
+// expect-verdict: reject SEM206|SEM416
+// Review (a) probe p05: the child Look-captures a List the body took by value. Rejected by
+// the List.Add spelling (SEM206); SEM144 left with CE5 (CALLABLE-ENV-DROP-001), SEM416 is C19.
 // Body take-captures a List (the func-take body consumes its environment); the child
 // Look-captures the list, which the body may drop when it returns, before the join.
 module Main;
@@ -11,7 +11,7 @@ func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc 
 func SlowList(change target: i32, values: List[i32]) { let s = Slow(0); target = s + match values.AsSpan().GetChecked(0) { .None => 0, .Some(v) => v, }; }
 
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
-func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;

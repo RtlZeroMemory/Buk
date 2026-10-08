@@ -874,7 +874,7 @@ export func Main(): i32 {{
             $"""module Main;
 struct Cell {{ Value: i32; }}
 @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }}
-func Dispatch[T](func take action(T): i32 fails i32, value: T): i32 fails i32 {{ return action(value); }}
+func Dispatch[T](must_drop func take action(T): i32 fails i32, value: T): i32 fails i32 {{ return action(value); }}
 func FailCell(): Cell fails i32 {{ fail 21; }}
 func Work(take owner: Resource): i32 fails i32 {{
     return {application}(action: |item| {{ owner.Close(); return item.Value; }}, value: FailCell());

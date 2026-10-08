@@ -717,9 +717,9 @@ module internal MirFlowVerification =
 
         // The MIR reading of the binder's retire rule (canImplicitlyRetire): an old
         // value may be overwritten in place when it is Copy, or carries no MustDrop
-        // obligation and reaches no reference count, erased owner or non-Copy callable,
-        // whose release is not a storage reclaim. Storage owners are reclaimed at the
-        // store (the adjacent MirStorageReclaim checked below).
+        // obligation and reaches no reference count or erased owner, whose release is
+        // not a storage reclaim. Storage owners, unmarked callables included (CE1), are
+        // reclaimed at the store (the adjacent MirStorageReclaim checked below).
         // An overwrite's Copy proof is the checked context's own (a template's `T: Copy`
         // bound holds in every instantiation); so is a Take owner's on a failure edge, the
         // bound its published disposition rows are derived under (IE-04).
@@ -743,10 +743,12 @@ module internal MirFlowVerification =
                         | None -> None
                         | Some definition ->
                             match definition.Kind with
+                            // An unmarked callable is retired by its storage reclaim (CE1); a
+                            // `must_drop` one is MustDrop above.
+                            | MirCallable _ -> Some []
                             | MirShared _
                             | MirWeak _
-                            | MirErasedInterface _
-                            | MirCallable _ -> None
+                            | MirErasedInterface _ -> None
                             | MirBox payload
                             | MirList payload
                             | MirOwnedArray payload
@@ -2529,6 +2531,8 @@ module internal MirFlowVerification =
                                     )
                                     && not (available.Contains parameter.LocalId)))
 
+                        // MIR042 over the shared storage-owner reaching set: a root or an
+                        // aggregate that reaches one is reclaimed on every controlled exit.
                         let hasUnreclaimedStorage available =
                             validatingExits
                             && (expectedPhase = Primitive || expectedPhase = CodegenReady)
@@ -2537,12 +2541,7 @@ module internal MirFlowVerification =
                                     not (borrowedStorageParameters.Contains local)
                                     && not (ownershipFacts.BorrowedLocals.Contains local)
                                     && (Map.tryFind local locals
-                                        |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-                                        |> Option.exists (fun definition ->
-                                            match definition.Kind with
-                                            | MirBox _
-                                            | MirList _ -> true
-                                            | _ -> false))))
+                                        |> Option.exists typeFacts.StorageOwnerTypes.Value.Contains)))
 
                         let hasUnresolvedOwner facts failureEdge (available: Set<LocalId>) =
                             let hasLocalOwner = available |> Set.exists (unresolvedLocalOwner facts)

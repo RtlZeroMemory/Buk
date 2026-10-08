@@ -67,7 +67,7 @@ offset, like every other binder diagnostic.
 | Code | Error | Location and multiplicity |
 | --- | --- | --- |
 | `SEM044` | An inline-only cycle: a type contains itself through fields, case payloads, tuples, opaque representations, or fixed-array and SmallList elements of any extent, zero included. The message names the inline member and suggests storing it through Box, List or OwnedArray | each member declaration of the inline-recursive component in the current package; applications and types that only reach the component get no report |
-| `SEM150` | A storage-recursive component that carries a cleanup obligation root: "type 'Node' owns storage recursively and carries a cleanup obligation through field 'File' (Handle); recursive storage must be obligation-free". The root is a cleanup obligation, a Shared or Weak claim, an erased interface owner, or an obligation the walk cannot prove absent | each declaration whose own member introduces the root; each source syntax that requests an obligation-carrying concrete application or a type containing one (written or inferred, inherited by consequence applications, never the template's copied origin); in a function or conformance template with a MustDrop-permitted parameter, each collection payload syntax, owner construction site and suspension point that would reclaim such an application implicitly, the suspension form naming every held value |
+| `SEM150` | A storage-recursive component that carries a cleanup obligation root: "type 'Node' owns storage recursively and carries a cleanup obligation through field 'File' (Handle); recursive storage must be obligation-free". The root is a cleanup obligation (a `must_drop` callable member included), a Shared or Weak claim, an erased interface owner, or an obligation the walk cannot prove absent | each declaration whose own member introduces the root; each source syntax that requests an obligation-carrying concrete application or a type containing one (written or inferred, inherited by consequence applications, never the template's copied origin); in a function or conformance template with a MustDrop-permitted parameter, each collection payload syntax, owner construction site and suspension point that would reclaim such an application implicitly, the suspension form naming every held value |
 | `SEM417` | A storage-recursive component without a finite value; the message names the members and suggests `Option[Box[...]]` or a collection | once per component, at its first member declaration |
 
 Precedence: SEM044 suppresses SEM150 and SEM417 for the same component; SEM150
@@ -82,6 +82,36 @@ application, because no inline cycle is materialized for it. The backend keeps
 two fail-closed backstops that no admitted program reaches:
 `LLVM003 inline recursive cleanup graph` (plan time) and
 `LLVM003 obligation-carrying recursive cleanup graph` (at the reclaim cut).
+
+### Callable environments
+
+The binder owns these codes ([callables](../language/callables.md#the-obligation-permission-must_drop),
+[CALLABLE-ENV-DROP-001](../roadmap/slices/CALLABLE-ENV-DROP-001.md)).
+
+| Code | Error |
+| --- | --- |
+| `SEM418` | A closure environment with an obligation-class Take capture (classified by the captured type) converted to an unmarked callable type, at the first such capture: the capture-list entry, or an inferred capture's first consuming `take` in the body. The message names the capture, its type, the obligation path ("through field 'File' (Handle)", "through callable 'job' (...)") and the expected callable type; a related span marks the expected type's origin where the binder has one in the same file (a `let`/`use` annotation, a declared result, the callee's parameter for an argument, or the struct field for a field initializer; an imported callee or field has none, and an alias or type-parameter origin is not emitted because callable type identities are structural); the help suggests declaring the type `must_drop`, invoking the closure there, or keeping the value outside the closure. Variant: an obligation-class capture with no canonical cleanup the binding package can see ("which has no canonical cleanup, so no callable type can hold it") is rejected for every callable type, with the help to consume it first or pass it as an argument |
+| `SEM419` | `must_drop` on a `func` or `func change` type, at the `must_drop` token: a repeatable callable cannot take ownership of its environment |
+
+An existing `must_drop` value coerced to an unmarked callable type keeps the
+site's mismatch code (`SEM019` for an argument or store, `SEM025` for an
+assignment) with the note "a must_drop callable may carry cleanup obligations;
+'<type>' admits only obligation-free environments"; an unmarked value at a
+`must_drop` outer `change` slot gets the invariant-slot note. For a closure
+literal, the order is SEM299, SEM227, the escaping-contract rejection, SEM418,
+then SEM351, and only the first applies. Holders of `must_drop` callables use
+the existing MustDrop codes (SEM166, SEM170, SEM149, SEM203, SEM174, SEM095,
+SEM144, SEM306). The HIR closure verification (`HIR079`) rejects a closed thunk
+typed as an unmarked callable with an obligation-class capture, an invariant
+that source cannot reach.
+
+`SEM321` is retired (CALLABLE-ENV-DROP-001, CE1). It rejected an
+ownership-bearing closure bound by `let` unless the next statement invoked it,
+and K37 A20 extended it to every store into an aggregate or storage owner. An
+unmarked callable's environment is now obligation-free by its type and is
+reclaimed as storage wherever its holder dies, so storing or dropping one is
+admitted; an obligation-carrying environment needs a `must_drop` type (SEM418),
+whose holders follow the MustDrop codes above. The code is not reused.
 
 ### MIR rejection classification
 

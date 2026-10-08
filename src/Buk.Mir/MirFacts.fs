@@ -113,6 +113,8 @@ type internal MirTypeFacts =
       ExpectedPhase: MirPhase
       Definitions: Map<TypeId, MirTypeDefinition>
       FixedArrays: Map<TypeId, MirFixedArray>
+      // The shared storage-owner reaching set (MirStorageOwners), for MIR042.
+      StorageOwnerTypes: Lazy<Set<TypeId>>
       Copy: MirCopyQueries
       RequiresCleanup: TypeId -> bool
       Constructors: Map<TypeId, MirTypeConstructor>
@@ -143,6 +145,64 @@ type internal MirCallFacts =
       PanicFunctions: Set<FunctionId>
       PanicInterfaceMethods: Set<FunctionId>
       NonPanicSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option> }
+
+/// The one storage-owner predicate (CALLABLE-ENV-DROP-001, Step 4): the root kinds whose
+/// death runs StorageReclaim, and the types that reach one. MirTransforms' reclaims,
+/// LayoutPlan's storage and discharge seeds, MIR042's exit check and the verifiers'
+/// storage-reachable set (MirFacts.storageReachableTypes) read it, so no layer keeps its
+/// own root list.
+[<RequireQualifiedAccess>]
+module MirStorageOwners =
+    /// A storage-owner root: Box, List, OwnedArray and an unmarked `func take` callable,
+    /// whose obligation-free environment its death reclaims through the descriptor's
+    /// cleanup word (CE1). The MIR twin of OwnershipObligations.storageOwnerRoot, which the
+    /// binder's statement-discard rule asks (K58); OwnershipAgreementTests checks they agree.
+    let isRoot (kind: MirTypeKind) =
+        match kind with
+        | MirBox _
+        | MirList _
+        | MirOwnedArray _ -> true
+        | MirCallable contract -> CallableContract.storageRoot contract
+        | _ -> false
+
+    /// The members through which a value holds a storage owner inline: stored fields and case
+    /// payloads, a SmallList's elements, a SmallList iterator's SmallList (its remaining
+    /// elements, RS7) and a nonzero fixed array's elements. A Box, List or OwnedArray payload
+    /// lies behind its owner's own storage, and a root's own payload adds nothing (the root
+    /// already owns storage). The one child relation of every storage-owner reaching set.
+    let members (typeDefinitions: Map<TypeId, MirTypeDefinition>) (fixedArrays: Map<TypeId, MirFixedArray>) typeId =
+        match Map.tryFind typeId typeDefinitions with
+        | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
+        | Some { Kind = MirSmallListIterator representation } -> [ representation ]
+        | Some definition ->
+            definition.Fields @ (definition.Cases |> List.collect _.Fields)
+            |> List.map _.Type
+        | None ->
+            match Map.tryFind typeId fixedArrays with
+            | Some array when not (ConstantExtent.isZero array.Length) -> [ array.ElementTypeId ]
+            | _ -> []
+
+    /// The storage-owner types of a program: the roots and every type that reaches one
+    /// through `members`.
+    let reachingWithWork checkWork (types: MirTypeDefinition list) (fixedArrays: MirFixedArray list) =
+        let definitions =
+            types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let arrays =
+            fixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        SemanticTypeGraph.typesReachingWithWork
+            checkWork
+            (Seq.append definitions.Keys arrays.Keys)
+            (members definitions arrays)
+            (types
+             |> Seq.choose (fun definition ->
+                 if isRoot definition.Kind then
+                     Some definition.TypeId
+                 else
+                     None))
 
 module internal MirFacts =
     // One traversal preserves each consumer's original root order and LIFO child
@@ -794,28 +854,6 @@ module internal MirFacts =
         | MirRawPointer(pointer, payload) ->
             BuiltinRepresentation(OwnershipObligations.pointerIdentity pointer, [ payload ])
 
-    /// The members through which a value holds a storage owner inline: stored fields and case
-    /// payloads, a SmallList's elements, a SmallList iterator's SmallList (its remaining
-    /// elements, RS7) and a nonzero fixed array's elements. A Box, List or OwnedArray payload
-    /// lies behind its owner's own storage.
-    let storageMembers
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (fixedArrays: Map<TypeId, MirFixedArray>)
-        typeId
-        =
-        match Map.tryFind typeId typeDefinitions with
-        | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
-        | Some { Kind = MirSmallListIterator representation } -> [ representation ]
-        | Some definition ->
-            definition.Fields @ (definition.Cases |> List.collect _.Fields)
-            |> List.map _.Type
-        | None when
-            fixedArrays.ContainsKey typeId
-            && not (ConstantExtent.isZero fixedArrays[typeId].Length)
-            ->
-            [ fixedArrays[typeId].ElementTypeId ]
-        | None -> []
-
     let storageReachableTypes
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
@@ -823,13 +861,10 @@ module internal MirFacts =
         =
         SemanticTypeGraph.typesReaching
             (Seq.append typeDefinitions.Keys fixedArrays.Keys)
-            (storageMembers typeDefinitions fixedArrays)
+            (MirStorageOwners.members typeDefinitions fixedArrays)
             (effectiveTypes
              |> Seq.choose (fun definition ->
-                 if
-                     ownershipRepresentation definition.Kind definition.InlineOpaque
-                     |> OwnershipObligations.storageOwnerRoot
-                 then
+                 if MirStorageOwners.isRoot definition.Kind then
                      Some definition.TypeId
                  else
                      None))
@@ -1369,6 +1404,7 @@ module internal MirFacts =
                 left.UnsafeCallerObligation = right.UnsafeCallerObligation
                 && left.Scoped = right.Scoped
                 && left.Escaping = right.Escaping
+                && left.MustDrop = right.MustDrop
                 && left.NoAlloc = right.NoAlloc
                 && left.NonBlocking = right.NonBlocking
                 && left.Effects = right.Effects

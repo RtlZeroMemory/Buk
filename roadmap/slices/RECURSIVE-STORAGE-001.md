@@ -82,7 +82,11 @@ records the cells and runs.
   successors are `callable-field-node`, `owned-callable-field-node`,
   `unbounded-template-copy-callable`, `unbounded-template-copy-closure` and
   `composed-template-policy-discharge`, and the `closure-boundary-*` fail cells
-  pin the rejections.
+  pin the rejections. At the ERA1 integration with CALLABLE-ENV-DROP-001 (which
+  retired SEM321), `closure-boundary-node-field`, `-case-payload` and
+  `-list-element` became run cells (the storage-class environment is reclaimed
+  through the descriptor), with `storage-callable-field-node`; a `must_drop`
+  callable member is a MustDrop root (`obligation-must-drop-callable`, SEM150).
 - **K49 and K49b: the derive depth guarantee is N = 150 for nodes of up to 128
   bytes (RS5, section 7).** K49 first lowered N from 1,000 to 800, from
   measurements with small nodes: an `Option[Box[Node]]` list compares to 1,500
@@ -1221,7 +1225,7 @@ does the following:
 | `fail/recursive-storage/no-finite-value-mutual.buk` | `A { B: Box[B] }`, `B { A: Box[A] }`: one SEM417, at `A`, the first member by offset |
 | `fail/recursive-storage/obligation-field.buk` | a `@must_drop` Handle field in a `Node` with `Option[Box[Node]]`: SEM150 at `Node`, naming the field |
 | `fail/recursive-storage/obligation-shared-field.buk` | `Node { Label: Shared[i32]; Kids: List[Node] }`: SEM150 |
-| ~~`fail/recursive-storage/obligation-callable-field.buk`~~, ~~`obligation-copy-callable-field.buk`~~ | deleted by K46 (a callable is no root); the run cells `callable-field-node` and `owned-callable-field-node` replace them, and `closure-boundary-node-field`, `-case-payload` and `-list-element` pin SEM321 for an ownership-bearing environment stored in a node |
+| ~~`fail/recursive-storage/obligation-callable-field.buk`~~, ~~`obligation-copy-callable-field.buk`~~ | deleted by K46 (a callable is no root); the run cells `callable-field-node` and `owned-callable-field-node` replace them, and `closure-boundary-node-field`, `-case-payload` and `-list-element` pinned SEM321 for an ownership-bearing environment stored in a node (run cells since the ERA1 merge of CALLABLE-ENV-DROP-001, which reclaims that environment) |
 | `fail/recursive-storage/obligation-list-of-resource.buk` | `Node { Files: List[Handle]; Kids: List[Node] }`: SEM150 (through a storage payload outside the cycle) |
 | `fail/recursive-storage/obligation-concrete-application.buk` | generic `Tree[T]`, with a concrete `Tree[Handle]` field in another type: SEM150 at that type syntax |
 | `fail/recursive-storage/obligation-inherited-application.buk` | `Wrapper[T] { T2: Tree[T] }` used as `Wrapper[Handle]`: SEM150 at the `Wrapper[Handle]` syntax |

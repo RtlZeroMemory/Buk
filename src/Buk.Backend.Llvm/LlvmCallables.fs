@@ -287,40 +287,12 @@ module internal LlvmCallables =
                         typeId
                         (builder.BuildLoad2(llvmType typeId, owner, "callable_intrinsic_owner_value"))
                 | MirClosureCallableCleanup(field, typeId) ->
-                    let callable = load field typeId "callable_dynamic_owner"
-
-                    let environment =
-                        builder.BuildExtractValue(callable, 1u, "callable_dynamic_environment")
-
-                    let cleanupPointer =
-                        builder.BuildExtractValue(callable, 2u, "callable_dynamic_cleanup")
-
-                    let invoke = context.AppendBasicBlock(cleanupFunction, "callable_dynamic_invoke")
-
-                    let complete =
-                        context.AppendBasicBlock(cleanupFunction, "callable_dynamic_complete")
-
-                    builder.BuildCondBr(
-                        builder.BuildICmp(
-                            LLVMIntPredicate.LLVMIntNE,
-                            cleanupPointer,
-                            LLVMValueRef.CreateConstNull(pointerType),
-                            "callable_dynamic_has_cleanup"
-                        ),
-                        invoke,
-                        complete
-                    )
-                    |> ignore
-
-                    builder.PositionAtEnd invoke
-
-                    let cleanupType =
-                        LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
-
-                    builder.BuildCall2(cleanupType, cleanupPointer, [| environment |], "") |> ignore
-
-                    builder.BuildBr(complete) |> ignore
-                    builder.PositionAtEnd complete)
+                    LlvmCleanup.dischargeCallableEnvironment
+                        context
+                        pointerType
+                        builder
+                        (load field typeId "callable_dynamic_owner")
+                        "callable_dynamic")
 
             cleanup.Reclaims
             |> List.iter (fun (field, typeId) ->

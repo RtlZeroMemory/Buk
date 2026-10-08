@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM418 @ 14:24
+// CALLABLE-ENV-DROP-001: An explicit type argument gives the literal its concrete unmarked `Work` type, so the
+// Resource capture is SEM418 there (amendment s1-N1).
+module Main;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Release(take r: Resource): i32 { let marker = r.Marker; r.Close(); return marker; }
+type Work = func take(): i32;
+func Hold[W](take w: W): i32 { return 0; }
+export func Main(): i32
+{
+    use r = Resource { Marker: 42 };
+    return Hold[Work]([take r] || Release(take r));
+}

@@ -145,6 +145,44 @@ module internal LlvmCleanup =
         builder.BuildUnreachable() |> ignore
         builder.PositionAtEnd present
 
+    // The one native route that disposes of a callable environment: null-check the descriptor's
+    // cleanup word and call it with the environment pointer. `use` (MirCallableDischarge), the
+    // storage reclaim of a callable owner or member (reclaimValueWith) and a nested callable
+    // capture in a closure's own cleanup (LlvmCallables.emitClosureCleanup) all call it.
+    let dischargeCallableEnvironment
+        (context: LLVMContextRef)
+        (pointerType: LLVMTypeRef)
+        (builder: LLVMBuilderRef)
+        (callable: LLVMValueRef)
+        (prefix: string)
+        =
+        let environment = builder.BuildExtractValue(callable, 1u, prefix + "_environment")
+        let cleanup = builder.BuildExtractValue(callable, 2u, prefix + "_cleanup")
+        let function' = builder.InsertBlock.Parent
+        let invoke = context.AppendBasicBlock(function', prefix + "_invoke")
+        let complete = context.AppendBasicBlock(function', prefix + "_complete")
+
+        builder.BuildCondBr(
+            builder.BuildICmp(
+                LLVMIntPredicate.LLVMIntNE,
+                cleanup,
+                LLVMValueRef.CreateConstNull(pointerType),
+                prefix + "_has_cleanup"
+            ),
+            invoke,
+            complete
+        )
+        |> ignore
+
+        builder.PositionAtEnd invoke
+
+        let cleanupType =
+            LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
+
+        builder.BuildCall2(cleanupType, cleanup, [| environment |], "") |> ignore
+        builder.BuildBr(complete) |> ignore
+        builder.PositionAtEnd complete
+
     let reclaimValueWith
         (context: LLVMContextRef)
         (unit: CodegenUnit)
@@ -283,6 +321,10 @@ module internal LlvmCleanup =
 
         match Map.tryFind typeId mirTypes with
         | Some { Kind = MirBox payload } -> reclaimOwner payload false
+        // An unmarked callable owner (CE1): its cleanup word reclaims what the environment
+        // owns; the environment's own memory belongs to its placement owner.
+        | Some { Kind = MirCallable _ } ->
+            dischargeCallableEnvironment context pointerType builder value "reclaim_callable"
         | Some { Kind = MirList payload }
         | Some { Kind = MirOwnedArray payload } -> reclaimOwner payload true
         | Some { Kind = MirSmallList(_, _, DependentExtent _) } ->
@@ -752,40 +794,6 @@ module internal LlvmCleanup =
             builder.BuildBr(complete) |> ignore
             builder.PositionAtEnd complete
         | None -> ()
-
-    let dischargeCallableEnvironment
-        (context: LLVMContextRef)
-        (pointerType: LLVMTypeRef)
-        (builder: LLVMBuilderRef)
-        (callable: LLVMValueRef)
-        (prefix: string)
-        =
-        let environment = builder.BuildExtractValue(callable, 1u, prefix + "_environment")
-        let cleanup = builder.BuildExtractValue(callable, 2u, prefix + "_cleanup")
-        let function' = builder.InsertBlock.Parent
-        let invoke = context.AppendBasicBlock(function', prefix + "_invoke")
-        let complete = context.AppendBasicBlock(function', prefix + "_complete")
-
-        builder.BuildCondBr(
-            builder.BuildICmp(
-                LLVMIntPredicate.LLVMIntNE,
-                cleanup,
-                LLVMValueRef.CreateConstNull(pointerType),
-                prefix + "_has_cleanup"
-            ),
-            invoke,
-            complete
-        )
-        |> ignore
-
-        builder.PositionAtEnd invoke
-
-        let cleanupType =
-            LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
-
-        builder.BuildCall2(cleanupType, cleanup, [| environment |], "") |> ignore
-        builder.BuildBr(complete) |> ignore
-        builder.PositionAtEnd complete
 
     // RS7: how DischargeRemaining and SmallList.Clear dispose of one remaining element. A
     // non-zero dispatch word is the collection's discharge policy and runs unchanged. A zero

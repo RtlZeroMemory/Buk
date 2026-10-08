@@ -121,8 +121,7 @@ module internal SourceFreeDependencies =
         declarations
         |> List.collect (fun declaration ->
             match declaration.Shape with
-            | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, _, relations, _) } ->
-                relations
+            | TypeDeclaration { Kind = CallableTypeContract { Relations = relations } } -> relations
             | _ -> [])
 
     let nestedIdentityKey owner category name =
@@ -1354,22 +1353,9 @@ module internal SourceFreeDependencies =
                                           | CFunctionPointerContract(_, parameters, result) ->
                                               yield result
                                               yield! parameters
-                                          | CallableTypeContract(_,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 parameters,
-                                                                 result,
-                                                                 failure,
-                                                                 _,
-                                                                 _,
-                                                                 _,
-                                                                 _) ->
+                                          | CallableTypeContract { ParameterKeys = parameters
+                                                                   ResultKey = result
+                                                                   FailureKey = failure } ->
                                               yield result
                                               yield! failure |> Option.toList
                                               yield! parameters

@@ -1,0 +1,37 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// CALLABLE-ENV-DROP-001: A `must_drop` parameter bound by `use` over a counted resource: invoked on one path,
+// cleaned up by `use` on the other. The counter starts at 40 and each run closes the handle
+// exactly once, so a skipped or doubled cleanup misses 42.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return match self { Handle { F: f } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) [noalloc, no_panic, no_trap] { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+func Release(take h: Handle): i32 { h.Close(); return 0; }
+func Run(take job: must_drop func take(): i32, go: bool): i32
+{
+    use held = take job;
+    if go { return held(); }
+    return 0;
+}
+func Both(flag: Shared[Flag]): i32
+{
+    use first = Handle { F: flag.Retain() };
+    use second = Handle { F: flag.Retain() };
+    let ran = Run([take first] || Release(take first), true);
+    let skipped = Run([take second] || Release(take second), false);
+    return ran + skipped;
+}
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(40) }) catch { _ => panic, };
+    let zero = Both(flag);
+    return Hits(flag) + zero;
+}

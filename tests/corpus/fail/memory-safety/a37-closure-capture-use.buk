@@ -1,17 +1,19 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Runtime
-// expect-error: SEM170 @ 14:49
+// expect-error: SEM170 @ 16:49
 // ERA1 A37 (decision EI-CANCEL-MUSTDROP): as a37-closure-capture-local, with the callable
 // registered with `use` and then awaited (the A35 use form).
+// The callable that took a MustDrop Resource is `must_drop` since CALLABLE-ENV-DROP-001 (SEM418 otherwise), so its
+// local is bound with `use` (SEM166 for `let`); ERA1 re-oracle.
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
 @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
-type Work = func take(): i32 suspends;
+type Work = must_drop func take(): i32 suspends;
 func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
 func Serve[C](runtime: Runtime[C]): i32
 {
     use resource = Resource { Value: 7 };
-    let v: Work = [take resource, runtime] || { await runtime.Yield(); resource.Close(); return 21; };
+    use v: Work = [take resource, runtime] || { await runtime.Yield(); resource.Close(); return 21; };
     use w = take v;
     return await w() + 21;
 }

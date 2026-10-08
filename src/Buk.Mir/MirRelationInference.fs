@@ -1074,7 +1074,9 @@ module internal MirRelationInference =
             | _ :: _, None when BuiltinTypes.tryIdentity builtins typeId |> Option.isSome -> []
             | _, Some { Kind = MirOpaque _ } -> []
             | _, Some definition when
-                OwnershipObligations.storageOwnerRoot (ownershipRepresentation definition.Kind definition.InlineOpaque)
+                OwnershipObligations.builtinStorageOwner (
+                    ownershipRepresentation definition.Kind definition.InlineOpaque
+                )
                 ->
                 // Lowered collection owners keep their representation-hidden boundary.
                 // Initializer payload paths remain precise until they enter this owner;

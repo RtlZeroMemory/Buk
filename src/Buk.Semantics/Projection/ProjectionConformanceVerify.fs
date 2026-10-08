@@ -480,7 +480,9 @@ module internal ProjectionConformanceVerify =
                                         valid <- false
                                     else
                                         match type'.Kind with
-                                        | CallableTypeContract _ -> valid <- false
+                                        // CE5: an unmarked callable is obligation-free by its type
+                                        // contract (a `must_drop` one is a MustDrop root, above).
+                                        | CallableTypeContract _ -> ()
                                         | OpaqueContract representation -> enqueue substitutions representation
                                         | TupleContract elements -> elements |> List.iter (enqueue substitutions)
                                         | _ -> ()
@@ -566,22 +568,10 @@ module internal ProjectionConformanceVerify =
                                 match Map.tryFind key byKey with
                                 | Some { Shape = TypeDeclaration type' } ->
                                     match type'.Kind with
-                                    | CallableTypeContract(_,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           parameters,
-                                                           result,
-                                                           failure,
-                                                           _,
-                                                           _,
-                                                           _,
-                                                           _) -> parameters @ [ result ] @ Option.toList failure
+                                    | CallableTypeContract { ParameterKeys = parameters
+                                                             ResultKey = result
+                                                             FailureKey = failure } ->
+                                        parameters @ [ result ] @ Option.toList failure
                                     | CFunctionPointerContract(_, parameters, result) -> parameters @ [ result ]
                                     | TupleContract elements -> elements
                                     | ScalarConstantArgumentContract term -> scalarConstantDependencies term
@@ -685,22 +675,15 @@ module internal ProjectionConformanceVerify =
                                     match Map.tryFind key byKey with
                                     | Some { Shape = TypeDeclaration type' } ->
                                         match type'.Kind with
-                                        | CallableTypeContract(unsafeCallerObligation,
-                                                               scoped,
-                                                               escaping,
-                                                               noAlloc,
-                                                               nonBlocking,
-                                                               noPanic,
-                                                               noTrap,
-                                                               invocation,
-                                                               parameterModes,
-                                                               parameterTypes,
-                                                               resultType,
-                                                               failureType,
-                                                               execution,
-                                                               effects,
-                                                               relations,
-                                                               accesses) ->
+                                        | CallableTypeContract({ Invocation = invocation
+                                                                 ParameterModes = parameterModes
+                                                                 ParameterKeys = parameterTypes
+                                                                 ResultKey = resultType
+                                                                 FailureKey = failureType
+                                                                 Execution = execution
+                                                                 Effects = effects
+                                                                 Relations = relations
+                                                                 Accesses = accesses } as callable) ->
                                             let parameters = parameterTypes |> List.map value
                                             let result = value resultType
                                             let failure = failureType |> Option.map value
@@ -708,13 +691,7 @@ module internal ProjectionConformanceVerify =
 
                                             let identity =
                                                 callableTypeIdentity
-                                                    unsafeCallerObligation
-                                                    scoped
-                                                    escaping
-                                                    noAlloc
-                                                    nonBlocking
-                                                    noPanic
-                                                    noTrap
+                                                    (CallableShapeContract.identityFlags callable)
                                                     invocation
                                                     parameterModes
                                                     referenced
