@@ -12,9 +12,10 @@ State legend:
 
 ## Final evidence
 
-**Final focused run** at 91889393 (merged integration c0104ffa; the commits after it change
-documents only), TRX `.buk/test-results/4b3fdbd984e143c98aeacff70a3b8ecf/…20_30_17`: 1,422 of 1,473
-passed. The selection
+**Final focused run** at 9be7b44a (ruling K54; merged integration c0104ffa; the commit after it
+changes this matrix only), TRX `.buk/test-results/88bb425560564849bd352f653122c451/…20_55_11`:
+1,424 of 1,475 passed, the two new K54 cells included. The 51 failures are exactly those of the
+run at 91889393 (TRX `4b3fdbd9…`, 1,422 of 1,473). The selection
 (`.buk/impl-probes/focused-filter4.txt`) is every corpus case whose path contains
 `recursive-storage`, `derive`, `recursion-growing`, `store-reclaim`, `borrow` or
 `std-kernel`, `generics` or `modules`, plus the slice's F# tests: RuntimeCancellationTests, ComparisonTests,
@@ -37,7 +38,7 @@ BackendTests Linux link order case.
 ordered case list, so the claims must be regenerated from the S3 TRX; the script exits 1 when a
 named test is missing or did not pass.
 
-Earlier runs, for the record: at 883d634a (TRX `50376167…`) 1,263 of 1,311; at e4458013 (TRX
+Earlier runs, for the record: at 91889393 (TRX `4b3fdbd9…`) 1,422 of 1,473; at 883d634a (TRX `50376167…`) 1,263 of 1,311; at e4458013 (TRX
 `5ed833f2…`) 1,234 of 1,283, where `derive-option-list` failed on its header (a wrapped comment
 line read as the directive `structurally:`, fixed at 552b562b); X1 confirmed fixed at e4458013
 (TRX `edeba5e1…`).
