@@ -35,7 +35,7 @@ type TryMarkerTests() =
                 "func Read(): i32 fails Error { fail .Bad; } func Forward(): i32 fails Error { return Read(); } export func Main(): i32 { return 42; }"
 
         let problem = Assert.Single problems
-        Assert.Equal("SEM410", problem.Id)
+        Assert.Equal("SEM416", problem.Id)
         Assert.Contains("Read", problem.Message)
         Assert.True(problem.Range.IsSome)
 
@@ -86,7 +86,7 @@ type TryMarkerTests() =
                 "func Make(): Error fails Error { return .Bad; } func Forward(): i32 fails Error { fail Make(); } export func Main(): i32 { return 42; }"
             |> Assert.Single
 
-        Assert.Equal("SEM410", problem.Id)
+        Assert.Equal("SEM416", problem.Id)
 
         bind
             "func Forward(): i32 fails Error { fail .Bad; } export func Main(): i32 { return Forward() catch { _ => 42, }; }"
@@ -129,7 +129,7 @@ type TryMarkerTests() =
             errors
                 "func Read(): i32 fails Error { fail .Bad; } func Apply(func action(): i32 fails Error): i32 fails Error { return try action(); } func Forward(): i32 fails Error { return try Apply(|| Read()); } export func Main(): i32 { return 42; }"
 
-        Assert.Contains(problems, fun problem -> problem.Id = "SEM410" && problem.Message.Contains("Read"))
+        Assert.Contains(problems, fun problem -> problem.Id = "SEM416" && problem.Message.Contains("Read"))
 
         bind
             "func Read(): i32 fails Error { return 42; } func Apply(func action(): i32 fails Error): i32 fails Error { return try action(); } func Forward(): i32 fails Error { return try Apply(|| try Read()); } export func Main(): i32 { return Forward() catch { _ => 0, }; }"
@@ -153,7 +153,7 @@ type TryMarkerTests() =
         let report =
             Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
 
-        Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM410")
+        Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM416")
 
         let fix =
             report.Fixes |> List.filter (fun fix -> fix.Id = "CAN019") |> Assert.Single
@@ -189,3 +189,122 @@ type TryMarkerTests() =
 
         Assert.Equal("warning", warning.Severity)
         Assert.Contains(report.Fixes, fun fix -> fix.Id = warning.Id && fix.Replacement = "")
+
+    // `try for` (decision EI-TRY-FOR): the marker covers exactly the loop's own Next
+    // edges. The countdown fails at its end unless its Next is declared infallible.
+    static member private Countdown(failure: string) =
+        "union Option[T] { None, Some(T) } struct Countdown { Remaining: i32; func Next(change self): Option[i32]"
+        + failure
+        + " { if self.Remaining <= 0 { return .None; } self.Remaining = self.Remaining - 1; return .Some(self.Remaining); } } "
+
+    [<Fact>]
+    member _.``try for covers the loop's Next edge and the unmarked loop is rejected at the loop``() =
+        let marked =
+            TryMarkerTests.Countdown " fails Error"
+            + "func Sum(): i32 fails Error { var items = Countdown { Remaining: 3 }; var total = 0; try for value in items { total = total + value; } return total; } export func Main(): i32 { return Sum() catch { _ => 42, }; }"
+
+        let program = bind marked |> Helpers.get
+        Assert.DoesNotContain(program.Module.CanonicalFixCandidates, fun fix -> fix.Id = "CAN020")
+
+        let unmarked = marked.Replace("try for", "for")
+        let problem = errors unmarked |> Assert.Single
+        Assert.Equal("SEM416", problem.Id)
+        Assert.Contains("Next", problem.Message)
+
+    [<Fact>]
+    member _.``an unmarked failing loop gets the try for insertion``() =
+        let source =
+            "module Main; enum Error { Bad } "
+            + TryMarkerTests.Countdown " fails Error"
+            + "func Sum(): i32 fails Error { var items = Countdown { Remaining: 3 }; var total = 0; for value in items { total = total + value; } return total; } export func Main(): i32 { return Sum() catch { _ => 42, }; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM416")
+
+        let fix =
+            report.Fixes |> List.filter (fun fix -> fix.Id = "CAN019") |> Assert.Single
+
+        Assert.Equal(source.IndexOf("for value in items", System.StringComparison.Ordinal), fix.Range.Start)
+        Assert.Equal("machine-applicable", fix.Applicability)
+
+        let repaired =
+            Service.applySemanticFix (Encoding.UTF8.GetBytes source) fix
+            |> Helpers.get
+            |> Encoding.UTF8.GetString
+
+        Assert.Contains("try for value in items", repaired)
+
+    [<Fact>]
+    member _.``try for over an infallible Next is a redundant located removal``() =
+        let source =
+            "module Main; "
+            + TryMarkerTests.Countdown ""
+            + "export func Main(): i32 { var items = Countdown { Remaining: 3 }; var total = 39; try for value in items { total = total + value; } return total; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let warning =
+            report.Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id = "CAN020")
+            |> Assert.Single
+
+        Assert.Equal("warning", warning.Severity)
+
+        let fix =
+            report.Fixes |> List.filter (fun fix -> fix.Id = "CAN020") |> Assert.Single
+
+        Assert.Equal(source.IndexOf("try for", System.StringComparison.Ordinal), fix.Range.Start)
+        Assert.Equal("try".Length, fix.Range.Length)
+
+    [<Fact>]
+    member _.``try for over an unknown generic failure is never redundant``() =
+        let program =
+            bind
+                "union Option[T] { None, Some(T) } struct Countdown[E] { Remaining: i32; func Next(change self): Option[i32] fails E { if self.Remaining <= 0 { return .None; } self.Remaining = self.Remaining - 1; return .Some(self.Remaining); } } func Sum[E](): i32 fails E { var items = Countdown[E] { Remaining: 3 }; var total = 0; try for value in items { total = total + value; } return total; } export func Main(): i32 { return Sum[Never]() + 39; }"
+            |> Helpers.get
+
+        Assert.DoesNotContain(program.Module.CanonicalFixCandidates, fun fix -> fix.Id = "CAN020")
+
+    [<Fact>]
+    member _.``try for leaves body calls to their own markers``() =
+        let problems =
+            errors (
+                TryMarkerTests.Countdown " fails Error"
+                + "func Check(value: i32): i32 fails Error { return value; } func Sum(): i32 fails Error { var items = Countdown { Remaining: 3 }; var total = 0; try for value in items { total = total + Check(value); } return total; } export func Main(): i32 { return Sum() catch { _ => 42, }; }"
+            )
+
+        let problem = Assert.Single problems
+        Assert.Equal("SEM416", problem.Id)
+        Assert.Contains("Check", problem.Message)
+
+    [<Fact>]
+    member _.``try await for marks the awaited loop's Next edge``() =
+        let marked =
+            TryMarkerTests.Countdown " fails Error"
+            + "func Sum(): i32 fails Error { var items = Countdown { Remaining: 3 }; var total = 0; try await for value in items { total = total + value; } return total; } export func Main(): i32 { return Sum() catch { _ => 42, }; }"
+
+        bind marked |> Helpers.get |> ignore
+
+        let problem = errors (marked.Replace("try await for", "await for")) |> Assert.Single
+        Assert.Equal("SEM416", problem.Id)
+
+    [<Fact>]
+    member _.``the borrow relation SEM410 is not a try marker and gets no try fix``() =
+        // Decision EI-SEM416: SEM410 keeps its landed borrow meaning; CAN019 keys on SEM416.
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; view struct Pair { A: Span[u8]; B: MutableSpan[u8]; } opaque P: Pair; struct Impl { Arr: [u8; 2]; } func Make(change s: Impl, a: Span[u8]): P [relation result = .ExclusiveFrom(s)] { return P { Value: Pair { A: a, B: s.Arr.AsMutableSpan() } }; } export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; let p = Make(change i, x.AsSpan()); return 42; }"
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM410")
+        Assert.DoesNotContain(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM416")
+        Assert.DoesNotContain(report.Fixes, fun fix -> fix.Id = "CAN019")

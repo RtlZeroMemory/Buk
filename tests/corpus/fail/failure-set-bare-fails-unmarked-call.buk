@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM410 @ 9:45
+// expect-error: SEM416 @ 9:45
 // IT4/D1: a call to a private function with an inferred inhabited set still needs try.
 module Main;
 enum ReadError { Missing }

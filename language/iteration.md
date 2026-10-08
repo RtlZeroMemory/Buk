@@ -28,7 +28,17 @@ for user in users { Read(user); }          // compiler-known shared iteration
 for user in users.Mut() { user.Enabled = false; }
 for file in take files { Consume(take file); }
 await for packet in socket.Packets() { Process(packet); }
+try for entry in entries { Count(entry); }  // Next fails: its failure propagates
 ```
+
+A loop over an iterator whose `Next` can fail is a propagation point, so it is
+written `try for` (`try await for` for the async form;
+[decision EI-TRY-FOR](../development/decision-log.md#2026-10-08-era1-integration-001-integration-decisions)).
+The marker covers only the loop's own `Next` failure edges; calls in the body keep
+their own `try`, `catch` or `attempt` ([failure](failure.md)). An unmarked loop is
+rejected (SEM416) with the CAN019 insertion, and `try for` over a `Next` proven
+`fails Never` on the visible contract gets the CAN020 removal; an unknown generic
+`Error` is never redundant.
 
 `ItemRelation` is a compile-time descriptor over the closed public boundary
 relation algebra. Its canonical source presets are `.Independent`,

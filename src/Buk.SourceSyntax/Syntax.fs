@@ -345,8 +345,20 @@ and StatementSyntax =
     | ReturnStatement of ExpressionSyntax option * TextRange
     | IfStatement of ExpressionSyntax * StatementSyntax list * StatementSyntax list * bool * TextRange
     | WhileStatement of ExpressionSyntax * StatementSyntax list * TextRange
-    | ForStatement of PatternSyntax * ExpressionSyntax * StatementSyntax list * TextRange
-    | AwaitForStatement of PatternSyntax * ExpressionSyntax * StatementSyntax list * TextRange
+    // `tryMarked`: the loop starts with `try` (`try for`, `try await for`), which marks
+    // only the loop's own advancement (Next) failure edges; the range starts at `try`.
+    | ForStatement of
+        pattern: PatternSyntax *
+        source: ExpressionSyntax *
+        body: StatementSyntax list *
+        tryMarked: bool *
+        range: TextRange
+    | AwaitForStatement of
+        pattern: PatternSyntax *
+        source: ExpressionSyntax *
+        body: StatementSyntax list *
+        tryMarked: bool *
+        range: TextRange
     | LoopStatement of StatementSyntax list * TextRange
     | BreakStatement of TextRange
     | ContinueStatement of TextRange
@@ -465,8 +477,8 @@ module SyntaxParts =
             [ SyntaxPart.Expression target; SyntaxPart.Expression nested ]
         | IfStatement(condition, yes, no, _, _) -> SyntaxPart.Expression condition :: statements (yes @ no)
         | WhileStatement(condition, body, _)
-        | ForStatement(_, condition, body, _)
-        | AwaitForStatement(_, condition, body, _)
+        | ForStatement(_, condition, body, _, _)
+        | AwaitForStatement(_, condition, body, _, _)
         | ScratchStatement(condition, _, body, _) -> SyntaxPart.Expression condition :: statements body
         | LoopStatement(body, _)
         | DeferStatement(body, _)
@@ -3175,6 +3187,27 @@ module Parser =
 
             constant
 
+        and kindAt index =
+            if index < tokens.Length then
+                Some tokens[index].Kind
+            else
+                None
+
+        and parseFor tryMarked start =
+            advance () |> ignore
+            let pattern = parsePattern ()
+            expect "SYN082" InKeyword "expected 'in' after for pattern" |> ignore
+            let source = parseExpressionInContext false
+            ForStatement(pattern, source, parseBlock (), tryMarked, rangeFrom start)
+
+        and parseAwaitFor tryMarked start =
+            advance () |> ignore
+            advance () |> ignore
+            let pattern = parsePattern ()
+            expect "SYN042" InKeyword "expected 'in' after await-for pattern" |> ignore
+            let source = parseExpressionInContext false
+            AwaitForStatement(pattern, source, parseBlock (), tryMarked, rangeFrom start)
+
         and parseStatement () =
             let start = (current ()).Range.Start
 
@@ -3294,19 +3327,19 @@ module Parser =
                 advance () |> ignore
                 let condition = parseExpressionInContext false
                 WhileStatement(condition, parseBlock (), rangeFrom start)
-            | ForKeyword ->
+            | ForKeyword -> parseFor false start
+            | AwaitKeyword when kindAt (position + 1) = Some ForKeyword -> parseAwaitFor false start
+            // `try for` / `try await for` mark the loop's own Next failure edges; a
+            // `try` before any other form stays the expression prefix.
+            | TryKeyword when kindAt (position + 1) = Some ForKeyword ->
                 advance () |> ignore
-                let pattern = parsePattern ()
-                expect "SYN082" InKeyword "expected 'in' after for pattern" |> ignore
-                let source = parseExpressionInContext false
-                ForStatement(pattern, source, parseBlock (), rangeFrom start)
-            | AwaitKeyword when position + 1 < tokens.Length && tokens[position + 1].Kind = ForKeyword ->
+                parseFor true start
+            | TryKeyword when
+                kindAt (position + 1) = Some AwaitKeyword
+                && kindAt (position + 2) = Some ForKeyword
+                ->
                 advance () |> ignore
-                advance () |> ignore
-                let pattern = parsePattern ()
-                expect "SYN042" InKeyword "expected 'in' after await-for pattern" |> ignore
-                let source = parseExpressionInContext false
-                AwaitForStatement(pattern, source, parseBlock (), rangeFrom start)
+                parseAwaitFor true start
             | LoopKeyword ->
                 advance () |> ignore
                 LoopStatement(parseBlock (), rangeFrom start)

@@ -582,7 +582,7 @@ type FailureSetTests() =
                 "module Main; enum A { One } enum B { Two } func Read(): i32 fails A | B { return 42; } func Partial(): i32 fails B { return Read() catch { error: A => 40, }; } export func Main(): i32 { return 42; }"
         with
         | Error problems ->
-            Assert.Contains(problems, fun problem -> problem.Id = "SEM410" && problem.Message.Contains("partial catch"))
+            Assert.Contains(problems, fun problem -> problem.Id = "SEM416" && problem.Message.Contains("partial catch"))
         | Ok _ -> failwith "a residual partial-catch edge had no marker"
 
     [<Fact>]

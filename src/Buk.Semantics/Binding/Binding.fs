@@ -268,11 +268,7 @@ module Binding =
 
                 for header in uniqueHeaders do
                     let key =
-                        StableIdentity.declarationKey
-                            identityPackage
-                            (moduleAt header.Syntax.Range)
-                            "type"
-                            header.Name
+                        StableIdentity.declarationKey identityPackage (moduleAt header.Syntax.Range) "type" header.Name
 
                     SemanticTypeCatalog.registerStableTypeKey typeCatalog header.TypeId key
                     registerParameters key header.Parameters

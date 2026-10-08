@@ -315,8 +315,8 @@ module internal ClosureBinding =
                 | IfStatement(_, yes, no, _, _) ->
                     statements scope yes
                     statements scope no
-                | ForStatement(pattern, _, body, _)
-                | AwaitForStatement(pattern, _, body, _) -> statements (maskPattern scope pattern) body
+                | ForStatement(pattern, _, body, _, _)
+                | AwaitForStatement(pattern, _, body, _, _) -> statements (maskPattern scope pattern) body
                 | WhileStatement(_, body, _)
                 | LoopStatement(body, _)
                 | BlockStatement(body, _)

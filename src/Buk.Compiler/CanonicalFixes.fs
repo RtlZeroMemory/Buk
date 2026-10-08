@@ -59,7 +59,7 @@ module internal CanonicalFixes =
         let rejected =
             diagnostics
             |> List.choose (fun problem ->
-                if problem.Id <> "SEM410" then
+                if problem.Id <> "SEM416" then
                     None
                 else
                     problem.Range
@@ -84,7 +84,7 @@ module internal CanonicalFixes =
                       Range = TextRange.create (awaiting |> Option.defaultValue range.Start) 0
                       Replacement = "try "
                       Message = "mark the selected native failure propagation with try"
-                      Facts = [ "proof", "SEM410-selected-inhabited-failure-contract" ] }
+                      Facts = [ "proof", "SEM416-selected-inhabited-failure-contract" ] }
 
             match value with
             | AwaitExpression(operand, range) -> expression (Some range.Start) operand
@@ -98,6 +98,19 @@ module internal CanonicalFixes =
 
         // A statement starts its own propagation; an await does not reach into it.
         and statement value =
+            // An unmarked loop over a failing iterator is rejected at the whole loop
+            // (its desugared Next); the marker is the `try for` statement prefix.
+            match value with
+            | ForStatement(_, _, _, false, range)
+            | AwaitForStatement(_, _, _, false, range) when rejected.Contains range ->
+                fixes.Add
+                    { Id = "CAN019"
+                      Range = TextRange.create range.Start 0
+                      Replacement = "try "
+                      Message = "mark the loop's failing iterator advancement with try for"
+                      Facts = [ "proof", "SEM416-selected-inhabited-failure-contract" ] }
+            | _ -> ()
+
             SyntaxParts.statement value |> List.iter (part None)
 
         and part awaiting =
@@ -349,7 +362,7 @@ module internal CanonicalFixes =
                 List.iter collectSyntax yes
                 List.iter collectSyntax no
             | WhileStatement(_, body, _)
-            | ForStatement(_, _, body, _)
+            | ForStatement(_, _, body, _, _)
             | LoopStatement(body, _)
             | DeferStatement(body, _)
             | BlockStatement(body, _) -> List.iter collectSyntax body

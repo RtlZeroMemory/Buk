@@ -914,9 +914,7 @@ module SemanticTypeCatalog =
                                 StableIdentity.scalarNodeTokens (resolve term.ValueType) atom
                                 @ (children |> List.collect (tokens (depth + 1)))
 
-                            tokens 0 argument.Term
-                            |> String.concat ","
-                            |> StableIdentity.scalarConstantKey
+                            tokens 0 argument.Term |> String.concat "," |> StableIdentity.scalarConstantKey
                         | _ ->
                             match catalog.DefinitionsById.TryGetValue typeId with
                             | true, { Kind = CFunctionPointerType(convention, parameters, result) } ->
@@ -1539,7 +1537,10 @@ module SemanticTypeCatalog =
             checkWork ()
             let keys = members |> List.map (stableTypeKey catalog >> StableKey.value)
 
-            if keys <> List.sortWith (fun left right -> System.StringComparer.Ordinal.Compare(left, right)) keys then
+            if
+                keys
+                <> List.sortWith (fun left right -> System.StringComparer.Ordinal.Compare(left, right)) keys
+            then
                 invalidOp "EL1 identity completion changed the member order of a failure set"
 
         current

@@ -223,7 +223,7 @@ module internal FailureBinding =
         match inhabitedFailure neverType failureType with
         | None -> Ok(CallFailureReady None)
         | Some _ when not covered ->
-            Error(diagnostic "SEM410" tree range $"call to failing {description} requires try, catch or attempt")
+            Error(diagnostic "SEM416" tree range $"call to failing {description} requires try, catch or attempt")
         | Some _ when captureFailure -> Ok(CallFailureReady(Some BoundCapture))
         | Some source ->
             match ambientFailure with

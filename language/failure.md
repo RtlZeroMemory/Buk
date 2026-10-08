@@ -45,7 +45,7 @@ may leave here. Its operand is either a failing call, an expression containing
 failing calls (one `try` covers every failing call in its operand), or a
 `Result` value (the existing re-entry form below). A failing call that is
 neither handled by `catch`, materialized by `attempt`, nor covered by `try` is
-rejected with a machine-applicable fix. `try await op` awaits and then
+rejected (SEM416) with a machine-applicable fix (CAN019). `try await op` awaits and then
 propagates. It obeys these edge rules
 ([decision D12](../development/decision-log.md#language-decisions)):
 
@@ -59,6 +59,10 @@ propagates. It obeys these edge rules
 - A `try` inside a closure body propagates to that closure's own callable
   failure contract, never to the enclosing function. The enclosing function
   observes the failure only where it calls the closure.
+- A `for` loop whose iterator's `Next` can fail is marked `try for` (or
+  `try await for`). The marker covers only the loop's own `Next` edges; body
+  calls need their own marker ([iteration](iteration.md),
+  [decision EI-TRY-FOR](../development/decision-log.md#2026-10-08-era1-integration-001-integration-decisions)).
 
 The remaining marker gates are settled by
 [D-2026-10-07-13](../development/decision-log.md#2026-10-07-worker-c-derive-and-propagation-gates-d-2026-10-07-13).

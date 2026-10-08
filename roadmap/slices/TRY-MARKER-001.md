@@ -35,6 +35,11 @@ source. Buk already marks mutation (`change`), transfer (`take`) and suspension
     raised inside the catch arms propagates;
   - `try await op` awaits and then propagates;
   - `await try` is rejected as meaningless.
+- A `for` loop whose iterator's `Next` can fail is marked `try for`
+  (`try await for` for the async form). The marker covers only the loop's own
+  `Next` edges, not its body. CAN019 inserts it, and CAN020 removes it over a
+  `Next` proven `fails Never` (decision EI-TRY-FOR, decided by the owner on
+  8 October 2026, during ERA1-INTEGRATION-001).
 - Edge rules stated in `language/failure.md` (decision D12, ratified by the
   owner):
   - `try f()` where `f(): Result[A, E1] fails E2` covers the call's failure

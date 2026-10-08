@@ -758,6 +758,10 @@ module internal StorageBinding =
     // source classification and payload ownership facts. Direct places avoid a
     // temporary owner; other sources are evaluated once into a hidden binding.
     // The ordinary driver binds this syntax, including all cleanup/use admission.
+    // A `try for` loop's marker covers exactly the desugared Next call: it becomes
+    // an ordinary `try` over that call, located at the statement's leading `try`,
+    // so coverage, conversion and the CAN020 redundancy proof stay the one `try`
+    // owner's. The body is bound outside it and keeps its own markers.
     let forStatements
         (locals: System.Collections.Generic.IReadOnlyDictionary<string, LocalBinding>)
         alreadyIterator
@@ -765,6 +769,7 @@ module internal StorageBinding =
         pattern
         source
         body
+        tryMarked
         range
         =
         let token kind text =
@@ -832,6 +837,8 @@ module internal StorageBinding =
                 [],
                 range
             )
+
+        let next = if tryMarked then TryExpression(next, range) else next
 
         let condition =
             IsExpression(next, false, CasePattern(None, Some(token Identifier "Some"), [ pattern ], range), range)

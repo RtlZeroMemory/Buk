@@ -4435,6 +4435,7 @@ module internal HirExpressionVerification =
                 expression condition
                 |> Result.bind (fun () -> verifyFailureStatements ambient body)
             | HirLoop(body, _)
+            | HirAwaitFor(body, _)
             | HirBlock(body, _) -> verifyFailureStatements ambient body
             | HirDefer _ -> Ok()
             | _ -> Ok())

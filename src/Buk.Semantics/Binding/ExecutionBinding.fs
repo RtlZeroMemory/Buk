@@ -480,7 +480,9 @@ module internal ExecutionBinding =
                 validateAwaitExpression owner awaitFor None tail
             // Every other form (scalar operations, closure captures, callback scopes,
             // disjoint element access) checks the calls among its operands.
-            | _ -> BoundFlow.expressionChildren expression |> List.iter (validateAwaitExpression owner awaitFor None)
+            | _ ->
+                BoundFlow.expressionChildren expression
+                |> List.iter (validateAwaitExpression owner awaitFor None)
 
         and validateAwaitStatement owner awaitFor statement =
             match statement with

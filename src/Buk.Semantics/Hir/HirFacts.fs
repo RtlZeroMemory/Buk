@@ -165,6 +165,7 @@ module internal HirFacts =
             && sequenceDivergesWithFacts isNever whenFalse
         | HirWhile({ Kind = HirBooleanConstant true }, body, _)
         | HirLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
+        | HirAwaitFor(body, _)
         | HirBlock(body, _) -> sequenceDivergesWithFacts isNever body
         | _ -> false
 
@@ -752,6 +753,7 @@ module internal HirFacts =
             | HirWhile(condition, body, _) ->
                 sequenceFacts (HirExpressionStatement(condition, condition.Origin) :: body)
             | HirLoop(body, _)
+            | HirAwaitFor(body, _)
             | HirBlock(body, _) -> sequenceFacts body
             | HirUse(_, _, _, value, _) -> expressionFacts value
             | _ -> false, false, []

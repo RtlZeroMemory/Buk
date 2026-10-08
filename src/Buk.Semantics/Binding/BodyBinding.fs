@@ -10085,6 +10085,7 @@ module internal BodyBinding =
                                     outerLocalIds
                                     (borrowedBound subject, heldToken)
                                     isWriteToken
+
                                 registerFieldAliases exclusive pattern
 
                                 heldTokenArms <-
@@ -12164,10 +12165,10 @@ module internal BodyBinding =
                         restoreLocals before
                         bodyState.Errors.Add problem
                         None
-                | AwaitForStatement(pattern, source, body, range) ->
-                    bindStatement loopDepth (ForStatement(pattern, source, body, range))
+                | AwaitForStatement(pattern, source, body, tryMarked, range) ->
+                    bindStatement loopDepth (ForStatement(pattern, source, body, tryMarked, range))
                     |> Option.map (ConcurrencyBinding.awaitFor range canonicalFixCandidates)
-                | ForStatement(pattern, source, body, range) ->
+                | ForStatement(pattern, source, body, tryMarked, range) ->
                     let isRangeOrIteratorType typeId =
                         bodyRangeShape typeId |> Option.isSome
                         || bodyRangeIterShape typeId |> Option.isSome
@@ -12250,6 +12251,7 @@ module internal BodyBinding =
                             pattern
                             source
                             body
+                            tryMarked
                             range
 
                     Some(BoundBlock(bindScopedStatements loopDepth desugared, range))

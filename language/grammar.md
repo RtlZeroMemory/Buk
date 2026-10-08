@@ -182,7 +182,7 @@ binding         = ( "let" | "var" ), pattern, [ ":", type ],
 resource_binding = "use", name, "=", expression, ";" ;
 discard_stmt    = "_", "=", expression, ";" ;
 loop_stmt       = [ label, ":" ], ( "while", expression, block |
-                  [ "await" ], "for", pattern, "in", expression, block |
+                  [ "try" ], [ "await" ], "for", pattern, "in", expression, block |
                   "loop", block ) ;
 return_stmt     = "return", [ expression ], ";" ;
 fail_stmt       = "fail", expression, ";" ;

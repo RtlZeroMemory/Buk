@@ -2121,6 +2121,7 @@ module internal HirTypes =
                 validTransferExpression cleanupOwner false condition
                 && validTransferStatements body
             | HirLoop(body, _)
+            | HirAwaitFor(body, _)
             | HirBlock(body, _) -> validTransferStatements body
             | _ -> true
 
@@ -3579,6 +3580,7 @@ module internal HirTypes =
                 | HirIf(condition, yes, no, _) -> expression condition && all yes && all no
                 | HirWhile(condition, body, _) -> expression condition && all body
                 | HirLoop(body, _)
+                | HirAwaitFor(body, _)
                 | HirBlock(body, _) -> all body
                 | _ -> true
 
@@ -3682,6 +3684,7 @@ module internal HirTypes =
                 | HirIf(condition, yes, no, _) -> empty condition && all yes && all no
                 | HirWhile(condition, body, _) -> empty condition && all body
                 | HirLoop(body, _)
+                | HirAwaitFor(body, _)
                 | HirBlock(body, _) -> all body
                 | _ -> true
 

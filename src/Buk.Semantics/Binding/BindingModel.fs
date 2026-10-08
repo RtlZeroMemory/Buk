@@ -479,9 +479,12 @@ module internal BindingModel =
             expressionMayDiverge condition
             || List.exists statementMayDiverge whenTrue
             || List.exists statementMayDiverge whenFalse
+        // A `try for` loop's own Next failure edge may leave the function.
+        | ForStatement(_, _, _, true, _)
+        | AwaitForStatement(_, _, _, true, _) -> true
         | WhileStatement(condition, body, _)
-        | ForStatement(_, condition, body, _)
-        | AwaitForStatement(_, condition, body, _)
+        | ForStatement(_, condition, body, false, _)
+        | AwaitForStatement(_, condition, body, false, _)
         | ScratchStatement(condition, _, body, _) ->
             expressionMayDiverge condition || List.exists statementMayDiverge body
         | UnsafeStatement(_, body, _)
