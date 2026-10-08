@@ -1,9 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 20:5
-// (point-sensitive reaching stores: the former extra reports were false conflicts)
-// (point-sensitive reaching stores: the former extra reports were false conflicts)
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 18:5
 // (point-sensitive reaching stores: the former extra reports were false conflicts)
 // Twin of tests/borrow-matrix/g2c/carrier-overwrite-copy-kept.buk.
 // G2c twin of q01: a copy taken before the overwrite still holds the first closure, which writes a while s is live.

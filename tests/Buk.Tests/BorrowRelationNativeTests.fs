@@ -3079,6 +3079,78 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
             | result -> failwithf "source-free exchange lost a carried payload loan: %A" result
 
+    // PR69 A10 (decision BP-VIEW-ALIAS-RETENTION): an exported Store retains its taken token
+    // through a match-bound element token of a local MutableSpan alias of its Change array.
+    // With the library's source deleted, the projected retention still lands on the array:
+    // reading the stored token runs (42), and writing the token's source while the array is
+    // read afterwards is SEM202 at the write, as in source (view-alias-retention-source-write).
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free alias-retaining Store keeps its token loan on the array``() =
+        let consumer write =
+            "module Main; import Retain.Model.{Holder,Store,Observe}; export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { S: a.AsMutableSpan() }; var slots: [Holder; 1] = [Holder { S: b.AsMutableSpan() }]; Store(take h.S, change slots); "
+            + write
+            + "return i32.From(Observe(slots[0])); }"
+
+        let valid = consumer ""
+        let root = Helpers.tempKernelSourcePackage valid
+        let library = Path.Combine(root, "retain")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Retain.Model; export struct Holder { S: MutableSpan[u8]; } export func Store(take token: MutableSpan[u8], change slots: [Holder; 1]) { var alias = slots.AsMutableSpan(); let item = match alias.GetMutChecked(0) { .Some(x) => x, .None => trap, }; item.S = token; } export func Observe(holder: Holder): u8 { return match holder.S.GetChecked(0) { .Some(value) => value, .None => 0, }; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"retainmodel\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "retain = { path = \"retain\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "retainmodel" |> Helpers.get, Path.Combine(output, "retainmodel.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes valid) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let written = consumer "a[0] = 7; "
+
+        match
+            Service.compilePublishedSourceFree host (SourceFileId.create 2) (Encoding.UTF8.GetBytes written) bundle
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            let problem = Assert.Single diagnostics
+            Assert.Equal("SEM202", problem.Id)
+            Assert.Equal(written.IndexOf "a[0] = 7", problem.Range.Value.Start)
+        | result -> failwithf "source-free Store lost the retained token loan: %A" result
+
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free interface and split result facts preserve backing``() =
         let consumer =

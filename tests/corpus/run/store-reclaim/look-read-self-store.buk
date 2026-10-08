@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// `b = Pick(b, take y)` reads the old b (Look) inside the panic-free call that produces
+// the new value, which is lowered inline into the store: the old b is reclaimed only after
+// the call completed (6 read from the old list; 7 + 8 from the stored one; 21 constant).
+// Was MIR032 "use of retired local" (A25).
+module Main;
+import Std.Kernel.{Rejected};
+struct Bag { L: List[i32]; Seen: i32; }
+func At(values: List[i32], index: usize): i32
+{
+    return match values.AsSpan().GetChecked(index) { .None => 0, .Some(v) => v, };
+}
+func Pick(old: Bag, take next: List[i32]): Bag { let seen = At(old.L, 1); return Bag { L: take next, Seen: seen }; }
+export func Main(in storage: Allocator): i32
+{
+    var b = Bag { L: List[i32].Create(4) catch { _ => panic, }, Seen: 0 };
+    b.L.Add(5) catch { _ => panic, };
+    b.L.Add(6) catch { _ => panic, };
+    var y = List[i32].Create(4) catch { _ => panic, };
+    y.Add(7) catch { _ => panic, };
+    y.Add(8) catch { _ => panic, };
+    b = Pick(b, take y);
+    return b.Seen + At(b.L, 0) + At(b.L, 1) + 21;
+}

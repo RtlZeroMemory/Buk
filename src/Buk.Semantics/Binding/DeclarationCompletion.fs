@@ -614,8 +614,10 @@ module internal DeclarationCompletion =
                     state.TypeApplicationOrigins.TryAdd(applications[index].TypeId, origin)
                     |> ignore
 
+        // One failure reached through several applications (an expanding template is
+        // found from each of its uses) is reported once at its origin.
         for failure in outcome.Failures do
-            state.Errors.Add(
+            let problem =
                 TypeSyntaxBinding.normalizationProblem
                     state.Tree
                     state.Normalization
@@ -625,7 +627,9 @@ module internal DeclarationCompletion =
                      else
                          Some(state.NormalizationSites.Peek()))
                     failure
-            )
+
+            if not (state.Errors.Contains problem) then
+                state.Errors.Add problem
 
         outcome.Value
 

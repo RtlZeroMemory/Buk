@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// `h = take h with { N: h.N + 1 }` over a storage-owning struct in a loop: the update is
+// formed from the retired old value before the store, ten times, with one final reclaim.
+module Main;
+struct Holder { L: List[i32]; N: i32; }
+export func Main(in storage: Allocator): i32
+{
+    var h = Holder { L: List[i32].Create(1) catch { _ => panic, }, N: 0 };
+    var i = 0;
+    while i < 10
+    {
+        h = take h with { N: h.N + 1 };
+        i = i + 1;
+    }
+    return 32 + h.N;
+}

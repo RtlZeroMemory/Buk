@@ -306,6 +306,11 @@ module internal MirValue =
         | MirInvokeFailure _
         | MirScratchAllocator _ -> []
 
+    /// Whether evaluating a value loads `local` anywhere (through the canonical traversal).
+    let rec readsLocal local (value: MirValue) =
+        value.Kind = MirLoadLocal local
+        || (children value |> List.exists (readsLocal local))
+
     /// A value with static storage: a string constant or a code address. It needs
     /// no caller-owned place to back a borrow of it.
     let isStaticConstant (value: MirValue) =

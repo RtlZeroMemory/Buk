@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS1, RS4): a storage cycle that closes through a generic wrapper (Node holds
+// Wrap[Node], which holds Option[Box[Node]]) is admitted: Wrap[Node] is a member of Node's component, a chain
+// is built and summed, and every node is reclaimed once. Replaces PR69 review A11's
+// fail/borrow-precision/a11-generic-wrapper-recursive-storage (formerly SEM150 once at Node).
+module Main;
+struct Wrap[T] { Inner: Option[Box[T]]; }
+struct Node { Value: i32; Next: Wrap[Node]; }
+
+func Chain(count: i32, in storage: Allocator): Node
+{
+    if count == 1 { return Node { Value: 1, Next: Wrap[Node] { Inner: .None } }; }
+    let next = Box[Node].Create(Chain(count - 1)) catch { _ => panic, };
+    return Node { Value: count, Next: Wrap[Node] { Inner: .Some(take next) } };
+}
+
+func Total(node: Node): i32
+{
+    return match node.Next.Inner { .None => node.Value, .Some(next) => node.Value + Total(next.Get()), };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let chain = Chain(6);
+    return Total(chain) + 21;
+}

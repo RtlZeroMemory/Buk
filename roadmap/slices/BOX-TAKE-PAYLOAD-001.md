@@ -8,7 +8,7 @@
 | Unblocks | disposing of a `Box[MustDrop]`; the generic Box/Shared obligation item of [BORROW-FIX-ROUND-001](BORROW-FIX-ROUND-001.md) |
 | Decisions | WC-04 ruling (status log, R5 ruling 1 and follow-up 1), BA9 |
 | Profile | stdlib-core |
-| Status | landed (BORROW-FIX-ROUND-001, after wave 5); open follow-ups: IntoInner on a temporary Box (interim SEM207), a Box[List] payload (SEM150, BF-G10R2 nested storage), owners holding views as result types (MIR061, pre-existing) |
+| Status | landed (BORROW-FIX-ROUND-001, after wave 5). Follow-ups closed by [BORROW-PRECISION-CLOSEOUT-001](BORROW-PRECISION-CLOSEOUT-001.md) (PR69, decision BP-NESTED-STORAGE): IntoInner on a temporary Box is a computed owner consumed in place (a Box-valued match receiver stays SEM152), and Box payloads that own storage (Box[List], Box[Box], Box storage in user structs and unions) are admitted. Still open: owners holding views as result types (MIR061, pre-existing) |
 
 ## Goal
 
