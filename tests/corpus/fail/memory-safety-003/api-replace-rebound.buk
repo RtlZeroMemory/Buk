@@ -1,10 +1,13 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 19:28
+// expect-error: SEM125 @ 22:15
 // PR69 reverses PR66's acceptance (decision-log entry BP-REPLACE-RECEIVER, proposed): the
 // directly held MutView receiver of Replace is lent by Look under the canonical argument
 // window, as for Set (api-receiver-rebound), so an argument that changes `slot` while
-// the receiver is held is rejected. The run control is api-replace-rebound-sequenced.
+// the receiver is held is rejected. Since K27/K52 the view write runs the one argument
+// rule, so the `change slot` pass is the call-authority conflict (SEM125) that its call
+// twin reports, ahead of the later rebound relation (SEM202 before A13). The run
+// control is api-replace-rebound-sequenced.
 module Main;
 
 func Next(change slot: MutView[u8], take replacement: MutView[u8]): u8 {
