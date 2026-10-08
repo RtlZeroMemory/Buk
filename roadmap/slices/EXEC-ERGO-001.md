@@ -8,7 +8,7 @@
 | Unblocks | ITER-ADAPT-001 ergonomics, synchronous iterator code without `await` |
 | Decisions | D2 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (PR70, bundle ERROR-COMPOSE-001, with the [ERA1 integration](ERA1-INTEGRATION-001.md)) |
 
 ## Goal
 

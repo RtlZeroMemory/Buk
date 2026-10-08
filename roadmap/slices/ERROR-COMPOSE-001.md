@@ -8,7 +8,7 @@
 | Unblocks | ITER-TERMINAL-001, ITER-ADAPT-001 (cross-lane, see the roadmap table) |
 | Decisions | D6 (direction), IT1–IT5 (exact design, ratified by the owner on 24 September 2026), D1, D12 |
 | Profile | stdlib-core |
-| Status | queued (design settled by IT1–IT5; no design gate) |
+| Status | landed (PR70, bundle ERROR-COMPOSE-001, with the [ERA1 integration](ERA1-INTEGRATION-001.md)) |
 
 ## Goal
 

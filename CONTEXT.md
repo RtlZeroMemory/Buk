@@ -15,7 +15,10 @@
 > absorbed by direct owner authorization on 7 October. PR64 landed thunk linkage
 > at `a1a919b3` under delegated D07; the original landed-main case
 > compiled and executed 42, closing OOS-01. PR65 landed review tiers at
-> `4972dbcc` through the strict harness. Current work is the reconciled
+> `4972dbcc` through the strict harness. The
+> [ERA1 integration](roadmap/slices/ERA1-INTEGRATION-001.md) lands PR69, PR67,
+> PR68, PR70, RECURSIVE-STORAGE-001 and CALLABLE-ENV-DROP-001 as one candidate
+> (owner instruction of 8 October). Current work is the reconciled
 > MEMORY-SAFETY-003 remainder; the [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
@@ -56,6 +59,15 @@ record the finite scope and evidence. Linux native execution is not claimed.
 Generic noalloc inference and Rift report adoption stay with
 GENERIC-EFFECT-001.
 
+ERROR-COMPOSE-001 (PR70, with DERIVE-001, TRY-MARKER-001 and EXEC-ERGO-001)
+landed failure sets (`fails A | B`, bare private `fails`), derived `From`,
+`Eq`, `Hash` and `Ord`, the visible `try` marker on every propagating call
+(`try for` over a failing iterator) and `await` elision for Direct calls.
+RECURSIVE-STORAGE-001 landed cleanup for self-owning types, and
+CALLABLE-ENV-DROP-001 landed callable environment reclaim and `must_drop`
+callables. The [integration record](roadmap/assessments/era1-integration-001/integration-record.md)
+holds the conflict decisions and the bugs the wave fixed.
+
 ## Where truth lives
 
 | Question | Owner |
@@ -79,7 +91,7 @@ GENERIC-EFFECT-001.
 | L2: types and data | [NEVER-VALUE-001](roadmap/slices/NEVER-VALUE-001.md) (PR67 landed PATTERN-ALTERNATIVE-001) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) landed with the ERA1 wave) |
+| C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (PR65 review tiers landed; [RECURSIVE-STORAGE-001](roadmap/slices/RECURSIVE-STORAGE-001.md) and [CALLABLE-ENV-DROP-001](roadmap/slices/CALLABLE-ENV-DROP-001.md) landed with the ERA1 wave) |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) (PR63 delivered call anchors and inline arrays) |
 | H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
@@ -87,7 +99,7 @@ GENERIC-EFFECT-001.
 Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the
 priority order, with the [finishing map](roadmap/finishing-map.md) as the big
 picture (decision SQ1). The owner re-enabled parallel work (decision SQ2);
-wave 3 and the borrow stories/fix round through PR60 have landed. PR61 landed the RR45 and loaded timeout closeout at `3ea58608`; PR62 landed the nested tuple/match prerequisite at `50b43756`. PR63 landed INFER-CALL-ANCHOR-001 including the owner-authorized inline arrays at `0cbfa430`. PR64 landed CALLABLE-THUNK-LINK-001 at `a1a919b3` under delegated D07 (no passing S3 receipt); its original landed-main case is `ok`, compile0/native42, closing OOS-01. PR65 landed REVIEW-TIERS-001 at `4972dbcc`; MEMORY-SAFETY-003 is current. Subsequent slices use the restored strict gates. The table above names each lane's first
+wave 3 and the borrow stories/fix round through PR60 have landed. PR61 landed the RR45 and loaded timeout closeout at `3ea58608`; PR62 landed the nested tuple/match prerequisite at `50b43756`. PR63 landed INFER-CALL-ANCHOR-001 including the owner-authorized inline arrays at `0cbfa430`. PR64 landed CALLABLE-THUNK-LINK-001 at `a1a919b3` under delegated D07 (no passing S3 receipt); its original landed-main case is `ok`, compile0/native42, closing OOS-01. PR65 landed REVIEW-TIERS-001 at `4972dbcc`. The ERA1 integration (ERA1-INTEGRATION-001) lands PR69, PR67, PR68, PR70, RECURSIVE-STORAGE-001 and CALLABLE-ENV-DROP-001 together; MEMORY-SAFETY-003 is current. Subsequent slices use the restored strict gates. The table above names each lane's first
 queued slice; the roadmap's Delivery order sets cross-lane priority.
 The owner's rulings of 25 September 2026 (OG1,
 OD1–OD10, OC1–OC14, OD2b, SQ1, SQ2) and of 26 September 2026 (SX1, LA1,

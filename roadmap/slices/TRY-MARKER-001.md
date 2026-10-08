@@ -8,7 +8,7 @@
 | Unblocks | readable failure paths; failure-site tooling becomes optional polish |
 | Decisions | D1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (PR70, bundle ERROR-COMPOSE-001, with the [ERA1 integration](ERA1-INTEGRATION-001.md)) |
 
 ## Goal
 

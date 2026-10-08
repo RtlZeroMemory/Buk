@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM385 @ 10:131
+// The twin of run/failure-set-completed-callable-member: a member whose callable reading
+// differs (`.SharedFrom(value)` without the environment) is a different member, so A's
+// set does not fit B's and the missing member is named with its completed reading.
+module Main;
+struct Cell { V: i32; }
+union Wrap[T] { Held(T) }
+func A(flag: bool): i32 fails Wrap[func(View[Cell]): View[Cell]] | i32 { if flag { fail 1; } return 40; }
+func B(flag: bool): i32 fails i32 | Wrap[func(value: View[Cell]): View[Cell] [relation result = .SharedFrom(value)]] { return try A(flag) + 2; }
+export func Main(): i32 { return B(false) catch { _ => 1, }; }

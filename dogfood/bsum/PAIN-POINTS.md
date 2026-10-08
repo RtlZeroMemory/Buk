@@ -31,9 +31,9 @@ open.
 
 ## Language and boilerplate
 
-| # | Pain point | Workaround in bsum | Owner |
-| --- | --- | --- | --- |
-| 14 | An application error union plus one `From` conformance per case. | `BsumError` and two `conform … to From` blocks in `src/main.buk`. | [DERIVE-001](../../roadmap/slices/DERIVE-001.md), [ERROR-COMPOSE-001](../../roadmap/slices/ERROR-COMPOSE-001.md). Fallible `Main` landed in SYNTAX-ERGO-001, but bsum keeps its explicit catches and exit mappings (D-2026-10-07-24), so it does not close this row. |
+No open entries. Entry 14 (an application error union with one `From`
+conformance per case) closed with ERROR-COMPOSE-001: bsum's `Run` and
+`Summarize` declare `fails ConsoleError | AllocError` instead.
 
 ## Tooling
 

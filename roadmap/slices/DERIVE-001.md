@@ -8,7 +8,7 @@
 | Unblocks | HASH-001, HASHMAP-001 keys, error-union ergonomics, a later derive slice for `Clone` and `Format` (not yet filed) |
 | Decisions | D4 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (PR70, bundle ERROR-COMPOSE-001, with the [ERA1 integration](ERA1-INTEGRATION-001.md)) |
 
 ## Goal
 
