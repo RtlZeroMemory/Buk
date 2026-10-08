@@ -204,7 +204,8 @@ each construct one normal job, not from adding expression sugar.
 | --- | --- |
 | arbitrary/open Boolean control or early exit | `if` / `else` |
 | closed algebraic branching | `match` |
-| construct/select a value from alternatives | `match` |
+| select a value by Boolean policy | value `if` with `else` |
+| construct/select an algebraic value | `match` |
 | test exactly one refutable pattern | `is` inside `if`/`while` |
 | Iterator traversal | `for` / `await for` |
 | precondition loop | `while` |
@@ -212,22 +213,22 @@ each construct one normal job, not from adding expression sugar.
 | explicit loop/function exit | `break` / `continue` / `return` |
 | tiny one-expression function | `= expression;` |
 
-`if` remains statement control. `match` remains the general value-producing and
-algebraic branch. `is` remains the one-case refinement tool. Multi-statement
+`if` provides Boolean statement control and value selection with `else`.
+`match` provides exhaustive algebraic branching and value selection. `is` remains the one-case refinement tool. Multi-statement
 functions keep explicit `return`. Unit functions succeed by reaching the end;
 a terminal empty `return;` is noncanonical unless an earlier explicit exit is
 needed.
 
 Buk does not currently admit general block-tail values, `if let`, `while let`,
-`let else`, standalone guard, generator/yield control, or an `if` expression.
+`let else`, standalone guard, or generator/yield control.
 The admitted `is not` extension only lets a standalone `if` export positive
 pattern bindings after an all-exiting body; its `while`, match-guard, compound,
 `else`, and value-position forms remain rejected.
 Generator/yield now has an accepted future [contract](generators.md), separately
 gated from current admission; the other exclusions are unchanged.
 Value `if`, value-position blocks in `if`/`match` branches, `_ = expression;`
-and fallible `Main` are ratified design (see the ratified changes above) and
-become admitted source when implemented. General block-tail values stay
+and fallible `Main` are admitted source under their canonical owners and
+bounded implementation evidence. General block-tail values stay
 rejected.
 
 ### 2.1 Objective canonical rewrites
@@ -640,7 +641,7 @@ This reconciliation explicitly rejects:
 - subjective functional-style compiler warnings;
 - removing/depowering HKT, meta, FFI, unsafe, colorless async, or projection.
 
-Value `if` and value blocks in `if`/`match` branches are ratified design; the
+Value `if` and value blocks in `if`/`match` branches are implemented; the
 rejection of universal tail-valued statement blocks above is unchanged.
 
 ## 11. Implementation boundary

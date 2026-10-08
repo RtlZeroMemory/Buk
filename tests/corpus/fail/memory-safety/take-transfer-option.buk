@@ -3,7 +3,7 @@
 // expect-error: SEM202 @ 13:5
 // A transferred view stored in an Option payload keeps its loan (H-04 matrix cell).
 module Main;
-import Std.Kernel.{Option};
+
 func IdX(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
 func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 export func Main(): i32

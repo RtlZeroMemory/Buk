@@ -9,7 +9,7 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Inner(change seen: i32, in storage: Allocator) fails i32
@@ -17,11 +17,11 @@ func Inner(change seen: i32, in storage: Allocator) fails i32
     var local = 0;
     Consume(take Scope[i32](1, |inner| {
         match inner.Spawn(|| Store(change local, 42)) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };
-    }, in: storage)) catch { _ => Ignore(), };
+    }, in: storage)) catch { _ => {}, };
     seen = local;
 }
 func Run(in storage: Allocator): i32 fails AllocError

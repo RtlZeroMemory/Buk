@@ -4,7 +4,7 @@
 // Set replaces an obligation-free owner and reclaims the retired buffer.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError
 {

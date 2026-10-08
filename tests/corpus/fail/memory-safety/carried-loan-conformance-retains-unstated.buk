@@ -5,7 +5,7 @@
 // that states the retention: here the slot states none, so the conformance does not
 // refine it (the ruling's rule 2).
 module Main;
-import Std.Kernel.{Option};
+
 interface Keeper { func Keep(change self, take s: Span[u8]); }
 struct Holder { Last: Option[Span[u8]]; }
 conform Holder to Keeper

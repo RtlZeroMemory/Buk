@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM155 @ 11:73
+// A binding captured by a defer inside a value block stays pinned for the rest of the block.
+module Main;
+@must_drop struct Res { V: i32; @cleanup func Close(take self) {} }
+func Eat(take r: Res) { r.Close(); }
+func Note(r: Res) { }
+export func Main(): i32
+{
+    let flag = true;
+    let v = if flag { use r = Res { V: 1 }; defer { Note(r); } Eat(take r); 1 } else { 0 };
+    return v + 41;
+}

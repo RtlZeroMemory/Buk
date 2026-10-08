@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// deps: Std.Kernel
+module Main;
+import Std.Kernel.{Range, RangeIter};
+
+struct Empty {}
+func Make(): Empty { return Empty {}; }
+func Read(item: Empty): i32 { return 42; }
+export func Main(): i32
+{
+    let item = Empty {};
+    if Read(item) != 42 { return 1; }
+    if Read(Make()) != 42 { return 2; }
+    if Read(Empty {}) != 42 { return 3; }
+    if Read((Empty {})) != 42 { return 4; }
+    let flag = false;
+    if flag {}
+    while flag {}
+    for _ in 0..0 {}
+    return match flag { true => 1, false => 42, };
+}

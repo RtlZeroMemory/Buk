@@ -11,6 +11,8 @@ A designed API in a topic document is not automatically executable.
 | Intent | Normal spelling / rule | Exact owner |
 | --- | --- | --- |
 | Immutable / mutable local | `let value: T = expression;` / `var value: T = expression;`; omit a redundant local type | [Syntax](syntax.md) |
+| Named text | `const Title: StringView = "title";` at module or inherent scope; one literal only | [Types](types.md#text-constants) |
+| Discard | `_ = expression;` only with a proof of no MustDrop obligation | [Control](control-patterns.md) |
 | Named semantic number | `const BufferBytes: usize = 4096;`; Std names numeric policy/units | [Std standard](../development/buk-stdlib-code-standards.md) |
 | Parameter / field | `value: T` / `Field: T;`, including declarations with defaults | [Grammar](grammar.md) |
 | Function result | `func Read(value: T): U fails E { return result; }`; Unit omits its result annotation | [Syntax](syntax.md) |
@@ -19,7 +21,7 @@ A designed API in a topic document is not automatically executable.
 | Method receiver | `value.Method()`; self/change self/take self is declared by the method | [Ownership](ownership.md) |
 | Optional data | Match Option; use contextual `.None` and `.Some(value)` when the expected type uniquely fixes the sum | [Inference](inference.md) |
 | Typed failure | Declare the domain; same-domain failure propagates; catch handles, attempt makes Result data | [Failure](failure.md) |
-| Value selection | Exhaustive match; if is currently statement control | [Control](control-patterns.md) |
+| Value selection | Value `if` for Boolean policy; exhaustive `match` for algebraic partitioning | [Control](control-patterns.md) |
 | Storage destination | `in storage: Allocator` at the boundary, `in: arena` at selection; forward the one destination internally | [Memory](memory-allocation.md) |
 | Bounded lexical storage | `scratch Capacity as temp { ... }`; no fallback or escape | [Memory](memory-allocation.md) |
 | Resource fallback | `use file = File.OpenRead(path);`; successful consuming Finish is distinct from cleanup | [Ownership](ownership.md) |
@@ -47,6 +49,8 @@ Containers capture their selected resource policy once. Storage reclamation
 alone does not perform semantic element cleanup.
 
 Result is ordinary success/error data. Option is presence/absence data.
+Both names come from the authenticated Std.Kernel prelude when that package is
+in the dependency graph; omit redundant imports of those identities.
 Neither requires wrapping every ordinary function. Avoid forwarding catches
 that merely repeat the enclosing error domain.
 
@@ -75,7 +79,7 @@ are admitted source within the bounds their capability rows record. Callable
 result relations remain designed; do not emit their syntax before the capability
 ledger records them as implemented. Value `if` and value blocks follow the
 [ratified conditional-expression rules](control-patterns.md#conditional-expressions-and-value-blocks)
-and are likewise not emitted before their ledger row is implemented. There is no
+and are implemented with the bounded evidence in their capability row. There is no
 general tail block, ternary, local using declaration, universal propagation
 token, automatic resource destructor tier or Operation.Map.
 

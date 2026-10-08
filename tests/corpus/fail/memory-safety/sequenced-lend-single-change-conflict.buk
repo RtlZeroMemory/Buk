@@ -4,7 +4,7 @@
 // A returned exclusive view keeps the changed source unavailable.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 struct Buffer
 {

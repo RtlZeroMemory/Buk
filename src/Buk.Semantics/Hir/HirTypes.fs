@@ -1350,6 +1350,58 @@ module internal HirTypes =
             && (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty)))
 
 
+    let rec patternSpaceWithFacts builtins (definitions: Map<TypeId, HirTypeDefinition>) projectedType typeId =
+        match PatternCoverage.scalarSpace builtins typeId with
+        | ScalarSpace _ as scalar -> scalar
+        | _ when typeId = builtins.Bool -> BooleanSpace
+        | _ ->
+            match Map.tryFind typeId definitions with
+            | Some { Kind = HirView payload }
+            | Some { Kind = HirMutView payload } -> patternSpaceWithFacts builtins definitions projectedType payload
+            | Some definition when definition.Kind = HirUnion || definition.Kind = HirEnum ->
+                CaseSpace(
+                    definition.Cases
+                    |> List.map (fun case ->
+                        { CaseId = case.CaseId
+                          Name = case.Name
+                          Payload = case.Fields |> List.map (fun field -> projectedType typeId field.Type) })
+                )
+            | Some definition when
+                definition.Kind = HirStruct
+                || definition.Kind = HirViewStruct
+                || (match definition.Kind with
+                    | HirTuple _ -> true
+                    | _ -> false)
+                ->
+                ProductSpace(
+                    definition.Name,
+                    (match definition.Kind with
+                     | HirTuple _ -> true
+                     | _ -> false),
+                    definition.Fields
+                    |> List.map (fun field ->
+                        { FieldId = field.FieldId
+                          Name = field.Name
+                          Type = projectedType typeId field.Type })
+                )
+            | _ -> OpenSpace
+
+    let patternResidueFreeWithFacts builtins (definitions: Map<TypeId, HirTypeDefinition>) isCopy subjectType pattern =
+        match Map.tryFind subjectType definitions with
+        | Some definition when not definition.MustDropRoot ->
+            let freeCases =
+                definition.Cases
+                |> List.filter (fun case -> case.Fields |> List.forall (fun field -> isCopy field.Type))
+                |> List.map (fun case -> CoverCase(case.CaseId, case.Fields |> List.map (fun _ -> CoverAny)))
+
+            PatternCoverage.missing
+                ignore
+                (patternSpaceWithFacts builtins definitions (fun _ field -> field))
+                subjectType
+                (HirPattern.coverage pattern :: freeCases)
+            |> Option.isNone
+        | _ -> false
+
     let rec completeOwnerPatternWithFacts
         (
             builtins: BuiltinTypes,
@@ -1375,6 +1427,8 @@ module internal HirTypes =
 
         match pattern with
         | HirBinding _ -> true
+        | HirAlternativePattern members ->
+            List.forall (completeOwnerPattern cleanupOwner allowRootCleanup subjectType) members
         | HirWildcard
         | HirScalarPattern _
         | HirBooleanPattern _ -> dispositionCopy subjectType
@@ -1434,7 +1488,8 @@ module internal HirTypes =
         match pattern with
         | HirBinding _ when not (dispositionCopy subjectType) -> true
         | HirProductPattern _
-        | HirCasePattern _ when not (dispositionCopy subjectType) ->
+        | HirCasePattern _
+        | HirAlternativePattern _ when not (dispositionCopy subjectType) ->
             completeOwnerPattern cleanupOwner true subjectType pattern
         | _ -> false
 
@@ -1599,6 +1654,38 @@ module internal HirTypes =
                         && (definition.Fields
                             |> List.filter (fun candidate -> candidate.FieldId <> field)
                             |> List.forall (fun candidate -> dispositionCopy candidate.Type)))))
+        | _ -> false
+
+
+    // A tuple binding (`let (a, b) = pair;`) declares one binding per field of its
+    // hidden tuple local and then retires that local without dropping it. The
+    // retirement is admitted only directly after declarations that project every
+    // field of that local exactly once; MIR's aggregate retirement authenticates the
+    // same shape. `preceding` lists the earlier statements of the list, latest first.
+    let tupleBindingRetirement
+        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (preceding: HirStatement list)
+        (value: HirExpression)
+        =
+        match value.Kind, Map.tryFind value.Type typeDefinitions with
+        | HirTransfer(true, None, { Kind = HirLocal tuple }), Some({ Kind = HirTuple _ } as definition) ->
+            let fieldIds = definition.Fields |> List.map _.FieldId
+
+            let projected =
+                preceding
+                |> List.truncate fieldIds.Length
+                |> List.choose (function
+                    | HirLocalDeclaration(_,
+                                          _,
+                                          { Kind = HirField({ Kind = HirLocal root
+                                                              Type = rootType },
+                                                            field) },
+                                          _) when root = tuple && rootType = value.Type -> Some field
+                    | _ -> None)
+
+            not fieldIds.IsEmpty
+            && projected.Length = fieldIds.Length
+            && Set.ofList projected = Set.ofList fieldIds
         | _ -> false
 
 
@@ -1857,42 +1944,26 @@ module internal HirTypes =
         | HirCatch(value, _, handler, _) ->
             validTransferExpression cleanupOwner false value
             && validTransferExpression cleanupOwner false handler
+        // A value block's statements are validated as statements. Its tail is the
+        // block's result, moved into it as the binder's ordinary transfer (a return-like
+        // position), so the tail admits that transfer.
+        | HirBlockValue(statements, tail) ->
+            validTransferStatementsWithFacts
+                (builtins,
+                 exactCleanupOwners,
+                 opaqueRepresentationTakes,
+                 takeParameterLocals,
+                 fields,
+                 fixedArrays,
+                 typeDefinitions,
+                 copyBounds)
+                cleanupOwner
+                statements
+            && validTransferExpression cleanupOwner true tail
         | _ -> true
 
 
-    // A tuple binding (`let (a, b) = pair;`) declares one binding per field of its
-    // hidden tuple local and then retires that local without dropping it. The
-    // retirement is admitted only directly after declarations that project every
-    // field of that local exactly once; MIR's aggregate retirement authenticates the
-    // same shape. `preceding` lists the earlier statements of the list, latest first.
-    let tupleBindingRetirement
-        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
-        (preceding: HirStatement list)
-        (value: HirExpression)
-        =
-        match value.Kind, Map.tryFind value.Type typeDefinitions with
-        | HirTransfer(true, None, { Kind = HirLocal tuple }), Some({ Kind = HirTuple _ } as definition) ->
-            let fieldIds = definition.Fields |> List.map _.FieldId
-
-            let projected =
-                preceding
-                |> List.truncate fieldIds.Length
-                |> List.choose (function
-                    | HirLocalDeclaration(_,
-                                          _,
-                                          { Kind = HirField({ Kind = HirLocal root
-                                                              Type = rootType },
-                                                            field) },
-                                          _) when root = tuple && rootType = value.Type -> Some field
-                    | _ -> None)
-
-            not fieldIds.IsEmpty
-            && projected.Length = fieldIds.Length
-            && Set.ofList projected = Set.ofList fieldIds
-        | _ -> false
-
-
-    let rec validTransferStatementsWithFacts
+    and validTransferStatementsWithFacts
         (
             builtins: BuiltinTypes,
             exactCleanupOwners: Set<TypeId>,
@@ -3010,9 +3081,10 @@ module internal HirTypes =
                        |> List.collect (fun arm ->
                            (arm.Condition |> Option.toList |> List.collect closedTargetsExpression)
                            @ closedTargetsExpression arm.Value))
+                | HirBlockValue(statements, tail) -> deferredTargets statements @ closedTargetsExpression tail
                 | _ -> []
 
-            let rec deferredTargets statements =
+            and deferredTargets statements =
                 statements
                 |> List.collect (function
                     | HirLocalDeclaration(_, _, value, _)
@@ -3394,6 +3466,9 @@ module internal HirTypes =
                 | HirAttempt(operand, _, _, _, _)
                 | HirTryResult(operand, _, _, _, _, _, _, _) -> nested operand
                 | HirCatch(operand, _, handler, _) -> nested operand && nested handler
+                | HirBlockValue(statements, tail) ->
+                    (statements |> List.collect HirExpression.statementRoots |> List.forall nested)
+                    && nested tail
                 | _ -> true
 
             match value.Kind with
@@ -3452,7 +3527,45 @@ module internal HirTypes =
             | HirAttempt(value, _, _, _, _)
             | HirTryResult(value, _, _, _, _, _, _, _) -> opaquePacks value
             | HirCatch(value, _, handler, _) -> opaquePacks value @ opaquePacks handler
+            | HirBlockValue(statements, tail) -> (statements |> List.collect statementPacks) @ opaquePacks tail
             | _ -> []
+
+        // A return inside a value block is checked as a return (blockReturns); its
+        // pack is not an operand of the enclosing statement.
+        and statementPacks statement =
+            match statement with
+            | HirReturn(_, { Kind = HirOpaquePack(_, nested) }, _) -> opaquePacks nested
+            | _ ->
+                HirExpression.statementParts statement
+                |> List.collect (function
+                    | HirPart.Expression value -> opaquePacks value
+                    | HirPart.Statement nested -> statementPacks nested)
+
+        // The returns nested in the value blocks of a statement's operands.
+        let rec blockReturns statement =
+            let rec inExpression (value: HirExpression) =
+                match value.Kind with
+                | HirBlockValue(statements, tail) -> (statements |> List.collect inStatement) @ inExpression tail
+                | _ ->
+                    HirExpression.parts value
+                    |> List.collect (function
+                        | HirPart.Expression nested -> inExpression nested
+                        | HirPart.Statement _ -> [])
+
+            and inStatement statement =
+                match statement with
+                | HirReturn _ -> statement :: blockReturns statement
+                | _ ->
+                    blockReturns statement
+                    @ (HirExpression.statementParts statement
+                       |> List.collect (function
+                           | HirPart.Statement nested -> inStatement nested
+                           | HirPart.Expression _ -> []))
+
+            HirExpression.statementParts statement
+            |> List.collect (function
+                | HirPart.Expression value -> inExpression value
+                | HirPart.Statement _ -> [])
 
         let rec validOpaqueStatement functionId statement =
             let empty value = opaquePacks value |> List.isEmpty
@@ -3464,32 +3577,38 @@ module internal HirTypes =
                 program.OpaqueInterfaces
                 |> List.tryFind (fun opaque -> opaque.FunctionId = functionId)
 
-            match statement with
-            | HirReturn(_, ({ Kind = HirOpaquePack _ } as value), _) ->
-                opaquePacks value = [ value.Type ]
-                && (Map.tryFind value.Type opaqueByType
-                    |> Option.exists (fun opaque -> opaque.FunctionId = functionId))
-            | HirReturn(_, value, _) -> owned.IsNone && empty value
-            | HirLocalDeclaration(_, _, value, _)
-            | HirAssignment(_, value, _)
-            | HirExpressionStatement(value, _)
-            | HirUse(_, _, _, value, _) -> empty value
-            | HirFieldAssignment(target, value, _) -> empty target && empty value
-            | HirIf(condition, yes, no, _) -> empty condition && all yes && all no
-            | HirWhile(condition, body, _) -> empty condition && all body
-            | HirLoop(body, _)
-            | HirBlock(body, _) -> all body
-            | _ -> true
+            let ownValid =
+                match statement with
+                | HirReturn(_, ({ Kind = HirOpaquePack _ } as value), _) ->
+                    opaquePacks value = [ value.Type ]
+                    && (Map.tryFind value.Type opaqueByType
+                        |> Option.exists (fun opaque -> opaque.FunctionId = functionId))
+                | HirReturn(_, value, _) -> owned.IsNone && empty value
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirUse(_, _, _, value, _) -> empty value
+                | HirFieldAssignment(target, value, _) -> empty target && empty value
+                | HirIf(condition, yes, no, _) -> empty condition && all yes && all no
+                | HirWhile(condition, body, _) -> empty condition && all body
+                | HirLoop(body, _)
+                | HirBlock(body, _) -> all body
+                | _ -> true
+
+            ownValid
+            && (blockReturns statement |> List.forall (validOpaqueStatement functionId))
 
         let rec directOpaqueReturns statements =
             statements
-            |> List.collect (function
-                | HirReturn(_, { Kind = HirOpaquePack _ }, _) -> [ () ]
-                | HirIf(_, yes, no, _) -> directOpaqueReturns yes @ directOpaqueReturns no
-                | HirWhile(_, body, _)
-                | HirLoop(body, _)
-                | HirBlock(body, _) -> directOpaqueReturns body
-                | _ -> [])
+            |> List.collect (fun statement ->
+                directOpaqueReturns (blockReturns statement)
+                @ (match statement with
+                   | HirReturn(_, { Kind = HirOpaquePack _ }, _) -> [ () ]
+                   | HirIf(_, yes, no, _) -> directOpaqueReturns yes @ directOpaqueReturns no
+                   | HirWhile(_, body, _)
+                   | HirLoop(body, _)
+                   | HirBlock(body, _) -> directOpaqueReturns body
+                   | _ -> []))
 
         let invalidOpaquePackOrigins =
             (allBodies

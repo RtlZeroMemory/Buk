@@ -8,14 +8,14 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func Set(change value: i32) { value = 40; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Keep(value: i32): i32 { return value; }
 func SpawnSet(change scope: ThreadScope[i32], change value: i32) fails i32
 {
     match scope.Spawn(|| Set(change value)) {
-        .Started => Ignore(),
+        .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
     };

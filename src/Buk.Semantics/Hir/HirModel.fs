@@ -146,6 +146,20 @@ type HirPattern =
     | HirBooleanPattern of bool
     | HirCasePattern of TypeId * CaseId * HirPattern list
     | HirProductPattern of TypeId * (FieldId * HirPattern) list
+    | HirAlternativePattern of HirPattern list
+
+// HIR's coverage adapter preserves the same pattern algebra as the binder.
+[<RequireQualifiedAccess>]
+module HirPattern =
+    let rec coverage =
+        function
+        | HirWildcard
+        | HirBinding _ -> CoverAny
+        | HirScalarPattern(_, lower, upper) -> CoverInterval(ScalarPattern.key lower, ScalarPattern.key upper)
+        | HirBooleanPattern value -> CoverBoolean value
+        | HirCasePattern(_, case, payload) -> CoverCase(case, List.map coverage payload)
+        | HirProductPattern(_, fields) -> CoverProduct(fields |> List.map (fun (field, child) -> field, coverage child))
+        | HirAlternativePattern members -> CoverAlternative(List.map coverage members)
 
 type HirMatchArm =
     { Pattern: HirPattern
@@ -198,6 +212,7 @@ and HirExpressionKind =
     | HirField of HirExpression * FieldId
     | HirSumCase of TypeId * CaseId * HirExpression list
     | HirMatch of HirExpression * LocalId * HirMatchArm list * LocalId
+    | HirBlockValue of HirStatement list * HirExpression
     | HirIs of HirExpression * LocalId * HirPattern * LocalId * bool
     | HirFail of LocalId * HirExpression * TypeId * HirCallFailure
     | HirCatch of HirExpression * LocalId * HirExpression * LocalId
@@ -212,6 +227,22 @@ and HirExpression =
     { Kind: HirExpressionKind
       Type: TypeId
       Origin: TextRange }
+
+and HirStatement =
+    | HirLocalDeclaration of LocalId * bool * HirExpression * TextRange
+    | HirAssignment of LocalId * HirExpression * TextRange
+    | HirFieldAssignment of HirExpression * HirExpression * TextRange
+    | HirExpressionStatement of HirExpression * TextRange
+    | HirReturn of LocalId * HirExpression * TextRange
+    | HirIf of HirExpression * HirStatement list * HirStatement list * TextRange
+    | HirWhile of HirExpression * HirStatement list * TextRange
+    | HirLoop of HirStatement list * TextRange
+    | HirBreak of TextRange
+    | HirContinue of TextRange
+    | HirDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
+    | HirUse of CleanupId * LocalId * CleanupTarget * HirExpression * TextRange
+    | HirAwaitFor of HirStatement list * TextRange
+    | HirBlock of HirStatement list * TextRange
 
 // HIR's operator adapter onto the canonical PrimitiveEffect table (BA4); OwnershipAgreementTests
 // checks that it agrees with BoundOperation and MirOperation on every operator.
@@ -359,6 +390,40 @@ type HirUnsafeCallSite =
       Origin: TextRange
       Reason: string }
 
+/// One immediate structural part of a HIR node: an operand expression or, for a
+/// value block and a compound statement, a nested statement.
+[<RequireQualifiedAccess>]
+type HirPart =
+    | Expression of HirExpression
+    | Statement of HirStatement
+
+// What this module is:
+// HirValueIf is the one HIR encoding of a value `if c { a } else { b }`.
+// What it does:
+// Recognizes `match true { true if c => a, _ => b }` and returns its condition and arms.
+// Why and how:
+// The binder emits this shape for a value `if` and binds `c` as an ordinary condition
+// (it may retire owners; both branches see its effects). Every later phase that gives
+// the condition statement-`if` semantics (HIR ownership and cleanup verification, MIR
+// lowering) recognizes it here. A source `match` guard cannot retire (SEM126), so the
+// shape written by hand only ever carries a non-retiring condition.
+[<RequireQualifiedAccess>]
+module HirValueIf =
+    let tryParts (subject: HirExpression) (arms: HirMatchArm list) =
+        if subject.Kind = HirBooleanConstant true && arms.Length = 2 then
+            let yes, no = arms[0], arms[1]
+
+            if
+                yes.Pattern = HirBooleanPattern true
+                && no.Pattern = HirWildcard
+                && no.Condition.IsNone
+            then
+                yes.Condition |> Option.map (fun condition -> condition, yes, no)
+            else
+                None
+        else
+            None
+
 // What this module is:
 // HirExpression is the structural child view of raw HIR expressions.
 // What it does:
@@ -368,8 +433,33 @@ type HirUnsafeCallSite =
 // or interpreting calls, ownership or effects.
 [<RequireQualifiedAccess>]
 module HirExpression =
-    let children (expression: HirExpression) =
+    let rec statementRoots =
+        function
+        | HirLocalDeclaration(_, _, value, _)
+        | HirAssignment(_, value, _)
+        | HirExpressionStatement(value, _)
+        | HirReturn(_, value, _)
+        | HirUse(_, _, _, value, _) -> [ value ]
+        | HirFieldAssignment(target, value, _) -> [ target; value ]
+        | HirIf(condition, yes, no, _) ->
+            condition :: (List.collect statementRoots yes @ List.collect statementRoots no)
+        | HirWhile(condition, body, _) -> condition :: List.collect statementRoots body
+        | HirLoop(body, _)
+        | HirAwaitFor(body, _)
+        | HirBlock(body, _) -> List.collect statementRoots body
+        | HirBreak _
+        | HirContinue _
+        | HirDefer _ -> []
+
+    /// The immediate parts of an expression, in one exhaustive case split. A value
+    /// block yields its statements as statements (never flattened into their
+    /// expressions) and then its tail, so a walker that owns statement facts
+    /// (declarations, writes, cleanups, exits) routes them through its statement case.
+    let parts (expression: HirExpression) =
+        let expressions values = List.map HirPart.Expression values
+
         match expression.Kind with
+        | HirBlockValue(statements, tail) -> List.map HirPart.Statement statements @ [ HirPart.Expression tail ]
         | HirTransfer(_, _, value)
         | HirPass(_, _, _, _, value)
         | HirOpaquePack(_, value)
@@ -379,7 +469,9 @@ module HirExpression =
         | HirField(value, _)
         | HirIs(value, _, _, _, _)
         | HirFail(_, value, _, _)
-        | HirAwait(_, value) -> [ value ]
+        | HirAwait(_, value)
+        | HirAttempt(value, _, _, _, _)
+        | HirTryResult(value, _, _, _, _, _, _, _) -> [ HirPart.Expression value ]
         | HirCall(_, _, _, values)
         | HirStructuredCallbackScope(_, values)
         | HirBoxCreate(_, _, values)
@@ -387,38 +479,61 @@ module HirExpression =
         | HirAtomicOperation(_, _, values)
         | HirIntegerNamed(_, values)
         | HirFixedArray values
-        | HirSumCase(_, _, values) -> values
-        | HirCallableCall(callable, _, _, values) -> callable :: values
-        | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
+        | HirSumCase(_, _, values) -> expressions values
+        | HirCallableCall(callable, _, _, values) -> expressions (callable :: values)
         | HirClosedThunk(_, captures, _, _)
-        | HirProduct(_, captures) -> captures |> List.map snd
+        | HirProduct(_, captures) -> captures |> List.map (snd >> HirPart.Expression)
+        | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _)
         | HirListReserve(left, right, _)
-        | HirBinary(left, _, right) -> [ left; right ]
-        | HirListAdd(_, first, second, _, _, _, _) -> [ first; second ]
-        | HirSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
+        | HirBinary(left, _, right)
+        | HirListAdd(_, left, right, _, _, _, _)
+        | HirCatch(left, _, right, _) -> expressions [ left; right ]
+        | HirSmallListSet(first, second, third, _, _, _, _) -> expressions [ first; second; third ]
         | HirMatch(subject, _, arms, _) ->
             subject
             :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
-        | HirCatch(value, _, handler, _) -> [ value; handler ]
-        | HirAttempt(value, _, _, _, _) -> [ value ]
-        | HirTryResult(value, _, _, _, _, _, _, _) -> [ value ]
-        | _ -> []
+            |> expressions
+        | HirConstantParameter _
+        | HirAssociatedConstant _
+        | HirInt32Constant _
+        | HirInt64Constant _
+        | HirUnsignedConstant _
+        | HirStringConstant _
+        | HirBooleanConstant _
+        | HirUnitConstant
+        | HirLocal _
+        | HirFunctionAddress _
+        | HirInterfaceMethodAddress _
+        | HirScratchAllocator _
+        | HirPanic
+        | HirTrap -> []
 
-type HirStatement =
-    | HirLocalDeclaration of LocalId * bool * HirExpression * TextRange
-    | HirAssignment of LocalId * HirExpression * TextRange
-    | HirFieldAssignment of HirExpression * HirExpression * TextRange
-    | HirExpressionStatement of HirExpression * TextRange
-    | HirReturn of LocalId * HirExpression * TextRange
-    | HirIf of HirExpression * HirStatement list * HirStatement list * TextRange
-    | HirWhile of HirExpression * HirStatement list * TextRange
-    | HirLoop of HirStatement list * TextRange
-    | HirBreak of TextRange
-    | HirContinue of TextRange
-    | HirDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
-    | HirUse of CleanupId * LocalId * CleanupTarget * HirExpression * TextRange
-    | HirAwaitFor of HirStatement list * TextRange
-    | HirBlock of HirStatement list * TextRange
+    /// The expression-only view of `parts`: every nested operand once, with a value
+    /// block's statements reduced to their root expressions (statement facts dropped).
+    let children (expression: HirExpression) =
+        parts expression
+        |> List.collect (function
+            | HirPart.Statement statement -> statementRoots statement
+            | HirPart.Expression operand -> [ operand ])
+
+    /// The immediate parts of a statement, shallow: its own operand expressions
+    /// and its directly nested statements, in source order.
+    let statementParts statement =
+        match statement with
+        | HirLocalDeclaration(_, _, value, _)
+        | HirAssignment(_, value, _)
+        | HirExpressionStatement(value, _)
+        | HirReturn(_, value, _)
+        | HirUse(_, _, _, value, _) -> [ HirPart.Expression value ]
+        | HirFieldAssignment(target, value, _) -> [ HirPart.Expression target; HirPart.Expression value ]
+        | HirIf(condition, yes, no, _) -> HirPart.Expression condition :: List.map HirPart.Statement (yes @ no)
+        | HirWhile(condition, body, _) -> HirPart.Expression condition :: List.map HirPart.Statement body
+        | HirLoop(body, _)
+        | HirAwaitFor(body, _)
+        | HirBlock(body, _) -> List.map HirPart.Statement body
+        | HirBreak _
+        | HirContinue _
+        | HirDefer _ -> []
 
 type HirParameter =
     { LocalId: LocalId
@@ -980,6 +1095,7 @@ type HirProgram =
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       MainFunctionId: FunctionId option
+      EntryFailureReports: Map<FunctionId, EntryFailureReport>
       CExports: (FunctionId * string) list
       Types: HirTypeDefinition list
       // The declaring module of each named type: a source type's module record (MD1), an imported

@@ -5,7 +5,7 @@
 // inferred contract states no retention, so writing the source between two writes
 // builds (the coordinator's ruling: retention is inferred from the body).
 module Main;
-import Std.Kernel.{Option};
+
 struct Recorder
 {
     Last: Option[Span[u8]];

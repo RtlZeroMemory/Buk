@@ -249,6 +249,42 @@ type ExpressionInferenceTests() =
         reject
             $"module Main; func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R {{ return second(first(input)); }} export func Main(): i32 {{ let result = Chain(second: |ignored| 42, first: |item| {{ {body} }}, input: 1); return result; }}"
 
+    // A value `if` shares the match join; its diagnostics name the `if` the user wrote
+    // and a branch mismatch reports expected and found (PR67 review P7).
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``value if diagnostics name the if and report expected and found``() =
+        let problems source =
+            match Helpers.bind source with
+            | Ok _ -> failwith "admitted"
+            | Error problems -> problems |> List.map (fun problem -> problem.Id, problem.Message)
+
+        let annotated =
+            problems "module Main; export func Main(): i32 { let c: i32 = if true { 1 } else { false }; return c; }"
+
+        Assert.Contains(
+            ("SEM064", "if branches must have the same result type: expected 'i32', found 'bool'"),
+            annotated
+        )
+
+        let condition =
+            problems "module Main; export func Main(): i32 { return if 5 { 1 } else { 2 }; }"
+
+        Assert.Contains(("SEM061", "if condition must be bool"), condition)
+
+        let matched =
+            problems
+                "module Main; export func Main(): i32 { let c: i32 = match true { true => 1, false => false, }; return c; }"
+
+        Assert.Contains(
+            matched,
+            fun (id, message) ->
+                id = "SEM064"
+                && message.StartsWith "match arms must have the same result type: expected"
+        )
+
+        for _, message in annotated @ condition do
+            Assert.DoesNotContain("match", message)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``conflicting whole call evidence points to the call with a conflict reason``() =
         let source =

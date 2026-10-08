@@ -1,0 +1,17 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+struct Holder { Token: MutableSpan[i32]; }
+func Count(holder: Holder, flag: bool): usize
+{
+    let chosen = if flag { let alias = holder.Token; alias } else { holder.Token };
+    return chosen.Count();
+}
+export func Main(): i32
+{
+    var values = [42, 0];
+    let holder = Holder { Token: values.AsMutableSpan() };
+    if Count(holder, true) != 2 or Count(holder, false) != 2 { return 1; }
+    values[1] = 9;
+    return values[0];
+}

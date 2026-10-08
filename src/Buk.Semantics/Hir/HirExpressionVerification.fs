@@ -19,6 +19,7 @@ type internal HirBodyVerificationContext =
       AllocatorConstrainedTypes: Set<TypeId>
       CopyBoundTypes: CopyBounds<TypeId>
       TypeParameters: Set<TypeId>
+      LoopDepth: int
       ApplicationTemplates: Map<FunctionId, HirFunctionTemplate>
       Applications: Map<TypeId, HirTypeApplication>
       ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
@@ -107,6 +108,8 @@ module internal HirExpressionVerification =
         | HirCatch(created, _, handler, _) ->
             freshUseInitializer isCopy containsLocal created
             && (expressionStops handler || fresh handler)
+        // A value block yields its tail.
+        | HirBlockValue(_, tail) -> fresh tail
         | _ -> false
 
     // A fresh product's projected write token is consumed by exact-cover
@@ -128,12 +131,14 @@ module internal HirExpressionVerification =
         | HirBinding(_, true, _) -> true
         | HirCasePattern(_, _, payload) -> payload |> List.exists patternHasTake
         | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasTake)
+        | HirAlternativePattern members -> List.exists patternHasTake members
         | _ -> false
 
     let private patternExtractsPayloadTake pattern =
         match pattern with
         | HirCasePattern _
-        | HirProductPattern _ -> patternHasTake pattern
+        | HirProductPattern _
+        | HirAlternativePattern _ -> patternHasTake pattern
         | _ -> false
 
     let importedBodyWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
@@ -200,6 +205,30 @@ module internal HirExpressionVerification =
         else
             match pattern with
             | HirWildcard -> Ok locals
+            | HirAlternativePattern(first :: second :: rest) ->
+                let rec modes =
+                    function
+                    | HirBinding(local, take, _) -> [ local, take ]
+                    | HirCasePattern(_, _, children) -> List.collect modes children
+                    | HirProductPattern(_, fields) -> List.collect (snd >> modes) fields
+                    | HirAlternativePattern(first :: _) -> modes first
+                    | _ -> []
+
+                verifyPattern subjectType locals first
+                |> Result.bind (fun expected ->
+                    let expectedModes = modes first |> List.sort
+
+                    (Ok expected, second :: rest)
+                    ||> List.fold (fun result member' ->
+                        result
+                        |> Result.bind (fun _ ->
+                            verifyPattern subjectType locals member'
+                            |> Result.bind (fun actual ->
+                                if actual = expected && (modes member' |> List.sort) = expectedModes then
+                                    Ok expected
+                                else
+                                    Error
+                                        "HIR014 alternative patterns disagree on binding identity, type or take mode"))))
             | HirBinding(local, _, _) when not (Map.containsKey local locals) ->
                 Ok(Map.add local (subjectType, false) locals)
             | HirScalarPattern(typeId, lower, upper) when
@@ -441,6 +470,7 @@ module internal HirExpressionVerification =
         let many values = values |> List.collect capturedFailures
 
         match expression.Kind with
+        | HirBlockValue(statements, tail) -> many (List.collect HirExpression.statementRoots statements @ [ tail ])
         | HirCall(_, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
         | HirInterfaceCall(_, _, _, Some failureType, Some HirCapture, arguments, _) -> failureType :: many arguments
         | HirCallableCall(callable, Some failureType, Some HirCapture, arguments) ->
@@ -605,6 +635,150 @@ module internal HirExpressionVerification =
             Map.tryFind field context.Fields
             |> Option.bind (fun (fieldOwner, fieldType) -> if fieldOwner = owner then Some(owner, fieldType) else None))
 
+
+    let rec expressionRoot (expression: HirExpression) =
+        let expressionRoot = expressionRoot
+
+        match expression.Kind with
+        | HirLocal local -> Some local
+        | HirField(receiver, _) -> expressionRoot receiver
+        | _ -> None
+
+
+    let rec retiresLocalWithFacts (context: HirBodyVerificationContext) local (expression: HirExpression) =
+        let builtins = context.Builtins
+        let fixedArrays = context.FixedArrays
+        let typeDefinitions = context.TypeDefinitions
+
+        // Copy under the body's proven bounds (GC4): the binder's and HIR ownership's one fact.
+        let dispositionCopy typeId =
+            HirTypes.dispositionCopyUnderWithFacts
+                (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
+                typeId
+
+        let expressionRoot = expressionRoot
+        let retiresLocal = retiresLocalWithFacts (context)
+
+        let any values =
+            values |> List.exists (retiresLocal local)
+
+        match expression.Kind with
+        | HirTransfer(true, _, operand)
+        | HirPass(_, Take, true, _, operand) -> expressionRoot operand = Some local
+        | HirCall(_, _, _, values)
+        | HirBoxCreate(_, _, values)
+        | HirInterfaceCall(_, _, _, _, _, values, _)
+        | HirSumCase(_, _, values) -> any values
+        | HirTransfer(_, _, value)
+        | HirOpaquePack(_, value)
+        | HirErasedPack(_, _, value)
+        | HirPass(_, _, _, _, value)
+        | HirUnary(_, value)
+        | HirField(value, _)
+        | HirIs(value, _, _, _, _) -> retiresLocal local value
+        | HirBinary(left, _, right) -> retiresLocal local left || retiresLocal local right
+        | HirProduct(_, fields) -> fields |> List.exists (snd >> retiresLocal local)
+        | HirFixedArray values -> any values
+        | HirFixedArrayRepeat(value, _) -> retiresLocal local value
+        | HirMatch(subject, _, arms, _) ->
+            retiresLocal local subject
+            || (arms
+                |> List.exists (fun arm ->
+                    arm.Condition |> Option.exists (retiresLocal local)
+                    || retiresLocal local arm.Value))
+        | HirFail(_, value, _, _)
+        | HirAttempt(value, _, _, _, _) -> retiresLocal local value
+        | HirTryResult(value, _, _, _, _, _, _, _) ->
+            retiresLocal local value
+            || (not (dispositionCopy value.Type) && expressionRoot value = Some local)
+        | HirCatch(value, _, handler, _) -> retiresLocal local value || retiresLocal local handler
+        | HirBlockValue(statements, tail) ->
+            (statements |> List.collect HirExpression.statementRoots |> any)
+            || retiresLocal local tail
+        | _ -> false
+
+
+    // The cleanup-action predicate (HirCallContracts.cleanupActionSafe) over this body's facts:
+    // a defer action or `@cleanup` body is infallible, noalloc, no_panic and no_trap.
+    let cleanupActionSafeWithFacts (context: HirBodyVerificationContext) functionId =
+        let infallible =
+            HirCallContracts.infallibleBodyWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.ApplicationTemplates,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.BodiesById,
+                context.Builtins,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.InfallibleBodyCache,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.Fields,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.FunctionApplicationsById,
+                context.ImportedFunctionsById,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape,
+                context.TypeDefinitions
+            )
+
+        let effectSafe =
+            HirCallContracts.effectBodySafeWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.ApplicationTemplates,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.BodiesById,
+                context.Builtins,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.EffectBodySafeCache,
+                context.Fields,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.FunctionApplicationsById,
+                context.ImportedFunctionsById,
+                context.InterfaceMethods,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape,
+                context.TypeDefinitions
+            )
+
+        let exitSafe =
+            HirCallContracts.bodyExitSafeWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.ApplicationTemplates,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.BodiesById,
+                context.BodyExitSafeCache,
+                context.Builtins,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.Fields,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.FunctionApplicationsById,
+                context.ImportedFunctionsById,
+                context.InterfaceMethods,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape,
+                context.TypeDefinitions
+            )
+
+        HirCallContracts.cleanupActionSafe infallible effectSafe exitSafe functionId
 
     let rec verifyExpressionWithFacts
         (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
@@ -3056,6 +3230,26 @@ module internal HirExpressionVerification =
                         |> List.tryFind Result.isError
                         |> Option.defaultValue (Ok())
                     | _ -> Error "HIR016 invalid sum construction"
+            | HirBlockValue(statements, tail) ->
+                match verifyingBody with
+                | None -> Error "HIR004 value block requires an enclosing body"
+                | Some body ->
+                    verifyStatementsWithFacts
+                        (context, usedUnsafeCalls, verifyingBody)
+                        body.ResultType
+                        body.FailureType
+                        locals
+                        context.LoopDepth
+                        statements
+                    |> Result.bind (fun inner ->
+                        if
+                            sequenceDivergesWithFacts (HirTypes.isNeverWithFacts (program, typeDefinitions)) statements
+                        then
+                            Ok()
+                        elif tail.Type <> expression.Type then
+                            Error "HIR017 value block tail has the wrong type"
+                        else
+                            verifyExpression inner tail)
             | HirMatch(subject, subjectLocal, arms, resultLocal) when
                 subjectLocal <> resultLocal
                 && not (isBox subject.Type)
@@ -3069,21 +3263,10 @@ module internal HirExpressionVerification =
                 let scalarCoverage () =
                     let space = PatternCoverage.scalarSpace builtins
 
-                    let rec coverage pattern =
-                        match pattern with
-                        | HirWildcard
-                        | HirBinding _ -> CoverAny
-                        | HirScalarPattern(_, lower, upper) ->
-                            CoverInterval(ScalarPattern.key lower, ScalarPattern.key upper)
-                        | HirBooleanPattern value -> CoverBoolean value
-                        | HirCasePattern(_, caseId, payload) -> CoverCase(caseId, payload |> List.map coverage)
-                        | HirProductPattern(_, fields) ->
-                            CoverProduct(fields |> List.map (fun (fieldId, field) -> fieldId, coverage field))
-
                     let rows =
                         arms
                         |> List.filter (fun arm -> arm.Condition.IsNone)
-                        |> List.map (fun arm -> coverage arm.Pattern)
+                        |> List.map (fun arm -> HirPattern.coverage arm.Pattern)
 
                     match space subject.Type with
                     | ScalarSpace _ when (PatternCoverage.missing ignore space subject.Type rows).IsSome ->
@@ -3539,6 +3722,7 @@ module internal HirExpressionVerification =
             | HirBinding(_, true, _) -> true
             | HirCasePattern(_, _, payload) -> payload |> List.exists patternHasTake
             | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasTake)
+            | HirAlternativePattern members -> List.exists patternHasTake members
             | _ -> false
 
         let rec subjectRoot (candidate: HirExpression) =
@@ -3583,148 +3767,7 @@ module internal HirExpressionVerification =
             | _ -> verifyExpression locals condition |> Result.map (fun () -> locals)
 
 
-    let rec expressionRoot (expression: HirExpression) =
-        let expressionRoot = expressionRoot
-
-        match expression.Kind with
-        | HirLocal local -> Some local
-        | HirField(receiver, _) -> expressionRoot receiver
-        | _ -> None
-
-
-    let rec retiresLocalWithFacts (context: HirBodyVerificationContext) local (expression: HirExpression) =
-        let builtins = context.Builtins
-        let fixedArrays = context.FixedArrays
-        let typeDefinitions = context.TypeDefinitions
-
-        // Copy under the body's proven bounds (GC4): the binder's and HIR ownership's one fact.
-        let dispositionCopy typeId =
-            HirTypes.dispositionCopyUnderWithFacts
-                (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
-                typeId
-
-        let expressionRoot = expressionRoot
-        let retiresLocal = retiresLocalWithFacts (context)
-
-        let any values =
-            values |> List.exists (retiresLocal local)
-
-        match expression.Kind with
-        | HirTransfer(true, _, operand)
-        | HirPass(_, Take, true, _, operand) -> expressionRoot operand = Some local
-        | HirCall(_, _, _, values)
-        | HirBoxCreate(_, _, values)
-        | HirInterfaceCall(_, _, _, _, _, values, _)
-        | HirSumCase(_, _, values) -> any values
-        | HirTransfer(_, _, value)
-        | HirOpaquePack(_, value)
-        | HirErasedPack(_, _, value)
-        | HirPass(_, _, _, _, value)
-        | HirUnary(_, value)
-        | HirField(value, _)
-        | HirIs(value, _, _, _, _) -> retiresLocal local value
-        | HirBinary(left, _, right) -> retiresLocal local left || retiresLocal local right
-        | HirProduct(_, fields) -> fields |> List.exists (snd >> retiresLocal local)
-        | HirFixedArray values -> any values
-        | HirFixedArrayRepeat(value, _) -> retiresLocal local value
-        | HirMatch(subject, _, arms, _) ->
-            retiresLocal local subject
-            || (arms
-                |> List.exists (fun arm ->
-                    arm.Condition |> Option.exists (retiresLocal local)
-                    || retiresLocal local arm.Value))
-        | HirFail(_, value, _, _)
-        | HirAttempt(value, _, _, _, _) -> retiresLocal local value
-        | HirTryResult(value, _, _, _, _, _, _, _) ->
-            retiresLocal local value
-            || (not (dispositionCopy value.Type) && expressionRoot value = Some local)
-        | HirCatch(value, _, handler, _) -> retiresLocal local value || retiresLocal local handler
-        | _ -> false
-
-
-    // The cleanup-action predicate (HirCallContracts.cleanupActionSafe) over this body's facts:
-    // a defer action or `@cleanup` body is infallible, noalloc, no_panic and no_trap.
-    let cleanupActionSafeWithFacts (context: HirBodyVerificationContext) functionId =
-        let infallible =
-            HirCallContracts.infallibleBodyWithFacts (
-                context.ActiveAssociatedSubstitutions,
-                context.ApplicationTemplates,
-                context.Applications,
-                context.ApplicationsByKey,
-                context.AssociatedSlots,
-                context.BodiesById,
-                context.Builtins,
-                context.CallableTypesById,
-                context.CallableTypesByShape,
-                context.InfallibleBodyCache,
-                context.Constructors,
-                context.DeclaredTypeDefinitions,
-                context.Fields,
-                context.FixedArrays,
-                context.FixedArraysByKey,
-                context.FunctionApplicationsById,
-                context.ImportedFunctionsById,
-                context.Program,
-                context.TupleTypesById,
-                context.TupleTypesByShape,
-                context.TypeDefinitions
-            )
-
-        let effectSafe =
-            HirCallContracts.effectBodySafeWithFacts (
-                context.ActiveAssociatedSubstitutions,
-                context.ApplicationTemplates,
-                context.Applications,
-                context.ApplicationsByKey,
-                context.AssociatedSlots,
-                context.BodiesById,
-                context.Builtins,
-                context.CallableTypesById,
-                context.CallableTypesByShape,
-                context.Constructors,
-                context.DeclaredTypeDefinitions,
-                context.EffectBodySafeCache,
-                context.Fields,
-                context.FixedArrays,
-                context.FixedArraysByKey,
-                context.FunctionApplicationsById,
-                context.ImportedFunctionsById,
-                context.InterfaceMethods,
-                context.Program,
-                context.TupleTypesById,
-                context.TupleTypesByShape,
-                context.TypeDefinitions
-            )
-
-        let exitSafe =
-            HirCallContracts.bodyExitSafeWithFacts (
-                context.ActiveAssociatedSubstitutions,
-                context.ApplicationTemplates,
-                context.Applications,
-                context.ApplicationsByKey,
-                context.AssociatedSlots,
-                context.BodiesById,
-                context.BodyExitSafeCache,
-                context.Builtins,
-                context.CallableTypesById,
-                context.CallableTypesByShape,
-                context.Constructors,
-                context.DeclaredTypeDefinitions,
-                context.Fields,
-                context.FixedArrays,
-                context.FixedArraysByKey,
-                context.FunctionApplicationsById,
-                context.ImportedFunctionsById,
-                context.InterfaceMethods,
-                context.Program,
-                context.TupleTypesById,
-                context.TupleTypesByShape,
-                context.TypeDefinitions
-            )
-
-        HirCallContracts.cleanupActionSafe infallible effectSafe exitSafe functionId
-
-    let rec verifyStatementsWithFacts
+    and verifyStatementsWithFacts
         (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
         (resultType: TypeId)
         (failureType: TypeId option)
@@ -3799,13 +3842,13 @@ module internal HirExpressionVerification =
         let sequenceDiverges = sequenceDivergesWithFacts isNeverType
 
         let verifyCondition =
-            verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
+            verifyConditionWithFacts ({ context with LoopDepth = loopDepth }, usedUnsafeCalls, verifyingBody)
 
         let verifyExpression =
-            verifyExpressionWithFacts (context, usedUnsafeCalls, verifyingBody)
+            verifyExpressionWithFacts ({ context with LoopDepth = loopDepth }, usedUnsafeCalls, verifyingBody)
 
         let verifyStatements =
-            verifyStatementsWithFacts (context, usedUnsafeCalls, verifyingBody)
+            verifyStatementsWithFacts ({ context with LoopDepth = loopDepth }, usedUnsafeCalls, verifyingBody)
 
         let rec containsLocal (expression: HirExpression) =
             let any values = values |> List.exists containsLocal
@@ -3840,6 +3883,7 @@ module internal HirExpressionVerification =
             | HirAttempt(value, _, _, _, _) -> containsLocal value
             | HirCatch(value, _, handler, _) -> containsLocal value || containsLocal handler
             | HirAwait(_, value) -> containsLocal value
+            | HirBlockValue(_, tail) -> containsLocal tail
             | _ -> false
 
         let rec fieldRoot (expression: HirExpression) =
@@ -4234,6 +4278,9 @@ module internal HirExpressionVerification =
         | HirProduct(_, fields) -> fields |> List.map snd |> many
         | HirFixedArray values -> many values
         | HirFixedArrayRepeat(value, _) -> verifyFailureExpression ambient allowCapture value
+        | HirBlockValue(statements, tail) ->
+            verifyFailureStatementsWithFacts context verifyingFunctionId ambient allowCapture statements
+            |> Result.bind (fun () -> verifyFailureExpression ambient allowCapture tail)
         | HirMatch(subject, _, arms, _) ->
             verifyFailureExpression ambient allowCapture subject
             |> Result.bind (fun () ->
@@ -4266,10 +4313,11 @@ module internal HirExpressionVerification =
         | _ -> Ok()
 
 
-    let rec verifyFailureStatementsWithFacts
+    and verifyFailureStatementsWithFacts
         (context: HirBodyVerificationContext)
         verifyingFunctionId
         ambient
+        allowCapture
         statements
         =
         let capturedFailure = capturedFailureWithFacts (context)
@@ -4278,10 +4326,11 @@ module internal HirExpressionVerification =
             verifyFailureExpressionWithFacts (context) verifyingFunctionId
 
         let verifyFailureStatements =
-            verifyFailureStatementsWithFacts (context) verifyingFunctionId
+            fun ambient statements ->
+                verifyFailureStatementsWithFacts context verifyingFunctionId ambient allowCapture statements
 
         let expression value =
-            verifyFailureExpression ambient false value
+            verifyFailureExpression ambient allowCapture value
 
         statements
         |> List.map (function

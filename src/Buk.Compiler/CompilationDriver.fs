@@ -61,7 +61,7 @@ type internal CompilationDriver
     let generic =
         let lower =
             match scope with
-            | RetainedPhases _ -> Pipeline.lowerWithReuseAndWork checkWork previousMir builtins
+            | RetainedPhases _ -> Pipeline.lowerWithReuseWithWork checkWork previousMir builtins
             | PhysicalPhases _ -> Pipeline.lowerWithWork checkWork builtins
 
         demand "MirGeneric" "mir-lower" (fun () -> hir () |> Result.map lower) Pipeline.fingerprint

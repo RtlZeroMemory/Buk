@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM202 @ 12:5
+// A token lent through a block-local holder alias keeps its loan on the original
+// storage for the whole use of the value-if result; writing the storage meanwhile conflicts.
+module Main;
+struct Holder { Token: MutableSpan[i32]; }
+export func Main(): i32
+{
+    var values = [42, 0];
+    let outer = Holder { Token: values.AsMutableSpan() };
+    let chosen = if values.Count() == 2 { let alias = outer.Token; alias } else { outer.Token };
+    values[1] = 9;
+    return i32.Truncate(chosen.Count()) + 40;
+}

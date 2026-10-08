@@ -143,6 +143,40 @@ type NativeDogfoodTests() =
         Assert.Equal<byte>(Encoding.UTF8.GetBytes expectedOutput, output.ToArray())
         Assert.Equal("", error)
 
+    // OD8 idiom gate (PRELUDE-RESULT-001) until the S3 idiom gate exists: no
+    // first-party module outside Std.Kernel names a prelude identity in a Kernel
+    // import. Std.Kernel declares them, so its own package imports are not prelude.
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``first-party sources omit redundant prelude imports``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let preludeImport =
+            RegularExpressions.Regex(@"import\s+Std\.Kernel\.\{[^}]*\b(Option|Result)\b")
+
+        // Two module fixtures import a prelude name on purpose: they pin that an explicit
+        // import and the prelude coexist (no SEM364) and that a sibling's explicit Result import
+        // and the prelude name share one identity. The canonical repair source is F#, not .buk.
+        let intentional =
+            set
+                [ "tests/corpus/run/modules-prelude-without-import/src/maybe.buk"
+                  "tests/corpus/run/modules-attempt-result-unimported/src/wrap.buk" ]
+
+        let offenders =
+            [ Path.Combine(repository, "lib")
+              Path.Combine(repository, "dogfood")
+              Path.Combine(repository, "tests") ]
+            |> List.collect (fun root -> Directory.GetFiles(root, "*.buk", SearchOption.AllDirectories) |> List.ofArray)
+            |> List.filter (fun path ->
+                let relative = Path.GetRelativePath(repository, path).Replace('\\', '/')
+
+                not (relative.StartsWith "lib/Std.Kernel/")
+                && not (intentional.Contains relative)
+                && not (relative.Split('/') |> Array.contains ".buk")
+                && not (relative.Split('/') |> Array.exists (fun part -> part = "bin" || part = "obj"))
+                && preludeImport.IsMatch(File.ReadAllText path))
+
+        Assert.Empty offenders
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``Rift compares differently chunked native reads and propagates late failure``(fault: bool) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory

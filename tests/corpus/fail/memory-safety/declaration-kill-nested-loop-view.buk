@@ -3,7 +3,7 @@
 // expect-error: SEM202 @ 25:17
 // An outer carrier keeps an inner-loop view live across later trips (H-03 without a split).
 module Main;
-import Std.Kernel.{Option};
+
 func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 export func Main(): i32
 {

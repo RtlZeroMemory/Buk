@@ -7,7 +7,7 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func Store(change target: i32, value: i32) { target = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
@@ -17,7 +17,7 @@ func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0,
 func Helper(change scope: ThreadScope[i32], values: Span[i32]) fails i32
 {
     match scope.Spawn([take values] || { let v = First(values); }) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
     };

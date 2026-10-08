@@ -39,6 +39,7 @@ module internal ProjectionDeclarations =
         | BoundInt64Constant value -> Ok(Int64ConstantContract value)
         | BoundUnsignedConstant value -> Ok(UnsignedConstantContract value)
         | BoundBooleanConstant value -> Ok(BooleanConstantContract value)
+        | BoundStringConstant value -> Ok(TextConstantContract value)
         | BoundUnitConstant -> Ok UnitConstantContract
         | BoundUnary(BoundIntegerConvert _, { Kind = BoundUnsignedConstant value }) when flagsType expression.Type ->
             Ok(UnsignedConstantContract value)
@@ -141,6 +142,7 @@ module internal ProjectionDeclarations =
             | BoundBinding _ -> true
             | BoundCasePattern(_, _, payload) -> List.exists patternHasBinding payload
             | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasBinding)
+            | BoundAlternativePattern members -> List.exists patternHasBinding members
             | _ -> false
 
         let rec patternTakes pattern =
@@ -148,10 +150,12 @@ module internal ProjectionDeclarations =
             | BoundBinding(_, true, _) -> true
             | BoundCasePattern(_, _, payload) -> List.exists patternTakes payload
             | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternTakes)
+            | BoundAlternativePattern members -> List.exists patternTakes members
             | _ -> false
 
         let rec addCaseTake (access: Buk.Semantics.OpaqueAccess) pattern =
             match pattern with
+            | BoundAlternativePattern members -> List.fold addCaseTake access members
             | BoundCasePattern(typeId, caseId, payload) ->
                 let application = Map.tryFind typeId source.Applications
 
@@ -267,6 +271,7 @@ module internal ProjectionDeclarations =
                 | None -> access
 
             match value.Kind with
+            | BoundBlockValue(statements, tail) -> expression (List.fold statement access statements) tail
             | BoundProduct(typeId, fields) ->
                 let access =
                     fields |> List.fold (fun access (_, value) -> nested access value) access
@@ -377,7 +382,7 @@ module internal ProjectionDeclarations =
                             addCaseTake access arm.Pattern)
                     access
 
-        let rec statement (access: Buk.Semantics.OpaqueAccess) item =
+        and statement (access: Buk.Semantics.OpaqueAccess) item =
             match item with
             | BoundLocalDeclaration(_, _, value, _)
             | BoundAssignment(_, value, _)

@@ -1,0 +1,23 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+union Choice { A(i32), B(i32), C }
+struct Point { Value: i32; }
+func Select(choice: Choice): i32
+{
+    return match choice { .A(value) | .B(value) => value, .C => 0, };
+}
+export func Main(): i32
+{
+    if Select(Choice.A(20)) + Select(Choice.B(22)) != 42 { return 1; }
+    let tuple = match (false, true) { (false | true, true) => 42, (_, false) => 1, };
+    if tuple != 42 { return 2; }
+    let product = match Point { Value: 2 } { Point { Value: 1 | 2 } => 42, _ => 1, };
+    if product != 42 { return 3; }
+    let byte: u8 = 200;
+    let exhaustive = match byte { 0..=127 | 128..=255 => 42, };
+    if exhaustive != 42 { return 4; }
+    if byte is not 0..=127 | 128..=255 { return 5; }
+    return 42;
+}

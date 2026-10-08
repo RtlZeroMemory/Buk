@@ -1,0 +1,31 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+@must_drop struct Resource
+{
+    Counter: MutableSpan[i32];
+    @cleanup func Close(take self)
+    {
+        unsafe "Counter holds one live i32 throughout this scope"
+        {
+            let pointer = self.Counter.AsPointer();
+            pointer.Write(pointer.Read().WrappingAdd(1));
+        }
+    }
+}
+// Guarded and alternative tests whose last variant cannot fail run while a cleanup is armed.
+func Pick(take counter: MutableSpan[i32], a: i32, b: i32): i32
+{
+    use held = Resource { Counter: counter };
+    let wild = match a { _ if a == 1 => 10, _ => 0, };
+    let pair = match (a, b) { (v, 9) | (9, v) if v == 1 => 0, (v, 2) | (2, v) if v == 1 => 30 + v, _ => 0, };
+    let last = if (a, b) is (v, 7) | (_, v) { v / 2 } else { 0 };
+    return wild + pair + last;
+}
+export func Main(): i32
+{
+    var counts = [0];
+    let picked = Pick(take counts.AsMutableSpan(), 1, 2);
+    if counts[0] != 1 { return 1; }
+    return picked;
+}

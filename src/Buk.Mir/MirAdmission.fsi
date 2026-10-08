@@ -17,8 +17,9 @@ type MirReuseFacts
 module internal MirAdmission =
     val lowerWithWork: (unit -> unit) -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
     val lower: BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
+    val lowerWithReuse: MirReuseFacts option -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
 
-    val lowerWithReuse:
+    val lowerWithReuseWithWork:
         (unit -> unit) -> MirReuseFacts option -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
 
     val contracts: MirBody<SemanticGenericState> -> ContractTable

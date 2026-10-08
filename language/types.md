@@ -310,6 +310,27 @@ kind. The [S01 inventory](../roadmap/history/s01-const-index-acceptance.md) reco
 values, associated defaults and required extents. S15 admits flags enums under
 CORE-BITS-001; inherent Cases/Count occupy this same member namespace.
 
+## Text constants
+
+Module and inherent constants admit `const Name: StringView = "literal";`.
+The annotation is required and the initializer is exactly one string literal,
+with the ordinary escape set. References, calls, concatenation, conditionals
+and other initializers are rejected. Local StringView constants and
+interface/conformance associated text constants remain outside this scope.
+
+The bytes have static backing, with no relation to local or parameter storage.
+Uses normalize to the same literal in concrete and generic bodies. A generic
+nominal owner may declare an invariant text constant; every valid application
+or alias selects that same value. Visibility and authenticated owner/member
+identity follow ordinary constants; an exported inherent constant requires an
+exported owner.
+
+Exported values are part of PublicContractHash. Private text reached only by
+an exported generic body is embedded in its capsule without exposing the
+private declaration: editing it changes the capsule/body identity and consumer
+specializations, while leaving the public contract hash unchanged. A private
+literal reached by no exported body affects neither public contract nor capsule.
+
 ## Integer operations amendment
 
 [2026-09-14 assessment](../roadmap/history/fable-design-reassessment-2026-09-14.md#p1--real-omission-materially-underestimated-implementation),

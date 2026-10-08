@@ -718,6 +718,11 @@ type BoundPattern =
     | BoundBooleanPattern of bool
     | BoundCasePattern of TypeId * CaseId * BoundPattern list
     | BoundProductPattern of TypeId * (FieldId * BoundPattern) list
+    | BoundAlternativePattern of BoundPattern list
+
+type CleanupTarget =
+    | StaticCleanupTarget of FunctionId
+    | CallableEnvironmentCleanupTarget of TypeId
 
 type BoundMatchArm =
     { Pattern: BoundPattern
@@ -783,6 +788,7 @@ and BoundExpressionKind =
     | BoundField of BoundExpression * FieldId
     | BoundSumCase of TypeId * CaseId * BoundExpression list
     | BoundMatch of BoundExpression * LocalId * BoundMatchArm list * LocalId
+    | BoundBlockValue of BoundStatement list * BoundExpression
     | BoundIs of BoundExpression * LocalId * BoundPattern * LocalId * bool
     | BoundFail of LocalId * BoundExpression * TypeId * BoundCallFailure
     | BoundCatch of BoundExpression * LocalId * BoundExpression * LocalId
@@ -797,6 +803,139 @@ and BoundExpression =
     { Kind: BoundExpressionKind
       Type: TypeId
       Origin: TextRange }
+
+and BoundStatement =
+    | BoundLocalDeclaration of LocalId * bool * BoundExpression * TextRange
+    | BoundAssignment of LocalId * BoundExpression * TextRange
+    | BoundFieldAssignment of BoundExpression * BoundExpression * TextRange
+    | BoundExpressionStatement of BoundExpression * TextRange
+    | BoundReturn of LocalId * BoundExpression * TextRange
+    | BoundIf of BoundExpression * BoundStatement list * BoundStatement list * TextRange
+    | BoundWhile of BoundExpression * BoundStatement list * TextRange
+    | BoundLoop of BoundStatement list * TextRange
+    | BoundBreak of TextRange
+    | BoundContinue of TextRange
+    | BoundDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
+    | BoundUse of CleanupId * LocalId * CleanupTarget * BoundExpression * TextRange
+    | BoundAwaitFor of BoundStatement list * TextRange
+    | BoundBlock of BoundStatement list * TextRange
+
+/// One immediate structural part of a bound node: an operand expression or, for a
+/// value block and a compound statement, a nested statement.
+[<RequireQualifiedAccess>]
+type BoundPart =
+    | Expression of BoundExpression
+    | Statement of BoundStatement
+
+// The one structural child view of bound bodies (BM1: one definition, many
+// checkers). `expressionChildren` is the expression-only view: every nested operand
+// once, statement facts dropped. `expressionParts`/`statementParts` keep a value
+// block's statements as statements, so walkers that own statement facts route them.
+[<RequireQualifiedAccess>]
+module BoundParts =
+    // Structural statement roots for type demands. Expression children remain
+    // owned by expressionChildren, including closure and nested control operands.
+    let rec statementExpressions statement =
+        match statement with
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _)
+        | BoundReturn(_, value, _)
+        | BoundUse(_, _, _, value, _) -> [ value ]
+        | BoundFieldAssignment(target, value, _) -> [ target; value ]
+        | BoundIf(condition, yes, no, _) ->
+            condition
+            :: (List.collect statementExpressions yes @ List.collect statementExpressions no)
+        | BoundWhile(condition, body, _) -> condition :: List.collect statementExpressions body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _)
+        | BoundBlock(body, _) -> List.collect statementExpressions body
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> []
+
+    // The structural child view of a bound expression: immediate operands in
+    // source/operation order, without interpreting calls, ownership or effects.
+    // Collectors that must see every nested expression recurse through it, so a
+    // new expression form cannot silently hide its operands from them.
+    let expressionChildren (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundBlockValue(statements, tail) -> List.collect statementExpressions statements @ [ tail ]
+        | BoundTransfer(_, _, value)
+        | BoundPass(_, _, _, _, value)
+        | BoundOpaquePack(_, value)
+        | BoundErasedPack(_, _, value)
+        | BoundUnary(_, value)
+        | BoundFixedArrayRepeat(value, _)
+        | BoundField(value, _)
+        | BoundIs(value, _, _, _, _)
+        | BoundFail(_, value, _, _)
+        | BoundAttempt(value, _, _, _, _)
+        | BoundTryResult(value, _, _, _, _, _, _, _)
+        | BoundAwait(_, value) -> [ value ]
+        | BoundCall(_, _, _, values)
+        | BoundStructuredCallbackScope(_, values)
+        | BoundBoxCreate(_, _, values)
+        | BoundInterfaceCall(_, _, _, _, _, values, _)
+        | BoundAtomicOperation(_, _, values)
+        | BoundIntegerNamed(_, values)
+        | BoundFixedArray values
+        | BoundSumCase(_, _, values) -> values
+        | BoundCallableCall(callable, _, _, values) -> callable :: values
+        | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
+        | BoundClosedThunk(_, fields, _, _)
+        | BoundProduct(_, fields) -> fields |> List.map snd
+        | BoundListReserve(left, right, _)
+        | BoundBinary(left, _, right) -> [ left; right ]
+        | BoundListAdd(_, first, second, _, _, _, _) -> [ first; second ]
+        | BoundSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
+        | BoundMatch(subject, _, arms, _) ->
+            subject
+            :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
+        | BoundCatch(value, _, handler, _) -> [ value; handler ]
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> []
+
+    /// The immediate parts of a statement, shallow: its operand expressions and
+    /// its directly nested statements, in source order.
+    let statementParts statement =
+        match statement with
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _)
+        | BoundReturn(_, value, _)
+        | BoundUse(_, _, _, value, _) -> [ BoundPart.Expression value ]
+        | BoundFieldAssignment(target, value, _) -> [ BoundPart.Expression target; BoundPart.Expression value ]
+        | BoundIf(condition, yes, no, _) -> BoundPart.Expression condition :: List.map BoundPart.Statement (yes @ no)
+        | BoundWhile(condition, body, _) -> BoundPart.Expression condition :: List.map BoundPart.Statement body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _)
+        | BoundBlock(body, _) -> List.map BoundPart.Statement body
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> []
+
+    /// The immediate parts of an expression. A value block yields its statements as
+    /// statements and then its tail, so a walker that owns statement facts
+    /// (declarations, writes, defers, uses, exits) routes them through its own
+    /// statement case. `expressionChildren` is the expression-only view.
+    let expressionParts (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundBlockValue(statements, tail) -> List.map BoundPart.Statement statements @ [ BoundPart.Expression tail ]
+        | _ -> expressionChildren expression |> List.map BoundPart.Expression
+
 
 // Which receiver an operator changes (BoundOperation.binaryReceiverChange).
 [<RequireQualifiedAccess>]
@@ -1095,10 +1234,6 @@ type SemanticConstantArgument =
     { TypeId: TypeId
       Term: ScalarConstantTerm }
 
-type CleanupTarget =
-    | StaticCleanupTarget of FunctionId
-    | CallableEnvironmentCleanupTarget of TypeId
-
 // CleanupTarget separates a named cleanup function from a callable environment
 // type. Its optional projections let consumers handle each case without inventing
 // a function identity for environment-owned cleanup.
@@ -1113,22 +1248,6 @@ module CleanupTarget =
         function
         | StaticCleanupTarget _ -> None
         | CallableEnvironmentCleanupTarget typeId -> Some typeId
-
-type BoundStatement =
-    | BoundLocalDeclaration of LocalId * bool * BoundExpression * TextRange
-    | BoundAssignment of LocalId * BoundExpression * TextRange
-    | BoundFieldAssignment of BoundExpression * BoundExpression * TextRange
-    | BoundExpressionStatement of BoundExpression * TextRange
-    | BoundReturn of LocalId * BoundExpression * TextRange
-    | BoundIf of BoundExpression * BoundStatement list * BoundStatement list * TextRange
-    | BoundWhile of BoundExpression * BoundStatement list * TextRange
-    | BoundLoop of BoundStatement list * TextRange
-    | BoundBreak of TextRange
-    | BoundContinue of TextRange
-    | BoundDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
-    | BoundUse of CleanupId * LocalId * CleanupTarget * BoundExpression * TextRange
-    | BoundAwaitFor of BoundStatement list * TextRange
-    | BoundBlock of BoundStatement list * TextRange
 
 type BoundParameter =
     { LocalId: LocalId
@@ -2480,6 +2599,28 @@ module ImportedDeclarationKeys =
           Interfaces = Map.empty
           TypePackages = Map.empty }
 
+// Startup selects ordinary private reporting bodies; executable admission checks
+// missing graph facilities. The maps preserve semantic identities through lowering.
+type EntryFailureReport =
+    { TypeName: string
+      Cleanup: FunctionId option
+      Reporter: FunctionId option
+      MissingFormattingSink: bool
+      Formatted: bool }
+
+[<RequireQualifiedAccess>]
+module EntryFailureReport =
+    // The generated reporting bodies. Source cannot spell a `$` name, so a reporter
+    // body with the expected name is the generated one (HIR006).
+    let formattedReporterName = "$MainReportTake"
+    let dischargeReporterName = "$MainFailureDischarge"
+
+    let reporterName (plan: EntryFailureReport) =
+        if plan.Formatted then
+            formattedReporterName
+        else
+            dischargeReporterName
+
 type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
@@ -2514,7 +2655,8 @@ type BoundModule =
       ClosureAuthorityFacts: ClosureAuthorityFact list
       ExpressionInferenceFacts: ExpressionInferenceFact list
       CanonicalFixCandidates: CanonicalFixCandidate list
-      CanonicalDisjointFunctionId: FunctionId option }
+      CanonicalDisjointFunctionId: FunctionId option
+      EntryFailureReports: Map<FunctionId, EntryFailureReport> }
 
 // Executable entry selection is separate from general module binding. Library
 // and non-entry workflows can carry the same BoundModule without a chosen Main.

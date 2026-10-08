@@ -3,7 +3,7 @@
 // expect-error: SEM125
 module Main;
 
-import Std.Kernel.{Option};
+
 
 func Both(first: MutView[u8], second: MutView[u8])
 {

@@ -5,7 +5,7 @@
 // expect-error: SEM202 @ 19:9
 // The view kept from the previous trip names the element that i names now.
 module Main;
-import Std.Kernel.{Option};
+
 struct P { X: u8; }
 func SetX(p: MutView[P]) { p.X = 7; }
 export func Main(): i32

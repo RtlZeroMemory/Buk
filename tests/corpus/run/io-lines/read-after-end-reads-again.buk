@@ -14,7 +14,7 @@ module Main;
 
 import Std.IO.{Reader};
 import Std.IO.Buffered.{LineError, LineReader};
-import Std.Kernel.{Option};
+
 import Std.Kernel.Format.{DisplayFormat, Hex, TextWriter};
 import Std.Platform.{ConsoleError, Output};
 

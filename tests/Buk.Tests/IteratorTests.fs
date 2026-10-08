@@ -570,7 +570,7 @@ export func Main(in storage: Allocator): i32
     member _.``Collect materializes MustDrop items with an explicit policy``() =
         let source =
             """module Main;
-import Std.Kernel.{Discharge, Iterator, Option};
+import Std.Kernel.{Discharge, Iterator};
 
 @must_drop struct Resource
 {

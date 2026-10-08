@@ -1,7 +1,7 @@
 // Collections implemented in Std.
 module Std.Memory.Collections;
 
-import Std.Kernel.{Option, Rejected};
+import Std.Kernel.{Rejected};
 import Std.Kernel.Text.{TextEquals};
 import Std.Memory.Text.{String};
 

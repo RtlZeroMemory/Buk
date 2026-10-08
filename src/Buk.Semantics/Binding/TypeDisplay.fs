@@ -193,3 +193,23 @@ module internal TypeDisplay =
     // The single wording for a value whose type differs from the one its context requires.
     let mismatch (describe: TypeId -> string) (expected: TypeId) (actual: TypeId) =
         $"expected '{describe expected}', found '{describe actual}'"
+
+    // The same wording when two distinct identities share a spelling (a user `Result`
+    // and the canonical one): each side then names where its identity is declared.
+    let mismatchWithOrigins
+        (describe: TypeId -> string)
+        (origin: TypeId -> string option)
+        (expected: TypeId)
+        (actual: TypeId)
+        =
+        let expectedText, actualText = describe expected, describe actual
+        let head (text: string) = text.Split('[').[0]
+
+        match origin expected, origin actual with
+        | Some expectedOrigin, Some actualOrigin when
+            expected <> actual
+            && head expectedText = head actualText
+            && expectedOrigin <> actualOrigin
+            ->
+            $"expected '{expectedText}' ({expectedOrigin}), found '{actualText}' ({actualOrigin})"
+        | _ -> mismatch describe expected actual

@@ -2,6 +2,6 @@
 // deps: Std.Kernel
 // expect-error: SEM117
 module Main;
-import Std.Kernel.{Option};
+
 func Retire(take token: MutableSpan[u8]) { }
 export func Main(): i32 { var bytes: [u8; 1] = [1]; let token = bytes.AsMutableSpan(); Retire(take token); token[0] += 41; return 42; }

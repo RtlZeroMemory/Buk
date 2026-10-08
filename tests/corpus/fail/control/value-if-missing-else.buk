@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SYN204
+module Main;
+export func Main(): i32 { let value = if true { 42 }; return value; }

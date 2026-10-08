@@ -2,7 +2,7 @@
 // expect-exit: 42
 // deps: Std.Kernel
 module Main;
-import Std.Kernel.{Option};
+
 export func Main(): i32 {
     var first: [u8; 1] = [20]; var second: [u8; 1] = [22];
     var holders: [MutableSpan[u8]; 1] = [first.AsMutableSpan()];

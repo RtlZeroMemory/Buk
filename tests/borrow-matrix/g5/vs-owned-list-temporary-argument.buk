@@ -2,7 +2,7 @@
 // expect-verdict: accept 40
 // G5: the view struct is a temporary argument (never bound); its owned List is still reclaimed.
 module Main;
-import Std.Kernel.{Option};
+
 view struct VW { P: List[i32]; }
 func Make(in storage: Allocator): VW
 {

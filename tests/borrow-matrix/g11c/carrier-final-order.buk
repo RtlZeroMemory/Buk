@@ -2,7 +2,7 @@
 // expect-verdict: accept 12
 // G11C: operands after a carrier run once and in order
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
 func Peek(a: [u8; 4]): u8 { return a[1] - 42; }
 func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }

@@ -4,7 +4,7 @@
 // An is-test inside a value expression in a block builds and runs.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 struct Buffer { Bytes: [u8; 4]; }
 

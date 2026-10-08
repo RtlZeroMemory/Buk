@@ -6,13 +6,13 @@
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Helper(change scope: ThreadScope[i32])
 {
-    match scope.Spawn(|| Ignore()) {
-        .Started => Ignore(),
+    match scope.Spawn(|| {}) {
+        .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
     };

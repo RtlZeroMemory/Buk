@@ -84,8 +84,7 @@ type CompilerCliTests() =
         File.WriteAllText(Path.Combine(app, "src", "main.buk"), source)
         root, manifest
 
-    let kernelMain =
-        "module Main; import Std.Kernel.{Option}; export func Main(): i32 { return 42; }"
+    let kernelMain = "module Main; export func Main(): i32 { return 42; }"
 
     [<Theory; Trait("Category", "NativeSpine")>]
     [<InlineData("numeric-policy|lib|--out|r.json", "numeric-policy [lib] --out=r.json")>]
@@ -361,15 +360,14 @@ type CompilerCliTests() =
             runCompiler [ "facts"; "check"; manifest ]
 
         let status, output, error =
-            facts
-                "module Main; import Std.Kernel.{Option}; export func Main(): i32 { let value: Option[i32] = Option.Some(42); return 42; }"
+            facts "module Main; export func Main(): i32 { let value: Option[i32] = Option.Some(42); return 42; }"
 
         Assert.True((0 = status), $"clean facts check: {status}\n{output}\n{error}")
 
         Assert.Contains("\"diagnostics\": []", output)
 
         let status, output, error =
-            facts "module Main; import Std.Kernel.{Option}; export func Main(): i32 { return Missing; }"
+            facts "module Main; export func Main(): i32 { return Missing; }"
 
         Assert.True((1 = status), $"failing facts check: {status}\n{output}\n{error}")
 

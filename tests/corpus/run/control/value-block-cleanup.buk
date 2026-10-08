@@ -1,0 +1,32 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+@must_drop struct Resource
+{
+    Counter: MutableSpan[i32];
+    @cleanup func Close(take self)
+    {
+        unsafe "Counter holds one live i32 throughout this scope"
+        {
+            let pointer = self.Counter.AsPointer();
+            pointer.Write(pointer.Read().WrappingAdd(1));
+        }
+    }
+}
+func Value(take counter: MutableSpan[i32]): i32
+{
+    return if true { use resource = Resource { Counter: counter }; 20 } else { 0 };
+}
+func Early(take counter: MutableSpan[i32]): i32
+{
+    let value = match true { true => { use resource = Resource { Counter: counter }; return 22; }, false => { 0 }, };
+    return value;
+}
+export func Main(): i32
+{
+    var counts = [0];
+    let result = Value(take counts.AsMutableSpan()) + Early(take counts.AsMutableSpan());
+    if counts[0] != 2 { return 1; }
+    return result;
+}

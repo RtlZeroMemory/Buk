@@ -2,7 +2,7 @@
 // deps: Std.Kernel, Std.Memory
 // expect-exit: 42
 module Main;
-import Std.Kernel.{Option, Discharge};
+import Std.Kernel.{Discharge};
 
 @must_drop struct Resource
 {

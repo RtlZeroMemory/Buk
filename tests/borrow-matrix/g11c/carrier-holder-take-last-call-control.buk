@@ -2,7 +2,7 @@
 // expect-verdict: accept 42
 // G11C: a taken Holder struct result before a last argument that is a call which may exit (was MIR056)
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 struct Holder { S: MutableSpan[u8]; }
 view struct VH { S: MutableSpan[u8]; }
 func Zero(): u8 { return 0; }

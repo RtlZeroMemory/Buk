@@ -264,6 +264,195 @@ module internal LlvmStartup =
             | Some(_, (mainFunction, mainType)) -> builder.BuildCall2(mainType, mainFunction, startupArguments, "main")
             | None -> LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
 
+        let statusAddress = builder.BuildAlloca(context.Int32Type, "process_status")
+        let teardown = context.AppendBasicBlock(startup, "teardown")
+
+        let complete status =
+            builder.BuildStore(status, statusAddress) |> ignore
+            builder.BuildBr teardown |> ignore
+
+        let status code =
+            LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 code), false)
+
+        let declare (symbol: string) (functionType: LLVMTypeRef) =
+            let existing = llvmModule.GetNamedFunction symbol
+
+            if existing.Handle = IntPtr.Zero then
+                llvmModule.AddFunction(symbol, functionType)
+            else
+                existing
+
+        let reportTypeName (plan: StartupFailurePlan) =
+            let bytes = System.Text.Encoding.UTF8.GetBytes("error: " + plan.TypeName + "\n")
+            let arrayType = LLVMTypeRef.CreateArray2(context.Int8Type, uint64 bytes.Length)
+            let mutable literal = llvmModule.AddGlobal(arrayType, "__buk_startup_error")
+            literal.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+            literal.IsGlobalConstant <- true
+
+            literal.Initializer <-
+                LLVMValueRef.CreateConstArray(
+                    context.Int8Type,
+                    bytes
+                    |> Array.map (fun byte -> LLVMValueRef.CreateConstInt(context.Int8Type, uint64 byte, false))
+                )
+
+            let zero = status 0
+
+            let address =
+                LLVMValueRef.CreateConstInBoundsGEP2(arrayType, literal, [| zero; zero |])
+
+            match plan.Sink with
+            | WindowsErrorSink(getName, writeName) ->
+                let getType =
+                    LLVMTypeRef.CreateFunction(pointerType, [| context.Int32Type |], false)
+
+                let handle =
+                    builder.BuildCall2(getType, declare getName getType, [| status -12 |], "stderr_handle")
+
+                let writeType =
+                    LLVMTypeRef.CreateFunction(
+                        context.Int32Type,
+                        [| pointerType; pointerType; context.Int32Type; pointerType; pointerType |],
+                        false
+                    )
+
+                let written = builder.BuildAlloca(context.Int32Type, "stderr_written")
+
+                builder.BuildCall2(
+                    writeType,
+                    declare writeName writeType,
+                    [| handle
+                       address
+                       status bytes.Length
+                       written
+                       LLVMValueRef.CreateConstNull pointerType |],
+                    "stderr_write"
+                )
+                |> ignore
+            | PosixErrorSink writeName ->
+                let writeType =
+                    LLVMTypeRef.CreateFunction(
+                        context.Int64Type,
+                        [| context.Int32Type; pointerType; context.Int64Type |],
+                        false
+                    )
+
+                builder.BuildCall2(
+                    writeType,
+                    declare writeName writeType,
+                    [| status 2
+                       address
+                       LLVMValueRef.CreateConstInt(context.Int64Type, uint64 bytes.Length, false) |],
+                    "stderr_write"
+                )
+                |> ignore
+
+        let invokeOwned target (failure: LLVMValueRef) =
+            let targetFunction, targetType = functions[target]
+
+            let argument =
+                match unit.Abi.ParameterPassing[target] with
+                | [ PassByValue ] -> failure
+                | [ PassByAddress ] ->
+                    let address = builder.BuildAlloca(failure.TypeOf, "escaped_failure")
+                    builder.BuildStore(failure, address) |> ignore
+                    address
+                | _ -> invalidOp "verified startup reporter has an invalid signature"
+
+            let outcome =
+                builder.BuildCall2(targetType, targetFunction, [| argument |], "failure_discharge")
+
+            let exit = exits[target]
+
+            if exit.MayPanic then
+                let reported = context.AppendBasicBlock(startup, "reported")
+                let panicked = context.AppendBasicBlock(startup, "report_panicked")
+                let tag = builder.BuildExtractValue(outcome, 0u, "report_tag")
+
+                builder.BuildCondBr(
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        tag,
+                        tagValue exit exit.SuccessTag,
+                        "report_succeeded"
+                    ),
+                    reported,
+                    panicked
+                )
+                |> ignore
+
+                builder.PositionAtEnd panicked
+                complete (status unit.Abi.PanicExitCode)
+                builder.PositionAtEnd reported
+
+        match main with
+        | Some(mainFunctionId, _) when
+            emitStartup
+            && (exits[mainFunctionId].MayPanic || exits[mainFunctionId].FailureType.IsSome)
+            ->
+            let mainExit = exits[mainFunctionId]
+            let success = context.AppendBasicBlock(startup, "success")
+            let escaped = context.AppendBasicBlock(startup, "escaped")
+            let tag = builder.BuildExtractValue(result, 0u, "main_tag")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    tag,
+                    tagValue mainExit mainExit.SuccessTag,
+                    "main_succeeded"
+                ),
+                success,
+                escaped
+            )
+            |> ignore
+
+            builder.PositionAtEnd success
+
+            complete (
+                if mainExit.SuccessType = unit.Builtins.Unit then
+                    status 0
+                else
+                    builder.BuildExtractValue(result, 1u, "main_success")
+            )
+
+            builder.PositionAtEnd escaped
+
+            match unit.Abi.StartupFailure with
+            | Some plan ->
+                let failed = context.AppendBasicBlock(startup, "failed")
+                let panicked = context.AppendBasicBlock(startup, "panicked")
+
+                builder.BuildCondBr(
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        tag,
+                        tagValue mainExit mainExit.FailureTag.Value,
+                        "main_failed"
+                    ),
+                    failed,
+                    panicked
+                )
+                |> ignore
+
+                builder.PositionAtEnd panicked
+                complete (status unit.Abi.PanicExitCode)
+                builder.PositionAtEnd failed
+                let failure = builder.BuildExtractValue(result, 2u, "main_failure")
+
+                if not plan.Formatted then
+                    reportTypeName plan
+
+                match plan.Reporter with
+                | Some reporter -> invokeOwned reporter failure
+                | None -> plan.Cleanup |> Option.iter (fun target -> invokeOwned target failure)
+
+                complete (status 1)
+            | None -> complete (status unit.Abi.PanicExitCode)
+        | _ -> complete result
+
+        builder.PositionAtEnd teardown
+
         match acquireArguments with
         | Some(_, _, _, _, freeType, free) -> builder.BuildCall2(freeType, free, [| argumentValues |], "") |> ignore
         | None -> ()
@@ -290,31 +479,5 @@ module internal LlvmStartup =
             builder.BuildUnreachable() |> ignore
             builder.PositionAtEnd balanced)
 
-        match main with
-        | Some(mainFunctionId, _) when emitStartup && exits[mainFunctionId].MayPanic ->
-            let mainExit = exits[mainFunctionId]
-            let success = context.AppendBasicBlock(startup, "success")
-            let panicked = context.AppendBasicBlock(startup, "panicked")
-            let tag = builder.BuildExtractValue(result, 0u, "main_tag")
-
-            let succeeded =
-                builder.BuildICmp(
-                    LLVMIntPredicate.LLVMIntEQ,
-                    tag,
-                    tagValue mainExit mainExit.SuccessTag,
-                    "main_succeeded"
-                )
-
-            builder.BuildCondBr(succeeded, success, panicked) |> ignore
-            builder.PositionAtEnd success
-
-            (finishStartup builder) (builder.BuildExtractValue(result, 1u, "main_success"))
-
-            builder.PositionAtEnd panicked
-
-            (finishStartup builder) (
-                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 unit.Abi.PanicExitCode), false)
-            )
-        | _ -> (finishStartup builder) result
-
+        finishStartup builder (builder.BuildLoad2(context.Int32Type, statusAddress, "process_status_value"))
         startup

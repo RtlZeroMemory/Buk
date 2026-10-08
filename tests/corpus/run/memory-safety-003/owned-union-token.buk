@@ -2,5 +2,5 @@
 // deps: Std.Kernel
 // expect-exit: 42
 module Main;
-import Std.Kernel.{Option};
+
 union Owner { Empty, Slot(MutView[u8]) } export func Main(): i32 { var bytes: [u8; 1] = [0]; let slot = match bytes.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let owner = Owner.Slot(slot); if owner is .Slot(token) { token.Set(42); } return i32.From(bytes[0]); }

@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM309 @ 6:1
+// A value if is checked against its function's effect ceiling: a panicking branch
+// exceeds no_panic while a non-panicking value if stays admitted.
+module Main;
+func Loud(flag: bool): i32 [noalloc, no_panic] { return if flag { 42 } else { panic; }; }
+func Quiet(flag: bool): i32 [noalloc, no_panic] { return if flag { 42 } else { 0 }; }
+export func Main(): i32 { return Quiet(true) + Loud(true) - 42; }

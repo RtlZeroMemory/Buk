@@ -4,7 +4,7 @@
 // A view returned by a fallible call, materialized by `attempt` and re-entered by
 // `try`, still borrows the argument: writing the argument while it is live conflicts.
 module Main;
-import Std.Kernel.{Result};
+
 struct Buffer { Bytes: [u8; 8]; }
 func Head(buffer: Buffer): Span[u8] fails i32
 {

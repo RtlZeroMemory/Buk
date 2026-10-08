@@ -28,6 +28,7 @@ module internal HirLowering =
         | BoundBinding(local, take, origin) -> HirBinding(local, take, origin)
         | BoundScalarPattern(typeId, lower, upper) -> HirScalarPattern(typeId, lower, upper)
         | BoundBooleanPattern value -> HirBooleanPattern value
+        | BoundAlternativePattern members -> HirAlternativePattern(List.map lowerPattern members)
         | BoundCasePattern(typeId, caseId, payload) -> HirCasePattern(typeId, caseId, payload |> List.map lowerPattern)
         | BoundProductPattern(typeId, fields) ->
             HirProductPattern(typeId, fields |> List.map (fun (field, pattern) -> field, lowerPattern pattern))
@@ -293,12 +294,14 @@ module internal HirLowering =
                 )
             | BoundAwait(site, value) -> HirAwait(site, lowerExpression value)
             | BoundScratchAllocator(local, capacity) -> HirScratchAllocator(local, capacity)
+            | BoundBlockValue(statements, tail) ->
+                HirBlockValue(List.map lowerStatement statements, lowerExpression tail)
 
         { Kind = kind
           Type = expression.Type
           Origin = expression.Origin }
 
-    let rec private lowerStatement (statement: BoundStatement) : HirStatement =
+    and private lowerStatement (statement: BoundStatement) : HirStatement =
         match statement with
         | BoundLocalDeclaration(local, mutable', value, origin) ->
             HirLocalDeclaration(local, mutable', lowerExpression value, origin)
@@ -725,6 +728,7 @@ module internal HirLowering =
                 { TypeId = erased.TypeId
                   InterfaceId = erased.InterfaceId
                   InterfaceArguments = erased.InterfaceArguments })
+          EntryFailureReports = program.Module.EntryFailureReports
           CanonicalDisjointFunctionId = program.Module.CanonicalDisjointFunctionId
           TypeModules = HirTypeModules.ofBound program.Module
           PrimitiveAuthority =
@@ -773,6 +777,7 @@ module internal HirLowering =
           Conformances = []
           OpaqueInterfaces = []
           ErasedInterfaces = []
+          EntryFailureReports = Map.empty
           CanonicalDisjointFunctionId = None
           TypeModules =
             types

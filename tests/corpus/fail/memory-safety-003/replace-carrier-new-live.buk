@@ -2,5 +2,5 @@
 // deps: Std.Kernel
 // expect-error: SEM202
 module Main;
-import Std.Kernel.{Option};
+
 export func Main(): i32 { var first: [u8; 1] = [20]; var second: [u8; 1] = [22]; var holders: [Span[u8]; 1] = [first.AsSpan()]; let slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = slot.Replace(second.AsSpan()); second[0] = 0; return i32.From(slot[0]); }

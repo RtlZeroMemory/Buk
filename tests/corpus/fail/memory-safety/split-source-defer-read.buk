@@ -6,8 +6,8 @@
 module Main;
 struct P { X: i32; }
 func Zero(cell: MutView[P]) [noalloc, no_panic, no_trap] { cell.X = 0; }
-func Ignore() [noalloc, no_panic, no_trap] { return; }
-func Clear(change span: MutableSpan[P]) [noalloc, no_panic, no_trap] { match span.GetMutChecked(0) { .Some(p) => Zero(p), .None => Ignore(), }; }
+
+func Clear(change span: MutableSpan[P]) [noalloc, no_panic, no_trap] { match span.GetMutChecked(0) { .Some(p) => Zero(p), .None => {}, }; }
 export func Main(): i32
 {
     var cells: [P; 4] = [P { X: 42 }; 4];

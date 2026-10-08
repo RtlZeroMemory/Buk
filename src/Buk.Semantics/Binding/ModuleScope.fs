@@ -517,6 +517,43 @@ module internal ModuleScope =
           Reported = Dictionary() },
         problems |> Seq.toList
 
+    // The module namespace has one top-level binding per spelling. When the sole
+    // explicit claim is exactly its authenticated prelude identity, deleting that
+    // claim leaves the same identity beneath every local scope. User declarations
+    // and package imports do not satisfy this proof.
+    let redundantPreludeImports scope =
+        scope.Modules
+        |> Array.mapi (fun index module' ->
+            module'.Imports
+            |> List.choose (fun import' ->
+                let redundant (member': Token) =
+                    (member'.Text = "Option" || member'.Text = "Result")
+                    && (match binding scope index member'.Text, Map.tryFind member'.Text scope.Imported.Prelude with
+                        | FromDependency(Some actual), Some expected -> actual = expected
+                        | _ -> false)
+
+                let remaining = import'.Members |> List.filter (redundant >> not)
+
+                if remaining.Length = import'.Members.Length then
+                    None
+                else
+                    let replacement =
+                        if remaining.IsEmpty then
+                            ""
+                        else
+                            let path = import'.Path |> List.map _.Text |> String.concat "."
+                            let members = remaining |> List.map _.Text |> String.concat ", "
+                            $"import {path}.{{{members}}};"
+
+                    Some
+                        { Id = "CAN011"
+                          Range = import'.Range
+                          Replacement = replacement
+                          Message = "omit redundant authenticated prelude imports"
+                          Facts = [ "proof", "identical-module-resolution" ] }))
+        |> Array.toList
+        |> List.concat
+
     // Why a loaded dependency declaration is not nameable in `current`, with what would make it so.
     let private notImported scope (current: ModuleSyntax) (name: string) =
         let loaded = Map.tryFind name scope.Imported.Loaded |> Option.defaultValue []

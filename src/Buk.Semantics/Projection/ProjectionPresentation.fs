@@ -120,6 +120,8 @@ module internal ProjectionPresentation =
             | Int64ConstantContract value -> string value
             | UnsignedConstantContract value -> string value
             | BooleanConstantContract value -> if value then "true" else "false"
+            | TextConstantContract value ->
+                System.Text.Json.JsonSerializer.Serialize(ProjectionCodec.utf8.GetString(value.ToArray()))
             | UnitConstantContract -> "()"
             | ScalarRecipeConstantContract key -> "const(" + StableKey.value key + ")"
 

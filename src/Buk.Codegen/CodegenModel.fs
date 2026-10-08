@@ -301,6 +301,18 @@ type PlannedForeignType =
       Classification: CAbiClassification
       Representation: PlannedForeignRepresentation }
 
+type StartupErrorSink =
+    | WindowsErrorSink of getStandardHandle: string * writeFile: string
+    | PosixErrorSink of write: string
+
+type StartupFailurePlan =
+    { FailureType: TypeId
+      TypeName: string
+      Cleanup: FunctionId option
+      Sink: StartupErrorSink
+      Reporter: FunctionId option
+      Formatted: bool }
+
 type AbiPlan =
     { Symbol: string
       ReturnType: string
@@ -308,6 +320,7 @@ type AbiPlan =
       PanicExitCode: int32
       ProcessExitSymbol: string option
       ProcessArguments: ProcessArgumentsPlan
+      StartupFailure: StartupFailurePlan option
       NativeThread: NativeThreadRuntimePlan option
       FunctionExits: PlannedFunctionExit list
       // Physical passing of every local and imported function's parameters, in mode

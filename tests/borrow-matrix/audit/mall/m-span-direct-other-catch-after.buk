@@ -3,7 +3,7 @@
 // matrix: C=span K=direct W=other X=catch U=after
 // Audit expectation: accept:42
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 struct B
 {
     Bytes: [u8; 4];

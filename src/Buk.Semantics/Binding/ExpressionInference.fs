@@ -908,6 +908,15 @@ module internal ExpressionInference =
                             expression true locals None operand
                         else
                             None)
+            | ArmBlockExpression(statements, tail, _) ->
+                if List.exists (ClosureBinding.statementSyntaxDiverges queries.CheckWork) statements then
+                    None
+                else
+                    let scope = armBlockScope allowIntegerDefault locals statements
+
+                    match tail with
+                    | Some tail -> expression allowIntegerDefault scope expected tail
+                    | None -> Some queries.Builtins.Unit
             | MatchExpression(subject, arms, _) ->
                 match expected with
                 | Some _ -> expected
@@ -922,11 +931,7 @@ module internal ExpressionInference =
                     // A `fail`, `panic` or `trap` arm supplies no type and needs none, as
                     // in the binder's join.
                     let diverges (arm: MatchArmSyntax) =
-                        match arm.Value with
-                        | FailExpression _
-                        | PanicExpression _
-                        | TrapExpression _ -> true
-                        | _ -> false
+                        ClosureBinding.terminalSyntax queries.CheckWork arm.Value
 
                     let anchor, _ =
                         joinEvidence
@@ -941,6 +946,24 @@ module internal ExpressionInference =
                             diverges arm
                             || expression allowIntegerDefault (scopeForArm arm) (Some anchor) arm.Value = Some anchor))
             | _ -> None
+
+        and armBlockScope allow locals statements =
+            (locals, statements)
+            ||> List.fold (fun scope statement ->
+                queries.CheckWork()
+
+                match statement with
+                | BindingStatement(_, Some name, annotation, value, _) ->
+                    let expected = annotation |> Option.bind (resolveAnnotation scope)
+                    bindLocal scope name (expression allow scope expected value)
+                | TupleBindingStatement(_, names, value, _) ->
+                    match expression allow scope None value |> Option.bind queries.Definition with
+                    | Some { Kind = TupleType types } when names.Length = types.Length ->
+                        (scope, List.zip names types)
+                        ||> List.fold (fun scope (name, typeId) -> bindLocal scope name (Some typeId))
+                    | _ -> (scope, names) ||> List.fold (fun scope name -> bindLocal scope name None)
+                | ConstantStatement constant -> bindConstant scope constant
+                | _ -> scope)
 
         and array allow locals expected syntax values extent =
             let range = expressionRange syntax
@@ -1021,6 +1044,15 @@ module internal ExpressionInference =
                     | _ -> List.replicate values.Length Missing
 
                 Components(List.map2 (structuralEvidence allow locals) contexts values)
+            | ArmBlockExpression(statements, tail, _) ->
+                if List.exists (ClosureBinding.statementSyntaxDiverges queries.CheckWork) statements then
+                    Missing
+                else
+                    let scope = armBlockScope allow locals statements
+
+                    match tail with
+                    | Some tail -> structuralEvidence allow scope expected tail
+                    | None -> typeEvidence queries.Builtins.Unit
             | MatchExpression(subject, arms, _) ->
                 let subjectType = expression false locals None subject
 

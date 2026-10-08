@@ -197,6 +197,11 @@ module internal MirVerification =
                         [ yield! originals |> List.collect targets
                           yield! concreteIds
                           yield! body.MainFunctionId |> Option.toList
+                          yield!
+                              body.EntryFailureReports
+                              |> Map.toList
+                              |> List.collect (fun (_, plan) ->
+                                  Option.toList plan.Reporter @ Option.toList plan.Cleanup)
                           yield! body.CExports |> List.map fst
                           yield!
                               body.Conformances

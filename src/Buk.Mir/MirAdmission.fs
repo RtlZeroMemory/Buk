@@ -182,7 +182,7 @@ module internal MirAdmission =
             previous |> Option.bind (fun (MirReuseFacts(_, _, lowered)) -> lowered)
 
         let lowered, pending, counts =
-            MirLowering.lowerWithReuse previousLowering retain builtins verifiedHir
+            MirLowering.lowerWithReuseWithWork checkWork previousLowering retain builtins verifiedHir
 
         let produced = MirSummaryScheduler.produceWithWork checkWork builtins lowered
 
@@ -209,8 +209,11 @@ module internal MirAdmission =
     let lower builtins verifiedHir =
         lowerWithWork ignore builtins verifiedHir
 
-    let lowerWithReuse checkWork previous builtins verifiedHir =
+    let lowerWithReuseWithWork checkWork previous builtins verifiedHir =
         lowerWithFacts checkWork previous true builtins verifiedHir
+
+    let lowerWithReuse previous builtins verifiedHir =
+        lowerWithReuseWithWork ignore previous builtins verifiedHir
 
     /// The body-derived contracts projection publishes (P8): each body-bearing function's
     /// and template's relation and access contracts with their states, and each conformance's associated

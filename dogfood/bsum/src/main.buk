@@ -1,6 +1,6 @@
 module Main;
 
-import Std.Kernel.{From, Result};
+import Std.Kernel.{From};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, Output};
 import Bsum.Aggregate.{FieldMode};
 import Bsum.Cli.{IsInputArgument, IsStandardInput, Parse, UsageProblem};
@@ -28,8 +28,6 @@ conform BsumError to From[AllocError]
 {
     func From(take value: AllocError): BsumError { return .Allocation(value); }
 }
-
-func Ignore() {}
 
 // One table row per input, in argument order. `-` reads standard input from
 // its current position, so a second `-` after a drained pipe counts nothing;
@@ -61,13 +59,15 @@ func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fai
                     .None => panic,
                     .Some(value) => value,
                 };
-                let outcome = attempt SummarizeFile(path, mode);
-                if outcome is .Ok(counts) { rows.AddReserved(FileRow { Name: .Argument(index), Counts: counts }); }
-                if outcome is .Err(error)
+                match attempt SummarizeFile(path, mode)
                 {
-                    ReportInputFailure(arguments, index, error);
-                    failed = true;
-                }
+                    .Ok(counts) => { rows.AddReserved(FileRow { Name: .Argument(index), Counts: counts }); },
+                    .Err(error) =>
+                    {
+                        ReportInputFailure(arguments, index, error);
+                        failed = true;
+                    },
+                };
             }
         }
         index += 1;
@@ -84,14 +84,11 @@ func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fai
 // False when standard input could not be read; the failure is reported.
 func SummarizeStandardInputRow(change rows: List[FileRow], name: RowName, mode: FieldMode): bool fails ConsoleError
 {
-    let outcome = attempt SummarizeStandardInput(mode);
-    if outcome is .Ok(counts) { rows.AddReserved(FileRow { Name: name, Counts: counts }); }
-    if outcome is .Err(error)
+    return match attempt SummarizeStandardInput(mode)
     {
-        ReportStandardInputFailure(error);
-        return false;
-    }
-    return true;
+        .Ok(counts) => { rows.AddReserved(FileRow { Name: name, Counts: counts }); true },
+        .Err(error) => { ReportStandardInputFailure(error); false },
+    };
 }
 
 func Help(): i32 fails ConsoleError
@@ -125,7 +122,7 @@ func OperationalFailure(error: BsumError): i32
         .Console(.WriteFailed) => "bsum: cannot write output\n",
         .Allocation(_) => "bsum: out of memory\n",
     };
-    ErrorOutput.Standard.Write(message) catch { _ => Ignore(), };
+    ErrorOutput.Standard.Write(message) catch { _ => {}, };
     return OperationalExit;
 }
 

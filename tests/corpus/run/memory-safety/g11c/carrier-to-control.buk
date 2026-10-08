@@ -3,7 +3,7 @@
 // expect-exit: 42
 // G11C: an Option[MutableSpan] result holding the exclusive subslice of a, taken by the call, beside a later argument that changes another array (matrix twin tests/borrow-matrix/g11c/carrier-to-control.buk).
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 struct Holder { S: MutableSpan[u8]; }
 view struct VH { S: MutableSpan[u8]; }
 func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }

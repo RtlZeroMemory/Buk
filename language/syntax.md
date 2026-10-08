@@ -7,11 +7,11 @@ production owner.
 Buk files use .buk. Blocks use braces and statements end with semicolons.
 General block-tail returns do not exist; a narrow expression body is allowed.
 
-Current `if` is statement control; `match` produces values. Value `if`,
-value-position blocks and `_ = expression;` are
-[ratified design](control-patterns.md#conditional-expressions-and-value-blocks)
-([decision D3](../development/decision-log.md#language-decisions)); they are
-admitted when the language capability ledger records them as implemented.
+`if` selects values when both branches are present, and controls statements
+otherwise. Value `if` branches and value-position match/catch arm blocks may
+end with one unterminated tail expression. Statement arm blocks contain only
+statements; `{}` yields Unit. `_ = expression;` discards only values proven
+free of MustDrop obligations. See [control and patterns](control-patterns.md#conditional-expressions-and-value-blocks).
 
     func Main(): i32
     {

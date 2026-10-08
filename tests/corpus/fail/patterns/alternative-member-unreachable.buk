@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SEM062
+module Main;
+export func Main(): i32 { return match (true, true) { (false | false | true, _) => 42, }; }

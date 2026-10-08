@@ -417,7 +417,7 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
     member _.``Copy collection operands snapshot before later mutation``(collection: int) =
         let sources =
             [ "module Main; func Select(first: [i32; 1], ignored: i32): i32 { return first[0]; } func Mutate(change values: [i32; 1]): i32 { values = [42]; return 0 + 0; } export func Main(): i32 { var values = [41]; let first = Select(values, Mutate(change values)); if first != 41 { return 1; } if values[0] != 42 { return 2; } return 42; }"
-              "module Main; func Ignore() { return; } func Select(first: SmallList[i32, 1], ignored: i32): usize { return first.Count(); } func Mutate(change values: SmallList[i32, 1]): i32 { values.Add(42) catch { _ => Ignore(), }; return 0 + 0; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); let first = Select(values, Mutate(change values)); if first != 0 { return 1; } if values.Count() != 1 { return 2; } return 42; }" ]
+              "module Main;  func Select(first: SmallList[i32, 1], ignored: i32): usize { return first.Count(); } func Mutate(change values: SmallList[i32, 1]): i32 { values.Add(42) catch { _ => {}, }; return 0 + 0; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); let first = Select(values, Mutate(change values)); if first != 0 { return 1; } if values.Count() != 1 { return 2; } return 42; }" ]
 
         let root = Helpers.tempKernelSourcePackage sources[collection]
 

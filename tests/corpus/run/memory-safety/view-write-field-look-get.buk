@@ -4,7 +4,7 @@
 // Get through a MutView field of a Look holder reads the referent, not the token bytes.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 view struct Holder { Slot: MutView[u8]; }
 

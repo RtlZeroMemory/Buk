@@ -672,6 +672,7 @@ module internal MirAuthority =
           PrimitiveGenericArities = primitiveGenericArities
           InterfaceIds = body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList
           CExports = body.CExports |> Map.ofList
+          EntryFailureReports = body.EntryFailureReports
           NativeThreadTemplates = nativeThreadTemplateAuthority body
           AssociatedAuthority =
             body.Interfaces
@@ -1177,6 +1178,7 @@ module internal MirAuthority =
                 |> Map.forall (fun functionId recipe ->
                     Map.tryFind functionId authority.ConformanceApplications = Some recipe))
             && body.OptionRoles = authority.OptionRoles
+            && body.EntryFailureReports = authority.EntryFailureReports
             && (body.Phase <> SemanticGeneric
                 || nativeThreadTemplateAuthority body = authority.NativeThreadTemplates)
             && body.SourceBlocks = authority.SourceBlocks

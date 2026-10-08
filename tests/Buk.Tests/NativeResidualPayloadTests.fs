@@ -43,7 +43,7 @@ module internal ResidualPayloadCases =
             if OperatingSystem.IsWindows() then
                 ("""@link(system)
 module Main;
-import Std.Kernel.{CapacityError, Option, Rejected};
+import Std.Kernel.{CapacityError, Rejected};
 import Std.Kernel.{Discharge};
 @callconv(.C) export extern unsafe func putchar(character: i32): i32 [noalloc, no_panic, no_trap];
 func WriteMarker(marker: i32) [noalloc, no_panic, no_trap]
@@ -61,7 +61,7 @@ name = "ucrt.lib"
             else
                 ("""@link(system)
 module Main;
-import Std.Kernel.{CapacityError, Option, Rejected};
+import Std.Kernel.{CapacityError, Rejected};
 import Std.Kernel.{Discharge};
 @callconv(.C) export extern unsafe func putchar(character: i32): i32 [noalloc, no_panic, no_trap];
 func WriteMarker(marker: i32) [noalloc, no_panic, no_trap]
@@ -197,10 +197,7 @@ func Add(change items: SmallList[Resource, 3], marker: i32)
 
                             let source =
                                 common
-                                    .Replace(
-                                        "{CapacityError, Option, Rejected}",
-                                        "{CapacityError, From, Option, Rejected}"
-                                    )
+                                    .Replace("{CapacityError, Rejected}", "{CapacityError, From, Rejected}")
                                     .Replace(
                                         "import Std.Kernel.{Discharge};",
                                         "import Std.Kernel.{Discharge}; import Std.Memory.{BoundsError};"
@@ -892,8 +889,8 @@ export func Main(): i32
                           fixture
                           ("comparison-panic-" + name)
                           (fixture.Common.Replace(
-                              "import Std.Kernel.{CapacityError, Option, Rejected};",
-                              "import Std.Kernel.{CapacityError, Eq, Ord, Ordering, Option, Rejected};"
+                              "import Std.Kernel.{CapacityError, Rejected};",
+                              "import Std.Kernel.{CapacityError, Eq, Ord, Ordering, Rejected};"
                            )
                            + $"struct Key {{ Value: i32; func Equals(self, other: Key): bool {{ panic; }} func Compare(self, other: Key): Ordering {{ panic; }} }} conform Key to Eq; conform Key to Ord; export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let first = Key {{ Value: 1 }}; let second = Key {{ Value: 2 }}; let ignored = first {operation} second; return 0; }}") ]
 
@@ -1272,14 +1269,14 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
             |> Seq.filter (fun (name, _, _) -> name.EndsWith("-armed", StringComparison.Ordinal))
             |> Seq.map (fun (name, source, expected) ->
                 name,
-                "module Main; import Std.Kernel.{CapacityError, Discharge, From, Option, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
+                "module Main; import Std.Kernel.{CapacityError, Discharge, From, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
                 + source.Substring(source.IndexOf("union Exit", StringComparison.Ordinal)),
                 expected)
             |> Seq.append (
                 constructionSources
                 |> Seq.map (fun (name, source, expected) ->
                     name,
-                    "module Main; import Std.Kernel.{CapacityError, Discharge, From, Option, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
+                    "module Main; import Std.Kernel.{CapacityError, Discharge, From, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
                     + source,
                     expected)
             )

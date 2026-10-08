@@ -646,6 +646,7 @@ module internal ProjectionCodec =
             | Int64ConstantContract value -> "l:" + string value
             | UnsignedConstantContract value -> "u:" + string value
             | BooleanConstantContract value -> "b:" + boolean value
+            | TextConstantContract value -> "t:" + Convert.ToBase64String(value.ToArray())
             | UnitConstantContract -> "z"
             | ScalarRecipeConstantContract key -> "r:" + StableKey.value key
 
@@ -1027,6 +1028,9 @@ module internal ProjectionCodec =
                 | _ -> invalid ()
             | [| "b"; value |] -> parseBool value |> Result.map BooleanConstantContract
             | [| "z" |] -> Ok UnitConstantContract
+            | [| "t"; text |] ->
+                decodeText text
+                |> Result.map (utf8.GetBytes >> ImmutableBytes.ofArray >> TextConstantContract)
             | [| "r"; recipe |] -> key recipe |> Result.map ScalarRecipeConstantContract
             | _ -> invalid ()
 
@@ -1917,6 +1921,7 @@ module internal ProjectionCodec =
             | Int32ConstantContract value -> "i:" + string value
             | UnsignedConstantContract value -> "u:" + string value
             | BooleanConstantContract value -> "b:" + if value then "1" else "0"
+            | TextConstantContract value -> "t:" + Convert.ToBase64String(value.ToArray())
             | UnitConstantContract -> "z"
             | ScalarRecipeConstantContract key -> "r:" + StableKey.value key
 
@@ -2046,6 +2051,9 @@ module internal ProjectionCodec =
             | [| "b"; "1" |] -> Ok(BooleanConstantContract true)
             | [| "b"; "0" |] -> Ok(BooleanConstantContract false)
             | [| "z" |] -> Ok UnitConstantContract
+            | [| "t"; text |] ->
+                decodeText text
+                |> Result.map (utf8.GetBytes >> ImmutableBytes.ofArray >> TextConstantContract)
             | [| "r"; recipe |] -> key recipe |> Result.map ScalarRecipeConstantContract
             | _ -> Error(Malformed "BKI137 invalid associated const")
 

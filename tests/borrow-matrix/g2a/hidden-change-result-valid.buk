@@ -6,7 +6,7 @@ union E { Bad }
 view struct TestView { Value: i32; }
 view struct Holder { Item: TestView; }
 func Rewrite(change holder: Holder): i32 fails E { holder.Item = TestView { Value: 1 }; fail E.Bad; }
-func Hidden(change holder: Holder): TestView { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; }
+func Hidden(change holder: Holder): TestView { _ = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; }
 export func Main(): i32
 {
     var holder = Holder { Item: TestView { Value: 5 } };

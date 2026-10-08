@@ -4,7 +4,7 @@
 // An Option holding a split half keeps the owner borrowed (H-01 matrix).
 // The tail is dead before the access, so only the carrier under test holds the loan.
 module Main;
-import Std.Kernel.{Option};
+
 struct B
 {
     Bytes: [u8; 4];

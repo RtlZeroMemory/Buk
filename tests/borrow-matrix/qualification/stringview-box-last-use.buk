@@ -1,7 +1,7 @@
 // expect-verdict: accept 42
 // deps: Std.Kernel
 module Main;
-import Std.Kernel.{Option};
+
 func Text(bytes: Span[u8]): StringView
 {
     unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }

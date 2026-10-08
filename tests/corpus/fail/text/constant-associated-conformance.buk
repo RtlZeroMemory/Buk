@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM322 @ 8:17
+// Associated text constants stay out of scope: a StringView requirement is rejected
+// and its supplying conformance member is not admitted through it.
+module Main;
+interface Named
+{
+    const Name: StringView;
+}
+struct Thing { Count: i32; }
+conform Thing to Named
+{
+    const Name: StringView = "thing";
+}
+export func Main(): i32 { return 42; }

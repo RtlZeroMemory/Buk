@@ -1,5 +1,5 @@
 @link(test) module Main;
-import Std.Kernel.{Option, Discharge};
+import Std.Kernel.{Discharge};
 export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
 export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func cleanup_trace(): i32 [noalloc, no_panic, no_trap];

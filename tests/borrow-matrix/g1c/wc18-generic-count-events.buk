@@ -6,7 +6,7 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 func Set(change value: i32) { value = 40; }
-func Ignore() { return; }
+
 func CountEvents[E](take outcome: ThreadScopeOutcome[E]): i32
 {
     use events = outcome.IntoEvents();
@@ -17,7 +17,7 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;
     let count = CountEvents(take Scope[i32](1, |scope| match scope.Spawn(|| Set(change value)) {
-        .Started => Ignore(),
+        .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
     }, in: storage));

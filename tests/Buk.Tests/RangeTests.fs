@@ -1312,7 +1312,7 @@ export func Main(): i32 {
     member _.``native half-open range for-loop sums endpoints once``() =
         let source =
             """module Main;
-import Std.Kernel.{Option, Range, RangeInclusive, RangeIter};
+import Std.Kernel.{Range, RangeInclusive, RangeIter};
 
 func Run(): i32 {
     var total: i32 = 0;
@@ -1339,7 +1339,7 @@ export func Main(): i32 {
     member _.``native ranges execute composition boundaries and slices``() =
         let source =
             """module Main;
-import Std.Kernel.{Option, Range, RangeInclusive, RangeIter};
+import Std.Kernel.{Range, RangeInclusive, RangeIter};
 
 func Mark(change calls: i32): i32 {
     calls = calls + 1;
@@ -1369,9 +1369,7 @@ func SpanSlice(values: Span[i32]): usize {
 func MutableSpanSlice(change values: MutableSpan[i32]): usize {
     return values[1..3].Count();
 }
-func Ignore() {
-    return;
-}
+
 
 func Run(in storage: Allocator): i32 fails AllocError {
     var calls: i32 = 0;
@@ -1524,8 +1522,8 @@ func Run(in storage: Allocator): i32 fails AllocError {
     if OwnedSlice(change owned) != 2 { return 23; }
 
     var small = SmallList[i32, 4].Create();
-    small.Add(10) catch { _ => Ignore(), };
-    small.Add(20) catch { _ => Ignore(), };
+    small.Add(10) catch { _ => {}, };
+    small.Add(20) catch { _ => {}, };
     if SmallSlice(change small) != 2 { return 24; }
     return 42;
 }
@@ -1552,7 +1550,7 @@ export func Main(in storage: Allocator): i32 {
             Assert.Equal(101, child.ExitCode)
 
         let stepSource =
-            "module Main; import Std.Kernel.{Option, Range, RangeInclusive, RangeIter}; export func Main(): i32 { let ignored = (0..5).StepBy(0); ignored; return 42; }"
+            "module Main; import Std.Kernel.{Range, RangeInclusive, RangeIter}; export func Main(): i32 { let ignored = (0..5).StepBy(0); ignored; return 42; }"
 
         let stepRoot = Helpers.tempKernelSourcePackage stepSource
 
@@ -1563,7 +1561,7 @@ export func Main(in storage: Allocator): i32 {
         runPanic stepArtifact.ExecutablePath
 
         let sliceSource =
-            "module Main; import Std.Kernel.{Option, Range, RangeInclusive, RangeIter}; export func Main(): i32 { let values: [i32; 4] = [1, 2, 3, 4]; let ignored = values[3..1]; ignored; return 42; }"
+            "module Main; import Std.Kernel.{Range, RangeInclusive, RangeIter}; export func Main(): i32 { let values: [i32; 4] = [1, 2, 3, 4]; let ignored = values[3..1]; ignored; return 42; }"
 
         let sliceRoot = Helpers.tempKernelSourcePackage sliceSource
 
@@ -1590,7 +1588,7 @@ export func Main(in storage: Allocator): i32 {
 
         File.WriteAllText(
             librarySource,
-            "module Ranges; import Std.Kernel.{Option, Range, RangeInclusive, RangeIter}; export interface RangeDefaults { func Echo(self, value: Range[i32]): Range[i32] { return value; } } export struct DefaultRangeOwner { Value: i32; } conform DefaultRangeOwner to RangeDefaults; export func Probe(values: Range[i32]): i32 { var total: i32 = 0; for value in values { total = total + value; } return total; } export func ProbeInclusive(values: RangeInclusive[i32]): i32 { var total: i32 = 0; for value in values { total = total + value; } return total; } export func ProbeComposed(values: Range[i32]): i32 { var total: i32 = 0; for value in values.StepBy(2) { total = total + value; } return total; } export func ProbeArray(values: [i32; 4]): i32 { var total: i32 = 0; for value in values[1..3] { total = total + value; } return total; } export func ProbeSpan(values: Span[i32]): usize { return values[1..3].Count(); } export func ProbeMutable(change values: MutableSpan[i32]): usize { return values[1..3].Count(); } export func ProbeReturned(values: Span[i32]): Span[i32] { return values[1..3]; } export func ProbeGenericRange[T](take values: Range[T]): i32 { values; return 5; }"
+            "module Ranges; import Std.Kernel.{Range, RangeInclusive, RangeIter}; export interface RangeDefaults { func Echo(self, value: Range[i32]): Range[i32] { return value; } } export struct DefaultRangeOwner { Value: i32; } conform DefaultRangeOwner to RangeDefaults; export func Probe(values: Range[i32]): i32 { var total: i32 = 0; for value in values { total = total + value; } return total; } export func ProbeInclusive(values: RangeInclusive[i32]): i32 { var total: i32 = 0; for value in values { total = total + value; } return total; } export func ProbeComposed(values: Range[i32]): i32 { var total: i32 = 0; for value in values.StepBy(2) { total = total + value; } return total; } export func ProbeArray(values: [i32; 4]): i32 { var total: i32 = 0; for value in values[1..3] { total = total + value; } return total; } export func ProbeSpan(values: Span[i32]): usize { return values[1..3].Count(); } export func ProbeMutable(change values: MutableSpan[i32]): usize { return values[1..3].Count(); } export func ProbeReturned(values: Span[i32]): Span[i32] { return values[1..3]; } export func ProbeGenericRange[T](take values: Range[T]): i32 { values; return 5; }"
         )
 
         File.WriteAllText(

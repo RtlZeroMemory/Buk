@@ -354,10 +354,10 @@ module internal FactProducerGateAllowlist =
               "placeRoot", 1, absent
               "throughIndex", 1, absent
               "expressionCalls/own", 1, selects
-              "statementCalls", 1, leaves
+              "statementCalls/own", 1, selects
               "expressionInterfaceCalls/own", 1, selects
               "statementInterfaceCalls", 1, leaves
-              "statementDeferredTargets", 1, leaves
+              "statementDeferredTargets/own", 1, selects
               "expressionDrainTargets", 1, delegates
               "statementDrainTargets", 1, leaves
               "expressionLocals", 1, leaves
@@ -368,8 +368,6 @@ module internal FactProducerGateAllowlist =
               "applicationExpressionLocals", 1, delegates
               "applicationStatementLocals", 1, leaves
               "expandNoopEvidence/expand", 1, fallsBack
-              "containsBreakForCurrentLoop", 1, leaves
-              "staysInCurrentLoop", 1, leaves
               "statementDivergesWithFacts", 1, leaves
               "retainedOwnerLocals", 1, leaves
               "transferRequirements", 3, all [ fallsBack; leaves ]
@@ -392,7 +390,7 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindExpressionCore/ownsFreshResult", 1, accepts
               "prepareDefinition/prepareOrdinary/bindExpressionCore/boundSubject", 2, fallsBack
               "prepareDefinition/prepareOrdinary/bindOrdinaryTransferInto/externalFieldAuthority", 1, absent
-              "prepareDefinition/prepareOrdinary/bindStatements", 1, selects
+              "prepareDefinition/prepareOrdinary/bindStatementSequence", 1, selects
               "prepareDefinition/prepareOrdinary/bindStatement", 8, all [ fallsBack; absent; rejects; accepts ]
               "prepareDefinition/prepareOrdinary/bindStatement/moved", 1, accepts
               "prepareDefinition/prepareOrdinary/bindStatement/elementLocals", 1, selects
@@ -404,10 +402,10 @@ module internal FactProducerGateAllowlist =
             [ "captureDemands/visit", 1, delegates
               "propagateFailure/propagateReturnedFailure/kind", 1, leaves
               "repeatableGeneration", 1, leaves ]
-        @ inFile (hir "HirModel") [ "expressionEffect", 1, absent; "children", 1, leaves ]
+        @ inFile (hir "HirModel") [ "expressionEffect", 1, absent ]
         @ inFile
             (hir "HirOwnershipVerification")
-            [ "verifyEmptyCaseUpdatesWithFacts/place", 1, absent
+            [ "emptyCasePlace", 1, absent
               "verifyEmptyCaseUpdatesWithFacts/effects", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/refine", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/sequence/next/storedType", 1, fallsBack
@@ -429,12 +427,14 @@ module internal FactProducerGateAllowlist =
               "verifyCleanupExpressionCoreWithFacts", 1, accepts
               "verifyCleanupStatementsWithFacts/next", 1, accepts
               "verifyCleanupStatementsWithFacts", 1, accepts
-              "verifyOwnershipStatementsWithFacts/leavesLoop/continues", 1, absent
               "verifyOwnershipStatementsWithFacts/next/directNegated", 1, absent
+              "verifyOwnershipStatementsWithFacts/next/edgeAvailable", 1, selects
               "verifyOwnershipStatementsWithFacts/introduced", 1, absent
               "deferredReadsWithFacts", 1, leaves
               "retiredLocalsWithFacts", 1, delegates
-              "verifyDeferredLivenessWithFacts/next", 1, accepts ]
+              "verifyDeferredLivenessWithFacts/valueBlocks", 1, selects
+              "verifyDeferredLivenessWithFacts/next", 1, accepts
+              "negatedPatternOwners", 1, selects ]
         @ inFile
             (hir "HirBorrowedFacts")
             [ "subjectOrigin", 1, absent

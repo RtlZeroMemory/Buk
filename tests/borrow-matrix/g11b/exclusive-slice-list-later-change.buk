@@ -5,7 +5,7 @@
 // tests/borrow-matrix/g11c/list-excl-write-change.buk; a Touch that only reads the List is
 // tests/borrow-matrix/g11c/list-excl-read-change.buk (rejected).
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
 func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
 func Touch(change v: List[u8]): u8 { return 0; }

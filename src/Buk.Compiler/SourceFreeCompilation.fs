@@ -555,9 +555,17 @@ module internal SourceFreeCompilationHost =
         |> Result.map (fun selection ->
             loaded
             |> List.map (fun (dependency, _) ->
-                Map.tryFind (StableKey.value (Projection.package dependency.Bundle)) selection.Required
-                |> Option.defaultValue [],
-                dependency),
+                let keys =
+                    Map.tryFind (StableKey.value (Projection.package dependency.Bundle)) selection.Required
+                    |> Option.defaultValue []
+
+                ((keys
+                  @ DependencyImports.startupKeys
+                      tree
+                      dependency.AuthenticatedTypeKeys
+                      (Projection.declarations dependency.Bundle)
+                  |> List.distinct),
+                 dependency)),
             selection.Names)
 
     let compileSourceFreeModule requireExecutable package target fileId source dependency =

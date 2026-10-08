@@ -775,7 +775,9 @@ module internal PackageCompilation =
                     | Some key -> Set.remove key authenticatedKeys
                     | None -> authenticatedKeys
 
-                Map.tryFind library.Manifest.Name selection.Required |> Option.defaultValue [],
+                ((Map.tryFind library.Manifest.Name selection.Required |> Option.defaultValue [])
+                 @ DependencyImports.startupKeys tree authenticatedKeys (Projection.declarations dependency.Bundle)
+                 |> List.distinct),
                 { dependency with
                     AuthenticatedTypeKeys = authenticatedKeys }),
             selection.Names)

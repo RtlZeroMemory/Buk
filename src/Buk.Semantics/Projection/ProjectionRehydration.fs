@@ -303,6 +303,8 @@ module internal ProjectionRehydration =
                         HirScalarPattern(typeId, UnsignedPatternValue lower, UnsignedPatternValue upper))
                 | _ -> Error(VerificationFailed "BKI229 malformed generic scalar pattern bound")
             | "pattern.bool", [], [], [ value ], [], [] -> Ok(HirBooleanPattern value)
+            | "pattern.alternative", [], [], [], [], (_ :: _ :: _ as children) ->
+                children |> List.map pattern |> collect |> Result.map HirAlternativePattern
             | "pattern.case", [ typeKey; caseKey ], [], [], [], children ->
                 required resolveType "type" typeKey
                 |> Result.bind (fun typeId ->
@@ -1003,11 +1005,19 @@ module internal ProjectionRehydration =
                     |> Result.bind (fun target ->
                         expression value
                         |> Result.bind (fun value -> finish (HirAwait(AwaitForProtocol target, value))))
+                | "block.value", [], [], [], [], children when not children.IsEmpty ->
+                    children
+                    |> List.take (children.Length - 1)
+                    |> List.map statement
+                    |> collect
+                    |> Result.bind (fun statements ->
+                        expression (List.last children)
+                        |> Result.bind (fun tail -> finish (HirBlockValue(statements, tail))))
                 | "panic", [], [], [], [], [] -> finish HirPanic
                 | "trap", [], [], [], [], [] -> finish HirTrap
                 | _ -> Error(VerificationFailed $"BKI229 unsupported generic HIR expression '{node.Kind}'"))
 
-        let rec statement node =
+        and statement node =
             match node.Kind, node.Keys, node.Numbers, node.Flags, node.Texts, node.Children with
             | "statement.return", [], [ returnLocal ], [], [], [ value ] ->
                 local returnLocal

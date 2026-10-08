@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+struct Buffer { Bytes: [u8; 8]; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Condition[C](runtime: Runtime[C]): bool { await runtime.Yield(); return true; }
+func Head[C](runtime: Runtime[C], buffer: Buffer): Span[u8] { await runtime.Yield(); return buffer.Bytes.AsSpan(); }
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var buffer = Buffer { Bytes: [7; 8] };
+    let head = if await Condition(runtime) { await Head(runtime, buffer) } else { buffer.Bytes.AsSpan() };
+    let item: u8 = match head.GetChecked(0) { .None => 0, .Some(value) => value, };
+    buffer.Bytes[0] = 9;
+    return if item == 7 { 42 } else { 1 };
+}
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }

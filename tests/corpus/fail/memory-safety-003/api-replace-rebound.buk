@@ -6,7 +6,7 @@
 // window, as for Set (api-receiver-rebound), so an argument that changes `slot` while
 // the receiver is held is rejected. The run control is api-replace-rebound-sequenced.
 module Main;
-import Std.Kernel.{Option};
+
 func Next(change slot: MutView[u8], take replacement: MutView[u8]): u8 {
     slot = replacement;
     return 42;

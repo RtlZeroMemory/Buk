@@ -78,6 +78,7 @@ module HirTokenReach =
         | HirTryResult(nested, _, _, _, _, _, _, _)
         | HirAttempt(nested, _, _, _, _) -> ReachStep.Through nested
         | HirMatch(_, _, arms, _) -> ReachStep.Join(arms |> List.map _.Value)
+        | HirBlockValue(_, tail) -> ReachStep.Through tail
         | HirCatch(value, _, handler, _) -> ReachStep.Join [ value; handler ]
         | HirProduct _
         | HirFixedArray _
@@ -114,17 +115,26 @@ module HirTokenReach =
         | HirPanic
         | HirTrap -> ReachStep.Fresh
 
+    // The statement lists of the outermost value blocks of an expression (and of
+    // their tails); deeper blocks are reached from those statements.
+    let rec private valueBlocks (expression: HirExpression) =
+        match expression.Kind with
+        | HirBlockValue(statements, tail) -> statements :: valueBlocks tail
+        | _ ->
+            HirExpression.parts expression
+            |> List.collect (function
+                | HirPart.Expression nested -> valueBlocks nested
+                | HirPart.Statement _ -> [])
+
+    // Every statement of a body, including the statements of value blocks.
     let rec private statementsOf statements =
         statements
         |> List.collect (fun statement ->
             statement
-            :: (match statement with
-                | HirIf(_, yes, no, _) -> statementsOf yes @ statementsOf no
-                | HirWhile(_, nested, _)
-                | HirLoop(nested, _)
-                | HirAwaitFor(nested, _)
-                | HirBlock(nested, _) -> statementsOf nested
-                | _ -> []))
+            :: (HirExpression.statementParts statement
+                |> List.collect (function
+                    | HirPart.Statement nested -> statementsOf [ nested ]
+                    | HirPart.Expression expression -> valueBlocks expression |> List.collect statementsOf)))
 
     /// The TokenReach view of one HIR body.
     let body
@@ -220,13 +230,22 @@ module HirTokenReach =
                         | _ -> Set.empty
 
                     let nested =
+                        let operandBlocks =
+                            HirExpression.statementParts statement
+                            |> List.collect (function
+                                | HirPart.Expression expression -> valueBlocks expression
+                                | HirPart.Statement _ -> [])
+                            |> List.map tupleBindingStores
+                            |> Set.unionMany
+
                         match statement with
-                        | HirIf(_, yes, no, _) -> Set.union (tupleBindingStores yes) (tupleBindingStores no)
+                        | HirIf(_, yes, no, _) ->
+                            Set.unionMany [ tupleBindingStores yes; tupleBindingStores no; operandBlocks ]
                         | HirWhile(_, body, _)
                         | HirLoop(body, _)
                         | HirAwaitFor(body, _)
-                        | HirBlock(body, _) -> tupleBindingStores body
-                        | _ -> Set.empty
+                        | HirBlock(body, _) -> Set.union (tupleBindingStores body) operandBlocks
+                        | _ -> operandBlocks
 
                     Set.union current (Set.union nested (scan (statement :: preceding) rest))
 

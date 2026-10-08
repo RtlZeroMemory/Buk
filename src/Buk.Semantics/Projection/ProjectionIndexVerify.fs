@@ -1847,6 +1847,9 @@ module internal ProjectionIndexVerify =
                 | _ -> false
             | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
             | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _ -> true
+            | Some BuiltinTypeIdentity.StringView, TextConstantContract bytes ->
+                ImmutableBytes.isValid bytes
+                && (decodeText (Convert.ToBase64String(bytes.ToArray())) |> Result.isOk)
             | Some identity, Int64ConstantContract value -> BuiltinTypeIdentity.signedConstantFits identity value
             | Some identity, UnsignedConstantContract value -> BuiltinTypeIdentity.unsignedConstantFits identity value
             | None, UnsignedConstantContract bits ->

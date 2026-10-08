@@ -442,6 +442,7 @@ module internal BindingModel =
         | FixedArrayExpression(_, range)
         | FixedArrayRepeatExpression(_, _, range)
         | MatchExpression(_, _, range)
+        | ArmBlockExpression(_, _, range)
         | IsExpression(_, _, _, range)
         | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range
@@ -467,6 +468,7 @@ module internal BindingModel =
         | TupleBindingStatement(_, _, value, _)
         | AssignmentStatement(_, _, value, _)
         | ExpressionStatement(value, _)
+        | DiscardStatement(value, _)
         | UseStatement(_, value, _) -> expressionMayDiverge value
         | FieldAssignmentStatement(target, _, value, _) -> expressionMayDiverge target || expressionMayDiverge value
         | IfStatement(condition, whenTrue, whenFalse, _, _) ->
@@ -483,6 +485,9 @@ module internal BindingModel =
 
     and expressionMayDiverge expression =
         match expression with
+        | ArmBlockExpression(statements, tail, _) ->
+            List.exists statementMayDiverge statements
+            || Option.exists expressionMayDiverge tail
         | FailExpression _
         | PanicExpression _
         | TrapExpression _

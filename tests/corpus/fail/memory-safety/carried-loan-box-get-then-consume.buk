@@ -4,7 +4,7 @@
 // Box.Get of a Box holding a view keeps the Box borrowed: consuming the Box
 // while the view lives is a conflict (no internal error).
 module Main;
-import Std.Kernel.{Rejected, Option};
+import Std.Kernel.{Rejected};
 import Std.Memory.{BoundsError};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func First(s: Span[u8]): i32 { return i32.From(Head(s)); }

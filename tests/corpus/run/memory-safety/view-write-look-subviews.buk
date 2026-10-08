@@ -3,7 +3,7 @@
 // expect-exit: 42
 module Main;
 
-import Std.Kernel.{Option};
+
 
 func Fill(bytes: MutableSpan[u8])
 {

@@ -4,7 +4,7 @@
 // Replace and Get through a MutView field of a Change parameter use the referent.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 view struct Holder { Slot: MutView[u8]; }
 

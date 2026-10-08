@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+func Advance(change count: i32): i32 { count = count + 1; return 100; }
+func Discard[T](value: T) requires T: Copy { _ = value; }
+export func Main(): i32
+{
+    var count = 41;
+    _ = Advance(change count);
+    Discard(42);
+    return count;
+}

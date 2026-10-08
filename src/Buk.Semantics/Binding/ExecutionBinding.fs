@@ -80,6 +80,9 @@ module internal ExecutionBinding =
             :: (arms
                 |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
             |> many
+        // A value block's statements are ordinary statements: their operand
+        // expressions carry the callable facts.
+        | BoundBlockValue(statements, tail) -> List.collect BoundFlow.statementExpressions statements @ [ tail ] |> many
         | _ -> Direct, false
 
     // Caller supplies completed access/effect bodies and the same ordered live
@@ -125,9 +128,10 @@ module internal ExecutionBinding =
                    |> List.collect (fun arm ->
                        (arm.Condition |> Option.toList |> List.collect expressionCalls)
                        @ expressionCalls arm.Value))
+            | BoundBlockValue(statements, tail) -> List.collect statementCalls statements @ expressionCalls tail
             | _ -> []
 
-        let rec statementCalls statement =
+        and statementCalls statement =
             match statement with
             | BoundLocalDeclaration(_, _, value, _)
             | BoundAssignment(_, value, _)
@@ -539,9 +543,12 @@ module internal ExecutionBinding =
                 |> List.iter (fun arm ->
                     arm.Condition |> Option.iter (validateAwaitExpression awaitFor None)
                     validateAwaitExpression awaitFor None arm.Value)
+            | BoundBlockValue(statements, tail) ->
+                statements |> List.iter (validateAwaitStatement awaitFor)
+                validateAwaitExpression awaitFor None tail
             | _ -> ()
 
-        let rec validateAwaitStatement awaitFor statement =
+        and validateAwaitStatement awaitFor statement =
             match statement with
             | BoundLocalDeclaration(_, _, value, _)
             | BoundAssignment(_, value, _)

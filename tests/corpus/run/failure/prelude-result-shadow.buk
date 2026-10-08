@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+
+struct Result { Count: i32; }
+enum Error { Broken }
+func Read(): i32 fails Error { return 42; }
+export func Main(): i32
+{
+    let local: Result = Result { Count: 0 };
+    if local.Count != 0 { return 1; }
+    return match attempt Read() { .Ok(value) => value, .Err(_) => 2, };
+}

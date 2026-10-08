@@ -26,6 +26,7 @@ type CoveragePattern =
     | CoverBoolean of bool
     | CoverCase of CaseId * CoveragePattern list
     | CoverProduct of (FieldId * CoveragePattern) list
+    | CoverAlternative of CoveragePattern list
 
 type CoverageCase =
     { CaseId: CaseId
@@ -54,6 +55,7 @@ module PatternCoverage =
         | BoundBinding _ -> CoverAny
         | BoundScalarPattern(_, lower, upper) -> CoverInterval(ScalarPattern.key lower, ScalarPattern.key upper)
         | BoundBooleanPattern value -> CoverBoolean value
+        | BoundAlternativePattern members -> CoverAlternative(List.map ofBound members)
         | BoundCasePattern(_, caseId, payload) -> CoverCase(caseId, payload |> List.map ofBound)
         | BoundProductPattern(_, fields) ->
             CoverProduct(fields |> List.map (fun (fieldId, field) -> fieldId, ofBound field))
@@ -217,86 +219,101 @@ module PatternCoverage =
             | [], _
             | _, [] -> if rows.IsEmpty then Some [] else None
             | columnType :: restTypes, head :: tail ->
-                let heads = rows |> List.map List.head
+                let rec expand row =
+                    checkWork ()
 
-                let specialize isRune constructor =
-                    let rows =
-                        rows
-                        |> List.choose (fun row ->
-                            children constructor row.Head |> Option.map (fun inner -> inner @ row.Tail))
+                    match row with
+                    | CoverAlternative members :: rest ->
+                        members |> List.collect (fun member' -> expand (member' :: rest))
+                    | _ -> [ row ]
 
-                    match children constructor head with
-                    | None -> None
-                    | Some inner ->
-                        go (childTypes constructor @ restTypes) rows (inner @ tail)
-                        |> Option.map (fun witness ->
-                            let arity = (childTypes constructor).Length
-                            render isRune constructor (List.take arity witness) :: List.skip arity witness)
+                let rows = rows |> List.collect expand
 
-                let defaultRows () =
+                match head with
+                | CoverAlternative members -> members |> List.tryPick (fun member' -> go types rows (member' :: tail))
+                | _ -> goColumn columnType restTypes rows head tail
+
+        and goColumn columnType restTypes (rows: CoveragePattern list list) head tail =
+            let heads = rows |> List.map List.head
+
+            let specialize isRune constructor =
+                let rows =
                     rows
                     |> List.choose (fun row ->
-                        match row.Head with
-                        | CoverAny -> Some row.Tail
-                        | _ -> None)
+                        children constructor row.Head |> Option.map (fun inner -> inner @ row.Tail))
 
-                if head = CoverAny && heads |> List.forall ((=) CoverAny) then
-                    go restTypes (rows |> List.map List.tail) tail
-                    |> Option.map (fun witness -> "_" :: witness)
-                else
-                    match space columnType with
-                    | ScalarSpace(isRune, domain) ->
-                        let targets =
-                            match head with
-                            | CoverInterval(lower, upper) -> [ lower, upper ]
-                            | CoverAny -> domain
-                            | _ -> []
+                match children constructor head with
+                | None -> None
+                | Some inner ->
+                    go (childTypes constructor @ restTypes) rows (inner @ tail)
+                    |> Option.map (fun witness ->
+                        let arity = (childTypes constructor).Length
+                        render isRune constructor (List.take arity witness) :: List.skip arity witness)
 
-                        let intervals =
-                            heads
-                            |> List.choose (function
-                                | CoverInterval(lower, upper) -> Some(lower, upper)
-                                | _ -> None)
+            let defaultRows () =
+                rows
+                |> List.choose (fun row ->
+                    match row.Head with
+                    | CoverAny -> Some row.Tail
+                    | _ -> None)
 
-                        if restTypes.IsEmpty && tail.IsEmpty then
-                            // Last column: a piece is useful exactly when no row covers it.
-                            if heads |> List.contains CoverAny then
-                                None
-                            else
-                                targets
-                                |> List.tryPick (firstGap intervals)
-                                |> Option.map (fun gap -> [ render isRune (Piece gap) [] ])
+            if head = CoverAny && heads |> List.forall ((=) CoverAny) then
+                go restTypes (rows |> List.map List.tail) tail
+                |> Option.map (fun witness -> "_" :: witness)
+            else
+                match space columnType with
+                | ScalarSpace(isRune, domain) ->
+                    let targets =
+                        match head with
+                        | CoverInterval(lower, upper) -> [ lower, upper ]
+                        | CoverAny -> domain
+                        | _ -> []
+
+                    let intervals =
+                        heads
+                        |> List.choose (function
+                            | CoverInterval(lower, upper) -> Some(lower, upper)
+                            | _ -> None)
+
+                    if restTypes.IsEmpty && tail.IsEmpty then
+                        // Last column: a piece is useful exactly when no row covers it.
+                        if heads |> List.contains CoverAny then
+                            None
                         else
-                            pieces targets intervals |> List.tryPick (Piece >> specialize isRune)
-                    | BooleanSpace ->
-                        match head with
-                        | CoverBoolean value -> specialize false (Truth value)
-                        | _ -> [ false; true ] |> List.tryPick (Truth >> specialize false)
-                    | CaseSpace cases ->
-                        match head with
-                        | CoverCase(caseId, _) ->
-                            cases
-                            |> List.tryFind (fun case -> case.CaseId = caseId)
-                            |> Option.bind (Case >> specialize false)
-                        | _ -> cases |> List.tryPick (Case >> specialize false)
-                    | ProductSpace(name, isTuple, fields) -> specialize false (Product(name, isTuple, fields))
-                    | OpenSpace ->
-                        // No finite constructor set: a wildcard is covered only by
-                        // wildcard rows; any other pattern is compared structurally, so a
-                        // repeated identical arm is still unreachable.
-                        match head with
-                        | CoverAny -> go restTypes (defaultRows ()) tail
-                        | _ ->
-                            let rows =
-                                rows
-                                |> List.choose (fun row ->
-                                    if row.Head = CoverAny || row.Head = head then
-                                        Some row.Tail
-                                    else
-                                        None)
+                            targets
+                            |> List.tryPick (firstGap intervals)
+                            |> Option.map (fun gap -> [ render isRune (Piece gap) [] ])
+                    else
+                        pieces targets intervals |> List.tryPick (Piece >> specialize isRune)
+                | BooleanSpace ->
+                    match head with
+                    | CoverBoolean value -> specialize false (Truth value)
+                    | _ -> [ false; true ] |> List.tryPick (Truth >> specialize false)
+                | CaseSpace cases ->
+                    match head with
+                    | CoverCase(caseId, _) ->
+                        cases
+                        |> List.tryFind (fun case -> case.CaseId = caseId)
+                        |> Option.bind (Case >> specialize false)
+                    | _ -> cases |> List.tryPick (Case >> specialize false)
+                | ProductSpace(name, isTuple, fields) -> specialize false (Product(name, isTuple, fields))
+                | OpenSpace ->
+                    // No finite constructor set: a wildcard is covered only by
+                    // wildcard rows; any other pattern is compared structurally, so a
+                    // repeated identical arm is still unreachable.
+                    match head with
+                    | CoverAny -> go restTypes (defaultRows ()) tail
+                    | _ ->
+                        let rows =
+                            rows
+                            |> List.choose (fun row ->
+                                if row.Head = CoverAny || row.Head = head then
+                                    Some row.Tail
+                                else
+                                    None)
 
-                            go restTypes rows tail
-                        |> Option.map (fun witness -> "_" :: witness)
+                        go restTypes rows tail
+                    |> Option.map (fun witness -> "_" :: witness)
 
         go
 

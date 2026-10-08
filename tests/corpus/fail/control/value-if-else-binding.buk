@@ -1,0 +1,5 @@
+// corpus: fail
+// expect-error: SEM015
+module Main;
+union Maybe { None, Some(i32) }
+export func Main(): i32 { let value: Maybe = .Some(42); return if value is .Some(item) { item } else { item }; }

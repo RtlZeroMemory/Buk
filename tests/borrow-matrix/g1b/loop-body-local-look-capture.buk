@@ -6,7 +6,7 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 func Read(value: i32) { let unused = value; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
@@ -16,7 +16,7 @@ func Run(in storage: Allocator): i32 fails AllocError
         while i < 2 {
             let local = i;
             match scope.Spawn(|| Read(local)) {
-                .Started => Ignore(),
+                .Started => {},
                 .NotStarted(failure) => Discard(take failure.Work),
                 .Capacity(failure) => Discard(take failure.Work),
             };

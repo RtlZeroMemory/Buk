@@ -2,7 +2,7 @@
 // expect-verdict: reject SEM202|SEM351
 // Audit expectation: reject (failure payload borrows the argument; write between catch and use)
 module Main;
-import Std.Kernel.{Option};
+
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 

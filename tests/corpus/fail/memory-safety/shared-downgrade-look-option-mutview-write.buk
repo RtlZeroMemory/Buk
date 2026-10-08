@@ -6,7 +6,7 @@
 // This is the original form of the affine-index cases' Pair, which the binder
 // admitted (exit 7).
 module Main;
-import Std.Kernel.{Option};
+
 struct P { X: u8; }
 func Pair(a: Option[MutView[P]], b: Option[MutView[P]]): i32
 {

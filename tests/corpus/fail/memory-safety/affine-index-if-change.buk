@@ -4,7 +4,7 @@
 // expect-error: SEM202 @ 24:5
 // i changed on one branch between the two creations: no affine proof.
 module Main;
-import Std.Kernel.{Option};
+
 struct P { X: u8; }
 func Pair(take a: Option[MutView[P]], take b: Option[MutView[P]]): i32
 {

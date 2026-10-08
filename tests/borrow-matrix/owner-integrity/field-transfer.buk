@@ -1,7 +1,7 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
 module Main;
-import Std.Kernel.{Option};
+
 struct Holder { V: OwnedArray[i32]; Tag: i32; }
 func Set(change holder: Holder, take incoming: OwnedArray[i32]) { holder.V = take incoming; }
 func Run(in storage: Allocator): i32 fails AllocError {

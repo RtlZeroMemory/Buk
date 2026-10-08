@@ -1528,8 +1528,15 @@ type MirVerifierTests() =
 
                         // A projection out of an unproven Look parameter is its borrowed alias
                         // (D-4); out of a Change parameter of a type parameter it is a move.
-                        Assert.Equal((parameter.Mode = Change), reject)
-                        Assert.False(missingAuthorityAccepts)
+                        Assert.Equal(
+                            (if parameter.Mode = Change then
+                                 Some forgedFunction.FunctionId
+                             else
+                                 None),
+                            reject
+                        )
+
+                        Assert.True(missingAuthorityAccepts.IsNone)
                         observed <- true
 
                     body)

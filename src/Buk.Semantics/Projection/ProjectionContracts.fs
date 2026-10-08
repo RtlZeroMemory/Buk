@@ -179,6 +179,7 @@ type ConstantContract =
     | Int64ConstantContract of int64
     | UnsignedConstantContract of uint64
     | BooleanConstantContract of bool
+    | TextConstantContract of ImmutableBytes
     | UnitConstantContract
     | ScalarRecipeConstantContract of StableKey
 

@@ -7,7 +7,7 @@ module Main;
 
 import Std.IO.{Reader};
 import Std.IO.Buffered.{LineReader};
-import Std.Kernel.{Option};
+
 
 union ReadError { Broken }
 

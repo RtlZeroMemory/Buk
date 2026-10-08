@@ -4,7 +4,7 @@
 // A MutView bound out of an owned (take) Option keeps its write authority: the
 // positive neighbour of fail/memory-safety/shared-downgrade-look-option-mutview-write.
 module Main;
-import Std.Kernel.{Option};
+
 struct P { X: u8; }
 func Pair(take a: Option[MutView[P]], take b: Option[MutView[P]]): i32
 {

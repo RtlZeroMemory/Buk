@@ -3,7 +3,7 @@
 // expect-error: SEM202
 module Main;
 
-import Std.Kernel.{Option};
+
 
 struct Cell { Items: [u8; 2]; }
 

@@ -651,3 +651,17 @@ and default-method consumers before claiming distribution support. Debug
 companions retain generator source origins without making source a compilation
 requirement. This is an accepted future schema obligation, not implemented
 projection breadth.
+
+## Literal text constants
+
+An ordinary constant member may carry `TextConstantContract` with decoded,
+strict UTF-8 bytes. The existing member record encodes those bytes as
+`t:<base64>`; its authenticated owner/member key and visibility are unchanged.
+Uses normalize to the existing static string expression in ordinary and generic
+bodies. No separate text table or static-data lowering path exists.
+
+An exported constant value participates in PublicContractHash. A private
+constant reached only by an exported generic participates in that capsule's
+hash and body identity, without changing the public contract. An unreached
+private constant changes neither identity. Source-free consumers authenticate
+and verify the same record and capsule before using the bytes.

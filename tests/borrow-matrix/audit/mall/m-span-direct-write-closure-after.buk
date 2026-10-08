@@ -4,7 +4,7 @@
 // matrix: C=span K=direct W=write X=closure U=after
 // Audit expectation: reject
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 struct B
 {
     Bytes: [u8; 4];

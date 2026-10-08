@@ -3,7 +3,7 @@
 // expect-exit: 42
 // The view of the retaining list ends before the add, so the add is valid.
 module Main;
-import Std.Kernel.{Rejected, Option};
+import Std.Kernel.{Rejected};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
 func FirstOf(ss: Span[Span[u8]]): i32 { return match ss.GetChecked(0) { .None => 8, .Some(s) => First(s), }; }

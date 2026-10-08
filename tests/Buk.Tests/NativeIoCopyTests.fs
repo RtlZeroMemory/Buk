@@ -60,7 +60,7 @@ type NativeIoCopyTests() =
         let source =
             $"""module Main;
 import Std.IO.{{Reader, Writer, Copy, CopyError}};
-import Std.Kernel.{{Result}};
+
 import Std.Platform.{{Args, File, FileError, Output, ErrorOutput, PathView}};
 const BufferCapacity: usize = {capacity};
 const ReadChunk: usize = {readChunk};

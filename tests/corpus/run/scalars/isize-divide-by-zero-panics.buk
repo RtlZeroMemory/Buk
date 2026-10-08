@@ -7,6 +7,6 @@ export func Main(): i32
 {
     let value: isize = 1;
     let zero: isize = 0;
-    let ignored = value / zero;
+    _ = value / zero;
     return 0;
 }

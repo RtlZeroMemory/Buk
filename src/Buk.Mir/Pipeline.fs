@@ -17,11 +17,8 @@ module Pipeline =
     let inferWithWork = MirRelationInference.inferWithWork
     let lower = MirAdmission.lower
     let lowerWithWork = MirAdmission.lowerWithWork
-
-    let lowerWithReuse previous builtins verifiedHir =
-        MirAdmission.lowerWithReuse ignore previous builtins verifiedHir
-
-    let lowerWithReuseAndWork = MirAdmission.lowerWithReuse
+    let lowerWithReuse = MirAdmission.lowerWithReuse
+    let lowerWithReuseWithWork = MirAdmission.lowerWithReuseWithWork
     let contracts = MirAdmission.contracts
     let verifiedContracts = MirAdmission.verifiedContracts
     let checkedContracts = MirAdmission.checkedContracts

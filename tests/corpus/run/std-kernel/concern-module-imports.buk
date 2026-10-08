@@ -6,7 +6,7 @@
 // Memory's Text and Collections). The scalar conformances of Std.Kernel.Scalars need no import.
 module Main;
 
-import Std.Kernel.{From, Iterator, MapIterator, Never, Option, TryFrom};
+import Std.Kernel.{From, Iterator, MapIterator, Never, TryFrom};
 import Std.Kernel.Format.{DisplayFormat, Hex, WriteRune};
 import Std.Kernel.Functions.{Identity, Max, Min};
 import Std.Kernel.Text.{TextContains, TextEquals, TextStartsWith};
@@ -47,13 +47,13 @@ func Written(in storage: Allocator): bool fails AllocError
     return TextEquals(text.AsView(), "kff300");
 }
 
-func Ignore() { return; }
+
 
 func Mapped(in storage: Allocator): bool fails AllocError
 {
     var map = StringMap[i32].Create(1);
     let key = String.ToOwned("answer");
-    map.Add(take key, 42) catch { _ => Ignore(), };
+    map.Add(take key, 42) catch { _ => {}, };
     return match map.Get("answer") { .None => false, .Some(value) => value == 42, };
 }
 

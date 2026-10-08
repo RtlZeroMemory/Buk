@@ -1,7 +1,7 @@
 module Std.IO.Buffered;
 
 import Std.IO.{Reader};
-import Std.Kernel.{Option, Range, Rejected};
+import Std.Kernel.{Range, Rejected};
 import Std.Memory.{BoundsError};
 
 const NoProgressCount: usize = 0;

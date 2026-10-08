@@ -6,7 +6,7 @@
 // Compile-only: Main does not call the generic Make, whose body the borrow checker still checks.
 module Main;
 
-import Std.Kernel.{Discharge, Option};
+import Std.Kernel.{Discharge};
 
 struct Slot[T]
 {
@@ -26,12 +26,12 @@ func CloseValue[T](take value: Option[T], func discharge(take T) [noalloc, no_pa
 {
     return match value
     {
-        .None => Nothing(),
+        .None => {},
         .Some(item) => discharge(take item),
     };
 }
 
-func Nothing() { }
+
 
 enum SlotDischarge[T] { Value }
 

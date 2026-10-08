@@ -9,7 +9,7 @@
 // before the surrogate block and U+10FFFF.
 module Main;
 
-import Std.Kernel.{Option};
+
 import Std.Kernel.Format.{DisplayFormat, Hex, TextWriter, WriteRune};
 import Std.Platform.{ConsoleError, Output};
 

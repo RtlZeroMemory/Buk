@@ -4,7 +4,7 @@
 // A list carrying a retained loan passed through a Take call and returned keeps
 // the loan in the result.
 module Main;
-import Std.Kernel.{Rejected, Option};
+import Std.Kernel.{Rejected};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
 func Pass(take l: List[Span[u8]]): List[Span[u8]] { return l; }

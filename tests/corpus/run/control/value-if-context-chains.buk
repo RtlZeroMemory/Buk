@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Value if: contextual cases in every branch, generic borrowed block aliases, else-if
+// conditions evaluated once in order, an outer catch over the whole chain, and a
+// closure inside a branch.
+module Main;
+union E { Bad, Worse }
+func Pick[T](items: Span[T], flag: bool): usize
+{
+    let chosen = if flag { let alias = items; alias } else { items };
+    return chosen.Count();
+}
+func Mark(change trace: i32, digit: i32, result: bool): bool { trace = trace * 10 + digit; return result; }
+func Choose(flag: bool): i32 fails E { if flag { fail .Bad; } return 7; }
+func Apply(f: scoped func(i32): i32, value: i32): i32 { return f(value); }
+export func Main(): i32
+{
+    let flag = true;
+    let a: Option[i32] = if flag { .None } else { .Some(1) };
+    let b: Option[i32] = if flag { .Some(2) } else { .None };
+    if a is .Some(_) { return 1; }
+    if b is not .Some(2) { return 2; }
+    let values = [1, 2, 3];
+    if Pick[i32](values.AsSpan(), true) != 3 or Pick[i32](values.AsSpan(), false) != 3 { return 3; }
+    var trace = 0;
+    let chained = if Mark(change trace, 1, false) { 1 } else if Mark(change trace, 2, false) { 2 } else if Mark(change trace, 3, true) { 3 } else { 4 };
+    if trace != 123 or chained != 3 { return 4; }
+    let caught = if flag { Choose(true) } else if false { Choose(false) } else { Choose(false) } catch { .Bad => 40, .Worse => 0, };
+    if caught != 40 { return 5; }
+    let offset = 2;
+    let applied = if flag { Apply(|value| { return value + offset; }, 40) } else { 0 };
+    return applied;
+}

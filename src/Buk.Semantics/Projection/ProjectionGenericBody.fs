@@ -122,6 +122,9 @@ module internal ProjectionGenericBody =
             |> List.iter (fun arm ->
                 arm.Condition |> Option.iter nested
                 nested arm.Value)
+        | BoundBlockValue(statements, tail) ->
+            List.iter (statementFacts functions types) statements
+            nested tail
         | BoundIs(subject, _, _, _, _) -> nested subject
         | BoundTryResult(value, _, _, _, _, _, typeId, _) ->
             types.Add typeId |> ignore
@@ -136,7 +139,7 @@ module internal ProjectionGenericBody =
         | BoundPanic
         | BoundTrap -> ()
 
-    let rec statementFacts (functions: HashSet<FunctionId>) (types: HashSet<TypeId>) (statement: BoundStatement) =
+    and statementFacts (functions: HashSet<FunctionId>) (types: HashSet<TypeId>) (statement: BoundStatement) =
         let expressionFacts = expressionFacts
 
         match statement with
@@ -405,6 +408,11 @@ module internal ProjectionGenericBody =
                     node "pattern.scalar-unsigned" unitKey [ typeKey ] [] [] [ string lower; string upper ] [])
             | HirScalarPattern _ -> Error(VerificationFailed "BKI229 mixed scalar pattern bounds")
             | HirBooleanPattern value -> Ok(node "pattern.bool" unitKey [] [] [ value ] [] [])
+            | HirAlternativePattern members ->
+                members
+                |> List.map pattern
+                |> collect
+                |> Result.map (node "pattern.alternative" unitKey [] [] [] [])
             | HirCasePattern(typeId, caseId, payload) ->
                 resolveType typeId
                 |> Result.bind (fun typeKey ->
@@ -861,6 +869,13 @@ module internal ProjectionGenericBody =
                                     []
                                     [ value; failureNode ]))))
             | HirPanic -> typed' "panic" [] [] [] [] []
+            | HirBlockValue(statements, tail) ->
+                statements
+                |> List.map statement
+                |> collect
+                |> Result.bind (fun statements ->
+                    expression tail
+                    |> Result.bind (fun tail -> typed' "block.value" [] [] [] [] (statements @ [ tail ])))
             | HirTrap -> typed' "trap" [] [] [] [] []
             | HirAwait(site, value) ->
                 expression value
@@ -871,7 +886,7 @@ module internal ProjectionGenericBody =
                         functionKey target
                         |> Result.bind (fun targetKey -> typed' "await" [ targetKey ] [] [ true ] [] [ value ]))
 
-        let rec statement value =
+        and statement value =
             let statements values = values |> List.map statement |> collect
 
             let statementNode kind numbers flags texts children =

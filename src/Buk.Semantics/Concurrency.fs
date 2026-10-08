@@ -528,6 +528,8 @@ module Concurrency =
                 | BoundClosedThunk(target, captures, _, _) -> Some(target, captures |> List.map snd)
                 | _ -> None
 
+            let guards = System.Collections.Generic.Dictionary<LocalId, LockPlace>()
+
             let rec expression held (value: BoundExpression) =
                 charge 1
                 let nested values = values |> List.iter (expression held)
@@ -607,15 +609,17 @@ module Concurrency =
                     |> List.iter (fun arm ->
                         arm.Condition |> Option.iter (expression held)
                         expression held arm.Value)
+                // A value block's guards are scoped to the block; its tail runs with them held.
+                | BoundBlockValue(body, tail) ->
+                    statements held (body @ [ BoundExpressionStatement(tail, tail.Origin) ])
+                    |> ignore
                 | _ -> ()
-
-            let guards = System.Collections.Generic.Dictionary<LocalId, LockPlace>()
 
             // Held locks are path-sensitive within this walk: if/while merge possible
             // held sets, and guards created by this statement list are removed on exit.
             // Explicit guard release removes its lock. This is a lock-order model, not
             // the cleanup verifier: defer/break/continue do not simulate cleanup here.
-            let rec statements (inherited: LockPlace list) (values: BoundStatement list) =
+            and statements (inherited: LockPlace list) (values: BoundStatement list) =
                 let mutable held = inherited
                 let scopedGuards = ResizeArray<LocalId>()
 

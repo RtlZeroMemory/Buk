@@ -4,7 +4,7 @@
 // A returned view retains its backing loan across suspension.
 module Main;
 
-import Std.Kernel.{Option};
+
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
 
 func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }

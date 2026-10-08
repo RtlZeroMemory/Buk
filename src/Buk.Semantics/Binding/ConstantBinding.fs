@@ -287,7 +287,13 @@ module internal ConstantBinding =
             Error(diagnostic "SEM322" tree range message)
 
     let evaluateInitializer state builtins tree range value =
-        evaluateScalar state.Budget builtins tree range "constants require an admitted integer or Boolean type" value
+        evaluateScalar
+            state.Budget
+            builtins
+            tree
+            range
+            "constants require an admitted integer, Boolean or literal StringView type"
+            value
 
     // Required generic arguments share the declaration budget and the ordinary
     // typed expression evaluator; the catalog owns normalized value identities.
@@ -320,6 +326,8 @@ module internal ConstantBinding =
 
     let evaluateLocalInitializer budget builtins describe tree range declaredType (value: BoundExpression) =
         match declaredType with
+        | _ when value.Type = builtins.StringView || declaredType = Some builtins.StringView ->
+            Error(diagnostic "SEM322" tree range "text constants are admitted only at module and inherent scope")
         | Some declared when declared <> value.Type ->
             Error(
                 diagnostic

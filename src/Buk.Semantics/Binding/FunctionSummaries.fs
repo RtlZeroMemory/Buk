@@ -90,6 +90,9 @@ module internal FunctionSummaries =
                 | _ -> ()
 
                 match expression.Kind with
+                | BoundBlockValue(statements, tail) ->
+                    pushStatements statements
+                    expressions.Push tail
                 | BoundCall(target, _, _, arguments) ->
                     calls.Add target |> ignore
                     pushExpressions arguments
@@ -247,6 +250,7 @@ module internal FunctionSummaries =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | BoundBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | BoundFail _ -> false
                     | BoundInterfaceCall(_, _, _, failure, _, arguments, _) -> many arguments && failure.IsNone
                     | BoundAtomicOperation(_, _, arguments)
@@ -278,7 +282,7 @@ module internal FunctionSummaries =
                     | BoundAwait(_, value) -> expressionSafe value
                     | _ -> true
 
-                let rec statementSafe (statement: BoundStatement) =
+                and statementSafe (statement: BoundStatement) =
                     match statement with
                     | BoundLocalDeclaration(_, _, value, _)
                     | BoundAssignment(_, value, _)
@@ -371,6 +375,7 @@ module internal FunctionSummaries =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | BoundBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | BoundPanic -> not requireNoPanic
                     | BoundTrap -> not requireNoTrap
                     | BoundCall(target, _, _, arguments) ->
@@ -421,7 +426,7 @@ module internal FunctionSummaries =
                     | BoundCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
                     | _ -> true
 
-                let rec statementSafe =
+                and statementSafe =
                     function
                     | BoundLocalDeclaration(_, _, value, _)
                     | BoundAssignment(_, value, _)
@@ -493,6 +498,8 @@ module internal FunctionSummaries =
                         values |> List.map expressionFacts |> many
 
                     match expression.Kind with
+                    | BoundBlockValue(statements, tail) ->
+                        many ((statements |> List.map statementFacts) @ [ expressionFacts tail ])
                     | BoundCall(target, _, _, arguments) ->
                         EffectFacts.join (nested arguments) (publishedEffectFacts state visiting target)
                     | BoundInterfaceCall(_, _, slot, _, _, arguments, _) ->
@@ -558,7 +565,7 @@ module internal FunctionSummaries =
                         |> nested
                     | _ -> EffectFacts.none
 
-                let rec statementFacts =
+                and statementFacts =
                     function
                     | BoundLocalDeclaration(_, _, value, _)
                     | BoundAssignment(_, value, _)
@@ -641,6 +648,7 @@ module internal FunctionSummaries =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | BoundBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | BoundAtomicOperation(_, _, arguments) -> many arguments && not requirePure
                     | BoundIntegerNamed(_, arguments) -> many arguments
                     | BoundBoxCreate _
@@ -684,7 +692,7 @@ module internal FunctionSummaries =
                     | BoundCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
                     | _ -> true
 
-                let rec statementSafe =
+                and statementSafe =
                     function
                     | BoundLocalDeclaration(_, _, value, _)
                     | BoundAssignment(_, value, _)
@@ -939,6 +947,7 @@ module internal FunctionSummaries =
         | BoundField _
         | BoundSumCase _
         | BoundMatch _
+        | BoundBlockValue _
         | BoundIs _
         | BoundCatch _
         | BoundAttempt _
@@ -1507,6 +1516,10 @@ module internal FunctionSummaries =
                         nested
 
                 match value.Kind with
+                | BoundBlockValue(statements, tail) ->
+                    let dispositions, dependencies = sequence statements
+                    let tailDispositions, tailDependencies = analyzeExpression inFailurePayload tail
+                    Set.union dispositions tailDispositions, Set.union dependencies tailDependencies
                 | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
                     if inFailurePayload then
                         Set.singleton Returned, Set.empty
@@ -1600,7 +1613,7 @@ module internal FunctionSummaries =
                 | BoundAwait(_, nested) -> analyzeExpression inFailurePayload nested
                 | _ -> Set.empty, Set.empty
 
-            let rec statement =
+            and statement =
                 function
                 | BoundLocalDeclaration(_, _, value, _)
                 | BoundAssignment(_, value, _)

@@ -4,7 +4,7 @@
 // A span field reached through MutView[Holder] is the held token and writes its referent.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 view struct Holder { Span: MutableSpan[u8]; }
 

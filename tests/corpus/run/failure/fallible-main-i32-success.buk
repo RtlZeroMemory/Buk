@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+enum Problem { Bad } export func Main(): i32 fails Problem { return 42; }

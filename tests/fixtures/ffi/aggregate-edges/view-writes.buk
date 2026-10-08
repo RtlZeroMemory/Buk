@@ -1,5 +1,5 @@
 @link(test) module Main;
-import Std.Kernel.{Option};
+
 export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func mark_receiver(): C.Void [noalloc, no_panic, no_trap];
 export extern unsafe func receiver_count(): i32 [noalloc, no_panic, no_trap];

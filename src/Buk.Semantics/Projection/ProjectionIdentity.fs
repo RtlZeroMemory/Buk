@@ -126,6 +126,7 @@ module internal ProjectionIdentity =
                         tokens.Add "b"
                         tokens.Add(if value then "1" else "0")
                     | UnitConstantContract
+                    | TextConstantContract _
                     | ScalarRecipeConstantContract _ -> tokens.Add "invalid"
                 | ScalarParameterContract parameter ->
                     tokens.Add "p"

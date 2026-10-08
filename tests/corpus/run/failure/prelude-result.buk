@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+
+enum Error { Broken }
+func Read(good: bool): i32 fails Error
+{
+    if not good { fail .Broken; }
+    return 42;
+}
+export func Main(): i32
+{
+    let good: Result[i32, Error] = attempt Read(true);
+    let bad = attempt Read(false);
+    if bad is not .Err(.Broken) { return 1; }
+    return match good { .Ok(value) => value, .Err(_) => 2, };
+}

@@ -2,7 +2,7 @@
 // expect-verdict: reject SEM202|SEM351
 // Audit expectation: SEM202 or SEM351 (value-position is binding stored through a change parameter)
 module Main;
-import Std.Kernel.{Option};
+
 func Get(i: u8): Option[[u8; 4]] { return .Some([i; 4]); }
 func Keep(change out: Span[u8], s: Span[u8]): bool [relation out = .SharedFrom(s)] { out = s; return true; }
 export func Main(): i32

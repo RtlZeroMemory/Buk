@@ -43,6 +43,26 @@ module internal HirOwnershipVerification =
         | ArgumentField of FieldId
         | ArgumentIndex of uint64 option
 
+    // The local and field path an empty-case fact names, when the value is such a place.
+    let rec private emptyCasePlace (value: HirExpression) =
+        match value.Kind with
+        | HirLocal local -> Some(local, [])
+        | HirField(receiver, field) ->
+            emptyCasePlace receiver
+            |> Option.map (fun (local, path) -> local, path @ [ field ])
+        | _ -> None
+
+    let private invalidateEmptyCases local facts =
+        facts |> Set.filter (fun ((root, _), _) -> root <> local)
+
+    // A callable whose invocation may change its environment invalidates every fact.
+    let private changesCallableEnvironment (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
+        Map.tryFind typeId typeDefinitions
+        |> Option.exists (fun definition ->
+            match definition.Kind with
+            | HirCallable contract -> contract.Invocation <> Look
+            | _ -> false)
+
     let verifyEmptyCaseUpdatesWithFacts (context: HirBodyVerificationContext) statements =
         let builtins = context.Builtins
         let exactCleanupOwners = context.ExactCleanupOwners
@@ -58,24 +78,25 @@ module internal HirOwnershipVerification =
                     (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
                     typeId)
 
-        let rec place (value: HirExpression) =
-            match value.Kind with
-            | HirLocal local -> Some(local, [])
-            | HirField(receiver, field) -> place receiver |> Option.map (fun (local, path) -> local, path @ [ field ])
-            | _ -> None
+        let place = emptyCasePlace
+        let invalidate = invalidateEmptyCases
+        let changesEnvironment = changesCallableEnvironment typeDefinitions
 
-        let invalidate local facts =
-            facts |> Set.filter (fun ((root, _), _) -> root <> local)
-
-        let changesEnvironment typeId =
-            Map.tryFind typeId typeDefinitions
-            |> Option.exists (fun definition ->
-                match definition.Kind with
-                | HirCallable contract -> contract.Invocation <> Look
-                | _ -> false)
+        // A field update inside a value block is checked like any other; the first
+        // such problem is reported after the walk.
+        let mutable blockProblem = None
 
         let rec effects facts (value: HirExpression) =
             match value.Kind with
+            | HirBlockValue(statements, tail) ->
+                match sequence facts statements with
+                | Ok(Some after) -> effects after tail
+                | Ok None -> Set.empty
+                | Error problem ->
+                    if blockProblem.IsNone then
+                        blockProblem <- Some problem
+
+                    Set.empty
             | HirCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
             | HirPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
             | HirCatch(value, _, handler, _) ->
@@ -96,7 +117,7 @@ module internal HirOwnershipVerification =
             | HirAwait _ -> Set.empty
             | _ -> HirExpression.children value |> List.fold effects facts
 
-        let rec refine truth facts (condition: HirExpression) =
+        and refine truth facts (condition: HirExpression) =
             match truth, condition.Kind with
             | _, HirUnary(HirNot, nested) -> refine (not truth) facts nested
             | true, HirBinary(left, HirAnd, right) -> refine true (refine true facts left) right
@@ -113,7 +134,7 @@ module internal HirOwnershipVerification =
                 |> Option.defaultValue facts
             | _ -> effects facts condition
 
-        let rec sequence facts statements =
+        and sequence facts statements =
             match statements with
             | [] -> Ok(Some facts)
             | statement :: rest ->
@@ -184,7 +205,11 @@ module internal HirOwnershipVerification =
                     | None -> Ok None
                     | Some facts -> sequence facts rest)
 
-        sequence Set.empty statements |> Result.map ignore
+        sequence Set.empty statements
+        |> Result.bind (fun _ ->
+            match blockProblem with
+            | Some problem -> Error problem
+            | None -> Ok())
 
 
     let isCopyWithFacts (context: HirBodyVerificationContext) typeId =
@@ -609,6 +634,22 @@ module internal HirOwnershipVerification =
         match expression.Kind with
         | HirLocal local when available.Contains local -> Ok available
         | HirLocal _ -> Error "HIR027 use of retired local"
+        | HirBlockValue(statements, tail) ->
+            verifyOwnershipStatementsWithFacts
+                (context,
+                 borrowedNonCopyParameters,
+                 changeNonCopyParameters,
+                 ownershipState,
+                 usedUnsafeCalls,
+                 verifyingBody)
+                deferred
+                required
+                required
+                locals
+                available
+                statements
+            |> Result.bind (fun (inner, available) -> ownershipExpression deferred required inner available tail)
+            |> Result.map (Set.intersect (locals |> Map.keys |> Set.ofSeq))
         | HirTransfer(retires, _, operand) ->
             ownershipExpression deferred required locals available operand
             |> Result.bind (fun available ->
@@ -784,8 +825,20 @@ module internal HirOwnershipVerification =
             |> Result.bind (fun initial ->
                 let outer = locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
 
+                // `match true { true if c => a, _ => b }` (a value `if`): the condition runs
+                // once before either value, so it may retire outer locals, and the second
+                // value starts from the condition's state; a match guard may not retire.
+                let valueIf = (HirValueIf.tryParts subject arms).IsSome
+
+                let conditionState = ref None
+
                 arms
-                |> List.map (fun arm ->
+                |> List.mapi (fun index arm ->
+                    let start =
+                        match conditionState.Value with
+                        | Some(after: Set<LocalId>) when valueIf && index = 1 -> Set.intersect after initial
+                        | _ -> initial
+
                     verifyPattern subject.Type locals arm.Pattern
                     |> Result.bind (fun armLocals ->
                         let armLocalIds = armLocals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
@@ -793,7 +846,7 @@ module internal HirOwnershipVerification =
                         let addedArmLocals =
                             Set.difference armLocalIds (locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq)
 
-                        let armAvailable = Set.union initial addedArmLocals
+                        let armAvailable = Set.union start addedArmLocals
 
                         let armOwners =
                             addedArmLocals
@@ -837,9 +890,12 @@ module internal HirOwnershipVerification =
                                     None)
                             |> Set.ofSeq
 
+                        if valueIf && index = 0 then
+                            conditionState.Value <- Result.toOption afterCondition
+
                         afterCondition
                         |> Result.bind (fun afterCondition ->
-                            if not (Set.isSubset armAvailable afterCondition) then
+                            if not valueIf && not (Set.isSubset armAvailable afterCondition) then
                                 Error "HIR027 match condition retires a pattern or outer local"
                             else
                                 ownershipExpression
@@ -952,11 +1008,11 @@ module internal HirOwnershipVerification =
         | _ -> Ok available
 
 
-    let ownershipStops statement = statementDiverges statement
-    let ownershipSequenceStops statements = sequenceDiverges statements
+    and ownershipStops statement = statementDiverges statement
+    and ownershipSequenceStops statements = sequenceDiverges statements
 
 
-    let singleFieldOwnerWithFacts
+    and singleFieldOwnerWithFacts
         (context: HirBodyVerificationContext)
         (cleanupOwner: (TypeId * LocalId) option)
         (opaqueRepresentationTakes: Set<TypeId * FieldId>)
@@ -988,7 +1044,7 @@ module internal HirOwnershipVerification =
         | _ -> None
 
 
-    let captureCleanupWithFacts (cleanupState: HirCleanupState) action =
+    and captureCleanupWithFacts (cleanupState: HirCleanupState) action =
         let previous = cleanupState.FailureStates
         let states = ResizeArray()
         cleanupState.FailureStates <- Some states
@@ -997,7 +1053,7 @@ module internal HirOwnershipVerification =
         result, Seq.toList states
 
 
-    let rec cleanupOwnerUsedWithFacts
+    and cleanupOwnerUsedWithFacts
         (context: HirBodyVerificationContext)
         (state: Map<CleanupId, LocalId>)
         (expression: HirExpression)
@@ -1056,10 +1112,12 @@ module internal HirOwnershipVerification =
         | HirTryResult(value, _, _, _, _, _, _, _)
         | HirAttempt(value, _, _, _, _) -> cleanupOwnerUsed state value
         | HirCatch(value, _, handler, _) -> cleanupOwnerUsed state value || cleanupOwnerUsed state handler
+        // A value block yields its tail.
+        | HirBlockValue(_, tail) -> cleanupOwnerUsed state tail
         | _ -> false
 
 
-    let rec verifyCleanupExpressionWithFacts
+    and verifyCleanupExpressionWithFacts
         (context: HirBodyVerificationContext, cleanupState: HirCleanupState)
         state
         expression
@@ -1148,6 +1206,19 @@ module internal HirOwnershipVerification =
                 | Take, true, Some _, _
                 | _, _, Some _, _ -> Error "HIR047 invalid cleanup disarm"
                 | _ -> Ok state)
+        | HirBlockValue(statements, tail) ->
+            verifyCleanupStatementsWithFacts (context, cleanupState) state statements
+            |> Result.bind (fun inner ->
+                // An owner armed inside the block is cleaned up when the block ends,
+                // so the block cannot yield it.
+                let blockOwned =
+                    inner |> Map.filter (fun cleanup _ -> not (Map.containsKey cleanup state))
+
+                if cleanupOwnerUsedWithFacts context blockOwned tail then
+                    Error "HIR047 value block yields an owner whose cleanup ends with the block"
+                else
+                    verifyCleanupExpression inner tail)
+            |> Result.map (Map.filter (fun cleanup _ -> Map.containsKey cleanup state))
         | HirCall(_, _, _, values)
         | HirBoxCreate(_, _, values)
         | HirInterfaceCall(_, _, _, _, _, values, _)
@@ -1198,42 +1269,63 @@ module internal HirOwnershipVerification =
         | HirFixedArray values -> many state values
         | HirFixedArrayRepeat(value, _) -> verifyCleanupExpression state value
         | HirMatch(subject, _, arms, _) ->
-            verifyCleanupExpression state subject
-            |> Result.bind (fun initial ->
-                arms
-                |> List.map (fun arm ->
-                    let condition =
-                        arm.Condition
-                        |> Option.map (verifyCleanupExpression initial)
-                        |> Option.defaultValue (Ok initial)
-
-                    condition
-                    |> Result.bind (fun condition ->
-                        if condition <> initial then
-                            Error "HIR047 match guard conditionally disarms cleanup"
-                        else
-                            verifyCleanupExpression initial arm.Value
-                            |> Result.map (fun value ->
-                                if
-                                    expressionStops arm.Value || (arm.Condition |> Option.exists expressionStops)
-                                then
+            // A value `if` condition is an ordinary condition: both branches start from
+            // its state, as for a statement `if`. A match guard may not disarm.
+            let branches initial =
+                match HirValueIf.tryParts subject arms with
+                | Some(condition, yes, no) ->
+                    verifyCleanupExpression initial condition
+                    |> Result.map (fun afterCondition ->
+                        [ yes.Value; no.Value ]
+                        |> List.map (fun value ->
+                            verifyCleanupExpression afterCondition value
+                            |> Result.map (fun state ->
+                                if expressionStops value || expressionStops condition then
                                     None
                                 else
-                                    Some value)))
-                |> List.fold
-                    (fun joined next ->
-                        joined
-                        |> Result.bind (fun joined ->
-                            next
-                            |> Result.bind (function
-                                | None -> Ok joined
-                                | Some state ->
-                                    match joined with
-                                    | None -> Ok(Some state)
-                                    | Some previous when previous = state -> Ok joined
-                                    | _ -> Error "HIR047 match arms have different cleanup")))
-                    (Ok None)
-                |> Result.map (Option.defaultValue initial))
+                                    Some state)))
+                | None ->
+                    arms
+                    |> List.map (fun arm ->
+                        let condition =
+                            arm.Condition
+                            |> Option.map (verifyCleanupExpression initial)
+                            |> Option.defaultValue (Ok initial)
+
+                        condition
+                        |> Result.bind (fun condition ->
+                            if condition <> initial then
+                                Error "HIR047 match guard conditionally disarms cleanup"
+                            else
+                                verifyCleanupExpression initial arm.Value
+                                |> Result.map (fun value ->
+                                    if
+                                        expressionStops arm.Value || (arm.Condition |> Option.exists expressionStops)
+                                    then
+                                        None
+                                    else
+                                        Some value)))
+                    |> Ok
+
+            verifyCleanupExpression state subject
+            |> Result.bind (fun initial ->
+                branches initial
+                |> Result.bind (fun branches ->
+                    branches
+                    |> List.fold
+                        (fun joined next ->
+                            joined
+                            |> Result.bind (fun joined ->
+                                next
+                                |> Result.bind (function
+                                    | None -> Ok joined
+                                    | Some state ->
+                                        match joined with
+                                        | None -> Ok(Some state)
+                                        | Some previous when previous = state -> Ok joined
+                                        | _ -> Error "HIR047 match arms have different cleanup")))
+                        (Ok None)
+                    |> Result.map (Option.defaultValue initial)))
         | HirCatch(value, _, handler, _) ->
             let success, failures =
                 captureCleanup (fun () -> verifyCleanupExpression state value)
@@ -1272,7 +1364,7 @@ module internal HirOwnershipVerification =
         | _ -> Ok state
 
 
-    let rec verifyCleanupStatementsWithFacts
+    and verifyCleanupStatementsWithFacts
         (context: HirBodyVerificationContext, cleanupState: HirCleanupState)
         state
         statements
@@ -1392,7 +1484,7 @@ module internal HirOwnershipVerification =
                 | _ -> after)
 
 
-    let rec verifyOwnershipStatementsWithFacts
+    and verifyOwnershipStatementsWithFacts
         (
             context: HirBodyVerificationContext,
             borrowedNonCopyParameters: Set<LocalId>,
@@ -1416,6 +1508,7 @@ module internal HirOwnershipVerification =
             HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
         let joinOwnership = joinOwnership
+        let isCopy = isCopyWithFacts context
 
         let ownershipExpression =
             ownershipExpressionWithFacts (
@@ -1436,13 +1529,29 @@ module internal HirOwnershipVerification =
         // backedge or its exit, so what it retires does not bind the next iteration. A
         // `continue` or `break` of this loop does reach them; nested loops keep their own.
         let leavesLoop body =
+            // An exit of this loop anywhere, including inside value blocks and while
+            // conditions (SE-W1); nested loop bodies own their exits.
             let rec continues statement =
                 match statement with
                 | HirContinue _
                 | HirBreak _ -> true
-                | HirIf(_, whenTrue, whenFalse, _) -> List.exists continues whenTrue || List.exists continues whenFalse
-                | HirBlock(statements, _) -> List.exists continues statements
-                | _ -> false
+                | HirDefer _ -> false
+                | HirWhile(condition, _, _) -> continuesIn (HirPart.Expression condition)
+                | HirLoop _
+                | HirAwaitFor _ -> false
+                | HirIf _
+                | HirBlock _
+                | HirLocalDeclaration _
+                | HirAssignment _
+                | HirExpressionStatement _
+                | HirReturn _
+                | HirUse _
+                | HirFieldAssignment _ -> HirExpression.statementParts statement |> List.exists continuesIn
+
+            and continuesIn part =
+                match part with
+                | HirPart.Statement statement -> continues statement
+                | HirPart.Expression expression -> HirExpression.parts expression |> List.exists continuesIn
 
             ownershipSequenceStops body && not (List.exists continues body)
 
@@ -1564,6 +1673,38 @@ module internal HirOwnershipVerification =
                     |> Result.bind (fun afterCondition ->
                         let conditionLocals = verifyCondition locals condition |> Result.defaultValue locals
 
+                        let edgeAvailable truth =
+                            match condition.Kind with
+                            // A borrowed subject or a lent Change parameter (MIR's subjectBorrowed)
+                            // is never retired.
+                            | HirIs(({ Kind = HirLocal owner } as subject), _, pattern, _, negated) when
+                                not (borrowedOwnershipLocals.Contains owner)
+                                && not (changeNonCopyParameters.Contains owner)
+                                && HirTypes.consumesCompleteOwnerWithFacts
+                                    (builtins,
+                                     context.ExactCleanupOwners,
+                                     context.Fields,
+                                     context.FixedArrays,
+                                     context.TypeDefinitions)
+                                    None
+                                    subject.Type
+                                    pattern
+                                && (truth <> negated
+                                    // MIR retires an unmatched local owner only for `is not`.
+                                    || negated
+                                       && HirTypes.patternResidueFreeWithFacts
+                                           builtins
+                                           context.TypeDefinitions
+                                           isCopy
+                                           subject.Type
+                                           pattern)
+                                ->
+                                retireOwnedLocal afterCondition owner
+                            | _ -> Ok afterCondition
+
+                        let trueEdge = edgeAvailable true
+                        let falseEdge = edgeAvailable false
+
                         let negativePatternLocals =
                             negatedPatternLocalsInExpression condition |> List.distinct
 
@@ -1577,7 +1718,7 @@ module internal HirOwnershipVerification =
                         else
                             let trueLocals = if directNegated then locals else conditionLocals
 
-                            let trueAvailable =
+                            let trueAvailable afterCondition =
                                 if directNegated then
                                     afterCondition
                                 else
@@ -1591,17 +1732,27 @@ module internal HirOwnershipVerification =
                                 else
                                     Set.empty
 
-                            verifyOwnershipStatements
-                                deferred
-                                (Set.union required patternOwners)
-                                loopRequired
-                                trueLocals
-                                trueAvailable
-                                yes
+                            trueEdge
+                            |> Result.bind (fun afterTrueCondition ->
+                                verifyOwnershipStatements
+                                    deferred
+                                    (Set.union required patternOwners)
+                                    loopRequired
+                                    trueLocals
+                                    (trueAvailable afterTrueCondition)
+                                    yes)
                             |> Result.bind (fun trueResult ->
                                 checkScope trueLocals trueResult
                                 |> Result.bind (fun (_, afterTrue) ->
-                                    verifyOwnershipStatements deferred required loopRequired locals afterCondition no
+                                    falseEdge
+                                    |> Result.bind (fun afterFalseCondition ->
+                                        verifyOwnershipStatements
+                                            deferred
+                                            required
+                                            loopRequired
+                                            locals
+                                            afterFalseCondition
+                                            no)
                                     |> Result.bind (fun falseResult ->
                                         checkScope locals falseResult
                                         |> Result.bind (fun (_, afterFalse) ->
@@ -1896,11 +2047,27 @@ module internal HirOwnershipVerification =
         let verifyDeferredLiveness =
             verifyDeferredLivenessWithFacts context cleanupOwner opaqueRepresentationTakes takeParameterLocals
 
+        // The outermost value blocks of an expression: their statements run under the
+        // current pins and may arm defers of their own for the rest of the block.
+        let rec valueBlocks (expression: HirExpression) =
+            match expression.Kind with
+            | HirBlockValue(statements, tail) -> [ statements @ [ HirExpressionStatement(tail, tail.Origin) ] ]
+            | _ ->
+                HirExpression.parts expression
+                |> List.collect (function
+                    | HirPart.Expression nested -> valueBlocks nested
+                    | HirPart.Statement _ -> [])
+
         let check (expression: HirExpression) =
             if retiredLocals expression |> List.exists pinned.Contains then
                 Error "HIR044 active defer local is retired"
             else
-                Ok()
+                valueBlocks expression
+                |> List.fold
+                    (fun result block ->
+                        result
+                        |> Result.bind (fun () -> verifyDeferredLiveness pinned block |> Result.map ignore))
+                    (Ok())
 
         match statements with
         | [] -> Ok pinned
@@ -2003,6 +2170,61 @@ module internal HirOwnershipVerification =
             cleanupState.TakeParameterLocals
 
 
+    // A surviving negated `is` binding that owns a MustDrop value (or a non-Copy one
+    // in a fallible body) carries the same obligation as an incoming Take owner.
+    let private negatedPatternOwners context verifyingBody isMustDrop isCopy (body: HirBody) (borrowed: Set<LocalId>) =
+        HirFacts.bodyExpressions body
+        |> List.collect (fun expression ->
+            match expression.Kind with
+            | HirIs(subject, _, pattern, _, true) ->
+                HirExpressionVerification.verifyPatternWithFacts
+                    context
+                    (HirExpressionVerification.importedBodyWithFacts context verifyingBody)
+                    (HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody)
+                    subject.Type
+                    Map.empty
+                    pattern
+                |> Result.map (fun bindings ->
+                    bindings
+                    |> Map.toList
+                    |> List.choose (fun (local, (typeId, _)) ->
+                        if
+                            not (borrowed.Contains local)
+                            && (isMustDrop typeId || (body.FailureType.IsSome && not (isCopy typeId)))
+                        then
+                            Some local
+                        else
+                            None))
+                |> Result.defaultValue []
+            | _ -> [])
+        |> Set.ofList
+
+    // The owners a non-cleanup body must dispose of before it completes: incoming Take
+    // parameters that are MustDrop (or non-Copy in a fallible body) and surviving
+    // negated `is` bindings with the same obligation.
+    let private bodyRequiredOwners context verifyingBody isMustDrop isCopy (body: HirBody) =
+        if body.IsCleanup then
+            Set.empty
+        else
+            let parameters =
+                body.Parameters
+                |> List.filter (fun parameter ->
+                    parameter.Mode = Take
+                    && (isMustDrop parameter.Type
+                        || (body.FailureType.IsSome && not (isCopy parameter.Type))))
+                |> List.map _.LocalId
+                |> Set.ofList
+
+            // A surviving negated binding has the same obligation as an
+            // incoming Take owner. Copy bindings carry no failure disposition.
+            let borrowed =
+                HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody
+
+            let patternOwners =
+                negatedPatternOwners context verifyingBody isMustDrop isCopy body borrowed
+
+            Set.union parameters patternOwners
+
     let verifyBody (context: HirBodyVerificationContext) (body: HirBody) =
         let builtins = context.Builtins
         let fixedArrays = context.FixedArrays
@@ -2053,7 +2275,13 @@ module internal HirOwnershipVerification =
         let verifyEmptyCaseUpdates = verifyEmptyCaseUpdatesWithFacts (context)
 
         let verifyFailureStatements =
-            HirExpressionVerification.verifyFailureStatementsWithFacts (context) (Some body.FunctionId)
+            fun ambient statements ->
+                HirExpressionVerification.verifyFailureStatementsWithFacts
+                    context
+                    (Some body.FunctionId)
+                    ambient
+                    false
+                    statements
 
         let verifyOwnershipStatements =
             verifyOwnershipStatementsWithFacts (
@@ -2107,20 +2335,7 @@ module internal HirOwnershipVerification =
 
             let available = body.Parameters |> List.map _.LocalId |> Set.ofList
 
-            let required =
-                if body.IsCleanup then
-                    Set.empty
-                else
-                    let parameters =
-                        body.Parameters
-                        |> List.filter (fun parameter ->
-                            parameter.Mode = Take
-                            && (isMustDrop parameter.Type
-                                || (body.FailureType.IsSome && not (isCopy parameter.Type))))
-                        |> List.map _.LocalId
-                        |> Set.ofList
-
-                    Set.union parameters (negatedPatternLocalsInStatements body.Statements |> Set.ofList)
+            let required = bodyRequiredOwners context verifyingBody isMustDrop isCopy body
 
             verifyStatements body.ResultType body.FailureType locals 0 body.Statements
             |> Result.bind (fun _ ->

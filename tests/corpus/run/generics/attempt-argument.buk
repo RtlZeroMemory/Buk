@@ -5,7 +5,7 @@
 // non-generic callee inside a generic body.
 module Main;
 
-import Std.Kernel.{Result};
+
 
 union Bad { Value }
 

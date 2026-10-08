@@ -5,7 +5,7 @@
 // reading is none (implementations must refine the slot), so the write between the
 // two calls builds even though the sink type could hold a view.
 module Main;
-import Std.Kernel.{Option};
+
 interface Sink { func Put(change self, bytes: Span[u8]); }
 struct Counter
 {

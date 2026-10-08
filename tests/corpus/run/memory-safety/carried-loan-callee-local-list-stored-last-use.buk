@@ -3,7 +3,7 @@
 // expect-exit: 42
 // The retaining list is read before the write to its source.
 module Main;
-import Std.Kernel.{Rejected, Option};
+import Std.Kernel.{Rejected};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
 func Put(change l: List[Span[u8]], take s: Span[u8], in storage: Allocator)

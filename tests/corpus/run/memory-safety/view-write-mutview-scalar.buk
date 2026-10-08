@@ -4,7 +4,7 @@
 // A Look-held MutView writes its scalar referent without replacing the token.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 func Store(slot: MutView[u8], value: u8) { slot.Set(value); }
 

@@ -371,6 +371,7 @@ type AuthenticatedTypeIdentity =
     | RangeType
     | RangeInclusiveType
     | RangeIterType
+    | ErrorOutputType
 
 type AuthenticatedTypeKind =
     | AuthenticatedStruct
@@ -411,7 +412,8 @@ module AuthenticatedTypeIdentity =
           HashStateType, "Buk.Std.Kernel", "Std.Kernel", "HashState"
           RangeType, "Buk.Std.Kernel", "Std.Kernel", "Range"
           RangeInclusiveType, "Buk.Std.Kernel", "Std.Kernel", "RangeInclusive"
-          RangeIterType, "Buk.Std.Kernel", "Std.Kernel", "RangeIter" ]
+          RangeIterType, "Buk.Std.Kernel", "Std.Kernel", "RangeIter"
+          ErrorOutputType, "Buk.Std.Platform", "Std.Platform", "ErrorOutput" ]
 
     let tryLocal package moduleName name =
         owners
@@ -456,6 +458,11 @@ module AuthenticatedTypeIdentity =
               Kind = AuthenticatedUnion
               Fields = []
               Cases = [ "Ok", [ 0 ]; "Err", [ 1 ] ] }
+        | ErrorOutputType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "Standard", [] ] }
         | NeverType ->
             { GenericParameters = []
               Kind = AuthenticatedUnion
@@ -555,6 +562,8 @@ type AuthenticatedProtocolIdentity =
     | EqProtocol
     | HashProtocol
     | OrdProtocol
+    | DisplayFormatProtocol
+    | TextWriterProtocol
 
 type OptionSemanticRoles =
     { TypeId: TypeId
@@ -679,7 +688,9 @@ module AuthenticatedProtocolIdentity =
           DischargeProtocol, "Buk.Std.Kernel", "Std.Kernel", "Discharge"
           EqProtocol, "Buk.Std.Kernel", "Std.Kernel", "Eq"
           HashProtocol, "Buk.Std.Kernel", "Std.Kernel", "Hash"
-          OrdProtocol, "Buk.Std.Kernel", "Std.Kernel", "Ord" ]
+          OrdProtocol, "Buk.Std.Kernel", "Std.Kernel", "Ord"
+          DisplayFormatProtocol, "Buk.Std.Kernel", "Std.Kernel.Format", "DisplayFormat"
+          TextWriterProtocol, "Buk.Std.Kernel", "Std.Kernel.Format", "TextWriter" ]
 
     let tryLocal package moduleName name =
         owners

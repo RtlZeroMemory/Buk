@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: hello x x static
+module Main;
+
+import Std.Platform.{Output};
+
+const Greeting: StringView = "hello";
+struct Boxed[T] { Value: T; const Label: StringView = "x"; }
+type Alias = Boxed[i32];
+struct Message { Text: StringView; }
+func Text(): StringView { return "static"; }
+const Static: StringView = "static";
+func Constant(): StringView { return Static; }
+
+export func Main(): i32
+{
+    let message = Message { Text: Constant() };
+    Output.Standard.Write(Greeting) catch { _ => panic, };
+    Output.Standard.Write(" ") catch { _ => panic, };
+    Output.Standard.Write(Boxed[i32].Label) catch { _ => panic, };
+    Output.Standard.Write(" ") catch { _ => panic, };
+    Output.Standard.Write(Alias.Label) catch { _ => panic, };
+    Output.Standard.Write(" ") catch { _ => panic, };
+    Output.Standard.Write(message.Text) catch { _ => panic, };
+    if message.Text.ByteLength() != Text().ByteLength() { return 1; }
+    return 42;
+}

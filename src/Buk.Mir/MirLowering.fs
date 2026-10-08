@@ -17,6 +17,213 @@ type private BlockDraft =
       Instructions: ResizeArray<MirInstruction>
       mutable Terminator: MirTerminator option }
 
+// Renames the local and cleanup identities of lowered MIR, exhaustively over every
+// form that names one. Lowering uses it to give a guard copy (one per binding
+// variant of an alternative) fresh identities for what the guard declares.
+module private MirIdentityRename =
+    let private place local (place: MirRollbackPlace) = { place with Root = local place.Root }
+
+    let private origin local cleanup =
+        function
+        | MirRegisteredCleanup id -> MirRegisteredCleanup(cleanup id)
+        | MirCanonicalLocalCleanup(root, typeId) -> MirCanonicalLocalCleanup(local root, typeId)
+        | MirCanonicalFieldCleanup(field, typeId) -> MirCanonicalFieldCleanup(field, typeId)
+        | MirCanonicalPlaceCleanup rollback -> MirCanonicalPlaceCleanup(place local rollback)
+
+    let private action local cleanup =
+        function
+        | MirDeferredThunk(target, captures) ->
+            MirDeferredThunk(
+                target,
+                captures
+                |> List.map (fun (captured, mode, typeId, owner) ->
+                    local captured, mode, typeId, Option.map cleanup owner)
+            )
+        | MirStaticCleanup(root, typeId, target) -> MirStaticCleanup(local root, typeId, target)
+        | MirIntrinsicCleanup(root, typeId, operation) -> MirIntrinsicCleanup(local root, typeId, operation)
+        | MirCallableCleanup(root, typeId) -> MirCallableCleanup(local root, typeId)
+        | MirStaticPlaceCleanup(rollback, target) -> MirStaticPlaceCleanup(place local rollback, target)
+        | MirIntrinsicPlaceCleanup(rollback, operation) -> MirIntrinsicPlaceCleanup(place local rollback, operation)
+        | MirCallablePlaceCleanup rollback -> MirCallablePlaceCleanup(place local rollback)
+
+    let private cancellation local cleanup (plan: MirCancellationPlan) =
+        { Origins =
+            plan.Origins
+            |> List.map (fun (from, todo) -> origin local cleanup from, action local cleanup todo)
+          Actions = plan.Actions |> List.map (action local cleanup)
+          ReclaimOrigins = plan.ReclaimOrigins |> List.map (place local)
+          Reclaims = plan.Reclaims |> List.map (place local) }
+
+    let rec value local cleanup (value': MirValue) : MirValue =
+        let recurse = value local cleanup
+        let many = List.map recurse
+
+        let kind =
+            match value'.Kind with
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _ -> value'.Kind
+            | MirLoadLocal root -> MirLoadLocal(local root)
+            | MirScratchAllocator(root, extent) -> MirScratchAllocator(local root, extent)
+            | MirTransfer(retires, owner, nested) -> MirTransfer(retires, Option.map cleanup owner, recurse nested)
+            | MirPass(index, mode, retires, owner, nested) ->
+                MirPass(index, mode, retires, Option.map cleanup owner, recurse nested)
+            | MirCall(target, values) -> MirCall(target, many values)
+            | MirCallableCall(callable, values) -> MirCallableCall(recurse callable, many values)
+            | MirClosedThunk(target, captures, result, failure, plan) ->
+                MirClosedThunk(
+                    target,
+                    captures |> List.map (fun (field, captured) -> field, recurse captured),
+                    result,
+                    failure,
+                    { plan with
+                        Origins = plan.Origins |> List.map (fun (from, todo) -> origin local cleanup from, todo) }
+                )
+            | MirInterfaceCall(subject, interfaceId, target, values, arguments) ->
+                MirInterfaceCall(subject, interfaceId, target, many values, arguments)
+            | MirOpaquePack(typeId, nested) -> MirOpaquePack(typeId, recurse nested)
+            | MirErasedPack(typeId, interfaceId, nested) -> MirErasedPack(typeId, interfaceId, recurse nested)
+            | MirUnary(operation, nested) -> MirUnary(operation, recurse nested)
+            | MirBinary(left, operation, right) -> MirBinary(recurse left, operation, recurse right)
+            | MirAtomicOperation(operation, plan, values) -> MirAtomicOperation(operation, plan, many values)
+            | MirIntegerNamed(operation, values) -> MirIntegerNamed(operation, many values)
+            | MirStructuredCallbackScope(target, values) -> MirStructuredCallbackScope(target, many values)
+            | MirProduct(typeId, fields) ->
+                MirProduct(typeId, fields |> List.map (fun (field, item) -> field, recurse item))
+            | MirFixedArrayValue values -> MirFixedArrayValue(many values)
+            | MirFixedArrayRepeat(item, extent) -> MirFixedArrayRepeat(recurse item, extent)
+            | MirField(receiver, field) -> MirField(recurse receiver, field)
+            | MirSumCase(typeId, caseId, values) -> MirSumCase(typeId, caseId, many values)
+            | MirCaseTest(subject, caseId) -> MirCaseTest(recurse subject, caseId)
+            | MirCasePayload(subject, caseId, field, moved) -> MirCasePayload(recurse subject, caseId, field, moved)
+            | MirAwait nested -> MirAwait(recurse nested)
+
+        { value' with Kind = kind }
+
+    let instruction local cleanup instruction' =
+        let value = value local cleanup
+
+        match instruction' with
+        | MirDeclareLocal(root, mutable', typeId) -> MirDeclareLocal(local root, mutable', typeId)
+        | MirInitializeLocal(root, item) -> MirInitializeLocal(local root, value item)
+        | MirStoreLocal(root, item) -> MirStoreLocal(local root, value item)
+        | MirSnapshotLocal(root, item) -> MirSnapshotLocal(local root, value item)
+        | MirStoreField(root, path, item) -> MirStoreField(local root, path, value item)
+        | MirEvaluate item -> MirEvaluate(value item)
+        | MirRegisterCleanup(id, todo) -> MirRegisterCleanup(cleanup id, action local cleanup todo)
+        | MirRunCleanups ids -> MirRunCleanups(List.map cleanup ids)
+        | MirRetireLocal(root, typeId) -> MirRetireLocal(local root, typeId)
+        | MirStorageDead root -> MirStorageDead(local root)
+        | MirReserveArgument(window, item) -> MirReserveArgument(window, value item)
+        | MirReleaseArgument _ -> instruction'
+        | MirStorageReclaim rollback -> MirStorageReclaim(place local rollback)
+        | MirCancellationSnapshot(kind, origins, actions, reclaimOrigins, reclaims) ->
+            MirCancellationSnapshot(
+                kind,
+                origins
+                |> List.map (fun (from, todo) -> origin local cleanup from, action local cleanup todo),
+                actions |> List.map (action local cleanup),
+                reclaimOrigins |> List.map (place local),
+                reclaims |> List.map (place local)
+            )
+        | MirSuspendPoint(index, resume, live, pending, plan, invoke) ->
+            MirSuspendPoint(
+                index,
+                resume,
+                List.map local live,
+                List.map local pending,
+                cancellation local cleanup plan,
+                Option.map (cancellation local cleanup) invoke
+            )
+
+    let terminator local cleanup terminator' =
+        let value = value local cleanup
+        let many = List.map value
+
+        match terminator' with
+        | MirReturn item -> MirReturn(value item)
+        | MirFail item -> MirFail(value item)
+        | MirInvoke(target, values, success, failure) -> MirInvoke(target, many values, success, failure)
+        | MirInvokeNoPanic(target, values, success) -> MirInvokeNoPanic(target, many values, success)
+        | MirInvokePanic(target, values, success, panic) -> MirInvokePanic(target, many values, success, panic)
+        | MirInvokeFailurePanic(target, values, success, failure, panic) ->
+            MirInvokeFailurePanic(target, many values, success, failure, panic)
+        | MirCallableInvoke(callable, values, success, failure, panic) ->
+            MirCallableInvoke(value callable, many values, success, failure, panic)
+        | MirInterfaceInvokeNoPanic(subject, interfaceId, target, values, success, arguments) ->
+            MirInterfaceInvokeNoPanic(subject, interfaceId, target, many values, success, arguments)
+        | MirInterfaceInvoke(subject, interfaceId, target, values, success, failure, arguments) ->
+            MirInterfaceInvoke(subject, interfaceId, target, many values, success, failure, arguments)
+        | MirInterfaceInvokePanic(subject, interfaceId, target, values, success, panic, arguments) ->
+            MirInterfaceInvokePanic(subject, interfaceId, target, many values, success, panic, arguments)
+        | MirInterfaceInvokeFailurePanic(subject, interfaceId, target, values, success, failure, panic, arguments) ->
+            MirInterfaceInvokeFailurePanic(
+                subject,
+                interfaceId,
+                target,
+                many values,
+                success,
+                failure,
+                panic,
+                arguments
+            )
+        | MirBoxCreate(payload, owner, values, success, failure, plan) ->
+            MirBoxCreate(payload, owner, many values, success, failure, plan)
+        | MirSystemBoxAllocate(payload, owner, values, success, failure, plan) ->
+            MirSystemBoxAllocate(payload, owner, many values, success, failure, plan)
+        | MirListReserve(receiver, capacity, success, failure) ->
+            MirListReserve(value receiver, value capacity, success, failure)
+        | MirSystemListReserve(receiver, capacity, success, failure) ->
+            MirSystemListReserve(value receiver, value capacity, success, failure)
+        | MirSmallListAdd(receiver, item, success, failure) ->
+            MirSmallListAdd(value receiver, value item, success, failure)
+        | MirSmallListSet(receiver, index, item, success, failure) ->
+            MirSmallListSet(value receiver, value index, value item, success, failure)
+        | MirCheckedBinary(left, operation, right, typeId, success, failure) ->
+            MirCheckedBinary(value left, operation, value right, typeId, success, failure)
+        | MirCheckedBinaryFailure(left,
+                                  operation,
+                                  right,
+                                  typeId,
+                                  failureType,
+                                  okCase,
+                                  errorCase,
+                                  success,
+                                  failure,
+                                  okValue,
+                                  errorValue) ->
+            MirCheckedBinaryFailure(
+                value left,
+                operation,
+                value right,
+                typeId,
+                failureType,
+                okCase,
+                errorCase,
+                success,
+                failure,
+                Option.map value okValue,
+                Option.map value errorValue
+            )
+        | MirCheckedRefCount(operation, item, typeId, success, failure) ->
+            MirCheckedRefCount(operation, value item, typeId, success, failure)
+        | MirTryResult(item, okCase, success, errorCase, failure) ->
+            MirTryResult(value item, okCase, success, errorCase, failure)
+        | MirBranch(condition, success, failure) -> MirBranch(value condition, success, failure)
+        | MirPanic
+        | MirTrap
+        | MirGoto _
+        | MirUnreachable -> terminator'
+
 
 module internal MirLowering =
     open MirFacts
@@ -90,7 +297,22 @@ module internal MirLowering =
         | HirField _
         | HirBinary(_, HirFixedArrayIndex, _) when placeRoot expression = Some root -> placeIndices expression
         | HirLocal local -> local = root
+        | HirBlockValue(statements, tail) ->
+            List.exists (statementMayWriteRoot root) statements || mayWriteRoot root tail
         | _ -> HirExpression.children expression |> List.exists (mayWriteRoot root)
+
+    // A statement of a value block writes the root by assigning it or a place rooted
+    // there, by capturing it in a defer, or through its operands.
+    and private statementMayWriteRoot root statement =
+        match statement with
+        | HirAssignment(local, _, _) when local = root -> true
+        | HirFieldAssignment(target, _, _) when placeRoot target = Some root -> true
+        | HirDefer(_, _, captures, _) when captures |> List.exists (fun (local, _, _, _) -> local = root) -> true
+        | _ ->
+            HirExpression.statementParts statement
+            |> List.exists (function
+                | HirPart.Expression value -> mayWriteRoot root value
+                | HirPart.Statement nested -> statementMayWriteRoot root nested)
 
     // Whether evaluating an operand may run code (a call, a closure, a control-flow form),
     // rather than only read a constant or a place.
@@ -107,6 +329,7 @@ module internal MirLowering =
         | _ -> true
 
     let private lowerFunction
+        (checkWork: unit -> unit)
         (allocateLocal: unit -> LocalId)
         (unresolvedTypes: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
@@ -214,7 +437,11 @@ module internal MirLowering =
             || Map.containsKey fieldType cleanupFunctions
             || not (requiresCleanup fieldType)
 
-        let borrowedPatternLocals =
+        // A value block's result local is written once, by the synthetic assignment of
+        // its tail: that write initializes it (PR66 initialize versus overwrite).
+        let blockResultLocals = HashSet<LocalId>()
+
+        let mutable borrowedPatternLocals =
             HirBorrowedFacts.borrowedPatternLocals
                 unresolvedTypes
                 copyBound
@@ -306,6 +533,74 @@ module internal MirLowering =
 
             drafts.Add block
             block
+
+        // Guard copies (one per later binding variant) whose cleanups still need fresh
+        // identities; they are numbered past every cleanup of the function at its end.
+        let guardCopyBlocks = ResizeArray<BlockDraft list>()
+
+        let renameBlocks (blocks: BlockDraft list) local cleanup =
+            for block in blocks do
+                for index in 0 .. block.Instructions.Count - 1 do
+                    block.Instructions[index] <- MirIdentityRename.instruction local cleanup block.Instructions[index]
+
+                block.Terminator <- block.Terminator |> Option.map (MirIdentityRename.terminator local cleanup)
+
+        // Gives a later guard copy fresh locals for everything it declares; returns the
+        // original local -> (copy, type) map so the caller can join its pattern bindings.
+        let renameGuardCopy (blocks: BlockDraft list) =
+            let renamed =
+                blocks
+                |> List.collect (fun block ->
+                    block.Instructions
+                    |> Seq.choose (function
+                        | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
+                        | _ -> None)
+                    |> List.ofSeq)
+                |> List.distinctBy fst
+                |> List.map (fun (local, typeId) -> local, (allocateLocal (), typeId))
+                |> Map.ofList
+
+            let local original =
+                Map.tryFind original renamed |> Option.map fst |> Option.defaultValue original
+
+            renameBlocks blocks local id
+            guardCopyBlocks.Add blocks
+            renamed
+
+        // Each later guard copy registers its own cleanups: fresh identities past every
+        // cleanup the function names, assigned in copy order.
+        let renameGuardCopyCleanups () =
+            if guardCopyBlocks.Count > 0 then
+                let registered (block: BlockDraft) =
+                    block.Instructions
+                    |> Seq.choose (function
+                        | MirRegisterCleanup(cleanup, _) -> Some cleanup
+                        | _ -> None)
+                    |> List.ofSeq
+
+                let mutable next =
+                    drafts
+                    |> Seq.collect (fun block ->
+                        block.Instructions
+                        |> Seq.collect (function
+                            | MirRegisterCleanup(cleanup, _) -> [ cleanup ]
+                            | MirRunCleanups cleanups -> cleanups
+                            | _ -> []))
+                    |> Seq.map CleanupId.value
+                    |> Seq.fold max 0
+
+                for blocks in guardCopyBlocks do
+                    let fresh =
+                        blocks
+                        |> List.collect registered
+                        |> List.distinct
+                        |> List.map (fun cleanup ->
+                            next <- next + 1
+                            cleanup, CleanupId.create next)
+                        |> Map.ofList
+
+                    if not fresh.IsEmpty then
+                        renameBlocks blocks id (fun cleanup -> Map.tryFind cleanup fresh |> Option.defaultValue cleanup)
 
         let addSourcePoint origin (block: BlockDraft) =
             let index = block.Instructions.Count
@@ -404,6 +699,17 @@ module internal MirLowering =
                 { Kind = MirCaseTest(subject, caseId)
                   Type = builtins.Bool }
             | HirProductPattern _ -> boolValue true
+            | HirAlternativePattern members ->
+                let negate value =
+                    { Kind = MirUnary(MirNot, value)
+                      Type = builtins.Bool }
+
+                members
+                |> List.map (patternCondition subject >> negate)
+                |> List.reduce (fun left right ->
+                    { Kind = MirBinary(left, MirAnd, right)
+                      Type = builtins.Bool })
+                |> negate
 
         let projectedType subjectType fieldType =
             let template =
@@ -443,6 +749,7 @@ module internal MirLowering =
             | HirScalarPattern _
             | HirBooleanPattern _ -> []
             | HirBinding(local, take, _) -> [ local, subject, take ]
+            | HirAlternativePattern members -> patternBindings subject (List.head members)
             | HirCasePattern(_, caseId, payload) ->
                 let definition = cases[caseId]
 
@@ -542,7 +849,20 @@ module internal MirLowering =
             function
             | HirBinding _ -> true
             | HirCasePattern(_, _, patterns) -> List.exists patternBinds patterns
+            | HirAlternativePattern members -> List.exists patternBinds members
             | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternBinds)
+            | HirWildcard
+            | HirScalarPattern _
+            | HirBooleanPattern _ -> false
+
+        // Only alternatives that bind need branch-local projections moved into one
+        // set of shared logical locals; every other pattern binds its locals in place.
+        let rec hasBindingAlternative =
+            function
+            | HirAlternativePattern _ as pattern -> patternBinds pattern
+            | HirCasePattern(_, _, patterns) -> List.exists hasBindingAlternative patterns
+            | HirProductPattern(_, fields) -> fields |> List.exists (snd >> hasBindingAlternative)
+            | HirBinding _
             | HirWildcard
             | HirScalarPattern _
             | HirBooleanPattern _ -> false
@@ -560,6 +880,17 @@ module internal MirLowering =
             | HirIs(_, _, pattern, _, negated) -> not negated || not (patternBinds pattern)
             | _ -> not (conditionBinds expression)
 
+        let declarePattern (block: BlockDraft) subject pattern =
+            patternBindings subject pattern
+            |> List.iter (fun (local, value, _) ->
+                block.Instructions.Add(MirDeclareLocal(local, false, value.Type))
+
+                match bindingCollector with
+                | Some collector -> collector.Add local
+                | None -> declarePatternInScope local)
+
+        // Each projection's declaration and store are adjacent: retirement
+        // verification reconstructs this exact cover before authenticating moves.
         let bindPattern consuming retiringAggregate (block: BlockDraft) (subject: MirValue) (pattern: HirPattern) =
             patternBindings subject pattern
             |> List.iter (fun (local, subject, take) ->
@@ -597,9 +928,7 @@ module internal MirLowering =
                     | _ -> subject
 
                 block.Instructions.Add(MirDeclareLocal(local, false, subject.Type))
-
                 block.Instructions.Add(MirInitializeLocal(local, value))
-
 
                 match bindingCollector with
                 | Some collector -> collector.Add local
@@ -608,6 +937,7 @@ module internal MirLowering =
         let rec consumesWholeOwner subjectType pattern =
             match pattern with
             | HirBinding _ -> true
+            | HirAlternativePattern members -> List.forall (consumesWholeOwner subjectType) members
             | HirWildcard
             | HirScalarPattern _
             | HirBooleanPattern _ -> isCopy subjectType
@@ -652,7 +982,8 @@ module internal MirLowering =
             not (isCopy subjectType)
             && (match pattern with
                 | HirProductPattern _
-                | HirCasePattern _ -> consumesWholeOwner subjectType pattern
+                | HirCasePattern _
+                | HirAlternativePattern _ -> consumesWholeOwner subjectType pattern
                 | _ -> false)
 
         let retirePatternOwner (block: BlockDraft) (subject: MirValue) (pattern: HirPattern) =
@@ -660,6 +991,58 @@ module internal MirLowering =
                 match subject.Kind with
                 | MirLoadLocal local -> block.Instructions.Add(MirRetireLocal(local, subject.Type))
                 | _ -> invalidOp "consuming pattern has no local owner"
+
+        // Branch-local projections retain the adjacent declaration/store proof that
+        // aggregate retirement authenticates. After the owner is retired, they move
+        // into the one set of logical arm bindings shared by the alternatives. A
+        // pattern without binding alternatives binds its own locals directly.
+        let storeSelectedPattern shared consuming retiringAggregate (block: BlockDraft) subject pattern =
+            if not shared then
+                bindPattern consuming retiringAggregate block subject pattern
+
+                if retiringAggregate then
+                    retirePatternOwner block subject pattern
+            else
+                let bindings = patternBindings subject pattern
+
+                let replacements =
+                    bindings
+                    |> List.map (fun (local, _, _) -> local, allocateLocal ())
+                    |> Map.ofList
+
+                let rec replace =
+                    function
+                    | HirBinding(local, take, origin) -> HirBinding(replacements[local], take, origin)
+                    | HirCasePattern(owner, case, children) -> HirCasePattern(owner, case, List.map replace children)
+                    | HirProductPattern(owner, fields) ->
+                        HirProductPattern(owner, fields |> List.map (fun (field, child) -> field, replace child))
+                    | HirAlternativePattern members -> HirAlternativePattern(List.map replace members)
+                    | pattern -> pattern
+
+                for KeyValue(logical, selected) in replacements do
+                    if borrowedPatternLocals.Contains logical then
+                        borrowedPatternLocals <- Set.add selected borrowedPatternLocals
+
+                bindPattern consuming retiringAggregate block subject (replace pattern)
+
+                if retiringAggregate then
+                    retirePatternOwner block subject pattern
+
+                for logical, value, _ in bindings do
+                    let selected = replacements[logical]
+
+                    let value =
+                        { Kind = MirLoadLocal selected
+                          Type = value.Type }
+
+                    let value =
+                        if not (isCopy value.Type) && not (borrowedPatternLocals.Contains selected) then
+                            { Kind = MirTransfer(true, None, value)
+                              Type = value.Type }
+                        else
+                            value
+
+                    block.Instructions.Add(MirInitializeLocal(logical, value))
 
         // A non-retiring transfer of a value produced in place (`return Make()` of a MustDrop
         // result) moves no binding: the store holds the fresh value itself, so the spill is
@@ -796,8 +1179,34 @@ module internal MirLowering =
                 { Kind = MirLoadLocal local
                   Type = subject.Type }
 
+        // Whether `branchPattern` gives the pattern a failure edge. A test chain stops at
+        // the first member that cannot fail: a block after it would never be entered, yet
+        // its jump into live code would join that code with an empty defer stack (MIR049).
+        let rec patternCanFail =
+            function
+            | HirWildcard
+            | HirBinding _ -> false
+            | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternCanFail)
+            | HirAlternativePattern members -> members |> List.forall patternCanFail
+            | HirScalarPattern _
+            | HirBooleanPattern _
+            | HirCasePattern _ -> true
+
         let rec branchPattern (block: BlockDraft) (subject: MirValue) pattern success failure =
             match pattern with
+            | HirAlternativePattern members ->
+                let rec alternatives (current: BlockDraft) =
+                    function
+                    | [] -> current.Terminator <- Some(MirGoto failure)
+                    | [ member' ] -> branchPattern current subject member' success failure
+                    | member' :: _ when not (patternCanFail member') ->
+                        branchPattern current subject member' success failure
+                    | member' :: rest ->
+                        let next = createBlock ()
+                        branchPattern current subject member' success next.Id
+                        alternatives next rest
+
+                alternatives block members
             | HirWildcard
             | HirBinding _ -> block.Terminator <- Some(MirGoto success)
             | HirScalarPattern _
@@ -841,12 +1250,73 @@ module internal MirLowering =
                 branchPattern block subject pattern next.Id failure
                 branchPatterns next success failure rest
 
+        // A successful alternative chooses its binding projections before its guard.
+        // Variants are visited lazily; the subject remains the one observed place.
+        // Plain alternatives without bindings retain the linear branch tree above.
+        let rec patternVariants pattern =
+            seq {
+                checkWork ()
+
+                match pattern with
+                | HirAlternativePattern members when patternBinds pattern ->
+                    for member' in members do
+                        yield! patternVariants member'
+                | HirCasePattern(owner, caseId, children) ->
+                    for children in childVariants children do
+                        yield HirCasePattern(owner, caseId, children)
+                | HirProductPattern(owner, fields) ->
+                    for children in childVariants (List.map snd fields) do
+                        yield HirProductPattern(owner, List.map2 (fun (field, _) child -> field, child) fields children)
+                | _ -> yield pattern
+            }
+
+        and childVariants children =
+            seq {
+                checkWork ()
+
+                match children with
+                | [] -> yield []
+                | first :: rest ->
+                    for first in patternVariants first do
+                        for rest in childVariants rest do
+                            yield first :: rest
+            }
+
+        // Tests the binding variants of a pattern in order, each on the previous variant's
+        // failure edge, and hands every selected block to `selected`. The last variant, or
+        // one that cannot fail, fails to `failure` directly and ends the chain, so no
+        // never-entered test block jumps into the arm or the next test. Returns whether
+        // the chain enters `failure` at all.
+        let branchVariants (start: BlockDraft) subject pattern failure selected =
+            use variants = (patternVariants pattern).GetEnumerator()
+            let mutable current = start
+            let mutable pending = variants.MoveNext()
+            let mutable failed = false
+
+            while pending do
+                let variant = variants.Current
+                let selectedBlock = createBlock ()
+
+                if patternCanFail variant && variants.MoveNext() then
+                    let next = createBlock ()
+                    branchPattern current subject variant selectedBlock.Id next.Id
+                    current <- next
+                else
+                    branchPattern current subject variant selectedBlock.Id failure
+                    failed <- patternCanFail variant
+                    pending <- false
+
+                selected selectedBlock variant
+
+            failed
+
         let mutable capturedFailureTarget: (LocalId * BlockId * TypeId) option = None
 
         let rec capturedFailures (expression: HirExpression) =
             let many values = values |> List.collect capturedFailures
 
             match expression.Kind with
+            | HirBlockValue(statements, tail) -> many (List.collect HirExpression.statementRoots statements @ [ tail ])
             | HirCall(_, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
             | HirInterfaceCall(_, _, _, Some failureType, Some HirCapture, arguments, _) ->
                 failureType :: many arguments
@@ -1133,6 +1603,102 @@ module internal MirLowering =
                     { Kind = MirInvokeSuccess block.Id
                       Type = value.Type }
             | _ -> block, snapshotValue true origin block value
+
+        let runDefers (block: BlockDraft) targetDepth active =
+            let count = max 0 (List.length active - targetDepth)
+            let cleanupIds = List.take count active
+
+            if not cleanupIds.IsEmpty then
+                block.Instructions.Add(MirRunCleanups cleanupIds)
+
+            List.skip count active
+
+        let rec disarmedCleanups (expression: HirExpression) =
+            let many values = values |> List.collect disarmedCleanups
+
+            match expression.Kind with
+            | HirBlockValue(statements, tail) -> sequenceDisarmed statements @ disarmedCleanups tail
+            | HirTransfer(_, cleanup, nested)
+            | HirPass(_, _, _, cleanup, nested) -> (cleanup |> Option.toList) @ disarmedCleanups nested
+            | HirAwait(_, nested) -> disarmedCleanups nested
+            | HirCall(_, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values, _)
+            | HirAtomicOperation(_, _, values)
+            | HirIntegerNamed(_, values)
+            | HirFixedArray values
+            | HirSumCase(_, _, values) -> many values
+            | HirCallableCall(callable, _, _, values) -> many (callable :: values)
+            | HirClosedThunk(_, captures, _, _) -> captures |> List.collect (snd >> disarmedCleanups)
+            | HirListReserve(receiver, additional, _) -> many [ receiver; additional ]
+            | HirListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
+            | HirSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
+            | HirOpaquePack(_, nested)
+            | HirErasedPack(_, _, nested)
+            | HirUnary(_, nested)
+            | HirField(nested, _)
+            | HirIs(nested, _, _, _, _)
+            | HirFixedArrayRepeat(nested, _) -> disarmedCleanups nested
+            | HirBinary(left, (HirAnd | HirOr), _) -> disarmedCleanups left
+            | HirBinary(left, _, right) -> disarmedCleanups left @ disarmedCleanups right
+            | HirProduct(_, fields) -> fields |> List.collect (snd >> disarmedCleanups)
+            | HirMatch(subject, _, arms, _) ->
+                // A value `if` condition runs on every path, so its disarms count.
+                disarmedCleanups subject
+                @ (HirValueIf.tryParts subject arms
+                   |> Option.map (fun (condition, _, _) -> disarmedCleanups condition)
+                   |> Option.defaultValue [])
+                @ (arms
+                   |> List.filter (fun arm ->
+                       not (Hir.expressionStops arm.Value)
+                       && not (arm.Condition |> Option.exists Hir.expressionStops))
+                   |> List.collect (fun arm -> disarmedCleanups arm.Value))
+            | HirFail(_, value, _, _)
+            | HirTryResult(value, _, _, _, _, _, _, _)
+            | HirAttempt(value, _, _, _, _) -> disarmedCleanups value
+            | HirCatch(value, _, _, _) -> disarmedCleanups value
+            | _ -> []
+
+        // The cleanups a value block's statements disarm on its fall-through path:
+        // a branch or nested statement that never falls through disarms nothing
+        // there, as a stopping match arm does above; loop bodies may not retire an
+        // outer owner (SEM123).
+        and statementDisarmed statement =
+            match statement with
+            | HirIf(condition, yes, no, _) -> disarmedCleanups condition @ sequenceDisarmed yes @ sequenceDisarmed no
+            | HirWhile(condition, _, _) -> disarmedCleanups condition
+            | HirLoop _
+            | HirAwaitFor _ -> []
+            | HirBlock(body, _) -> sequenceDisarmed body
+            | HirLocalDeclaration _
+            | HirAssignment _
+            | HirFieldAssignment _
+            | HirExpressionStatement _
+            | HirReturn _
+            | HirUse _
+            | HirBreak _
+            | HirContinue _
+            | HirDefer _ -> HirExpression.statementRoots statement |> List.collect disarmedCleanups
+
+        and sequenceDisarmed statements =
+            if List.exists Hir.statementDiverges statements then
+                []
+            else
+                List.collect statementDisarmed statements
+
+        let afterExpression active expression =
+            let disarmed = disarmedCleanups expression |> Set.ofList
+            active |> List.filter (disarmed.Contains >> not)
+
+        let containsBreakForCurrentLoop = Hir.containsBreakForCurrentLoop
+
+        // Lowers a statement condition and returns the pattern bindings it made that
+        // belong to the guarded branch; bindings on other edges join the enclosing scope.
+        // The condition is a statement of its own: its temporaries end on both of its
+        // edges, in `success` and `failure`, fresh blocks that only the condition enters.
+        let mutable expressionControl
+            : (BlockId * int * int) option * (BlockId * int * int) option * int * CleanupId list =
+            None, None, 0, []
 
         let rec lowerExpressions block expressions =
             lowerExpressionsWithPassing false [] block expressions
@@ -1454,36 +2020,44 @@ module internal MirLowering =
 
                     let matched = createBlock ()
 
-                    let rec irrefutable =
-                        function
-                        | HirWildcard
-                        | HirBinding _ -> true
-                        | HirProductPattern(_, fields) -> fields |> List.forall (snd >> irrefutable)
-                        | _ -> false
+                    let space = Hir.patternSpace builtins typeDefinitions projectedType
 
                     let remaining =
-                        match fresh, pattern, Map.tryFind subject.Type typeDefinitions with
-                        | true, HirCasePattern(_, selected, payload), Some definition when
+                        let retireUnmatched =
+                            negated
+                            && not subjectBorrowed
+                            && Hir.patternResidueFree builtins typeDefinitions isCopy subject.Type pattern
+                            && (match subjectExpression.Kind with
+                                | HirLocal _ -> true
+                                | _ -> false)
+
+                        match fresh || retireUnmatched, Map.tryFind subject.Type typeDefinitions with
+                        | true, Some definition when
                             not (isCopy subject.Type)
                             && not subjectBorrowed
                             && (negated || not definition.MustDropRoot)
                             && not (exactCleanupOwners.Contains subject.Type)
-                            && payload |> List.forall irrefutable
-                            && (definition.Cases
-                                |> List.filter (fun case -> case.CaseId <> selected)
-                                |> List.forall (fun case ->
-                                    case.Fields |> List.forall (fun field -> validCaseFieldCleanup field.Type)))
-                            && (definition.Cases
-                                |> List.filter (fun case -> case.CaseId <> selected)
+                            ->
+                            let other =
+                                definition.Cases
+                                |> List.filter (fun case ->
+                                    PatternCoverage.reachable
+                                        checkWork
+                                        space
+                                        subject.Type
+                                        [ HirPattern.coverage pattern ]
+                                        (CoverCase(case.CaseId, case.Fields |> List.map (fun _ -> CoverAny))))
+
+                            if
+                                other
                                 |> List.forall (fun case ->
                                     case.Fields
                                     |> List.forall (fun field ->
-                                        let fieldType = projectedType subject.Type field.Type
-                                        validCaseFieldCleanup fieldType)))
-                            ->
-                            let other = definition.Cases |> List.filter (fun case -> case.CaseId <> selected)
-
-                            Some other
+                                        validCaseFieldCleanup (projectedType subject.Type field.Type)))
+                            then
+                                Some other
+                            else
+                                None
                         | _ -> None
 
                     let originalSuccess, originalFailure = success, failure
@@ -1601,8 +2175,6 @@ module internal MirLowering =
                         else
                             originalSuccess, unmatchedTarget
 
-                    branchPattern ending subject pattern matched.Id mismatchTarget
-
                     let retireMatchedOwner =
                         not subjectBorrowed
                         && not (patternBindings subject pattern).IsEmpty
@@ -1615,24 +2187,23 @@ module internal MirLowering =
                                     |> not
                                 | _ -> false))
 
-                    bindPattern (not subjectBorrowed) retireMatchedOwner matched subject pattern
+                    let shared = hasBindingAlternative pattern
 
-                    if retireMatchedOwner then
-                        retirePatternOwner matched subject pattern
+                    if shared then
+                        declarePattern ending subject pattern
 
-                    selectedCleanup
-                    |> Option.iter (fun case -> addCaseCleanup matched (makeCaseCleanupPattern case))
+                    branchVariants ending subject pattern mismatchTarget (fun selected variant ->
+                        storeSelectedPattern shared (not subjectBorrowed) retireMatchedOwner selected subject variant
+
+                        selectedCleanup
+                        |> Option.iter (fun case -> addCaseCleanup selected (makeCaseCleanupPattern case))
+
+                        selected.Terminator <- Some(MirGoto matched.Id))
+                    |> ignore
 
                     matched.Terminator <- Some(MirGoto matchedTarget)
 
-                    let rec canFail =
-                        function
-                        | HirWildcard
-                        | HirBinding _ -> false
-                        | HirProductPattern(_, fields) -> fields |> List.exists (snd >> canFail)
-                        | _ -> true
-
-                    true, canFail pattern
+                    true, patternCanFail pattern
             | _ ->
                 let ending, condition = collecting None (fun () -> lowerExpression block expression)
 
@@ -3272,6 +3843,40 @@ module internal MirLowering =
                     block,
                     { Kind = MirSumCase(typeId, caseId, payload |> List.map transferOwnedLocal)
                       Type = expression.Type }
+            | HirBlockValue(statements, tail) ->
+                let resultLocal = allocateLocal ()
+
+                let borrowed =
+                    HirBorrowedFacts.valueIsBorrowed
+                        builtins
+                        typeDefinitions
+                        typeApplications
+                        borrowedPatternLocals
+                        tail
+
+                lowerValueStatements
+                    block
+                    expression
+                    resultLocal
+                    borrowed
+                    (statements @ [ HirAssignment(resultLocal, tail, tail.Origin) ])
+            // A value `if` lowers through the statement-`if` condition path: its condition
+            // is an ordinary condition whose retirements and ends apply to both edges.
+            // HirBorrowedFacts already classifies its result local as a match result.
+            | HirMatch(subject, _, arms, resultLocal) when (HirValueIf.tryParts subject arms).IsSome ->
+                let condition, yes, no = (HirValueIf.tryParts subject arms).Value
+
+                lowerValueStatements
+                    block
+                    expression
+                    resultLocal
+                    false
+                    [ HirIf(
+                          condition,
+                          [ HirAssignment(resultLocal, yes.Value, yes.Origin) ],
+                          [ HirAssignment(resultLocal, no.Value, no.Origin) ],
+                          expression.Origin
+                      ) ]
             | HirIs(subject, subjectLocal, pattern, resultLocal, negated) ->
                 let block, subject = lowerExpression block subject
 
@@ -3514,7 +4119,7 @@ module internal MirLowering =
                     let mutable testBlock = block
                     let mutable hasSuccess = false
 
-                    let commitPattern (target: BlockDraft) pattern =
+                    let commitPattern shared (target: BlockDraft) pattern =
                         let owner =
                             match deferredTransfer with
                             | Some cleanup ->
@@ -3534,10 +4139,7 @@ module internal MirLowering =
                             (deferredTransfer.IsSome || temporaryOwner)
                             && decomposesWholeOwner owner.Type pattern
 
-                        bindPattern true retireOwner target owner pattern
-
-                        if retireOwner then
-                            retirePatternOwner target owner pattern
+                        storeSelectedPattern shared true retireOwner target owner pattern
 
                     let lowerPreview preview target value success failure =
                         let previous = patternPreview
@@ -3551,7 +4153,12 @@ module internal MirLowering =
                         finally
                             patternPreview <- previous
 
-                    for arm in arms do
+                    // Once no test edge reaches an arm's successor test (an irrefutable
+                    // pattern whose guard cannot fail), the remaining arms are never
+                    // entered and are not lowered: their blocks would join live code.
+                    let testEntered = ref true
+
+                    for arm in arms |> Seq.takeWhile (fun _ -> testEntered.Value) do
                         let armBlock = createBlock ()
                         let nextTest = createBlock ()
                         // The guard's bindings join the arm on success and end on the
@@ -3560,32 +4167,102 @@ module internal MirLowering =
                         let guardLocals = ResizeArray<LocalId>()
                         scopes.Add armLocals
 
-                        let preview =
-                            patternBindings observedSubject arm.Pattern
-                            |> List.map (fun (local, projected, _) -> local, projected)
-                            |> Map.ofList
+                        let shared = hasBindingAlternative arm.Pattern
 
-                        branchPattern testBlock observedSubject arm.Pattern armBlock.Id nextTest.Id
+                        if shared then
+                            collecting (Some armLocals) (fun () -> declarePattern testBlock observedSubject arm.Pattern)
 
-                        let valueStart =
-                            match arm.Condition with
-                            | None ->
-                                collecting (Some armLocals) (fun () -> commitPattern armBlock arm.Pattern)
-                                armBlock
-                            | Some conditionExpression ->
-                                let valueBlock = createBlock ()
+                        let valueStart = armBlock
+                        // The arm value is lowered only where some variant's guard can succeed;
+                        // the next test only where a pattern or guard can fail.
+                        let valueEntered = ref false
+                        let guardFails = ref false
+                        // Every binding variant lowers the guard on its own path. The first copy keeps
+                        // the guard's HIR identities; a later copy gets fresh locals and cleanups for
+                        // what the guard declares, and hands its pattern bindings to the arm's.
+                        let guardCopies = ref 0
 
-                                if
-                                    collecting (Some guardLocals) (fun () ->
-                                        lowerPreview preview armBlock conditionExpression valueBlock.Id nextTest.Id)
-                                    |> fst
-                                then
-                                    collecting (Some armLocals) (fun () -> commitPattern valueBlock arm.Pattern)
-                                else
-                                    valueBlock.Terminator <- Some MirUnreachable
+                        let patternFails =
+                            branchVariants testBlock observedSubject arm.Pattern nextTest.Id (fun selected variant ->
+                                let preview =
+                                    patternBindings observedSubject variant
+                                    |> List.map (fun (local, projected, _) -> local, projected)
+                                    |> Map.ofList
 
-                                valueBlock
+                                let commit =
+                                    match arm.Condition with
+                                    | None -> selected
+                                    | Some conditionExpression ->
+                                        let guarded = createBlock ()
+                                        let copy = guardCopies.Value
+                                        guardCopies.Value <- copy + 1
+                                        let failure = if copy = 0 then nextTest else createBlock ()
+                                        let firstGuardBlock = drafts.Count
+                                        let copyBindings = ResizeArray<LocalId>()
 
+                                        let succeeds, fails =
+                                            collecting (Some copyBindings) (fun () ->
+                                                lowerPreview
+                                                    preview
+                                                    selected
+                                                    conditionExpression
+                                                    guarded.Id
+                                                    failure.Id)
+
+                                        guardLocals.AddRange copyBindings
+
+                                        if copy > 0 then
+                                            let blocks = selected :: (Seq.skip firstGuardBlock drafts |> List.ofSeq)
+
+                                            let renamed = renameGuardCopy blocks
+                                            let bindings = copyBindings |> Seq.distinct |> List.ofSeq
+
+                                            for binding in bindings do
+                                                match Map.tryFind binding renamed with
+                                                | Some(copied, typeId) ->
+                                                    guarded.Instructions.Add(
+                                                        MirInitializeLocal(
+                                                            binding,
+                                                            transferOwnedLocal
+                                                                { Kind = MirLoadLocal copied
+                                                                  Type = typeId }
+                                                        )
+                                                    )
+                                                | None -> ()
+
+                                            if fails then
+                                                bindings
+                                                |> List.choose (fun binding ->
+                                                    Map.tryFind binding renamed |> Option.map fst)
+                                                |> endLocals arm.Origin failure
+
+                                                failure.Terminator <- Some(MirGoto nextTest.Id)
+                                            else
+                                                failure.Terminator <- Some MirUnreachable
+
+                                        if fails then
+                                            guardFails.Value <- true
+
+                                        if not succeeds then
+                                            guarded.Terminator <- Some MirUnreachable
+
+                                        guarded
+
+                                if commit.Terminator.IsNone then
+                                    collecting (Some armLocals) (fun () -> commitPattern shared commit variant)
+                                    commit.Terminator <- Some(MirGoto valueStart.Id)
+                                    valueEntered.Value <- true)
+
+                        if not valueEntered.Value then
+                            valueStart.Terminator <- Some MirUnreachable
+
+                        testEntered.Value <- patternFails || guardFails.Value
+
+                        // Every alternative lowers the guard once on its own path; its
+                        // binding locals are shared, so each ends once at the arm's exits.
+                        let distinctGuardLocals = guardLocals |> Seq.distinct |> List.ofSeq
+                        guardLocals.Clear()
+                        guardLocals.AddRange distinctGuardLocals
                         armLocals.AddRange guardLocals
 
                         if valueStart.Terminator.IsNone then
@@ -3616,75 +4293,39 @@ module internal MirLowering =
                     { Kind = MirLoadLocal resultLocal
                       Type = expression.Type }
 
-        let runDefers (block: BlockDraft) targetDepth active =
-            let count = max 0 (List.length active - targetDepth)
-            let cleanupIds = List.take count active
+        // A value block or value `if`: statements that initialize the result local once on
+        // each path that completes (blockResultLocals), lowered as a nested scope.
+        and lowerValueStatements block (expression: HirExpression) resultLocal borrowed statements =
+            let declaration = block.Instructions.Count
+            block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
+            blockResultLocals.Add resultLocal |> ignore
+            let breakTarget, continueTarget, _, active = expressionControl
 
-            if not cleanupIds.IsEmpty then
-                block.Instructions.Add(MirRunCleanups cleanupIds)
+            let ending, _ =
+                lowerScope expression.Origin (Some block) breakTarget continueTarget active.Length active statements
 
-            List.skip count active
+            match ending with
+            | Some ending ->
+                if borrowed then
+                    borrowedPatternLocals <- Set.add resultLocal borrowedPatternLocals
 
-        let rec disarmedCleanups (expression: HirExpression) =
-            let many values = values |> List.collect disarmedCleanups
+                ending,
+                { Kind = MirLoadLocal resultLocal
+                  Type = expression.Type }
+            | None ->
+                retractJoinDeclaration block declaration resultLocal
+                let terminal = createBlock ()
+                terminal.Terminator <- Some MirUnreachable
 
-            match expression.Kind with
-            | HirTransfer(_, cleanup, nested)
-            | HirPass(_, _, _, cleanup, nested) -> (cleanup |> Option.toList) @ disarmedCleanups nested
-            | HirAwait(_, nested) -> disarmedCleanups nested
-            | HirCall(_, _, _, values)
-            | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, _, _, values, _)
-            | HirAtomicOperation(_, _, values)
-            | HirIntegerNamed(_, values)
-            | HirFixedArray values
-            | HirSumCase(_, _, values) -> many values
-            | HirCallableCall(callable, _, _, values) -> many (callable :: values)
-            | HirClosedThunk(_, captures, _, _) -> captures |> List.collect (snd >> disarmedCleanups)
-            | HirListReserve(receiver, additional, _) -> many [ receiver; additional ]
-            | HirListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
-            | HirSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
-            | HirOpaquePack(_, nested)
-            | HirErasedPack(_, _, nested)
-            | HirUnary(_, nested)
-            | HirField(nested, _)
-            | HirIs(nested, _, _, _, _)
-            | HirFixedArrayRepeat(nested, _) -> disarmedCleanups nested
-            | HirBinary(left, (HirAnd | HirOr), _) -> disarmedCleanups left
-            | HirBinary(left, _, right) -> disarmedCleanups left @ disarmedCleanups right
-            | HirProduct(_, fields) -> fields |> List.collect (snd >> disarmedCleanups)
-            | HirMatch(subject, _, arms, _) ->
-                disarmedCleanups subject
-                @ (arms
-                   |> List.filter (fun arm ->
-                       not (Hir.expressionStops arm.Value)
-                       && not (arm.Condition |> Option.exists Hir.expressionStops))
-                   |> List.collect (fun arm -> disarmedCleanups arm.Value))
-            | HirFail(_, value, _, _)
-            | HirTryResult(value, _, _, _, _, _, _, _)
-            | HirAttempt(value, _, _, _, _) -> disarmedCleanups value
-            | HirCatch(value, _, _, _) -> disarmedCleanups value
-            | _ -> []
-
-        let afterExpression active expression =
-            let disarmed = disarmedCleanups expression |> Set.ofList
-            active |> List.filter (disarmed.Contains >> not)
-
-        let rec containsBreakForCurrentLoop statement =
-            match statement with
-            | HirBreak _ -> true
-            | HirIf(_, yes, no, _) -> (yes @ no) |> List.exists containsBreakForCurrentLoop
-            | HirAwaitFor(body, _)
-            | HirBlock(body, _) -> body |> List.exists containsBreakForCurrentLoop
-            | HirWhile _
-            | HirLoop _ -> false
-            | _ -> false
+                terminal,
+                { Kind = MirUnitConstant
+                  Type = expression.Type }
 
         // Lowers a statement condition and returns the pattern bindings it made that
         // belong to the guarded branch; bindings on other edges join the enclosing scope.
         // The condition is a statement of its own: its temporaries end on both of its
         // edges, in `success` and `failure`, fresh blocks that only the condition enters.
-        let lowerGuard iteration block (condition: HirExpression) (success: BlockDraft) (failure: BlockDraft) =
+        and lowerGuard iteration block (condition: HirExpression) (success: BlockDraft) (failure: BlockDraft) =
             let bound = ResizeArray<LocalId>()
             let copyArguments = ResizeArray<LocalId>()
             let previousCopies = copyArgumentCollector
@@ -3712,7 +4353,23 @@ module internal MirLowering =
 
             outcome, (if onSuccess then List.ofSeq bound else []) @ List.ofSeq copyArguments
 
-        let rec lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
+        and lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
+            let previous = expressionControl
+            expressionControl <- breakTarget, continueTarget, scopeDepth, active
+
+            try
+                lowerStatementSequence current breakTarget continueTarget scopeDepth active statements
+            finally
+                expressionControl <- previous
+
+        and lowerStatementSequence
+            (current: BlockDraft option)
+            breakTarget
+            continueTarget
+            scopeDepth
+            active
+            statements
+            =
             match current, statements with
             | Some block, [] -> Some block, runDefers block scopeDepth active
             | None, _ -> None, active
@@ -3753,7 +4410,13 @@ module internal MirLowering =
                             endStatement origin None
                             None, nextActive
                         else
-                            addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
+                            let write =
+                                if blockResultLocals.Contains local then
+                                    MirInitializeLocal(local, transferOwnedLocal value)
+                                else
+                                    MirStoreLocal(local, transferOwnedLocal value)
+
+                            addSourceInstruction origin block write
                             endStatement origin (Some block)
                             Some block, nextActive
                     | HirFieldAssignment(target, expression, origin) ->
@@ -4122,6 +4785,7 @@ module internal MirLowering =
 
         let entry = createBlock ()
         lowerStatements (Some entry) None None 0 [] body.Statements |> ignore
+        renameGuardCopyCleanups ()
 
         let function' =
             { FunctionId = body.FunctionId
@@ -4186,7 +4850,7 @@ module internal MirLowering =
                 |> Seq.toList },
         (sourcePoints |> Seq.toList)
 
-    let lowerWithReuse previous retain builtins (verifiedHir: VerifiedHir) =
+    let lowerWithReuseWithWork checkWork previous retain builtins (verifiedHir: VerifiedHir) =
         let hir = Hir.value verifiedHir
 
         let canonicalDisjointFunctionId = hir.CanonicalDisjointFunctionId
@@ -4784,6 +5448,7 @@ module internal MirLowering =
 
         let lowerBodyFresh allocateLocal =
             lowerFunction
+                checkWork
                 allocateLocal
                 unresolvedTypes
                 copyBound
@@ -4948,19 +5613,24 @@ module internal MirLowering =
                 function'.FunctionId, snapshots)
             |> Map.ofList
 
+        // Every source-declared local, including those of value blocks.
         let rec localOrigins functionId statement =
-            match statement with
-            | HirLocalDeclaration(local, _, _, origin)
-            | HirUse(_, local, _, _, origin) ->
-                [ { FunctionId = functionId
-                    LocalId = local
-                    Origin = origin } ]
-            | HirIf(_, yes, no, _) -> (yes @ no) |> List.collect (localOrigins functionId)
-            | HirWhile(_, body, _)
-            | HirLoop(body, _)
-            | HirAwaitFor(body, _)
-            | HirBlock(body, _) -> body |> List.collect (localOrigins functionId)
-            | _ -> []
+            let own =
+                match statement with
+                | HirLocalDeclaration(local, _, _, origin)
+                | HirUse(_, local, _, _, origin) ->
+                    [ { FunctionId = functionId
+                        LocalId = local
+                        Origin = origin } ]
+                | _ -> []
+
+            own
+            @ (HirExpression.statementParts statement |> List.collect (partOrigins functionId))
+
+        and partOrigins functionId part =
+            match part with
+            | HirPart.Statement statement -> localOrigins functionId statement
+            | HirPart.Expression expression -> HirExpression.parts expression |> List.collect (partOrigins functionId)
 
         let sourceBlocks =
             (loweredTemplates |> List.map (fun (_, (function', _)) -> function'))
@@ -5493,6 +6163,7 @@ module internal MirLowering =
                     { TypeId = erased.TypeId
                       InterfaceId = erased.InterfaceId
                       InterfaceArguments = erased.InterfaceArguments })
+              EntryFailureReports = hir.EntryFailureReports
               CanonicalDisjointFunctionId = canonicalDisjointFunctionId
               CanonicalDisjointFunctionIds =
                 canonicalDisjointFunctionId
@@ -5528,6 +6199,9 @@ module internal MirLowering =
                "lowering-replayed-locals", replayedLocals ]
          else
              [])
+
+    let lowerWithReuse previous retain builtins verifiedHir =
+        lowerWithReuseWithWork ignore previous retain builtins verifiedHir
 
     let lower builtins verifiedHir =
         let body, _, _ = lowerWithReuse None false builtins verifiedHir

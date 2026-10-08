@@ -45,6 +45,15 @@ type PrimitiveFamilyEvidenceAttribute(familyId: string, dimension: string, testI
 
 /// MIR phase transitions whose error is the verifier's text, for tests that assert on that text.
 /// Tests of rejection classification call Pipeline directly and match MirRejection.
+// A theory whose scenario exists only on Windows (it hooks a Win32 import). Elsewhere it is
+// reported as skipped, never as a vacuous pass.
+type WindowsOnlyTheoryAttribute() as this =
+    inherit Xunit.TheoryAttribute()
+
+    do
+        if not (OperatingSystem.IsWindows()) then
+            this.Skip <- "Windows-only scenario: it interposes the Win32 WriteFile import"
+
 module internal MirText =
     let instantiate body =
         Pipeline.instantiate body |> Result.mapError MirRejection.message
@@ -97,7 +106,8 @@ module internal Helpers =
           "Buk.Std.Sys.Time" ]
 
     let platformAuthorityPackages =
-        [ "Buk.Std.Kernel"
+        [ "Buk.Std.Platform"
+          "Buk.Std.Kernel"
           "Buk.Std.Sys.Arguments"
           "Buk.Std.Sys.Console"
           "Buk.Std.Sys.Environment"
@@ -450,14 +460,7 @@ module internal Helpers =
                 current.Replace(
                     "module Main;",
                     "module Main;"
-                    + importLine
-                        "Std.Kernel"
-                        [ "CapacityError"
-                          "DisjointIndexError"
-                          "Never"
-                          "Option"
-                          "Rejected"
-                          "Result" ]
+                    + importLine "Std.Kernel" [ "CapacityError"; "DisjointIndexError"; "Never"; "Rejected" ]
                     + if includeMemory then
                           importLine "Std.Memory" [ "BoundsError" ]
                       else

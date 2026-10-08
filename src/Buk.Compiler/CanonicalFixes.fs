@@ -47,20 +47,12 @@ module internal CanonicalFixes =
             | FixedArrayExpression(_, range)
             | FixedArrayRepeatExpression(_, _, range)
             | MatchExpression(_, _, range)
+            | ArmBlockExpression(_, _, range)
             | IsExpression(_, _, _, range)
             | ClosureExpression(_, _, _, range)
             | InvalidExpression range -> range
 
-        let patternRange =
-            function
-            | WildcardPattern range
-            | CasePattern(_, _, _, range)
-            | TuplePattern(_, range)
-            | ProductPattern(_, _, _, range)
-            | ScalarRangePattern(_, _, _, range) -> range
-            | ScalarPattern literal -> literal.Range
-            | BindingPattern(token, _)
-            | BooleanPattern(token, _) -> token.Range
+        let patternRange = PatternSyntax.range
 
         let mutable booleanMatches = Set.empty<TextRange>
 
@@ -271,50 +263,39 @@ module internal CanonicalFixes =
             | BlockStatement(body, _) -> List.iter collectSyntax body
             | _ -> ()
 
+        // Reads and writes through every part, including value-block statements and
+        // closure captures, so the merge proof cannot miss a later use.
         let rec containsLocal local (expression: BoundExpression) =
-            let any values =
-                values |> List.exists (containsLocal local)
-
             match expression.Kind with
             | BoundLocal value -> value = local
-            | BoundTransfer(_, _, value)
-            | BoundOpaquePack(_, value)
-            | BoundErasedPack(_, _, value)
-            | BoundPass(_, _, _, _, value)
-            | BoundUnary(_, value)
-            | BoundField(value, _)
-            | BoundIs(value, _, _, _, _)
-            | BoundFail(_, value, _, _)
-            | BoundAttempt(value, _, _, _, _)
-            | BoundTryResult(value, _, _, _, _, _, _, _) -> containsLocal local value
-            | BoundCall(_, _, _, values)
-            | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, _, _, values, _)
-            | BoundSumCase(_, _, values)
-            | BoundFixedArray values -> any values
-            | BoundListReserve(owner, capacity, _)
-            | BoundBinary(owner, _, capacity) -> any [ owner; capacity ]
-            | BoundListAdd(_, owner, value, _, _, _, _)
-            | BoundSmallListSet(owner, _, value, _, _, _, _) -> any [ owner; value ]
-            | BoundProduct(_, fields) -> fields |> List.exists (snd >> containsLocal local)
-            | BoundFixedArrayRepeat(value, _) -> containsLocal local value
-            | BoundMatch(subject, _, arms, _) ->
-                containsLocal local subject
-                || (arms
-                    |> List.exists (fun arm ->
-                        arm.Condition |> Option.exists (containsLocal local)
-                        || containsLocal local arm.Value))
-            | BoundCatch(value, _, handler, _) -> containsLocal local value || containsLocal local handler
-            | _ -> false
+            | _ -> BoundParts.expressionParts expression |> List.exists (partContainsLocal local)
+
+        and statementContainsLocal local statement =
+            match statement with
+            | BoundAssignment(target, _, _) when target = local -> true
+            | BoundDefer(_, _, captures, _) when captures |> List.exists (fun (value, _, _, _) -> value = local) -> true
+            | _ -> BoundParts.statementParts statement |> List.exists (partContainsLocal local)
+
+        and partContainsLocal local part =
+            match part with
+            | BoundPart.Expression expression -> containsLocal local expression
+            | BoundPart.Statement statement -> statementContainsLocal local statement
 
         let rec assigns local statement =
             match statement with
-            | BoundAssignment(target, _, _) -> target = local
-            | BoundIf(_, yes, no, _) -> List.exists (assigns local) yes || List.exists (assigns local) no
-            | BoundWhile(_, body, _)
-            | BoundLoop(body, _)
-            | BoundBlock(body, _) -> List.exists (assigns local) body
-            | _ -> false
+            | BoundAssignment(target, _, _) when target = local -> true
+            | BoundDefer(_, _, captures, _) ->
+                captures
+                |> List.exists (fun (value, mode, _, _) -> value = local && mode <> Look)
+            | _ -> BoundParts.statementParts statement |> List.exists (partAssigns local)
+
+        and partAssigns local part =
+            match part with
+            | BoundPart.Statement statement -> assigns local statement
+            | BoundPart.Expression expression ->
+                match expression.Kind with
+                | BoundPass(_, (Change | Take), _, _, { Kind = BoundLocal value }) when value = local -> true
+                | _ -> BoundParts.expressionParts expression |> List.exists (partAssigns local)
 
         let collectMutableMerge (syntax: FunctionSyntax) (bound: BoundFunction) =
             let rec scan syntaxStatements boundStatements =

@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM154 @ 9:5
+// A return inside a value block of a defer action is a control transfer out of the defer.
+module Main;
+func Work() { }
+export func Main(): i32
+{
+    let flag = true;
+    defer { let x: i32 = if flag { return 0; } else { 1 }; Work(); }
+    return 42;
+}

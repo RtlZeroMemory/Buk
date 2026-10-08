@@ -2,7 +2,7 @@
 // expect-verdict: reject SEM202
 // Audit expectation: reject
 module Main;
-import Std.Kernel.{Result};
+
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 

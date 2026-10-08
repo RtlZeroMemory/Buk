@@ -3,7 +3,7 @@
 // expect-exit: 42
 // Positive neighbour: a token read through an `is` binding is read through its shared form.
 module Main;
-import Std.Kernel.{Option};
+
 struct Holder { Span: MutableSpan[u8]; }
 func R(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 export func Main(): i32

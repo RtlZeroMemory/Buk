@@ -4,7 +4,7 @@
 // A MutView read out of an owned holder field exclusively borrows that field.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 view struct Holder { Slot: MutView[u8]; }
 

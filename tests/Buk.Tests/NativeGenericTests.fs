@@ -22,6 +22,185 @@ open Xunit
 [<Trait("Slice", "native")>]
 type NativeGenericTests() =
 
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``canonical generic attempt survives source deletion and Result shadowing``(imported: bool) =
+        let shadow =
+            if imported then
+                "import User.{Result};"
+            else
+                "struct Result { Count: i32; }"
+
+        let source =
+            $"module Main; import Outcomes.{{Read}}; {shadow} export func Main(): i32 {{ let own: Result = Result {{ Count: 0 }}; if own.Count != 0 {{ return 1; }} return match Read(7) {{ .Ok(value) => value, .Err(_) => 2, }}; }}"
+
+        let app = Helpers.tempKernelSourcePackage source
+        let root = Path.GetDirectoryName app
+        let library = Path.Combine(root, "outcomes")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let producer = Path.Combine(library, "src", "outcomes.buk")
+        let user = Path.Combine(library, "src", "user.buk")
+
+        File.WriteAllText(
+            producer,
+            "module Outcomes; export enum Error { Bad } func Answer[T](marker: T): i32 fails Error { marker; return 42; } export func Read[T](marker: T): Result[i32, Error] { return attempt Answer(marker); }"
+        )
+
+        File.WriteAllText(user, "module User; export struct Result { Count: i32; }")
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"outcomes\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(app, "buk.toml")
+        File.AppendAllText(manifest, "outcomes = { path = \"../outcomes\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        // A Result spelling that resolves to another declaration is never redundant.
+        let report = Service.semanticReport "check" manifest |> Helpers.get
+        Assert.DoesNotContain(report.Fixes, fun fix -> fix.Id = "CAN011")
+
+        for path in
+            [ producer; user; Path.Combine(app, "src", "main.buk") ]
+            @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let dependencies =
+            [ StableKey.create "outcomes" |> Helpers.get, Path.Combine(output, "outcomes.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let consumer = source.Replace("Read(7)", "Read(false)")
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 925)
+                (Encoding.UTF8.GetBytes consumer)
+                dependencies
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+        Assert.DoesNotContain(compiled.Bound.CanonicalFixCandidates, fun fix -> fix.Id = "CAN011")
+
+        // A source-free consumer gets the same identity-proved repair as a source one:
+        // only the redundant member goes, the user Result spelling stays.
+        let redundant =
+            consumer.Replace("module Main;", "module Main; import Std.Kernel.{Option};")
+
+        let repaired =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 927)
+                (Encoding.UTF8.GetBytes redundant)
+                dependencies
+            |> Helpers.get
+
+        let fix =
+            repaired.Bound.CanonicalFixCandidates
+            |> List.filter (fun fix -> fix.Id = "CAN011")
+            |> Assert.Single
+
+        Assert.Equal("", fix.Replacement)
+        Assert.Equal("import Std.Kernel.{Option};", redundant.Substring(fix.Range.Start, fix.Range.Length))
+
+        let mismatch =
+            consumer.Replace("return match Read(false)", "let wrong: Result = Read(false); return match Read(false)")
+
+        match
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 926)
+                (Encoding.UTF8.GetBytes mismatch)
+                dependencies
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            // The mismatch names both identities: the canonical one and the user's.
+            let user = if imported then "package 'outcomes'" else "module Main"
+
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic ->
+                    diagnostic.Message.Contains($"expected 'Result' ({user})")
+                    && diagnostic.Message.Contains("(package 'Buk.Std.Kernel')")
+            )
+        | result -> failwithf "canonical Result assigned to a shadowing type: %A" result
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``ordinary surface survives deleted producer sources``() =
+        Helpers.withArtifactRoot "ordinary-surface" (fun root ->
+            let library = Path.Combine(root, "surface")
+            let app = Path.Combine(root, "app")
+
+            for directory in [ library; app ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            let producer = Path.Combine(library, "src", "surface.buk")
+
+            File.WriteAllText(
+                producer,
+                "module Surface; const Hidden: StringView = \"private\"; export const Public: StringView = \"public\"; export struct Labels[T] { export const Text: StringView = \"hello\"; } @must_drop struct Guard { Value: i32; @cleanup func Close(take self) { } } func Helper(): i32 { return 2; } export func Select[T](value: T, flag: bool): T requires T: Copy { return if flag { let text = Hidden; _ = text; use guard = Guard { Value: Helper() }; let extra = Helper(); _ = extra; value } else { match flag { false | true => { value }, } }; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"surface\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            let source =
+                "module Main; import Surface.{Labels, Public, Select}; export func Main(): i32 { if Labels[i32].Text.ByteLength() != 5 or Public.ByteLength() != 6 { return 1; } if Select[i32](42, false) != 42 or Select[i32](42, true) != 42 { return 2; } return 42; }"
+
+            let appSource = Path.Combine(app, "src", "main.buk")
+            File.WriteAllText(appSource, source)
+            let manifest = Path.Combine(app, "buk.toml")
+
+            File.WriteAllText(
+                manifest,
+                "[package]\nname = \"surface-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsurface = { path = \"../surface\" }\n"
+            )
+
+            let output = Path.Combine(root, "out")
+            let artifact = Service.build manifest output |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+            for path in [ producer; appSource ] do
+                Assert.StartsWith(Path.GetFullPath root + string Path.DirectorySeparatorChar, Path.GetFullPath path)
+                File.Delete path
+                Assert.False(File.Exists path)
+
+            let consumer = source.Replace("Select[i32]", "Select[u8]")
+
+            let compiled =
+                Service.compilePublishedSourceFree
+                    (Target.admittedHost () |> Helpers.get)
+                    (SourceFileId.create 920)
+                    (Encoding.UTF8.GetBytes consumer)
+                    [ StableKey.create "surface" |> Helpers.get, Path.Combine(output, "surface.bki"), true ]
+                |> Helpers.get
+
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    compiled.Artifact.ObjectBytes
+                    []
+                    (Path.Combine(root, "source-free"))
+
+            Assert.Equal(42, Helpers.run executable))
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Inference")>]
     member _.``call anchors execute with producer sources unavailable``() =
         let root =

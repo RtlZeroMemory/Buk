@@ -130,6 +130,7 @@ module ImportedDeclarations =
                       Origin = range }
                 | None -> literal (BoundUnsignedConstant value)
             | BooleanConstantContract value -> literal (BoundBooleanConstant value)
+            | TextConstantContract value -> literal (BoundStringConstant value)
             | UnitConstantContract -> literal BoundUnitConstant
             | ScalarRecipeConstantContract key ->
                 let identity = resolveType key
@@ -1153,9 +1154,9 @@ module ImportedDeclarations =
                     |> List.choose (fun (name, key) -> identity key |> Option.map (fun value -> name, value))
                     |> Map.ofList)
 
-            // The prelude: the authenticated Option and Never, under their declared names.
+            // The prelude uses authenticated identities, beneath module declarations and imports.
             let prelude =
-                [ OptionType; NeverType ]
+                [ OptionType; ResultType; NeverType ]
                 |> List.choose (fun semantic -> Map.tryFind semantic catalog.AuthenticatedTypes)
                 |> List.choose (fun typeId ->
                     importedTypeDefinitions

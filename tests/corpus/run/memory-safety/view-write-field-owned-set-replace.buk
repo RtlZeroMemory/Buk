@@ -4,7 +4,7 @@
 // Set, Replace and Get through a MutView field of an owned var lend the held token.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 view struct Holder { Slot: MutView[u8]; }
 

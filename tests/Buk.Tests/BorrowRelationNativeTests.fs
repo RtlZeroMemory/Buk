@@ -40,7 +40,7 @@ export func Main(): i32 {
 
         let honest =
             """module Opaque.Api;
-import Std.Kernel.{Option};
+
 view struct Pair { A: Span[u8]; B: Span[u8]; }
 export opaque P: Pair;
 func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
@@ -153,7 +153,7 @@ export func Sum(p: P): i32 { return i32.From(Read(p.Value.A)) + i32.From(Read(p.
     member _.``artifact-only array Box identity reads payload and rejects a live backing write``() =
         let consumer =
             """module Main;
-import Boxes.Api.{Id}; import Std.Kernel.{Option}; import Std.Memory.{BoundsError};
+import Boxes.Api.{Id};  import Std.Memory.{BoundsError};
 func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
 export func Main(in storage: Allocator): i32 {
     var a: [u8; 2] = [42, 7];
@@ -315,7 +315,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``List GetDisjointMut forwards its initialized span``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(3); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); values.AddReserved(Cell { Value: 3 }); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(3); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); values.AddReserved(Cell { Value: 3 }); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -369,7 +369,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``SmallList GetDisjointMut forwards through MutableSpan``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = SmallList[Cell, 3].Create(); values.Add(Cell { Value: 1 }) catch { _ => panic, }; values.Add(Cell { Value: 2 }) catch { _ => panic, }; values.Add(Cell { Value: 3 }) catch { _ => panic, }; let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = SmallList[Cell, 3].Create(); values.Add(Cell { Value: 1 }) catch { _ => panic, }; values.Add(Cell { Value: 2 }) catch { _ => panic, }; values.Add(Cell { Value: 3 }) catch { _ => panic, }; let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -382,7 +382,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``OwnedArray GetDisjointMut forwards through MutableSpan``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var source = List[Cell].Create(3); source.AddReserved(Cell { Value: 1 }); source.AddReserved(Cell { Value: 2 }); source.AddReserved(Cell { Value: 3 }); var values = OwnedArray[Cell].FromList(take source); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var source = List[Cell].Create(3); source.AddReserved(Cell { Value: 1 }); source.AddReserved(Cell { Value: 2 }); source.AddReserved(Cell { Value: 3 }); var values = OwnedArray[Cell].FromList(take source); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -901,7 +901,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``List Add grows through captured storage``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Rejected[T,E] { Value: T; Error: E; } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Ignore() { return; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => Ignore(), }; values.Add(Cell { Value: 22 }) catch { _ => Ignore(), }; let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Rejected[T,E] { Value: T; Error: E; } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; }  func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => {}, }; values.Add(Cell { Value: 22 }) catch { _ => {}, }; let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -2813,7 +2813,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free Look write token writes are applied``() =
         let prelude =
-            "module Main; import Std.Kernel.{Option}; import Token.Api.{Poke, PokeWith}; func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }"
+            "module Main;  import Token.Api.{Poke, PokeWith}; func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }"
 
         let consumer =
             prelude
@@ -2826,7 +2826,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Token.Api; import Std.Kernel.{Option}; export func Poke(s: MutableSpan[u8]) { unsafe \"index 0 is within the span\" { s.AsPointer().Offset(0).Write(7); } } export func PokeWith[T](s: MutableSpan[u8], ignored: T) { Poke(s); }"
+            "module Token.Api;  export func Poke(s: MutableSpan[u8]) { unsafe \"index 0 is within the span\" { s.AsPointer().Offset(0).Write(7); } } export func PokeWith[T](s: MutableSpan[u8], ignored: T) { Poke(s); }"
         )
 
         File.WriteAllText(
@@ -2982,7 +2982,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free write token lends exclusive subviews and keeps shared downgrade``() =
         let consumer =
-            "module Main; import Std.Kernel.{Option}; import Write.Model.{Holder,Rest,SlotAt,FillSpan,ReadSpan,ReadSlot,WriteCopy,WriteHolder,SwapSlot}; func Carrier(): i32 { var a: [u8; 1] = [20]; var b: [u8; 1] = [22]; var holders: [Span[u8]; 1] = [a.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = SwapSlot[Span[u8]](change slot, b.AsSpan()); return i32.From(old[0]) + i32.From(slot[0]); } export func Main(): i32 { if Carrier() != 42 { return 3; } var bytes: [u8; 4] = [0; 4]; let span = bytes.AsMutableSpan(); FillSpan[u8](span, 7); let rest = Rest(span); rest[1] = 22; if rest.Count() != 3 { return 1; } let slot = SlotAt(span, 1); WriteCopy[u8](slot, 19); if ReadSlot[u8](slot) != 19 { return 2; } var holder = Holder { Slot: slot }; WriteHolder(change holder, 20); if bytes[0] != 7 { return 4; } return i32.From(ReadSpan[u8](bytes.AsSpan(), 1)) + i32.From(bytes[2]); }"
+            "module Main; import Write.Model.{Holder,Rest,SlotAt,FillSpan,ReadSpan,ReadSlot,WriteCopy,WriteHolder,SwapSlot}; func Carrier(): i32 { var a: [u8; 1] = [20]; var b: [u8; 1] = [22]; var holders: [Span[u8]; 1] = [a.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = SwapSlot[Span[u8]](change slot, b.AsSpan()); return i32.From(old[0]) + i32.From(slot[0]); } export func Main(): i32 { if Carrier() != 42 { return 3; } var bytes: [u8; 4] = [0; 4]; let span = bytes.AsMutableSpan(); FillSpan[u8](span, 7); let rest = Rest(span); rest[1] = 22; if rest.Count() != 3 { return 1; } let slot = SlotAt(span, 1); WriteCopy[u8](slot, 19); if ReadSlot[u8](slot) != 19 { return 2; } var holder = Holder { Slot: slot }; WriteHolder(change holder, 20); if bytes[0] != 7 { return 4; } return i32.From(ReadSpan[u8](bytes.AsSpan(), 1)) + i32.From(bytes[2]); }"
 
         let root = Helpers.tempKernelSourcePackage consumer
         let library = Path.Combine(root, "write")
@@ -2991,7 +2991,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Write.Model; import Std.Kernel.{Option}; export view struct Holder { Slot: MutView[u8]; } export func WriteSlot(slot: MutView[u8]) { slot.Set(42); } export func SwapSlot[T](change slot: MutView[T], take incoming: T): T { return slot.Replace(take incoming); } export func ReadSpan[T](bytes: Span[T], index: usize): T requires T: Copy { return bytes[index]; } export func FillSpan[T](bytes: MutableSpan[T], value: T) requires T: Copy { bytes[0] = value; } export func ReadSlot[T](slot: MutView[T]): T requires T: Copy { return slot.Get(); } export func WriteCopy[T](slot: MutView[T], value: T) requires T: Copy { slot.Set(take value); } export func WriteHolder(change holder: Holder, value: u8) { holder.Slot.Set(value); } export func Rest(bytes: MutableSpan[u8]): MutableSpan[u8] { let (head, rest) = bytes.SplitAtMut(1); return rest; } export func SlotAt(bytes: MutableSpan[u8], index: usize): MutView[u8] { return match bytes.GetMutChecked(index) { .None => panic, .Some(slot) => slot, }; }"
+            "module Write.Model; export view struct Holder { Slot: MutView[u8]; } export func WriteSlot(slot: MutView[u8]) { slot.Set(42); } export func SwapSlot[T](change slot: MutView[T], take incoming: T): T { return slot.Replace(take incoming); } export func ReadSpan[T](bytes: Span[T], index: usize): T requires T: Copy { return bytes[index]; } export func FillSpan[T](bytes: MutableSpan[T], value: T) requires T: Copy { bytes[0] = value; } export func ReadSlot[T](slot: MutView[T]): T requires T: Copy { return slot.Get(); } export func WriteCopy[T](slot: MutView[T], value: T) requires T: Copy { slot.Set(take value); } export func WriteHolder(change holder: Holder, value: u8) { holder.Slot.Set(value); } export func Rest(bytes: MutableSpan[u8]): MutableSpan[u8] { let (head, rest) = bytes.SplitAtMut(1); return rest; } export func SlotAt(bytes: MutableSpan[u8], index: usize): MutView[u8] { return match bytes.GetMutChecked(index) { .None => panic, .Some(slot) => slot, }; }"
         )
 
         File.WriteAllText(
@@ -3068,7 +3068,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         for afterExchange in [ "a[0] = 0; return i32.From(old[0]);"; "b[0] = 0; return i32.From(slot[0]);" ] do
             let source =
-                "module Main; import Std.Kernel.{Option}; import Write.Model.{SwapSlot}; export func Main(): i32 { var a: [u8; 1] = [20]; var b: [u8; 1] = [22]; var holders: [Span[u8]; 1] = [a.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = SwapSlot[Span[u8]](change slot, b.AsSpan()); "
+                "module Main; import Write.Model.{SwapSlot}; export func Main(): i32 { var a: [u8; 1] = [20]; var b: [u8; 1] = [22]; var holders: [Span[u8]; 1] = [a.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = SwapSlot[Span[u8]](change slot, b.AsSpan()); "
                 + afterExchange
                 + " }"
 

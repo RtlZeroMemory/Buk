@@ -5,7 +5,7 @@
 // helper writes the referent, and the holder still reaches the same referent.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 view struct Holder { Slot: MutView[u8]; }
 

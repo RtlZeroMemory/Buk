@@ -1,0 +1,48 @@
+// corpus: run
+// expect-exit: 42
+// A value `if` condition may consume a MustDrop owner (a Take parameter or an owned
+// `use` local), also in an else-if condition: the owner closes exactly once on every
+// branch, including a branch that returns early.
+module Main;
+@must_drop struct Resource
+{
+    Counter: MutableSpan[i32];
+    @cleanup func Close(take self)
+    {
+        unsafe "Counter holds one live i32 throughout this scope"
+        {
+            let pointer = self.Counter.AsPointer();
+            pointer.Write(pointer.Read().WrappingAdd(1));
+        }
+    }
+}
+func Consume(take r: Resource, keep: bool): bool { r.Close(); return keep; }
+func First(take r: Resource, keep: bool): i32 { let v = if Consume(take r, keep) { 1 } else { 2 }; return v; }
+func Chain(take r: Resource, take s: Resource, first: bool, second: bool): i32
+{
+    return if Consume(take r, first) { s.Close(); 10 } else if Consume(take s, second) { 20 } else { 30 };
+}
+func Early(take r: Resource, keep: bool): i32 { let v = if Consume(take r, keep) { return 5; } else { 2 }; return v; }
+func Local(take counter: MutableSpan[i32], keep: bool): i32
+{
+    use owned = Resource { Counter: counter };
+    return if Consume(take owned, keep) { 3 } else { 4 };
+}
+export func Main(): i32
+{
+    var counts = [0];
+    var others = [0];
+    var total = First(Resource { Counter: counts.AsMutableSpan() }, true) + First(Resource { Counter: counts.AsMutableSpan() }, false);
+    if counts[0] != 2 { return 1; }
+    total = total + Chain(Resource { Counter: counts.AsMutableSpan() }, Resource { Counter: others.AsMutableSpan() }, true, false);
+    if counts[0] != 3 or others[0] != 1 { return 2; }
+    total = total + Chain(Resource { Counter: counts.AsMutableSpan() }, Resource { Counter: others.AsMutableSpan() }, false, true);
+    if counts[0] != 4 or others[0] != 2 { return 3; }
+    total = total + Chain(Resource { Counter: counts.AsMutableSpan() }, Resource { Counter: others.AsMutableSpan() }, false, false);
+    if counts[0] != 5 or others[0] != 3 { return 4; }
+    total = total + Local(take counts.AsMutableSpan(), true) + Local(take counts.AsMutableSpan(), false);
+    if counts[0] != 7 { return 5; }
+    total = total + Early(Resource { Counter: counts.AsMutableSpan() }, true) + Early(Resource { Counter: counts.AsMutableSpan() }, false);
+    if counts[0] != 9 { return 6; }
+    return total - 35;
+}

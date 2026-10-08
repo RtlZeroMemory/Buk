@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM202 @ 9:52
+// A borrow conflict inside a value block names the block-local borrower.
+module Main;
+export func Main(): i32
+{
+    var arr = [1, 2];
+    let flag = arr[0] == 1;
+    let v = if flag { let s = arr.AsMutableSpan(); arr[0] = 5; i32.Truncate(s.Count()) } else { 0 };
+    return v + 40;
+}
