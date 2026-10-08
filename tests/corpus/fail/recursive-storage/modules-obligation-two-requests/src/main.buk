@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM150 @ src/alpha.buk:3:30
-// expect-error: SEM150 @ src/zeta.buk:3:30
+// expect-error: SEM150 @ src/alpha.buk:3:31
+// expect-error: SEM150 @ src/zeta.buk:3:31
 // RECURSIVE-STORAGE-001 (RS2): a concrete Tree[Handle] requested from two modules is reported once at each
 // requesting syntax, in each module (ordered by module path, then offset); never at the template declaration.
 module Main;

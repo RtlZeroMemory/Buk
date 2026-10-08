@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS9, Step 8): Std.Kernel derives Eq and Ord for Result, ordered by case (Ok before Err)
+// and then by payload: Ok(5) < Err(false), Ok(1) < Ok(2), Err(false) < Err(true), Ok(5) == Ok(5),
+// Ok(5) != Err(false).
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+export func Main(): i32
+{
+    let ok5: Result[i32, bool] = .Ok(5);
+    let ok1: Result[i32, bool] = .Ok(1);
+    let ok2: Result[i32, bool] = .Ok(2);
+    let errFalse: Result[i32, bool] = .Err(false);
+    let errTrue: Result[i32, bool] = .Err(true);
+    if not (ok5 < errFalse) { return 1; }
+    if errFalse < ok5 { return 2; }
+    if not (ok1 < ok2) { return 3; }
+    if not (errFalse < errTrue) { return 4; }
+    if not (ok5 == Result[i32, bool].Ok(5)) { return 5; }
+    if not (ok5 != errFalse) { return 6; }
+    if ok5 == errFalse { return 7; }
+    return match errTrue.Compare(errFalse) { .Greater => 42, .Equal => 8, .Less => 9, };
+}

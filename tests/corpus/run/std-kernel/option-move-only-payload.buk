@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS9, Step 8): comparing Option values whose payload is a @move_only derived Key observes
+// both through Look: equality and order leave both owners usable afterwards.
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+@move_only @derive(Eq, Ord) struct Key { Id: i32; }
+
+func Id(value: Option[Key]): i32 { return match value { .Some(key) => key.Id, .None => 0, }; }
+
+export func Main(): i32
+{
+    let left: Option[Key] = .Some(Key { Id: 20 });
+    let right: Option[Key] = .Some(Key { Id: 22 });
+    if left == right { return 1; }
+    if not (left < right) { return 2; }
+    let order = match right.Compare(left) { .Greater => 0, .Equal => 3, .Less => 4, };
+    if order != 0 { return order; }
+    return Id(left) + Id(right);
+}

@@ -1443,8 +1443,20 @@ module internal LlvmTerminators =
             // RS7: a zero dispatch word is the no-op policy of an obligation-free payload;
             // a payload that owns storage still has that storage reclaimed before the Panic
             // edge (StorageReclaim, through the recursive reclaim routine where one applies).
+            // A MustDrop payload always has its policy (K46 (B)): no reclaim is emitted, and
+            // a zero word traps rather than skip the element's disposal.
             let storageOnly =
-                if ownsStorage Set.empty payload.Type then
+                if unit.Layout.Cleanup.MustDropTypes.Contains payload.Type then
+                    let missing =
+                        context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_policy_missing")
+
+                    let current = builder.InsertBlock
+                    builder.PositionAtEnd missing
+                    builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                    builder.BuildUnreachable() |> ignore
+                    builder.PositionAtEnd current
+                    missing
+                elif ownsStorage Set.empty payload.Type then
                     let reclaim =
                         context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_reclaim")
 

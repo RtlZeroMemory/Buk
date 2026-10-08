@@ -43,7 +43,11 @@ module internal LlvmCleanup =
         let loop = context.AppendBasicBlock(start.Parent, prefix + "_element")
         let complete = context.AppendBasicBlock(start.Parent, prefix + "_done")
 
-        builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, count, zero, prefix + "_empty"), complete, loop)
+        builder.BuildCondBr(
+            builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, count, zero, prefix + "_empty"),
+            complete,
+            loop
+        )
         |> ignore
 
         builder.PositionAtEnd loop
@@ -53,7 +57,11 @@ module internal LlvmCleanup =
         let tail = builder.InsertBlock
         let next = builder.BuildAdd(offset, one, prefix + "_next")
 
-        builder.BuildCondBr(builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, next, count, prefix + "_more"), loop, complete)
+        builder.BuildCondBr(
+            builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, next, count, prefix + "_more"),
+            loop,
+            complete
+        )
         |> ignore
 
         offset.AddIncoming([| next |], [| tail |], 1u)
@@ -91,13 +99,7 @@ module internal LlvmCleanup =
           Context = builder.BuildExtractValue(value, layout.ContextWordIndex, prefix + "_context") }
 
     // The address of element `offset` past the owner's cursor.
-    let ownerElement
-        (builder: LLVMBuilderRef)
-        (elementType: LLVMTypeRef)
-        (words: OwnerWords)
-        offset
-        (prefix: string)
-        =
+    let ownerElement (builder: LLVMBuilderRef) (elementType: LLVMTypeRef) (words: OwnerWords) offset (prefix: string) =
         let index =
             match words.Cursor with
             | Some cursor -> builder.BuildAdd(cursor, offset, prefix + "_index")
@@ -107,6 +109,47 @@ module internal LlvmCleanup =
             builder.BuildPointerCast(words.Backing, LLVMTypeRef.CreatePointer(elementType, 0u), prefix + "_elements")
 
         builder.BuildInBoundsGEP2(elementType, elements, [| index |], prefix + "_address")
+
+    // Whether a collection reclaims an element's storage itself: the payload owns storage
+    // and is not MustDrop. A MustDrop element is disposed only through the collection's
+    // captured Discharge policy, which the binder requires for a MustDrop payload, so no
+    // element storage reclaim is emitted for one (coordinator ruling K46 (B)), and a
+    // policy-disposed recursive payload never reaches the recursive cut.
+    let reclaimsElementStorage (unit: CodegenUnit) payload =
+        unit.Layout.Cleanup.StorageTypes.Contains payload
+        && not (unit.Layout.Cleanup.MustDropTypes.Contains payload)
+
+    // A MustDrop element's captured policy word is never zero: the binder requires a
+    // Discharge policy for a MustDrop payload (K46 (B)). A zero word traps instead of
+    // skipping the element's disposal, so a broken guarantee fails closed.
+    let requirePolicyWord
+        (context: LLVMContextRef)
+        (trapType: LLVMTypeRef)
+        (trapFunction: LLVMValueRef)
+        (builder: LLVMBuilderRef)
+        (dispatchWord: LLVMValueRef)
+        (prefix: string)
+        =
+        let functionValue = builder.InsertBlock.Parent
+        let missing = context.AppendBasicBlock(functionValue, prefix + "_policy_missing")
+        let present = context.AppendBasicBlock(functionValue, prefix + "_policy_present")
+
+        builder.BuildCondBr(
+            builder.BuildICmp(
+                LLVMIntPredicate.LLVMIntEQ,
+                dispatchWord,
+                LLVMValueRef.CreateConstInt(dispatchWord.TypeOf, 0UL, false),
+                prefix + "_policy_zero"
+            ),
+            missing,
+            present
+        )
+        |> ignore
+
+        builder.PositionAtEnd missing
+        builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+        builder.BuildUnreachable() |> ignore
+        builder.PositionAtEnd present
 
     let reclaimValueWith
         (context: LLVMContextRef)
@@ -119,6 +162,8 @@ module internal LlvmCleanup =
         (llvmType: TypeId -> LLVMTypeRef)
         (unitType: LLVMTypeRef)
         (pointerType: LLVMTypeRef)
+        (trapType: LLVMTypeRef)
+        (trapFunction: LLVMValueRef)
         allocatorReclaim
         (cleanupState: CleanupState)
         (builder: LLVMBuilderRef)
@@ -130,12 +175,15 @@ module internal LlvmCleanup =
         cleanupState.EmissionWork <- cleanupState.EmissionWork + 1
 
         if cleanupState.EmissionWork > 16384 then
-            invalidOp "LLVM003 value cleanup emission exceeds the admitted backend work"
+            raise (BackendLimitFailure "LLVM003 value cleanup emission exceeds the admitted backend work")
 
         let dischargeElement ownerType ownerValue payload elementValue =
-            if unit.Layout.Cleanup.StorageTypes.Contains payload then
-                // Storage-bearing payloads have no element-level fallback. Their
-                // own recursive reclaim plan is the authenticated operation.
+            let mustDropPayload = unit.Layout.Cleanup.MustDropTypes.Contains payload
+
+            if reclaimsElementStorage unit payload then
+                // An obligation-free storage-bearing payload has the no-op policy: its own
+                // (recursive) reclaim plan is the authenticated operation. A MustDrop
+                // payload's captured policy disposes of the element.
                 dischargeChild payload elementValue
             else
                 match Map.tryFind ownerType mirTypes |> Option.map _.Kind with
@@ -148,6 +196,9 @@ module internal LlvmCleanup =
                             "reclaim_dispatch"
                         )
 
+                    if mustDropPayload then
+                        requirePolicyWord context trapType trapFunction builder dispatchWord "reclaim"
+
                     let dispatch =
                         builder.BuildIntToPtr(dispatchWord, pointerType, "reclaim_dispatch_function")
 
@@ -158,6 +209,9 @@ module internal LlvmCleanup =
                 | Some(MirSmallList _) ->
                     let dispatchWord =
                         builder.BuildExtractValue(ownerValue, 2u, "reclaim_inline_dispatch")
+
+                    if mustDropPayload then
+                        requirePolicyWord context trapType trapFunction builder dispatchWord "reclaim_inline"
 
                     let dispatch =
                         builder.BuildIntToPtr(dispatchWord, pointerType, "reclaim_inline_dispatch_function")
@@ -191,8 +245,7 @@ module internal LlvmCleanup =
             if requiresChild payload then
                 if isList then
                     countedLoop context builder words.Count.Value "reclaim_element" (fun offset ->
-                        let address =
-                            ownerElement builder (llvmType payload) words offset "reclaim_element"
+                        let address = ownerElement builder (llvmType payload) words offset "reclaim_element"
 
                         dischargeElement
                             typeId
@@ -356,7 +409,12 @@ module internal LlvmCleanup =
         (routines: Dictionary<int, LLVMValueRef * LLVMTypeRef>)
         =
         let plan = unit.Layout.Cleanup.Recursive
-        let components = plan.Components |> List.map (fun component' -> component'.Id, component') |> Map.ofList
+
+        let components =
+            plan.Components
+            |> List.map (fun component' -> component'.Id, component')
+            |> Map.ofList
+
         let storageTypes = unit.Layout.Cleanup.StorageTypes
 
         let routineType =
@@ -369,14 +427,18 @@ module internal LlvmCleanup =
             builder.BuildCall2(
                 routineType,
                 routine,
-                [| LLVMValueRef.CreateConstInt(context.Int32Type, uint64 index, false); address |],
+                [| LLVMValueRef.CreateConstInt(context.Int32Type, uint64 index, false)
+                   address |],
                 ""
             )
             |> ignore
 
         let rec routineFor (component': RecursiveCleanupComponent) =
             if component'.Blocked then
-                invalidOp "LLVM003 reclaim routine requested for an obligation-carrying recursive component"
+                raise (
+                    BackendLimitFailure
+                        "LLVM003 reclaim routine requested for an obligation-carrying recursive component"
+                )
 
             match routines.TryGetValue component'.Id with
             | true, (routine, _) -> routine
@@ -400,7 +462,10 @@ module internal LlvmCleanup =
             let currentAddress = builder.BuildAlloca(pointerType, "recursive_current")
             let pendingAddress = builder.BuildAlloca(pointerType, "recursive_pending")
             let kindAddress = builder.BuildAlloca(context.Int32Type, "recursive_kind")
-            let pendingKindAddress = builder.BuildAlloca(context.Int32Type, "recursive_pending_kind")
+
+            let pendingKindAddress =
+                builder.BuildAlloca(context.Int32Type, "recursive_pending_kind")
+
             builder.BuildStore(routine.GetParam(1u), currentAddress) |> ignore
             builder.BuildStore(slotA, pendingAddress) |> ignore
             builder.BuildStore(routine.GetParam(0u), kindAddress) |> ignore
@@ -411,9 +476,13 @@ module internal LlvmCleanup =
             builder.BuildBr(loop) |> ignore
             builder.PositionAtEnd loop
             builder.BuildStore(none, pendingKindAddress) |> ignore
-            let kind = builder.BuildLoad2(context.Int32Type, kindAddress, "recursive_owner_kind")
+
+            let kind =
+                builder.BuildLoad2(context.Int32Type, kindAddress, "recursive_owner_kind")
+
             let current = builder.BuildLoad2(pointerType, currentAddress, "recursive_owner")
             let switch = builder.BuildSwitch(kind, complete, uint32 component'.Owners.Length)
+
             let isNull (pointer: LLVMValueRef) (name: string) =
                 builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, pointer, LLVMValueRef.CreateConstNull(pointerType), name)
 
@@ -455,7 +524,9 @@ module internal LlvmCleanup =
                 | None -> builder.BuildBr(doneBlock) |> ignore
 
                 builder.PositionAtEnd occupiedBlock
-                let pendingKind = builder.BuildLoad2(context.Int32Type, pendingKindAddress, "recursive_pending_kind")
+
+                let pendingKind =
+                    builder.BuildLoad2(context.Int32Type, pendingKindAddress, "recursive_pending_kind")
 
                 builder.BuildCondBr(
                     builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, pendingKind, none, "recursive_no_pending"),
@@ -465,21 +536,36 @@ module internal LlvmCleanup =
                 |> ignore
 
                 builder.PositionAtEnd flushBlock
-                let pending = builder.BuildLoad2(pointerType, pendingAddress, "recursive_pending_owner")
 
-                builder.BuildCall2(routineType, routine, [| pendingKind; pending |], "") |> ignore
+                let pending =
+                    builder.BuildLoad2(pointerType, pendingAddress, "recursive_pending_owner")
+
+                builder.BuildCall2(routineType, routine, [| pendingKind; pending |], "")
+                |> ignore
+
                 builder.BuildBr(keepBlock) |> ignore
                 builder.PositionAtEnd keepBlock
-                let pending = builder.BuildLoad2(pointerType, pendingAddress, "recursive_pending_slot")
+
+                let pending =
+                    builder.BuildLoad2(pointerType, pendingAddress, "recursive_pending_slot")
+
                 builder.BuildStore(value, pending) |> ignore
 
-                builder.BuildStore(LLVMValueRef.CreateConstInt(context.Int32Type, uint64 index, false), pendingKindAddress)
+                builder.BuildStore(
+                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 index, false),
+                    pendingKindAddress
+                )
                 |> ignore
 
                 builder.BuildBr(doneBlock) |> ignore
                 builder.PositionAtEnd doneBlock
 
+            // Step 6: the routine only visits obligation-free members (an unblocked component
+            // and the children it reaches); a member with an obligation is a planning defect.
             let rec visit typeId (value: LLVMValueRef) =
+                if plan.ObligationTypes.Contains typeId then
+                    invalidOp "recursive reclaim routine visits a member that reaches a cleanup obligation"
+
                 if Map.tryFind typeId plan.OwnerComponent = Some component'.Id then
                     offer typeId value
                 elif not (cut builder typeId value) then
@@ -492,7 +578,10 @@ module internal LlvmCleanup =
                 let value = builder.BuildLoad2(llvmType ownerType, current, "recursive_owner_value")
                 let words = readOwner (ownerLayout unit ownerType) builder value "recursive"
                 let allocated = context.AppendBasicBlock(routine, "recursive_allocated")
-                builder.BuildCondBr(isNull words.Backing "recursive_unallocated", next, allocated) |> ignore
+
+                builder.BuildCondBr(isNull words.Backing "recursive_unallocated", next, allocated)
+                |> ignore
+
                 builder.PositionAtEnd allocated
 
                 match mirTypes[ownerType].Kind with
@@ -518,7 +607,9 @@ module internal LlvmCleanup =
                 builder.BuildBr(next) |> ignore
 
             builder.PositionAtEnd next
-            let pendingKind = builder.BuildLoad2(context.Int32Type, pendingKindAddress, "recursive_next_kind")
+
+            let pendingKind =
+                builder.BuildLoad2(context.Int32Type, pendingKindAddress, "recursive_next_kind")
 
             builder.BuildCondBr(
                 builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, pendingKind, none, "recursive_finished"),
@@ -530,7 +621,10 @@ module internal LlvmCleanup =
             // The last occupied owner is the next iteration: its slot becomes current and
             // the other slot (never the caller's owner) takes the next pending owner.
             builder.PositionAtEnd advance
-            let pending = builder.BuildLoad2(pointerType, pendingAddress, "recursive_next_owner")
+
+            let pending =
+                builder.BuildLoad2(pointerType, pendingAddress, "recursive_next_owner")
+
             builder.BuildStore(pending, currentAddress) |> ignore
 
             builder.BuildStore(
@@ -556,7 +650,7 @@ module internal LlvmCleanup =
                 let component' = components[id]
 
                 if component'.Blocked then
-                    invalidOp "LLVM003 obligation-carrying recursive cleanup graph"
+                    raise (BackendLimitFailure "LLVM003 obligation-carrying recursive cleanup graph")
 
                 let routine = routineFor component'
                 let address = entryAlloca context builder (llvmType typeId) "recursive_owner"
@@ -702,12 +796,16 @@ module internal LlvmCleanup =
     // RS7: how DischargeRemaining and SmallList.Clear dispose of one remaining element. A
     // non-zero dispatch word is the collection's discharge policy and runs unchanged. A zero
     // word is the default no-op policy, which only an obligation-free payload carries; when
-    // that payload owns storage, the element's storage is still reclaimed, through the
-    // recursive reclaim routine where one applies (StorageReclaim, not semantic discharge).
+    // that payload owns storage (`reclaimsElementStorage`), the element's storage is still
+    // reclaimed, through the recursive reclaim routine where one applies (StorageReclaim,
+    // not semantic discharge). A MustDrop payload always runs its policy (K46 (B)).
     let private disposeRemainingElement
         (context: LLVMContextRef)
+        (trapType: LLVMTypeRef)
+        (trapFunction: LLVMValueRef)
         (builder: LLVMBuilderRef)
         reclaimOwnedValue
+        (mustDropPayload: bool)
         (storagePayload: bool)
         (dispatchWord: LLVMValueRef)
         (zero64: LLVMValueRef)
@@ -738,6 +836,9 @@ module internal LlvmCleanup =
             builder.BuildBr(disposed) |> ignore
             builder.PositionAtEnd disposed
         else
+            if mustDropPayload then
+                requirePolicyWord context trapType trapFunction builder dispatchWord prefix
+
             builder.BuildCall2(dispatchType, dispatch, [| element |], "") |> ignore
 
     let dischargeSmallList
@@ -747,6 +848,8 @@ module internal LlvmCleanup =
         (unitType: LLVMTypeRef)
         (llvmType: TypeId -> LLVMTypeRef)
         (pointerType: LLVMTypeRef)
+        (trapType: LLVMTypeRef)
+        (trapFunction: LLVMValueRef)
         (zero64: LLVMValueRef)
         reclaimOwnedValue
         (addressOf: AddressOf)
@@ -793,10 +896,11 @@ module internal LlvmCleanup =
         let empty =
             builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, count, zero64, $"{prefix}_empty")
 
-        let storagePayload = unit.Layout.Cleanup.StorageTypes.Contains payload
+        let storagePayload = reclaimsElementStorage unit payload
+        let mustDropPayload = unit.Layout.Cleanup.MustDropTypes.Contains payload
 
         let skip =
-            if storagePayload then
+            if storagePayload || mustDropPayload then
                 empty
             else
                 builder.BuildOr(
@@ -832,8 +936,11 @@ module internal LlvmCleanup =
 
         disposeRemainingElement
             context
+            trapType
+            trapFunction
             builder
             reclaimOwnedValue
+            mustDropPayload
             storagePayload
             dispatchWord
             zero64
@@ -865,6 +972,8 @@ module internal LlvmCleanup =
         (unitType: LLVMTypeRef)
         (llvmType: TypeId -> LLVMTypeRef)
         (pointerType: LLVMTypeRef)
+        (trapType: LLVMTypeRef)
+        (trapFunction: LLVMValueRef)
         (zero64: LLVMValueRef)
         reclaimOwnedValue
         (addressOf: AddressOf)
@@ -912,10 +1021,11 @@ module internal LlvmCleanup =
         let empty =
             builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, count, zero64, $"{prefix}_empty")
 
-        let storagePayload = unit.Layout.Cleanup.StorageTypes.Contains payload
+        let storagePayload = reclaimsElementStorage unit payload
+        let mustDropPayload = unit.Layout.Cleanup.MustDropTypes.Contains payload
 
         let skip =
-            if storagePayload then
+            if storagePayload || mustDropPayload then
                 empty
             else
                 builder.BuildOr(
@@ -949,8 +1059,11 @@ module internal LlvmCleanup =
 
         disposeRemainingElement
             context
+            trapType
+            trapFunction
             builder
             reclaimOwnedValue
+            mustDropPayload
             storagePayload
             dispatchWord
             zero64

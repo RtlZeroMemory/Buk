@@ -570,8 +570,8 @@ module TypeNormalization =
         | SubstitutionFinished of TypeId
         | SubstitutionDemand of TypeId * SubstitutionShape * TypeId list
 
-    let beginSubstitution (visiting: Set<TypeId>) root =
-        { Active = HashSet(visiting)
+    let beginSubstitution root =
+        { Active = HashSet()
           Frames = Stack()
           Resolved = Dictionary()
           Next = Some root
@@ -678,10 +678,10 @@ module TypeNormalization =
 
         demand |> Option.defaultValue (SubstitutionFinished cursor.Result)
 
-    let rec private substituteIn run substitution (visiting: Set<TypeId>) root =
+    let rec private substituteIn run substitution root =
         let catalog = run.State.Catalog
         let builtins = SemanticContext.builtins run.Context
-        let cursor = beginSubstitution visiting root
+        let cursor = beginSubstitution root
 
         let finish typeId shape values =
 
@@ -873,9 +873,7 @@ module TypeNormalization =
         let rebased =
             // Keep caller bindings needed by parameters introduced through recipe rows.
             dependencies
-            |> List.fold
-                (fun bindings id -> Map.add id (substituteIn run substitution Set.empty id) bindings)
-                substitution
+            |> List.fold (fun bindings id -> Map.add id (substituteIn run substitution id) bindings) substitution
 
         let constants =
             SemanticTypeCatalog.constantArguments catalog
@@ -1042,7 +1040,7 @@ module TypeNormalization =
 
             (template.Definition.Fields
              @ (template.Definition.Cases |> List.collect _.Fields))
-            |> List.iter (fun field -> substituteIn run substitution Set.empty field.Type |> ignore)
+            |> List.iter (fun field -> substituteIn run substitution field.Type |> ignore)
         | _ -> ()
 
     and private completeRepresentationIn run reconstruction (application: SemanticTypeCatalog.Application) arguments =
@@ -1155,8 +1153,7 @@ module TypeNormalization =
                         (fun id -> candidates |> Map.tryFind id |> Option.bind (fun (_, _, parent) -> parent))
                         (candidates |> Map.keys |> Seq.toList)
                     |> Option.bind (fun id -> Map.tryFind id candidates)
-                    |> Option.bind (fun (bindings, typeId, _) ->
-                        typeId |> Option.map (substituteIn run bindings Set.empty))
+                    |> Option.bind (fun (bindings, typeId, _) -> typeId |> Option.map (substituteIn run bindings))
                 finally
                     state.ActiveAssociated.Remove(slot, arguments) |> ignore
         | _ -> None
@@ -1175,8 +1172,8 @@ module TypeNormalization =
                     interface'.Prerequisites
                     |> List.map (fun prerequisite ->
                         { prerequisite with
-                            Subject = substituteIn run substitution Set.empty prerequisite.Subject
-                            Arguments = prerequisite.Arguments |> List.map (substituteIn run substitution Set.empty) })
+                            Subject = substituteIn run substitution prerequisite.Subject
+                            Arguments = prerequisite.Arguments |> List.map (substituteIn run substitution) })
                 | _ -> [])
             constraints
 
@@ -1184,9 +1181,9 @@ module TypeNormalization =
         let requirements bindings (values: SemanticConstraint list) =
             values
             |> List.map (fun value ->
-                substituteIn run bindings Set.empty value.Subject,
+                substituteIn run bindings value.Subject,
                 value.InterfaceId,
-                value.Arguments |> List.map (substituteIn run bindings Set.empty))
+                value.Arguments |> List.map (substituteIn run bindings))
 
         let expanded = expandIn run availableConstraints
 
@@ -1246,8 +1243,8 @@ module TypeNormalization =
     let private run state context operation =
         runWithBudget state context (Meta.constantBudget ()) operation
 
-    let substitute state context substitution visiting typeId =
-        run state context (fun execution -> substituteIn execution substitution visiting typeId)
+    let substitute state context substitution typeId =
+        run state context (fun execution -> substituteIn execution substitution typeId)
 
     // Source-required const consumers use this result before catalog publication.
     // Errors remain explicit; the returned context includes only completed demands.

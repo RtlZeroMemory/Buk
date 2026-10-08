@@ -839,8 +839,7 @@ module Binding =
                     CompilerDerivation.synthesizeRequirements
                         checkInferenceWork
                         typeCatalog
-                        (fun bindings typeId ->
-                            DeclarationCompletion.substituteType declarationState bindings Set.empty typeId)
+                        (fun bindings typeId -> DeclarationCompletion.substituteType declarationState bindings typeId)
                         deriveRules
                         deriveEquations
                         derivation
@@ -1114,7 +1113,8 @@ module Binding =
                           Applications = applicationsById
                           TemplateParameters =
                             templates
-                            |> List.map (fun template -> template.Definition.TypeId, template.Parameters |> List.map _.TypeId)
+                            |> List.map (fun template ->
+                                template.Definition.TypeId, template.Parameters |> List.map _.TypeId)
                             |> Map.ofList
                           ConstantParameter =
                             fun typeId ->
@@ -1724,7 +1724,9 @@ module Binding =
                                         for argument in BoundFlow.expressionChildren operand do
                                             match site with
                                             | AwaitForProtocol _ ->
-                                                argumentHolds.Add((argument.Type, "the 'await for' iterator", expression.Origin))
+                                                argumentHolds.Add(
+                                                    (argument.Type, "the 'await for' iterator", expression.Origin)
+                                                )
                                             | ExplicitAwait when not (placeRead argument) ->
                                                 argumentHolds.Add(
                                                     (argument.Type, "an argument of the awaited call", expression.Origin)
@@ -1889,11 +1891,7 @@ module Binding =
                                       SelectedCalls = FunctionApplications.executionCalls functionApplicationState
                                       SubstituteType =
                                         fun substitution typeId ->
-                                            DeclarationCompletion.substituteType
-                                                declarationState
-                                                substitution
-                                                Set.empty
-                                                typeId
+                                            DeclarationCompletion.substituteType declarationState substitution typeId
                                       CanonicalFixCandidates = canonicalFixCandidates
                                       FunctionsById = functionsById
                                       Imports = allImportedFunctions

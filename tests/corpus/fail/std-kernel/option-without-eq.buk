@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM105 @ 16:8
+// RECURSIVE-STORAGE-001 (RS9, Step 8): Option's derived Eq is conditional on its payload's Eq; `==` on
+// Option[NoEq] is rejected at the comparison with the code an unsatisfied conditional conformance gives (SEM105,
+// as `==` on Box[NoEq] does).
+module Main;
+import Std.Kernel.{Eq};
+
+struct NoEq { Value: i32; }
+
+export func Main(): i32
+{
+    let left: Option[NoEq] = .Some(NoEq { Value: 1 });
+    let right: Option[NoEq] = .None;
+    if left == right { return 1; }
+    return 42;
+}

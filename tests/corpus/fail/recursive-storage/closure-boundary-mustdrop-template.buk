@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM166 @ 12:5
+// RECURSIVE-STORAGE-001 (RS2, coordinator-approved amendment K46, claim (ii)): an ownership-bearing closure passed
+// to a template whose MustDrop-permitted parameter would build a
+// storage-recursive Tree[T] meets the MustDrop rules at the template (SEM166).
+module Main;
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+type Work = func take(): usize;
+func Grow[T](take v: T, in storage: Allocator): i32 requires T: MustDrop
+{
+    let leaf: Tree[T] = .Leaf(take v);
+    let t: Tree[T] = .Branch(Box[Tree[T]].Create(take leaf) catch { _ => trap, });
+    return 1;
+}
+export func Main(in storage: Allocator): i32
+{
+    let items = List[i32].Create(2) catch { _ => trap, };
+    let w: Work = [take items] || items.Count();
+    return 41 + Grow(take w);
+}

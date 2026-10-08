@@ -707,7 +707,10 @@ module internal MirFlowVerification =
                             | MirSmallListIterator _ -> Some []
                             | _ when definition.MustDropRoot -> None
                             | _ ->
-                                Some(definition.Fields @ (definition.Cases |> List.collect _.Fields) |> List.map _.Type)
+                                Some(
+                                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                    |> List.map _.Type
+                                )
 
             isMustDrop root && not (GraphComponents.allReachable discharged root)
 
@@ -752,7 +755,10 @@ module internal MirFlowVerification =
                             | MirSmallList(payload, _, _)
                             | MirSmallListIterator payload -> Some [ payload ]
                             | _ ->
-                                Some(definition.Fields @ (definition.Cases |> List.collect _.Fields) |> List.map _.Type))
+                                Some(
+                                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                    |> List.map _.Type
+                                ))
 
         let validIntrinsicCleanup = MirFacts.validIntrinsicCleanup typeDefinitions
 

@@ -447,7 +447,11 @@ module internal MirBorrow =
         let invokedEnvironments =
             (graphFor boundaryFacts recoveryGraphs function').Environments
 
-        let ownerPathState: BorrowOwnerPathState = { Work = 0; Cutoff = false }
+        let ownerPathState: BorrowOwnerPathState =
+            { Work = 0
+              Cutoff = false
+              Paths = Dictionary() }
+
         let repeatedAllocations = Dictionary<PointId, bool>()
         let retentions = callRetentions originFacts recoveryFacts entries
 
@@ -480,7 +484,7 @@ module internal MirBorrow =
             { AffineFacts = affineFacts
               Edges = graph.FlowEdges
               Crossing = program.Crossing
-              StableOwnerTypes = program.StableOwnerTypes
+              StableOwners = program.StableOwners
               OwnerPaths = ownerPathState
               RepeatedAllocations = repeatedAllocations }
 

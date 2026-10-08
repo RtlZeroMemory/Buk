@@ -147,6 +147,8 @@ module internal LlvmLowering =
                 llvmType
                 unitType
                 pointerType
+                trapType
+                trapFunction
                 allocatorReclaim
                 cleanupState
 

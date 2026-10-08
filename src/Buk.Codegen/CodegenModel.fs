@@ -276,7 +276,11 @@ type RecursiveCleanupComponent =
 
 type RecursiveCleanupPlan =
     { Components: RecursiveCleanupComponent list
-      OwnerComponent: Map<TypeId, int> }
+      OwnerComponent: Map<TypeId, int>
+      // RS2's backstop: the types that reach a cleanup obligation root (a MustDrop root, a
+      // Shared or Weak claim, an erased interface owner other than the builtin Allocator).
+      // A component with such a member is blocked, and the reclaim routine never visits one.
+      ObligationTypes: Set<TypeId> }
 
 // Exact cleanup target identities, transitive storage/discharge membership and the
 // recursive storage components. Raw records gain authority only through the complete
@@ -285,6 +289,11 @@ type CleanupDependencyPlan =
     { Targets: Map<TypeId, FunctionId>
       StorageTypes: Set<TypeId>
       DischargeTypes: Set<TypeId>
+      // The types that reach a MustDrop root (an exact `@cleanup` target, a `@must_drop`
+      // type, a Shared or Weak claim). A collection disposes such an element only through
+      // its captured Discharge policy, which the binder requires for a MustDrop payload;
+      // the backend never emits storage reclaim for one (coordinator ruling K46 (B)).
+      MustDropTypes: Set<TypeId>
       Recursive: RecursiveCleanupPlan }
 
 type LayoutPlan =

@@ -825,20 +825,34 @@ module internal LayoutPlanning =
             let dischargeTypes =
                 propagateCleanupFacts (Seq.append storageRoots (cleanupTargets |> Map.keys))
 
-            // RS2's fail-closed backstop: the types that reach a cleanup obligation root.
-            // A recursive component among them is blocked.
-            let obligationTypes =
+            // The MustDrop types: a collection disposes such an element only through its
+            // captured Discharge policy (K46 (B)).
+            let mustDropTypes =
                 mir.Types
                 |> List.choose (fun definition ->
                     match definition.Kind with
                     | MirShared _
-                    | MirWeak _
-                    | MirCallable _ -> Some definition.TypeId
-                    | MirErasedInterface _ when definition.TypeId <> builtins.Allocator -> Some definition.TypeId
+                    | MirWeak _ -> Some definition.TypeId
                     | _ when definition.MustDropRoot -> Some definition.TypeId
                     | _ -> None)
                 |> Seq.append (cleanupTargets |> Map.keys)
                 |> propagateCleanupFacts
+
+            // RS2's fail-closed backstop: the types that reach a cleanup obligation root, the
+            // MustDrop types and the erased interface owners. A recursive component among
+            // them is blocked. A callable is no root (K46): a repeatable callable is
+            // obligation-free (SEM227), an ownership-bearing closure never reaches recursive
+            // storage (BF-G3, SEM321), and no callable environment is reclaimed before
+            // CALLABLE-ENV-DROP-001, so the routine treats a callable member as a no-op.
+            let obligationTypes =
+                mir.Types
+                |> List.choose (fun definition ->
+                    match definition.Kind with
+                    | MirErasedInterface _ when definition.TypeId <> builtins.Allocator -> Some definition.TypeId
+                    | _ -> None)
+                |> propagateCleanupFacts
+                |> Seq.append mustDropTypes
+                |> Set.ofSeq
 
             let recursiveComponents =
                 recursiveMembers
@@ -849,26 +863,34 @@ module internal LayoutPlanning =
                       Blocked = members |> List.exists obligationTypes.Contains })
                 |> Seq.toList
 
-            for component' in recursiveComponents do
-                if component'.Owners.IsEmpty then
-                    invalidOp "LLVM003 recursive cleanup component has no storage owner"
+            // Step 4's invariant: each storage owner of a cycle belongs to exactly one
+            // component, the one whose members list it, so the cut finds one routine.
+            let ownerComponent =
+                recursiveComponents
+                |> List.fold
+                    (fun (owners: Map<TypeId, int>) component' ->
+                        if component'.Owners.IsEmpty then
+                            invalidOp "LLVM003 recursive cleanup component has no storage owner"
 
-                if
-                    not component'.Blocked
-                    && component'.Members |> List.exists obligationTypes.Contains
-                then
-                    invalidOp "LLVM003 unblocked recursive cleanup component reaches an obligation"
+                        component'.Owners
+                        |> List.fold
+                            (fun (owners: Map<TypeId, int>) owner ->
+                                if owners.ContainsKey owner || not (List.contains owner component'.Members) then
+                                    invalidOp
+                                        "LLVM003 recursive cleanup owner is not a member of exactly one component"
+
+                                Map.add owner component'.Id owners)
+                            owners)
+                    Map.empty
 
             Ok
                 { Targets = cleanupTargets
                   StorageTypes = Set.ofSeq storageTypes
                   DischargeTypes = Set.ofSeq dischargeTypes
+                  MustDropTypes = Set.ofSeq mustDropTypes
                   Recursive =
                     { Components = recursiveComponents
-                      OwnerComponent =
-                        recursiveComponents
-                        |> List.collect (fun component' ->
-                            component'.Owners |> List.map (fun owner -> owner, component'.Id))
-                        |> Map.ofList } }
+                      OwnerComponent = ownerComponent
+                      ObligationTypes = obligationTypes } }
         with CleanupPlanFailure message ->
             Error message

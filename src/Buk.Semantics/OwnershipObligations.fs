@@ -77,9 +77,6 @@ type RecursiveObligationRoot =
     | MustDrop
     /// A `Shared` or `Weak` claim: its release is a reference-count transition.
     | Claim
-    /// Every callable value, Copy callables included: its contract cannot prove that the
-    /// environment of every value its slot admits is obligation-free.
-    | Callable
     /// An erased interface owner, whose reclaim runs a stored discharge thunk.
     | ErasedInterface
     /// A missing definition or an exhausted walk.
@@ -555,31 +552,40 @@ module OwnershipObligations =
 
     /// The members the recursive-storage obligation walk descends into: every inline member
     /// and every storage owner's payload (Box, List, OwnedArray). Views, spans, pointers and
-    /// atomics own nothing; claims, callables and erased owners are roots themselves.
+    /// atomics own nothing; claims and erased owners are roots themselves, and a callable
+    /// is a leaf (K46).
     let recursiveStorageMembers (definition: SemanticTypeDefinition) =
         let fields =
             definition.Fields
-            |> List.map (fun field -> { Member = $"field '{field.Name}'"; Type = field.Type })
+            |> List.map (fun field ->
+                { Member = $"field '{field.Name}'"
+                  Type = field.Type })
 
         let caseFields =
             definition.Cases
             |> List.collect (fun case ->
                 case.Fields
-                |> List.map (fun field -> { Member = $"case '{case.Name}'"; Type = field.Type }))
+                |> List.map (fun field ->
+                    { Member = $"case '{case.Name}'"
+                      Type = field.Type }))
 
         match definition.Kind with
         | BoxType payload
         | ListType payload
         | OwnedArrayType payload -> [ { Member = "payload"; Type = payload } ]
         | SmallListType(payload, _, _) -> [ { Member = "element"; Type = payload } ]
-        | SmallListIteratorType representation -> [ { Member = "representation"; Type = representation } ]
+        | SmallListIteratorType representation ->
+            [ { Member = "representation"
+                Type = representation } ]
         | OpaqueType representation when not definition.InlineOpaque ->
             { Member = "representation"
               Type = representation }
             :: fields
         | TupleType elements ->
             elements
-            |> List.mapi (fun index element -> { Member = $"element {index}"; Type = element })
+            |> List.mapi (fun index element ->
+                { Member = $"element {index}"
+                  Type = element })
         | ViewType _
         | MutViewType _
         | SpanType _
@@ -651,7 +657,12 @@ module OwnershipObligations =
                                 match definition.Kind with
                                 | SharedType _
                                 | WeakType _ -> Some RecursiveObligationRoot.Claim, []
-                                | CallableType _ -> Some RecursiveObligationRoot.Callable, []
+                                // A callable is no root (coordinator-approved amendment K46): a
+                                // repeatable callable is obligation-free (SEM227), an ownership-bearing
+                                // closure never reaches recursive storage (an unbounded argument has
+                                // BF-G3's value proof, a stored one is SEM321), and no callable
+                                // environment is reclaimed before CALLABLE-ENV-DROP-001.
+                                | CallableType _ -> None, []
                                 | ErasedInterfaceType _ -> Some RecursiveObligationRoot.ErasedInterface, []
                                 | _ when definition.MustDropRoot -> Some RecursiveObligationRoot.MustDrop, []
                                 | _ -> None, recursiveStorageMembers definition

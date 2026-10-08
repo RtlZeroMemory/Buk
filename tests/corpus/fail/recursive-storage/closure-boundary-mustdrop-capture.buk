@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM166 @ 19:5
+// RECURSIVE-STORAGE-001 (RS2, coordinator-approved amendment K46, claim (ii)): a closure cannot take a MustDrop
+// value into its environment: the Handle must be bound with use or
+// transferred (SEM166), so no obligation-carrying closure exists to reach recursive storage.
+module Main;
+@must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } }
+union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }
+type Work = func take(): i32;
+func Grow[T](take v: T, in storage: Allocator): i32
+{
+    let leaf: Tree[T] = .Leaf(take v);
+    let t: Tree[T] = .Branch(Box[Tree[T]].Create(take leaf) catch { _ => trap, });
+    return 1;
+}
+export func Main(in storage: Allocator): i32
+{
+    let h = Handle { Id: 1 };
+    let w: Work = [take h] || { h.Close(); return 1; };
+    return 41 + Grow(take w);
+}

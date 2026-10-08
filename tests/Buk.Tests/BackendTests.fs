@@ -583,9 +583,7 @@ type BackendTests() =
         // exists. Repetition then exercises another context with unrelated facts.
         for _ in 1..3 do
             match Backend.render unit with
-            | Error problem ->
-                Assert.Contains("LLVM002 invariant:", problem)
-                Assert.Contains("LLVM003", problem)
+            | Error problem -> Assert.StartsWith("LLVM003 value cleanup emission exceeds", problem)
             | Ok _ -> failwith "exponential cleanup emission was admitted"
 
             let unrelated =

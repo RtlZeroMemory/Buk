@@ -941,7 +941,8 @@ module internal TypeDefinitions =
 
         if
             not isOpaqueAllocatorImplementation
-            && (storedFields definition |> List.exists (fun field -> field.Type = builtins.Allocator))
+            && (storedFields definition
+                |> List.exists (fun field -> field.Type = builtins.Allocator))
         then
             [ diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type" ]
         else
@@ -1189,7 +1190,6 @@ module internal TypeDefinitions =
             match root with
             | RecursiveObligationRoot.MustDrop -> "a cleanup obligation"
             | RecursiveObligationRoot.Claim -> "a Shared or Weak claim"
-            | RecursiveObligationRoot.Callable -> "a callable value whose environment may carry obligations"
             | RecursiveObligationRoot.ErasedInterface -> "an erased interface owner"
             | RecursiveObligationRoot.Unproven -> "an obligation it cannot prove absent"
 
@@ -1228,6 +1228,11 @@ module internal TypeDefinitions =
 
         // The storage-recursive components (no inline-only cycle), by member.
         let storageComponent = Dictionary<TypeId, TypeId list>()
+        // Declarations reported with SEM150, across every component: an application of one
+        // lies in its own component, which may come first, so applications are judged after
+        // every declaration (one report at the declaration, none at its applications).
+        let reportedDeclarations = HashSet<TypeId>()
+        let applicationMembers = ResizeArray<Set<TypeId> * TypeId * TypeApplicationDraft>()
 
         for members in components do
             let memberSet = Set.ofList members
@@ -1270,8 +1275,6 @@ module internal TypeDefinitions =
                     for member' in members do
                         storageComponent[member'] <- members
 
-                    let reportedDeclarations = HashSet<TypeId>()
-
                     for typeId, name, range in memberDeclarations do
                         match obligation memberSet (ownMembers typeId) with
                         | Some(root, path) ->
@@ -1289,24 +1292,7 @@ module internal TypeDefinitions =
                     for typeId in members do
                         match facts.Applications.TryGetValue typeId with
                         | true, application when not (declarations.ContainsKey typeId) ->
-                            let templateReported =
-                                match application.Template with
-                                | DeclaredTemplate template -> reportedDeclarations.Contains template
-                                | _ -> false
-
-                            if not templateReported then
-                                match obligation memberSet (ownMembers typeId) with
-                                | Some(root, path) ->
-                                    for syntax in facts.RequestSyntaxes typeId do
-                                        if reportedSyntaxes.Add syntax then
-                                            errors.Add(
-                                                diagnostic
-                                                    "SEM150"
-                                                    facts.Tree
-                                                    syntax
-                                                    $"type '{facts.Describe typeId}' owns storage recursively and carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
-                                            )
-                                | None -> ()
+                            applicationMembers.Add(memberSet, typeId, application)
                         | _ -> ()
 
                     match memberDeclarations with
@@ -1324,6 +1310,26 @@ module internal TypeDefinitions =
                                 $"recursive type {names} has no finite value: every value would contain another through its own storage; make the recursion optional with Option[Box[...]] or a collection"
                         )
                     | _ -> ()
+
+        for memberSet, typeId, application in applicationMembers do
+            let templateReported =
+                match application.Template with
+                | DeclaredTemplate template -> reportedDeclarations.Contains template
+                | _ -> false
+
+            if not templateReported then
+                match obligation memberSet (ownMembers typeId) with
+                | Some(root, path) ->
+                    for syntax in facts.RequestSyntaxes typeId do
+                        if reportedSyntaxes.Add syntax then
+                            errors.Add(
+                                diagnostic
+                                    "SEM150"
+                                    facts.Tree
+                                    syntax
+                                    $"type '{facts.Describe typeId}' owns storage recursively and carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                            )
+                | None -> ()
 
         // RS2's template rule: in a function or conformance template whose `T` may carry a
         // cleanup obligation, a collection payload, a Box construction and a value held

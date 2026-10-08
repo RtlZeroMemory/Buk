@@ -23,8 +23,8 @@ open Buk.Base
 
 /// Where a type application was demanded, for GR1 over type applications (RS6). A
 /// template member's site names the declaring template, the member's index (fields, then
-/// case payloads in declaration order; -1 for an opaque representation) and the template
-/// of the demanded application, so a re-entry is compared only with applications of the
+/// case payloads in declaration order; an opaque type's representation is member 0) and
+/// the template of the demanded application, so a re-entry is compared only with applications of the
 /// same template demanded by the same member. A request outside a template member never
 /// matches an ancestor.
 type internal TypeApplicationSite =

@@ -255,6 +255,8 @@ module internal LlvmValues =
                     unitType
                     llvmType
                     pointerType
+                    trapType
+                    trapFunction
                     zero64
                     reclaimOwnedValue
                     addressOf
@@ -268,6 +270,8 @@ module internal LlvmValues =
                     unitType
                     llvmType
                     pointerType
+                    trapType
+                    trapFunction
                     zero64
                     reclaimOwnedValue
                     addressOf

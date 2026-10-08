@@ -425,7 +425,7 @@ module ImportedTypeCatalog =
                 types <- Map.add key typeId types
                 key
 
-        let cursor = TypeNormalization.beginSubstitution Set.empty (semanticType root)
+        let cursor = TypeNormalization.beginSubstitution (semanticType root)
 
         let mutable step =
             TypeNormalization.advanceSubstitution wireNormalization cursor substitution None

@@ -558,7 +558,7 @@ module internal BodyBinding =
 
             let bodySubstituteInferredType: (TypeId * TypeId) list -> TypeId -> TypeId =
                 (fun supplied typeId ->
-                    (DeclarationCompletion.substituteType declarationState) (Map.ofList supplied) Set.empty typeId)
+                    (DeclarationCompletion.substituteType declarationState) (Map.ofList supplied) typeId)
 
             let bodyDischargeCandidates =
                 MemberBinding.dischargeCandidates
@@ -1657,7 +1657,8 @@ module internal BodyBinding =
                                 | _ ->
                                     Some(
                                         (definition.Fields |> List.map _.Type)
-                                        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+                                        @ (definition.Cases
+                                           |> List.collect (fun case -> case.Fields |> List.map _.Type))
                                     ))
 
             let isCallableType typeId =
