@@ -133,13 +133,10 @@ type SemanticFoundationGenericTests() =
     [<InlineData("module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(in storage: Allocator): i32 { let duplicate = Identity[Allocator](storage); return 42; }")>]
     [<InlineData("module Main; struct Holder { Storage: Allocator; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Run(in storage: Allocator): i32 fails AllocError { let box = Box[Allocator].Create(storage); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
-    [<InlineData("module Main; func Observe(box: Box[i32]): i32 { return 42; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; func Replace(change box: Box[i32]): i32 { return 42; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
     [<InlineData("module Main; func Echo(take box: Box[i32]): Box[i32] { return match true { true => box, false => box, }; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Fail(take box: Box[i32]): i32 fails Box[i32] { fail box; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; interface Bad { func Fail(value: Self): i32 fails Box[i32]; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; interface Bad { func Observe(value: Self, box: Box[i32]): i32; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Run(take box: Box[i32]): i32 { return match box { _ => 42, }; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Run(take box: Box[i32]): i32 { let matched = box is _; return 42; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Run(take box: Box[i32]): i32 { if box is _ { return 42; } return 0; } export func Main(): i32 { return 42; }")>]
@@ -154,6 +151,21 @@ type SemanticFoundationGenericTests() =
         Assert.True(
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Result.isError
+        )
+
+    // Decision D-2026-10-07-19 (ERROR-COMPOSE-001) admits ordinary Look and Change Box
+    // parameters; these three were rejection rows before it (BoxParameterTests owns the
+    // authority contract).
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; func Observe(box: Box[i32]): i32 { return 42; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Replace(change box: Box[i32]): i32 { return 42; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Reader { func Observe(value: Self, box: Box[i32]): i32; } export func Main(): i32 { return 42; }")>]
+    member _.``ordinary Look and Change Box parameters build``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isOk
         )
 
     [<Fact; Trait("Category", "SemanticCore")>]

@@ -519,8 +519,10 @@ type SemanticFoundationTests() =
             | Error diagnostics -> Assert.Equal("SEM144", diagnostics.Head.Id)
             | Ok _ -> failwithf "%s reached the ownership-bearing default" name
 
+        // The closure body consumes its capture: one that still held it would be SEM170
+        // at the body (ERA1 A34) before the provider selection is reached.
         let ownedDefault =
-            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } type Work = scoped noalloc no_panic no_trap func take(): i32; func Through(take value: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { use resource = Resource { Value: 1 }; let work: Work = [take resource] || resource.Value; return Through(take work); }"
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Finish(take resource: Resource): i32 [noalloc, no_panic, no_trap] { let value = resource.Value; resource.Close(); return value; } type Work = scoped noalloc no_panic no_trap func take(): i32; func Through(take value: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { use resource = Resource { Value: 1 }; let work: Work = [take resource] || Finish(take resource); return Through(take work); }"
 
         match Helpers.bind ownedDefault with
         | Error diagnostics -> Assert.Equal("SEM144", diagnostics.Head.Id)

@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Control of fail/memory-safety/a34-expression-closure-holds-mustdrop-capture: the
+// expression body consumes its Take-captured MustDrop value, and the held callable runs.
+module Main;
+type Work = func take(): i32;
+@must_drop struct Resource { Marker: i32; @cleanup func Close(take self) { return; } }
+func Finish(take r: Resource): i32 { let m = r.Marker; r.Close(); return m + 2; }
+func Drop(take w: Work): i32 { use held = take w; return held(); }
+export func Main(): i32
+{
+    use r = Resource { Marker: 40 };
+    return Drop([take r] || Finish(take r));
+}
