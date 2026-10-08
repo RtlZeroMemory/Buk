@@ -98,6 +98,8 @@ module internal HirExpressionVerification =
         | HirInterfaceCall _
         | HirBoxCreate _
         | HirAwait _
+        // A Result re-entry consumes its Result container and yields its Ok payload.
+        | HirTryResult _
         | HirBinary({ Kind = HirTransfer(true, _, _) }, HirFixedArrayIntoIter, _) -> true
         | HirProduct(_, fields) -> fields |> List.forall (snd >> fresh)
         | HirTransfer(false, None, value) -> freshUseInitializer isCopy containsLocal value

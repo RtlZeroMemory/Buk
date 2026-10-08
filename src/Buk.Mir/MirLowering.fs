@@ -1897,6 +1897,20 @@ module internal MirLowering =
             : (BlockId * int * int) option * (BlockId * int * int) option * int * CleanupId list =
             None, None, 0, []
 
+        // Whether a lowered operand is the designated MIR local a HIR expression moved its
+        // fresh owner into: a match, catch or attempt result local, a Result re-entry, or
+        // the selected token an exact-cover decomposition placed in its own local. A
+        // consuming transfer or Take pass of it must retire that local (one final owner).
+        let freshResultOwner (source: HirExpression) (lowered: MirValue) =
+            not (isCopy lowered.Type)
+            && match source.Kind, lowered.Kind with
+               | HirMatch(_, _, _, resultLocal), MirLoadLocal local
+               | HirCatch(_, _, _, resultLocal), MirLoadLocal local
+               | HirAttempt(_, _, _, resultLocal, _), MirLoadLocal local -> local = resultLocal
+               | HirTryResult _, MirLoadLocal _
+               | HirField _, MirLoadLocal _ -> true
+               | _ -> false
+
         let rec lowerExpressions block expressions =
             lowerExpressionsWithPassing false [] block expressions
 
@@ -2514,8 +2528,8 @@ module internal MirLowering =
                 let block, transferred = lowerExpression block transferred
 
                 let retires =
-                    match retires, disarm, source.Kind, transferred.Kind with
-                    | false, None, HirField _, MirLoadLocal _ when not (isCopy transferred.Type) -> true
+                    match retires, disarm with
+                    | false, None -> freshResultOwner source transferred
                     | _ -> retires
 
                 block,
@@ -2549,17 +2563,8 @@ module internal MirLowering =
                 // These HIR expressions move their result into a designated MIR local.
                 // Take must retire that fresh owner, without changing source-local authority.
                 let retires =
-                    match mode, retires, disarm, source.Kind, passed.Kind with
-                    | Take, false, None, HirMatch(_, _, _, resultLocal), MirLoadLocal local
-                    | Take, false, None, HirCatch(_, _, _, resultLocal), MirLoadLocal local
-                    | Take, false, None, HirAttempt(_, _, _, resultLocal, _), MirLoadLocal local when
-                        local = resultLocal && not (isCopy passed.Type)
-                        ->
-                        true
-                    | Take, false, None, HirTryResult _, MirLoadLocal _ when not (isCopy passed.Type) -> true
-                    // Exact-cover decomposition materializes the selected token
-                    // of a fresh product in its own local. The consumer moves it.
-                    | Take, false, None, HirField _, MirLoadLocal _ when not (isCopy passed.Type) -> true
+                    match mode, retires, disarm with
+                    | Take, false, None -> freshResultOwner source passed
                     | _ -> retires
 
                 block,

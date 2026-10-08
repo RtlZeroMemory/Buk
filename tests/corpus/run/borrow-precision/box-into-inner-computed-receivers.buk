@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A2 (PR69 review): Box.IntoInner on a computed receiver whose value is the result local of
+// a catch or a Result re-entry moves that fresh owner (it retires the result local), as a
+// Take argument already did. These were MIR056 "invalid storage transfer placement"; PR66
+// rejected the catch form with SEM207. A Box-valued match stays a located SEM152
+// (fail/borrow-precision/box-into-inner-match-receiver).
+module Main;
+import Std.Kernel.{Result};
+
+func Make(value: i32, in storage: Allocator): Box[i32] fails AllocError { return try Box[i32].Create(value); }
+
+func Pick(flag: bool, in storage: Allocator): Result[Box[i32], AllocError]
+{
+    return attempt Make(if flag { 20 } else { 0 });
+}
+
+func Run(flag: bool, in storage: Allocator): i32 fails AllocError
+{
+    let caught = (Make(10) catch { _ => trap, }).IntoInner();
+    let reentered = (try Pick(flag)).IntoInner();
+    return caught + reentered + 12;
+}
+
+export func Main(in storage: Allocator): i32 { return Run(true) catch { _ => 1, }; }

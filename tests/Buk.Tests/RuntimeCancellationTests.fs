@@ -998,6 +998,64 @@ export func Main(in storage: Allocator): i32 {
             ))
             (RuntimeSupport.expectExit 42)
 
+    // PR69 review A1/A2/A9 (EDGE-RECLAIM-001, BP-NESTED-STORAGE): storage bound per loop
+    // iteration, a statement temporary in a loop, and IntoInner on a computed receiver each
+    // reclaim every allocation exactly once. Tag 2 marks the payload allocations and tag 3
+    // the Box allocations; `twos`/`threes` are their expected release counts.
+    [<Theory;
+      InlineData("while-let-array", 3, 0);
+      InlineData("for-let-array", 3, 0);
+      InlineData("temporary-array", 3, 0);
+      InlineData("boxed-array", 3, 3);
+      InlineData("catch-into-inner", 1, 1);
+      InlineData("reentry-into-inner", 1, 1)>]
+    member _.``loop storage and computed IntoInner receivers reclaim each allocation once``
+        (shape: string, twos: int, threes: int)
+        =
+        let body =
+            match shape with
+            | "while-let-array" ->
+                "var i = 0; while i < 3 { unsafe \"tag the row\" { tag_next(2); } let row = OwnedArray[u8].Create(4, |j| 1) catch { _ => trap, }; if row.Count() == 4 { total = total + 14; } i = i + 1; }"
+            | "for-let-array" ->
+                "for i in 0..3 { unsafe \"tag the row\" { tag_next(2); } let row = OwnedArray[u8].Create(4, |j| 1) catch { _ => trap, }; if row.Count() == 4 { total = total + 14; } }"
+            | "temporary-array" ->
+                "var i = 0; while i < 3 { unsafe \"tag the temporary\" { tag_next(2); } if (OwnedArray[u8].Create(1, |j| 42) catch { _ => trap, }).Count() == 1 { total = total + 14; } i = i + 1; }"
+            | "boxed-array" ->
+                "var i = 0; while i < 3 { unsafe \"tag the payload\" { tag_next(2); } let array = OwnedArray[u8].Create(2, |j| 1) catch { _ => trap, }; unsafe \"tag the Box\" { tag_next(3); } let boxed = Box[OwnedArray[u8]].Create(take array) catch { _ => trap, }; if boxed.Get().Count() == 2 { total = total + 14; } i = i + 1; }"
+            | "catch-into-inner" ->
+                "unsafe \"tag the payload\" { tag_next(2); } let array = OwnedArray[u8].Create(2, |j| 1) catch { _ => trap, }; unsafe \"tag the Box\" { tag_next(3); } let inner = (Box[OwnedArray[u8]].Create(take array) catch { _ => trap, }).IntoInner(); unsafe \"IntoInner reclaims the Box at once\" { if frees(3) != 1 or frees(2) != 0 { return 1; } } if inner.Count() == 2 { total = 42; }"
+            | "reentry-into-inner" ->
+                "unsafe \"tag the payload\" { tag_next(2); } let array = OwnedArray[u8].Create(2, |j| 1) catch { _ => trap, }; unsafe \"tag the Box\" { tag_next(3); } let held: Result[Box[OwnedArray[u8]], AllocError] = attempt Box[OwnedArray[u8]].Create(take array); let inner = (try held).IntoInner(); unsafe \"IntoInner reclaims the Box at once\" { if frees(3) != 1 or frees(2) != 0 { return 1; } } if inner.Count() == 2 { total = 42; }"
+            | other -> failwithf "unknown storage fixture %s" other
+
+        let source =
+            """@link(test) module Main;
+import Std.Kernel.{Result};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+func Run(in storage: Allocator): i32 fails AllocError {
+    var total = 0;
+    BODY
+    return total;
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run() catch { _ => 5, };
+    unsafe "every allocation is reclaimed exactly once" {
+        if result != 42 or frees(2) != TWOS or frees(3) != THREES { return 2; }
+        if allocation_errors() != 0 or duplicate_frees() != 0 { return 3; }
+    }
+    return result;
+}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"loop-storage-{shape}"
+            (source.Replace("BODY", body).Replace("TWOS", string twos).Replace("THREES", string threes))
+            // Tags repeat per iteration: check release counts, not one allocation per tag.
+            (allocationOracle.Replace("tag <= 4", "tag <= 0"))
+            (RuntimeSupport.expectExit 42)
+
     // Retires the G10R2 SEM150 declaration oracles (tests/corpus/fail/borrow-fix-g10r2):
     // a Box whose payload owns storage reclaims the payload's storage and the Box once,
     // on scope exit and through Take transfers, generic bodies and interface defaults.

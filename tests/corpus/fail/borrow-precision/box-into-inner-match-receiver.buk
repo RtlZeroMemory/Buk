@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM152 @ 10:14
+// A2 (PR69 review): a Box-valued match has no owner provenance, so IntoInner on it is a
+// located rejection, never an internal error. Its catch- and Result-valued twins run
+// (run/borrow-precision/box-into-inner-computed-receivers).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    let flag = true;
+    let l = (match flag { true => Box[i32].Create(42) catch { _ => trap, }, false => Box[i32].Create(1) catch { _ => trap, }, }).IntoInner();
+    return l;
+}
