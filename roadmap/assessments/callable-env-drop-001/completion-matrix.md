@@ -283,7 +283,8 @@ calls, 0 unmarked receivers, 0 unmarked providers; rerun on the final branch (`g
   the case list).
 - **Ledgers**: `status/language-capabilities.json` row `lang.callable-environment-disposal`
   (implemented; depends on `lang.mustdrop-use-static-cleanup` and `lang.ownership-modes`;
-  blockers ASYNC-SCOPES-001 (K44) and CallableBox; seven evidence IDs);
+  blockers ASYNC-SCOPES-001 (K44), CallableBox and A35 (oracle O22 pending); seven
+  evidence IDs);
   `status/stdlib-capabilities.json` `std.advanced-concurrency` and `std.async-core` gain
   `CALLABLEENVDROP001.must-drop-corpus` (states unchanged). The ledger schema has no notes
   field, so `lang.mustdrop-use-static-cleanup` is named by the new row's dependency only.
