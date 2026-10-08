@@ -94,7 +94,12 @@ When one coordinator runs several writers at once, follow
 - **Rotate writers before about 650k tokens of context** at a natural boundary,
   with a lean handoff.
 - **Review settled PRs early, in parallel**, and resume the same reviewers for
-  delta rechecks.
+  delta rechecks. A PR that was never reviewed on its own gets a dedicated
+  surface in the final review.
+- **Eject, don't wait.** A member that blocks the wave is ejected under OR5. That
+  happens when it is not converging, its findings survive two rounds, or it waits
+  on an owner-only decision. The others land, and the ejected PR stays open for
+  the next wave.
 - **Final evidence is `test -Affected`**, or one authorized full pre-check when
   it cannot narrow, never a hand-picked filter.
 - **S3:** run `build -Full`, then `grants`, then `validate`, without a
