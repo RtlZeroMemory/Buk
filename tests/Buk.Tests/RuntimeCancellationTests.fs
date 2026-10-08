@@ -2250,3 +2250,84 @@ export func Main(in storage: Allocator): i32 {
             (source.Replace("BODY", body).Replace("ENTRY", entry).Replace("ONES", string ones))
             (failing + exitHook.Replace("ONES", string ones))
             (RuntimeSupport.expectExit 42)
+
+    // RECURSIVE-STORAGE-001 evidence item 2 (async frames): a recursive structure held across
+    // an await in a frame is reclaimed exactly once when the frame completes normally, when it
+    // fails after resuming, and when the runtime cancels it at its suspension point (the
+    // cancellation snapshot reclaims the frame's owners through the routine).
+    [<Theory; InlineData("normal"); InlineData("failure"); InlineData("cancel")>]
+    member _.``recursive structures held across an await reclaim once on every frame exit``(exit: string) =
+        let source =
+            """@link(test) module Main;
+import Std.Kernel.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func after_count(): i32 [noalloc, no_panic, no_trap];
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+func Leaf(in storage: Allocator): Node {
+    unsafe "tag the inner Box" { tag_next(1); }
+    let inner = Box[Node].Create(Node { Value: 2, Next: .None }) catch { _ => trap, };
+    return Node { Value: 1, Next: .Some(take inner) };
+}
+func Count(node: Node): i32 { if node.Next is .Some(next) { return 1 + Count(next.Get()); } return 1; }
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take rejected: RuntimeHostBody[C,i32,i32]) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Body[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32 {
+    let owned = Leaf();
+    unsafe "the body committed before its suspension" { mark_body(); }
+    await runtime.Yield();
+    unsafe "the body resumed" { mark_after(); }
+    if FAILS { fail 7; }
+    return Count(owned) + 40;
+}
+func Recover(take error: RuntimeRunError[i32]): i32 {
+    return match error {
+        .Body(code) => if code == 7 { 42 } else { 0 },
+        .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, },
+        _ => 0,
+    };
+}
+func Run(in storage: Allocator): i32 {
+    let config = RuntimeConfig.Create(1, QUEUE, FRAMES, 4096) catch { _ => trap, };
+    return RuntimeHost.Run[_,i32,i32](
+        config,
+        |runtime| try await Body(runtime, in: storage),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run();
+    unsafe "the frame's recursive owner is reclaimed exactly once" {
+        if result != 42 { return 1; }
+        if body_count() != 1 or after_count() != AFTERS { return 2; }
+        if frees(1) != 1 or allocation_errors() != 0 or duplicate_frees() != 0 { return 3; }
+    }
+    return 42;
+}"""
+
+        let queue, frames, afters =
+            match exit with
+            | "cancel" -> "4", "2", "0"
+            | _ -> "8", "8", "1"
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"recursive-async-frame-{exit}"
+            (source
+                .Replace("FAILS", (if exit = "failure" then "true" else "false"))
+                .Replace("QUEUE", queue)
+                .Replace("FRAMES", frames)
+                .Replace("AFTERS", afters))
+            (allocationOracle.Replace("tag <= 4", "tag <= 0"))
+            (RuntimeSupport.expectExit 42)

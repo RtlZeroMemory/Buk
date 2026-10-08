@@ -622,3 +622,98 @@ export func Main(in storage: Allocator): i32
         link.WaitForExit()
         Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
         Assert.Equal(42, Helpers.run executable)
+
+    // RECURSIVE-STORAGE-001 evidence item 3: recursive storage and the Kernel's derived
+    // Option/Result comparisons work from published interfaces with the producer's sources
+    // deleted. A generic producer's Chain[T] is instantiated, compared and reclaimed by the
+    // consumer; a recursive Node built in one package is compared and reclaimed in another;
+    // a consumer's own Tree[Handle] over an imported template is SEM150 source-free too; and
+    // Option and Result compare through an imported generic Ord function.
+    [<Theory;
+      Trait("Category", "Projection");
+      Trait("Category", "Native");
+      InlineData("generic-producer");
+      InlineData("two-package-crossing");
+      InlineData("consumer-obligation");
+      InlineData("option-result")>]
+    member _.``recursive storage and derived Option comparisons work with producer source deleted``(case: string) =
+        let modelSource, consumer =
+            match case with
+            | "generic-producer" ->
+                "module Recursive.Model; import Std.Kernel.{Eq, Ord, Ordering}; @derive(Eq, Ord) export struct Chain[T] { Head: T; Tail: Option[Box[Chain[T]]]; } export func Pair[T](first: T, second: T, in storage: Allocator): Chain[T] requires T: Copy { let tail = Box[Chain[T]].Create(Chain[T] { Head: second, Tail: .None }) catch { _ => trap, }; return Chain[T] { Head: first, Tail: .Some(take tail) }; }",
+                "module Main; import Std.Kernel.{Eq, Ord, Ordering}; import Recursive.Model.{Chain, Pair}; export func Main(in storage: Allocator): i32 { let low = Pair(1, 2); let high = Pair(1, 3); let short = Chain[i32] { Head: 1, Tail: .None }; if not (low < high) or low == high or not (short < low) { return 1; } return match high.Compare(low) { .Greater => 42, _ => 2, }; }"
+            | "two-package-crossing" ->
+                "module Recursive.Model; import Std.Kernel.{Eq, Ord, Ordering}; @derive(Eq, Ord) export struct Node { Value: i32; Next: Option[Box[Node]]; } export func Build(count: i32, in storage: Allocator): Option[Box[Node]] { var head: Option[Box[Node]] = .None; var i = 0; while i < count { let node = Box[Node].Create(Node { Value: i, Next: take head }) catch { _ => trap, }; head = .Some(take node); i = i + 1; } return head; }",
+                "module Main; import Std.Kernel.{Eq, Ord, Ordering}; import Recursive.Model.{Node, Build}; export func Main(in storage: Allocator): i32 { let left = Node { Value: 7, Next: Build(100) }; let same = Node { Value: 7, Next: Build(100) }; let longer = Node { Value: 7, Next: Build(101) }; if left != same or not (left < longer) { return 1; } var local: Option[Box[Node]] = Build(3); local = Build(1000); return 42; }"
+            | "consumer-obligation" ->
+                "module Recursive.Model; export union Tree[T] { Leaf(T), Branch(Box[Tree[T]]) }",
+                "module Main; import Recursive.Model.{Tree}; @must_drop struct Handle { Id: i32; @cleanup func Close(take self) { return; } } func Plant(take tree: Tree[Handle]): i32 { return 0; } export func Main(): i32 { return 42; }"
+            | "option-result" ->
+                "module Recursive.Model; import Std.Kernel.{Eq, Ord, Ordering}; export func Smaller[T](left: T, right: T): bool requires T: Ord { return match left.Compare(right) { .Less => true, _ => false, }; }",
+                "module Main; import Std.Kernel.{Eq, Ord, Ordering}; import Recursive.Model.{Smaller}; export func Main(): i32 { let none: Option[i32] = .None; let one: Option[i32] = .Some(1); let ok: Result[i32, bool] = .Ok(5); let err: Result[i32, bool] = .Err(false); if not Smaller(none, one) or Smaller(one, none) or not Smaller(ok, err) { return 1; } if one != Option[i32].Some(1) or not (ok < err) { return 2; } return 42; }"
+            | other -> failwithf "unknown source-free case %s" other
+
+        let app = Helpers.tempKernelSourcePackage consumer
+        let root = Directory.GetParent(app).FullName
+        let model = Path.Combine(root, "Model")
+        Directory.CreateDirectory(Path.Combine(model, "src")) |> ignore
+        let modelPath = Path.Combine(model, "src", "model.buk")
+        File.WriteAllText(modelPath, modelSource)
+
+        File.WriteAllText(
+            Path.Combine(model, "buk.toml"),
+            "[package]\nname = \"recursivemodel\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(app, "buk.toml")
+        File.AppendAllText(manifest, "model = { path = \"../Model\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+
+        if case = "consumer-obligation" then
+            // Publish the producer alone, then compile the consumer source-free against it.
+            let consumerSource = Path.Combine(app, "src", "main.buk")
+
+            File.WriteAllText(
+                consumerSource,
+                "module Main; import Recursive.Model.{Tree}; export func Main(): i32 { return 42; }"
+            )
+
+            let artifact = Service.build manifest output |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+            for path in
+                [ modelPath; consumerSource ]
+                @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
+                File.Delete path
+
+            let packages =
+                [ "Buk.Std.Kernel"; "recursivemodel" ]
+                |> List.map (fun package ->
+                    StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), true)
+
+            let host = Buk.Project.Target.admittedHost () |> Helpers.get
+
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes consumer)
+                    packages
+            with
+            | Ok _ -> failwith "a consumer's obligation-carrying recursive application was admitted source-free"
+            | Error problem -> Assert.Contains("SEM150", sprintf "%A" problem)
+        else
+            let artifact = Service.build manifest output |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+            for path in
+                [ modelPath; Path.Combine(app, "src", "main.buk") ]
+                @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
+                File.Delete path
+
+            Assert.Equal(42, runSourceFree consumer output "recursivemodel")

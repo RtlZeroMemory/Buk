@@ -1375,3 +1375,112 @@ type CapsuleDispatchTests() =
         finally
             if Directory.Exists root then
                 Directory.Delete(root, true)
+
+    // RECURSIVE-STORAGE-001 evidence item 4 (RS6, GR1): a type application that grows through
+    // its own recursive member is refused (SEM080) and the check ends. Each shape runs in a
+    // child compiler killed after 60 s, so a regression to unbounded expansion fails here
+    // instead of hanging: growth through Box and through an inline mutual pair, as a template
+    // only and instantiated at i32. The source-free variant grows a consumer template through
+    // templates imported from a published package whose sources are deleted.
+    [<Theory;
+      Trait("Category", "Query");
+      InlineData("box-template-only");
+      InlineData("box-instantiated");
+      InlineData("inline-template-only");
+      InlineData("inline-instantiated")>]
+    member _.``growing recursive applications are refused in bounded time``(shape: string) =
+        let declarations =
+            match shape with
+            | "box-template-only" ->
+                "struct Holder[T] { V: T; } struct Chain[T] { Value: i32; Next: Option[Box[Chain[Holder[T]]]]; }"
+            | "box-instantiated" ->
+                "struct Holder[T] { V: T; } struct Chain[T] { Value: i32; Next: Option[Box[Chain[Holder[T]]]]; } func Use(chain: Chain[i32]): i32 { return chain.Value; }"
+            | "inline-template-only" ->
+                "struct Holder[T] { V: T; } struct A[T] { Value: T; Next: B[Holder[T]]; } struct B[T] { Value: T; Next: Option[A[T]]; }"
+            | "inline-instantiated" ->
+                "struct Holder[T] { V: T; } struct A[T] { Value: T; Next: B[Holder[T]]; } struct B[T] { Value: T; Next: Option[A[T]]; } func Use(a: A[i32]): i32 { return a.Value; }"
+            | other -> failwithf "unknown growth shape %s" other
+
+        let root =
+            Helpers.tempKernelSourcePackage $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let start =
+            Diagnostics.ProcessStartInfo(
+                Helpers.compilerPath (),
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        [ "facts"; "check"; manifest ] |> List.iter start.ArgumentList.Add
+        use child = Diagnostics.Process.Start start
+        let output = child.StandardOutput.ReadToEndAsync()
+
+        if not (child.WaitForExit 60000) then
+            child.Kill true
+            failwith $"{shape}: the check did not end within 60 s"
+
+        Assert.Contains("\"SEM080\"", output.Result)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a consumer growing through imported templates is refused source-free in bounded time``() =
+        let app =
+            Helpers.tempKernelSourcePackage "module Main; import Wraplib.{Wrap}; export func Main(): i32 { return 42; }"
+
+        let root = Directory.GetParent(app).FullName
+        let model = Path.Combine(root, "Wraplib")
+        Directory.CreateDirectory(Path.Combine(model, "src")) |> ignore
+        let modelSource = Path.Combine(model, "src", "wraplib.buk")
+
+        File.WriteAllText(
+            modelSource,
+            "module Wraplib; export struct Wrap[T] { Inner: Option[Box[T]]; } export struct Pair[T] { Left: T; Right: i32; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(model, "buk.toml"),
+            "[package]\nname = \"wraplib\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(app, "buk.toml")
+        File.AppendAllText(manifest, "wraplib = { path = \"../Wraplib\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        Service.build manifest output |> Helpers.get |> ignore
+
+        for path in modelSource :: Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
+            File.Delete path
+
+        let packages =
+            [ "Buk.Std.Kernel"; "wraplib" ]
+            |> List.map (fun package ->
+                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), true)
+
+        let host = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let consumer =
+            "module Main; import Wraplib.{Wrap}; struct Grow[T] { Value: i32; Next: Wrap[Grow[Box[T]]]; } export func Main(): i32 { return 42; }"
+
+        let check =
+            Threading.Tasks.Task.Run(fun () ->
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes consumer)
+                    packages)
+
+        Assert.True(check.Wait 60000, "the source-free check did not end within 60 s")
+
+        match check.Result with
+        | Ok _ -> failwith "a growing consumer application was admitted source-free"
+        | Error problem -> Assert.Contains("SEM080", sprintf "%A" problem)
