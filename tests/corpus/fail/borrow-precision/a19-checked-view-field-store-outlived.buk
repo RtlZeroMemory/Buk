@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// A19 (K36, FPG audit): a field store through a GetMutChecked MutView (`v.S = a.AsSpan()`)
+// lands on every alias of what the view views (viewedAliases), so `arr` keeps `a`'s loan.
+// Before the fix only one-step element temporaries were mapped and this read dead storage.
+module Main;
+struct Holder { S: Span[u8]; }
+func First(change arr: [Holder; 1]): MutView[Holder] { var m = arr.AsMutableSpan(); return match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        let a: [u8; 4] = [1; 4];
+        var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        v.S = a.AsSpan();
+    }
+    return i32.From(Read(arr));
+}

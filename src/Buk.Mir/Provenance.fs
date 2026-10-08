@@ -515,7 +515,17 @@ module internal Provenance =
                               Live = Set.remove local state.Live
                               Lost = state.Lost |> Set.filter (fun place -> place.Root <> local) }
                     | MirStorageReclaim _ -> ()
-                    | _ -> ()
+                    // These neither define, overwrite nor reclaim a local's value: a scope
+                    // end is followed by a declaration and an initialization before any read,
+                    // and cleanups, argument windows and suspension points act on registered
+                    // values whose provenance their own instructions carry.
+                    | MirStorageDead _
+                    | MirRegisterCleanup _
+                    | MirRunCleanups _
+                    | MirReserveArgument _
+                    | MirReleaseArgument _
+                    | MirCancellationSnapshot _
+                    | MirSuspendPoint _ -> ()
 
                     snapshots <-
                         match instruction with

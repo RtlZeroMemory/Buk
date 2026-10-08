@@ -1291,7 +1291,10 @@ module internal MirFlowVerification =
                             Some(block.Id, (resultType, failureType, success, failure))
                         | Some(MirCheckedRefCount(_, _, resultType, success, panic)) ->
                             Some(block.Id, (resultType, builtins.I32, success, panic))
-                        | _ -> None)
+                        // Every other terminator carries no edge result: an edge value from
+                        // such a predecessor is rejected (MIR034/MIR035).
+                        | Some(MirReturn _ | MirFail _ | MirSmallListAdd _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                        | None -> None)
                     |> Map.ofList
 
                 let incoming = flowState.Incoming

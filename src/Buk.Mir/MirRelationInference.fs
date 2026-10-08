@@ -16,16 +16,6 @@ open System.Collections.Generic
 module internal MirRelationInference =
     open MirFacts
 
-    // The local at the root of a place argument: a load, a pass of it, a field or an
-    // element of it.
-    let rec private rootLocal (value: MirValue) =
-        match value.Kind with
-        | MirLoadLocal local -> Some local
-        | MirPass(_, _, _, _, nested)
-        | MirField(nested, _)
-        | MirBinary(nested, MirFixedArrayIndex, _) -> rootLocal nested
-        | _ -> None
-
     // How a value's joined origin reads through its operand: a process argument is
     // static data, a pointer cast, a subview, a raw view, an element address or a Box's
     // payload moved out by IntoInner (the value the Box held, with the access its
@@ -84,6 +74,57 @@ module internal MirRelationInference =
         | MirInvokeFailure _
         | MirAwait _
         | MirScratchAllocator _ -> NoOperandOrigin
+
+    // The local at the root of a place argument: a load, a pass, transfer or pack of it, a
+    // field, case payload or element of it, a place-preserving view of it, or a value with
+    // its operand's origin (a subview, a split half, a raw view: operandOrigin's SameOrigin).
+    let rec private rootLocal (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal local -> Some local
+        | MirPass(_, _, _, _, nested)
+        | MirTransfer(_, _, nested)
+        | MirOpaquePack(_, nested)
+        | MirErasedPack(_, _, nested)
+        | MirField(nested, _)
+        | MirCasePayload(nested, _, _, _) -> rootLocal nested
+        | MirUnary(operation, nested) when (MirOperation.unaryClassification operation).PreservesPlace ->
+            rootLocal nested
+        | MirUnary _
+        | MirBinary _ ->
+            match operandOrigin value with
+            | SameOrigin source -> rootLocal source
+            | ProcessArgumentOrigin
+            | UnaryOperandOrigin _
+            | NoOperandOrigin -> None
+        // Every other form is a computed value, not a place of a local.
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
 
     // The root local of a store or a Change pass through an element address: an element
     // assignment lowers the element's address into a MutView local and stores through it

@@ -25,7 +25,41 @@ module internal BorrowAffine =
         | MirTransfer(_, _, nested)
         | MirField(nested, _)
         | MirCasePayload(nested, _, _, _) -> passedLocalRoot nested
-        | _ -> None
+        // Every other form names no local place. A change pass of one falls back to
+        // changing every local it loads (changedRootsInValue), so the
+        // affine facts of those locals are killed.
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
 
     let private changedArgumentRoots (modes: PassingMode list) (arguments: MirValue list) =
         arguments

@@ -596,9 +596,38 @@ module internal BorrowRecovery =
 
         let unknownCaptures =
             List.exists containsCallableCall roots
-            || (match Map.tryFind at graph.Terminators with
-                | Some(Some(MirCallableInvoke _)) -> true
-                | _ -> false)
+            || (Map.tryFind at graph.Terminators
+                |> Option.flatten
+                |> Option.exists (function
+                    | MirCallableInvoke _ -> true
+                    // No other terminator invokes a callable value: direct and interface
+                    // invokes change what changedRootsAfterTerminator and the captured
+                    // environments name.
+                    | MirReturn _
+                    | MirFail _
+                    | MirInvoke _
+                    | MirInvokeNoPanic _
+                    | MirInvokePanic _
+                    | MirInvokeFailurePanic _
+                    | MirInterfaceInvokeNoPanic _
+                    | MirInterfaceInvoke _
+                    | MirInterfaceInvokePanic _
+                    | MirInterfaceInvokeFailurePanic _
+                    | MirBoxCreate _
+                    | MirSystemBoxAllocate _
+                    | MirListReserve _
+                    | MirSystemListReserve _
+                    | MirSmallListAdd _
+                    | MirSmallListSet _
+                    | MirCheckedBinary _
+                    | MirCheckedBinaryFailure _
+                    | MirCheckedRefCount _
+                    | MirTryResult _
+                    | MirPanic
+                    | MirTrap
+                    | MirGoto _
+                    | MirBranch _
+                    | MirUnreachable -> false))
 
         let changed =
             roots

@@ -56,7 +56,44 @@ module internal BorrowPlaces =
             | Some(AffineConstant left), Some(AffineConstant right) when left <= System.UInt64.MaxValue - right ->
                 Some(AffineConstant(left + right))
             | _ -> None
-        | _ -> None
+        // Every other form, an ineligible or cyclic load included, is no affine index:
+        // an unknown index covers the full range (elementProjection), so it fails closed.
+        | MirLoadLocal _
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
 
     let internal startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
         prefix.Length <= value.Length && List.take prefix.Length value = prefix

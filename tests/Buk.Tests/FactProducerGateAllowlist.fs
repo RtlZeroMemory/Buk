@@ -84,8 +84,7 @@ module internal FactProducerGateAllowlist =
               "readValuePlaces/descriptorReads", 1, delegates ]
         @ inFile
             (mir "BorrowAffine")
-            [ "passedLocalRoot", 1, absent // pre-existing at 1a694005 (same row)
-              "changedArgumentRoots/parameterIndex", 1, fallsBack
+            [ "changedArgumentRoots/parameterIndex", 1, fallsBack
               "changedCallRootsInValue", 1, absent
               "changedRootsAfterTerminator", 1, absent
               "changedRootsInValue", 2, all [ delegates; absent ]
@@ -143,7 +142,7 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "BorrowIssue")
             [ "closureCaptureDependencies/walk", 3, all [ delegates; typeGuarded; fallsBack ]
-              "viewedStep/viewed", 2, all [ absent; fallsBack ] // pre-existing at 1a694005 as viewedPlace/viewed
+              "viewedSteps/viewed", 1, fallsBack // an invoke success that is no checked index reads the call's exclusive result relation
               "collectLoans/storeAt", 1, selects
               "rejectExitScratchBacking", 1, selects
               "loanIssueContext/canonicalDisjointSource", 1, absent
@@ -156,8 +155,7 @@ module internal FactProducerGateAllowlist =
               "carriesImportedLoan/detachedScalar", 1, absent ]
         @ inFile
             (mir "BorrowPlaces")
-            [ "placeWith", 1, all [ fallsBack; absent ] // pre-existing at 1a694005 (same row)
-              "affineValueFor", 1, absent // pre-existing at 1a694005, moved from BorrowAffine
+            [ "placeWith", 1, all [ fallsBack; delegates ] // the element arm delegates to the caller's element resolver
               "isStoredPlace", 1, selects ]
         @ inFile
             (mir "BorrowRecovery")
@@ -165,7 +163,6 @@ module internal FactProducerGateAllowlist =
               "graphEnvironments/capturedEnvironments", 1, delegates
               "changedCapturePlaces", 1, absent
               "containsCallableCall", 1, delegates
-              "storeChangedAt/unknownCaptures", 1, absent // pre-existing at 1a694005 as storesReaching/unknownCaptures
               "valueProducerPoint", 1, fallsBack
               "recoverValue/constructedAggregate", 1, selects
               "stableOwnerSources/resolve", 1, fallsBack
@@ -214,7 +211,6 @@ module internal FactProducerGateAllowlist =
               "retentionConstantIndex/immutable", 1, selects
               "retentionInputsAt", 2, all [ fallsBack; delegates ]
               "mayChangeLocal", 2, selects
-              "rootLocal", 1, absent // pre-existing at 1a694005 (same row)
               "elementRootOf/elementRoots", 2, absent
               "storageView", 1, absent
               "inferFrom/originMode/derived", 2, fallsBack
@@ -306,8 +302,7 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/validCleanupValue", 1, rejects
               "verifyFunction/validExpandedCleanupInstruction", 5, rejects
               "verifyFunction/panicContinuation", 1, delegates
-              "verifyFunction/invokeValues", 1, absent
-              "verifyFunction/resolvedByCopyOnlyCase", 1, absent
+              "verifyFunction/resolvedByCopyOnlyCase", 1, rejects // the owner stays unresolved and is reported
               "verifyFunction/hasUnauthenticatedPanicCall", 1, delegates
               "verifyFunction/hasUncheckedOperation", 1, leaves
               "verifyFunction/verifyFormWithMode/invalidDispatch", 1, accepts
@@ -374,7 +369,7 @@ module internal FactProducerGateAllowlist =
               "owningClosureCandidates", 1, leaves ]
         @ inFile
             (binding "BodyBinding")
-            [ "prepareDefinition/prepareOrdinary/knownBody", 1, absent // pre-existing at 1a694005 as prepareDefinition/prepareOrdinary/adoptsKnownBody/known
+            [ "prepareDefinition/prepareOrdinary/knownBody", 1, fallsBack // no adoption: a call through the local needs a full reading (SEM357)
               "prepareDefinition/prepareOrdinary/bindExpressionCore/placeRoot", 1, fallsBack
               "prepareDefinition/prepareOrdinary/bindStatement/scratchBacking", 1, delegates
               "prepareDefinition/prepareOrdinary/coerceCallableArgument", 2, fallsBack
@@ -633,10 +628,10 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/factFor", 1, absent
               "verifyFunction/validateReconstruction/validate", 3, all [ rejects; delegates ]
               "verifyFunction/collect", 1, absent
-              // pre-existing absent arm at 1a694005 (count 1). The fallsBack arm (PR69, `| _ -> Map.empty`) fails closed:
-              // an unlisted instruction keeps no snapshot facts, so extentValue stops at the snapshot load and an
-              // imported result proof whose extent needed it gets no provenance fact; the reconstruction is rejected.
-              "verifyFunction", 2, all [ absent; fallsBack ]
+              // The fallsBack arm (PR69, `| _ -> Map.empty`) fails closed: an unlisted instruction keeps no
+              // snapshot facts, so extentValue stops at the snapshot load and an imported result proof whose
+              // extent needed it gets no provenance fact; the reconstruction is rejected.
+              "verifyFunction", 1, fallsBack
               "verifyFunction/changes", 1, selects ]
         @ inFile
             (mir "MirAuthority")
