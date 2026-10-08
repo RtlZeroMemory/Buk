@@ -1008,6 +1008,11 @@ module internal TypeDefinitions =
           HasCleanupTarget: TypeId -> bool
           // The source syntaxes that requested an application, inherited ones included.
           RequestSyntaxes: TypeId -> TextRange list
+          // Function and conformance templates with MustDrop-permitted parameters (BF-G3):
+          // their declaration ranges and those parameters.
+          MustDropScopes: (TextRange * Set<TypeId>) list
+          // Box construction sites in source bodies: the payload and the expression.
+          BoxConstructions: (TypeId * TextRange) list
           Describe: TypeId -> string }
 
     // RS3: whether a type has a finite value, as a formula over other types.
@@ -1191,16 +1196,18 @@ module internal TypeDefinitions =
 
                 $" through {first.Member} ({types})"
 
-        let obligation (members: Set<TypeId>) (starts: RecursiveObligationStep list) =
+        let obligationWith (permitted: Set<TypeId>) (members: Set<TypeId>) (starts: RecursiveObligationStep list) =
             OwnershipObligations.recursiveStorageObligation
                 facts.IsUnbounded
                 (fun typeId -> BuiltinTypes.tryIdentity facts.Builtins typeId |> Option.isSome)
-                facts.HasCleanupTarget
+                (fun typeId -> permitted.Contains typeId || facts.HasCleanupTarget typeId)
                 (fun typeId -> members.Contains(redirect typeId))
                 (fun typeId -> Map.tryFind typeId facts.Definitions)
                 (fun typeId -> Map.tryFind typeId facts.FixedArrays |> Option.map _.ElementTypeId)
                 facts.Builtins.Allocator
                 starts
+
+        let obligation = obligationWith Set.empty
 
         let ownMembers typeId =
             match Map.tryFind typeId facts.Definitions with
@@ -1212,6 +1219,9 @@ module internal TypeDefinitions =
                          Type = array.ElementTypeId }
                       : RecursiveObligationStep) ]
                 | None -> []
+
+        // The storage-recursive components (no inline-only cycle), by member.
+        let storageComponent = Dictionary<TypeId, TypeId list>()
 
         for members in components do
             let memberSet = Set.ofList members
@@ -1251,6 +1261,9 @@ module internal TypeDefinitions =
                                 $"type '{name}' has recursive value layout{through}; store the recursive member through Box, List or OwnedArray"
                         )
                 else
+                    for member' in members do
+                        storageComponent[member'] <- members
+
                     let reportedDeclarations = HashSet<TypeId>()
 
                     for typeId, name, range in memberDeclarations do
@@ -1305,6 +1318,71 @@ module internal TypeDefinitions =
                                 $"recursive type {names} has no finite value: every value would contain another through its own storage; make the recursion optional with Option[Box[...]] or a collection"
                         )
                     | _ -> ()
+
+        // RS2's template rule: in a function or conformance template whose `T` may carry a
+        // cleanup obligation, a collection payload and a Box construction would reclaim
+        // implicitly, so a storage-recursive component they reach must stay obligation-free
+        // with `T` counted as a root. Every other position (a local or parameter of the
+        // recursive type, IntoInner, conformance heads, Look-only derived methods) disposes
+        // explicitly under the existing MustDrop rules.
+        let scopeOf (syntax: TextRange) =
+            facts.MustDropScopes
+            |> List.filter (fun (range, _) ->
+                range.Start <= syntax.Start
+                && syntax.Start + syntax.Length <= range.Start + range.Length)
+            |> List.sortBy (fun (range, _) -> range.Length)
+            |> List.tryHead
+            |> Option.map snd
+
+        let reachedObligation (permitted: Set<TypeId>) payload =
+            let visited = HashSet<TypeId>()
+            let pending = Queue<TypeId>([ redirect payload ])
+            let mutable found = None
+
+            while found.IsNone && pending.Count > 0 do
+                let current = pending.Dequeue()
+
+                if visited.Add current then
+                    match storageComponent.TryGetValue current with
+                    | true, members ->
+                        let memberSet = Set.ofList members
+
+                        found <-
+                            members
+                            |> List.tryPick (fun member' -> obligationWith permitted memberSet (ownMembers member'))
+                    | _ -> ()
+
+                    for edge in edges current do
+                        pending.Enqueue edge.Target
+
+            found
+
+        let templateReport (syntax: TextRange) (subject: string) payload =
+            match scopeOf syntax with
+            | Some permitted when not permitted.IsEmpty && not (reportedSyntaxes.Contains syntax) ->
+                match reachedObligation permitted payload with
+                | Some(root, path) ->
+                    reportedSyntaxes.Add syntax |> ignore
+
+                    errors.Add(
+                        diagnostic
+                            "SEM150"
+                            facts.Tree
+                            syntax
+                            $"{subject} in a template whose type parameter may carry a cleanup obligation would reclaim recursive storage implicitly, and that storage carries {describeRoot root}{describePath path}; recursive storage must be obligation-free"
+                    )
+                | None -> ()
+            | _ -> ()
+
+        for KeyValue(typeId, application) in facts.Applications do
+            match application.Template, application.Arguments with
+            | BuiltinTemplate(BuiltinList | BuiltinOwnedArray | BuiltinSmallList), payload :: _ ->
+                for syntax in application.Requests do
+                    templateReport syntax $"collection '{facts.Describe typeId}'" payload
+            | _ -> ()
+
+        for payload, syntax in facts.BoxConstructions do
+            templateReport syntax $"constructing 'Box[{facts.Describe payload}]'" payload
 
         errors
         |> Seq.sortBy (fun problem -> problem.Range |> Option.map _.Start |> Option.defaultValue -1)

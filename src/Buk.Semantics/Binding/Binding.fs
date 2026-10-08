@@ -1087,7 +1087,8 @@ module Binding =
                         |> Set.ofList
 
                     // RS1-RS3 (RECURSIVE-STORAGE-001): recursive types at the declarations and
-                    // request syntaxes of this package.
+                    // request syntaxes of this package. Declarations are checked here; body
+                    // requests and Box constructions are checked again after body binding.
                     let cleanupOwners =
                         Seq.concat [ headers :> seq<FunctionHeader>; importedHeaders; importedTemplateHeaders ]
                         |> Seq.filter _.IsCleanup
@@ -1099,48 +1100,58 @@ module Binding =
                         | true, { Template = DeclaredTemplate template } -> Some template
                         | _ -> None
 
-                    errors.AddRange(
-                        TypeDefinitions.recursiveTypeProblems
-                            { Tree = tree
-                              Builtins = builtins
-                              Definitions = definitionsById
-                              FixedArrays = fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq
-                              Applications = applicationsById
-                              TemplateParameters =
-                                templates
-                                |> List.map (fun template ->
-                                    template.Definition.TypeId, template.Parameters |> List.map _.TypeId)
-                                |> Map.ofList
-                              ConstantParameter =
-                                fun typeId ->
-                                    match SemanticTypeCatalog.tryConstantArgument typeCatalog typeId with
-                                    | Some { Term = { Expression = ScalarParameter parameter } } -> Some parameter
-                                    | _ -> None
-                              Declarations =
-                                allDefinitions
-                                |> List.map (fun (header, definition) -> header.TypeId, header.Name, definition.Origin)
-                              LocalTypes = names.LocalTypeIds |> Set.ofSeq
-                              IsUnbounded =
-                                fun typeId ->
-                                    genericParameterIds.Contains typeId
-                                    || declarationState.GrowingApplications.Contains typeId
-                                    || (match applicationsById.TryGetValue typeId with
-                                        | true, { Template = ParameterTemplate _ | AssociatedTemplate _ } -> true
-                                        | _ -> false)
-                              HasCleanupTarget =
-                                fun typeId ->
-                                    cleanupOwners.Contains typeId
-                                    || (ownerTemplate typeId |> Option.exists cleanupOwners.Contains)
-                              RequestSyntaxes =
-                                fun typeId ->
-                                    typeId :: InstantiationGrowth.ancestors declarationState.TypeGrowth typeId
-                                    |> List.collect (fun demander ->
-                                        match applicationsById.TryGetValue demander with
-                                        | true, application -> application.Requests
-                                        | _ -> [])
-                                    |> List.distinct
-                              Describe = DeclarationCompletion.typeDisplay declarationState }
-                    )
+                    let recursiveTypeFacts definitions boxConstructions : TypeDefinitions.RecursiveTypeFacts =
+                        { Tree = tree
+                          Builtins = builtins
+                          Definitions = definitions
+                          FixedArrays = fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq
+                          Applications = applicationsById
+                          TemplateParameters =
+                            templates
+                            |> List.map (fun template -> template.Definition.TypeId, template.Parameters |> List.map _.TypeId)
+                            |> Map.ofList
+                          ConstantParameter =
+                            fun typeId ->
+                                match SemanticTypeCatalog.tryConstantArgument typeCatalog typeId with
+                                | Some { Term = { Expression = ScalarParameter parameter } } -> Some parameter
+                                | _ -> None
+                          Declarations =
+                            allDefinitions
+                            |> List.map (fun (header, definition) -> header.TypeId, header.Name, definition.Origin)
+                          LocalTypes = names.LocalTypeIds
+                          IsUnbounded =
+                            fun typeId ->
+                                genericParameterIds.Contains typeId
+                                || declarationState.GrowingApplications.Contains typeId
+                                || (match applicationsById.TryGetValue typeId with
+                                    | true, { Template = ParameterTemplate _ | AssociatedTemplate _ } -> true
+                                    | _ -> false)
+                          HasCleanupTarget =
+                            fun typeId ->
+                                cleanupOwners.Contains typeId
+                                || (ownerTemplate typeId |> Option.exists cleanupOwners.Contains)
+                          RequestSyntaxes =
+                            fun typeId ->
+                                typeId :: InstantiationGrowth.ancestors declarationState.TypeGrowth typeId
+                                |> List.collect (fun demander ->
+                                    match applicationsById.TryGetValue demander with
+                                    | true, application -> application.Requests
+                                    | _ -> [])
+                                |> List.distinct
+                          MustDropScopes =
+                            headers
+                            |> Seq.choose (fun header ->
+                                let permitted = GenericBounds.mustDropSubjects header.Constraints
+
+                                if permitted.IsEmpty then
+                                    None
+                                else
+                                    Some(header.Syntax.Range, permitted))
+                            |> Seq.toList
+                          BoxConstructions = boxConstructions
+                          Describe = DeclarationCompletion.typeDisplay declarationState }
+
+                    errors.AddRange(TypeDefinitions.recursiveTypeProblems (recursiveTypeFacts definitionsById []))
 
                     let definitionsById =
                         (definitionsById |> Map.toList)
@@ -1667,6 +1678,38 @@ module Binding =
                                       |> Seq.map DeclarationContracts.definitionForErased ]
                                 |> Seq.map (fun definition -> definition.TypeId, definition)
                                 |> Map.ofSeq
+
+                            // RS2 after body binding: applications that bodies requested, and the
+                            // template rule's Box constructions in template bodies.
+                            let boxConstructions =
+                                Seq.append functions (functionTemplates |> Seq.map _.Function)
+                                |> Seq.collect (fun function' ->
+                                    let pending =
+                                        Stack<BoundExpression>(
+                                            function'.Body.Statements |> List.collect BoundFlow.statementExpressions
+                                        )
+
+                                    let found = ResizeArray<TypeId * TextRange>()
+
+                                    while pending.Count > 0 do
+                                        let expression = pending.Pop()
+
+                                        match expression.Kind with
+                                        | BoundBoxCreate(payload, _, _) when
+                                            not (SyntheticOrigin.isSynthetic expression.Origin)
+                                            ->
+                                            found.Add((payload, expression.Origin))
+                                        | _ -> ()
+
+                                        for child in BoundFlow.expressionChildren expression do
+                                            pending.Push child
+
+                                    found :> seq<_>)
+                                |> Seq.toList
+
+                            errors.AddRange(
+                                TypeDefinitions.recursiveTypeProblems (recursiveTypeFacts definitionsById boxConstructions)
+                            )
 
                             let closureEnvironmentTemplates =
                                 Seq.append

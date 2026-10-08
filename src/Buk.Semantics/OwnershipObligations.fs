@@ -600,8 +600,10 @@ module OwnershipObligations =
 
     /// RS2: whether recursive storage reaches an obligation root, and the first member path
     /// to one. Unlike `classifyType`, the walk descends into storage payloads, a back edge
-    /// (a type already walked) contributes nothing, `isUnbounded` types (type parameters,
-    /// which callers check at their applications) are not roots, an erased interface owner
+    /// (a type already walked) contributes nothing, `isCleanupRoot` types (exact `@cleanup`
+    /// owners, and a template's MustDrop-permitted parameters where the template rule asks)
+    /// are roots, other `isUnbounded` types (type parameters, which callers check at their
+    /// applications) are not, an erased interface owner
     /// other than the builtin `Allocator` is a root, and only a missing definition or an
     /// exhausted walk is unproven. `stop` types are reported on their own and not entered.
     /// Breadth first from each start in order, so the path names the first member that
@@ -609,7 +611,7 @@ module OwnershipObligations =
     let recursiveStorageObligation
         (isUnbounded: TypeId -> bool)
         (isBuiltinValue: TypeId -> bool)
-        (hasCleanupTarget: TypeId -> bool)
+        (isCleanupRoot: TypeId -> bool)
         (stop: TypeId -> bool)
         (tryDefinition: TypeId -> SemanticTypeDefinition option)
         (tryFixedArrayElement: TypeId -> TypeId option)
@@ -638,6 +640,8 @@ module OwnershipObligations =
                     let root, members =
                         if nodes > maxNodes || edges > maxEdges then
                             Some RecursiveObligationRoot.Unproven, []
+                        elif isCleanupRoot current then
+                            Some RecursiveObligationRoot.MustDrop, []
                         elif isUnbounded current || current = allocator then
                             None, []
                         else
@@ -648,8 +652,7 @@ module OwnershipObligations =
                                 | WeakType _ -> Some RecursiveObligationRoot.SharedClaim, []
                                 | CallableType _ -> Some RecursiveObligationRoot.Callable, []
                                 | ErasedInterfaceType _ -> Some RecursiveObligationRoot.ErasedInterface, []
-                                | _ when definition.MustDropRoot || hasCleanupTarget current ->
-                                    Some RecursiveObligationRoot.MustDrop, []
+                                | _ when definition.MustDropRoot -> Some RecursiveObligationRoot.MustDrop, []
                                 | _ -> None, recursiveStorageMembers definition
                             | None ->
                                 match tryFixedArrayElement current with

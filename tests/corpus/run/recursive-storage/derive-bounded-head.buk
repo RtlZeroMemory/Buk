@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS2 boundary, RS5): a derived conformance of a recursive Chain[T] carries the generator's
+// T: MustDrop permission row on its head; the Look-only derived method is admitted and used at an enum.
+module Main;
+import Std.Kernel.{Eq, Ord};
+
+@derive(Ord)
+enum Tag { A, B }
+
+@derive(Eq)
+union Chain[T] { Nil, Cons(T, Box[Chain[T]]) }
+
+func Build(count: i32, tag: Tag, in storage: Allocator): Chain[Tag]
+{
+    if count == 0 { return .Nil; }
+    return .Cons(tag, Box[Chain[Tag]].Create(Build(count - 1, tag)) catch { _ => panic, });
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let left = Build(3, Tag.A);
+    let same = Build(3, Tag.A);
+    let other = Build(3, Tag.B);
+    if left != same { return 1; }
+    if left == other { return 2; }
+    return 42;
+}
