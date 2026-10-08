@@ -40,3 +40,26 @@ separates exercised repairs, unverified changes, missing EL1 functionality,
 evidence gaps, assigned dependencies and preserved failed runs. This supersedes
 the worker's earlier REVIEWED/READY pause for this interim PR only; it supplies
 no S3 or final review clearance.
+
+## Delivered (PR69, 8 October 2026)
+
+The [completion matrix](../assessments/borrow-precision-closeout-001/completion-matrix.md)
+records every repair with its owner, its regressions and the executed runs, and
+`manifest.json` gives all 74 census rows and the eight umbrella requirements a
+disposition with evidence. [CALLABLE-IDENTITY-EL1-001](CALLABLE-IDENTITY-EL1-001.md)
+and the SEM151 part of [EDGE-RECLAIM-001](EDGE-RECLAIM-001.md) landed with this
+slice. Rows this slice does not close are gated on queued follow-ups, each pinned
+at today's diagnostic:
+- [FIELD-STORE-LOAN-001](FIELD-STORE-LOAN-001.md): views stored into fields of
+  local holders (six rows, SEM351);
+- [REPLACE-RESULT-BACKING-001](REPLACE-RESULT-BACKING-001.md): Replace results that
+  follow the prior payload (two exchange rows, SEM202, accepted for soundness);
+- [BORROW-PRECISION-SURVIVORS-001](BORROW-PRECISION-SURVIVORS-001.md): flow-sensitive
+  write-token reach (rr21);
+- [DIAG-INLINE-ORIGIN-001](DIAG-INLINE-ORIGIN-001.md): the diagnostic columns that
+  BA13 inline lowering moved;
+- the existing failure-root algebra (BA8) and RR15 gates.
+
+The decisions taken here are BP-SCRATCH-EXIT, BP-CAPTURE-INHERIT,
+BP-VIEW-ALIAS-RETENTION, BP-FIELD-STORE-CALL, BP-PRODUCED-RANGE, BP-NESTED-STORAGE
+and BP-REPLACE-RECEIVER in the decision log.

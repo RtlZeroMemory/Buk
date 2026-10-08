@@ -1,7 +1,7 @@
 // corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-exit: 0
-// z5 (BA10): a binding out of a var holder's field is an exclusive alias, so a mutating member through it is valid.
+// expect-exit: 5
+// z5 (BA10): a binding out of a var holder's field is an exclusive alias, so a mutating member through it is valid; the holder observes the write (5).
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.{BoundsError};
@@ -12,4 +12,4 @@ struct PH { P: OwnedArray[i32]; }
 @move_only struct Tok { V: i32; }
 struct FH { F: Option[[Tok; 2]]; }
 func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
-export func Main(in storage: Allocator): i32 { var h = H { A: .Some(Make(in: storage)) }; var n: i32 = 0; if h.A is .Some(a) { a.Set(0, 5) catch { _ => trap, }; } return n; }
+export func Main(in storage: Allocator): i32 { var h = H { A: .Some(Make(in: storage)) }; var n: i32 = 0; if h.A is .Some(a) { a.Set(0, 5) catch { _ => trap, }; } if h.A is .Some(b) { n = Head(b.AsSpan()); } return n; }

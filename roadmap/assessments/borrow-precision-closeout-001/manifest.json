@@ -1352,7 +1352,7 @@
   "requirementDispositions": {
     "RELATION-ANY-SOURCE-002 complete surviving scope": "done for the PR69 groups 1-2 rows (view, field, container, callback propagation; retention targets); field stores of places dependency(FIELD-STORE-LOAN-001); Replace result relation dependency(REPLACE-RESULT-BACKING-001)",
     "CALLABLE-IDENTITY-EL1-001 complete acceptance": "done: completion-matrix EL1 section, Category=CallableIdentity and the el1-* corpus rows",
-    "EDGE-RECLAIM-001 remaining scope": "done for the PR69 nested storage/pattern reclamation rows (er01, extraction loop/Panic cells, FromList boundaries); SEM151 part stays with EDGE-RECLAIM-001",
+    "EDGE-RECLAIM-001 remaining scope": "done: the SEM151 feature landed here (decision BP-NESTED-STORAGE; EDGE-RECLAIM-001 is marked landed). Nested storage scopes reclaim at their MirStorageDead end; RuntimeCancellationTests `Box payload storage owners reclaim payload and Box exactly once` (nested-if-let), run/borrow-precision/nested-let-box-in-loop and generic-holder-of-box, er01 accepts 42, and the extraction loop/Panic and FromList cells. Evidence gap: no native counters yet for storage bound in match, catch and `is` arms",
     "FR07 callable overwrite": "done: run/borrow-precision/callable-overwrite and the callable-result-* corpus",
     "FR08 scalar nested argument": "done: f09 census ok; scalar-nested-argument corpus",
     "FR25 indexed-field place": "done: i13 census ok; run/borrow-precision/fr25-span-of-nested-array-element and its write negative",

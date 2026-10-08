@@ -198,29 +198,36 @@ Open: rerun the full selection once on 6831f39f (or later), then `check`.
 
 ## Handoff items and umbrella requirements
 
+Updated by generation 6 (8 October 2026). The full affected selection `b7c605fa`
+(HS3 merged) and the generation-6 runs below are the executed evidence; the eight
+umbrella requirements are reconciled in `manifest.json` `requirementDispositions`.
+
 | Item | Disposition |
 | --- | --- |
-| Combined PR66 semantic merge (291 rows) | implemented-unverified: 291/291 pass in run 0f310742 |
-| Literal versus copied closure classification | implemented-unverified; the closure corpus rows pass in run 87f0caf0 |
-| New corpus and older controls | done for closure-write-token-one-capture (7) and exchange-old-payload-backing (42) in run 87f0caf0 |
-| Old-payload inference source-free counterpart | open |
-| Normalization budget preservation | open (not rerun) |
-| Formatting and check at the final snapshot | open |
-| Six-group manifest census (74 rows) | open; corpus regressions come first, per the coordinator's ordering |
-| EL1 barriers, migration, member recipes, future generic construction | implemented-unverified; see "EL1 (CALLABLE-IDENTITY-EL1-001)" below |
-| RE6 mutable callable adoption and the SB7 migration | RE6 implemented-unverified (below). SB7: lib/ and dogfood/ carry no relation annotation on a callable type. The 14 callable-type annotations in tests/corpus are each the subject of their case (explicit-spelling controls, generic contracts with no reading, shared-on-writable negatives), so none was removed. The callables.md limitation paragraph is replaced by the identity rule |
-| Callback counters, extraction loop/Panic, hostile Discharged, Upgrade/Weak order, recursive reader charging, index sibling cells | open |
-| Final truth and publication | open |
-| Umbrella requirements: RELATION-ANY-SOURCE-002, EL1, EDGE-RECLAIM-001, FR07, FR08, FR25, BA13, DIAG-003 | open; FR25 and BA13 have the partial evidence above |
+| Combined PR66 semantic merge (291 rows) | done: the 291 rows pass in run 0f310742 and in the full affected selection b7c605fa |
+| Literal versus copied closure classification | done: SharedDowngradeTests `copied prior closure and fresh closure keep distinct capture authorities` and the closure controls (scope-body-captures-view-and-change-source, structured-callback-scope-view-and-change-source, two-closures-capture-view-and-change-source, argument-closure-consumed-by-inner-call, closure-copy-capture-snapshot) pass in b7c605fa |
+| New corpus and older controls | done: closure-write-token-one-capture (7) passes. exchange-old-payload-backing moved to fail/borrow-precision (SEM202 @16:5) under the 8 October ruling (K22); see the next row |
+| Old-payload inference source-free counterpart | dependency(REPLACE-RESULT-BACKING-001): the concrete borrowed-payload inference it would mirror is now conservative SEM202 (BP-VIEW-ALIAS-RETENTION); the follow-up owns the precise relation and its source-free cell. BorrowRelationNativeTests `concrete view exchange returns old backing separately from incoming retention` (mutateOld True and False) pass in b7c605fa with the pinned SEM202 |
+| Normalization budget preservation | done: SummaryProductionTests `constant-sensitive applications retain visits after nonforwarding components` passes in b7c605fa; no limit was raised |
+| Formatting and check at the final snapshot | done at the final candidate (generation 6): `format`, then one `check` |
+| Six-group manifest census (74 rows) | done: every row carries a disposition and evidence in `manifest.json`; census-g6-head below |
+| EL1 barriers, migration, member recipes, future generic construction | done: see "EL1 (CALLABLE-IDENTITY-EL1-001)"; Category=CallableIdentity (4 facts), BorrowRelationTests `callable identity completion merges recursive readings and every structural parent` (both orders) and the el1-* corpus pass in b7c605fa |
+| RE6 mutable callable adoption and the SB7 migration | done: the RE6 corpus (el1-callable-mutable-local-adopted, el1-callable-var-adopts-change-closure, el1-callable-var-adopted-other-contract, el1-callable-var-adopted-loans-sources) passes in b7c605fa. SB7: lib/ and dogfood/ carry no relation annotation on a callable type. The 14 callable-type annotations in tests/corpus are each the subject of their case (explicit-spelling controls, generic contracts with no reading, shared-on-writable negatives), so none was removed. The callables.md limitation paragraph is replaced by the identity rule |
+| Callback counters, extraction loop/Panic, hostile Discharged, Upgrade/Weak order, recursive reader charging, index sibling cells | done: RuntimeCancellationTests `callback stored view keeps its source through every completion and frees each owner once` (modes 0-3), `consumed storage extraction in a loop discharges each iteration once` and `... discharges once on a controlled Panic` (fromList True/False); MustDropUseTests `an advertised Discharged disposition without its exact cleanup registration is rejected` (4 cells); SharedWeakTests `source-free Upgrade publishes Parameter0 backing that every consumer phase reads`; SummaryProductionTests `recursive contract inference charges the owner budget and fails closed on exhaustion`; all pass in b7c605fa |
+| Final truth and publication | truth: the four new ledger evidence IDs map to exact passing test names in `evidence-claims.json`; publication (reviews, S3, land) belongs to the coordinator |
+| Umbrella requirements: RELATION-ANY-SOURCE-002, EL1, EDGE-RECLAIM-001, FR07, FR08, FR25, BA13, DIAG-003 | done or gated as recorded in `manifest.json` `requirementDispositions`: RELATION-ANY-SOURCE-002 done for the PR69 rows, with dependency(FIELD-STORE-LOAN-001) and dependency(REPLACE-RESULT-BACKING-001); EL1 done; EDGE-RECLAIM-001 done (pattern-arm native counters remain an evidence gap); FR07, FR08, FR25 and BA13 done; DIAG-003 done for the duplicate-location rows, with the columns owned by DIAG-INLINE-ORIGIN-001 |
 
 ## Defects found on PR66 main
 
 These are outside the regression set.
 
 - The `let k = KeepP(take p); return k.Span;` variant of aggregate-edges-copybound-sibling
-  fails MIR032 with the PR66 bukc.
-- The same program without `requires T: Copy` fails MIR046 ("owned invoke result requires
-  one immediate disposition") with the PR66 bukc.
+  fails MIR032 with the PR66 bukc. Fixed in PR69 (group 5, b1c64ce9): a returned write
+  token of a holder whose exit reclaims storage is a move (BF-G4A); regressions
+  fail/memory-safety/write-token-return-partial-owner and -partial-local.
+- The same program without `requires T: Copy` failed MIR046 ("owned invoke result requires
+  one immediate disposition") with an earlier PR66 bukc; it no longer reproduces there (it
+  is MIR032 too) and is covered by the same fix.
 
 ## EL1 (CALLABLE-IDENTITY-EL1-001)
 
