@@ -259,33 +259,49 @@ calls, 0 unmarked receivers, 0 unmarked providers; rerun on the final branch (`g
 
 ## Evidence
 
-- **Final focused branch run** (tree of `2c36e71d`, the merge `2eccbb82` plus docs and one
-  test field rename; built and granted): run `ac15cf99`, 2045 results, 1889 passed, 156
-  failed (the earlier run `6c4e7860` at `2eccbb82` gave the same counts and the same
-  failures). The selection: the callable-env-drop, closure-environment, panic-edge,
-  borrow-fix-g12, store-reclaim and memory-safety-003 corpus dirs, and the F# classes
-  MirAsync, MirBorrow, MirVerifier, SemanticClosure, NativeCallable, ClosureContext,
-  SemanticFoundation*, CheckedArithmeticNative, ResidualCaptureNative, Projection*,
-  OwnershipAgreement, BlockClosure, Backend, FactProducerGate, SourceSyntax,
-  RuntimeCancellation, Ffi, ThreadNativeFixture, CallableIdentity, MustDropUse,
-  SemanticExplanation. Every test of the evidence plan passed (`evidence_claims.py` over
-  `ac15cf99`, no problem), including the renamed MirVerifierTests "constructor capture
-  transfer must follow call operands".
-- **Base comparison** (`ced-base-6f4e` = integration `6f4e3550`, built and granted, the same
-  selection plus `closure-obligation/`): run `e3e7900c`, 1872 results, 156 failed. Every one
-  of the branch's 156 failures fails on the base under the same key (corpus case path, or
-  the full F# test name) with the same diagnostic IDs at the same positions; no test fails
-  on the branch only, and no base failure passes on the branch. They are 152 C19 SEM416
-  failures (FfiTests 41, NativeCallableTests 25, SemanticFoundationTests 20,
-  MirVerifierTests 8, RuntimeCancellationTests 8, BlockClosureTests 7,
-  SemanticExplanationTests 7, ThreadNativeFixtureTests 6, BackendTests 4, MustDropUseTests
-  4, ProjectionExecutionTests 4, SemanticFoundationGenericTests 4, CheckedArithmeticNative 3,
-  ProjectionHostileTests 3, SemanticFoundationOwnershipTests 3, the three g12 cells,
-  AsyncExecutionTests 1, ResidualCaptureNativeTests 1) and four other base failures
-  (OwnershipAgreementTests "the copy scalar set is the scalar identities of the table";
-  SemanticFoundationGenericTests "using selection has no local fallback or ambiguity", three
-  rows). Classifier: scratchpad `g5classify.py`; per-failure record
-  `.buk/impl-evidence/base-comparison-6f4e.tsv` (ignored).
+- **Broad READY selection** (review s3 N1; one run per side, no full suite). Scope: the corpus
+  dirs callable-env-drop, closure-environment, panic-edge, borrow-fix-g12, store-reclaim,
+  memory-safety-003, memory-safety, borrow-fix-g1c* (g1c and g1c2) and borrow-fix-g5b; the
+  F# classes of the focused selection (MirAsync, MirBorrow, MirVerifier, SemanticClosure,
+  NativeCallable, ClosureContext, SemanticFoundation*, CheckedArithmeticNative,
+  ResidualCaptureNative, Projection*, OwnershipAgreement, BlockClosure, Backend,
+  FactProducerGate, SourceSyntax, RuntimeCancellation, Ffi, ThreadNativeFixture,
+  CallableIdentity, MustDropUse, SemanticExplanation) and the Phase A-migrated classes
+  ThreadSpawnNative, ThreadCaptureCleanupNative, ThreadScopeNative,
+  ThreadScopeCaptureNative, ThreadCrossing, ThreadBoundary, ThreadResultNative,
+  RuntimeScope* (RuntimeScopeTests, RuntimeScopeNativeTests, RuntimeScopeDirectNativeTests)
+  and NativeExecution; the base adds `closure-obligation/`.
+  - Branch `9a605132` (built and granted): run `fb4a4e24`, 4272 results, 3873 passed, 399
+    failed. Base `ced-base-6f4e` (integration `6f4e3550`): run `57fbbf78`, 4092 results,
+    3693 passed, 399 failed.
+  - Keyed exactly (a failed corpus case by the full path in its message, so xUnit's
+    50-character truncation cannot merge two cases; an F# result by its full name): every
+    one of the branch's 399 failures fails on the base with the same diagnostic IDs at the
+    same positions; **0 branch-only failures**, and no base failure passes on the branch.
+    They are 395 C19 SEM416 failures (memory-safety corpus 164, the F# Thread and Runtime
+    native classes, FfiTests 41, NativeCallableTests 25, SemanticFoundationTests 20, ...)
+    and four other base failures (OwnershipAgreementTests "the copy scalar set is the scalar
+    identities of the table"; SemanticFoundationGenericTests "using selection has no local
+    fallback or ambiguity", three rows). Classifier scratchpad `g5classify2.py`;
+    record `.buk/impl-evidence/base-comparison-broad-6f4e.tsv` (ignored).
+  - The first branch run of this selection (`8c1d65e4`, at `c484e6c8`) had two branch-only
+    failures, both re-oracled (migration rows): `view-write-callable-obligation-set` and
+    `g1b-rv-body-take-list-child-look` (with its borrow-matrix mirror).
+  - Borrow-matrix mirrors (`tools/borrow-matrix.ps1 run -Path` over g1a, g1b, g1c, g1c2,
+    g2c2, g5b, evidence and g12; 219 cases a side): base `.buk/borrow-matrix/ced-g5-base`
+    (in `ced-base-6f4e`) and branch `.buk/borrow-matrix/ced-g5-branch`, both ok 115,
+    false-rejection 51, wrong-diagnostic 50, unsupported 1, stale-known-failure 2. Every
+    case has the same class, outcome and exit on both sides; one case differs in its
+    diagnostics, `g1b/rv-body-take-list-child-look` (SEM206 + SEM144 on base, SEM206 +
+    SEM416 on the branch, `ok` on both under its re-oracled verdict).
+  - evidenceClaims regenerated from `fb4a4e24` (`.buk/impl-evidence/evidence-claims.json`;
+    `evidence_claims.py` exit 0, every named test passed): storage-reclaim-corpus 46,
+    must-drop-corpus 17, rejections-corpus 67, exactly-once-exits-windows 40,
+    must-drop-cleanup-windows 4, verifier-tripwires 12, source-free-permission-windows 5;
+    std.advanced-concurrency 5, std.async-core 1; state 86.
+- **Focused READY run** (before the READY review; tree of `2c36e71d`): branch run
+  `ac15cf99`, 2045 results, 156 failed, against base run `e3e7900c`, 1872 results, 156
+  failed: 0 branch-only failures (the broad selection above supersedes it).
 - **Earlier comparisons.** Phase B core `4fa675f0` against `ced-base-3e1d`: 0 branch-only
   failures (compare.py, compare_corpus.py). After the A33 merge (run `db368346`): one
   branch-only failure, FactProducerGateTests "borrow functions stay within the size
