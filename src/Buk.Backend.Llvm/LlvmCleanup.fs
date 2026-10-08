@@ -247,6 +247,11 @@ module internal LlvmCleanup =
                 capacity
                 (builder.BuildExtractValue(value, 1u, "reclaim_inline_count"))
                 (builder.BuildExtractValue(value, 0u, "reclaim_inline_owner_storage"))
+        // A SmallList iterator holds its SmallList, whose count is the elements not yet
+        // moved out (Next removes the first), so its remaining elements are reclaimed as the
+        // SmallList's (RS7).
+        | Some { Kind = MirSmallListIterator representation } when requiresChild representation ->
+            dischargeChild representation (builder.BuildExtractValue(value, 0u, "reclaim_iterator_owner"))
         | Some { Kind = MirStruct; Fields = fields }
         | Some { Kind = MirViewStruct
                  Fields = fields }

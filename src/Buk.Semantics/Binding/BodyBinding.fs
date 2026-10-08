@@ -1944,8 +1944,9 @@ module internal BodyBinding =
 
             // RS2's suspension position (amendment K42): the owned bindings still available
             // at a suspension point stay in the frame that a cancellation reclaims. Look and
-            // Change parameters, views, field aliases and the bindings of frames enclosing a
-            // closure body are not that frame's to reclaim.
+            // Change parameters, views, field aliases, a match subject that the arm's pattern
+            // bindings represent (they hold its ownership) and the bindings of frames
+            // enclosing a closure body are not that frame's to reclaim.
             let recordSuspensionHolds range =
                 let lent =
                     parameters @ bodyState.BodyParameters
@@ -1959,6 +1960,7 @@ module internal BodyBinding =
                         && not local.Borrowed
                         && not (lent.Contains local.Id)
                         && not (bodyState.FieldAliases.Contains local.Id)
+                        && not (bodyState.RepresentedPatternSubjects.Contains local.Id)
                         && not (bodyState.EnclosingFrameLocals.Contains local.Id)
                     then
                         moduleState.SuspensionHolds.Add((local.Type, name, range))

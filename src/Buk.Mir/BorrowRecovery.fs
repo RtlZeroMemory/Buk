@@ -1037,6 +1037,47 @@ module internal BorrowRecovery =
         not repeated
 
     // The field value a product holds on a selected path, with the rest of the path.
+    // The type at a selection with Box payloads transparent, as the recovery's selections
+    // are (a Box adds no place projection).
+    let rec private payloadTypeAt
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        (projections: PlaceProjection list)
+        =
+        match Map.tryFind typeId typeDefinitions, projections with
+        | Some { Kind = MirBox payload }, _ :: _ -> payloadTypeAt typeDefinitions fixedArrays payload projections
+        | _, [] -> Some typeId
+        | _, projection :: rest ->
+            typeAtPlace typeDefinitions fixedArrays typeId [ projection ]
+            |> Option.bind (fun next -> payloadTypeAt typeDefinitions fixedArrays next rest)
+
+    // A definition cycle through a recursive type (a loop that follows `cursor = node.Next`)
+    // comes back to a load already on the walk with its selection extended by the cycle's
+    // path, again on every turn, so the walk would not end. Such an extension leads from the
+    // local's type back to that type, which only storage recursion allows (RS5); a
+    // non-recursive revisit with a longer selection ends by itself and is not one.
+    let private growthCycle
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (visiting: Set<PointId * LocalId * PlaceProjection list>)
+        at
+        local
+        localType
+        (selection: PlaceProjection list)
+        =
+        visiting
+        |> Set.exists (fun (point, root, visited) ->
+            point = at
+            && root = local
+            && selection.Length > visited.Length
+            && List.skip (selection.Length - visited.Length) selection = visited
+            && payloadTypeAt
+                typeDefinitions
+                fixedArrays
+                localType
+                (List.take (selection.Length - visited.Length) selection) = Some localType)
+
     let private selectedProductField (fields: (FieldId * MirValue) list) selection =
         match selection with
         | FieldProjection field :: rest ->
@@ -1123,7 +1164,10 @@ module internal BorrowRecovery =
                     | Some(Some(rest, nested)) -> resolve visiting at fallback rest nested
                     | Some None -> Some []
                     | None -> None
-                | MirLoadLocal local when not (Set.contains (at, local, selection) visiting) ->
+                | MirLoadLocal local when
+                    not (Set.contains (at, local, selection) visiting)
+                    && not (growthCycle typeDefinitions context.Boundary.FixedArrays visiting at local value.Type selection)
+                    ->
                     let source =
                         { Root = local
                           Projections = selection }
@@ -2010,6 +2054,10 @@ module internal BorrowRecovery =
         | Some _, paths when paths <> [ [] ] && not paths.IsEmpty ->
             for path in paths do
                 push (value, prefix @ path, selection @ path)
+        // A growing cycle through a recursive type is cut where it returns: the load is its
+        // own origin, as for reaching definitions the graph cannot name.
+        | Some at, _ when growthCycle typeDefinitions context.Boundary.FixedArrays visiting at local value.Type selection ->
+            found.Add(value, prefix, selection, recoveredAt fallback (Some at))
         | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
             let definitions, unknown, incoming, mutations, _ =
                 storesReaching recovery.Graph at local selection

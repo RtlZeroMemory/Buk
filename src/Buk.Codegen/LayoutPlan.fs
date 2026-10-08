@@ -671,6 +671,8 @@ module internal LayoutPlanning =
         | Some { Kind = MirList payload }
         | Some { Kind = MirOwnedArray payload }
         | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
+        // A SmallList iterator holds its SmallList and so its remaining elements (RS7).
+        | Some { Kind = MirSmallListIterator representation } -> [ representation ]
         | Some definition ->
             definition.Fields @ (definition.Cases |> List.collect _.Fields)
             |> List.map _.Type

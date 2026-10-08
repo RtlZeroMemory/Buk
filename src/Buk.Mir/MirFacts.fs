@@ -792,6 +792,28 @@ module internal MirFacts =
         | MirRawPointer(pointer, payload) ->
             BuiltinRepresentation(OwnershipObligations.pointerIdentity pointer, [ payload ])
 
+    /// The members through which a value holds a storage owner inline: stored fields and case
+    /// payloads, a SmallList's elements, a SmallList iterator's SmallList (its remaining
+    /// elements, RS7) and a nonzero fixed array's elements. A Box, List or OwnedArray payload
+    /// lies behind its owner's own storage.
+    let storageMembers
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        match Map.tryFind typeId typeDefinitions with
+        | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
+        | Some { Kind = MirSmallListIterator representation } -> [ representation ]
+        | Some definition ->
+            definition.Fields @ (definition.Cases |> List.collect _.Fields)
+            |> List.map _.Type
+        | None when
+            fixedArrays.ContainsKey typeId
+            && not (ConstantExtent.isZero fixedArrays[typeId].Length)
+            ->
+            [ fixedArrays[typeId].ElementTypeId ]
+        | None -> []
+
     let storageReachableTypes
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
@@ -799,18 +821,7 @@ module internal MirFacts =
         =
         SemanticTypeGraph.typesReaching
             (Seq.append typeDefinitions.Keys fixedArrays.Keys)
-            (fun typeId ->
-                match Map.tryFind typeId typeDefinitions with
-                | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
-                | Some definition ->
-                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                    |> List.map _.Type
-                | None when
-                    fixedArrays.ContainsKey typeId
-                    && not (ConstantExtent.isZero fixedArrays[typeId].Length)
-                    ->
-                    [ fixedArrays[typeId].ElementTypeId ]
-                | None -> [])
+            (storageMembers typeDefinitions fixedArrays)
             (effectiveTypes
              |> Seq.choose (fun definition ->
                  if

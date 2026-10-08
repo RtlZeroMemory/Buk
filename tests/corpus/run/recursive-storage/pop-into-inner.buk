@@ -3,6 +3,8 @@
 // expect-exit: 42
 // RECURSIVE-STORAGE-001 (section 5): the head is popped in a loop with the moving spelling (move the field out, then
 // match it, IntoInner the Box); each pop reclaims only that Box's backing and the list empties without a leak.
+// The loop's definition cycle follows Node.Next deeper on every turn; borrow recovery cuts that growing cycle
+// where it returns (RS5) instead of walking it until the MIR work limit (a compile that did not end).
 module Main;
 
 struct Node { Value: i32; Next: Option[Box[Node]]; }
@@ -14,9 +16,10 @@ func Build(count: i32, in storage: Allocator): Option[Box[Node]]
     return .Some(Box[Node].Create(take node) catch { _ => panic, });
 }
 
-export func Main(in storage: Allocator): i32
+// The loop takes its list by value, so the walk is not tied to an allocator-backed result (A26).
+func Drain(take list: Option[Box[Node]]): i32
 {
-    var cursor = Build(8);
+    var cursor = list;
     var total = 0;
     var popped = 0;
     var running = true;
@@ -35,6 +38,11 @@ export func Main(in storage: Allocator): i32
             },
         };
     }
-    if popped != 8 { return 1; }
-    return total + 6;
+    if popped != 8 { return -100; }
+    return total;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Drain(Build(8)) + 6;
 }
