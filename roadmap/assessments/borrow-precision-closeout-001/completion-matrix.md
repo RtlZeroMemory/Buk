@@ -134,7 +134,7 @@ failures are dispositioned below.
 | Matrix headers | probes only (no generated output) | done (065271a5) | 22 stale known-failure marks removed; 27 wrong-diagnostic and 24 obsolete wrong-code oracles annotated `// Oracle (BORROW-PRECISION-CLOSEOUT-001)`; df01/h16 accept 42 (BA13) |
 | Recursive inference charging | MirAdmission/Pipeline/MirSummaryScheduler work threading; BorrowExports.inferReturning MIR061 | done (065271a5) | SummaryProductionTests `recursive contract inference charges the owner budget and fails closed on exhaustion` |
 | Callback counters, hostile Discharged, direct span index cells, index RHS, Weak/Upgrade order and source-free Upgrade | RuntimeCancellation, MustDropUse, MirVerifier, SharedWeak owners | done (fc122148 and earlier) | RuntimeCancellationTests callback theory (4 modes: 11/23/42 plus a preallocated replacement); MustDropUseTests hostile Discharged; MirVerifierTests span index; corpus span-index-compound-rhs-*, weak-upgrade-*; SharedWeakTests (2 facts); all passed in run 99c6ff99 |
-| RuntimeCancellationTests `Box payload storage owners ... (shape: "box-in-box")` SEM351 | g4b2b4 temporary-argument class | open, sound (a rejection); also failing at 065271a5 | run 99c6ff99 |
+| RuntimeCancellationTests `Box payload storage owners ... (shape: "box-in-box")` SEM351 | BorrowForwarding.materializedBorrowedCalls (backedOnlyByParameterAllocators) | done (0ed7e252) | run b7c605fa |
 | BorrowRelationNativeTests `boundary return loans import into MIR NLL` | obsolete oracle (decision BP-FIELD-STORE-CALL) | done (37ed6941). The 556a41dc checkpoint carries a field-stored call result's loans. The test now asserts the acceptance plus two conflict twins (a later Edit, a copy of the holder) | corpus field-store-call-result-{valid, source-write, copy-source-write} |
 | BorrowRelationNativeTests `source-free write token lends exclusive subviews and keeps shared downgrade` | BorrowIssue.callRetentions (all view aliases), viewedStep (a token from a case payload); decision BP-VIEW-ALIAS-RETENTION | done (37ed6941). Unsound acceptance introduced by 556a41dc, found by bisection (afbba24a already failed; PR66 passed) | corpus mutview-{retention-call-source-write, exchange-call-source-write, retention-call-holder-write, set-holder-source-write}, run mutview-retention-call-valid |
 | `slot.Set(b.AsSpan()); b[0] = 0; holders[0][0]` and the call form | the same owner | done (37ed6941). An unsound acceptance that PR66 shares | mutview-set-holder-source-write, mutview-retention-call-holder-write |
@@ -167,6 +167,34 @@ corpus cases. Each row's disposition is in `manifest.json`.
 | rr23 | obsolete-oracle (BA16, ratified by the owner: a let-move of a write token is a move access). SEM202 |
 | md02 (SEM166), fx03 (SEM095, BF-G3), vt04 (SEM031/SEM205; malformed, superseded by corpus borrow-fix-g6b vt04-*), ra02b (SEM019), rr29 (SEM125, BA12), rr30b (SEM117, PR56), fx06/w05/rr12 (SEM351, BF-G12) | obsolete-oracle. Each is rejected, with the diagnostic its later decision names |
 | t1/closure-in-both-packages | harness: a package-directory case that census.py cannot build; it is covered by its BorrowMatrix row |
+
+### Generation 5 full affected selection (8 October 2026)
+
+`test -Affected -AllowFullSuite` was authorized once by the coordinator. Two runs:
+
+| Run | Tree | Result |
+| --- | --- | --- |
+| `5dd0dd70` | 9dc70a37 | 7998/8021. 23 failures; all pass on PR66 (5b05b3e5: 90/90 of the same rows); 19 already failed at b5f1621e |
+| `b7c605fa` | 0ed7e252 merged with origin/main 1a694005 (HS3), build -Full, grants | 8026/8029. The 3 failures were fixed in 6831f39f (matrix probe header, gate allowlists), which has NOT been rerun |
+
+Dispositions of the 23 rows of run 5dd0dd70 (all pass in b7c605fa):
+
+| Rows | Disposition |
+| --- | --- |
+| FfiTests x3 (MIR083 / SEM397) | regression fixed: Provenance resolves sequenced snapshot extents (a computed Copy argument has its own point since PR69) |
+| NativeCallableTests source-free environment result (MIR061) | regression fixed: a capture guard inherited by a shared read skips the sibling-weakening check, and only capture loans a shared loan preserves are upstream; corpus callable-environment-shared-result (+ source-write twin) |
+| PrimitiveMemoryTests view layouts (SEM019) | regression fixed: the rr31 downgrade tests the declared field type |
+| ScratchStorageTests take capture (SEM329) | regression fixed: the binder's scratch backing stops at closure literals; MIR owns SEM351 (rr11 headers restored) |
+| corpus api-receiver-rebound, api-replace-rebound (2x SEM202) | regression fixed: alias retention only for token payloads that can hold a borrow; corpus rebound-token-retention-valid, rebound-token-source-read-live |
+| ThreadCrossingTests recursive Box (LLVM003) | regression fixed: TypeDefinitions reports recursive storage as a located SEM150; corpus recursive-{box,list,array-box}-storage |
+| RuntimeCancellationTests box-in-box (SEM351) | fixed: a call result backed only by this body's allocator parameters needs no exact materialization |
+| CheckedArithmetic nominal x2, SemanticFoundationGeneric using x3, SemanticFoundation OwnedArray SEM151 | obsolete-oracle: SEM150 (Box type argument) and SEM151 retired by EDGE-RECLAIM-001 in 556a41dc (decision BP-NESTED-STORAGE); rows removed; positive corpus generic-holder-of-box, nested-let-box-in-loop; native RuntimeCancellation nested-if-let |
+| QueryTests source-free Box ownedarray x2 | obsolete-oracle: the fixture accepts 42 since 065271a5 |
+| QueryTests MIR materialization capacity | obsolete-oracle: lowering's relation inference charges mir-work since 065271a5, so the request stops at MirGeneric (the explain request too); the sibling test keeps InstantiateMir |
+| CompilerPrimitiveInventory minting | fixed: DependencyImports produced-type admission |
+| FactProducerGate x3 | fixed: unretained, recoverValue, callbackStores (callbackNamed, callbackNamedOrigins, callbackViewOrigins) and issueCallResultLoans/add split under the ceiling; catch-all allowlists follow renamed/new selection sites; three MirRelationInference functions grown by PR69 are allowlisted with an explicit "grown" reason (split is a code-structure follow-up) |
+
+Open: rerun the full selection once on 6831f39f (or later), then `check`.
 
 ## Handoff items and umbrella requirements
 
