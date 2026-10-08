@@ -1381,6 +1381,82 @@ export func Main(in storage: Allocator): i32 {
             (allocationOracle.Replace("tag <= 4", (if ones = 1 then "tag <= 1" else "tag <= 0")))
             (RuntimeSupport.expectExit 42)
 
+    // K35 A17 (ERROR-COMPOSE-001): a fallible constructor inside a take argument of List.Add
+    // (`take Leaf { Value: 10, Children: try List[i32].Create(1) }`) was MIR046: the reserve
+    // runs between the constructor and the append. Every path reclaims each allocation once:
+    // the built tree, an inner Create that fails (its AllocError reaches the Add's catch), and
+    // a reserve that fails (the Rejected value hands the Leaf, and its children, back to the
+    // catch arm, which drops them). Tag 1 marks the outer list, tag 2 the children.
+    [<Theory; InlineData("built", 1, 1); InlineData("inner-create-fails", 1, 0); InlineData("reserve-fails", 1, 1)>]
+    member _.``a fallible constructor inside a List.Add argument reclaims every path once``
+        (shape: string, ones: int, twos: int)
+        =
+        let body =
+            match shape with
+            | "built" ->
+                "var list = Outer(1); Insert(change list) catch { _ => { failed = 1; }, }; if failed == 0 and list.AsSpan().Count() == 1 { return 42; } return 0;"
+            | "inner-create-fails" ->
+                "var list = Outer(1); unsafe Q_failQ { fail_after(1); } Insert(change list) catch { _ => { failed = 1; }, }; if failed == 1 and list.AsSpan().Count() == 0 { return 42; } return 0;"
+            | "reserve-fails" ->
+                "var list = Outer(0); unsafe Q_reserveQ { fail_after(2); } Insert(change list) catch { _ => { failed = 1; }, }; if failed == 1 and list.AsSpan().Count() == 0 { return 42; } return 0;"
+            | other -> failwithf "unknown List.Add argument fixture %s" other
+
+        let source =
+            """@link(test) module Main;
+import Std.Kernel.{Rejected};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func fail_after(count: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+struct Leaf { Value: i32; Children: List[i32]; }
+func Outer(capacity: usize, in storage: Allocator): List[Leaf] {
+    unsafe "tag the outer list" { tag_next(1); }
+    return List[Leaf].Create(capacity) catch { _ => trap, };
+}
+func Insert(change list: List[Leaf], in storage: Allocator) fails AllocError | Rejected[Leaf, AllocError] {
+    unsafe "tag the children" { tag_next(2); }
+    try list.Add(take Leaf { Value: 10, Children: try List[i32].Create(1) });
+}
+func Run(in storage: Allocator): i32 {
+    var failed = 0;
+    BODY
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run();
+    unsafe "every allocation is reclaimed exactly once" {
+        if result != 42 or frees(1) != ONES or frees(2) != TWOS { return 2; }
+        if duplicate_frees() != 0 { return 3; }
+    }
+    return result;
+}"""
+
+        let native =
+            allocationOracle
+                .Replace("tag <= 4", "tag <= 0")
+                .Replace(
+                    "    if (count == 32 || size > sizeof(backing) - offset) return (void*)0;",
+                    "    if (fail_pending) { fail_pending = 0; pending_tag = 0; return (void*)0; }\n    if (count == 32 || size > sizeof(backing) - offset) return (void*)0;"
+                )
+                .Replace(
+                    "void tag_next(int value)",
+                    "static int fail_pending;\nvoid fail_next(void) { fail_pending = 1; }\nvoid tag_next(int value)"
+                )
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"list-add-fallible-argument-{shape}"
+            (source
+                .Replace(
+                    "BODY",
+                    body
+                        .Replace("Q_failQ", "\"the children allocation fails\"")
+                        .Replace("Q_reserveQ", "\"the children allocation succeeds and the reserve's fails\"")
+                )
+                .Replace("ONES", string ones)
+                .Replace("TWOS", string twos))
+            native
+            (RuntimeSupport.expectExit 42)
+
     [<Fact>]
     member _.``nested capacity failure cancels active owners in exact reverse order``() =
         let source =

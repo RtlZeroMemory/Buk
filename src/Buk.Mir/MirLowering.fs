@@ -2946,6 +2946,37 @@ module internal MirLowering =
                         Type = expression.Type }
                 else
                     let block, value = sequenceValue valueOrigin block values[1]
+
+                    // List.Add reserves capacity before it appends, so the appended value is
+                    // consumed one terminator later than it was evaluated. A value that holds
+                    // an invoke result (`take Leaf { Children: try List[i32].Create(0) }`) is
+                    // first moved into a temporary: an owned result has its one immediate
+                    // disposition there, and the append and the rejection take the temporary.
+                    let rec holdsInvokeResult (value: MirValue) =
+                        match value.Kind with
+                        | MirInvokeSuccess _
+                        | MirInvokeFailure _ -> true
+                        | _ -> MirValue.children value |> List.exists holdsInvokeResult
+
+                    let value =
+                        match value.Kind with
+                        | MirPass(index, Take, false, cleanup, passed) when not smallList && holdsInvokeResult passed ->
+                            let local = allocateLocal ()
+                            addSourceInstruction valueOrigin block (MirDeclareLocal(local, false, passed.Type))
+                            addSourceInstruction valueOrigin block (MirInitializeLocal(local, passed))
+
+                            { value with
+                                Kind =
+                                    MirPass(
+                                        index,
+                                        Take,
+                                        true,
+                                        cleanup,
+                                        { Kind = MirLoadLocal local
+                                          Type = passed.Type }
+                                    ) }
+                        | _ -> value
+
                     let successBlock, operationFailureBlock = createBlock (), createBlock ()
                     let predecessor = block.Id
                     let receiver = values[0]
