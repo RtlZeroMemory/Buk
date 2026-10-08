@@ -2016,6 +2016,10 @@ module internal MirTransforms =
                         FieldPath = place.FieldPath @ [ receiver.Type, field ]
                         Type = value.Type })
             | MirTransfer(true, _, transferred) -> transferredPlace transferred
+            // A Take invocation passes its callee as a retiring Take pass, as it passes a
+            // `take` argument, so a taken callee transfers the place it was passed from
+            // (ERA1 A35).
+            | MirPass(_, Take, true, _, passed) -> transferredPlace passed
             | _ -> None
 
         let wholeTransferredLocal value =
@@ -2056,7 +2060,7 @@ module internal MirTransforms =
         let inlineClosureTakenLocals terminator =
             let callable, arguments = invokeOperands terminator
 
-            let captures (value: MirValue) =
+            let rec captures (value: MirValue) =
                 match value.Kind with
                 | MirClosedThunk(_, captures, _, _, _) ->
                     captures
@@ -2064,6 +2068,8 @@ module internal MirTransforms =
                         match capture.Kind with
                         | MirPass(_, Take, true, _, passed) -> wholeTransferredLocal passed
                         | _ -> None)
+                // A taken callee is a retiring Take pass of its closure (ERA1 A35).
+                | MirPass(_, Take, true, _, passed) -> captures passed
                 | _ -> []
 
             (callable |> Option.toList |> List.collect captures)

@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// ERA1 A35 (K56): awaiting a `use`-bound suspending Take callable (was internal error
+// MIR052); its registered cleanup is the rollback while the invocation is pending.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+type Work = func take(): i32 suspends;
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Serve[C](runtime: Runtime[C], k: i32): i32
+{
+    let v: Work = [copy k, runtime] || { await runtime.Yield(); return k; };
+    use w = take v;
+    return await w() + 1;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, 41), in: storage) catch { _ => 0, };
+}

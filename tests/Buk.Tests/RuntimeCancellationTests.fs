@@ -172,6 +172,63 @@ int HeapFree(void* heap, DWORD flags, void* value) {
     return 1;
 }"""
 
+    static let suspendingCallableSource =
+        """@link(test) module Main;
+import Std.Kernel.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func after_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    Value: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "count the captured resource's cleanup" { mark_cleanup(self.Value); }
+        return;
+    }
+}
+type Work = func take(): i32 suspends;
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take rejected: RuntimeHostBody[C,i32,i32]) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+INVOKE
+func Serve[C](runtime: Runtime[C]): i32 {
+    use resource = Resource { Value: 7 };
+    CALL
+}
+func Recover(take error: RuntimeRunError[i32]): i32 {
+    return match error {
+        .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 21, _ => 0, },
+        _ => 0,
+    };
+}
+export func Main(in storage: Allocator): i32 {
+    let config = RuntimeConfig.Create(1, 8, FRAME_SLOTS, 4096) catch { _ => trap, };
+    let result = RuntimeHost.Run[_,i32,i32](
+        config,
+        |runtime| await Serve(runtime),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+    unsafe "the taken callable's environment is discharged exactly once on every path" {
+        if result != EXPECT_RESULT { return 3; }
+        if body_count() != EXPECT_BODY { return 4; }
+        if after_count() != EXPECT_AFTER { return 5; }
+        if cleanup_count() != 1 { return 6; }
+        if duplicate_frees() != 0 { return 7; }
+        if allocation_errors() != 0 { return 8; }
+        return 42;
+    }
+}"""
+
     static let borrowedSource =
         """@link(test) module Main;
 export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
@@ -241,6 +298,65 @@ export func Main(in storage: Allocator): i32 {
             $"runtime-change-replacement-{slots}"
             source
             allocationOracle
+            (RuntimeSupport.expectExit 42)
+
+    // ERA1 A35 (K56): an awaited Take callable invocation is a cancellation point whose rollback
+    // owns the taken callable. The callable's environment owns a Resource that its body closes
+    // after one suspension. With too few frame slots for the callable's own frame, the caller's
+    // rollback discharges the taken callable, and so its environment, once; with eight slots
+    // the body completes and closes it once. The named-function rows are the control: the
+    // same Resource passed as a `take` argument rolls back the same way. Cancellation at the
+    // suspension inside the body is A37 (a MustDrop owner live there is not discharged, for a
+    // named function as for a closure), so it has no row here yet.
+    [<Theory;
+      InlineData("function", 2, 0, 0, 21);
+      InlineData("function", 8, 1, 1, 42);
+      InlineData("local", 2, 0, 0, 21);
+      InlineData("local", 8, 1, 1, 42);
+      InlineData("parameter", 3, 0, 0, 21);
+      InlineData("parameter", 8, 1, 1, 42);
+      InlineData("use", 2, 0, 0, 21);
+      InlineData("use", 8, 1, 1, 42)>]
+    member _.``an awaited Take callable is discharged once on completion and cancellation``
+        (form: string, slots: int, body: int, after: int, result: int)
+        =
+        // The suspending body: the closure's in the callable forms, a named function's in the
+        // control form.
+        let suspendingBody =
+            """{
+        unsafe "the body started" { mark_body(); }
+        await runtime.Yield();
+        unsafe "the body resumed" { mark_after(); }
+        resource.Close();
+        return 21;
+    }"""
+
+        let closure = $"let w: Work = [take resource, runtime] || {suspendingBody};"
+
+        let invoke, call =
+            match form with
+            | "function" ->
+                $"func Body[C](take resource: Resource, runtime: Runtime[C]): i32 {suspendingBody}",
+                "let v = await Body(take resource, runtime); return v + 21;"
+            | "local" -> "", $"{closure} return await w() + 21;"
+            | "parameter" ->
+                "func Await(take w: Work): i32 { return await w(); }",
+                $"{closure} let v = await Await(take w); return v + 21;"
+            | _ -> "", $"{closure} use held = take w; let v = await held(); return v + 21;"
+
+        let source =
+            suspendingCallableSource
+                .Replace("INVOKE", invoke)
+                .Replace("CALL", call)
+                .Replace("FRAME_SLOTS", string slots)
+                .Replace("EXPECT_RESULT", string result)
+                .Replace("EXPECT_BODY", string body)
+                .Replace("EXPECT_AFTER", string after)
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"runtime-awaited-take-callable-{form}-{slots}"
+            source
+            (allocationOracle.Replace("tag <= 4", "tag <= 0"))
             (RuntimeSupport.expectExit 42)
 
     [<Theory; InlineData(false); InlineData(true)>]
