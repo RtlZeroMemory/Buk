@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM150 @ 13:40
-// expect-error: SEM150 @ 13:48
+// expect-error: SEM150 @ 14:40
+// expect-error: SEM150 @ 14:48
 // RECURSIVE-STORAGE-001 (RS2): a concrete Tree[Handle] that no syntax spells is reported at each call that
 // requested it (Consume's parameter and Plant's inferred result).
 module Main;
