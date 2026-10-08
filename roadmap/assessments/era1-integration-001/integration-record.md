@@ -131,7 +131,14 @@ SEM356 there only because P3b could not derive it. The corpus and matrix twins
 | A16 | 8dadc962, ab89b57a | The MIR043 join check (`MirFlowVerification.mergeIncoming`) compares only storage-owning locals that are not borrowed pattern locals (`MirCleanupVerification.borrowedOwnershipLocals`), as the exit check and the reclaim transform already do. PR69 admitted Box payloads in unions (main: SEM150), so a match over a Look-borrowed union with a Box, List or Box-holding struct payload ICEd. | run a16-borrowed-union-storage-payload-arms; fail a16-borrowed-payload-take |
 | A17 | 6e6fa7ad, this commit | `MirLowering` HirListAdd: a Take argument that holds an invoke result is moved into a temporary before the capacity reserve, so the owned result is disposed in its success block. Main rejects the only main spelling with SEM129, so this is ERROR-COMPOSE territory. | RuntimeCancellationTests List.Add argument 3/3; run failure-set-list-add-fallible-argument; run 61129163 |
 | A17b | this commit | Found by the A17 reserve-fails cell: `LlvmCleanup.reclaimValueWith` reclaimed union members but not failure-set members, so a caught set value holding storage leaked (exit check trap 103). The union arm now covers `MirFailureSet` (same layout). | run failure-set-storage-member-reclaim (fails before the fix with 103); A17 reserve-fails cell; run 61129163 |
-| A20, A21 | open | K37: an obligation-carrying closure in a struct field bypasses SEM321 (pre-existing); HIR054 on `is .Some(b)` + `IntoInner` of a taken struct's Box field (new with PR69). | see the PR69 matrix |
+| A20 | this commit | K37: the binder's SEM321 rule now covers every store of an ownership-bearing closure into an aggregate or storage owner (`BoundFlow.storedComponents` + `bindExpression`, and field/element stores), and a `let` local flagged CallableEnvironmentObligation. Pre-existing on main. | corpus fail/closure-obligation (7 cells) and run/closure-obligation/a20-field-without-obligation; runs dace7e10 and 6d20ce4d |
+| A21 | open | K37: HIR054 on `is .Some(b)` + `IntoInner` of a taken struct's Box field (new with PR69). | see the PR69 matrix |
 
 Pre-existing defect reported, not fixed: `==` on storage-owning struct temporaries (user or derived Eq) is an
 infrastructure HIR048 error on main 1a694005 too.
+
+Pre-existing defect (also on main 1a694005), K39: a callee that drops or stores a Take callable parameter
+leaks the environment of the ownership-bearing closure passed to it (`Drop([take xs] || Sum(take xs))` exits 103; a
+`@cleanup` capture would be skipped silently). Only invocation or a `use` binding runs a closure environment's
+cleanup today. Disposition: being fixed in CALLABLE-ENV-DROP-001 (parallel slice, its own design writer). Probes:
+`.buk/probe/k39/` (calldrop, calldrop-storage, callkeep; README.txt).

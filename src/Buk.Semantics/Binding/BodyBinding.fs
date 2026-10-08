@@ -2907,6 +2907,37 @@ module internal BodyBinding =
                             candidate
                     ))
 
+            // Only invocation or a `use` binding discharges an ownership-bearing closure
+            // environment (SEM321). A field, case payload, element or storage owner holding
+            // one would drop it with the aggregate, and that cleanup never runs the
+            // environment's, so the value is rejected where it is stored, as an assignment
+            // of it is. A `let` local carrying such an environment is the same value.
+            let storedClosureProblem (value: BoundExpression) =
+                let obligationLocal =
+                    BoundFlow.movedLocal value
+                    |> Option.exists (fun localId ->
+                        bodyState.Locals.Values
+                        |> Seq.exists (fun local -> local.Id = localId && local.CallableEnvironmentObligation))
+
+                if obligationLocal || owningClosureEnvironment value then
+                    Some(
+                        diagnostic
+                            "SEM321"
+                            bodyTree
+                            value.Origin
+                            "ownership-bearing closure environment cannot be stored in an aggregate or storage owner; invoke it or bind it with use"
+                    )
+                else
+                    None
+
+            // A construction that stores such a closure among its components is rejected.
+            let storedClosureResult (result: Result<BoundExpression, Diagnostic>) =
+                result
+                |> Result.bind (fun expression ->
+                    match BoundFlow.storedComponents expression |> List.tryPick storedClosureProblem with
+                    | Some problem -> Error problem
+                    | None -> Ok expression)
+
             let rec bindRepeatedCallback
                 (range: TextRange)
                 (requirements: CallbackRequirements)
@@ -3781,7 +3812,7 @@ module internal BodyBinding =
                         | _ -> ()
                     | _ -> ()
 
-                    result
+                    storedClosureResult result
 
             and bindBinary range (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
                 match operator with
@@ -11785,6 +11816,11 @@ module internal BodyBinding =
                         None
                     | Ok target, Ok value ->
                         match target.Kind, BoundFlow.placeRoot target with
+                        | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), _ when
+                            (storedClosureProblem value).IsSome
+                            ->
+                            storedClosureProblem value |> Option.iter bodyState.Errors.Add
+                            None
                         | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), _ when writesRangeIterCursor target ->
                             bodyState.Errors.Add(
                                 diagnostic
