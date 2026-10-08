@@ -1,5 +1,5 @@
 // What this file is:
-// Native residual-payload discharge tests for owned collections, split into five xUnit collections.
+// Native residual-payload discharge tests for owned collections, split into seven xUnit collections.
 // What it does:
 // Builds, links and runs SmallList/OwnedArray/List/fixed-array programs whose Resource payloads write
 // cleanup markers, then asserts exact exit codes and marker traces, plus a source-free relink.
@@ -1426,8 +1426,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
             | "source-free" -> sourceFree fixture
             | _ -> failwithf "unknown residual payload group %s" group)
 
-// ResidualReplacementNativeTests runs the SmallList and OwnedArray Set replacement programs for
-// every argument kind, outcome and exit.
+// ResidualReplacementNativeTests runs the SmallList Set replacement programs for every argument
+// kind, outcome and exit (OwnedArray's are ResidualOwnedReplacementNativeTests'), and checks that
+// the shard classes name every group exactly once.
 [<Trait("Slice", "native")>]
 type ResidualReplacementNativeTests() =
     [<Fact; Trait("Category", "StdCore")>]
@@ -1450,6 +1451,14 @@ type ResidualReplacementNativeTests() =
 
     [<Theory; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     [<InlineData("set-small")>]
+    member _.``owned collections discharge residual resource payloads``(group: string) =
+        ResidualPayloadCases.runGroup group
+
+// ResidualOwnedReplacementNativeTests runs the OwnedArray Set replacement programs; each of the two
+// longest replacement groups has its own collection.
+[<Trait("Slice", "native")>]
+type ResidualOwnedReplacementNativeTests() =
+    [<Theory; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     [<InlineData("set-owned")>]
     member _.``owned collections discharge residual resource payloads``(group: string) =
         ResidualPayloadCases.runGroup group
@@ -1484,12 +1493,19 @@ type ResidualOperandNativeTests() =
     member _.``owned collections discharge residual resource payloads``(group: string) =
         ResidualPayloadCases.runGroup group
 
-// ResidualConstructionNativeTests runs OwnedArray/SmallList construction and the source-free
-// published consumer relink.
+// ResidualConstructionNativeTests runs OwnedArray/SmallList construction.
 [<Trait("Slice", "native")>]
 type ResidualConstructionNativeTests() =
     [<Theory; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     [<InlineData("construction")>]
+    member _.``owned collections discharge residual resource payloads``(group: string) =
+        ResidualPayloadCases.runGroup group
+
+// ResidualSourceFreeNativeTests runs the source-free published consumer relink, the longest group,
+// in its own collection.
+[<Trait("Slice", "native")>]
+type ResidualSourceFreeNativeTests() =
+    [<Theory; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     [<InlineData("source-free")>]
     member _.``owned collections discharge residual resource payloads``(group: string) =
         ResidualPayloadCases.runGroup group

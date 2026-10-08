@@ -1792,8 +1792,8 @@ function Complete-ConcurrentProfileStep($Handle) {
 function Stop-ConcurrentProfileStep($Handle) { try { if (-not $Handle.process.HasExited) { $Handle.process.Kill($true) } } catch { } }
 
 # Runs $Body with BUK_BORROW_MATRIX_BASE set to $BaseIdentity and restores the
-# previous value. The S3 sample of the borrow matrix (BorrowMatrixSampleTests in
-# the full suite) draws its rotating programs from this base commit, so the
+# previous value. The S3 sample of the borrow matrix (the BorrowMatrixSampleShard<N>Tests
+# classes in the full suite) draws its rotating programs from this base commit, so the
 # receipt's base identity reproduces the sample.
 function Use-BorrowMatrixBase([string] $BaseIdentity, [scriptblock] $Body) {
     if ($BaseIdentity -cnotmatch '\A[0-9a-f]{40}\z') { throw "the borrow-matrix base must be a full commit ID, not '$BaseIdentity'" }

@@ -4,8 +4,8 @@ Each `.buk` file under this directory is one test case. The header comment at
 the top of the file states what the compiler and the program must do, in the
 style of LLVM `lit` or rustc UI tests. The runner is
 [`CorpusTests.fs`](../Buk.Tests/CorpusTests.fs); it finds files at run time, so a
-new case needs no F# change. The cases run in eight parallel shards, the
-classes `CorpusTests0` to `CorpusTests7`; each takes every eighth case of the
+new case needs no F# change. The cases run in sixteen parallel shards, the
+classes `CorpusTests0` to `CorpusTests15`; each takes every sixteenth case of the
 ordered case list. `CorpusHeaderTests` in the same file checks the header rules
 below directly.
 

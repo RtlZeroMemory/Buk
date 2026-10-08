@@ -1,5 +1,5 @@
 // What this file is:
-// The file-based corpus runner. `CorpusTests0` to `CorpusTests7` are the corpus domain's xUnit
+// The file-based corpus runner. `CorpusTests0` to `CorpusTests15` are the corpus domain's xUnit
 // collections; each runs one shard of the cases, so the shards run in parallel.
 // What it does:
 // Discovers every .buk file and every package directory (one holding a buk.toml) under tests/corpus
@@ -89,8 +89,8 @@ module internal Corpus =
         |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right))
         |> Seq.toList
 
-    /// The number of xUnit classes the corpus runs as (CorpusTests0 to CorpusTests7).
-    let shardCount = 8
+    /// The number of xUnit classes the corpus runs as (CorpusTests0 to CorpusTests15).
+    let shardCount = 16
 
     /// The theory rows of corpus shard `shard`: every `shardCount`-th case of `discover`, starting
     /// at index `shard`.
@@ -481,7 +481,7 @@ module internal Corpus =
 
         child.ExitCode, output.Result, error.Result
 
-// CorpusCase runs one corpus case; the CorpusTests0..CorpusTests7 classes below are its xUnit entry
+// CorpusCase runs one corpus case; the CorpusTests0..CorpusTests15 classes below are its xUnit entry
 // points.
 module internal CorpusCase =
     /// Builds corpus case `path` (relative to tests/corpus, forward slashes) and fails unless its
@@ -655,6 +655,70 @@ type CorpusTests7() =
     static member Cases: obj array seq = Corpus.shardCases 7
 
     [<Theory; MemberData(nameof CorpusTests7.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests8() =
+    static member Cases: obj array seq = Corpus.shardCases 8
+
+    [<Theory; MemberData(nameof CorpusTests8.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests9() =
+    static member Cases: obj array seq = Corpus.shardCases 9
+
+    [<Theory; MemberData(nameof CorpusTests9.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests10() =
+    static member Cases: obj array seq = Corpus.shardCases 10
+
+    [<Theory; MemberData(nameof CorpusTests10.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests11() =
+    static member Cases: obj array seq = Corpus.shardCases 11
+
+    [<Theory; MemberData(nameof CorpusTests11.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests12() =
+    static member Cases: obj array seq = Corpus.shardCases 12
+
+    [<Theory; MemberData(nameof CorpusTests12.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests13() =
+    static member Cases: obj array seq = Corpus.shardCases 13
+
+    [<Theory; MemberData(nameof CorpusTests13.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests14() =
+    static member Cases: obj array seq = Corpus.shardCases 14
+
+    [<Theory; MemberData(nameof CorpusTests14.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests15() =
+    static member Cases: obj array seq = Corpus.shardCases 15
+
+    [<Theory; MemberData(nameof CorpusTests15.Cases)>]
     member _.``corpus case``(path: string) = CorpusCase.run path
 
 // CorpusHeaderTests checks the header parser and the diagnostic comparison directly, so a weakened

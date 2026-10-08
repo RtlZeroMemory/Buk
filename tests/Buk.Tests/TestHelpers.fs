@@ -255,7 +255,8 @@ module internal Helpers =
     // junction) is removed as a link and never entered, so deletion cannot escape the
     // tree. Locked or vanished entries are left for a later prune: artifact cleanup must
     // never turn a passed test or an unrelated test's root creation into a failure.
-    let rec private tryDeleteTree (directory: DirectoryInfo) =
+    // withArtifactRoot and the S3 borrow-matrix sample's shared root clean up through it.
+    let rec tryDeleteTree (directory: DirectoryInfo) =
         let entries =
             try
                 directory.GetFileSystemInfos()

@@ -314,7 +314,7 @@ The Phase 0 corpus reserves one executable battery with these named groups:
 All builds and tests go through `pwsh ./tools/buk.ps1 ...`. The xUnit project
 under `tests/Buk.Tests` is one assembly with explicit F# compile order. Each
 test class is one collection; `xunit.runner.json` parallelizes collections up to
-eight threads. Native LLVM emission uses a fresh context per compile, and
+twelve threads. Native LLVM emission uses a fresh context per compile, and
 artifact roots live under the current worktree `.buk/test-artifacts/` so
 simultaneous worktrees cannot overwrite each other.
 
