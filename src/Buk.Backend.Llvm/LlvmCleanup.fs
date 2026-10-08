@@ -102,7 +102,13 @@ module internal LlvmCleanup =
     // and is not MustDrop. A MustDrop element is disposed only through the collection's
     // captured Discharge policy, which the binder requires for a MustDrop payload, so no
     // element storage reclaim is emitted for one (coordinator ruling K46 (B)), and a
-    // policy-disposed recursive payload never reaches the recursive cut.
+    // policy-disposed recursive payload never reaches the recursive cut. Every element
+    // disposal site applies this and `requirePolicyWord`: (1) the implicit element drop of
+    // List, OwnedArray and SmallList (`dischargeElement` in `reclaimValueWith`); (2) the
+    // remaining elements of DischargeRemaining, SmallList.Clear and a dropped SmallList
+    // iterator (`dischargeList`, `dischargeSmallList`); (3) the AddReserved overflow Panic
+    // edge and (4) the initialized prefix of a panicking OwnedArray initializer (both in
+    // LlvmTerminators).
     let reclaimsElementStorage (unit: CodegenUnit) payload =
         unit.Layout.Cleanup.StorageTypes.Contains payload
         && not (unit.Layout.Cleanup.MustDropTypes.Contains payload)

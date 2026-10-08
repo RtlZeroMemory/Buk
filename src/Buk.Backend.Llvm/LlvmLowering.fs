@@ -526,7 +526,6 @@ module internal LlvmLowering =
             allocatorAllocate
             allocatorResize
             allocatorReclaim
-            ownsStorage
             reclaimValue
             dischargeOwnedValue
             reclaimOwnedValue

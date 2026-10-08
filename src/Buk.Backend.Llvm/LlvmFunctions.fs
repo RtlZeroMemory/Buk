@@ -44,7 +44,6 @@ module internal LlvmFunctions =
         allocatorAllocate
         allocatorResize
         allocatorReclaim
-        ownsStorage
         reclaimValue
         dischargeOwnedValue
         reclaimOwnedValue
@@ -643,7 +642,6 @@ module internal LlvmFunctions =
                     allocatorAllocate
                     allocatorResize
                     allocatorReclaim
-                    ownsStorage
                     reclaimValue
                     dischargeOwnedValue
                     sizeOf
