@@ -588,20 +588,23 @@ ordinary structural code:
 calls. The native stack therefore grows with the compared depth, at one or two
 frames per level. Derived Look methods take their aggregate operands by value,
 so a frame holds copies of both nodes (appendix P12).
-- **The claim (amended by K49, then K49b).** *Superseded text follows; K49b
-  sets N = 150 for nodes of up to 128 bytes, mutual pairs included (see
-  Implementation amendments), pinned by `derive-depth-150-padded` and
-  `derive-mutual-depth-150-padded`.* Derived `Eq`, `Hash` and `Ord` are safe to
-  a depth of **N = 800** levels on the default 1 MiB main thread, under the
-  default build profile, for nodes of up to 128 bytes. Implementations may do
-  better. The cells `derive-depth-800` and `derive-mutual-depth-800` pin it;
-  `derive-depth-1000` pins the current list behaviour above the guarantee.
-- **Measurement.** The measured thresholds (binary search, outside the suite)
-  were below 2N for the first claim of N = 1,000: an `Option[Box[Node]]` list
-  compares to 1,500 levels and overflows at 1,750, the mutual Forest/Tree pair to
-  890 and overflows at 900, and Hash over a List-children chain completes at
-  2,000. The coordinator therefore set N = 800 (K49). 128-byte nodes overflow
-  at 400 (mutual) and 800 (list), so K49b set N = 150.
+- **The claim (amended by K49, then K49b).** Derived `Eq`, `Hash` and `Ord` are
+  safe to a depth of **N = 150** levels on the default 1 MiB main thread, under
+  the default build profile, for nodes of up to 128 bytes, mutually recursive
+  types included. Implementations may do better. The cells
+  `derive-depth-150-padded` and `derive-mutual-depth-150-padded` pin it with
+  128-byte nodes; `derive-depth-800`, `derive-mutual-depth-800` and
+  `derive-depth-1000` pin current small-node behaviour, not the guarantee.
+  Deeper structures use explicit loops until RECURSIVE-TRAVERSAL-001 lands.
+- **Measurement.** The thresholds were measured by binary search outside the
+  suite. The design first claimed N = 1,000. With small nodes an
+  `Option[Box[Node]]` list compares to 1,500 levels and overflows at 1,750, the
+  mutual Forest/Tree pair to 890 and overflows at 900, and Hash over a
+  List-children chain completes at 2,000, so K49 set N = 800. With 128-byte
+  nodes the list passes 500 and overflows at 800 and the mutual pair passes 350
+  and overflows at 400 (flat padding), or 750 / 800 and 400 / 450 (nested
+  padding structs), so K49b set N = 150, at least 2.5x below the lowest
+  overflow.
 
 Constant-stack derived comparison of list spines is NEW work. It needs the
 traversal surface of section 5, and a compiler-owned compare would break

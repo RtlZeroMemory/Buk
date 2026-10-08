@@ -12,17 +12,19 @@ State legend:
 
 ## Final evidence
 
-**Final focused run** at FINALCOMMIT (merged integration c0104ffa), TRX
-`.buk/test-results/FINALTRX`: FINALCOUNT. The selection
-(`.buk/impl-probes/focused-filter3.txt`) is every corpus case whose path contains
+**Final focused run** at 91889393 (merged integration c0104ffa; the commits after it change
+documents only), TRX `.buk/test-results/4b3fdbd984e143c98aeacff70a3b8ecf/…20_30_17`: 1,422 of 1,473
+passed. The selection
+(`.buk/impl-probes/focused-filter4.txt`) is every corpus case whose path contains
 `recursive-storage`, `derive`, `recursion-growing`, `store-reclaim`, `borrow` or
-`std-kernel`, plus the slice's F# tests: RuntimeCancellationTests, ComparisonTests,
+`std-kernel`, `generics` or `modules`, plus the slice's F# tests: RuntimeCancellationTests, ComparisonTests,
 CapsuleDispatchTests, BackendTests, SemanticFoundationTests, ThreadCrossingTests and
 ModulePackageTests on their recursive-storage names, SummaryProductionTests and
 FactProducerGateTests. Every test of the slice passes. The failures are all integration-side
 and each also fails without this slice:
-- 47 corpus cases whose try markers are not migrated yet (SEM416; the coordinator enforces
-  them on the combined tree, review s3-N7);
+- 50 corpus cases whose try markers are not migrated yet (SEM416; the 47 of the earlier runs plus
+  three `run/generics` cases the widened selection adds; the coordinator enforces them on the
+  combined tree, review s3-N7; none reports SEM150);
 - CapsuleDispatchTests "growing instantiation through a library generic is a located
   diagnostic on both paths" (integration A28, the constant-growth SEM325 rendering).
 
