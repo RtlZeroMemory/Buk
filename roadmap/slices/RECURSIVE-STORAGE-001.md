@@ -4,9 +4,9 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (language semantics, ownership and StorageReclaim, LLVM cleanup emission, derived conformances) |
-| Depends on | Nested storage reclaim from [EDGE-RECLAIM-001](EDGE-RECLAIM-001.md) (decision BP-NESTED-STORAGE; ERA1 integration, landing with PR69). [DERIVE-001](DERIVE-001.md) (ERA1 integration, landing with PR70). The ERA1 integration must-fixes A16, A17, A20 and A21; see [Prerequisites](#prerequisites). |
+| Depends on | Nested storage reclaim from [EDGE-RECLAIM-001](EDGE-RECLAIM-001.md) (decision BP-NESTED-STORAGE; ERA1 integration, landing with PR69). [DERIVE-001](DERIVE-001.md) (ERA1 integration, landing with PR70). The Std.Kernel `Eq`, `Hash` and `Ord` conformances of `Box` and `List` (decision D17; ERA1 integration, landing with PR70). The ERA1 integration must-fixes A16, A17, A20 and A21; see [Prerequisites](#prerequisites). |
 | Unblocks | Owned trees, linked lists, syntax trees and document values in user code, Std and the flagship; the recursive acceptance of [DERIVE-001](DERIVE-001.md); `Eq` and `Ord` for Std.Kernel's `Option` and `Result`; [RECURSIVE-TRAVERSAL-001](RECURSIVE-TRAVERSAL-001.md); [RECURSIVE-RESOURCE-001](RECURSIVE-RESOURCE-001.md) |
-| Decisions | RS1–RS9 (accepted by the coordinator under owner delegation, 8 October 2026). Supersedes in part BF-G10R2 and the clause "recursive storage stays SEM150" of BP-NESTED-STORAGE. Builds on BF-G3, BA12, GR1, D17 and OD2. |
+| Decisions | RS1–RS9 (accepted by the coordinator under owner delegation, 8 October 2026). Supersedes in part BF-G10R2 and the clause "recursive storage stays SEM150" of BP-NESTED-STORAGE. Builds on BF-G3, BA12, GR1, D17 (ERA1 integration, landing with PR70) and OD2. |
 | Profile | stdlib-core |
 | Status | designed (8 October 2026; design review rounds 1 and 2 applied, zero extents ruled an edge). A separate writer implements it. |
 
@@ -427,7 +427,7 @@ ordinary structural code:
 - **No interaction with RS2.** Derived methods only Look, so section 2's
   template rule never fires on them.
 - **The recursive step** comes from the Std.Kernel conformances of `Box` and
-  `List` (D17).
+  `List` (D17; ERA1 integration, landing with PR70).
 
 **Depth (normative).** Derived comparison and hashing are ordinary recursive
 calls. The native stack therefore grows with the compared depth, at one or two
