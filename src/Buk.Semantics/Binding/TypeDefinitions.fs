@@ -962,11 +962,31 @@ module internal TypeDefinitions =
             | Some definition -> storedFields definition |> List.map _.Type
             | None -> Map.tryFind typeId arrays |> Option.toList)
 
+    // A generic application shares its template's origin. When it is used inside a declared
+    // type that reports the same storage cycle (`Wrap[Node]` in `struct Node { Next:
+    // Wrap[Node]; }`), that declaration is the one report; otherwise it reports at its
+    // template, where a recursive template's applications coincide.
+    let reportedByDeclaration
+        (storageCycles: Set<TypeId>)
+        (declared: seq<SemanticTypeDefinition>)
+        (useOrigin: TypeId -> TextRange option)
+        (application: SemanticTypeDefinition)
+        =
+        useOrigin application.TypeId
+        |> Option.exists (fun used ->
+            declared
+            |> Seq.exists (fun definition ->
+                storageCycles.Contains definition.TypeId
+                && not (SyntheticOrigin.isSynthetic definition.Origin)
+                && definition.Origin.Start <= used.Start
+                && used.Start + used.Length <= definition.Origin.Start + definition.Origin.Length))
+
     let storageProblems
         tree
         (builtins: BuiltinTypes)
         (valueCycles: Set<TypeId>)
         (storageCycles: Set<TypeId>)
+        (reportedElsewhere: bool)
         (definition: SemanticTypeDefinition)
         =
         let errors = ResizeArray<Diagnostic>()
@@ -989,6 +1009,7 @@ module internal TypeDefinitions =
             )
         elif
             storageCycles.Contains definition.TypeId
+            && not reportedElsewhere
             && not (SyntheticOrigin.isSynthetic definition.Origin)
         then
             errors.Add(

@@ -1055,10 +1055,27 @@ module Binding =
                     let storageCycles =
                         TypeDefinitions.storageOwnershipCycles definitionsById fixedArrays
 
-                    for definition in Seq.append ordinaryTypes (TypeDefinitions.applications applicationDefinitions) do
+                    let reportedByDeclaration =
+                        TypeDefinitions.reportedByDeclaration storageCycles ordinaryTypes (fun typeId ->
+                            match declarationState.TypeApplicationOrigins.TryGetValue typeId with
+                            | true, origin -> Some origin
+                            | false, _ -> None)
+
+                    for definition in ordinaryTypes do
                         errors.AddRange(
-                            TypeDefinitions.storageProblems tree builtins valueCycles storageCycles definition
+                            TypeDefinitions.storageProblems tree builtins valueCycles storageCycles false definition
                         )
+
+                    for definition in TypeDefinitions.applications applicationDefinitions do
+                        TypeDefinitions.storageProblems
+                            tree
+                            builtins
+                            valueCycles
+                            storageCycles
+                            (reportedByDeclaration definition)
+                            definition
+                        |> List.filter (errors.Contains >> not)
+                        |> errors.AddRange
 
                     for header in headers do
                         errors.AddRange(TypeDefinitions.headerStorageProblems tree builtins definitionsById header)
