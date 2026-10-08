@@ -127,7 +127,6 @@ module internal FactProducerGateAllowlist =
             (mir "BorrowForwarding")
             [ "forwardStores/readPoint", 1, fallsBack
               "consumedByTakeAtTerminator/failureDischarges", 1, selects
-              "backedOnlyByParameterAllocators", 1, selects
               "closureSources", 1, absent
               "callDropsProvenance", 1, absent
               "rejectDroppedProvenance/ordinaryValue", 1, absent
@@ -628,7 +627,8 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/factFor", 1, absent
               "verifyFunction/validateReconstruction/validate", 3, all [ rejects; delegates ]
               "verifyFunction/collect", 1, absent
-              "verifyFunction", 1, absent ]
+              "verifyFunction", 2, all [ absent; fallsBack ]
+              "verifyFunction/changes", 1, selects ]
         @ inFile
             (mir "MirAuthority")
             [ "captureEventEffectAuthority/concurrencySignatures", 1, leaves
