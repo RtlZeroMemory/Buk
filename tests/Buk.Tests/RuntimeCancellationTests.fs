@@ -1010,7 +1010,8 @@ export func Main(in storage: Allocator): i32 {
       InlineData("generic-body");
       InlineData("interface-default");
       InlineData("smalllist-payload");
-      InlineData("temporary-receiver")>]
+      InlineData("temporary-receiver");
+      InlineData("nested-if-let")>]
     member _.``Box payload storage owners reclaim payload and Box exactly once``(shape: string) =
         let body =
             match shape with
@@ -1032,6 +1033,10 @@ export func Main(in storage: Allocator): i32 {
             // the call result is owned, so the Box is reclaimed once and the payload moves out.
             | "temporary-receiver" ->
                 "let inner = Inner(take a).IntoInner(); let read = i32.From(Head(inner.AsSpan()));"
+            // A storage let in a nested control scope (SEM151 retired by EDGE-RECLAIM-001
+            // in PR69) is reclaimed once at that scope's end.
+            | "nested-if-let" ->
+                "if a.Count() == 1 { let b = Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }; } let read = 42;"
             | other -> failwithf "unknown Box payload fixture %s" other
 
         // box-in-box tags the inner Box 2 and the outer Box 3 (argument evaluation order).

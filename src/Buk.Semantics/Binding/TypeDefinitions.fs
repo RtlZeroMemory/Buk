@@ -941,7 +941,34 @@ module internal TypeDefinitions =
             |> Option.map (fun definition -> storedFields definition |> List.map _.Type)
             |> Option.defaultValue [])
 
-    let storageProblems tree (builtins: BuiltinTypes) (valueCycles: Set<TypeId>) (definition: SemanticTypeDefinition) =
+    // A storage owner's reclaim discharges its payload's storage first, so a cycle through
+    // Box, List, OwnedArray or SmallList payloads (or a nonzero fixed array of one) has no
+    // finite reclaim order: the backend's cleanup plan is acyclic (LLVM003). Until recursive
+    // reclaim exists it is a located source rejection, never an infrastructure failure.
+    let storageOwnershipCycles
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (fixedArrays: seq<SemanticFixedArray>)
+        =
+        let arrays =
+            fixedArrays
+            |> Seq.filter (fun array -> not (ConstantExtent.isZero array.Length))
+            |> Seq.map (fun array -> array.TypeId, array.ElementTypeId)
+            |> Map.ofSeq
+
+        SemanticTypeGraph.typesReachingCycles (Seq.append definitionsById.Keys arrays.Keys) (fun typeId ->
+            match Map.tryFind typeId definitionsById with
+            | Some { Kind = BoxType payload | ListType payload | OwnedArrayType payload }
+            | Some { Kind = SmallListType(payload, _, _) } -> [ payload ]
+            | Some definition -> storedFields definition |> List.map _.Type
+            | None -> Map.tryFind typeId arrays |> Option.toList)
+
+    let storageProblems
+        tree
+        (builtins: BuiltinTypes)
+        (valueCycles: Set<TypeId>)
+        (storageCycles: Set<TypeId>)
+        (definition: SemanticTypeDefinition)
+        =
         let errors = ResizeArray<Diagnostic>()
         let storedFields = storedFields definition
 
@@ -959,6 +986,17 @@ module internal TypeDefinitions =
         if valueCycles.Contains definition.TypeId then
             errors.Add(
                 diagnostic "SEM044" tree definition.Origin $"type '{definition.Name}' has recursive value layout"
+            )
+        elif
+            storageCycles.Contains definition.TypeId
+            && not (SyntheticOrigin.isSynthetic definition.Origin)
+        then
+            errors.Add(
+                diagnostic
+                    "SEM150"
+                    tree
+                    definition.Origin
+                    $"type '{definition.Name}' owns storage recursively; recursive storage reclaim is not supported"
             )
 
         errors |> Seq.toList

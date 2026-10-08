@@ -66,6 +66,7 @@ module internal FactProducerGateAllowlist =
         inFile
             (mir "BorrowAccesses")
             [ "unwrapped", 1, fallsBack
+              "addEntryAccesses/readAddresses", 1, selects
               "indexedConsumer/indexed", 1, absent
               "indexedConsumer/changeConsumer", 1, absent
               "indexedConsumer/uses/allowed", 1, fallsBack
@@ -83,8 +84,7 @@ module internal FactProducerGateAllowlist =
               "readValuePlaces/descriptorReads", 1, delegates ]
         @ inFile
             (mir "BorrowAffine")
-            [ "affineValueFor", 1, absent
-              "passedLocalRoot", 1, absent
+            [ "passedLocalRoot", 1, absent
               "changedArgumentRoots/parameterIndex", 1, fallsBack
               "changedCallRootsInValue", 1, absent
               "changedRootsAfterTerminator", 1, absent
@@ -96,6 +96,8 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "BorrowArguments")
             [ "checkedElement", 1, absent
+              "carriedFacts/resultCarrier/createdResult", 1, delegates
+              "createdFacts/borrowingCallTemporary/holds", 1, fallsBack
               "lentPlace/evaluated", 1, fallsBack
               "transientFacts/nested/direct", 1, absent
               "transientFacts/nested/children", 1, delegates
@@ -123,7 +125,8 @@ module internal FactProducerGateAllowlist =
               "callerOrigins", 1, absent ]
         @ inFile
             (mir "BorrowForwarding")
-            [ "carrierPropagation/storeAt", 1, absent
+            [ "forwardStores/readPoint", 1, fallsBack
+              "consumedByTakeAtTerminator/failureDischarges", 1, selects
               "closureSources", 1, absent
               "callDropsProvenance", 1, absent
               "rejectDroppedProvenance/ordinaryValue", 1, absent
@@ -140,7 +143,9 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "BorrowIssue")
             [ "closureCaptureDependencies/walk", 3, all [ delegates; typeGuarded; fallsBack ]
-              "viewedPlace/viewed", 2, all [ absent; fallsBack ]
+              "viewedStep/viewed", 2, all [ absent; fallsBack ]
+              "collectLoans/storeAt", 1, selects
+              "rejectExitScratchBacking", 1, selects
               "loanIssueContext/canonicalDisjointSource", 1, absent
               "partitionNext/remainingCarrier", 1, absent
               "issuePartitionLoans", 3, absent
@@ -149,15 +154,20 @@ module internal FactProducerGateAllowlist =
               "issueStoredLoans", 3, all [ byOther; absent ]
               "collectLoans", 1, absent
               "carriesImportedLoan/detachedScalar", 1, absent ]
-        @ inFile (mir "BorrowPlaces") [ "placeWith", 1, all [ fallsBack; absent ] ]
+        @ inFile
+            (mir "BorrowPlaces")
+            [ "placeWith", 1, all [ fallsBack; absent ]
+              "affineValueFor", 1, absent
+              "isStoredPlace", 1, selects ]
         @ inFile
             (mir "BorrowRecovery")
             [ "graphEnvironments", 1, absent
               "graphEnvironments/capturedEnvironments", 1, delegates
               "changedCapturePlaces", 1, absent
               "containsCallableCall", 1, delegates
-              "storesReaching/unknownCaptures", 1, absent
-              "storesReaching", 1, selects
+              "storeChangedAt/unknownCaptures", 1, absent
+              "valueProducerPoint", 1, fallsBack
+              "recoverValue/constructedAggregate", 1, selects
               "stableOwnerSources/resolve", 1, fallsBack
               "stableOwnerSources/resolveAllocation", 1, fallsBack
               "resultCall", 1, fallsBack
@@ -165,7 +175,15 @@ module internal FactProducerGateAllowlist =
               "recoverAggregate", 1, fallsBack
               "callerView/captured", 1, byOther
               "recoverValue/evaluated", 1, byOther
-              "recoverValue", 5, all [ byOther; fallsBack; delegates; typeGuarded ]
+              "recoverValue", 10, all [ byOther; fallsBack; delegates; typeGuarded; absent ]
+              "callbackExits/matches", 1, selects
+              "callbackExits/outcome", 2, selects
+              "callbackReplaces", 1, selects
+              "callbackReplaces/normalExits", 1, selects
+              "callbackReplaces/success", 1, selects
+              "callbackViewOrigins/view", 1, absent
+              "invokedClosure/callable", 2, all [ fallsBack; absent ]
+              "invokedClosure/literal", 1, absent
               "callbackStores/destination", 1, absent ]
         @ inFile
             (mir "BorrowSolve")
@@ -182,12 +200,21 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "MirBorrow")
             [ "argumentTemporaries", 1, absent
+              "deriveBoundaryLoans/originFacts", 1, absent
               "rejectUnmaterializedInitializers/success", 1, rejects
               "rejectUnmaterializedInitializers/materialized", 2, rejects
               "boundaryConflicts/mutableLocals", 1, selects ]
         @ inFile
             (mir "MirRelationInference")
-            [ "rootLocal", 1, absent
+            [ "changeWriteFlowsWith/passed", 1, fallsBack
+              "elementRootOf/elementRoots/unwrapped", 1, fallsBack
+              "inferFrom/allocationFactsAt", 1, absent
+              "inferFrom/payloadObservation", 1, selects
+              "inferRetentions/changedAt", 1, selects
+              "inferRetentions/immutable", 1, selects
+              "inferRetentions/inputsAt", 2, all [ fallsBack; absent ]
+              "inferRetentions/mayChange", 2, selects
+              "rootLocal", 1, absent
               "elementRootOf/elementRoots", 2, absent
               "storageView", 1, absent
               "inferFrom/originMode/derived", 2, fallsBack
@@ -323,6 +350,7 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (binding "BoundFlow")
             [ "changedReceiver", 1, absent
+              "freshProjection/root", 1, absent
               "placeRoot", 1, absent
               "throughIndex", 1, absent
               "expressionCalls/own", 1, selects
@@ -348,7 +376,9 @@ module internal FactProducerGateAllowlist =
               "owningClosureCandidates", 1, leaves ]
         @ inFile
             (binding "BodyBinding")
-            [ "prepareDefinition/prepareOrdinary/adoptsKnownBody/known", 1, absent
+            [ "prepareDefinition/prepareOrdinary/knownBody", 1, absent
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/placeRoot", 1, fallsBack
+              "prepareDefinition/prepareOrdinary/bindStatement/scratchBacking", 1, absent
               "prepareDefinition/prepareOrdinary/coerceCallableArgument", 2, fallsBack
               "prepareDefinition/prepareOrdinary/negatedPatternLocals", 1, absent
               "prepareDefinition/prepareOrdinary/bindRepeatedCallback/statements", 2, all [ byOther; rejects ]
@@ -627,13 +657,22 @@ module internal FactProducerGateAllowlist =
     let private oversizedIn (file: string) (paths: string list) =
         paths |> List.map (fun path -> file, path, 1, oversized)
 
+    let private grown =
+        "grown over the ceiling by BORROW-PRECISION-CLOSEOUT-001 (point-sensitive retention and call facts); its split is a recorded code-structure follow-up of that slice"
+
+    let private grownIn (file: string) (paths: string list) =
+        paths |> List.map (fun path -> file, path, 1, grown)
+
     // Today's oversized functions outside the Borrow* modules and MirBorrow.
     let sizes: (string * string * int * string) list =
         oversizedIn (mir "MirModel") [ "classifyUnary"; "binaryClassification"; "unaryEffect" ]
         @ oversizedIn
             (mir "MirRelationInference")
             [ "inferFrom"; "inferFrom/factsComposite"; "inferFrom/sourceFactsComposite" ]
-        @ oversizedIn (mir "MirSummaryScheduler") [ "witnessedAccesses"; "produceWithBudget"; "refinementViolations" ]
+        @ grownIn (mir "MirRelationInference") [ "inferFrom/callFacts"; "inferRetentions"; "inferRetentions/inputsAt" ]
+        @ oversizedIn
+            (mir "MirSummaryScheduler")
+            [ "witnessedAccesses"; "produceWithBudgetAndWork"; "refinementViolations" ]
         @ oversizedIn
             (mir "MirFlowVerification")
             [ "verifyFunction"

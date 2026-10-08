@@ -1637,6 +1637,14 @@ module internal BorrowRecovery =
         else
             selectedCarrier prefix selection path |> Option.map (fun prefix -> prefix, [])
 
+    // What a callback origin recovery shares across its nested recoveries.
+    type private CallbackOriginQuery =
+        { Context: BorrowRecoveryFacts
+          AllocationBackingOnly: bool
+          ProducersOnly: bool
+          ReportsCall: MirValue -> bool
+          Work: int ref }
+
     let rec private recoverValues
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
@@ -1768,37 +1776,13 @@ module internal BorrowRecovery =
             ->
             found.Add(value, prefix, selection, at |> Option.map DefinedAt |> Option.defaultValue RootOrigin)
         | None, _ when carriesOperationBacking.IsSome ->
-            let path =
-                match carriesOperationBacking.Value.ResultPath with
-                | DirectOperationResult -> []
-                | OptionPayloadOperationResult -> OptionSemanticRoles.payloadPath
-
-            match appendProjections value.Type path [] with
-            | Some path ->
-                if selectedCarrier prefix selection path |> Option.isSome then
-                    found.Add(value, prefix, selection, recoveredAt fallback at)
-
-                // A retained claim, a weak reference and an upgraded claim name their
-                // source's allocation: the backing recovery follows them into it (G10B).
-                // An operation that preserves its operand's payload dependencies (a
-                // retained claim, an array taking over a list, a Box's moved-out payload)
-                // also carries what the operand carried, so the loan recovery follows it
-                // when the result can carry a loan (BOX-TAKE-PAYLOAD-001: a mutable
-                // carrier is issued its loans by this recovery at the store).
-                let followsOperand =
-                    recovery.AllocationBackingOnly
-                    || (carriesOperationBacking.Value.PreservePayloadDependencies
-                        && canCarryBorrow Set.empty value.Type)
-
-                if followsOperand then
-                    MirOperation.valueClassification context.Boundary.Calls.Definitions operatorValue
-                    |> Option.iter (fun usage ->
-                        if startsWith path selection then
-                            push (usage.Operand, prefix, List.skip path.Length selection)
-                        else
-                            selectedCarrier prefix selection path
-                            |> Option.iter (fun prefix -> push (usage.Operand, prefix, [])))
-            | None -> ()
+            recoverOperationBacking
+                recovery
+                value
+                operatorValue
+                carriesOperationBacking.Value
+                push
+                (prefix, selection, at, fallback)
         | _, MirBinary(operand, MirMutableSpanSlice, _) ->
             // An exclusive subslice is an exclusive reborrow of its operand
             // (BR-12): like every compiler-known view of a view it borrows the
@@ -1857,6 +1841,53 @@ module internal BorrowRecovery =
         | _ when canCarryBorrow Set.empty value.Type ->
             recoverAggregate recovery value (prefix, selection, at, fallback, visiting)
         | _ -> ()
+
+    // An operation that backs its result (a retained claim, a weak reference, an
+    // upgraded claim, a list taken over by an array, a Box's moved-out payload) names
+    // its operand's allocation, and follows the operand when it preserves its payload.
+    and private recoverOperationBacking
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        operatorValue
+        (backing: MirOperationBacking)
+        push
+        (prefix, selection, at, fallback)
+        =
+        let context = recovery.Facts
+        let found = recovery.Found
+        let canCarryBorrow _ typeId = carriesBacking recovery typeId
+        let appendProjections = appendProjections context.Boundary.Calls.Definitions
+
+        let path =
+            match backing.ResultPath with
+            | DirectOperationResult -> []
+            | OptionPayloadOperationResult -> OptionSemanticRoles.payloadPath
+
+        match appendProjections value.Type path [] with
+        | Some path ->
+            if selectedCarrier prefix selection path |> Option.isSome then
+                found.Add(value, prefix, selection, recoveredAt fallback at)
+
+            // A retained claim, a weak reference and an upgraded claim name their
+            // source's allocation: the backing recovery follows them into it (G10B).
+            // An operation that preserves its operand's payload dependencies (a
+            // retained claim, an array taking over a list, a Box's moved-out payload)
+            // also carries what the operand carried, so the loan recovery follows it
+            // when the result can carry a loan (BOX-TAKE-PAYLOAD-001: a mutable
+            // carrier is issued its loans by this recovery at the store).
+            let followsOperand =
+                recovery.AllocationBackingOnly
+                || (backing.PreservePayloadDependencies && canCarryBorrow Set.empty value.Type)
+
+            if followsOperand then
+                MirOperation.valueClassification context.Boundary.Calls.Definitions operatorValue
+                |> Option.iter (fun usage ->
+                    if startsWith path selection then
+                        push (usage.Operand, prefix, List.skip path.Length selection)
+                    else
+                        selectedCarrier prefix selection path
+                        |> Option.iter (fun prefix -> push (usage.Operand, prefix, [])))
+        | None -> ()
 
     // A loaded borrow-capable local carries what its stored view paths, its
     // reaching definitions and the callback stores that mutate it carry.
@@ -2063,209 +2094,15 @@ module internal BorrowRecovery =
         =
         let place = place context.Boundary.Calls.Definitions
         let graphFor = graphFor context.Boundary context.Graphs
-        let callerView = callerView (compilerKnownLoan context.Boundary.Calls.Definitions)
 
-        let named calleeGraph (captureMap: Map<LocalId, MirValue>) origin =
-            match place [] origin with
-            | Some source when captureMap.ContainsKey source.Root ->
-                CapturedSource(captureMap[source.Root], source.Projections)
-            | _ ->
-                match callerView calleeGraph (fun local -> Map.tryFind local captureMap) origin with
-                | Some view -> CallerView { View = view; Provenance = view }
-                | None -> UnnamedOrigin
+        let query =
+            { Context = context
+              AllocationBackingOnly = allocationBackingOnly
+              ProducersOnly = producersOnly
+              ReportsCall = reportsCall
+              Work = work }
 
-        // A borrowing call's result names what it borrows, as a direct store of it does
-        // (BorrowForwarding.storesBorrowedResult): a view argument's own origins at the
-        // call; an owner argument's storage is unnamed (G2c4). `visited` stops a call that
-        // reaches itself through its argument (a loop's `t = Slice(t)`): its other
-        // reaching definitions are already recovered.
-        let rec namedOrigins
-            calleeGraph
-            (captureMap: Map<LocalId, MirValue>)
-            activeFunctions
-            repeated
-            visited
-            point
-            completedAt
-            (origin, prefix, selection, recovered)
-            =
-            let point =
-                match recovered with
-                | DefinedAt at -> Some at
-                | RootOrigin
-                | EntryOrigin -> point
-
-            // Nested producer recovery shares this query's work charge. Acyclic
-            // view chains also have a depth ceiling, rather than resetting the
-            // recovery budget every time another callback-local view is followed.
-            work.Value <- work.Value + 1
-
-            match borrowedArguments context.Boundary calleeGraph origin, point with
-            | _ when
-                work.Value > QueryLimits.defaults.MaxMirWork
-                || Set.count visited >= QueryLimits.defaults.MaxDepth
-                ->
-                RecoveryProblem.set context.Problem
-                <| Some "MIR061 callback origin recovery exceeds the bounded work or depth limit"
-
-                [ UnnamedOrigin, prefix, selection ]
-            | None, Some at when (compilerKnownLoan context.Boundary.Calls.Definitions origin).IsSome ->
-                // The operand is read where this view was produced. A capture may
-                // already have been replaced earlier in this callback; mapping its
-                // entry value directly would resurrect that previous referent.
-                let view =
-                    match origin.Kind with
-                    | MirUnary(operation, operand) ->
-                        Some(
-                            operand,
-                            fun value ->
-                                { origin with
-                                    Kind = MirUnary(operation, value) }
-                        )
-                    | MirBinary(operand, operation, other) when calleeFree other ->
-                        Some(
-                            operand,
-                            fun value ->
-                                { origin with
-                                    Kind = MirBinary(value, operation, other) }
-                        )
-                    | _ -> None
-
-                match view with
-                | Some _ when Set.contains (at, origin) visited -> []
-                | Some(operand, rebuild) ->
-                    let visited = Set.add (at, origin) visited
-
-                    let physicalView =
-                        match place [] operand, completedAt with
-                        | Some source, Some completed when captureMap.ContainsKey source.Root ->
-                            let reaching = storesReaching context calleeGraph at source.Root source.Projections
-                            let definitions, unknown, _, mutations, _ = reaching
-
-                            let repeatable =
-                                (definitions
-                                 |> List.exists (fun (point, _, _) ->
-                                     pointRepeats context.Problem repeated calleeGraph point))
-                                || (mutations
-                                    |> List.exists (fun (point, _, _) ->
-                                        pointRepeats context.Problem repeated calleeGraph point))
-
-                            if
-                                not unknown
-                                && not repeatable
-                                && reaching = storesReaching
-                                    context
-                                    calleeGraph
-                                    completed
-                                    source.Root
-                                    source.Projections
-                            then
-                                callerView calleeGraph (fun local -> Map.tryFind local captureMap) origin
-                            else
-                                None
-                        | _ -> None
-
-                    let operands =
-                        recoverValues
-                            context
-                            true
-                            true
-                            reportsCall
-                            activeFunctions
-                            work
-                            calleeGraph
-                            (Some at)
-                            (Some at)
-                            operand
-
-                    match physicalView with
-                    // A view of a captured owner (an array captured by reference) borrows
-                    // that owner's storage, which carries no origin of its own: the creator
-                    // names it as the same view of its captured place, so it issues that
-                    // place's loan into the destination (callbackStoredViews), exactly the
-                    // view BorrowForwarding admits through creatorNamesView.
-                    | Some view when operands.IsEmpty && not (canCarryLoan context Set.empty operand.Type) ->
-                        [ CallerView { View = view; Provenance = view }, prefix, selection ]
-                    | _ when operands.IsEmpty -> [ UnnamedOrigin, prefix, selection ]
-                    | _ ->
-                        [ for nested in operands do
-                              for named, nestedPrefix, nestedSelection in
-                                  namedOrigins
-                                      calleeGraph
-                                      captureMap
-                                      activeFunctions
-                                      repeated
-                                      visited
-                                      (Some at)
-                                      completedAt
-                                      nested do
-                                  let value =
-                                      if not nestedPrefix.IsEmpty then
-                                          None
-                                      else
-                                          match named with
-                                          | CapturedSource(capture, path) ->
-                                              projectedValue
-                                                  context.Boundary.Calls.Definitions
-                                                  context.Boundary.FixedArrays
-                                                  capture
-                                                  (path @ nestedSelection)
-                                          | CallerView value ->
-                                              projectedValue
-                                                  context.Boundary.Calls.Definitions
-                                                  context.Boundary.FixedArrays
-                                                  value.Provenance
-                                                  nestedSelection
-                                          | UnnamedOrigin -> None
-
-                                  yield
-                                      value
-                                      |> Option.map (fun operand ->
-                                          let provenance = rebuild operand
-
-                                          CallerView
-                                              { View = physicalView |> Option.defaultValue provenance
-                                                Provenance = provenance })
-                                      |> Option.defaultValue UnnamedOrigin,
-                                      prefix,
-                                      selection ]
-                | None -> [ named calleeGraph captureMap origin, prefix, selection ]
-            | None, _ -> [ named calleeGraph captureMap origin, prefix, selection ]
-            | Some _, Some at when Set.contains (at, origin) visited -> []
-            | Some arguments, Some at ->
-                let visited = Set.add (at, origin) visited
-
-                [ for (argument: MirValue) in arguments do
-                      if canCarryView context argument.Type then
-                          for nested in
-                              recoverValues
-                                  context
-                                  allocationBackingOnly
-                                  producersOnly
-                                  reportsCall
-                                  activeFunctions
-                                  work
-                                  calleeGraph
-                                  (Some at)
-                                  (Some at)
-                                  argument do
-                              for named, _, nestedSelection in
-                                  namedOrigins
-                                      calleeGraph
-                                      captureMap
-                                      activeFunctions
-                                      repeated
-                                      visited
-                                      (Some at)
-                                      completedAt
-                                      nested do
-                                  yield named, prefix, nestedSelection
-                      else
-                          // A view of an owner's storage (the closure's own or a captured
-                          // one) has no loan this body can issue: the closure's own check
-                          // rejects it (BorrowForwarding.storesBorrowedResult); fail closed.
-                          yield UnnamedOrigin, prefix, [] ]
-            | Some _, None -> [ UnnamedOrigin, prefix, selection ]
+        let namedOrigins = callbackNamedOrigins query
 
         [ for target, captures in Map.tryFind mutationPoint graph.Environments |> Option.defaultValue [] do
               match context.Boundary.Calls.FunctionAt target with
@@ -2324,6 +2161,244 @@ module internal BorrowRecovery =
                           yield target, destination, origins
                       | None -> ()
               | _ -> () ]
+
+
+    // How a creator names what a closure body stored: a capture's own place, a view of
+    // a capture the creator can rebuild, or nothing it can name.
+    and private callbackNamed (query: CallbackOriginQuery) calleeGraph (captureMap: Map<LocalId, MirValue>) origin =
+        let context = query.Context
+        let place = place context.Boundary.Calls.Definitions
+        let callerView = callerView (compilerKnownLoan context.Boundary.Calls.Definitions)
+
+        match place [] origin with
+        | Some source when captureMap.ContainsKey source.Root ->
+            CapturedSource(captureMap[source.Root], source.Projections)
+        | _ ->
+            match callerView calleeGraph (fun local -> Map.tryFind local captureMap) origin with
+            | Some view -> CallerView { View = view; Provenance = view }
+            | None -> UnnamedOrigin
+
+    // A borrowing call's result names what it borrows, as a direct store of it does
+    // (BorrowForwarding.storesBorrowedResult): a view argument's own origins at the
+    // call; an owner argument's storage is unnamed (G2c4). `visited` stops a call that
+    // reaches itself through its argument (a loop's `t = Slice(t)`): its other
+    // reaching definitions are already recovered.
+    and private callbackNamedOrigins
+        (query: CallbackOriginQuery)
+        calleeGraph
+        (captureMap: Map<LocalId, MirValue>)
+        activeFunctions
+        repeated
+        visited
+        point
+        completedAt
+        (origin, prefix, selection, recovered)
+        =
+        let context = query.Context
+        let work = query.Work
+        let reportsCall = query.ReportsCall
+        let allocationBackingOnly = query.AllocationBackingOnly
+        let producersOnly = query.ProducersOnly
+        let named = callbackNamed query
+        let namedOrigins = callbackNamedOrigins query
+
+        let point =
+            match recovered with
+            | DefinedAt at -> Some at
+            | RootOrigin
+            | EntryOrigin -> point
+
+        // Nested producer recovery shares this query's work charge. Acyclic
+        // view chains also have a depth ceiling, rather than resetting the
+        // recovery budget every time another callback-local view is followed.
+        work.Value <- work.Value + 1
+
+        match borrowedArguments context.Boundary calleeGraph origin, point with
+        | _ when
+            work.Value > QueryLimits.defaults.MaxMirWork
+            || Set.count visited >= QueryLimits.defaults.MaxDepth
+            ->
+            RecoveryProblem.set context.Problem
+            <| Some "MIR061 callback origin recovery exceeds the bounded work or depth limit"
+
+            [ UnnamedOrigin, prefix, selection ]
+        | None, Some at when (compilerKnownLoan context.Boundary.Calls.Definitions origin).IsSome ->
+            callbackViewOrigins
+                query
+                calleeGraph
+                captureMap
+                activeFunctions
+                repeated
+                visited
+                at
+                completedAt
+                origin
+                prefix
+                selection
+        | None, _ -> [ named calleeGraph captureMap origin, prefix, selection ]
+        | Some _, Some at when Set.contains (at, origin) visited -> []
+        | Some arguments, Some at ->
+            let visited = Set.add (at, origin) visited
+
+            [ for (argument: MirValue) in arguments do
+                  if canCarryView context argument.Type then
+                      for nested in
+                          recoverValues
+                              context
+                              allocationBackingOnly
+                              producersOnly
+                              reportsCall
+                              activeFunctions
+                              work
+                              calleeGraph
+                              (Some at)
+                              (Some at)
+                              argument do
+                          for named, _, nestedSelection in
+                              namedOrigins
+                                  calleeGraph
+                                  captureMap
+                                  activeFunctions
+                                  repeated
+                                  visited
+                                  (Some at)
+                                  completedAt
+                                  nested do
+                              yield named, prefix, nestedSelection
+                  else
+                      // A view of an owner's storage (the closure's own or a captured
+                      // one) has no loan this body can issue: the closure's own check
+                      // rejects it (BorrowForwarding.storesBorrowedResult); fail closed.
+                      yield UnnamedOrigin, prefix, [] ]
+        | Some _, None -> [ UnnamedOrigin, prefix, selection ]
+
+    // A compiler-known view a closure body produced: its operand is read where the view
+    // was produced, and the creator names the view rebuilt over that operand's origins.
+    and private callbackViewOrigins
+        (query: CallbackOriginQuery)
+        calleeGraph
+        (captureMap: Map<LocalId, MirValue>)
+        activeFunctions
+        repeated
+        visited
+        at
+        completedAt
+        (origin: MirValue)
+        prefix
+        selection
+        =
+        let context = query.Context
+        let place = place context.Boundary.Calls.Definitions
+        let callerView = callerView (compilerKnownLoan context.Boundary.Calls.Definitions)
+        let work = query.Work
+        let reportsCall = query.ReportsCall
+        let named = callbackNamed query
+        let namedOrigins = callbackNamedOrigins query
+
+        // The operand is read where this view was produced. A capture may
+        // already have been replaced earlier in this callback; mapping its
+        // entry value directly would resurrect that previous referent.
+        let view =
+            match origin.Kind with
+            | MirUnary(operation, operand) ->
+                Some(
+                    operand,
+                    fun value ->
+                        { origin with
+                            Kind = MirUnary(operation, value) }
+                )
+            | MirBinary(operand, operation, other) when calleeFree other ->
+                Some(
+                    operand,
+                    fun value ->
+                        { origin with
+                            Kind = MirBinary(value, operation, other) }
+                )
+            | _ -> None
+
+        match view with
+        | Some _ when Set.contains (at, origin) visited -> []
+        | Some(operand, rebuild) ->
+            let visited = Set.add (at, origin) visited
+
+            let physicalView =
+                match place [] operand, completedAt with
+                | Some source, Some completed when captureMap.ContainsKey source.Root ->
+                    let reaching = storesReaching context calleeGraph at source.Root source.Projections
+                    let definitions, unknown, _, mutations, _ = reaching
+
+                    let repeatable =
+                        (definitions
+                         |> List.exists (fun (point, _, _) -> pointRepeats context.Problem repeated calleeGraph point))
+                        || (mutations
+                            |> List.exists (fun (point, _, _) ->
+                                pointRepeats context.Problem repeated calleeGraph point))
+
+                    if
+                        not unknown
+                        && not repeatable
+                        && reaching = storesReaching context calleeGraph completed source.Root source.Projections
+                    then
+                        callerView calleeGraph (fun local -> Map.tryFind local captureMap) origin
+                    else
+                        None
+                | _ -> None
+
+            let operands =
+                recoverValues context true true reportsCall activeFunctions work calleeGraph (Some at) (Some at) operand
+
+            match physicalView with
+            // A view of a captured owner (an array captured by reference) borrows
+            // that owner's storage, which carries no origin of its own: the creator
+            // names it as the same view of its captured place, so it issues that
+            // place's loan into the destination (callbackStoredViews), exactly the
+            // view BorrowForwarding admits through creatorNamesView.
+            | Some view when operands.IsEmpty && not (canCarryLoan context Set.empty operand.Type) ->
+                [ CallerView { View = view; Provenance = view }, prefix, selection ]
+            | _ when operands.IsEmpty -> [ UnnamedOrigin, prefix, selection ]
+            | _ ->
+                [ for nested in operands do
+                      for named, nestedPrefix, nestedSelection in
+                          namedOrigins
+                              calleeGraph
+                              captureMap
+                              activeFunctions
+                              repeated
+                              visited
+                              (Some at)
+                              completedAt
+                              nested do
+                          let value =
+                              if not nestedPrefix.IsEmpty then
+                                  None
+                              else
+                                  match named with
+                                  | CapturedSource(capture, path) ->
+                                      projectedValue
+                                          context.Boundary.Calls.Definitions
+                                          context.Boundary.FixedArrays
+                                          capture
+                                          (path @ nestedSelection)
+                                  | CallerView value ->
+                                      projectedValue
+                                          context.Boundary.Calls.Definitions
+                                          context.Boundary.FixedArrays
+                                          value.Provenance
+                                          nestedSelection
+                                  | UnnamedOrigin -> None
+
+                          yield
+                              value
+                              |> Option.map (fun operand ->
+                                  let provenance = rebuild operand
+
+                                  CallerView
+                                      { View = physicalView |> Option.defaultValue provenance
+                                        Provenance = provenance })
+                              |> Option.defaultValue UnnamedOrigin,
+                              prefix,
+                              selection ]
+        | None -> [ named calleeGraph captureMap origin, prefix, selection ]
 
     /// The borrow values a root carries at one point (recoverValues).
     let internal recoverBorrowValues context reportsCall activeFunctions graph at readPoint root =

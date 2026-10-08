@@ -816,8 +816,13 @@ module Binding =
 
                     let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
 
+                    let storageCycles =
+                        TypeDefinitions.storageOwnershipCycles definitionsById fixedArrays
+
                     for definition in Seq.append ordinaryTypes (TypeDefinitions.applications applicationDefinitions) do
-                        errors.AddRange(TypeDefinitions.storageProblems tree builtins valueCycles definition)
+                        errors.AddRange(
+                            TypeDefinitions.storageProblems tree builtins valueCycles storageCycles definition
+                        )
 
                     for header in headers do
                         errors.AddRange(

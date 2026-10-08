@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 42
+// A Box bound by a nested let inside if inside a loop is reclaimed at its scope end each iteration (SEM151 retired, EDGE-RECLAIM-001 in PR69).
+module Main; func Run(in storage: Allocator): i32 fails AllocError { var i = 0; while i < 3 { if true { let box = Box[i32].Create(42); } i = i + 1; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

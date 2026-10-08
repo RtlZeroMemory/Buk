@@ -1006,6 +1006,38 @@ module internal BorrowForwarding =
                     && function'.Parameters
                        |> List.exists (fun (parameter: MirParameter) -> parameter.LocalId = source.Root))))
 
+    // A Change parameter that carries the allocation backing of a local allocator (a
+    // scratch block's) outlives that allocation (G10B2), and one carrying a parameter
+    // allocator's backing its contract does not retain breaks that contract
+    // (G10B2B): the store or retention that
+    // put an owner allocated there into the parameter escapes.
+    let private storesLocalAllocation (check: RetentionCheck) parameterAllocationBacking target pointId =
+        let context = check.Context
+        let recovery = context.Recovery
+        let function' = recovery.Function
+        let issues = context.State.Issues
+        let graph = graphFor recovery.Boundary recovery.Graphs function'
+
+        issues
+        |> Seq.exists (fun (issue, carriers) ->
+            check.Context.State.AllocationBackingLoans.Contains issue.Loan
+            && not (parameterAllocationBacking issue)
+            && carriers
+               |> Seq.exists (fun carrier ->
+                   carrier.Root = target
+                   && (((Map.tryFind issue.Point context.State.CarrierOrigins.StoreAt
+                         |> Option.defaultValue []
+                         |> List.contains (pointId, target))
+                        && (match context.State.CarrierOrigins.IssuedCarriers.TryGetValue issue.Loan with
+                            | true, initial -> initial |> List.exists (fun initial -> initial.Root = target)
+                            | _ -> false))
+                       || (match context.State.CarrierOrigins.ForwardedAt.TryGetValue((issue.Loan, target)) with
+                           | true, entered -> entered.Contains pointId
+                           | _ -> false))
+                   && graph.Exits
+                      |> List.exists (fun exit ->
+                          carrierReaches recovery context.State.CarrierOrigins issue carrier exit)))
+
     // A value stored into a writable parameter's storage (a field, element or whole
     // store, or a call's retention into it) keeps its dependencies past the call.
     // Each must be a retained source's value (above); an incoming borrow from any
@@ -1113,34 +1145,6 @@ module internal BorrowForwarding =
                         && (retainedSource target issue.Place || ownReferent context destination issue.Place)
                     )))
 
-        // A Change parameter that carries the allocation backing of a local allocator (a
-        // scratch block's) outlives that allocation (G10B2), and one carrying a parameter
-        // allocator's backing its contract does not retain breaks that contract
-        // (G10B2B): the store or retention that
-        // put an owner allocated there into the parameter escapes.
-        let storesLocalAllocation =
-            let graph = graphFor recovery.Boundary recovery.Graphs function'
-
-            issues
-            |> Seq.exists (fun (issue, carriers) ->
-                check.Context.State.AllocationBackingLoans.Contains issue.Loan
-                && not (parameterAllocationBacking issue)
-                && carriers
-                   |> Seq.exists (fun carrier ->
-                       carrier.Root = target
-                       && (((Map.tryFind issue.Point context.State.CarrierOrigins.StoreAt
-                             |> Option.defaultValue []
-                             |> List.contains (pointId, target))
-                            && (match context.State.CarrierOrigins.IssuedCarriers.TryGetValue issue.Loan with
-                                | true, initial -> initial |> List.exists (fun initial -> initial.Root = target)
-                                | _ -> false))
-                           || (match context.State.CarrierOrigins.ForwardedAt.TryGetValue((issue.Loan, target)) with
-                               | true, entered -> entered.Contains pointId
-                               | _ -> false))
-                       && graph.Exits
-                          |> List.exists (fun exit ->
-                              carrierReaches recovery context.State.CarrierOrigins issue carrier exit)))
-
         // A closure stored there keeps its captured places borrowed: a Look or Change
         // capture refers to storage the store outlives. A copied closure-holding
         // place carries its closures' capture loans, unless it is a retained
@@ -1169,7 +1173,8 @@ module internal BorrowForwarding =
         || (writable
             && storesRetainedValue check visited target destination pointId (storedPlaces false))
         || (writable && storesBorrowedResult check visited target destination pointId value)
-        || (writable && storesLocalAllocation)
+        || (writable
+            && storesLocalAllocation check parameterAllocationBacking target pointId)
 
     // A local that received retentions stands for the values retained into it: each is
     // checked as stored here in turn.

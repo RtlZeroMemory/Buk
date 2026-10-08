@@ -425,9 +425,6 @@ type CheckedArithmeticSemanticTests() =
     [<InlineData("struct Broken { Value: Missing; }", "Broken")>]
     [<InlineData("struct Broken { Value: List[Allocator]; }", "Broken")>]
     [<InlineData("type Invalid = List[Allocator]; struct Broken { Value: Invalid; }", "Broken")>]
-    [<InlineData("struct Holder[T] { Item: T; } struct Broken { Value: Holder[Box[i32]]; }", "Broken")>]
-    [<InlineData("struct Holder[T] { Item: T; } type Invalid = Holder[Box[i32]]; struct Broken { Value: Invalid; }",
-                 "Broken")>]
     member _.``failed nominal completion remains a source failure when referenced``
         (declaration: string, typeName: string)
         =

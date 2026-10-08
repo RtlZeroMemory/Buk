@@ -842,8 +842,8 @@ type QueryTests() =
         Assert.Equal(6L, retained.Statistics().RequestWork["mir-work"])
 
     [<Theory; Trait("Category", "Query")>]
-    [<InlineData("ownedarray", true, false)>]
-    [<InlineData("ownedarray", true, true)>]
+    [<InlineData("ownedarray", false, false)>]
+    [<InlineData("ownedarray", false, true)>]
     [<InlineData("scalar", false, false)>]
     [<InlineData("scalar", false, true)>]
     [<InlineData("recursive-scalar", false, false)>]
@@ -1025,7 +1025,11 @@ type QueryTests() =
         | Error(CompilationCapacity capacity) ->
             Assert.Equal("mir-work", capacity.Limit)
             Assert.Equal(1L, capacity.Observed)
-            Assert.Contains("InstantiateMir", capacity.Key)
+            // Since BORROW-PRECISION-CLOSEOUT-001 the relation inference that lowering
+            // runs for the exported Echo charges the same mir-work budget, so the
+            // request stops at that lowering (MirGeneric), before materialization; the
+            // materialization stop itself is the sibling test's (InstantiateMir).
+            Assert.Contains("MirGeneric", capacity.Key)
         | other -> failwithf "expected materialization capacity, got %A" other
 
         Service.explainBorrow manifest |> Helpers.get |> ignore
@@ -1039,7 +1043,9 @@ type QueryTests() =
         with
         | Error(CompilationCapacity capacity) ->
             Assert.Equal("mir-work", capacity.Limit)
-            Assert.StartsWith("BorrowDiagnostics:", capacity.Key)
+            // The borrow explanation lowers Echo first, whose relation inference now
+            // charges mir-work (BORROW-PRECISION-CLOSEOUT-001), so it stops there.
+            Assert.StartsWith("MirGeneric:", capacity.Key)
         | other -> failwithf "expected direct borrow diagnostic capacity, got %A" other
 
         let queries = QueryExecutor()

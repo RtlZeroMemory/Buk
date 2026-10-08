@@ -1501,6 +1501,28 @@ module internal BorrowIssue =
 
     // The loans of one recovered borrowing call result, per result relation, for
     // the carrier its stored selection retains.
+    // A call result stored into a carrier that needs a guard (needsCarrierGuard) keeps
+    // the carrier itself borrowed while the result's loans live in it.
+    let private issueResultCarrierGuard (context: LoanIssueContext) storedIn carrier point =
+        let state = context.State
+
+        if LoanCarrier.local storedIn |> Option.exists (needsCarrierGuard context) then
+            let guard = LoanId.create state.NextLoan
+            state.NextLoan <- state.NextLoan + 1
+            state.CarrierGuardIds.Add guard |> ignore
+
+            state.Issues.Add(
+                { Loan = guard
+                  Origin = OriginId.create (LoanId.value guard)
+                  Place = carrier
+                  Kind = SharedLoan
+                  Point = point },
+                ResizeArray [ carrier ]
+            )
+
+            LoanCarrier.kill storedIn
+            |> Option.iter (fun kill -> state.LoanKills.Add(guard, kill))
+
     let private issueCallResultLoans
         (context: LoanIssueContext)
         pointId
@@ -1517,7 +1539,6 @@ module internal BorrowIssue =
         let resolvedCall = resolvedCall origins
         let state = context.State
         let issues = state.Issues
-        let carrierGuardIds = state.CarrierGuardIds
         let loanKills = state.LoanKills
         let recoveryProblem = context.Recovery.Problem
         let parameterRoles = resolvedParameterRoles origins recovered
@@ -1593,22 +1614,7 @@ module internal BorrowIssue =
                     LoanCarrier.kill storedIn
                     |> Option.iter (fun point -> loanKills.Add(loan, point))
 
-                    if LoanCarrier.local storedIn |> Option.exists (needsCarrierGuard context) then
-                        let guard = LoanId.create state.NextLoan
-                        state.NextLoan <- state.NextLoan + 1
-                        carrierGuardIds.Add guard |> ignore
-
-                        issues.Add(
-                            { Loan = guard
-                              Origin = OriginId.create (LoanId.value guard)
-                              Place = carrier
-                              Kind = SharedLoan
-                              Point = afterPoint.Value },
-                            ResizeArray [ carrier ]
-                        )
-
-                        LoanCarrier.kill storedIn
-                        |> Option.iter (fun point -> loanKills.Add(guard, point))
+                    issueResultCarrierGuard context storedIn carrier afterPoint.Value
 
                 match boundaryPlaces signature arguments sourceBoundary, carrierFor target with
                 | _, Some None -> unselectedTargets.Add target |> ignore
