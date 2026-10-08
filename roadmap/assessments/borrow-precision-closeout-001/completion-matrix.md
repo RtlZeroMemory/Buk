@@ -233,6 +233,25 @@ umbrella requirements are reconciled in `manifest.json` `requirementDispositions
 | Final truth and publication | truth: the four new ledger evidence IDs map to exact passing test names in `evidence-claims.json`; publication (reviews, S3, land) belongs to the coordinator |
 | Umbrella requirements: RELATION-ANY-SOURCE-002, EL1, EDGE-RECLAIM-001, FR07, FR08, FR25, BA13, DIAG-003 | done or gated as recorded in `manifest.json` `requirementDispositions`: RELATION-ANY-SOURCE-002 done for the PR69 rows, with dependency(FIELD-STORE-LOAN-001) and dependency(REPLACE-RESULT-BACKING-001); EL1 done; EDGE-RECLAIM-001 done (pattern-arm native counters remain an evidence gap); FR07, FR08, FR25 and BA13 done; DIAG-003 done for the duplicate-location rows, with the columns owned by DIAG-INLINE-ORIGIN-001 |
 
+## Review round 1 and ERA1 integration fixes (8 October 2026)
+
+Fixed on the ERA1 integration branch (`slice/era1-integration-001`); the integration record
+(`roadmap/assessments/era1-integration-001/integration-record.md`) maps each item to its
+commit and owner.
+
+| Item | Disposition | Evidence |
+| --- | --- | --- |
+| A1 nested storage `let` in loops (MIR061) | done (d30f078c) | run nested-let-array-in-while/for, loop-temporary-array, loop-boxed-array; fail nested-let-array-loop-escape; RuntimeCancellationTests loop-storage theory |
+| A2 IntoInner on computed receivers (MIR056) | done (5e7d6d1c) | run box-into-inner-computed-receivers; fail box-into-inner-match-receiver (SEM152) |
+| A3 scratch-backed holder on an exit edge (ruling REJECT) | done (b8f57181, 662cd057) | fail scratch-exit-*; g10b2b-param-allocator-overwritten-valid is a fail case |
+| A4 scalar scratch results | done (21136a26) | run scratch-scalar-result-valid |
+| A5 indexed-element views of parameters | done (662cd057) | run fr25-indexed-element-span-return; fail fr25-*-caller-write, fr25-local-*-escape |
+| A6 checked access on nested arrays (MIR071) | done (21136a26) | run fr25-checked-element-access; fail fr25-checked-element-immutable |
+| A7 FactProducerGate rows | done (5351a4f2, 44221003): 0 open rows from PR69 | FactProducerGateTests 28/28 |
+| A18 **soundness regression (PR69)**: a value Set through a MutView returned by a borrowing call landed only on the view local | done (44221003, `BorrowIssue.viewedSteps` follows the callee's exclusive result relation) | Repro (FPG audit b6): `let v = First(change arr); v.Set(take Holder { S: a.AsSpan() });` in a block where `a` dies, then `arr` is read. Main (1a694005) SEM351; PR69 cb1d1259 accepted it and exited 1 (dead storage). Now fail a18-call-result-view-set-outlived and a18-interface-result-view-set-outlived (SEM202); run a18-call-result-view-set-valid (42) |
+| A19 **soundness regression (PR69)**: a field store through a GetMutChecked or call-result MutView (`v.S = a.AsSpan()`) landed only on the view local | done (44221003, field stores land on every `viewedAliases` place; element temporaries keep their element owner) | Repro (FPG audit b2): main SEM351; PR69 accepted it and read dead storage. Now fail a19-checked-view-field-store-outlived and a19-call-result-view-field-store-outlived (SEM202); run a19-view-field-store-valid (42) |
+| A16 MIR043 on a match over a Look-borrowed union binding a storage payload (PR69 admitted Box payloads) | fixed (8dadc962); tests pending in this table's next update | probes: Look-param match with Box, List and Box-holding struct payloads, derived Eq on a union with a Box payload, all native 42 |
+
 ## Defects found on PR66 main
 
 These are outside the regression set.
