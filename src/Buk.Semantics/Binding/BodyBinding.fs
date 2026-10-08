@@ -2104,6 +2104,12 @@ module internal BodyBinding =
                         lookRoots || not lent))
                 && (patterns |> List.exists borrowsPayload)
 
+            // OD2b: a pattern over a holder's field (at any depth) that binds no non-Copy
+            // payload other than write tokens and takes nothing is a held-token reborrow; its
+            // write-token bindings are borrowed and the holder keeps its field. `is` and
+            // `match` share this one rule.
+            let heldTokenField (subjectSyntax: ExpressionSyntax) = (fieldPathRoot subjectSyntax).IsSome
+
             // BA10's loan kind for a borrowed field subject: exclusive under a holder that
             // may be changed (a var local, a Change parameter) with no shared View on the
             // path, shared otherwise (a let local, a Look parameter, a borrowed root).
@@ -3218,7 +3224,7 @@ module internal BodyBinding =
                                 )
                             elif
                                 (borrowedSubject
-                                 || (not (isCopy subject.Type) && (fieldPathRoot subjectSyntax).IsSome && not moved))
+                                 || (not (isCopy subject.Type) && heldTokenField subjectSyntax && not moved))
                                 && patternHasTake patternSyntax
                             then
                                 Error(
@@ -3274,7 +3280,7 @@ module internal BodyBinding =
                                     PatternBinding.borrowBindings
                                         bodyState
                                         previousLocalIds
-                                        (borrowedSubject, not moved && (fieldPathRoot subjectSyntax).IsSome)
+                                        (borrowedSubject, not moved && heldTokenField subjectSyntax)
                                         isWriteToken
 
                                     registerFieldAliases exclusive pattern
@@ -9250,6 +9256,9 @@ module internal BodyBinding =
                         let armStates = ResizeArray<Map<string, bool>>()
                         let armUses = ResizeArray<Map<LocalId, CleanupId>>()
                         let armBorrowing = Dictionary<int, bool>()
+                        let outerLocalIds = bodyState.Locals.Values |> Seq.map _.Id |> Set.ofSeq
+                        let heldToken = heldTokenField subjectSyntax
+                        let mutable heldTokenArms = heldToken
 
                         // Through an exclusive field loan the arm scope types each binding as
                         // the MutView it is stored as; a binding is named as its payload
@@ -9431,7 +9440,14 @@ module internal BodyBinding =
                                 bodyState.Errors.Add problem
                             | Ok pattern ->
                                 armPatterns.Add(index, pattern, arm.Condition.IsSome, arm.Range)
+                                PatternBinding.borrowBindings bodyState outerLocalIds (false, heldToken) isWriteToken
                                 registerFieldAliases exclusive pattern
+
+                                heldTokenArms <-
+                                    heldTokenArms
+                                    && not (patternHasTake arm.Pattern)
+                                    && not (ownedPatternBinding pattern)
+
                                 let previousPatternOwners = bodyState.PatternOwners
                                 let previousPatternSubjects = bodyState.RepresentedPatternSubjects
 
@@ -9774,7 +9790,10 @@ module internal BodyBinding =
                                         patternTemporaryProblem false false subject (resultArms |> List.map _.Pattern)
 
                                     let boundSubject =
-                                        if completeOwner && not cleanupSafeOwner then
+                                        if heldTokenArms && not (PlaceBinding.isView (tryDefinition subject.Type)) then
+                                            // The field stays with its holder; write tokens reborrow.
+                                            Ok subject
+                                        elif completeOwner && not cleanupSafeOwner then
                                             Error(
                                                 diagnostic
                                                     "SEM170"

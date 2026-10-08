@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 11:176
+// t2 twin: the reborrowed holder still borrows `a`; writing `a` before the holder is matched again is SEM202.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func WR(s: MutableSpan[u8]): i32 { W(s); return 0; }
+func Keep(take s: MutableSpan[u8]) { W(s); }
+struct OH { O: Option[Option[MutableSpan[u8]]]; }
+struct SH { O: Option[MutableSpan[u8]]; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = SH { O: .Some(a.AsMutableSpan()) }; let k = match h.O { .Some(x) => WR(x), .None => 0, }; a[1] = 1; let j = match h.O { .Some(x) => WR(x), .None => 0, }; return i32.From(a[0]) + k + j; }

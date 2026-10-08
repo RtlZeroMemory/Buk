@@ -1089,9 +1089,10 @@ module internal HirExpressionVerification =
             | _ -> Ok()
 
         // A storage owner behind a View (a shared view, or the MutView of a BA10 exclusive
-        // field alias) is observed in place: its read-only queries and span constructions
-        // take the owner the view refers to as their receiver, as a Look argument does. No
-        // owner value is read out of the view.
+        // field alias) is used in place: its read-only queries and span constructions, and
+        // (through a MutView, which mutablePlace requires) its mutations, take the owner the
+        // view refers to as their receiver, as a Look or Change argument does. No owner
+        // value is read out of the view.
         let verifyObserved (observed: HirExpression) =
             match observed.Kind with
             | HirUnary(HirViewRead, view) ->
@@ -1601,7 +1602,7 @@ module internal HirExpressionVerification =
                     | HirCapture -> true
                     | HirPropagate conversion -> validSourceConversion builtins.AllocError conversion)
                 ->
-                verifyExpression locals receiver
+                verifyObserved receiver
                 |> Result.bind (fun () -> verifyExpression locals additional)
             | HirListReserve _ -> Error "HIR041 invalid List.Reserve"
             | HirListAdd(smallList, receiver, value, rejectedType, valueField, errorField, failure) when
@@ -1642,7 +1643,7 @@ module internal HirExpressionVerification =
                     | HirCapture -> true
                     | HirPropagate conversion -> validSourceConversion rejectedType conversion)
                 ->
-                verifyExpression locals receiver
+                verifyObserved receiver
                 |> Result.bind (fun () ->
                     match value.Kind with
                     | HirPass(_, _, _, _, passed) -> verifyExpression locals passed
@@ -1679,7 +1680,7 @@ module internal HirExpressionVerification =
                     | HirCapture -> true
                     | HirPropagate conversion -> validSourceConversion rejectedType conversion)
                 ->
-                verifyExpression locals receiver
+                verifyObserved receiver
                 |> Result.bind (fun () -> verifyExpression locals index)
                 |> Result.bind (fun () ->
                     match value.Kind with

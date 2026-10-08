@@ -1453,6 +1453,10 @@ module internal MirFlowVerification =
 
                 let verifyForm checkedRoot = verifyFormWithMode checkedRoot None
                 let verify = verifyForm false
+                // A storage mutation's receiver is a Change use of its place: one behind the
+                // MutView of a BA10 exclusive field alias is mutated through the view's address.
+                let verifyChangedReceiver currentBlock assigned facts receiver =
+                    verifyFormWithMode false (Some Change) currentBlock assigned facts receiver
 
                 let mutablePlaceOrScopedCallable =
                     MirFacts.mutablePlaceOrScopedCallable typeDefinitions mutableLocals
@@ -2819,7 +2823,7 @@ module internal MirFlowVerification =
                                         | _ -> false))
                                 ->
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts additional,
                                     ownership available receiver
                                 with
@@ -2847,7 +2851,7 @@ module internal MirFlowVerification =
                                         | _ -> false))
                                 ->
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts additional,
                                     ownership available receiver
                                 with
@@ -2877,7 +2881,7 @@ module internal MirFlowVerification =
                                     | _ -> added
 
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts passed,
                                     ownership available receiver
                                 with
@@ -2909,7 +2913,7 @@ module internal MirFlowVerification =
                                     | _ -> value
 
                                 match
-                                    verify block.Id assigned facts receiver,
+                                    verifyChangedReceiver block.Id assigned facts receiver,
                                     verify block.Id assigned facts index,
                                     verify block.Id assigned facts passed,
                                     ownership available receiver

@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM207 @ 12:165
+// t2 twin: a take of the held token out of the match consumes it, which the holder still in use forbids.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func WR(s: MutableSpan[u8]): i32 { W(s); return 0; }
+func Keep(take s: MutableSpan[u8]) { W(s); }
+func Keep2(take s: MutableSpan[u8]): i32 { W(s); return 0; }
+struct OH { O: Option[Option[MutableSpan[u8]]]; }
+struct SH { O: Option[MutableSpan[u8]]; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = SH { O: .Some(a.AsMutableSpan()) }; let k = match h.O { .Some(x) => Keep2(take x), .None => 0, }; let j = match h.O { .Some(x) => WR(x), .None => 0, }; return i32.From(a[0]) + k + j; }

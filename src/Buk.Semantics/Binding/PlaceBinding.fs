@@ -254,11 +254,22 @@ module internal PlaceBinding =
         | Some(ViewType _) -> true
         | _ -> false
 
-    // A general member receiver is mutable when its syntax roots in a mutable binding
-    // and no field step on the way crosses a shared View (a View's fields are read-only
-    // however the binding that holds the View is spelled).
+    // A place rooted at an available BA10 exclusive alias (FieldAliases): the alias holds
+    // its field loan's exclusive authority through a MutView, whatever its spelling.
+    let rec private exclusiveAliasRoot (state: BodyBindingState) =
+        function
+        | NameExpression root when state.Locals.ContainsKey root.Text ->
+            let local = state.Locals[root.Text]
+            local.Available && state.FieldAliases.Contains local.Id
+        | MemberExpression(receiver, Some _, _) -> exclusiveAliasRoot state receiver
+        | BracketExpression(receiver, _, _) -> exclusiveAliasRoot state receiver
+        | _ -> false
+
+    // A general member receiver is mutable when its syntax roots in a mutable binding or
+    // a BA10 exclusive alias and no field step on the way crosses a shared View (a View's
+    // fields are read-only however the binding that holds the View is spelled).
     let mutableReceiver (state: BodyBindingState) tryDefinition receiverSyntax (receiver: BoundExpression) =
-        mutableSyntax state receiverSyntax
+        (mutableSyntax state receiverSyntax || exclusiveAliasRoot state receiverSyntax)
         && not (
             receiver :: (fieldReceivers receiver |> Seq.toList)
             |> List.exists (fun owner -> tryDefinition owner.Type |> sharedViewBoundary)

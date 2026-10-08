@@ -3469,8 +3469,11 @@ module internal MirLowering =
                         // A view local (a BA10 exclusive alias among them) is matched in
                         // place, as `is` observes it: its bindings are lent out of the
                         // viewed place and the view stays (HirOwnershipVerification). A
-                        // view formed from a field for this match is still stored once.
+                        // view formed from a field for this match is still stored once. A
+                        // field place is never moved by a match (its moving spelling is a
+                        // field transfer first); write tokens bound out of it reborrow (OD2b).
                         && ((observedSubject.Kind.IsMirLoadLocal && isBorrowingView observedSubject.Type)
+                            || not (observedSubject.Kind.IsMirLoadLocal || isBorrowingView observedSubject.Type)
                             || (match Map.tryFind observedSubject.Type typeDefinitions with
                                 | Some definition ->
                                     match definition.Kind with

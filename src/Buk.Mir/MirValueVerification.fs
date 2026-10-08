@@ -1628,7 +1628,7 @@ module internal MirValueVerification =
                         && value.Type = builtins.Unit
                         && mutablePlace left
                         ->
-                        verify left |> Result.bind (fun () -> verify passed)
+                        verifyPassed Change left |> Result.bind (fun () -> verify passed)
                     | _ -> Error "MIR072 invalid List.AddReserved"
                 | MirBinary(left, MirStructuredChildStart primitiveTarget, right) ->
                     let validPrimitive =
