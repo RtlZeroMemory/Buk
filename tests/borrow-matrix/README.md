@@ -277,8 +277,10 @@ $env:BUK_BORROW_MATRIX_BASE = '<the receipt baseIdentity>'
 pwsh ./tools/buk.ps1 test -Filter "Category=BorrowMatrixSample"
 ```
 
-Measured on this machine (16 hardware threads): 417 cases built and run in
-about 100 s with 8 in-process workers; about two minutes for the test alone.
+Measured on 8 October 2026 on this machine (16 hardware threads, other lanes
+active): 3,005 cases built and run in about 240 s by four shards sharing 8
+in-process workers; about four and a half minutes for the four shard tests
+alone (HARNESS-S3-SPEED-001).
 
 ### Engine measurements
 

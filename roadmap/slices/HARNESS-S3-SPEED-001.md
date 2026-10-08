@@ -128,6 +128,22 @@ ended at 5.8 in the measured run.
 ## Measurements
 
 These runs used the harness from this slice's worktree with
-`pwsh ./tools/buk.ps1 test -Filter ...`, without `DOTNET_PROCESSOR_COUNT`, on
-the shared host (16 logical CPUs, other lanes active). The results are filled
-in below.
+`pwsh ./tools/buk.ps1 test -Filter ...` and without `DOTNET_PROCESSOR_COUNT`.
+The host has 16 logical CPUs and other lanes were active, so absolute times
+vary by about 10%.
+
+| Run | Filter | Run id | Result |
+| --- | --- | --- | --- |
+| Sample, before (base `5b05b3e5`) | `Category=BorrowMatrixSample` | `6b877cfc272b47d3974f72ae4791cdd4` | One Fact, 8 workers. 3005 cases built in 219 s; test 4 min 9 s; `dotnet test` 252 s. ok 2962, unsupported 3, known-failure 40. |
+| Sample, after | `Category=BorrowMatrixSample` | `17fdb72e55194742b8efbf77e4a39933` | Four shards, 8 shared workers. 752/751/751/751 cases built in 234–244 s; shards 4 min 20 s to 4 min 31 s; `dotnet test` 274 s. The same totals: ok 2962, unsupported 3, known-failure 40. |
+| Sample in PR66's S3 | (full suite, `DOTNET_PROCESSOR_COUNT=1`) | `10218d66af484a54818e22eb3b7a4db1` | 1 worker; 3005 cases in 1408 s; test 24 min 22 s. After this slice, the default ignores `DOTNET_PROCESSOR_COUNT`, so an S3 gets 8 workers (runner self-test). |
+| Tool tests, after | `Category=BorrowMatrix` | `d6e7181961724d4aaa8ae21a078ec39e` | 18 tests passed. `BorrowMatrixToolTests` 96 s, `BorrowMatrixArtifactEngineTests` 58 s, `BorrowMatrixSnapshotEngineTests` 23 s: 96 s as parallel collections, against 177 s serial in the one former class (415 s in PR66's loaded S3). |
+| Residual groups, after | `FullyQualifiedName~owned collections discharge residual resource payloads` | `be596e1ee7674ad2838fb3d42b545bd7` | 11 groups passed in 33 s. The two former two-group classes ran serially: 20.9 + 20.9 s and 21.6 + 33.7 s. Their longest collection is now 33.7 s (`source-free`). |
+| Focused checks | `outcomes are identical`, `corpus shards run every case`, `residual payload groups are each`, `self-test passes` | (inner loop) | 4 of 4 passed. |
+
+The sample's wall time on an idle-ish host stays about four minutes at 8
+workers. The shards bound the workers rather than add any; in these runs the
+four shards took about 10% longer than the single Fact, within the host's load
+noise. The S3 saving comes from the worker count: 1 worker in PR66's S3, 8 now,
+so about 24 min falls to about 4–5 min. Sharding gives each shard its own
+verdict and report, and the four classifications run in parallel.
