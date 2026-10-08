@@ -1,5 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM170
+// expect-verdict: accept 42
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): BA13 (rr28): a constant in-bounds index is panic-free, so the MustDrop parameter is not stranded; the corpus negative uses a runtime index and run/borrow-precision/constant-index-mustdrop-param is the positive (completion matrix).
 // Read twin of index-write-mustdrop-param: an indexed read is the same Panic edge
 // (unchanged by G1C2).
 module Main;

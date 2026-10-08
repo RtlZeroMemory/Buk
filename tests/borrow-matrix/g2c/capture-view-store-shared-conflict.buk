@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: wrong-diagnostic SEM351 a view of a captured OWNER (an array captured by reference) stored between captures stays a closure escape: the creator does not name it as a view of the array (BorrowRecovery.creatorNamesView covers views through view captures, G2c); rejected either way
 // G2c twin: the closure stores a shared view of its captured array into its Change capture; the creator then writes the array while the view is live.
 module Main;
 import Std.Kernel.{Range};

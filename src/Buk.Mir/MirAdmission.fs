@@ -115,9 +115,9 @@ module internal MirAdmission =
     // body (MIR062). It runs after the structural verifier, because inference presumes a
     // well-formed body; an accepted body passes both, so the order only decides which
     // invariant a forged body reports first.
-    let private verifyDerivation phase builtins (authority: EventEffectAuthority) (verified: UncheckedMir) =
+    let private verifyDerivation checkWork phase builtins (authority: EventEffectAuthority) (verified: UncheckedMir) =
         if phase = SemanticGeneric then
-            MirSummaryScheduler.verifyVerified builtins authority.ContractStates verified
+            MirSummaryScheduler.verifyVerifiedWithWork checkWork builtins authority.ContractStates verified
             |> Result.map (fun () -> verified)
             |> Result.mapError InvariantViolation
         else
@@ -127,7 +127,7 @@ module internal MirAdmission =
     let private verifyContracts builtins (authority: EventEffectAuthority) body =
         MirAuthority.verifyEventEffectAuthority authority body
         |> Result.mapError InvariantViolation
-        |> Result.bind (verifyDerivation SemanticGeneric builtins authority)
+        |> Result.bind (verifyDerivation ignore SemanticGeneric builtins authority)
         |> Result.bind (verifyRefinement builtins authority)
 
     let private verifyWithReuse
@@ -169,7 +169,7 @@ module internal MirAdmission =
                 authority.SealedOwnedTypes
                 authority.ContractStates
         )
-        |> Result.bind (verifyDerivation phase builtins authority)
+        |> Result.bind (verifyDerivation checkWork phase builtins authority)
 
     let private verifyWithWork facts =
         verifyWithReuse facts.Structures facts.SourceMetadata None None
@@ -177,14 +177,14 @@ module internal MirAdmission =
     /// Lowers verified HIR and produces its body-derived contracts (P3, P3b, P3c and P5:
     /// the summary scheduler is their one producer, decision BA6); the authority keeps each
     /// contract's state for P6.
-    let private lowerWithFacts previous retain builtins verifiedHir : MirBody<SemanticGenericState> =
+    let private lowerWithFacts checkWork previous retain builtins verifiedHir : MirBody<SemanticGenericState> =
         let previousLowering =
             previous |> Option.bind (fun (MirReuseFacts(_, _, lowered)) -> lowered)
 
         let lowered, pending, counts =
             MirLowering.lowerWithReuse previousLowering retain builtins verifiedHir
 
-        let produced = MirSummaryScheduler.produce builtins lowered
+        let produced = MirSummaryScheduler.produceWithWork checkWork builtins lowered
 
         createBody (
             builtins,
@@ -203,11 +203,14 @@ module internal MirAdmission =
               ReuseCounts = counts @ produced.Counts }
         )
 
-    let lower builtins verifiedHir =
-        lowerWithFacts None false builtins verifiedHir
+    let lowerWithWork checkWork builtins verifiedHir =
+        lowerWithFacts checkWork None false builtins verifiedHir
 
-    let lowerWithReuse previous builtins verifiedHir =
-        lowerWithFacts previous true builtins verifiedHir
+    let lower builtins verifiedHir =
+        lowerWithWork ignore builtins verifiedHir
+
+    let lowerWithReuse checkWork previous builtins verifiedHir =
+        lowerWithFacts checkWork previous true builtins verifiedHir
 
     /// The body-derived contracts projection publishes (P8): each body-bearing function's
     /// and template's relation and access contracts with their states, and each conformance's associated
@@ -378,9 +381,7 @@ module internal MirAdmission =
                 |> Map.ofList
 
             let relocate functionId (blockId, index) =
-                blockId,
-                Map.tryFind (functionId, blockId, index) origins
-                |> Option.defaultValue index
+                blockId, Map.tryFind (functionId, blockId, index) origins |> Option.defaultValue index
 
             let relocated =
                 function

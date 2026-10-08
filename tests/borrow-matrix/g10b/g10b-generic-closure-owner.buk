@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM150
+// expect-verdict: accept 42
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): SEM150 retired for Box payloads that own storage: native counters (RuntimeCancellationTests `Box payload storage owners reclaim payload and Box exactly once`) prove reclaim once; the corpus mirror moved to run/ (completion matrix, obsolete oracles).
 // G10R2 probe routed to G10B: the owner twin of g10b-generic-closure-scalar; Box of an owner
 // payload is not supported yet (SEM150), never an internal error.
 module Main;

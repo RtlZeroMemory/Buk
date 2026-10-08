@@ -560,6 +560,49 @@ type SummaryProductionTests() =
         Assert.Equal(Verified, walk.RelationState)
         Assert.Equal<Set<BoundaryRoot>>(Set.ofList [ ParameterRoot 0 ], borrowedSources walk)
 
+    // Contract inference's recursive point readers charge the owner's work budget (the
+    // session's mir-work limit in production). A recursive payload and allocation graph
+    // spends it; a budget that runs out fails the request closed instead of publishing
+    // an empty or partial fact, and an ample budget gives the unbudgeted contracts.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``recursive contract inference charges the owner budget and fails closed on exhaustion``() =
+        let builtins, hir =
+            verified
+                "module Main; struct Pair { A: Span[u8]; B: Span[u8]; } func Walk(p: Pair, n: i32, in storage: Allocator): Pair { if n <= 0 { return p; } let boxed = Box[Pair].Create(p) catch { _ => trap, }; let inner = boxed.Get(); return Walk(Pair { A: inner.B, B: inner.A }, n - 1); } export func Main(): i32 { return 42; }"
+
+        let walk = functionId hir "Walk"
+        let mutable charges = 0
+
+        let counted =
+            MirSummaryScheduler.produceWithWork
+                (fun () -> charges <- charges + 1)
+                builtins
+                (MirLowering.lower builtins hir)
+
+        Assert.True(charges > 0, "contract inference charged no work")
+
+        let unbudgeted =
+            MirSummaryScheduler.produce builtins (MirLowering.lower builtins hir)
+
+        Assert.Equal(unbudgeted.States[walk], counted.States[walk])
+
+        let exhausted = charges / 2
+        let mutable spent = 0
+
+        let failure =
+            Assert.Throws<System.InvalidOperationException>(fun () ->
+                MirSummaryScheduler.produceWithWork
+                    (fun () ->
+                        spent <- spent + 1
+
+                        if spent > exhausted then
+                            raise (System.InvalidOperationException "work budget exhausted"))
+                    builtins
+                    (MirLowering.lower builtins hir)
+                |> ignore)
+
+        Assert.Equal("work budget exhausted", failure.Message)
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``an exhausted pass budget gives the conservative ceiling as an Explicit contract``() =
         let builtins, hir = verified pickOther

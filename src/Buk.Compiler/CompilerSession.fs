@@ -422,7 +422,7 @@ type internal CompilerSession
                         lowerHir { Module = bound; Main = None }
                         |> Result.bind (Hir.verifyLibrary builtins >> Result.mapError InfrastructureFailure)
                         |> Result.bind (fun hir ->
-                            let generic = Pipeline.lower builtins hir
+                            let generic = Pipeline.lowerWithWork checkMirWork builtins hir
 
                             Pipeline.checkedContracts generic
                             |> Result.mapError (mirFailure generic)

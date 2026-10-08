@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 a view struct's fields hold separate referents, so a reslice of one field stored back is checked as an escape (G2c4 admits only a view descriptor or StringView parameter's whole referent)
 // G2c4 respelling of result-relation-self-valid: a field of a Change view-struct parameter resliced in place.
 module Main;
 import Std.Kernel.{Range};

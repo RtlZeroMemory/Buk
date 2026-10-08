@@ -1,4 +1,5 @@
-// expect-verdict: reject SEM202
+// expect-verdict: reject SEM125
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): SEM125 conflicting call authority at the same call: the BA13 inline element argument opens the argument window (rr28); corpus fail/borrow-fix-w05/w05-fixed-array-element-field-alias.buk carries the same oracle.
 // W05 (review (a)/(b) F2): a held-token reborrow of the array field itself (`var x = h.A`) keeps its element view `x[0]` live to the call; `W2(x[0], h.A[0])` is rejected (base: wrong code, exit 14).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

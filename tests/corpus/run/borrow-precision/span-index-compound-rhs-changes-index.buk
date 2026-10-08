@@ -1,0 +1,17 @@
+// corpus: run
+// expect-exit: 42
+// Index-only twin: the right-hand call changes the index variable, not the receiver. The
+// receiver and the index are evaluated once, before the call: a[0] gets 42, a[1] stays 40.
+module Main;
+func Bump(change i: usize, change calls: i32): i32 { i = 1; calls = calls + 1; return 2; }
+export func Main(): i32
+{
+    var a: [i32; 2] = [40; 2];
+    var s = a.AsMutableSpan();
+    var i: usize = 0;
+    var calls: i32 = 0;
+    s[i] += Bump(change i, change calls);
+    if calls != 1 or i != 1 { return 1; }
+    if a[1] != 40 { return 2; }
+    return a[0];
+}

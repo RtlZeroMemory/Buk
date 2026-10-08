@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM354 an IntoInner result passed straight to a borrowing call reads as a computed argument (statement temporary); binding it first is accepted
 // BOX-TAKE-PAYLOAD-001: The IntoInner result passed straight to a call whose result borrows it, read before the source is written, is valid.
 module Main;
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

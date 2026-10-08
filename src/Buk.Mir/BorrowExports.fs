@@ -71,6 +71,8 @@ module internal BorrowExports =
     /// One function's export verification: the relation catalog and contract state it
     /// is checked against, its facts, and the caller boundary each immutable local
     /// that copies a parameter place stands for.
+    exception private ExportInferenceExhausted
+
     type private ExportContext =
         { Catalog: RelationInferenceCatalog
           ContractState: ContractState option
@@ -227,30 +229,46 @@ module internal BorrowExports =
                 |> Option.iter (checkCall pointId)
 
     // A body infers its contract against the admitted contracts (P6): only the
-    // returns in `live` are read, so a failing return can be named.
+    // returns in `live` are read, so a failing return can be named. Its recursive point
+    // readers charge the bounded MIR work limit; exhaustion rejects the body (MIR061)
+    // rather than publishing a partial reading.
     let private inferReturning (context: ExportContext) (live: BlockId -> bool) =
         let origins = context.Origins
         let recovery = context.Recovery
         let function' = recovery.Function
+        let work = ref 0
 
-        MirRelationInference.inferWithCatalogAndOwnerBacking
-            context.Catalog
-            recovery.Builtins
-            origins.Boundary.Calls.Definitions
-            origins.Boundary.FixedArrays
-            (inferenceCall origins)
-            (BorrowCalls.initializerStorageBacking origins)
-            (Some recovery)
-            false
-            { function' with
-                Blocks =
-                    function'.Blocks
-                    |> List.map (fun block ->
-                        match block.Terminator with
-                        | Some(MirReturn _) when not (live block.Id) ->
-                            { block with
-                                Terminator = Some MirUnreachable }
-                        | _ -> block) }
+        let checkWork () =
+            work.Value <- work.Value + 1
+
+            if work.Value > QueryLimits.defaults.MaxMirWork then
+                raise ExportInferenceExhausted
+
+        try
+            MirRelationInference.inferWithCatalogAndOwnerBacking
+                checkWork
+                context.Catalog
+                recovery.Builtins
+                origins.Boundary.Calls.Definitions
+                origins.Boundary.FixedArrays
+                (inferenceCall origins)
+                (BorrowCalls.initializerStorageBacking origins)
+                (Some recovery)
+                false
+                { function' with
+                    Blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            match block.Terminator with
+                            | Some(MirReturn _) when not (live block.Id) ->
+                                { block with
+                                    Terminator = Some MirUnreachable }
+                            | _ -> block) }
+        with ExportInferenceExhausted ->
+            RecoveryProblem.set recovery.Problem
+            <| Some "MIR061 contract inference exceeds the bounded work limit"
+
+            Ok None
 
     // Whether inferred facts reach a source through a precise stated source that
     // lists a place above it.

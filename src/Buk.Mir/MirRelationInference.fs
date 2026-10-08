@@ -2492,9 +2492,10 @@ module internal MirRelationInference =
         |> Result.toOption
         |> Option.flatten
 
-    // One function against a catalog it did not build: the catalog's facts are charged once
-    // to the catalog, here nothing (checkWork is ignore, as in `infer`).
+    // One function against a catalog it did not build: the catalog's facts were charged once
+    // to the catalog; the body's recursive point readers charge the caller's budget.
     let internal inferWithCatalogAndOwnerBacking
+        (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
         builtins
         typeDefinitions
@@ -2505,10 +2506,11 @@ module internal MirRelationInference =
         allowPartial
         (function': MirFunction)
         =
-        let blocks = function'.Blocks |> mapWithWork ignore (fun block -> block.Id, block)
+        let blocks =
+            function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
 
         inferFrom
-            ignore
+            checkWork
             catalog
             builtins
             typeDefinitions

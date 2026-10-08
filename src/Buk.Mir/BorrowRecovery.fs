@@ -27,6 +27,10 @@ module internal BorrowRecovery =
           Reaches: LoanIssue -> Place -> PointId -> bool
           Origins: BorrowCarrierOrigins
           Imported: (LoanIssue * ResizeArray<Place>) list
+          // The descriptor place a loan had before it was re-sourced to stable storage
+          // (BorrowForwarding.resourceStableArrays): what carried its sources is still
+          // found through that place.
+          Descriptors: Map<LoanId, Place>
           State: BorrowForwardingState }
 
     // Whether an imported loan is one kind of the same borrow as `current`: issued at the
@@ -131,13 +135,19 @@ module internal BorrowRecovery =
             | Some((store, _) :: _) -> store
             | _ -> current.Point
 
+        let sourcePlaces =
+            match Map.tryFind current.Loan expansion.Descriptors with
+            | Some descriptor when source = current.Place && descriptor <> source -> [ source; descriptor ]
+            | _ -> [ source ]
+
         let candidates =
             expansion.Imported
             |> List.filter (fun (issue, carriers) ->
                 not (sameBorrow expansion.Origins current currentCarriers (issue, carriers))
                 && carriers
                    |> Seq.exists (fun carrier ->
-                       (carries source carrier || carries carrier source)
+                       sourcePlaces
+                       |> List.exists (fun source -> carries source carrier || carries carrier source)
                        && expansion.Reaches issue carrier readPoint))
 
         let complete =
@@ -268,6 +278,7 @@ module internal BorrowRecovery =
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
         (imported: (LoanIssue * ResizeArray<Place>) list)
         (guards: (LoanIssue * ResizeArray<Place>) list)
+        (descriptors: Map<LoanId, Place>)
         initialNextLoan
         initialProblem
         =
@@ -283,6 +294,7 @@ module internal BorrowRecovery =
               Reaches = reaches
               Origins = origins
               Imported = imported
+              Descriptors = descriptors
               State = state }
 
         issues.Clear()

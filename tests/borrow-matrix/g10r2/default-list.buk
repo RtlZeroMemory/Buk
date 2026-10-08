@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM150
+// expect-verdict: accept 42
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): SEM150 retired for Box payloads that own storage: native counters (RuntimeCancellationTests `Box payload storage owners reclaim payload and Box exactly once`) prove reclaim once; the corpus mirror moved to run/ (completion matrix, obsolete oracles).
 module Main;
 interface Wrap { func Make(self, take value: Box[List[u8]]): Box[List[u8]] { return value; } }
 struct P { Tag: u8; }

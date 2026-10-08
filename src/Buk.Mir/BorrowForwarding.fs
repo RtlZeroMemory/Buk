@@ -683,6 +683,8 @@ module internal BorrowForwarding =
                       Type = typeId }
                     source.Projections)
 
+        let descriptors = Dictionary<LoanId, Place>()
+
         let resourceStableArrays () =
             for index = 0 to issues.Count - 1 do
                 let issue, carriers = issues[index]
@@ -696,7 +698,11 @@ module internal BorrowForwarding =
                         | _ -> issue.Point
 
                     match stablePlaceSources readAt issue.Place with
-                    | Some [ source ] -> issues[index] <- { issue with Place = source }, carriers
+                    | Some [ source ] ->
+                        if not (descriptors.ContainsKey issue.Loan) then
+                            descriptors[issue.Loan] <- issue.Place
+
+                        issues[index] <- { issue with Place = source }, carriers
                     | _ -> ()
 
         // Candidate loans name stable storage before expansion copies their places.
@@ -721,6 +727,7 @@ module internal BorrowForwarding =
                 issues
                 imported
                 guards
+                (descriptors |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq)
                 state.NextLoan
                 recoveryProblem.Problem
 

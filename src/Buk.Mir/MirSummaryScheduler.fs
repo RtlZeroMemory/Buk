@@ -360,7 +360,14 @@ module internal MirSummaryScheduler =
     // an owned one: each application completes it by the EL1 reading of its substituted
     // signature (P3c, compiler/borrow-solver.md "Generic templates"). None when inference
     // cannot describe any other body's result.
-    let private inferContract (program: RelationProgram) slots functions conformances (function': MirFunction) =
+    let private inferContract
+        checkWork
+        (program: RelationProgram)
+        slots
+        functions
+        conformances
+        (function': MirFunction)
+        =
         let resolve = callReading program functions conformances function'
         let ownerBacking = ownerBackingReading program functions conformances function'
 
@@ -368,6 +375,7 @@ module internal MirSummaryScheduler =
             if describesResult program function' then
                 match
                     MirRelationInference.inferWithCatalogAndOwnerBacking
+                        checkWork
                         program.Catalog
                         program.Builtins
                         program.TypeDefinitions
@@ -1281,7 +1289,9 @@ module internal MirSummaryScheduler =
     /// derived once its conformance's members are final, before any caller reads it (a
     /// caller through an interface with forwarded relations follows those members), and
     /// every application reads its template's contract at its substitution.
-    let internal produceWithBudget passBudget builtins (body: UncheckedMir) : ProducedContracts =
+    // `checkWork` charges the owner's MIR work budget for every recursive point read of
+    // contract inference; exhaustion fails the request closed (never an empty fact).
+    let internal produceWithBudgetAndWork checkWork passBudget builtins (body: UncheckedMir) : ProducedContracts =
         let program = relationProgram builtins body
 
         let owned = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
@@ -1592,7 +1602,7 @@ module internal MirSummaryScheduler =
                 for id in inferred do
                     let function' = Map.find id current
 
-                    match inferContract program slots functions conformances function' with
+                    match inferContract checkWork program slots functions conformances function' with
                     | Some relations when relations <> function'.Relations ->
                         setCurrent id { function' with Relations = relations }
                         changed <- true
@@ -1615,7 +1625,7 @@ module internal MirSummaryScheduler =
                     let function' = Map.find id current
 
                     states[id] <-
-                        match inferContract program slots functions conformances function' with
+                        match inferContract checkWork program slots functions conformances function' with
                         | Some relations when relations = function'.Relations -> Verified
                         | _ -> Unavailable
 
@@ -1675,15 +1685,25 @@ module internal MirSummaryScheduler =
     /// P3, P3b and P3c with the schedule's pass budget: a component whose members name
     /// `places` boundary places in all (latticePaths) may iterate places x places + 1
     /// times, a bound of its lattice height plus the confirming pass (RR-13).
-    let internal produce builtins body =
-        produceWithBudget (fun places -> places * places + 1) builtins body
+    let internal produceWithBudget passBudget builtins body =
+        produceWithBudgetAndWork ignore passBudget builtins body
+
+    let internal produceWithWork checkWork builtins body =
+        produceWithBudgetAndWork checkWork (fun places -> places * places + 1) builtins body
+
+    let internal produce builtins body = produceWithWork ignore builtins body
 
     /// P6 at SemanticGeneric: every body-bearing function and template has exactly one
     /// contract state, and a Verified relation or access contract equals its body's
     /// re-derivation against the admitted contracts. Error names the first violation (MIR062: a producer
     /// or a forged contract, never the source program). An Unavailable contract is
     /// rejected by the export check (BorrowExports), after the body's own source rules.
-    let internal verifyVerified builtins (states: Map<FunctionId, MirContractStates>) (body: UncheckedMir) =
+    let internal verifyVerifiedWithWork
+        checkWork
+        builtins
+        (states: Map<FunctionId, MirContractStates>)
+        (body: UncheckedMir)
+        =
         let program = relationProgram builtins body
 
         let owned = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
@@ -1752,7 +1772,7 @@ module internal MirSummaryScheduler =
                 | Verified when
                     [ slots; Map.empty ]
                     |> List.forall (fun slots ->
-                        inferContract program slots functions body.Conformances function'
+                        inferContract checkWork program slots functions body.Conformances function'
                         <> Some function'.Relations)
                     ->
                     Some
@@ -1875,6 +1895,9 @@ module internal MirSummaryScheduler =
           FunctionId = functionId
           Location = location
           SourceLocal = None }
+
+    let internal verifyVerified builtins states body =
+        verifyVerifiedWithWork ignore builtins states body
 
     /// P6's located refinements at SemanticGeneric (decision BA6): a conformance member
     /// whose relations or accesses do not refine its interface method's (SEM356, at the

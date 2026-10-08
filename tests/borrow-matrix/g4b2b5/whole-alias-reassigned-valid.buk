@@ -1,5 +1,4 @@
 // expect-verdict: accept 84
-// known-failure: false-rejection SEM125 a whole reassignment of a carrier does not end the loans its old value carried (the same for `var s = h.Span; s = ...` and `var s = a.AsMutableSpan(); s = ...` on the base)
 // G4B2B5 (G4B2B4 review (a) F2): the alias is reassigned to another holder before the call, so it no longer holds h's token (base: accepted, no reborrow was issued at all).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

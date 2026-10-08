@@ -532,6 +532,85 @@ export func Main(in storage: Allocator): i32 {{
             (allocationOracle.Replace("tag <= 4", "tag <= 2"))
             (RuntimeSupport.expectExit 42)
 
+    // A callback stores a view of b (23) into its Change capture chosen, then completes
+    // normally (0), with a propagated failure (1), with a caught failure (2) or with a
+    // controlled Panic (3). The chosen source survives each completion it returns from,
+    // a later replacement with the preallocated c (42) reads c, and each owner (a 11,
+    // b 23, c 42) is freed exactly once on every path.
+    [<Theory; InlineData(0, 42); InlineData(1, 11); InlineData(2, 42); InlineData(3, 1)>]
+    member _.``callback stored view keeps its source through every completion and frees each owner once``
+        (mode: int, expected: int)
+        =
+        let source =
+            """@link(test) module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+enum Problem { Stop }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; }
+func Make(tag: i32, value: i32, in storage: Allocator): OwnedArray[i32] {
+    unsafe "tag the next owner" { tag_next(tag); }
+    return OwnedArray[i32].Create(2, [value] |i| value) catch { _ => trap, };
+}
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Choose(mode: i32, index: usize, in storage: Allocator): i32 fails Problem {
+    let a = Make(1, 11, in: storage);
+    let b = Make(2, 23, in: storage);
+    let c = Make(3, 42, in: storage);
+    var chosen = a.AsSpan();
+    let before = Head(chosen);
+    var pick: scoped func change(): i32 fails Problem = [change chosen, b, mode, index] || {
+        chosen = b.AsSpan();
+        if mode == 1 or mode == 2 { fail .Stop; }
+        if mode == 3 { let values: [i32; 1] = [0]; return values[index]; }
+        return 0;
+    };
+    var status: i32 = 0;
+    if mode == 2 { status = pick() catch { _ => 5, }; } else { status = pick(); }
+    let after = Head(chosen);
+    chosen = c.AsSpan();
+    let replaced = Head(chosen);
+    unsafe "no owner is released while the views live" {
+        if frees(1) != 0 or frees(2) != 0 or frees(3) != 0 { return 1; }
+    }
+    if before != 11 or after != 23 or replaced != 42 { return 2; }
+    if mode == 2 and status != 5 { return 6; }
+    if mode != 2 and status != 0 { return 6; }
+    return 42;
+}
+func Body[C](mode: i32, index: usize, runtime: Runtime[C], in storage: Allocator): i32 {
+    await runtime.Yield();
+    return Choose(mode, index, in: storage) catch { _ => 11, };
+}
+func Recover(take error: RuntimeRunError[i32]): i32 {
+    return match error { .Panicked(_) => 1, _ => 0, };
+}
+export func Main(in storage: Allocator): i32 {
+    let mode: i32 = MODE;
+    let index: usize = 2;
+    let result = RuntimeHost.Run[_,i32,i32](
+        Config(),
+        [mode, index, storage] |runtime| await Body(mode, index, runtime, in: storage),
+        in: storage,
+    ) catch { error => Recover(take error), };
+    unsafe "every owner is freed exactly once on every completion" {
+        if result != EXPECTED { return 3; }
+        if frees(1) != 1 or frees(2) != 1 or frees(3) != 1 { return 4; }
+        if duplicate_frees() != 0 or allocation_errors() != 0 { return 5; }
+    }
+    return 42;
+}"""
+                .Replace("MODE", string mode)
+                .Replace("EXPECTED", string expected)
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"callback-stored-view-completion-{mode}"
+            source
+            (allocationOracle.Replace("tag <= 4", "tag <= 3"))
+            (RuntimeSupport.expectExit 42)
+
     // FromList extraction boundaries: an empty and a two-element list discharge exactly
     // their elements once and free the carrier once.
     [<Theory; InlineData(0); InlineData(2)>]

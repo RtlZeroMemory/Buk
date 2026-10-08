@@ -1,4 +1,5 @@
-// expect-verdict: reject SEM124
+// expect-verdict: accept 42
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): FR25 and the fresh projection admit it; the corpus mirror is run/borrow-precision/g4b2b4-keep-span-take-argument-valid (completion matrix).
 // G4B2B4 consumer: a token field of a call result passed by Take is a field transfer out of a non-local owner: located SEM124 (base parity).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

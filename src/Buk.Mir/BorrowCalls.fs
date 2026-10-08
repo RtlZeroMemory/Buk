@@ -539,11 +539,23 @@ module internal BorrowCalls =
         // A Copy handle lends its referent value, not its snapshot's slot. Keep
         // that evaluated carrier visible so ordinary store recovery forwards its
         // payload dependencies; aggregate address passing still names the original place.
+        // A snapshot of a lending call result (`IdS(mk())`, a callable invoke whose
+        // relation names its capture) is followed to that call, whose result origins
+        // name what the snapshot borrows.
         let passed =
             if MirParameterPassing.borrowCapable typeDefinitions context.Boundary.FixedArrays passed.Type then
                 snapshotSource ignore snapshots visiting passed
             else
-                passed
+                let source = snapshotSource ignore snapshots visiting passed
+
+                if
+                    source <> passed
+                    && computedResultOrigins context source path
+                       |> Option.exists (fun (_, _, sources) -> not sources.IsEmpty)
+                then
+                    source
+                else
+                    passed
 
         let passed = checkedPredecessorValue blocks passed |> Option.defaultValue passed
 

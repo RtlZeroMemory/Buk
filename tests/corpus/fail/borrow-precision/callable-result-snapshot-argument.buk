@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 22:13
+// A callable result passed as a Span argument (IdS(mk())) still borrows the closure capture: writing b while v is live is SEM202.
+// (BORROW-PRECISION-CLOSEOUT-001 matrix reconciliation.)
+module Main;
+import Std.Kernel.{Option};
+struct B { Bytes: [u8; 4]; }
+func IdS(s: Span[u8]): Span[u8] { return s; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Inner(change x: B): i32 { x.Bytes[0] = 7; return 0; }
+func Outer(n: i32): i32 { return n; }
+func ActNestedRead(change x: B): i32 { let k = x.Bytes[1]; return Outer(Inner(change x)) + i32.From(k) - 42; }
+func ActWrite(change x: B): i32 { x.Bytes[0] = 7; return 0; }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4] };
+    let flag = true;
+    var extra: i32 = 0;
+    let mk: scoped func(): Span[u8] = || b.Bytes.AsSpan();
+    let v = IdS(mk());
+    extra = extra + ActWrite(change b);
+    let item: u8 = ReadS(v);
+    return i32.From(item) + extra;
+}

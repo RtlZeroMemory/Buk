@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: wrong-diagnostic SEM351 the creator rejects returning chosen after the closure stored a view of right into a FIELD of its Change capture: the callback store into a capture field does not reach the creator's result relation (whole-capture stores do, G2c); rejected either way
 // G2c twin of cb-b02: the closure stores a view of right into a field of its Change capture, which the caller keeps while writing the array.
 module Main;
 import Std.Kernel.{Range};

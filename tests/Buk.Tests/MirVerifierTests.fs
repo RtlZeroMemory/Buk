@@ -1823,6 +1823,134 @@ type MirVerifierTests() =
         | Error problem -> Assert.Contains("MIR073", problem)
         | Ok _ -> failwith "MIR admitted a forged fixed-array index"
 
+    // Direct Span and MutableSpan receivers share the fixed-array index admission: a
+    // forged index type or a forged result token type is rejected by HIR (HIR058, or
+    // HIR004 at the return statement for the result type) and by MIR at SemanticGeneric
+    // and CodegenReady (MIR073).
+    [<Theory; Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<InlineData("AsSpan", false, false); InlineData("AsSpan", true, false)>]
+    [<InlineData("AsSpan", false, true); InlineData("AsSpan", true, true)>]
+    [<InlineData("AsMutableSpan", false, false); InlineData("AsMutableSpan", true, false)>]
+    [<InlineData("AsMutableSpan", false, true); InlineData("AsMutableSpan", true, true)>]
+    member _.``direct span index verifiers independently reject index and result type mutations``
+        (view: string, result: bool, ready: bool)
+        =
+        let bound =
+            Helpers.bind
+                $"module Main; export func Main(): i32 {{ var values: [i32; 1] = [42]; let s = values.{view}(); let index: usize = 0; return s[index]; }}"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let mutable changed = 0
+
+        let bodies =
+            hir.Bodies
+            |> List.map (fun body ->
+                let statements =
+                    body.Statements
+                    |> List.map (function
+                        | HirReturn(local, ({ Kind = HirBinary(left, HirFixedArrayIndex, right) } as value), origin) ->
+                            changed <- changed + 1
+
+                            let value =
+                                if result then
+                                    { value with Type = builtins.Bool }
+                                else
+                                    { value with
+                                        Kind =
+                                            HirBinary(
+                                                left,
+                                                HirFixedArrayIndex,
+                                                { right with
+                                                    Kind = HirBooleanConstant false
+                                                    Type = builtins.Bool }
+                                            ) }
+
+                            HirReturn(local, value, origin)
+                        | statement -> statement)
+
+                { body with Statements = statements })
+
+        Assert.Equal(1, changed)
+
+        // A forged result type no longer matches the returned local, which the statement
+        // verifier checks before the index expression (HIR004).
+        match Hir.verify builtins { hir with Bodies = bodies } with
+        | Error problem -> Assert.Contains((if result then "HIR004" else "HIR058"), problem)
+        | Ok _ -> failwith "HIR admitted a forged span index"
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let admit =
+            if ready then
+                let program =
+                    generic
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> Helpers.get
+
+                fun rewrite -> Pipeline.tryAdmitCodegenReadyUnchecked rewrite program
+            else
+                fun rewrite -> Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic
+
+        changed <- 0
+
+        let outcome =
+            admit (fun program ->
+                { program with
+                    Functions =
+                        program.Functions
+                        |> List.map (fun body ->
+                            { body with
+                                Blocks =
+                                    body.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Terminator =
+                                                match block.Terminator with
+                                                | Some(MirCheckedBinary(left,
+                                                                        MirFixedArrayIndex,
+                                                                        right,
+                                                                        resultType,
+                                                                        success,
+                                                                        panic)) ->
+                                                    changed <- changed + 1
+
+                                                    if result then
+                                                        Some(
+                                                            MirCheckedBinary(
+                                                                left,
+                                                                MirFixedArrayIndex,
+                                                                right,
+                                                                builtins.Bool,
+                                                                success,
+                                                                panic
+                                                            )
+                                                        )
+                                                    else
+                                                        Some(
+                                                            MirCheckedBinary(
+                                                                left,
+                                                                MirFixedArrayIndex,
+                                                                { right with
+                                                                    Kind = MirBooleanConstant false
+                                                                    Type = builtins.Bool },
+                                                                resultType,
+                                                                success,
+                                                                panic
+                                                            )
+                                                        )
+                                                | terminator -> terminator }) }) })
+
+        Assert.Equal(1, changed)
+
+        match outcome with
+        | Error problem -> Assert.Contains("MIR073", problem)
+        | Ok _ -> failwith "MIR admitted a forged span index"
+
     [<Theory; Trait("Category", "MIR"); InlineData("missing"); InlineData("known"); InlineData("arguments")>]
     member _.``unused generic inherent recipe retains its exact declaration origin``(mutation: string) =
         let bound =

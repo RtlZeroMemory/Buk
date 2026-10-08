@@ -1271,7 +1271,11 @@ module internal MirLowering =
                     // A pass of a place itself still copies it there.
                     let rec computesValue (expression: HirExpression) =
                         match expression.Kind with
-                        | HirPass(_, _, _, _, ({ Kind = HirProduct _ | HirFixedArray _ | HirFixedArrayRepeat _ | HirSumCase _ } as inner)) ->
+                        | HirPass(_,
+                                  _,
+                                  _,
+                                  _,
+                                  ({ Kind = HirProduct _ | HirFixedArray _ | HirFixedArrayRepeat _ | HirSumCase _ } as inner)) ->
                             computesValue inner
                         | HirProduct _
                         | HirFixedArray _

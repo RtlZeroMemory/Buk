@@ -1,5 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM168
+// expect-verdict: accept 42
+// Oracle (BORROW-PRECISION-CLOSEOUT-001): BA13 (rr28) makes a constant in-bounds index panic-free, so the defer action meets the ceiling and the audit expectation accept:42 holds; runtime-index negatives stay SEM168 (corpus fail/memory-safety/capture-demand-defer-element-write, cleanup-runtime-index; completion matrix BA13 rows).
 // hole: H-16
 // Audit expectation: accept:42 (defer runs at exit, after the last use)
 // Corrected in B2 (BORROW-OWNERS-004): a defer action must be noalloc, no_panic
