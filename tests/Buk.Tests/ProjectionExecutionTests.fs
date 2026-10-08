@@ -265,7 +265,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(library, "src", "storage.buk"),
-                "module Generic.Storage; export opaque CustomAllocator: Allocator; export func Seed(): i32 { return 0; } export func Answer[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; }"
+                "module Generic.Storage; export opaque CustomAllocator: Allocator; export func Seed(): i32 { return 0; } export func Answer[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = try List[i32].Create(1); return 42; }"
             )
 
             File.WriteAllText(
@@ -371,7 +371,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(library, "src", "aggregate.buk"),
-                "module Aggregate.Api; export sealed struct Public { Value: i32; } @move_only export sealed struct MovePublic { Value: i32; } export sealed struct GenericPublic[T] { Value: T; } export sealed union GenericChoice[T] { Some(T), Empty } export interface Marker { func Mark(self): i32; } export struct HiddenStorage { Data: i32; } conform HiddenStorage to Marker { func Mark(self): i32 { return self.Data; } } export opaque Hidden { Value: HiddenStorage; export func Read(self): i32 { return self.Value.Data; } } @move_only export opaque MoveHidden { Value: i32; export func Read(self): i32 { return self.Value; } } @must_drop export opaque DropHidden { Value: i32; @cleanup func Close(take self) { return; } } export opaque Explicit { Value: i32; } conform Explicit to Marker { func Mark(self): i32 { return 40; } } export opaque Represented: HiddenStorage { } export union ParseError { Invalid } export func MakePublic(): Public { return Public { Value: 40 }; } export func IncrementPublic(change value: Public): i32 { let updated = take value with { Value: value.Value + 1 }; return updated.Value; } export func ParsePublic(input: i32): Public fails ParseError { if input == 40 { return Public { Value: input }; } fail ParseError.Invalid; } export func ParseAndRead(input: i32): i32 fails ParseError { let value = ParsePublic(input); return value.Value; } export func ParseHeader(input: [u8; 2]): Public fails ParseError { if input[0] == 40 and input[1] == 2 { return Public { Value: 42 }; } fail ParseError.Invalid; } export func ParseHiddenHeader(input: [u8; 2]): Hidden fails ParseError { if input[0] == 40 and input[1] == 2 { return Hidden { Value: HiddenStorage { Data: 42 } }; } fail ParseError.Invalid; } export func EchoPublic(take value: Public): Public { return take value; } export func ValidatePublic(value: Public): bool { return value.Value == 40; } export func BorrowPublic(value: View[Public]): View[Public] [borrows(result, value), backed_by(result, value)] { return value; } export func ReadPublic(value: View[Public]): i32 { return value.Value; } export func UpdatePublic(value: MutView[Public]): i32 { value.Value = value.Value + 1; return value.Value; } export func MakeMovePublic(): MovePublic { return MovePublic { Value: 40 }; } export func EchoMovePublic(take value: MovePublic): MovePublic { return take value; } export func MakeGenericPublic(): GenericPublic[i32] { return GenericPublic[i32] { Value: 40 }; } export func MakeGenericChoice[T](take value: T): GenericChoice[T] { return GenericChoice[T].Some(value); } export func ConsumeGenericChoice[T](take value: GenericChoice[T]): T { return match value { .Some(item) => item, .Empty => panic, }; } export func MakeHidden(): Hidden { return Hidden { Value: HiddenStorage { Data: 0 } }; } export func ReadHiddenView(value: View[Hidden]): i32 { return value.Value.Data; } export func UpdateHiddenView(value: MutView[Hidden]): i32 { value.Value.Data = value.Value.Data + 1; return value.Value.Data; } export func MakeMoveHidden(): MoveHidden { return MoveHidden { Value: 0 }; } export func EchoMoveHidden(take value: MoveHidden): MoveHidden { return take value; } export func MakeDropHidden(): DropHidden { return DropHidden { Value: 42 }; } export func ConsumeDropHidden(take value: DropHidden): i32 { let result = value.Value; value.Close(); return result; } export func MakeExplicit(): Explicit { return Explicit { Value: 40 }; } export func MakeRepresented(): Represented { return Represented { Value: HiddenStorage { Data: 0 } }; } export func MakeGenericHidden(): GenericHidden[i32] { return GenericHidden[i32] { First: 0, Second: 0 }; } export opaque GenericHidden[T] { First: T; Second: i32; export func Read(self): i32 { return self.Second; } } @move_only export struct Payload { Value: i32; } export sealed union PayloadChoice { Some(Payload), Empty } export func MakePayloadChoice(): PayloadChoice { return PayloadChoice.Some(Payload { Value: 40 }); } export opaque Legacy: i32 { } export func MakeLegacy(): Legacy { return Legacy { Value: 0 }; }"
+                "module Aggregate.Api; export sealed struct Public { Value: i32; } @move_only export sealed struct MovePublic { Value: i32; } export sealed struct GenericPublic[T] { Value: T; } export sealed union GenericChoice[T] { Some(T), Empty } export interface Marker { func Mark(self): i32; } export struct HiddenStorage { Data: i32; } conform HiddenStorage to Marker { func Mark(self): i32 { return self.Data; } } export opaque Hidden { Value: HiddenStorage; export func Read(self): i32 { return self.Value.Data; } } @move_only export opaque MoveHidden { Value: i32; export func Read(self): i32 { return self.Value; } } @must_drop export opaque DropHidden { Value: i32; @cleanup func Close(take self) { return; } } export opaque Explicit { Value: i32; } conform Explicit to Marker { func Mark(self): i32 { return 40; } } export opaque Represented: HiddenStorage { } export union ParseError { Invalid } export func MakePublic(): Public { return Public { Value: 40 }; } export func IncrementPublic(change value: Public): i32 { let updated = take value with { Value: value.Value + 1 }; return updated.Value; } export func ParsePublic(input: i32): Public fails ParseError { if input == 40 { return Public { Value: input }; } fail ParseError.Invalid; } export func ParseAndRead(input: i32): i32 fails ParseError { let value = try ParsePublic(input); return value.Value; } export func ParseHeader(input: [u8; 2]): Public fails ParseError { if input[0] == 40 and input[1] == 2 { return Public { Value: 42 }; } fail ParseError.Invalid; } export func ParseHiddenHeader(input: [u8; 2]): Hidden fails ParseError { if input[0] == 40 and input[1] == 2 { return Hidden { Value: HiddenStorage { Data: 42 } }; } fail ParseError.Invalid; } export func EchoPublic(take value: Public): Public { return take value; } export func ValidatePublic(value: Public): bool { return value.Value == 40; } export func BorrowPublic(value: View[Public]): View[Public] [borrows(result, value), backed_by(result, value)] { return value; } export func ReadPublic(value: View[Public]): i32 { return value.Value; } export func UpdatePublic(value: MutView[Public]): i32 { value.Value = value.Value + 1; return value.Value; } export func MakeMovePublic(): MovePublic { return MovePublic { Value: 40 }; } export func EchoMovePublic(take value: MovePublic): MovePublic { return take value; } export func MakeGenericPublic(): GenericPublic[i32] { return GenericPublic[i32] { Value: 40 }; } export func MakeGenericChoice[T](take value: T): GenericChoice[T] { return GenericChoice[T].Some(value); } export func ConsumeGenericChoice[T](take value: GenericChoice[T]): T { return match value { .Some(item) => item, .Empty => panic, }; } export func MakeHidden(): Hidden { return Hidden { Value: HiddenStorage { Data: 0 } }; } export func ReadHiddenView(value: View[Hidden]): i32 { return value.Value.Data; } export func UpdateHiddenView(value: MutView[Hidden]): i32 { value.Value.Data = value.Value.Data + 1; return value.Value.Data; } export func MakeMoveHidden(): MoveHidden { return MoveHidden { Value: 0 }; } export func EchoMoveHidden(take value: MoveHidden): MoveHidden { return take value; } export func MakeDropHidden(): DropHidden { return DropHidden { Value: 42 }; } export func ConsumeDropHidden(take value: DropHidden): i32 { let result = value.Value; value.Close(); return result; } export func MakeExplicit(): Explicit { return Explicit { Value: 40 }; } export func MakeRepresented(): Represented { return Represented { Value: HiddenStorage { Data: 0 } }; } export func MakeGenericHidden(): GenericHidden[i32] { return GenericHidden[i32] { First: 0, Second: 0 }; } export opaque GenericHidden[T] { First: T; Second: i32; export func Read(self): i32 { return self.Second; } } @move_only export struct Payload { Value: i32; } export sealed union PayloadChoice { Some(Payload), Empty } export func MakePayloadChoice(): PayloadChoice { return PayloadChoice.Some(Payload { Value: 40 }); } export opaque Legacy: i32 { } export func MakeLegacy(): Legacy { return Legacy { Value: 0 }; }"
             )
 
             File.WriteAllText(
@@ -1548,7 +1548,7 @@ export func Fixed(): i32
 
 export func Owned(in storage: Allocator): i32 fails AllocError
 {
-    var values = OwnedArray[i32].Create(2, Initialize);
+    var values = try OwnedArray[i32].Create(2, Initialize);
     if values.Count() == 2 { return 42; }
     return 0;
 }
@@ -2293,7 +2293,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 13)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{DisposeThenFail, E, Resource}; func Probe(take value: Resource): i32 fails E { return DisposeThenFail(take value); } export func Main(): i32 { return 42; }")
+                        "module Main; import Model.Core.{DisposeThenFail, E, Resource}; func Probe(take value: Resource): i32 fails E { return try DisposeThenFail(take value); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2304,7 +2304,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 23)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{E, Forward, Resource}; func Probe(take value: Resource): i32 fails E { return Forward(take value, 0); } export func Main(): i32 { return 42; }")
+                        "module Main; import Model.Core.{E, Forward, Resource}; func Probe(take value: Resource): i32 fails E { return try Forward(take value, 0); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2315,7 +2315,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 25)
                     (Encoding.UTF8.GetBytes
-                        "module Main; import Model.Core.{CopyTake, E}; func Probe(): i32 fails E { return CopyTake[i32](take 42, 0); } export func Main(): i32 { return 42; }")
+                        "module Main; import Model.Core.{CopyTake, E}; func Probe(): i32 fails E { return try CopyTake[i32](take 42, 0); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2323,7 +2323,7 @@ export func Snapshot[T](ignored: T): i32
 
             for fileId, source in
                 [ 26,
-                  "module Main; import Model.Core.{CopyArray, E}; func Probe(): i32 fails E { let value: [i32; 1] = [42]; return CopyArray[i32](take value, 0); } export func Main(): i32 { return 42; }"
+                  "module Main; import Model.Core.{CopyArray, E}; func Probe(): i32 fails E { let value: [i32; 1] = [42]; return try CopyArray[i32](take value, 0); } export func Main(): i32 { return 42; }"
                   27,
                   "module Main; import Model.Core.{E, EmptyOwnedArray}; func Probe(): i32 fails E { let value: [Box[i32]; 0] = []; return EmptyOwnedArray[i32](take value, 0); } export func Main(): i32 { return 42; }" ] do
                 let fixedArrayConsumer =

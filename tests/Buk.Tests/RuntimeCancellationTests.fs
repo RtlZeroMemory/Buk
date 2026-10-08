@@ -87,7 +87,7 @@ export func Main(in storage: Allocator): i32 {
     let config = RuntimeConfig.Create(1, 8, FRAME_SLOTS, 4096) catch { _ => trap, };
     let result = RuntimeHost.Run[_,i32,i32](
         config,
-        |runtime| await Serve(runtime, in: storage),
+        |runtime| try await Serve(runtime, in: storage),
         bodyDischarge: RejectedBodyDischarge.Value,
         in: storage,
     ) catch { error => Recover(take error), };
@@ -445,7 +445,7 @@ export func Main(in storage: Allocator): i32 {
     let config = RuntimeConfig.Create(1, 8, FRAME_SLOTS, 4096) catch { _ => trap, };
     let result = RuntimeHost.Run[_,i32,i32](
         config,
-        |runtime| await Serve(runtime, in: storage),
+        |runtime| try await Serve(runtime, in: storage),
         bodyDischarge: RejectedBodyDischarge.Value,
         in: storage,
     ) catch { error => Recover(take error), };
@@ -880,7 +880,7 @@ func Choose(mode: i32, index: usize, in storage: Allocator): i32 fails Problem {
         return 0;
     };
     var status: i32 = 0;
-    if mode == 2 { status = pick() catch { _ => 5, }; } else { status = pick(); }
+    if mode == 2 { status = pick() catch { _ => 5, }; } else { status = try pick(); }
     let after = Head(chosen);
     chosen = c.AsSpan();
     let replaced = Head(chosen);
@@ -1874,7 +1874,7 @@ conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
     }
 }
 func Make(using policy: ResourceDischarge, in storage: Allocator): List[Resource] fails AllocError {
-    use values = List[Resource].Create(1);
+    use values = try List[Resource].Create(1);
     values.AddReserved(Resource { Value: 7 });
     return take values;
 }
@@ -1896,7 +1896,7 @@ func Config(): RuntimeConfig {
 }
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError {
     let config = Config();
-    use values = Make(policy: policy, in: storage);
+    use values = try Make(policy: policy, in: storage);
     return RuntimeHost.Run[_,i32,i32](
         config,
         [take values] |runtime| await Body(take values, runtime),
@@ -1982,7 +1982,7 @@ export func Main(in storage: Allocator): i32 {
     use resource = Resource { Value: 42 };
     let result = RuntimeHost.Run[_,i32,i32](
         config,
-        [take resource] |runtime| await Body(take resource, runtime),
+        [take resource] |runtime| try await Body(take resource, runtime),
         bodyDischarge: RejectedBodyDischarge.Value,
         in: storage,
     ) catch { error => Recover(take error), };
@@ -2043,7 +2043,7 @@ export func Main(in storage: Allocator): i32 {
     use resource = Resource { Value: 42 };
     return RuntimeHost.Run[_,i32,i32](
         config,
-        [take resource] |runtime| await Body(take resource, runtime),
+        [take resource] |runtime| try await Body(take resource, runtime),
         bodyDischarge: RejectedBodyDischarge.Value,
         in: storage,
     ) catch { _ => 0, };
@@ -2105,7 +2105,7 @@ func Child[C](take holder: Holder, runtime: Runtime[C]): i32 fails i32 {
 }
 func Body[C](take holder: Holder, runtime: Runtime[C]): i32 fails i32 {
     use owned = take holder;
-    return await Child(take owned, runtime);
+    return try await Child(take owned, runtime);
 }
 func Recover(take error: RuntimeRunError[i32]): i32 {
     return match error {
@@ -2119,7 +2119,7 @@ func Recover(take error: RuntimeRunError[i32]): i32 {
 func RunOne(config: RuntimeConfig, take holder: Holder, in storage: Allocator): i32 {
     return RuntimeHost.Run[_,i32,i32](
         config,
-        [take holder] |runtime| await Body(take holder, runtime),
+        [take holder] |runtime| try await Body(take holder, runtime),
         bodyDischarge: RejectedBodyDischarge.Value,
         in: storage,
     ) catch { error => Recover(take error), };

@@ -23,7 +23,7 @@ type BlockClosureTests() =
         (failure: string, arguments: string, expected: string)
         =
         let source =
-            $"module Main; union Wrapped[E] {{ Error(E) }} func Failing(): i32 fails i32 {{ fail 1; }} func With[E](func action(): i32 fails {failure}): i32 fails {failure} {{ return action(); }} export func Main(): i32 {{ return With{arguments}(|| Failing()) catch {{ _ => 42, }}; }}"
+            $"module Main; union Wrapped[E] {{ Error(E) }} func Failing(): i32 fails i32 {{ fail 1; }} func With[E](func action(): i32 fails {failure}): i32 fails {failure} {{ return try action(); }} export func Main(): i32 {{ return With{arguments}(|| try Failing()) catch {{ _ => 42, }}; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = expected)
@@ -40,7 +40,7 @@ type BlockClosureTests() =
         | Ok _ -> ()
         | Error diagnostics -> failwithf "expected the callback set to bind, got %A" diagnostics
 
-    [<Theory; InlineData("Failing()"); InlineData("{ return Failing(); }"); Trait("Category", "Callable")>]
+    [<Theory; InlineData("try Failing()"); InlineData("{ return try Failing(); }"); Trait("Category", "Callable")>]
     member _.``outer catch cannot widen an infallible callback contract``(body: string) =
         let source =
             $"module Main; union E {{ Bad }} func Failing(): i32 fails E {{ fail .Bad; }} func Apply(func action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ return Apply(|| {body}) catch {{ .Bad => 42, }}; }}"
@@ -250,11 +250,11 @@ type BlockClosureTests() =
 
     [<Theory;
       InlineData("use saved = take action; fail 21;");
-      InlineData("if invoke { return action(); } use saved = take action; fail 21;");
+      InlineData("if invoke { return try action(); } use saved = take action; fail 21;");
       Trait("Category", "Callable")>]
     member _.``block capture disposition requires invocation on the selected parameter``(dispatch: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Dispatch(invoke: bool, must_drop func take action(): i32 fails i32): i32 fails i32 {{ {dispatch} }} func Work(take owner: Resource): i32 fails i32 {{ return Dispatch(true, || {{ owner.Close(); return 42; }}); }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Dispatch(invoke: bool, must_drop func take action(): i32 fails i32): i32 fails i32 {{ {dispatch} }} func Work(take owner: Resource): i32 fails i32 {{ return try Dispatch(true, || {{ owner.Close(); return 42; }}); }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM174")
@@ -263,7 +263,7 @@ type BlockClosureTests() =
     [<Fact; Trait("Category", "Callable")>]
     member _.``block capture disposition cannot use another callback parameter``() =
         let source =
-            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(must_drop func take kept(): i32 fails i32, must_drop func take invoked(): i32 fails i32): i32 fails i32 { use saved = take kept; return invoked(); } func Work(take owner: Resource): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, || { return 42; }); } export func Main(): i32 { return 42; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(must_drop func take kept(): i32 fails i32, must_drop func take invoked(): i32 fails i32): i32 fails i32 { use saved = take kept; return try invoked(); } func Work(take owner: Resource): i32 fails i32 { return try Dispatch(|| { owner.Close(); return 42; }, || { return 42; }); } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM174")

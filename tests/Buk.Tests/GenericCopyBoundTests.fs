@@ -98,7 +98,7 @@ type GenericCopyBoundTests() =
             "SEM148"
 
         rejected
-            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in storage: Allocator): i32 { return 42; }"
+            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in storage: Allocator): i32 { return 42; }"
             "SEM095"
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
@@ -908,10 +908,10 @@ type GenericCopyBoundTests() =
             CapsuleChains.library
                 "format-capture"
                 [ "Std.Kernel" ]
-                "module Captures; import Std.Kernel.Format.{DisplayFormat, TextWriter}; export func Report[W,T](change writer: W, value: T) fails W.Error requires W: TextWriter, T: DisplayFormat { $\"{value}:{1.25:.2}\".Display(change writer); }"
+                "module Captures; import Std.Kernel.Format.{DisplayFormat, TextWriter}; export func Report[W,T](change writer: W, value: T) fails W.Error requires W: TextWriter, T: DisplayFormat { try $\"{value}:{1.25:.2}\".Display(change writer); }"
 
         let consumer =
-            "module Main; import Captures.{Report}; import Std.Kernel.{Never}; import Std.Kernel.Format.{TextWriter, DisplayFormat}; struct Sink { Bytes: [u8; 8]; Count: usize; } conform Sink to TextWriter { type Error = Never; func Write(change self, text: StringView) fails Never { for value in text.AsBytes() { self.Bytes[self.Count] = value; self.Count = self.Count + 1; } } } @move_only struct Token { Value: i32; } conform Token to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { self.Value.Display(change writer); } } export func Main(): i32 { var sink = Sink { Bytes: [0; 8], Count: 0 }; let token = Token { Value: 42 }; Report(change sink, token); if sink.Count != 7 { return 1; } let expected: [u8; 7] = [52, 50, 58, 49, 46, 50, 53]; var index: usize = 0; while index < 7 { if sink.Bytes[index] != expected[index] { return 2; } index = index + 1; } return 42; }"
+            "module Main; import Captures.{Report}; import Std.Kernel.{Never}; import Std.Kernel.Format.{TextWriter, DisplayFormat}; struct Sink { Bytes: [u8; 8]; Count: usize; } conform Sink to TextWriter { type Error = Never; func Write(change self, text: StringView) fails Never { for value in text.AsBytes() { self.Bytes[self.Count] = value; self.Count = self.Count + 1; } } } @move_only struct Token { Value: i32; } conform Token to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { try self.Value.Display(change writer); } } export func Main(): i32 { var sink = Sink { Bytes: [0; 8], Count: 0 }; let token = Token { Value: 42 }; Report(change sink, token); if sink.Count != 7 { return 1; } let expected: [u8; 7] = [52, 50, 58, 49, 46, 50, 53]; var index: usize = 0; while index < 7 { if sink.Bytes[index] != expected[index] { return 2; } index = index + 1; } return 42; }"
 
         CapsuleChains.assertBothPathsWith
             [ library ]
@@ -932,7 +932,7 @@ type GenericCopyBoundTests() =
                 "module Returns; import Std.Kernel.Format.{DisplayFormat, FormatPair, FormatValue}; export func Capture[T](value: T): FormatPair[FormatValue[StringView], FormatValue[View[T]]] requires T: DisplayFormat { return $\"{value}\"; }"
 
         let consumer =
-            "module Main; import Returns.{Capture}; import Std.Kernel.{Never}; import Std.Kernel.Format.{TextWriter, DisplayFormat}; struct Sink { Bytes: [u8; 4]; Count: usize; } conform Sink to TextWriter { type Error = Never; func Write(change self, text: StringView) fails Never { for value in text.AsBytes() { self.Bytes[self.Count] = value; self.Count = self.Count + 1; } } } @move_only struct Token { Value: i32; } conform Token to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { self.Value.Display(change writer); } } export func Main(): i32 { var sink = Sink { Bytes: [0; 4], Count: 0 }; let token = Token { Value: 42 }; let pack = Capture(token); pack.Display(change sink); if sink.Count != 2 or sink.Bytes[0] != 52 or sink.Bytes[1] != 50 { return 1; } return 42; }"
+            "module Main; import Returns.{Capture}; import Std.Kernel.{Never}; import Std.Kernel.Format.{TextWriter, DisplayFormat}; struct Sink { Bytes: [u8; 4]; Count: usize; } conform Sink to TextWriter { type Error = Never; func Write(change self, text: StringView) fails Never { for value in text.AsBytes() { self.Bytes[self.Count] = value; self.Count = self.Count + 1; } } } @move_only struct Token { Value: i32; } conform Token to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { try self.Value.Display(change writer); } } export func Main(): i32 { var sink = Sink { Bytes: [0; 4], Count: 0 }; let token = Token { Value: 42 }; let pack = Capture(token); pack.Display(change sink); if sink.Count != 2 or sink.Bytes[0] != 52 or sink.Bytes[1] != 50 { return 1; } return 42; }"
 
         CapsuleChains.assertBothPathsWith
             [ library ]

@@ -63,7 +63,7 @@ type ThreadCrossingTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR")>]
     member _.``later argument failure rejects an unprotected block capture``() =
         let source =
-            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(must_drop func take action(): i32 fails i32, seed: i32): i32 fails i32 { return action(); } func Fail(): i32 fails i32 { fail 21; } func Work(take owner: Resource): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, Fail()); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(must_drop func take action(): i32 fails i32, seed: i32): i32 fails i32 { return try action(); } func Fail(): i32 fails i32 { fail 21; } func Work(take owner: Resource): i32 fails i32 { return try Dispatch(|| { owner.Close(); return 42; }, try Fail()); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
 
         let bound = Helpers.bind source |> Helpers.get
 

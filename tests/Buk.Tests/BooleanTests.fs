@@ -1130,7 +1130,7 @@ export func Main(): i32
     member _.``Boolean operators observe Copy views``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; func Run(in storage: Allocator): i32 fails AllocError { var value = Box[bool].Create(false); let observed = value.Get(); if not observed and (observed or true) { return 42; } return 1; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Run(in storage: Allocator): i32 fails AllocError { var value = try Box[bool].Create(false); let observed = value.Get(); if not observed and (observed or true) { return 42; } return 1; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))

@@ -19,7 +19,7 @@ open Xunit
 [<Trait("Slice", "semantics")>]
 type ExecutionErgonomicsTests() =
     let declarations =
-        "module Main; interface Reader { func Read(self): i32 suspends; } struct Counter { Value: i32; } conform Counter to Reader { func Read(self): i32 { return self.Value; } } func Run[R](reader: R): i32 requires R: Reader { return await R.Read(reader); } "
+        "module Main; interface Reader { func Read(self): i32 suspends; } struct Counter { Value: i32; } conform Counter to Reader { func Read(self): i32 { return self.Value; } } func Run[R](reader: R): i32 requires R: Reader { return try await R.Read(reader); } "
 
     [<Fact>]
     member _.``concrete Direct generic and interface calls need no await``() =
@@ -104,7 +104,7 @@ type ExecutionErgonomicsTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Readers; export interface Reader { func Read(self): i32 suspends; } export func Run[R](reader: R): i32 requires R: Reader { return await R.Read(reader); }"
+            "module Readers; export interface Reader { func Read(self): i32 suspends; } export func Run[R](reader: R): i32 requires R: Reader { return try await R.Read(reader); }"
         )
 
         File.WriteAllText(

@@ -135,8 +135,8 @@ func WriteDirect(): i32 fails ConsoleError
 {
     let output = Output.Standard;
     let error = ErrorOutput.Standard;
-    output.Write("Buk stdout λ😀");
-    error.Write("Buk stderr λ😀");
+    try output.Write("Buk stdout λ😀");
+    try error.Write("Buk stderr λ😀");
     return 42;
 }
 
@@ -301,8 +301,8 @@ func RequiredPath(args: Args, index: usize): PathView fails ProcessError
 
 func MissingFails(path: PathView, in storage: Allocator): bool fails ProcessError
 {
-    var command = Process.Command(path);
-    use child = command.Spawn();
+    var command = try Process.Command(path);
+    use child = try command.Spawn();
     return false;
 }
 
@@ -311,9 +311,9 @@ func Run(in storage: Allocator): i32 fails LauncherError
     let arguments = Args.Current();
     if arguments.Count() != 9 { return 0; }
 
-    let executableText = RequiredArgument(arguments, 1);
-    let ownedExecutableText = OsString.ToOwned(executableText);
-    let executable = Path.FromOsString(ownedExecutableText.AsView());
+    let executableText = try RequiredArgument(arguments, 1);
+    let ownedExecutableText = try OsString.ToOwned(executableText);
+    let executable = try Path.FromOsString(ownedExecutableText.AsView());
     var command = Process.Command(executable.AsView());
     var index: usize = 3;
     while index < 9
@@ -413,19 +413,19 @@ export func Main(in storage: Allocator): i32
             buildTool
                 "json-tool"
                 "Std.Json"
-                "module Main; import Std.Json.{BooleanObject, BooleanText, IsBoolean, IsNull}; func Run(in storage: Allocator): i32 fails AllocError { let document = BooleanObject(\"\\n\\n\\n\\n\", true); if document.AsBytes().Count() == 33 { if IsBoolean(BooleanText(true)) { if IsBoolean(BooleanText(false)) { if IsNull(\"null\") { return 42; } } } } return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Json.{BooleanObject, BooleanText, IsBoolean, IsNull}; func Run(in storage: Allocator): i32 fails AllocError { let document = try BooleanObject(\"\\n\\n\\n\\n\", true); if document.AsBytes().Count() == 33 { if IsBoolean(BooleanText(true)) { if IsBoolean(BooleanText(false)) { if IsNull(\"null\") { return 42; } } } } return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let testing =
             buildTool
                 "testing-tool"
                 "Std.Testing"
-                "module Main; import Std.Testing.{Expect, ExpectEqual, TestError}; func Run(): i32 fails TestError { Expect(true); ExpectEqual(42, 42); return 42; } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Testing.{Expect, ExpectEqual, TestError}; func Run(): i32 fails TestError { try Expect(true); try ExpectEqual(42, 42); return 42; } export func Main(): i32 { return Run() catch { _ => 0, }; }"
 
         let memory =
             buildTool
                 "memory-tool"
                 "Std.Memory"
-                "module Main; import Std.Memory.Collections.{StringMap}; import Std.Memory.Text.{ByteBuilder, OwnedBytes, String, StringBuilder}; struct Cell { Value: i32; }  func Mark(change value: bool) { value = true; return; } func Run(in storage: Allocator): i32 fails AllocError { var bytes = List[u8].Create(1); bytes.AddReserved(42); var byteBuilder = ByteBuilder.Create(1); byteBuilder.AppendByte(42); let ownedBytes = byteBuilder.Build(); var text = StringBuilder.Create(0); text.Append(\"Buk\"); let builtText = text.Build(); var map = StringMap[Cell].Create(0); let key = String.ToOwned(\"answer\"); map.Add(take key, Cell { Value: 42 }) catch { _ => {}, }; var duplicate = false; let duplicateKey = String.ToOwned(\"answer\"); map.Add(take duplicateKey, Cell { Value: 0 }) catch { _ => Mark(change duplicate), }; let found = map.Get(\"answer\"); if duplicate { if bytes.Count() == 1 { if ownedBytes.Count() == 1 { if builtText.ByteLength() == 3 { if map.Count() == 1 { return match found { .None => 0, .Some(item) => item.Value, }; } } } } } return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Memory.Collections.{StringMap}; import Std.Memory.Text.{ByteBuilder, OwnedBytes, String, StringBuilder}; struct Cell { Value: i32; }  func Mark(change value: bool) { value = true; return; } func Run(in storage: Allocator): i32 fails AllocError { var bytes = try List[u8].Create(1); bytes.AddReserved(42); var byteBuilder = try ByteBuilder.Create(1); try byteBuilder.AppendByte(42); let ownedBytes = byteBuilder.Build(); var text = try StringBuilder.Create(0); try text.Append(\"Buk\"); let builtText = text.Build(); var map = try StringMap[Cell].Create(0); let key = try String.ToOwned(\"answer\"); map.Add(take key, Cell { Value: 42 }) catch { _ => {}, }; var duplicate = false; let duplicateKey = try String.ToOwned(\"answer\"); map.Add(take duplicateKey, Cell { Value: 0 }) catch { _ => Mark(change duplicate), }; let found = map.Get(\"answer\"); if duplicate { if bytes.Count() == 1 { if ownedBytes.Count() == 1 { if builtText.ByteLength() == 3 { if map.Count() == 1 { return match found { .None => 0, .Some(item) => item.Value, }; } } } } } return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         Assert.Equal(42, Helpers.run json.ExecutablePath)
         Assert.Equal(42, Helpers.run testing.ExecutablePath)
@@ -446,7 +446,7 @@ export func Main(in storage: Allocator): i32
 
         File.WriteAllText(
             Path.Combine(tool, "src", "main.buk"),
-            """module Main; import Std.Kernel.{CapacityError, Rejected}; import Std.Kernel.Functions.{Min}; import Std.Kernel.Text.{TextContains, TextEquals, TextStartsWith}; struct Cell { Value: i32; } @move_only struct Token { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; }  func Recover(take failure: Rejected[Token,CapacityError], change value: i32) { value = failure.Value.Value; return; } func Bounded(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => {}, }; var tokens = SmallList[Token, 1].Create(); tokens.Add(Token { Value: 7 }) catch { _ => {}, }; var rejected = 0; tokens.Add(Token { Value: 23 }) catch { failure => Recover(take failure, change rejected), }; if rejected != 23 { return 0; } if tokens.Count() != 1 { return 0; } let original = match tokens.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; if original != 7 { return 0; } return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => {}, }; values.Add(Cell { Value: 22 }) catch { _ => {}, }; let second = values.GetChecked(1); return match second { .None => 0, .Some(value) => value.Value + 20, }; } export func Main(in storage: Allocator): i32 { let value = Run() catch { _ => 0, }; if TextEquals("Buk", "Buk") { if TextStartsWith("Buk alpha", "Buk") { if TextContains("useful core alpha", "core") { return Min(value, Bounded()); } } } return 0; }"""
+            """module Main; import Std.Kernel.{CapacityError, Rejected}; import Std.Kernel.Functions.{Min}; import Std.Kernel.Text.{TextContains, TextEquals, TextStartsWith}; struct Cell { Value: i32; } @move_only struct Token { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; }  func Recover(take failure: Rejected[Token,CapacityError], change value: i32) { value = failure.Value.Value; return; } func Bounded(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => {}, }; var tokens = SmallList[Token, 1].Create(); tokens.Add(Token { Value: 7 }) catch { _ => {}, }; var rejected = 0; tokens.Add(Token { Value: 23 }) catch { failure => Recover(take failure, change rejected), }; if rejected != 23 { return 0; } if tokens.Count() != 1 { return 0; } let original = match tokens.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; if original != 7 { return 0; } return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => {}, }; values.Add(Cell { Value: 22 }) catch { _ => {}, }; let second = values.GetChecked(1); return match second { .None => 0, .Some(value) => value.Value + 20, }; } export func Main(in storage: Allocator): i32 { let value = Run() catch { _ => 0, }; if TextEquals("Buk", "Buk") { if TextStartsWith("Buk alpha", "Buk") { if TextContains("useful core alpha", "core") { return Min(value, Bounded()); } } } return 0; }"""
         )
 
         File.WriteAllText(

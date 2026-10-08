@@ -276,7 +276,7 @@ export func Main(in storage: Allocator): i32 {
     [<Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan GetDisjointMut rejects invalid index sets``(first: int, second: int, expected: int) =
         let source =
-            $"module Main; struct Cell {{ Value: i32; }} func Probe(): i32 fails DisjointIndexError {{ var values: [Cell; 3] = [Cell {{ Value: 1 }}, Cell {{ Value: 2 }}, Cell {{ Value: 3 }}]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [{first}, {second}]; var selected = span.GetDisjointMut(indices); return 7; }} export func Main(): i32 {{ return Probe() catch {{ .OutOfBounds => 11, .Duplicate => 13, }}; }}"
+            $"module Main; struct Cell {{ Value: i32; }} func Probe(): i32 fails DisjointIndexError {{ var values: [Cell; 3] = [Cell {{ Value: 1 }}, Cell {{ Value: 2 }}, Cell {{ Value: 3 }}]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [{first}, {second}]; var selected = try span.GetDisjointMut(indices); return 7; }} export func Main(): i32 {{ return Probe() catch {{ .OutOfBounds => 11, .Duplicate => 13, }}; }}"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -315,7 +315,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``List GetDisjointMut forwards its initialized span``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(3); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); values.AddReserved(Cell { Value: 3 }); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(3); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); values.AddReserved(Cell { Value: 3 }); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -382,7 +382,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``OwnedArray GetDisjointMut forwards through MutableSpan``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var source = List[Cell].Create(3); source.AddReserved(Cell { Value: 1 }); source.AddReserved(Cell { Value: 2 }); source.AddReserved(Cell { Value: 3 }); var values = OwnedArray[Cell].FromList(take source); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var source = try List[Cell].Create(3); source.AddReserved(Cell { Value: 1 }); source.AddReserved(Cell { Value: 2 }); source.AddReserved(Cell { Value: 3 }); var values = OwnedArray[Cell].FromList(take source); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -846,7 +846,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``List Create owns contiguous capacity and reclaims it``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Run(in storage: Allocator): i32 fails AllocError { let values = List[i32].Create(4); if values.Count() == 0 { if values.Capacity() == 4 { if values.IsEmpty() { return 42; } } } return 1; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }"
+                "module Main; func Run(in storage: Allocator): i32 fails AllocError { let values = try List[i32].Create(4); if values.Count() == 0 { if values.Capacity() == 4 { if values.IsEmpty() { return 42; } } } return 1; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -867,7 +867,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``List AddReserved initializes address backed Span elements``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); let selected = span.GetChecked(1); return match selected { .None => 0, .Some(value) => value.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); let selected = span.GetChecked(1); return match selected { .None => 0, .Some(value) => value.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -881,7 +881,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``List Reserve grows captured storage and preserves elements``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.AddReserved(Cell { Value: 20 }); values.Reserve(2); values.AddReserved(Cell { Value: 22 }); let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.AddReserved(Cell { Value: 20 }); try values.Reserve(2); values.AddReserved(Cell { Value: 22 }); let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -901,7 +901,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``List Add grows through captured storage``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Rejected[T,E] { Value: T; Error: E; } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; }  func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => {}, }; values.Add(Cell { Value: 22 }) catch { _ => {}, }; let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Rejected[T,E] { Value: T; Error: E; } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; }  func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => {}, }; values.Add(Cell { Value: 22 }) catch { _ => {}, }; let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -924,7 +924,7 @@ export func Main(in storage: Allocator): i32 {
 
         let accepted =
             prefix
-            + " func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); let snapshot = match item { .None => 0, .Some(borrowed) => borrowed.Value, }; values.AddReserved(Cell { Value: 1 }); return snapshot; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            + " func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); let snapshot = match item { .None => 0, .Some(borrowed) => borrowed.Value, }; values.AddReserved(Cell { Value: 1 }); return snapshot; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let acceptedRoot = Helpers.tempKernelSourcePackage accepted
 
@@ -936,7 +936,7 @@ export func Main(in storage: Allocator): i32 {
 
         let rejected =
             prefix
-            + " func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); values.AddReserved(Cell { Value: 1 }); return match item { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            + " func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); values.AddReserved(Cell { Value: 1 }); return match item { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let rejectedRoot = Helpers.tempKernelSourcePackage rejected
 
@@ -948,7 +948,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``MutableSpan checked mutation writes original backing``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell]): i32 { item.Value = 42; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.AddReserved(Cell { Value: 1 }); var span = values.AsMutableSpan(); let selected = span.GetMutChecked(0); let changed = match selected { .None => 0, .Some(borrowed) => Write(borrowed), }; let shared = values.GetChecked(0); return match shared { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell]): i32 { item.Value = 42; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.AddReserved(Cell { Value: 1 }); var span = values.AsMutableSpan(); let selected = span.GetMutChecked(0); let changed = match selected { .None => 0, .Some(borrowed) => Write(borrowed), }; let shared = values.GetChecked(0); return match shared { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -961,7 +961,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``source Span iterator lends address backed Views``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } interface Iterator { relation ItemRelation = .Independent; func Next(change self): Option[View[Cell]] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(values: Span[Cell], index: usize): Option[View[Cell]] { return values.GetChecked(index); } view struct CellSpanIterator { Values: Span[Cell]; Index: usize; func Next(change self): Option[View[Cell]] { let values = self.Values; let index = self.Index; self.Index = index + 1; return Lend(values, index); } } conform CellSpanIterator to Iterator { relation ItemRelation = .Forwarded; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = CellSpanIterator { Values: span, Index: 0 }; let first = iterator.Next(); return match first { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } interface Iterator { relation ItemRelation = .Independent; func Next(change self): Option[View[Cell]] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(values: Span[Cell], index: usize): Option[View[Cell]] { return values.GetChecked(index); } view struct CellSpanIterator { Values: Span[Cell]; Index: usize; func Next(change self): Option[View[Cell]] { let values = self.Values; let index = self.Index; self.Index = index + 1; return Lend(values, index); } } conform CellSpanIterator to Iterator { relation ItemRelation = .Forwarded; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = CellSpanIterator { Values: span, Index: 0 }; let first = iterator.Next(); return match first { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -973,7 +973,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``Span Iter advances a stable shared cursor``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -986,7 +986,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``MutableSpan Iter lends stable shared Views``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); var span = values.AsMutableSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); var span = values.AsMutableSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -997,7 +997,7 @@ export func Main(in storage: Allocator): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan Mut advances through disjoint exclusive items``() =
         let accepted =
-            "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); var span = values.AsMutableSpan(); var iterator = span.Mut(); let first = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), }; let second = iterator.Next(); let changedAgain = match second { .None => 0, .Some(item) => Write(item, 42), }; let shared = values.AsSpan(); let selected = shared.GetChecked(1); return match selected { .None => 0, .Some(item) => item.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); var span = values.AsMutableSpan(); var iterator = span.Mut(); let first = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), }; let second = iterator.Next(); let changedAgain = match second { .None => 0, .Some(item) => Write(item, 42), }; let shared = values.AsSpan(); let selected = shared.GetChecked(1); return match selected { .None => 0, .Some(item) => item.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let root = Helpers.tempKernelSourcePackage accepted
 
@@ -1025,7 +1025,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``List Iter and Mut use the lending span cursors``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func Write(item: MutView[Cell]): i32 { item.Value = item.Value + 1; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 41 }); var shared = values.Iter(); let first = shared.Next(); let observed = match first { .None => 0, .Some(item) => item.Value, }; var mutable = values.Mut(); let second = mutable.Next(); let changed = match second { .None => 0, .Some(item) => Write(item), }; return observed + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func Write(item: MutView[Cell]): i32 { item.Value = item.Value + 1; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 41 }); var shared = values.Iter(); let first = shared.Next(); let observed = match first { .None => 0, .Some(item) => item.Value, }; var mutable = values.Mut(); let second = mutable.Next(); let changed = match second { .None => 0, .Some(item) => Write(item), }; return observed + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1040,7 +1040,7 @@ export func Main(in storage: Allocator): i32 {
 
         let accepted =
             prefix
-            + " func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(3); values.AddReserved(20); values.AddReserved(22); var iterator = take values.IntoIter(); let first = iterator.Next(); let second = iterator.Next(); let end = iterator.Next(); let left = match first { .None => 0, .Some(item) => item, }; let right = match second { .None => 0, .Some(item) => item, }; let finished = match end { .None => 0, .Some(item) => item, }; return left + right + finished; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            + " func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(3); values.AddReserved(20); values.AddReserved(22); var iterator = take values.IntoIter(); let first = iterator.Next(); let second = iterator.Next(); let end = iterator.Next(); let left = match first { .None => 0, .Some(item) => item, }; let right = match second { .None => 0, .Some(item) => item, }; let finished = match end { .None => 0, .Some(item) => item, }; return left + right + finished; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let root = Helpers.tempKernelSourcePackage accepted
 
@@ -1060,7 +1060,7 @@ export func Main(in storage: Allocator): i32 {
 
         let rejected =
             prefix
-            + " func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(1); var iterator = take values.IntoIter(); return values.Count(); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            + " func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(1); var iterator = take values.IntoIter(); return values.Count(); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let rejectedRoot = Helpers.tempKernelSourcePackage rejected
 
@@ -2391,7 +2391,7 @@ func Run(): i32 fails WriteAllError[i32] {{
     var kept: [u8; TestLength] = [TestOriginalByte; TestLength];
     var bytes: [u8; TestLength] = [TestOriginalByte; TestLength];
     var sink = Sink {{ Saved: kept.AsSpan(), Count: TestInitialCount }};
-    WriteAll(change sink, bytes.AsSpan());
+    try WriteAll(change sink, bytes.AsSpan());
     bytes = [TestNewByte; TestLength];
     if sink.Saved.Count() == TestLength and sink.Count == TestLength {{ return TestPassed; }}
     return TestFailed;
@@ -2646,21 +2646,21 @@ export func Apply(func project(buffer: Buffer): i32, buffer: Buffer): i32 { retu
             """module Main;
 import Grow.Model.{Make, Spare, State};
 func GrowField(change state: State, in storage: Allocator) fails AllocError {
-    state.Bytes = Make(state.Bytes.Count() * 2);
+    state.Bytes = try Make(state.Bytes.Count() * 2);
 }
 func GrowParameter(change bytes: OwnedArray[u8], in storage: Allocator) fails AllocError {
-    bytes = Make(bytes.Count() * 2);
+    bytes = try Make(bytes.Count() * 2);
 }
 func GrowWhole(change state: State, in storage: Allocator) fails AllocError {
     let filled = state.Filled;
-    state = State { Bytes: Make(state.Bytes.Count() * 2), Filled: filled };
+    state = State { Bytes: try Make(state.Bytes.Count() * 2), Filled: filled };
 }
 func Run(in storage: Allocator): i32 fails AllocError {
-    var state = State { Bytes: Make(2), Filled: 0 };
-    GrowField(change state);
-    GrowParameter(change state.Bytes);
-    GrowWhole(change state);
-    var bytes = Make(4);
+    var state = State { Bytes: try Make(2), Filled: 0 };
+    try GrowField(change state);
+    try GrowParameter(change state.Bytes);
+    try GrowWhole(change state);
+    var bytes = try Make(4);
     let spare = Spare(change bytes, 1);
     if spare.Count() != 3 { return 0; }
     return i32.Truncate(state.Bytes.Count()) + 26;
@@ -2674,7 +2674,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Grow.Model; export struct State { Bytes: OwnedArray[u8]; Filled: usize; } export func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError { var bytes = List[u8].Create(count); while bytes.Count() < count { bytes.AddReserved(7); } return OwnedArray[u8].FromList(take bytes); } export func Spare(change bytes: OwnedArray[u8], start: usize): MutableSpan[u8] { var all = bytes.AsMutableSpan(); let (prefix, rest) = all.SplitAtMut(start); return rest; }"
+            "module Grow.Model; export struct State { Bytes: OwnedArray[u8]; Filled: usize; } export func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError { var bytes = try List[u8].Create(count); while bytes.Count() < count { bytes.AddReserved(7); } return OwnedArray[u8].FromList(take bytes); } export func Spare(change bytes: OwnedArray[u8], start: usize): MutableSpan[u8] { var all = bytes.AsMutableSpan(); let (prefix, rest) = all.SplitAtMut(start); return rest; }"
         )
 
         File.WriteAllText(
@@ -2713,7 +2713,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         Assert.Equal(42, Helpers.run executable)
 
         let conflict =
-            "module Main; import Grow.Model.{Make,Spare}; func Run(in storage: Allocator): i32 fails AllocError { var bytes = Make(4); let spare = Spare(change bytes, 1); let whole = bytes.AsSpan(); return i32.Truncate(whole.Count() + spare.Count()); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Grow.Model.{Make,Spare}; func Run(in storage: Allocator): i32 fails AllocError { var bytes = try Make(4); let spare = Spare(change bytes, 1); let whole = bytes.AsSpan(); return i32.Truncate(whole.Count() + spare.Count()); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         match
             Service.compilePublishedSourceFree

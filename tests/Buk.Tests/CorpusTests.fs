@@ -1082,7 +1082,7 @@ int __stdcall WriteFile(void* handle, const void* text, unsigned count, unsigned
                 match scenario with
                 | "panic" -> "panic;"
                 | "trap" -> "trap;"
-                | _ -> "writer.Write(\"owned\");"
+                | _ -> "try writer.Write(\"owned\");"
 
             let source =
                 $"""@link(trace) module Main;

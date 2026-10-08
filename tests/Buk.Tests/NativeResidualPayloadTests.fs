@@ -176,7 +176,7 @@ func Add(change items: SmallList[Resource, 3], marker: i32)
 
                             let acquire =
                                 if owned then
-                                    "use items = OwnedArray[Resource].Create(1, Initialize);"
+                                    "use items = try OwnedArray[Resource].Create(1, Initialize);"
                                 else
                                     "use items = SmallList[Resource, 1].Create(); use initial = Resource { Marker: 65 }; items.Add(take initial) catch { failure => Recover(take failure), };"
 
@@ -286,7 +286,7 @@ export func Main(): i32 { let policy = ResourceDischarge[i32].Policy; return Run
                     for count, index in [ 0, 0; 1, 0; 1, 1 ] do
                         let acquire =
                             if owned then
-                                $"use items = OwnedArray[Resource].Create({count}, Initialize);"
+                                $"use items = try OwnedArray[Resource].Create({count}, Initialize);"
                             else
                                 "use items = SmallList[Resource, 1].Create();"
                                 + (if count = 1 then
@@ -347,7 +347,7 @@ func Initialize(index: usize): Resource
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {{
     use outer = Resource {{ Marker: 90 }};
-    use items = OwnedArray[Resource].Create({count}, Initialize);
+    use items = try OwnedArray[Resource].Create({count}, Initialize);
     return 42;
 }}
 export func Main(in storage: Allocator): i32
@@ -369,7 +369,7 @@ func Initialize(index: usize): Resource
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use outer = Resource { Marker: 90 };
-    use items = OwnedArray[Resource].Create(18446744073709551615, Initialize);
+    use items = try OwnedArray[Resource].Create(18446744073709551615, Initialize);
     return 0;
 }
 export func Main(in storage: Allocator): i32
@@ -422,7 +422,7 @@ export func Main(): i32
 func AbortPayload(): {payload} {{ panic; }}
 func Make(in storage: Allocator): {payload} fails AllocError
 {{
-    let inner = List[i32].Create(1);
+    let inner = try List[i32].Create(1);
     return {value};
 }}
 func Initialize(index: usize, in storage: Allocator): {payload}
@@ -433,7 +433,7 @@ func Initialize(index: usize, in storage: Allocator): {payload}
 func Run(in storage: Allocator): i32 fails AllocError
 {{
     use outer = Resource {{ Marker: 90 }};
-    let items = OwnedArray[{payload}].Create(2, [storage] |index| Initialize(index, in: storage));
+    let items = try OwnedArray[{payload}].Create(2, [storage] |index| Initialize(index, in: storage));
     return 42;
 }}
 export func Main(in storage: Allocator): i32
@@ -568,7 +568,7 @@ export func Main(): i32
                  + """
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(2);
+    use items = try List[Resource].Create(2);
     items.AddReserved(Resource { Marker: 65 });
     items.AddReserved(Resource { Marker: 66 });
     return 42;
@@ -591,7 +591,7 @@ func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails Allo
 {
     use guard = Resource { Marker: 85 };
     defer { WriteMarker(68); }
-    use items = List[Resource].Create(1);
+    use items = try List[Resource].Create(1);
     items.AddReserved(Resource { Marker: 65 });
     use incoming = Resource { Marker: 66 };
     items.AddReserved(take incoming);
@@ -632,7 +632,7 @@ func RecoverAdd(take failure: Rejected[Resource,AllocError])
 
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(0);
+    use items = try List[Resource].Create(0);
     items.Add(Resource { Marker: 65 }) catch { failure => RecoverAdd(take failure), };
     return 42;
 }
@@ -660,7 +660,7 @@ func Fail(take incoming: List[Resource]): i32 fails E
 
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(2);
+    use items = try List[Resource].Create(2);
     items.AddReserved(Resource { Marker: 65 });
     items.AddReserved(Resource { Marker: 66 });
     return Fail(take items) catch { .Bad => 42, };
@@ -681,7 +681,7 @@ export func Main(in storage: Allocator): i32
                  + """
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(3);
+    use items = try List[Resource].Create(3);
     items.AddReserved(Resource { Marker: 65 });
     items.AddReserved(Resource { Marker: 66 });
     items.AddReserved(Resource { Marker: 67 });
@@ -708,7 +708,7 @@ export func Main(in storage: Allocator): i32
                  + """
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(2);
+    use items = try List[Resource].Create(2);
     items.AddReserved(Resource { Marker: 65 });
     items.AddReserved(Resource { Marker: 66 });
     panic;
@@ -736,7 +736,7 @@ func Initialize(index: usize): Resource
 
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = OwnedArray[Resource].Create(3, Initialize);
+    use items = try OwnedArray[Resource].Create(3, Initialize);
     for value in take items
     {
         value.Close();
@@ -986,7 +986,7 @@ func Consume(take values: List[Resource]): i32
 
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use items = List[Resource].Create(1);
+    use items = try List[Resource].Create(1);
     items.AddReserved(Resource { Marker: 82 });
     use action: scoped must_drop func take(): i32 = [take items] || Consume(take items);
     return 42;
@@ -1112,19 +1112,19 @@ export func Main(): i32
                         "move" ] do
                       let body =
                           match shape with
-                          | "array" -> "let values = [First(), Later()];"
-                          | "tuple" -> "let values = (First(), Later());"
-                          | "call" -> "let value = Pair(First(), Later());"
-                          | "take" -> "let value = Consume(take guard, Later());"
-                          | "fresh" -> "let value = Consume(MakeResource(), Later());"
+                          | "array" -> "let values = [First(), try Later()];"
+                          | "tuple" -> "let values = (First(), try Later());"
+                          | "call" -> "let value = Pair(First(), try Later());"
+                          | "take" -> "let value = Consume(take guard, try Later());"
+                          | "fresh" -> "let value = Consume(MakeResource(), try Later());"
                           | "callable-exit" ->
-                              "let later: func(): i32 fails E = Later; let value = Consume(MakeResource(), later());"
+                              "let later: func(): i32 fails E = Later; let value = Consume(MakeResource(), try later());"
                           | "callable-producer" ->
-                              "let maker: func(): Resource [noalloc, no_panic, no_trap] = MakeResource; use value = (maker(), Later()).0;"
-                          | "literal-producer" -> "use value = (Resource { Marker: 66 }, Later()).0;"
+                              "let maker: func(): Resource [noalloc, no_panic, no_trap] = MakeResource; use value = (maker(), try Later()).0;"
+                          | "literal-producer" -> "use value = (Resource { Marker: 66 }, try Later()).0;"
                           | "bounds-exit" ->
                               "let values = [42]; let index: usize = 1; use value = (MakeResource(), values[index]).0;"
-                          | _ -> "let value = ConsumeMove(Make(), Later());"
+                          | _ -> "let value = ConsumeMove(Make(), try Later());"
 
                       let exit = if panics then "panic;" else "fail E.Bad;"
 
@@ -1187,9 +1187,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
 
                     let arguments =
                         if reversed then
-                            $"action: {callback}, value: FailCell(), later: Later()"
+                            $"action: {callback}, value: try FailCell(), later: Later()"
                         else
-                            $"value: FailCell(), action: {callback}, later: Later()"
+                            $"value: try FailCell(), action: {callback}, later: Later()"
 
                     let source =
                         fixture.Common

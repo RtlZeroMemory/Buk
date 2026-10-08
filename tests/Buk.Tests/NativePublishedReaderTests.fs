@@ -54,7 +54,7 @@ conform Left to Reader { type Error = LeftError; }
 conform Right to Reader { type Error = RightError; }
 struct Adapter[R] { Inner: R;
     func Read(change self, change buffer: MutableSpan[u8]): usize fails R.Error requires R: Reader + MustDrop {
-        return self.Inner.Read(change buffer);
+        return try self.Inner.Read(change buffer);
     }
 }
 conform[R] Adapter[R] to Reader requires R: Reader + MustDrop { type Error = R.Error; }
@@ -123,7 +123,7 @@ func CloseReader(take reader: Adapter[File]) [noalloc, no_panic, no_trap] { read
 }
 func Check(path: PathView): i32 fails FileError {
     var bytes: [u8; 2] = [13,29]; var buffer = bytes.AsMutableSpan();
-    use input = Input { Reader: Adapter[File] { Inner: File.OpenRead(path) } };
+    use input = Input { Reader: Adapter[File] { Inner: try File.OpenRead(path) } };
     let count = ReadUpTo(change input.Reader, change buffer) catch { _ => 99, };
     let eof = input.Reader.Read(change buffer) catch { _ => 99, };
     if count != 1 or eof != 0 { return 1; }
@@ -132,7 +132,7 @@ func Check(path: PathView): i32 fails FileError {
 }
 func Run(in storage: Allocator): i32 fails FileError {
     let arguments = Args.Current();
-    return match arguments.GetPath(1) { .None => 0, .Some(path) => Check(path), };
+    return match arguments.GetPath(1) { .None => 0, .Some(path) => try Check(path), };
 }
 export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"""
             else
@@ -256,7 +256,7 @@ import Borrow.Model.{{Outer,Wrap}};
 view struct Input {{ Saved: Span[u8]; Count: usize;
     func Read(change self, change buffer: MutableSpan[u8]): usize fails i32 {{
         let nested = Wrap(buffer.AsSpan(), true);
-        let echoed = Save(change self, nested);
+        let echoed = try Save(change self, nested);
         let count = echoed.Count();
         let first: u8 = match echoed.GetChecked(0) {{ .None => 0, .Some(value) => value, }};
         if first != 42 {{ fail 8; }}
@@ -473,7 +473,7 @@ func Recover(take error: ReadExactError[Fault]): i32 {{
     return match error {{ .Reader(fault) => Consume(take fault), .UnexpectedEof(count) => 0, }};
 }}
 func Run(change input: Input, change buffer: MutableSpan[u8]): i32 fails ReadExactError[Fault] {{
-    ReadExact(change input, change buffer);
+    try ReadExact(change input, change buffer);
     return 0;
 }}
 export func Main(): i32 {{

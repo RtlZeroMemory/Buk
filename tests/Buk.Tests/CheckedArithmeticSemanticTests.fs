@@ -1918,7 +1918,7 @@ type CheckedArithmeticSemanticTests() =
     [<Fact; Trait("Category", "MIR")>]
     member _.``reservation append requires mutable receiver authority``() =
         let source =
-            "module Main; func Append(in storage: Allocator) fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); } export func Main(): i32 { return 42; }"
+            "module Main; func Append(in storage: Allocator) fails AllocError { var values = try List[i32].Create(1); values.AddReserved(42); } export func Main(): i32 { return 42; }"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context

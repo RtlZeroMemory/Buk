@@ -2672,7 +2672,7 @@ type ProjectionHostileTests() =
         let package = StableKey.create packageName |> Helpers.get
 
         let source =
-            "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } struct Low { Code: i32; } struct High { Error: Low; } conform High to From[Low] { func From(take value: Low): High { return High { Error: value }; } } func Counterfeit(take value: Low): High { return High { Error: value }; } func Reject(): i32 fails Low { fail Low { Code: 42 }; } export func Probe[T](marker: T): i32 { let unused = Counterfeit(Low { Code: 0 }); return Translate(marker) catch { error => error.Error.Code, }; } func Translate[T](marker: T): i32 fails High { return Reject(); }"
+            "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } struct Low { Code: i32; } struct High { Error: Low; } conform High to From[Low] { func From(take value: Low): High { return High { Error: value }; } } func Counterfeit(take value: Low): High { return High { Error: value }; } func Reject(): i32 fails Low { fail Low { Code: 42 }; } export func Probe[T](marker: T): i32 { let unused = Counterfeit(Low { Code: 0 }); return Translate(marker) catch { error => error.Error.Code, }; } func Translate[T](marker: T): i32 fails High { return try Reject(); }"
 
         let bound =
             Helpers.parse source

@@ -2825,7 +2825,7 @@ type MirVerifierTests() =
     [<Fact; Trait("Category", "MIR"); Trait("Category", "Callable")>]
     member _.``interface dispatcher composes block capture disposition``() =
         let source =
-            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } interface Dispatcher { func Dispatch(must_drop func take action(): i32 fails i32): i32 fails i32; } enum Policy { Value } conform Policy to Dispatcher { func Dispatch(must_drop func take action(): i32 fails i32): i32 fails i32 { return action(); } } func Work(take owner: Resource): i32 fails i32 { return Policy.Dispatch(|| { owner.Close(); return 42; }); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } interface Dispatcher { func Dispatch(must_drop func take action(): i32 fails i32): i32 fails i32; } enum Policy { Value } conform Policy to Dispatcher { func Dispatch(must_drop func take action(): i32 fails i32): i32 fails i32 { return try action(); } } func Work(take owner: Resource): i32 fails i32 { return try Policy.Dispatch(|| { owner.Close(); return 42; }); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -5299,7 +5299,7 @@ export func GetDisjointMut(): i32 fails DisjointIndexError {
     let indices: [usize; 2] = [0, 1];
     if indices[0] >= span.Count() { fail DisjointIndexError.OutOfBounds; }
     if indices[0] == indices[1] { fail DisjointIndexError.Duplicate; }
-    let selected = span.GetDisjointMut(indices);
+    let selected = try span.GetDisjointMut(indices);
     return 7;
 }
 func Ordinary(): i32 fails DisjointIndexError { return 0; }
@@ -5951,7 +5951,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
     [<Fact; Trait("Category", "MIR")>]
     member _.``CodegenReady requires final Box storage reclaim``() =
         let ownerSource =
-            "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let ready = Helpers.codegenReadySource ownerSource |> Pipeline.value
 
@@ -6006,7 +6006,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
     [<Fact; Trait("Category", "MIR")>]
     member _.``Primitive MIR043 rejects a catch join whose failure-edge reclaim is removed``() =
         let source =
-            "module Main; union Oops { Bad } func Fallible(n: i32): i32 fails Oops { if n > 100 { fail Oops.Bad; } return n; } func Count(take value: Box[i32]): i32 { return 40; } func Run(take value: Box[i32], n: i32): i32 { var t = 0; t = (Fallible(n) + Count(take value)) catch { _ => 7, }; return t; } func Make(in storage: Allocator): i32 fails AllocError { let first = Box[i32].Create(1); return Run(take first, 2); } export func Main(in storage: Allocator): i32 { return Make() catch { _ => 1, }; }"
+            "module Main; union Oops { Bad } func Fallible(n: i32): i32 fails Oops { if n > 100 { fail Oops.Bad; } return n; } func Count(take value: Box[i32]): i32 { return 40; } func Run(take value: Box[i32], n: i32): i32 { var t = 0; t = (Fallible(n) + Count(take value)) catch { _ => 7, }; return t; } func Make(in storage: Allocator): i32 fails AllocError { let first = try Box[i32].Create(1); return Run(take first, 2); } export func Main(in storage: Allocator): i32 { return Make() catch { _ => 1, }; }"
 
         let admitted = Helpers.codegenReadySource source
         let mutable removed = false
@@ -6117,7 +6117,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
 
         let ready =
             Helpers.codegenReadySource
-                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let boxType =
@@ -6376,7 +6376,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
 
         let ready =
             Helpers.codegenReadySource
-                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let boxType =
@@ -6428,7 +6428,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
     member _.``Trap never runs StorageReclaim``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; func Stop(take box: Box[i32]): i32 { trap; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); return Stop(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func Stop(take box: Box[i32]): i32 { trap; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Box[i32].Create(42); return Stop(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let stop =
@@ -6448,7 +6448,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
     member _.``Panic continuation reclaims a live Box``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; func MaybePanic(): i32 { if false { panic; } return 0; } func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); let ignored = MaybePanic(); return Consume(take box) + ignored; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func MaybePanic(): i32 { if false { panic; } return 0; } func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Box[i32].Create(42); let ignored = MaybePanic(); return Consume(take box) + ignored; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let cleanupPanic =

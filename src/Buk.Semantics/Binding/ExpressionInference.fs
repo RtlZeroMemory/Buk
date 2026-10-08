@@ -734,6 +734,8 @@ module internal ExpressionInference =
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)
             | UnsafeExpression(_, value, _)
+            // A `try` operand propagates its failure; its value is the operand's success value.
+            | TryExpression(value, _)
             | AwaitExpression(value, _) -> expression allowIntegerDefault locals expected value
             | UnaryExpression(Not, _, _) -> Some queries.Builtins.Bool
             | UnaryExpression((Negate | BitNot), value, _)
@@ -1126,6 +1128,7 @@ module internal ExpressionInference =
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)
             | UnsafeExpression(_, value, _)
+            | TryExpression(value, _)
             | AwaitExpression(value, _) -> structuralEvidence allow locals expected value
             | TupleExpression(values, _) ->
                 let contexts =

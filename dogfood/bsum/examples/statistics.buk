@@ -16,29 +16,29 @@ func Report(name: StringView, summary: Summary) fails ConsoleError
 {
     var output = Output.Standard;
     let dataLines = DataLines(summary);
-    output.WriteFormat($"{name}: bytes={summary.Bytes} data={dataLines} ratio=");
+    try output.WriteFormat($"{name}: bytes={summary.Bytes} data={dataLines} ratio=");
     if dataLines == 0
     {
-        output.WriteFormat($"n/a\n");
+        try output.WriteFormat($"n/a\n");
         return;
     }
     // Explicit rounded conversions retain the exact integer totals above.
     let ratio = f64.RoundFrom(summary.Bytes) / f64.RoundFrom(dataLines);
-    output.WriteFormat($"{ratio:.2}\n");
+    try output.WriteFormat($"{ratio:.2}\n");
 }
 
 func Run(): i32 fails ConsoleError
 {
     let first = Summarize("a\nbb\n");
     let second = Summarize("longer!\n");
-    Report("first", first);
-    Report("second", second);
+    try Report("first", first);
+    try Report("second", second);
     // Combine counts before dividing; averaging file ratios gives 5.25.
-    Report("combined", Combine(first, second));
-    Report("empty", Summarize(""));
-    Report("blank", Summarize("\n\r\n"));
+    try Report("combined", Combine(first, second));
+    try Report("empty", Summarize(""));
+    try Report("blank", Summarize("\n\r\n"));
     // Blank-line bytes count toward the bytes per data line: 7 bytes over 2 data lines.
-    Report("mixed", Summarize("ab\n\ncd\n"));
+    try Report("mixed", Summarize("ab\n\ncd\n"));
     return 0;
 }
 

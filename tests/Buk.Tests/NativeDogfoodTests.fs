@@ -1035,20 +1035,20 @@ import Std.Platform.{ConsoleError, ErrorOutput, Output};
 
 func Emit[W](change writer: W, value: i64) fails W.Error requires W: TextWriter
 {
-    W.Write(change writer, "value=");
-    value.Display(change writer);
-    WriteRune(change writer, 'é');
-    WriteRune(change writer, '\n');
+    try W.Write(change writer, "value=");
+    try value.Display(change writer);
+    try WriteRune(change writer, 'é');
+    try WriteRune(change writer, '\n');
 }
 
 func Run(): i32 fails ConsoleError
 {
     var output = Output.Standard;
     var error = ErrorOutput.Standard;
-    Emit(change output, -7);
-    Emit(change error, 12);
-    output.WriteLine("out");
-    error.WriteLine("err");
+    try Emit(change output, -7);
+    try Emit(change error, 12);
+    try output.WriteLine("out");
+    try error.WriteLine("err");
     return 42;
 }
 

@@ -332,7 +332,7 @@ type CheckedArithmeticNativeTests() =
     member _.``signed negation observes Copy views``(width: string) =
         let root =
             Helpers.tempKernelSourcePackage
-                $"module Main; func Negate(value: View[{width}]): {width} {{ return -value; }} func Run(in storage: Allocator): i32 fails AllocError {{ var value = Box[{width}].Create(-42); if Negate(value.Get()) == 42 {{ return 42; }} return 1; }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+                $"module Main; func Negate(value: View[{width}]): {width} {{ return -value; }} func Run(in storage: Allocator): i32 fails AllocError {{ var value = try Box[{width}].Create(-42); if Negate(value.Get()) == 42 {{ return 42; }} return 1; }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}; }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -442,7 +442,7 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
     member _.``List Add evaluates its payload before reservation``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; func Probe(values: List[i32]): i32 [noalloc, no_panic, no_trap] { if values.Capacity() == 0 { return 42; } return 1; } func Ignore(failure: Rejected[i32,AllocError]) { return; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(0); values.Add(Probe(values)) catch { failure => Ignore(failure), }; return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Probe(values: List[i32]): i32 [noalloc, no_panic, no_trap] { if values.Capacity() == 0 { return 42; } return 1; } func Ignore(failure: Rejected[i32,AllocError]) { return; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(0); values.Add(Probe(values)) catch { failure => Ignore(failure), }; return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))

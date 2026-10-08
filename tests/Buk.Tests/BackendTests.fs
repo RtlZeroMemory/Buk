@@ -410,7 +410,7 @@ type BackendTests() =
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``captured allocator operations authenticate and dispatch through provider tables``() =
         let source =
-            "module Main; func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[i32].Create(42); var values = List[i32].Create(1); values.Reserve(1); owner.Release(); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; func Run(in storage: Allocator): i32 fails AllocError { use owner = try Shared[i32].Create(42); var values = try List[i32].Create(1); try values.Reserve(1); owner.Release(); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let unit =
             Abi.plan Helpers.target (Helpers.codegenReadySource source) |> Helpers.get
@@ -441,7 +441,7 @@ type BackendTests() =
         (scalar: string, windowsBytes: int, linuxBytes: int)
         =
         let source =
-            $"module Main; func Allocate(in storage: Allocator): i32 fails AllocError {{ var values = List[{scalar}].Create(1); return 42; }} export func Main(in storage: Allocator): i32 {{ return Allocate(in: storage) catch {{ _ => 0, }}; }}"
+            $"module Main; func Allocate(in storage: Allocator): i32 fails AllocError {{ var values = try List[{scalar}].Create(1); return 42; }} export func Main(in storage: Allocator): i32 {{ return Allocate(in: storage) catch {{ _ => 0, }}; }}"
 
         let ready = Helpers.codegenReadySource source
 

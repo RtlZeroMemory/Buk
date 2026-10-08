@@ -148,7 +148,11 @@ module internal FailureBinding =
               Value = FailExpression(NameExpression binding, range)
               Range = range })
 
+    // The forwarding catch is rewritten to the direct propagation it equals, which the try
+    // marker rule (SEM416) spells `try <operand>`: the fix replaces the whole catch with the
+    // operand's own source text behind the marker, so applying it alone yields a valid program.
     let forwardingCatchFix
+        (tree: SyntaxTree)
         ambientFailureType
         functionName
         operandSyntax
@@ -168,12 +172,29 @@ module internal FailureBinding =
                 && ambient = failureType
                 && ambientFailureType = Some failureType
                 ->
-                let operandEnd = TextRange.finish (expressionRange operandSyntax)
+                let operandRange = expressionRange operandSyntax
+
+                let operandText =
+                    tree.Lexemes
+                    |> Array.choose (fun lexeme ->
+                        let text, lexemeRange =
+                            match lexeme with
+                            | Trivia(_, text, lexemeRange) -> text, lexemeRange
+                            | Token token -> token.Text, token.Range
+
+                        if
+                            lexemeRange.Start >= operandRange.Start
+                            && TextRange.finish lexemeRange <= TextRange.finish operandRange
+                        then
+                            Some text
+                        else
+                            None)
+                    |> String.concat ""
 
                 Some
                     { Id = "CAN001"
-                      Range = TextRange.create operandEnd (TextRange.finish range - operandEnd)
-                      Replacement = ""
+                      Range = TextRange.create operandRange.Start (TextRange.finish range - operandRange.Start)
+                      Replacement = "try " + operandText
                       Message = "same-domain forwarding catch is identical to direct propagation"
                       Facts = [ "proof", "identity-failure-propagation"; "function", functionName ] }
             | _ -> None

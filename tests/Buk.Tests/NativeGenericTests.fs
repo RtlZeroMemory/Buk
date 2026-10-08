@@ -676,7 +676,7 @@ type NativeGenericTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Reader.Model; export interface Reader { type Error; func Read(change self): i32 fails Self.Error; } export func ReadOne[R](change input: R): i32 fails R.Error requires R: Reader { return input.Read(); }"
+            "module Reader.Model; export interface Reader { type Error; func Read(change self): i32 fails Self.Error; } export func ReadOne[R](change input: R): i32 fails R.Error requires R: Reader { return try input.Read(); }"
         )
 
         let source =
@@ -1046,13 +1046,13 @@ conform AppError to From[String] {
     func From(take value: String): AppError { return AppError { Message: take value }; }
 }
 func Reject(take value: String): i32 fails String { fail value; }
-func Forward(take value: String): i32 fails AppError { return Reject(take value); }
+func Forward(take value: String): i32 fails AppError { return try Reject(take value); }
 func Recover(take error: AppError): i32 {
     if TextEquals(error.Message.AsView(), "owned diagnostic") { return 42; }
     return 1;
 }
 func Run(in storage: Allocator): i32 fails AllocError {
-    let message = String.ToOwned("owned diagnostic");
+    let message = try String.ToOwned("owned diagnostic");
     let answer = Forward(take message) catch { error => Recover(take error), };
     REUSE
     return answer;
@@ -1098,7 +1098,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
         let implicitRoot =
             Helpers.tempKernelSourcePackage (
                 prefix
-                + "func Reject(): i32 fails Low { fail Low.Bad; } func Forward(): i32 fails High { return Reject(); } export func Main(): i32 { return Forward() catch { _ => 42, }; }"
+                + "func Reject(): i32 fails Low { fail Low.Bad; } func Forward(): i32 fails High { return try Reject(); } export func Main(): i32 { return Forward() catch { _ => 42, }; }"
             )
 
         match Service.build (Path.Combine(implicitRoot, "buk.toml")) (Path.Combine(implicitRoot, "out")) with
@@ -1367,7 +1367,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Conversion; import Std.Kernel.{From}; struct Low { Code: i32; } struct High { Error: Low; } conform High to From[Low] { func From(take value: Low): High { return High { Error: value }; } } func Reject(): i32 fails Low { fail Low { Code: 42 }; } func Translate[T](marker: T): i32 fails High { return Reject(); } export func Probe[T](marker: T): i32 { return Translate(marker) catch { error => error.Error.Code, }; }"
+            "module Conversion; import Std.Kernel.{From}; struct Low { Code: i32; } struct High { Error: Low; } conform High to From[Low] { func From(take value: Low): High { return High { Error: value }; } } func Reject(): i32 fails Low { fail Low { Code: 42 }; } func Translate[T](marker: T): i32 fails High { return try Reject(); } export func Probe[T](marker: T): i32 { return Translate(marker) catch { error => error.Error.Code, }; }"
         )
 
         File.WriteAllText(
@@ -1444,7 +1444,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Numeric; import Std.Kernel.{NumericConversionError,TryFrom}; export func Pair[T](first: T, second: T): T requires T: Copy { first; return second; } export func Probe[T,S,D](marker: T, value: S): D fails NumericConversionError requires D: TryFrom[S] { marker; return D.TryFrom(value); }"
+            "module Numeric; import Std.Kernel.{NumericConversionError,TryFrom}; export func Pair[T](first: T, second: T): T requires T: Copy { first; return second; } export func Probe[T,S,D](marker: T, value: S): D fails NumericConversionError requires D: TryFrom[S] { marker; return try D.TryFrom(value); }"
         )
 
         File.WriteAllText(
@@ -1520,13 +1520,13 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``generic interface methods and default sibling failures survive source deletion``() =
         let producer =
-            "module Shapes; export enum Full { Overflow } export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; func PutTwice(change self, value: i32) fails Self.Error { self.Put(value); self.Put(value); } } export interface Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink; } export struct Counter { Total: i32; Limit: i32; } conform Counter to Sink { type Error = Full; func Put(change self, value: i32) fails Full { if self.Total + value > self.Limit { fail Full.Overflow; } self.Total = self.Total + value; } } export struct Point { X: i32; Y: i32; } conform Point to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { writer.PutTwice(self.X); writer.Put(self.Y); } } export func RenderAll[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink { value.Render(change writer); return 0; }"
+            "module Shapes; export enum Full { Overflow } export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; func PutTwice(change self, value: i32) fails Self.Error { try self.Put(value); try self.Put(value); } } export interface Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink; } export struct Counter { Total: i32; Limit: i32; } conform Counter to Sink { type Error = Full; func Put(change self, value: i32) fails Full { if self.Total + value > self.Limit { fail Full.Overflow; } self.Total = self.Total + value; } } export struct Point { X: i32; Y: i32; } conform Point to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { try writer.PutTwice(self.X); try writer.Put(self.Y); } } export func RenderAll[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink { try value.Render(change writer); return 0; }"
 
         // The consumer adds its own Render conformance, calls the method
         // through its own bound with inferred and written method arguments,
         // and instantiates the published generic caller with a fresh type.
         let consumer =
-            "module Main; import Shapes.{Full, Sink, Render, Counter, Point, RenderAll}; struct Pair { Left: i32; } conform Pair to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { writer.PutTwice(self.Left); } } func Local[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink { value.Render(change writer); value.Render[W](change writer); return 0; } export func Main(): i32 { var counter = Counter { Total: 0, Limit: 100 }; let first = RenderAll(Point { X: 5, Y: 2 }, change counter) catch { _ => 100, }; let second = RenderAll(Pair { Left: 5 }, change counter) catch { _ => 100, }; let third = Local(Pair { Left: 5 }, change counter) catch { _ => 100, }; var small = Counter { Total: 0, Limit: 7 }; let failed = RenderAll(Pair { Left: 5 }, change small) catch { .Overflow => 0, }; if small.Total != 5 { return 1; } return counter.Total + first + second + third + failed; }"
+            "module Main; import Shapes.{Full, Sink, Render, Counter, Point, RenderAll}; struct Pair { Left: i32; } conform Pair to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { try writer.PutTwice(self.Left); } } func Local[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink { try value.Render(change writer); try value.Render[W](change writer); return 0; } export func Main(): i32 { var counter = Counter { Total: 0, Limit: 100 }; let first = RenderAll(Point { X: 5, Y: 2 }, change counter) catch { _ => 100, }; let second = RenderAll(Pair { Left: 5 }, change counter) catch { _ => 100, }; let third = Local(Pair { Left: 5 }, change counter) catch { _ => 100, }; var small = Counter { Total: 0, Limit: 7 }; let failed = RenderAll(Pair { Left: 5 }, change small) catch { .Overflow => 0, }; if small.Total != 5 { return 1; } return counter.Total + first + second + third + failed; }"
 
         let root = Helpers.tempSourcePackage consumer
         let library = Path.Combine(root, "shapes")
@@ -1576,10 +1576,10 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
         // written arguments; the consumer calls producer members directly
         // with inferred and written arguments and through the published caller.
         let producer =
-            "module Shapes; export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; } export interface Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink; func RenderTwice[W](self, change writer: W) fails W.Error requires W: Sink { self.Render(change writer); self.Render[W](change writer); } } conform i32 to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { writer.Put(self); } } conform bool to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { if self { writer.Put(1); } } } export struct Point { X: i32; } conform Point to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { writer.Put(self.X); } } export func RenderAll[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink { value.Render(change writer); return 0; }"
+            "module Shapes; export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; } export interface Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink; func RenderTwice[W](self, change writer: W) fails W.Error requires W: Sink { try self.Render(change writer); try self.Render[W](change writer); } } conform i32 to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { try writer.Put(self); } } conform bool to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { if self { try writer.Put(1); } } } export struct Point { X: i32; } conform Point to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { try writer.Put(self.X); } } export func RenderAll[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink { try value.Render(change writer); return 0; }"
 
         let consumer =
-            "module Main; import Shapes.{Sink, Render, Point, RenderAll}; enum Full { Overflow } struct Tally { Total: i32; Limit: i32; } conform Tally to Sink { type Error = Full; func Put(change self, value: i32) fails Full { if self.Total + value > self.Limit { fail Full.Overflow; } self.Total = self.Total + value; } } func Direct(value: i32, flag: bool, point: Point, change tally: Tally): i32 fails Full { value.Render(change tally); flag.Render[Tally](change tally); point.Render[Tally](change tally); point.RenderTwice(change tally); return 0; } export func Main(): i32 { var tally = Tally { Total: 0, Limit: 100 }; let a = RenderAll(20, change tally) catch { _ => 100, }; let b = RenderAll(true, change tally) catch { _ => 100, }; let c = Direct(5, true, Point { X: 4 }, change tally) catch { _ => 100, }; var small = Tally { Total: 0, Limit: 3 }; let failed = RenderAll(Point { X: 4 }, change small) catch { .Overflow => 3, }; return tally.Total + a + b + c + failed; }"
+            "module Main; import Shapes.{Sink, Render, Point, RenderAll}; enum Full { Overflow } struct Tally { Total: i32; Limit: i32; } conform Tally to Sink { type Error = Full; func Put(change self, value: i32) fails Full { if self.Total + value > self.Limit { fail Full.Overflow; } self.Total = self.Total + value; } } func Direct(value: i32, flag: bool, point: Point, change tally: Tally): i32 fails Full { try value.Render(change tally); try flag.Render[Tally](change tally); try point.Render[Tally](change tally); try point.RenderTwice(change tally); return 0; } export func Main(): i32 { var tally = Tally { Total: 0, Limit: 100 }; let a = RenderAll(20, change tally) catch { _ => 100, }; let b = RenderAll(true, change tally) catch { _ => 100, }; let c = Direct(5, true, Point { X: 4 }, change tally) catch { _ => 100, }; var small = Tally { Total: 0, Limit: 3 }; let failed = RenderAll(Point { X: 4 }, change small) catch { .Overflow => 3, }; return tally.Total + a + b + c + failed; }"
 
         let root = Helpers.tempSourcePackage consumer
         let library = Path.Combine(root, "shapes")

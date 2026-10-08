@@ -1303,7 +1303,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(first, "src", "main.buk"),
-            "module Generative.First; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { return 42; } export func Hosted(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run[_,i32,i32](config, |runtime| Body(runtime), in: storage) catch { _ => 0, }; }"
+            "module Generative.First; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { return 42; } export func Hosted(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run[_,i32,i32](config, |runtime| try Body(runtime), in: storage) catch { _ => 0, }; }"
         )
 
         File.WriteAllText(
@@ -1346,7 +1346,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C], value: i32): i32 { await runtime.Yield(); return value; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { let first = await Step(runtime, 1); let second = await Step(runtime, 2); let third = await Step(runtime, 3); let fourth = await Step(runtime, 4); let fifth = await Step(runtime, 5); let sixth = await Step(runtime, 6); let seventh = await Step(runtime, 7); let eighth = await Step(runtime, 14); return first + second + third + fourth + fifth + sixth + seventh + eighth; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C], value: i32): i32 { await runtime.Yield(); return value; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { let first = await Step(runtime, 1); let second = await Step(runtime, 2); let third = await Step(runtime, 3); let fourth = await Step(runtime, 4); let fifth = await Step(runtime, 5); let sixth = await Step(runtime, 6); let seventh = await Step(runtime, 7); let eighth = await Step(runtime, 14); return first + second + third + fourth + fifth + sixth + seventh + eighth; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { _ => 0, }; }"
         )
 
         let artifact =
@@ -1401,7 +1401,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C]): i32 { await runtime.Yield(); return 0; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { return await Step(runtime); } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { error => Recover(take error), }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C]): i32 { await runtime.Yield(); return 0; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { return await Step(runtime); } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { error => Recover(take error), }; }"
         )
 
         Buk.Compiler.Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.runtimeAuthorityPackages

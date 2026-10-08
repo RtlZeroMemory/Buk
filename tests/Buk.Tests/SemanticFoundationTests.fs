@@ -53,10 +53,10 @@ type SemanticFoundationTests() =
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("return Make() catch { _ => Empty(), };", "SEM152")>]
-    [<InlineData("return match true { true => Make(), false => Empty(), };", "SEM152")>]
+    [<InlineData("return match true { true => try Make(), false => Empty(), };", "SEM152")>]
     member _.``OwnedArray control requires source owner provenance``(body: string, code: string) =
         let source =
-            "module Main; func Make(in storage: Allocator): OwnedArray[i32] fails AllocError { let values = List[i32].Create(0); return OwnedArray[i32].FromList(take values); } func Empty(): OwnedArray[i32] { panic; } func Run(in storage: Allocator): OwnedArray[i32] fails AllocError { "
+            "module Main; func Make(in storage: Allocator): OwnedArray[i32] fails AllocError { let values = try List[i32].Create(0); return OwnedArray[i32].FromList(take values); } func Empty(): OwnedArray[i32] { panic; } func Run(in storage: Allocator): OwnedArray[i32] fails AllocError { "
             + body
             + " } export func Main(): i32 { return 42; }"
 
@@ -1122,7 +1122,7 @@ type SemanticFoundationTests() =
     [<InlineData("MIR", "failure")>]
     member _.``associated projections require exact slot shape and constraint``(phase: string, change: string) =
         let source =
-            "module Main; interface Reader { type Error; func Read(change self): i32 fails Self.Error; } struct Input { Value: i32; func Read(change self): i32 fails i32 { return self.Value; } } conform Input to Reader { type Error = i32; } func ReadOne[R](change input: R): i32 fails R.Error requires R: Reader { return input.Read(); } export func Main(): i32 { var input = Input { Value: 42 }; return ReadOne(change input) catch { _ => 0, }; }"
+            "module Main; interface Reader { type Error; func Read(change self): i32 fails Self.Error; } struct Input { Value: i32; func Read(change self): i32 fails i32 { return self.Value; } } conform Input to Reader { type Error = i32; } func ReadOne[R](change input: R): i32 fails R.Error requires R: Reader { return try input.Read(); } export func Main(): i32 { var input = Input { Value: 42 }; return ReadOne(change input) catch { _ => 0, }; }"
 
         let source =
             if change = "unrelated" then

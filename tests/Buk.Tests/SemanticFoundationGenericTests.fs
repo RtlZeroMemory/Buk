@@ -133,7 +133,7 @@ type SemanticFoundationGenericTests() =
     [<InlineData("module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(in storage: Allocator): i32 { let duplicate = Identity[Allocator](storage); return 42; }")>]
     [<InlineData("module Main; struct Holder { Storage: Allocator; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Run(in storage: Allocator): i32 fails AllocError { let box = Box[Allocator].Create(storage); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
-    [<InlineData("module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
+    [<InlineData("module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Run(in storage: Allocator): i32 fails AllocError { let box = try Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
     [<InlineData("module Main; func Echo(take box: Box[i32]): Box[i32] { return match true { true => box, false => box, }; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Fail(take box: Box[i32]): i32 fails Box[i32] { fail box; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; interface Bad { func Fail(value: Self): i32 fails Box[i32]; } export func Main(): i32 { return 42; }")>]
@@ -141,7 +141,7 @@ type SemanticFoundationGenericTests() =
     [<InlineData("module Main; func Run(take box: Box[i32]): i32 { let matched = box is _; return 42; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Run(take box: Box[i32]): i32 { if box is _ { return 42; } return 0; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Run(take box: Box[i32]): i32 { return match true { true if box is _ => 42, _ => 0, }; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; func Run(in storage: Allocator): i32 fails AllocError { Box[i32].Create(42); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(in storage: Allocator): i32 fails AllocError { try Box[i32].Create(42); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
     [<InlineData("module Main; func Return(in storage: Allocator): Allocator { return storage; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Fail(in storage: Allocator): i32 fails Allocator { fail storage; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; interface From[S] { func From(using value: S): Self; } struct E { } conform E to From[Allocator] { func From(in value: Allocator): E { return E { }; } } export func Main(): i32 { return 42; }")>]
@@ -171,7 +171,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``failing constrained interface calls propagate and capture``() =
         let source =
-            "module Main; union E { Bad } interface Fallible { func Get(value: Self): i32 fails E; } interface QuietFallible { func Get(value: Self): i32 fails E; } struct Safe { Value: i32; } struct Boom { Value: i32; } struct Quiet { Value: i32; } conform Safe to Fallible { func Get(value: Safe): i32 fails E { fail E.Bad; } } conform Boom to Fallible { func Get(value: Boom): i32 fails E { if value.Value == 0 { panic; } fail E.Bad; } } conform Quiet to QuietFallible { func Get(value: Quiet): i32 fails E { fail E.Bad; } } func Propagate[T](value: T): i32 fails E requires T: QuietFallible { return T.Get(value); } func Capture[T](value: T): i32 requires T: Fallible { return T.Get(value) catch { .Bad => 21, }; } export func Main(): i32 { let propagated = Propagate[Quiet](Quiet { Value: 1 }) catch { .Bad => 0, }; return propagated + Capture[Safe](Safe { Value: 1 }) + Capture[Boom](Boom { Value: 1 }); }"
+            "module Main; union E { Bad } interface Fallible { func Get(value: Self): i32 fails E; } interface QuietFallible { func Get(value: Self): i32 fails E; } struct Safe { Value: i32; } struct Boom { Value: i32; } struct Quiet { Value: i32; } conform Safe to Fallible { func Get(value: Safe): i32 fails E { fail E.Bad; } } conform Boom to Fallible { func Get(value: Boom): i32 fails E { if value.Value == 0 { panic; } fail E.Bad; } } conform Quiet to QuietFallible { func Get(value: Quiet): i32 fails E { fail E.Bad; } } func Propagate[T](value: T): i32 fails E requires T: QuietFallible { return try T.Get(value); } func Capture[T](value: T): i32 requires T: Fallible { return T.Get(value) catch { .Bad => 21, }; } export func Main(): i32 { let propagated = Propagate[Quiet](Quiet { Value: 1 }) catch { .Bad => 0, }; return propagated + Capture[Safe](Safe { Value: 1 }) + Capture[Boom](Boom { Value: 1 }); }"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -310,7 +310,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "NumericConversion")>]
     member _.``exact checked and truncating integer conversions share public contracts``() =
         let source =
-            "module Main; import Std.Kernel.{From,NumericConversionError,TryFrom}; func Exact[T,S](take value: S): T requires T: From[S] { return T.From(take value); } func Checked[T,S](value: S): T fails NumericConversionError requires T: TryFrom[S] { return T.TryFrom(value); } export func Main(): i32 { let byte: u8 = 42; let explicit = Exact[i64,u8](byte); let inferred: i64 = Exact(byte); let checked: u8 = Checked(42) catch { .OutOfRange => 0, _ => 0, }; let rejected = u8.TryFrom(256) catch { .OutOfRange => 42, _ => 42, }; let wrapped = u8.Truncate(298); if explicit == inferred { return i32.From(checked) + i32.From(rejected) + i32.From(wrapped) - 84; } return 0; }"
+            "module Main; import Std.Kernel.{From,NumericConversionError,TryFrom}; func Exact[T,S](take value: S): T requires T: From[S] { return T.From(take value); } func Checked[T,S](value: S): T fails NumericConversionError requires T: TryFrom[S] { return try T.TryFrom(value); } export func Main(): i32 { let byte: u8 = 42; let explicit = Exact[i64,u8](byte); let inferred: i64 = Exact(byte); let checked: u8 = Checked(42) catch { .OutOfRange => 0, _ => 0, }; let rejected = u8.TryFrom(256) catch { .OutOfRange => 42, _ => 42, }; let wrapped = u8.Truncate(298); if explicit == inferred { return i32.From(checked) + i32.From(rejected) + i32.From(wrapped) - 84; } return 0; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -438,7 +438,7 @@ struct Input {{
 }}
 conform Input to Reader {{ type Error = ReadError; }}
 func ReadOne[R](change input: R): i32 fails R.Error requires R: Reader {{
-    return input.Read();
+    return try input.Read();
 }}
 export func Main(): i32 {{
     var input = Input {{ Fail: {failure} }};

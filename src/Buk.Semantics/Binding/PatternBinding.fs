@@ -330,6 +330,7 @@ module internal PatternBinding =
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)
             | UnsafeExpression(_, value, _)
+            | TryExpression(value, _)
             | AwaitExpression(value, _) -> joinProducer checkWork value None
             | CaseExpression _
             | CallExpression(CaseExpression _, _, _)

@@ -73,8 +73,8 @@ conform AppError to From[FileError]
 
 func CopyFile(source: PathView, destination: PathView): usize fails AppError
 {
-    use output = File.OpenWrite(destination);
-    use input = File.OpenRead(source);
+    use output = try File.OpenWrite(destination);
+    use input = try File.OpenRead(source);
     var bytes: [u8; BufferBytes] = [EmptyByte; BufferBytes];
     var buffer = bytes.AsMutableSpan();
     let total = Copy(change input, change output, change buffer) catch
@@ -88,7 +88,7 @@ func CopyFile(source: PathView, destination: PathView): usize fails AppError
 
 func AppendFile(destination: PathView) fails AppError
 {
-    use output = File.OpenAppend(destination);
+    use output = try File.OpenAppend(destination);
     let append: [u8; AppendByteCount] = [AppendFirst, AppendSecond];
     WriteAll(change output, append.AsSpan()) catch { error => fail AppError.Write(take error), };
     output.Finish() catch { error => fail AppError.Finish(take error), };
@@ -96,7 +96,7 @@ func AppendFile(destination: PathView) fails AppError
 
 func UnexpectedOpen(path: PathView): bool fails FileError
 {
-    use file = File.OpenRead(path);
+    use file = try File.OpenRead(path);
     return false;
 }
 
@@ -107,7 +107,7 @@ func MissingIsReported(path: PathView): bool
 
 func UnexpectedWrite(path: PathView): bool fails FileError
 {
-    use output = File.OpenWrite(path);
+    use output = try File.OpenWrite(path);
     return false;
 }
 
@@ -120,7 +120,7 @@ func Set(change target: bool, value: bool) { target = value; }
 
 func OperationFailureRemainsPrimary(destination: PathView): bool fails AppError
 {
-    use output = File.OpenAppend(destination);
+    use output = try File.OpenAppend(destination);
     var correct = false;
     FinishFileFailure(take output, CopyError[FileError, FileError].InvalidBuffer) catch
     {
@@ -132,7 +132,7 @@ func OperationFailureRemainsPrimary(destination: PathView): bool fails AppError
 
 func FinishFailuresStayStructured(destination: PathView): i32 fails FileError
 {
-    use finishOutput = File.OpenAppend(destination);
+    use finishOutput = try File.OpenAppend(destination);
     var finishReported = false;
     finishOutput.Finish() catch
     {
@@ -140,7 +140,7 @@ func FinishFailuresStayStructured(destination: PathView): i32 fails FileError
         .FlushAndClose(_, _) => Set(change finishReported, true),
         _ => Set(change finishReported, false),
     };
-    use operationOutput = File.OpenAppend(destination);
+    use operationOutput = try File.OpenAppend(destination);
     var bothReported = false;
     FinishFileFailure(take operationOutput, CopyError[FileError, FileError].InvalidBuffer) catch
     {
@@ -154,18 +154,18 @@ func FinishFailuresStayStructured(destination: PathView): i32 fails FileError
 
 func Run(in storage: Allocator): i32 fails AppError
 {
-    let source = Path.FromText("source.bin");
-    let destination = Path.FromText("destination.bin");
-    let emptySource = Path.FromText("empty.bin");
-    let emptyDestination = Path.FromText("empty-destination.bin");
-    let missing = Path.FromText("missing.bin");
-    let directory = Path.FromText(".");
-    if CopyFile(source.AsView(), destination.AsView()) != ExpectedCopyBytes { return Failure; }
-    AppendFile(destination.AsView());
-    if CopyFile(emptySource.AsView(), emptyDestination.AsView()) != ExpectedEmptyBytes { return Failure; }
+    let source = try Path.FromText("source.bin");
+    let destination = try Path.FromText("destination.bin");
+    let emptySource = try Path.FromText("empty.bin");
+    let emptyDestination = try Path.FromText("empty-destination.bin");
+    let missing = try Path.FromText("missing.bin");
+    let directory = try Path.FromText(".");
+    if try CopyFile(source.AsView(), destination.AsView()) != ExpectedCopyBytes { return Failure; }
+    try AppendFile(destination.AsView());
+    if try CopyFile(emptySource.AsView(), emptyDestination.AsView()) != ExpectedEmptyBytes { return Failure; }
     if not MissingIsReported(missing.AsView()) { return Failure; }
     if not WriteOpenFailureIsReported(directory.AsView()) { return Failure; }
-    if not OperationFailureRemainsPrimary(destination.AsView()) { return Failure; }
+    if not try OperationFailureRemainsPrimary(destination.AsView()) { return Failure; }
     return Success;
 }
 
@@ -307,7 +307,7 @@ conform AppError to From[FileError]
 
 func UnexpectedConstruction(value: StringView, in storage: Allocator): bool fails PathFromTextError
 {
-    let path = Path.FromText(value);
+    let path = try Path.FromText(value);
     return false;
 }
 
@@ -336,19 +336,19 @@ func Borrow(path: Path): PathView [noalloc] { return path.AsView(); }
 
 func Run(in storage: Allocator): i32 fails AppError
 {
-    let empty = Path.FromText("");
-    let ascii = Path.FromText("Buk");
-    let unicode = Path.FromText("λ😀");
+    let empty = try Path.FromText("");
+    let ascii = try Path.FromText("Buk");
+    let unicode = try Path.FromText("λ😀");
     if empty.CodeUnitCount() != EmptyCount { return Failure; }
     if ascii.CodeUnitCount() != AsciiCount { return Failure; }
     if unicode.CodeUnitCount() != NativeUnicodeCount { return Failure; }
     if not EmbeddedNulRejected() { return Failure; }
     if not AllocationRejected() { return Failure; }
-    let filePath = Path.FromText("owned-λ😀.bin");
-    use file = File.OpenRead(Borrow(filePath));
+    let filePath = try Path.FromText("owned-λ😀.bin");
+    use file = try File.OpenRead(Borrow(filePath));
     var bytes: [u8; BufferCount] = [InitialByte; BufferCount];
     var buffer = bytes.AsMutableSpan();
-    if file.Read(change buffer) != BufferCount { return Failure; }
+    if try file.Read(change buffer) != BufferCount { return Failure; }
     if bytes[FirstBufferIndex] != ExpectedByte { return Failure; }
     return Success;
 }
@@ -414,7 +414,7 @@ export func Main(in storage: Allocator): i32
         )
 
         let escaping =
-            "module Main; import Std.Kernel.{From}; import Std.Platform.{Path,PathFromTextError,PathView}; const Success: i32 = 42; func Bad(in storage: Allocator): PathView fails PathFromTextError { let path = Path.FromText(\"local\"); return path.AsView(); } export func Main(): i32 { return Success; }"
+            "module Main; import Std.Kernel.{From}; import Std.Platform.{Path,PathFromTextError,PathView}; const Success: i32 = 42; func Bad(in storage: Allocator): PathView fails PathFromTextError { let path = try Path.FromText(\"local\"); return path.AsView(); } export func Main(): i32 { return Success; }"
 
         match
             Service.compilePublishedSourceFree
@@ -569,9 +569,9 @@ func Run(in storage: Allocator): i32 fails FileError {{
     let arguments = Args.Current();
     let filePath = match arguments.GetPath(1) {{ .Some(value) => value, .None => panic, }};
     let directoryPath = match arguments.GetPath(2) {{ .Some(value) => value, .None => panic, }};
-    use file = File.OpenRead(filePath);
-    let ownedDirectoryPath = Path.ToOwned(directoryPath);
-    use directory = Directory.Open(ownedDirectoryPath.AsView());
+    use file = try File.OpenRead(filePath);
+    let ownedDirectoryPath = try Path.ToOwned(directoryPath);
+    use directory = try Directory.Open(ownedDirectoryPath.AsView());
     {action}
 }}
 export func Main(in storage: Allocator): i32 {{ return Run() catch {{ .Native(_) => 43, _ => 44, }}; }}
@@ -744,23 +744,23 @@ const CopyMode: usize = 2;
 
 func Show(change output: Output, line: Span[u8]) fails ConsoleError
 {
-    output.Write("[");
+    try output.Write("[");
     for byte in line
     {
         let value: u8 = byte;
         if value >= FirstPrintable and value < AsciiDelete
         {
             let single: [u8; 1] = [value];
-            output.WriteBytes(single.AsSpan());
+            try output.WriteBytes(single.AsSpan());
         }
         else
         {
-            output.Write("<");
-            Hex(value).Display(change output);
-            output.Write(">");
+            try output.Write("<");
+            try Hex(value).Display(change output);
+            try output.Write(">");
         }
     }
-    output.Write("]\n");
+    try output.Write("]\n");
 }
 
 union Outcome { Line, Allocation, End, Failed(InputError) }
@@ -782,7 +782,7 @@ func Step(change lines: LineReader, change input: Input, change output: Output, 
     };
     if next is .Some(line)
     {
-        Show(change output, line);
+        try Show(change output, line);
         return .Line;
     }
     return outcome;
@@ -800,13 +800,13 @@ func Lines(in storage: Allocator): i32 fails ConsoleError
     var lines = LineReader.Create(LineCapacity) catch { _ => panic, };
     loop
     {
-        let outcome = Step(change lines, change input, change output);
+        let outcome = try Step(change lines, change input, change output);
         if outcome is .End
         {
-            output.WriteLine("end");
+            try output.WriteLine("end");
             return Success;
         }
-        if outcome is .Allocation { output.WriteLine("allocation failed"); }
+        if outcome is .Allocation { try output.WriteLine("allocation failed"); }
         if outcome is .Failed(error) { return Failure(error); }
     }
 }

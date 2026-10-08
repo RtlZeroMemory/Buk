@@ -173,8 +173,8 @@ export func Main(): i32
                 + """
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var first = Box[Key].Create(Key { Value: 42, Ignored: 1 });
-    var second = Box[Key].Create(Key { Value: 42, Ignored: 2 });
+    var first = try Box[Key].Create(Key { Value: 42, Ignored: 1 });
+    var second = try Box[Key].Create(Key { Value: 42, Ignored: 2 });
     if first.Get() == second.Get() and first.Get() <= second.Get() { return 42; }
     return 1;
 }

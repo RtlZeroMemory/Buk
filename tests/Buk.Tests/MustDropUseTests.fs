@@ -314,15 +314,15 @@ type MustDropUseTests() =
     [<InlineData("module Main; union E { Bad } func Bad[T](take value: T): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; union E { Bad } func Drop[T](take value: T) { return; } func Bad[T](take value: T): i32 fails E { if true { fail E.Bad; } Drop[T](take value); return 0; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take value: R): i32 fails E { if true { fail E.Bad; } value.Close(); return 0; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { let n = Maybe(); value.Close(); return n; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { let n = try Maybe(); value.Close(); return n; } export func Main(): i32 { return 42; }")>]
     member _.``fallible Take missing generic and late dispositions diagnose``(source: string) =
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM174")
         | Ok _ -> failwith "fallible Take disposition was assumed"
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { if true { value.Close(); } let n = Maybe(); return n; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(take value: R, code: i32) { value.Close(); return; } func Bad(take value: R): i32 fails E { Consume(take value, Maybe()); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { if true { value.Close(); } let n = try Maybe(); return n; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(take value: R, code: i32) { value.Close(); return; } func Bad(take value: R): i32 fails E { Consume(take value, try Maybe()); return 0; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(code: i32, take value: R): i32 { value.Close(); return code; } func Bad(take value: R): i32 { return Consume(Maybe(), take value) catch { .Bad => 42, }; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(code: i32, take value: R): i32 { value.Close(); return code; } func Bad(take value: R): i32 { let outcome = attempt Consume(Maybe(), take value); return 42; } export func Main(): i32 { return 42; }")>]
     member _.``conditional and argument-order failure cannot strand Take``(source: string) =
@@ -829,7 +829,7 @@ type MustDropUseTests() =
                  "SEM173")>]
     [<InlineData("module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop struct Pair { Item: R; Code: i32; @cleanup func Close(take self) { return; } } func Make(): R { return R { Value: 1 }; } func Maybe(): i32 { return 1; } func Bad(): Pair { return Pair { Item: Make(), Code: Maybe() }; } export func Main(): i32 { return 42; }",
                  "SEM173")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop opaque Pair { First: R; Second: R; @cleanup func Close(take self) { return match self { Pair { First: first, Second: second } => CloseBoth(take first, take second), }; } } func CloseBoth(take first: R, take second: R) { first.Close(); second.Close(); return; } func Maybe(): R fails E { fail E.Bad; } func Bad(): Pair fails E { return Pair { First: R { Value: 1 }, Second: Maybe() }; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop opaque Pair { First: R; Second: R; @cleanup func Close(take self) { return match self { Pair { First: first, Second: second } => CloseBoth(take first, take second), }; } } func CloseBoth(take first: R, take second: R) { first.Close(); second.Close(); return; } func Maybe(): R fails E { fail E.Bad; } func Bad(): Pair fails E { return Pair { First: R { Value: 1 }, Second: try Maybe() }; } export func Main(): i32 { return 42; }",
                  "SEM173")>]
     member _.``MustDrop and cleanup contracts fail closed``(program: string, expected: string) =
         match Helpers.bind program with
@@ -916,7 +916,7 @@ type MustDropUseTests() =
                 "values.Add(1) catch { failure => Ignore(failure), }"
 
         let source =
-            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} struct Rejected[T,E] {{ Value: T; Error: E; }} func Ignore(failure: Rejected[i32,AllocError]) {{ return; }} func Append(change values: List[i32]) {{ values.Add(1) catch {{ failure => Ignore(failure), }}; }} func Run(in storage: Allocator): i32 fails AllocError {{ var values = List[i32].Create(0); if Wrap.Have(R {{ Value: 42 }}) is .Have(value) {{ {append}; value.Close(); }} return 42; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} struct Rejected[T,E] {{ Value: T; Error: E; }} func Ignore(failure: Rejected[i32,AllocError]) {{ return; }} func Append(change values: List[i32]) {{ values.Add(1) catch {{ failure => Ignore(failure), }}; }} func Run(in storage: Allocator): i32 fails AllocError {{ var values = try List[i32].Create(0); if Wrap.Have(R {{ Value: 42 }}) is .Have(value) {{ {append}; value.Close(); }} return 42; }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM170")

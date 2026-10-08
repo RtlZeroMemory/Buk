@@ -4542,7 +4542,7 @@ func Recover(error: WriteAllError[Fault]): i32 {{
     return match error {{ .Writer(fault) => Observe(fault), .NoProgress => Failed, }};
 }}
 func Run(change sink: Sink, bytes: Span[u8]): i32 fails WriteAllError[Fault] {{
-    WriteAll(change sink, bytes);
+    try WriteAll(change sink, bytes);
     return Failed;
 }}
 export func Main(): i32 {{
@@ -4943,14 +4943,14 @@ export func Main(): i32 {{
                  "Value")>]
     [<InlineData("struct Token { Code: i32; } func Plain(): Token { return Token { Code: 7 }; } @move_only struct Holder { Token: Token; Scalar: i32; Value: List[i32]; }",
                  "Shared[Holder]",
-                 "Shared[Holder].Create(Holder { Token: Plain(), Scalar: scalar, Value: take values })",
+                 "try Shared[Holder].Create(Holder { Token: Plain(), Scalar: scalar, Value: take values })",
                  "")>]
     member _.``changed owner result wrappers preserve only destination backing``
         (declaration, resultType, returned, path)
         =
         let bound =
             Helpers.bind
-                $"module Main; {declaration} func Append(change values: List[i32], scalar: i32) {{ values.AddReserved(scalar); }} func Make(in storage: Allocator, scalar: i32): {resultType} fails AllocError {{ var values = List[i32].Create(1); Append(change values, scalar); return {returned}; }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; {declaration} func Append(change values: List[i32], scalar: i32) {{ values.AddReserved(scalar); }} func Make(in storage: Allocator, scalar: i32): {resultType} fails AllocError {{ var values = try List[i32].Create(1); Append(change values, scalar); return {returned}; }} export func Main(): i32 {{ return 42; }}"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -4971,7 +4971,7 @@ export func Main(): i32 {{
     member _.``retained aggregate claim preserves allocator and excludes copied scalar``() =
         let bound =
             Helpers.bind
-                "module Main; struct Token { Code: i32; } func Plain(): Token { return Token { Code: 7 }; } @move_only struct Holder { Token: Token; Scalar: i32; Value: List[i32]; } func Make(in storage: Allocator, scalar: i32): Shared[Holder] fails AllocError { let values = List[i32].Create(1); use shared = Shared[Holder].Create(Holder { Token: Plain(), Scalar: scalar, Value: take values }); use retained = shared.Retain(); return take retained; } export func Main(): i32 { return 42; }"
+                "module Main; struct Token { Code: i32; } func Plain(): Token { return Token { Code: 7 }; } @move_only struct Holder { Token: Token; Scalar: i32; Value: List[i32]; } func Make(in storage: Allocator, scalar: i32): Shared[Holder] fails AllocError { let values = try List[i32].Create(1); use shared = try Shared[Holder].Create(Holder { Token: Plain(), Scalar: scalar, Value: take values }); use retained = shared.Retain(); return take retained; } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -5067,7 +5067,7 @@ export func Main(): i32 {{
 
         let scalar =
             verified
-                "module Main; func Allocate(in storage: Allocator): OwnedArray[i32] fails AllocError { return OwnedArray[i32].Create(1, |index| 42); } export func Main(): i32 { return 42; }"
+                "module Main; func Allocate(in storage: Allocator): OwnedArray[i32] fails AllocError { return try OwnedArray[i32].Create(1, |index| 42); } export func Main(): i32 { return 42; }"
 
         let scalarMir = MirLowering.lower builtins scalar
 
@@ -5165,7 +5165,7 @@ export func Main(): i32 {{
 
         let payload =
             verified
-                "module Main; func Make(bytes: Span[u8], in storage: Allocator): OwnedArray[Span[u8]] fails AllocError { return OwnedArray[Span[u8]].Create(1, |index| bytes); } export func Main(): i32 { return 42; }"
+                "module Main; func Make(bytes: Span[u8], in storage: Allocator): OwnedArray[Span[u8]] fails AllocError { return try OwnedArray[Span[u8]].Create(1, |index| bytes); } export func Main(): i32 { return 42; }"
 
         let payloadRelations =
             Helpers.admittedRelations builtins payload "Make"

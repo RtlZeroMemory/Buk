@@ -100,9 +100,9 @@ type NativeWriteFailureTests() =
 
         let run =
             if operation = 0 then
-                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails WriteAllError[Fault] { WriteAll(change output, buffer.AsSpan().Prefix(PayloadLength)); return Invalid; }"
+                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails WriteAllError[Fault] { try WriteAll(change output, buffer.AsSpan().Prefix(PayloadLength)); return Invalid; }"
             else
-                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails CopyError[Fault,Fault] { let total = Copy(change input, change output, change buffer); return Invalid; }"
+                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails CopyError[Fault,Fault] { let total = try Copy(change input, change output, change buffer); return Invalid; }"
 
         let recover =
             if operation = 0 then
@@ -224,9 +224,9 @@ export func Main(): i32 {{
 
                 let call =
                     if copy then
-                        "Copy(change input, change output, change buffer);"
+                        "try Copy(change input, change output, change buffer);"
                     else
-                        "WriteAll(change output, bytes.AsSpan());"
+                        "try WriteAll(change output, bytes.AsSpan());"
 
                 let io =
                     if operation = 6 then
@@ -470,15 +470,15 @@ func Recover(error: WriteAllError[ConsoleError]): i32 {
     return match error { .Writer(fault) => ConsoleFailure(fault), .NoProgress => UnexpectedProgressFailure, };
 }
 func EmptyProbe(change probe: Probe, bytes: Span[u8]): i32 fails WriteAllError[ConsoleError] {
-    WriteAll(change probe, bytes);
+    try WriteAll(change probe, bytes);
     return Success;
 }
 func EmptyOutput(change output: Output, bytes: Span[u8]): i32 fails WriteAllError[ConsoleError] {
-    WriteAll(change output, bytes);
+    try WriteAll(change output, bytes);
     return Success;
 }
 func NonemptyOutput(change output: Output, bytes: Span[u8]): i32 fails WriteAllError[ConsoleError] {
-    WriteAll(change output, bytes);
+    try WriteAll(change output, bytes);
     return Invalid;
 }
 export func Main(): i32 {
@@ -648,8 +648,8 @@ conform High to From[Low] {
 // If identity propagation invokes another conversion, execution will Panic.
 conform High to From[High] { func From(take value: High): High { panic; } }
 func Reject(): i32 fails Low { fail Low.Code(42); }
-func Forward(): i32 fails High { return Reject(); }
-func Identity(): i32 fails High { return Forward(); }
+func Forward(): i32 fails High { return try Reject(); }
+func Identity(): i32 fails High { return try Forward(); }
 func NativeCatch(): i32 fails High { return Reject() catch { .Code(value) => value, }; }
 func NativeAttempt(): i32 fails High {
     let outcome: Result[i32,Low] = attempt Reject();

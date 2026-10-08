@@ -258,7 +258,7 @@ type SemanticExplanationTests() =
             | "receiver-failure" -> "self = Input { Saved: buffer.AsSpan(), Count: 1 }; fail 23;"
             | "parameter-replacement"
             | "parameter-failure"
-            | "parameter-independent" -> "return Replace(change self, change buffer);"
+            | "parameter-independent" -> "return try Replace(change self, change buffer);"
             | "receiver-independent" -> "self = Input { Saved: self.Saved, Count: 1 }; return 0;"
             | "receiver-overwritten-independent" ->
                 "var replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; replacement = Input { Saved: self.Saved, Count: 1 }; self = replacement; return 0;"
@@ -642,7 +642,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``initializer explanations distinguish source and normalized parameter authority``() =
         let source =
-            "module Main; func Run(in storage: Allocator): i32 fails AllocError { let values = OwnedArray[i32].Create(0, |index| 42); return 42; } export func Main(): i32 { return 42; }"
+            "module Main; func Run(in storage: Allocator): i32 fails AllocError { let values = try OwnedArray[i32].Create(0, |index| 42); return 42; } export func Main(): i32 { return 42; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -697,7 +697,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``accepted ownership and failure explanations retain resolved operation witnesses``() =
         let source =
-            "module Main; union E { Bad } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } func Maybe(shouldFail: bool): i32 fails E { if shouldFail { fail E.Bad; } return 1; } func Propagate(shouldFail: bool): i32 fails E { return Maybe(shouldFail); } func Consume(code: i32, take value: R): i32 { value.Close(); return code; } func Recover(take value: R): i32 { value.Close(); return 42; } func Run(shouldFail: bool): i32 { use owner = R { Value: 42 }; return Consume(Maybe(shouldFail), take owner) catch { .Bad => Recover(take owner), }; } export func Main(): i32 { return Run(false) + Run(true); }"
+            "module Main; union E { Bad } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } func Maybe(shouldFail: bool): i32 fails E { if shouldFail { fail E.Bad; } return 1; } func Propagate(shouldFail: bool): i32 fails E { return try Maybe(shouldFail); } func Consume(code: i32, take value: R): i32 { value.Close(); return code; } func Recover(take value: R): i32 { value.Close(); return 42; } func Run(shouldFail: bool): i32 { use owner = R { Value: 42 }; return Consume(Maybe(shouldFail), take owner) catch { .Bad => Recover(take owner), }; } export func Main(): i32 { return Run(false) + Run(true); }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -824,7 +824,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``failure explanations preserve selected From and nested catch continuations``() =
         let source =
-            "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } union Low { Bad(i32) } union High { Low(Low) } conform High to From[Low] { func From(take value: Low): High { return High.Low(value); } } func LowCall(): i32 fails Low { fail Low.Bad(42); } export func HighCall(): i32 fails High { return LowCall(); }"
+            "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } union Low { Bad(i32) } union High { Low(Low) } conform High to From[Low] { func From(take value: Low): High { return High.Low(value); } } func LowCall(): i32 fails Low { fail Low.Bad(42); } export func HighCall(): i32 fails High { return try LowCall(); }"
 
         let root = Helpers.tempNamedSourcePackage "Buk.Std.Kernel" source
         let manifest = Path.Combine(root, "buk.toml")
@@ -855,7 +855,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
         Assert.Equal("LowCall()", source.Substring(operation.Range.Start, operation.Range.Length))
 
         let nestedSource =
-            "module Main; union E { Bad } func Maybe(): i32 fails E { fail E.Bad; } func Nested(choose: bool): i32 fails E { return match choose { true => Maybe() catch { .Bad => Maybe(), }, false => Maybe(), }; } export func Main(): i32 { return 42; }"
+            "module Main; union E { Bad } func Maybe(): i32 fails E { fail E.Bad; } func Nested(choose: bool): i32 fails E { return match choose { true => Maybe() catch { .Bad => try Maybe(), }, false => try Maybe(), }; } export func Main(): i32 { return 42; }"
 
         let nestedRoot = Helpers.tempSourcePackage nestedSource
 
@@ -892,7 +892,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``OwnedArray descriptor is not an eager call but initializer body has operation witnesses``() =
         let source =
-            "module Main; func Consume(take value: i32): i32 { return value; } func Initialize(seed: i32, index: usize): i32 { return Consume(take seed); } func Run(in storage: Allocator): i32 fails AllocError { let seed = 42; let items = OwnedArray[i32].Create(2, |index| Initialize(seed, index)); return 42; } export func Main(): i32 { return 42; }"
+            "module Main; func Consume(take value: i32): i32 { return value; } func Initialize(seed: i32, index: usize): i32 { return Consume(take seed); } func Run(in storage: Allocator): i32 fails AllocError { let seed = 42; let items = try OwnedArray[i32].Create(2, |index| Initialize(seed, index)); return 42; } export func Main(): i32 { return 42; }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")

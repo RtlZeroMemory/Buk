@@ -7363,6 +7363,7 @@ module internal BodyBinding =
                                     bodyState.Context <- next
 
                                     FailureBinding.forwardingCatchFix
+                                        bodyTree
                                         bodyState.AmbientFailureType
                                         header.Name
                                         operandSyntax

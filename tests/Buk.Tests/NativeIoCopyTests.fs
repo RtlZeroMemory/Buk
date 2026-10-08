@@ -95,7 +95,7 @@ const PathArgument: usize = 1;
         if count > buffer.Count() {{ count = buffer.Count(); }}
         var borrowed = buffer.Mut();
         let (destination, unused) = borrowed.SplitAtMut(count);
-        return self.File.Read(change destination);
+        return try self.File.Read(change destination);
     }}
 }}
 conform Input to Reader {{ type Error = FileError; }}
@@ -118,7 +118,7 @@ func Run(path: PathView): i32 fails FileError {{
     var whole = bytes.Mut();
     let (before, rest) = whole.SplitAtMut(GuardBytes);
     let (buffer, after) = rest.SplitAtMut(BufferCapacity);
-    use input = Input {{ File: File.OpenRead(path), Calls: InitialCount }};
+    use input = Input {{ File: try File.OpenRead(path), Calls: InitialCount }};
     var output = Sink {{ Calls: InitialCount }};
     let (status, total) = match attempt Copy(change input, change output, change buffer) {{
         .Ok(total) => (Success, total),
@@ -303,7 +303,7 @@ export func Main(): i32 {{
 import Std.IO.{Reader, Writer, Copy, CopyError};
 export func Transfer[R,W](change input: R, change output: W, change buffer: MutableSpan[u8]): usize
     fails CopyError[R.Error,W.Error] requires R: Reader + MustDrop, W: Writer + MustDrop {
-    return Copy(change input, change output, change buffer);
+    return try Copy(change input, change output, change buffer);
 }
 """
 
@@ -325,7 +325,7 @@ const ExpectedBytes: usize = 7;
 const Success: i32 = 42;
 const Failure: i32 = 0;
 func Check(path: PathView): i32 fails FileError {
-    use file = File.OpenRead(path);
+    use file = try File.OpenRead(path);
     var output = Output.Standard;
     output.Write("text:") catch { _ => panic, };
     var bytes: [u8; BufferCapacity] = [InitialByte; BufferCapacity];
@@ -440,7 +440,7 @@ func Run(): i32 fails CopyError[i32,i32] {
     var buffer = bytes.AsMutableSpan();
     var input = Input { Calls: TestEmpty };
     var output = Sink.Ready;
-    Copy(change input, change output, change buffer);
+    try Copy(change input, change output, change buffer);
     return TestFailed;
 }
 export func Main(): i32 { return Run() catch { _ => TestFailed, }; }
@@ -478,7 +478,7 @@ func Check(): i32 fails WriteAllError[{errorType}] {{
     let kept: [u8; Capacity] = [Byte; Capacity];
     var bytes: [u8; Capacity] = [Byte; Capacity];
     var sink = Sink {{ Saved: kept.AsSpan(), Count: InitialCount }};
-    WriteAll(change sink, bytes.AsSpan());
+    try WriteAll(change sink, bytes.AsSpan());
     bytes = [Byte; Capacity];
     if sink.Saved.Count() == Capacity and sink.Count == Capacity {{ return Passed; }}
     return Failed;
@@ -544,7 +544,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
               slotMismatch,
               source
                   "i32"
-                  "return Retain(change self, bytes);"
+                  "return try Retain(change self, bytes);"
                   "func Retain(change destination: Sink, bytes: Span[u8]): usize fails i32 { destination.Saved = bytes; fail FaultCode; }"
               slotMismatch,
               source

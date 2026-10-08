@@ -30,7 +30,7 @@ type RuntimeOperationTests() =
     [<Fact>]
     member _.``Direct RuntimeHost specialization erases scheduler machinery``() =
         let source =
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { fail 7; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Body(value) => value + 35, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| Body(runtime), in: storage) catch { error => Recover(take error), }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { fail 7; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Body(value) => value + 35, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try Body(runtime), in: storage) catch { error => Recover(take error), }; }"
 
         let llvm = RuntimeSupport.emitRuntimeLlvm "runtime-host-direct-erasure" source
 
@@ -43,7 +43,7 @@ type RuntimeOperationTests() =
         let llvm =
             RuntimeSupport.emitRuntimeLlvm
                 "runtime-host-provider-dispatch"
-                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Allocate(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); return 42; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); return 42; } export func Main(in storage: Allocator): i32 { let allocated = Allocate(in: storage) catch { _ => 0, }; let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { _ => allocated, }; }"
+                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Allocate(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(1); values.AddReserved(42); return 42; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); return 42; } export func Main(in storage: Allocator): i32 { let allocated = Allocate(in: storage) catch { _ => 0, }; let config = Config(); return RuntimeHost.Run(config, |runtime| try await Body(runtime), in: storage) catch { _ => allocated, }; }"
 
         for operation in [ "runtime_program"; "allocate"; "reclaim" ] do
             Assert.Contains($"{operation}_allocator_provider_present", llvm)
@@ -57,21 +57,21 @@ type RuntimeOperationTests() =
     member _.``suspending RuntimeHost body failure reaches Body``() =
         RuntimeSupport.buildAndRunRuntime
             "runtime-suspending-body-failure"
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); fail 7; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Body(value) => value + 35, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); fail 7; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Body(value) => value + 35, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
             (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``suspending RuntimeHost panic reaches Panicked``() =
         RuntimeSupport.buildAndRunRuntime
             "runtime-suspending-panic"
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); panic; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Panicked(_) => 42, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); panic; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Panicked(_) => 42, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
             (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``postcommit child frame exhaustion reaches Capacity``() =
         RuntimeSupport.buildAndRunRuntime
             "runtime-postcommit-frame-exhaustion"
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 1, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); return 0; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 1, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { await runtime.Yield(); return 0; } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
             (RuntimeSupport.expectExit 42)
 
     [<Fact>]

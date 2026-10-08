@@ -556,7 +556,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
     member _.``expected collection owner reaches its selected factory``() =
         verify
-            "module Main; func Probe(in storage: Allocator): i32 fails AllocError { let values: List[i32] = List.Create(capacity: 1, in: storage); return 42; } export func Main(): i32 { return 42; }"
+            "module Main; func Probe(in storage: Allocator): i32 fails AllocError { let values: List[i32] = try List.Create(capacity: 1, in: storage); return 42; } export func Main(): i32 { return 42; }"
         |> ignore
 
     [<Theory; Trait("Category", "SemanticCore")>]

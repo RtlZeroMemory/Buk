@@ -184,6 +184,7 @@ module internal ClosureBinding =
         | GroupedExpression(value, _)
         | MemberExpression(value, _, _)
         | IsExpression(value, _, _, _)
+        | TryExpression(value, _)
         | AwaitExpression(value, _) -> terminalSyntax checkWork value
         | BinaryExpression(left, (And | Or), _, _) -> terminalSyntax checkWork left
         | BinaryExpression(left, _, right, _) -> terminalSyntax checkWork left || terminalSyntax checkWork right

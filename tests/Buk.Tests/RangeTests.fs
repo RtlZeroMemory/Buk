@@ -1508,14 +1508,14 @@ func Run(in storage: Allocator): i32 fails AllocError {
     var mutableSpan = mutableValues.AsMutableSpan();
     if MutableSpanSlice(change mutableSpan) != 2 { return 21; }
 
-    var list = List[i32].Create(4);
+    var list = try List[i32].Create(4);
     list.AddReserved(10);
     list.AddReserved(20);
     list.AddReserved(30);
     list.AddReserved(40);
     if ListSlice(change list) != 6 { return 22; }
 
-    var ownedSource = List[i32].Create(2);
+    var ownedSource = try List[i32].Create(2);
     ownedSource.AddReserved(10);
     ownedSource.AddReserved(20);
     var owned = OwnedArray[i32].FromList(take ownedSource);

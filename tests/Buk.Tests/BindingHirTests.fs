@@ -178,7 +178,7 @@ type BindingHirTests() =
     member _.``negated Copy bindings do not acquire failure obligations``() =
         let program =
             Helpers.bind
-                "module Main; enum Problem { Bad } union Choice { Item(i32), Empty } func Fail(): i32 fails Problem { fail .Bad; } func Read(value: Choice): i32 fails Problem { if value is not .Item(item) { return Fail(); } return Fail() + item; } export func Main(): i32 { return Read(Choice.Item(42)) catch { _ => 42, }; }"
+                "module Main; enum Problem { Bad } union Choice { Item(i32), Empty } func Fail(): i32 fails Problem { fail .Bad; } func Read(value: Choice): i32 fails Problem { if value is not .Item(item) { return try Fail(); } return try Fail() + item; } export func Main(): i32 { return Read(Choice.Item(42)) catch { _ => 42, }; }"
             |> Helpers.get
 
         let builtins = SemanticContext.builtins program.Module.Context
@@ -634,9 +634,9 @@ type BindingHirTests() =
 
     // G7 RR-30: SEM149 names the storage owner's type and advises a spelling the compiler admits.
     [<Theory; Trait("Category", "Semantics")>]
-    [<InlineData("var box = Box[i32].Create(42); let other = box;",
+    [<InlineData("var box = try Box[i32].Create(42); let other = box;",
                  "binding a 'Box[i32]' from a local would make a second owner of its storage: keep using the original local, or pass it on with `take` as a call argument")>]
-    [<InlineData("Box[i32].Create(42);",
+    [<InlineData("try Box[i32].Create(42);",
                  "result of type 'Box[i32]' owns storage and cannot be discarded: bind it with an owning `let` in the function's top-level scope")>]
     member _.``SEM149 names the storage owner and an admitted spelling``(statements: string, message: string) =
         match
@@ -741,7 +741,7 @@ type BindingHirTests() =
     [<Fact; Trait("Category", "Semantics")>]
     member _.``mutual recursion publishes effects discovered after the recursive edge``() =
         let module' =
-            "module Main; func First(in storage: Allocator): i32 fails AllocError { let value = Second(); let items = List[i32].Create(1); return value; } func Second(in storage: Allocator): i32 fails AllocError { return First(); } export func Main(): i32 { return 42; }"
+            "module Main; func First(in storage: Allocator): i32 fails AllocError { let value = try Second(); let items = try List[i32].Create(1); return value; } func Second(in storage: Allocator): i32 fails AllocError { return try First(); } export func Main(): i32 { return 42; }"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
             |> Helpers.get
@@ -756,7 +756,7 @@ type BindingHirTests() =
     [<Fact; Trait("Category", "Semantics")>]
     member _.``atomic arguments participate in effect summary propagation``() =
         let module' =
-            "module Main; func Allocate(in storage: Allocator): i32 fails AllocError { let values = List[i32].Create(1); return 1; } func Wrap(in storage: Allocator): i32 fails AllocError { let value = Atomic[i32].Create(Allocate()); return 0; } export func Main(): i32 { return 42; }"
+            "module Main; func Allocate(in storage: Allocator): i32 fails AllocError { let values = try List[i32].Create(1); return 1; } func Wrap(in storage: Allocator): i32 fails AllocError { let value = Atomic[i32].Create(try Allocate()); return 0; } export func Main(): i32 { return 42; }"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
             |> Helpers.get
@@ -848,7 +848,7 @@ type BindingHirTests() =
         let builtins = Helpers.builtins context
 
         let program =
-            "module Main; union Option[T] { None, Some(T) } func Allocate(in storage: Allocator): i32 fails AllocError { let items = List[i32].Create(1); return 0; } func Work(in storage: Allocator): i32 fails AllocError { let values: [i32; 1] = [42]; await for value in values { let item = Allocate(); } return 0; } export func Main(): i32 { return 42; }"
+            "module Main; union Option[T] { None, Some(T) } func Allocate(in storage: Allocator): i32 fails AllocError { let items = try List[i32].Create(1); return 0; } func Work(in storage: Allocator): i32 fails AllocError { let values: [i32; 1] = [42]; await for value in values { let item = try Allocate(); } return 0; } export func Main(): i32 { return 42; }"
             |> Helpers.bindKernelFixture context
             |> Helpers.get
 
@@ -1160,7 +1160,7 @@ type BindingHirTests() =
 
         let completeLocalOwner =
             Helpers.parse
-                "module Main; struct Payload { Values: List[i32]; } struct Pair { Value: Payload; Sibling: i32; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); let source = Pair { Value: Payload { Values: values }, Sibling: 7 }; let payload = source.Value; return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; struct Payload { Values: List[i32]; } struct Pair { Value: Payload; Sibling: i32; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(1); values.AddReserved(42); let source = Pair { Value: Payload { Values: values }, Sibling: 7 }; let payload = source.Value; return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1778,7 +1778,7 @@ type BindingHirTests() =
 
         let allocation =
             Helpers.parse
-                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { var box = Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { var box = try Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Binding.bindModule allocationContext
             |> Result.bind (EntryPoint.validateExecutable allocationBuiltins)
             |> Helpers.get
@@ -1839,7 +1839,7 @@ type BindingHirTests() =
         let authorityBuiltins = Helpers.builtins authorityContext
 
         let authoritySource =
-            "module Main; interface Owner { func Observe(value: Self, take box: Box[i32]): i32; } struct Cell { Id: i32; } conform Cell to Owner { func Observe(value: Cell, take box: Box[i32]): i32 { return 42; } } func Use[T](value: T, take box: Box[i32]): i32 requires T: Owner { return T.Observe(value, take box); } func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Id: 1 }; let box = Box[i32].Create(42); return Use[Cell](cell, take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; interface Owner { func Observe(value: Self, take box: Box[i32]): i32; } struct Cell { Id: i32; } conform Cell to Owner { func Observe(value: Cell, take box: Box[i32]): i32 { return 42; } } func Use[T](value: T, take box: Box[i32]): i32 requires T: Owner { return T.Observe(value, take box); } func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Id: 1 }; let box = try Box[i32].Create(42); return Use[Cell](cell, take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let authorityHir =
             Helpers.parse authoritySource

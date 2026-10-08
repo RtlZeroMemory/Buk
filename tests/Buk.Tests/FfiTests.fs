@@ -448,12 +448,12 @@ type FfiTests() =
 
         let parameter, setup, view =
             if escape then
-                "", "var bytes = List[u8].Create(1); bytes.AddReserved(65);", "bytes.AsSpan()"
+                "", "var bytes = try List[u8].Create(1); bytes.AddReserved(65);", "bytes.AsSpan()"
             else
                 "bytes: Span[u8], ", "", "bytes"
 
         let resultType, resultValue =
-            let array = "OwnedArray[StringView].Create(1, |index| Echo(Text(" + view + ")))"
+            let array = "try OwnedArray[StringView].Create(1, |index| Echo(Text(" + view + ")))"
 
             if wrapped then
                 "Holder", "Holder { Values: " + array + " }"
@@ -597,11 +597,11 @@ type FfiTests() =
     member _.``stored mutable pointers preserve backing through helper results``(invalidate: bool) =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
-        let transition = if invalidate then "bytes.Reserve(1);" else ""
+        let transition = if invalidate then "try bytes.Reserve(1);" else ""
 
         let result =
             Helpers.parse
-                $"module Main; struct Carrier {{ Pointer: MutPtr[u8]; }} func Extract(change value: Carrier): MutPtr[u8] {{ return value.Pointer; }} func Forward(change value: Carrier): MutPtr[u8] {{ return Extract(change value); }} func Probe(in storage: Allocator): u8 fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); var value = Carrier {{ Pointer: unsafe \"the live mutable span establishes the pointer backing\" {{ bytes.AsMutableSpan().AsPointer() }} }}; let pointer = Forward(change value); {transition} unsafe \"the stored pointer retains its original backing\" {{ return pointer.Read(); }} }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; struct Carrier {{ Pointer: MutPtr[u8]; }} func Extract(change value: Carrier): MutPtr[u8] {{ return value.Pointer; }} func Forward(change value: Carrier): MutPtr[u8] {{ return Extract(change value); }} func Probe(in storage: Allocator): u8 fails AllocError {{ var bytes = try List[u8].Create(1); bytes.AddReserved(42); var value = Carrier {{ Pointer: unsafe \"the live mutable span establishes the pointer backing\" {{ bytes.AsMutableSpan().AsPointer() }} }}; let pointer = Forward(change value); {transition} unsafe \"the stored pointer retains its original backing\" {{ return pointer.Read(); }} }} export func Main(): i32 {{ return 42; }}"
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -624,7 +624,7 @@ type FfiTests() =
         let builtins = Helpers.builtins context
 
         Helpers.parse
-            "module Main; unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] { unsafe \"the input span retains the pointed storage\" { return values.AsPointer().Offset(index).Nullable(); } } func Run(values: Span[u8], in storage: Allocator): usize fails AllocError { let pointers = OwnedArray[NullablePtr[u8]].Create(values.Count(), |index| unsafe \"each pointer borrows the live input span\" { Pointer(values, index) }); return pointers.Count(); } export func Main(): i32 { return 42; }"
+            "module Main; unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] { unsafe \"the input span retains the pointed storage\" { return values.AsPointer().Offset(index).Nullable(); } } func Run(values: Span[u8], in storage: Allocator): usize fails AllocError { let pointers = try OwnedArray[NullablePtr[u8]].Create(values.Count(), |index| unsafe \"each pointer borrows the live input span\" { Pointer(values, index) }); return pointers.Count(); } export func Main(): i32 { return 42; }"
         |> bindFfiModule context
         |> Result.bind (EntryPoint.validateExecutable builtins)
         |> Helpers.get
@@ -678,14 +678,14 @@ type FfiTests() =
                 $"unsafe \"the alias graph retains the pointer table\" {{ let p0 = pointers.AsSpan().AsPointer(); {aliases} let pointer = p{count}.Read().AssumeNonNull(); return pointer.Read(); }}"
             | "escape" -> "return pointers;"
             | "reserve" ->
-                "let pointer = unsafe \"the array contains initialized pointers\" { pointers.AsSpan().AsPointer().Read().AssumeNonNull() }; bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
+                "let pointer = unsafe \"the array contains initialized pointers\" { pointers.AsSpan().AsPointer().Read().AssumeNonNull() }; try bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
             | "reserve-checked" ->
-                "let loaded: NullablePtr[u8] = match pointers.GetChecked(0) { .None => trap, .Some(value) => value, }; let pointer = unsafe \"the initialized pointer is nonnull\" { loaded.AssumeNonNull() }; bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
+                "let loaded: NullablePtr[u8] = match pointers.GetChecked(0) { .None => trap, .Some(value) => value, }; let pointer = unsafe \"the initialized pointer is nonnull\" { loaded.AssumeNonNull() }; try bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
             | "mutable-alias-reserve"
             | "mutable-alias-release" ->
                 let transition =
                     if scenario = "mutable-alias-reserve" then
-                        "bytes.Reserve(1);"
+                        "try bytes.Reserve(1);"
                     else
                         "Dispose(take pointers);"
 
@@ -694,7 +694,7 @@ type FfiTests() =
             | "helper-release" ->
                 let transition =
                     if scenario = "helper-reserve" then
-                        "bytes.Reserve(1);"
+                        "try bytes.Reserve(1);"
                     else
                         "Dispose(take pointers);"
 
@@ -703,7 +703,7 @@ type FfiTests() =
             | "stable-release" ->
                 let transition =
                     if scenario = "stable-reserve" then
-                        "bytes.Reserve(1);"
+                        "try bytes.Reserve(1);"
                     else
                         "Dispose(take pointers);"
 
@@ -730,7 +730,7 @@ type FfiTests() =
 
         let result =
             Helpers.parse
-                $"module Std.Kernel; union Option[T] {{ None, Some(T) }} {tableHelper} func Dispose(take values: OwnedArray[NullablePtr[u8]]) {{ }} unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] {{ unsafe \"the input span retains the pointed storage\" {{ return values.AsPointer().Offset(index).Nullable(); }} }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); let values = bytes.AsSpan(); {pointerBinding} pointers = OwnedArray[NullablePtr[u8]].Create(1, |index| unsafe \"each pointer borrows the live input span\" {{ Pointer(values, index) }}); {finish} }} export func Main(): i32 {{ return 42; }}"
+                $"module Std.Kernel; union Option[T] {{ None, Some(T) }} {tableHelper} func Dispose(take values: OwnedArray[NullablePtr[u8]]) {{ }} unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] {{ unsafe \"the input span retains the pointed storage\" {{ return values.AsPointer().Offset(index).Nullable(); }} }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ var bytes = try List[u8].Create(1); bytes.AddReserved(42); let values = bytes.AsSpan(); {pointerBinding} pointers = try OwnedArray[NullablePtr[u8]].Create(1, |index| unsafe \"each pointer borrows the live input span\" {{ Pointer(values, index) }}); {finish} }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindPackageModule
                 "Buk.Std.Kernel"
                 (Some rawAuthority)
@@ -793,7 +793,7 @@ type FfiTests() =
                     if scenario = "shared-final-release" then
                         "use retained = owner.Retain(); owner.Release(); retained.Release();"
                     elif scenario = "shared-unrelated-retain" then
-                        "use unrelated = Shared[u8].Create(seed); use retained = unrelated.Retain(); owner.Release();"
+                        "use unrelated = try Shared[u8].Create(seed); use retained = unrelated.Retain(); owner.Release();"
                     elif scenario = "shared-retained" then
                         "use retained = owner.Retain(); owner.Release();"
                     elif scenario = "shared-release" then
@@ -802,13 +802,13 @@ type FfiTests() =
                         ""
 
                 "u8",
-                $"use pair = Pair {{ Pointer: pointer, Storage: take items }}; use owner = Shared[Pair].Create(take pair); {transition} return pointer.Read();"
+                $"use pair = Pair {{ Pointer: pointer, Storage: take items }}; use owner = try Shared[Pair].Create(take pair); {transition} return pointer.Read();"
             | "replace" ->
                 "u8",
-                "var moved = StorageOwner { Storage: take items }; moved = StorageOwner { Storage: OwnedArray[u8].Create(1, |index| seed) }; return pointer.Read();"
+                "var moved = StorageOwner { Storage: take items }; moved = StorageOwner { Storage: try OwnedArray[u8].Create(1, |index| seed) }; return pointer.Read();"
             | "conditional-replace" ->
                 "u8",
-                "var moved = StorageOwner { Storage: take items }; if replace { moved = StorageOwner { Storage: OwnedArray[u8].Create(1, |index| seed) }; } return pointer.Read();"
+                "var moved = StorageOwner { Storage: take items }; if replace { moved = StorageOwner { Storage: try OwnedArray[u8].Create(1, |index| seed) }; } return pointer.Read();"
             | "conditional-control" ->
                 "u8",
                 "var moved = StorageOwner { Storage: take items }; var marker = 0; if replace { marker = 1; } return pointer.Read();"
@@ -823,7 +823,7 @@ type FfiTests() =
 
         let result =
             Helpers.parse
-                $"module Std.Kernel; struct StorageOwner {{ Storage: OwnedArray[u8]; }} {pairAttribute}struct Pair {{ Pointer: MutPtr[u8]; Storage: OwnedArray[u8]; {pairCleanup} }} func Dispose(take items: OwnedArray[u8]) {{ }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ let seed: u8 = 42; var items = OwnedArray[u8].Create(1, |index| seed); unsafe \"the transferred array owner retains its separately allocated backing\" {{ let pointer = items.StablePointer(); {finish} }} }} export func Main(): i32 {{ return 42; }}"
+                $"module Std.Kernel; struct StorageOwner {{ Storage: OwnedArray[u8]; }} {pairAttribute}struct Pair {{ Pointer: MutPtr[u8]; Storage: OwnedArray[u8]; {pairCleanup} }} func Dispose(take items: OwnedArray[u8]) {{ }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ let seed: u8 = 42; var items = try OwnedArray[u8].Create(1, |index| seed); unsafe \"the transferred array owner retains its separately allocated backing\" {{ let pointer = items.StablePointer(); {finish} }} }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindPackageModule
                 "Buk.Std.Kernel"
                 (Some authority)
@@ -3659,7 +3659,7 @@ root = "src"
             |> Helpers.get
 
         let source =
-            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped must_drop func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { Work: ThreadWork[T,E]; Error: i32; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E](must_drop func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; struct Seed { Value: i32; } struct ThreadPayload { Value: i32; } struct ThreadFailure { Code: i32; } func RunThreadWork(seed: Seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(must_drop func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take failure: ThreadStartFailure[ThreadPayload,ThreadFailure]): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in storage: Allocator): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Spawn([copy seed] || RunThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped must_drop func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { Work: ThreadWork[T,E]; Error: i32; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E](must_drop func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; struct Seed { Value: i32; } struct ThreadPayload { Value: i32; } struct ThreadFailure { Code: i32; } func RunThreadWork(seed: Seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(must_drop func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return try work().Value; } func Recover(take failure: ThreadStartFailure[ThreadPayload,ThreadFailure]): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in storage: Allocator): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Spawn([copy seed] || RunThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
 
         let bound =
             source
@@ -4120,7 +4120,7 @@ import Std.IO.Buffered.{LineReader};
 export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap];
 func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
-    var values = List[u8].Create(count);
+    var values = try List[u8].Create(count);
     while values.Count() < count { values.AddReserved(7); }
     return OwnedArray[u8].FromList(take values);
 }
@@ -4156,41 +4156,41 @@ func CheckLine(in storage: Allocator): bool {
     return length == 4 and allocationsAfter > allocationsBefore and allocationsAfter - allocationsBefore == freesAfter - freesBefore;
 }
 func GrowField(change state: State, in storage: Allocator): bool fails AllocError {
-    let grown = Make(2);
+    let grown = try Make(2);
     let before = unsafe "observe field replacement" { free_count() };
     state.Bytes = grown;
     return unsafe "one old field owner was reclaimed" { free_count() - before == 1 };
 }
 func GrowParameter(change bytes: OwnedArray[u8], in storage: Allocator): bool fails AllocError {
-    let grown = Make(3);
+    let grown = try Make(3);
     let before = unsafe "observe parameter replacement" { free_count() };
     bytes = grown;
     return unsafe "one old parameter owner was reclaimed" { free_count() - before == 1 };
 }
 func GrowWhole(change state: State, in storage: Allocator): bool fails AllocError {
     let filled = state.Filled;
-    let grown = Make(4);
+    let grown = try Make(4);
     let before = unsafe "observe whole owner replacement" { free_count() };
     state = State { Bytes: take grown, Filled: filled };
     return unsafe "one old whole owner was reclaimed" { free_count() - before == 1 };
 }
 func Run(in storage: Allocator): i32 fails AllocError {
-    var state = State { Bytes: Make(1), Filled: 42 };
-    let field = GrowField(change state);
-    let parameter = GrowParameter(change state.Bytes);
-    let whole = GrowWhole(change state);
+    var state = State { Bytes: try Make(1), Filled: 42 };
+    let field = try GrowField(change state);
+    let parameter = try GrowParameter(change state.Bytes);
+    let whole = try GrowWhole(change state);
     let line = CheckLine();
     if field and parameter and whole and line and state.Filled == 42 and state.Bytes.Count() == 4 { return 42; }
     return 0;
 }
 func FailAfterReplacement(in storage: Allocator): i32 fails AllocError {
-    var state = State { Bytes: Make(1), Filled: 0 };
-    let grown = Make(2);
+    var state = State { Bytes: try Make(1), Filled: 0 };
+    let grown = try Make(2);
     let before = unsafe "observe replacement before allocation failure" { free_count() };
     state.Bytes = grown;
     let atAssignment = unsafe "old owner is reclaimed before failure" { free_count() };
     if atAssignment - before != 1 { return 1; }
-    let ignored = Make(5000);
+    let ignored = try Make(5000);
     return 0;
 }
 export func Main(in storage: Allocator): i32 {
@@ -4305,7 +4305,7 @@ path = "vendor/{objectName}"
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native counter observes this exact cleanup\" { mark_cleanup(); } return; } } func Run(in storage: Allocator): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = Shared[Resource].Create(take resource); owner.Release(); return 0; } export func Main(in storage: Allocator): i32 { let failed = Run() catch { _ => 1, }; unsafe \"the linked failure injector and counters are this test's native boundary\" { if failed == 1 { if allocation_count() == 1 { if cleanup_count() == 1 { return 42; } } } return 0; } }"
+            "@link(test) module Main; export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native counter observes this exact cleanup\" { mark_cleanup(); } return; } } func Run(in storage: Allocator): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = try Shared[Resource].Create(take resource); owner.Release(); return 0; } export func Main(in storage: Allocator): i32 { let failed = Run() catch { _ => 1, }; unsafe \"the linked failure injector and counters are this test's native boundary\" { if failed == 1 { if allocation_count() == 1 { if cleanup_count() == 1 { return 42; } } } return 0; } }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -4984,21 +4984,21 @@ safe = {{ path = "../safe" }}
             """module Main;
 import Write.Model.{FreeCount, SwapSlot};
 func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
-    var values = List[u8].Create(count);
+    var values = try List[u8].Create(count);
     while values.Count() < count { values.AddReserved(7); }
     return OwnedArray[u8].FromList(take values);
 }
 func SwapOnce(slot: MutView[OwnedArray[u8]], in storage: Allocator): usize fails AllocError {
-    let next = Make(3);
+    let next = try Make(3);
     let old = SwapSlot[OwnedArray[u8]](slot, take next);
     return old.Count();
 }
 func Run(in storage: Allocator): i32 fails AllocError {
-    let first = Make(2);
+    let first = try Make(2);
     var items: [OwnedArray[u8]; 1] = [take first];
     let slot = match items.GetMutChecked(0) { .Some(value) => value, .None => panic, };
     let before = FreeCount();
-    let oldCount = SwapOnce(slot);
+    let oldCount = try SwapOnce(slot);
     let after = FreeCount();
     if oldCount == 2 and after - before == 1 { return 42; }
     return 0;

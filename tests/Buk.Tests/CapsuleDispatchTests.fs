@@ -390,7 +390,7 @@ type CapsuleDispatchTests() =
             [ CapsuleChains.library
                   "cpd-cflib"
                   [ "Std.Kernel" ]
-                  "module CfLib; import Std.Kernel.Format.{DisplayFormat, TextWriter}; export struct Name { Value: i32; } conform Name to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { W.Write(change writer, \"name\"); } }" ]
+                  "module CfLib; import Std.Kernel.Format.{DisplayFormat, TextWriter}; export struct Name { Value: i32; } conform Name to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { try W.Write(change writer, \"name\"); } }" ]
 
         let consumer =
             "module Main; import CfLib.{Name}; export func Main(): i32 { let n = Name { Value: 1 }; return 41 + n.Value; }"
@@ -868,10 +868,10 @@ type CapsuleDispatchTests() =
             [ CapsuleChains.library
                   "cpd-describe"
                   [ "Std.Kernel"; "Std.Memory" ]
-                  "module Describe; import Std.Kernel.Format.{DisplayFormat}; import Std.Memory.Text.{String, StringBuilder}; export func Describe[T](value: T, in storage: Allocator): String fails AllocError requires T: DisplayFormat { var builder = StringBuilder.Create(0); value.Display(change builder); return builder.Build(); }" ]
+                  "module Describe; import Std.Kernel.Format.{DisplayFormat}; import Std.Memory.Text.{String, StringBuilder}; export func Describe[T](value: T, in storage: Allocator): String fails AllocError requires T: DisplayFormat { var builder = try StringBuilder.Create(0); try value.Display(change builder); return builder.Build(); }" ]
 
         let consumer =
-            "module Main; import Std.Memory.Text.{String}; import Describe.{Describe}; func Run(in storage: Allocator): i32 fails AllocError { let owned = String.ToOwned(\"forty\"); let text = Describe(owned); let number = Describe(37); if text.ByteLength() != 5 { return 2; } if number.ByteLength() != 2 { return 3; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; import Std.Memory.Text.{String}; import Describe.{Describe}; func Run(in storage: Allocator): i32 fails AllocError { let owned = try String.ToOwned(\"forty\"); let text = try Describe(owned); let number = try Describe(37); if text.ByteLength() != 5 { return 2; } if number.ByteLength() != 2 { return 3; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         CapsuleChains.assertBothPathsWith
             libraries
@@ -893,14 +893,14 @@ type CapsuleDispatchTests() =
             CapsuleChains.library
                 "cpd-bkern"
                 []
-                "module Kern; export enum Full { Overflow } export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; } export interface Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink; } conform i32 to Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink { W.Put(change sink, self); } }"
+                "module Kern; export enum Full { Overflow } export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; } export interface Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink; } conform i32 to Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink { try W.Put(change sink, self); } }"
 
         let privateWriter =
             [ kern
               CapsuleChains.library
                   "cpd-blib"
                   [ "cpd-bkern" ]
-                  "module Lib; import Kern.{Full, Sink, Show}; struct Builder { Total: i32; } conform Builder to Sink { type Error = Full; func Put(change self, value: i32) fails Full { self.Total = self.Total + value; } } export func Describe[T](value: T): i32 fails Full requires T: Show { var b = Builder { Total: 0 }; value.Show(change b); return b.Total; }" ]
+                  "module Lib; import Kern.{Full, Sink, Show}; struct Builder { Total: i32; } conform Builder to Sink { type Error = Full; func Put(change self, value: i32) fails Full { self.Total = self.Total + value; } } export func Describe[T](value: T): i32 fails Full requires T: Show { var b = Builder { Total: 0 }; try value.Show(change b); return b.Total; }" ]
 
         CapsuleChains.assertBothPaths
             privateWriter
@@ -918,7 +918,7 @@ type CapsuleDispatchTests() =
               CapsuleChains.library
                   "cpd-bfree"
                   [ "cpd-bkern"; "cpd-bmem" ]
-                  "module Free; import Kern.{Full, Show}; import Mem.{Builder}; export func Describe[T](value: T, change b: Builder) fails Full requires T: Show { value.Show(change b); }" ]
+                  "module Free; import Kern.{Full, Show}; import Mem.{Builder}; export func Describe[T](value: T, change b: Builder) fails Full requires T: Show { try value.Show(change b); }" ]
 
         CapsuleChains.assertBothPaths
             thirdPackageWriter
@@ -1183,7 +1183,7 @@ type CapsuleDispatchTests() =
                   "module Measure; import Std.Kernel.Format.{DisplayFormat, TextWriter}; enum Never2 { Unused } struct Counter { Bytes: usize; } conform Counter to TextWriter { type Error = Never2; func Write(change self, text: StringView) fails Never2 { self.Bytes = self.Bytes + text.ByteLength(); } } export func Measure[T](value: T): usize requires T: DisplayFormat { var counter = Counter { Bytes: 0 }; value.Display(change counter) catch { _ => panic, }; return counter.Bytes; }" ]
 
         let consumer =
-            "module Main; import Std.Memory.Text.{String}; import Measure.{Measure}; func Run(in storage: Allocator): i32 fails AllocError { let owned = String.ToOwned(\"forty\"); if Measure(owned) != 5 { return 2; } if Measure(37) != 2 { return 3; } if Measure(true) != 4 { return 4; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; import Std.Memory.Text.{String}; import Measure.{Measure}; func Run(in storage: Allocator): i32 fails AllocError { let owned = try String.ToOwned(\"forty\"); if Measure(owned) != 5 { return 2; } if Measure(37) != 2 { return 3; } if Measure(true) != 4 { return 4; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         CapsuleChains.assertBothPathsWith
             libraries
