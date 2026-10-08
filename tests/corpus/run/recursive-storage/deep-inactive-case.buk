@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4 stack model): a union whose `Fork` case has two owners and whose `Step` case has
+// one, 1,000,000 `Step` levels deep: only the active case's owners count, so the chain iterates.
+module Main;
+
+union Node { End, Fork(Box[Node], Box[Node]), Step(Box[Node]) }
+
+export func Main(in storage: Allocator): i32
+{
+    var node: Node = .End;
+    var i = 0;
+    while i < 1000000
+    {
+        let inner = Box[Node].Create(take node) catch { _ => panic, };
+        node = .Step(take inner);
+        i = i + 1;
+    }
+    return 42;
+}

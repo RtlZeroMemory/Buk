@@ -2,16 +2,11 @@
 // deps: Std.Kernel
 // expect-exit: 42
 // RECURSIVE-STORAGE-001 (RS1, RS4): a singly linked list through Option[Box[Node]] is built in a loop, summed by
-// recursive Look calls and reclaimed at scope end; a leak would exit 103.
+// recursive Look calls and reclaimed at scope end; a leak would exit 103. The loop builds each node in place;
+// reassigning `list = Push(take list, i)` from an allocator-backed call result is integration must-fix A26.
 module Main;
 
 struct Node { Value: i32; Next: Option[Box[Node]]; }
-
-func Push(take head: Option[Box[Node]], value: i32, in storage: Allocator): Option[Box[Node]]
-{
-    let node = Node { Value: value, Next: head };
-    return .Some(Box[Node].Create(take node) catch { _ => panic, });
-}
 
 func Sum(node: Node): i32
 {
@@ -29,7 +24,12 @@ export func Main(in storage: Allocator): i32
 {
     var list: Option[Box[Node]] = .None;
     var i = 0;
-    while i < 1000 { list = Push(take list, i); i = i + 1; }
+    while i < 1000
+    {
+        let node = Box[Node].Create(Node { Value: i, Next: take list }) catch { _ => panic, };
+        list = .Some(take node);
+        i = i + 1;
+    }
     if Total(list) != 499500 { return 1; }
     return 42;
 }

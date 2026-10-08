@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4 stack model): a 1,000,000-node chain through `Next`, where every node also owns an
+// empty `List[Node]` created with capacity 4. An empty collection is not an occupied owner, so its backing is
+// reclaimed on the spot and the chain still iterates in constant stack.
+module Main;
+
+struct Node { Value: i32; Kids: List[Node]; Next: Option[Box[Node]]; }
+
+export func Main(in storage: Allocator): i32
+{
+    var head: Option[Box[Node]] = .None;
+    var i = 0;
+    while i < 1000000
+    {
+        let kids = List[Node].Create(4) catch { _ => panic, };
+        let node = Box[Node].Create(Node { Value: i, Kids: take kids, Next: take head }) catch { _ => panic, };
+        head = .Some(take node);
+        i = i + 1;
+    }
+    return 42;
+}

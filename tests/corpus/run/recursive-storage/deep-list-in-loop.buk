@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4 stack model): each outer iteration builds a 10,000-node list; the list owned by
+// an iteration is reclaimed at the iteration's end, on `continue` and on `break` alike, and nothing leaks.
+module Main;
+
+struct Node { Value: i32; Next: Option[Box[Node]]; }
+
+export func Main(in storage: Allocator): i32
+{
+    var round = 0;
+    var built = 0;
+    while round < 6
+    {
+        var head: Option[Box[Node]] = .None;
+        var i = 0;
+        while i < 10000
+        {
+            let node = Box[Node].Create(Node { Value: i, Next: take head }) catch { _ => panic, };
+            head = .Some(take node);
+            i = i + 1;
+        }
+        built = built + 1;
+        round = round + 1;
+        if round == 2 { continue; }
+        if round == 5 { break; }
+    }
+    if built != 5 { return 1; }
+    return 42;
+}

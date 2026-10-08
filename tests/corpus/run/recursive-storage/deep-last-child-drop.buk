@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4 stack model): a 100,000-level tree whose deep child is the last `List` element at
+// every level (a leaf comes first). The last occupied owner is the deep child, so the routine iterates on it.
+module Main;
+
+struct Tree { Label: i32; Kids: List[Tree]; }
+
+func Leaf(label: i32, in storage: Allocator): Tree
+{
+    return Tree { Label: label, Kids: List[Tree].Create(0) catch { _ => panic, } };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var current = Leaf(0);
+    var i = 1;
+    while i < 100000
+    {
+        var kids = List[Tree].Create(2) catch { _ => panic, };
+        kids.AddReserved(Leaf(-i));
+        kids.AddReserved(take current);
+        current = Tree { Label: i, Kids: take kids };
+        i = i + 1;
+    }
+    if current.Label != 99999 { return 1; }
+    return 42;
+}

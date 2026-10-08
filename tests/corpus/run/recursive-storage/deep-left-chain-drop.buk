@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4 stack model): a binary node with two owners, 1,000,000 levels deep through `Left`
+// only. The occupied owner is the first one, so it is the last occupied owner and the routine iterates on it.
+module Main;
+
+struct Node { Value: i32; Left: Option[Box[Node]]; Right: Option[Box[Node]]; }
+
+export func Main(in storage: Allocator): i32
+{
+    var root: Option[Box[Node]] = .None;
+    var i = 0;
+    while i < 1000000
+    {
+        let node = Box[Node].Create(Node { Value: i, Left: take root, Right: .None }) catch { _ => panic, };
+        root = .Some(take node);
+        i = i + 1;
+    }
+    return 42;
+}

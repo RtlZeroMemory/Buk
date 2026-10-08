@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RECURSIVE-STORAGE-001 (RS4 stack model): a caterpillar whose spine runs through the first child, with a leaf
+// as the last child, 1,000 levels deep. Every spine step is a bounded recursive call of the routine (not the
+// last occupied owner), which the model admits for bounded depth.
+module Main;
+
+struct Tree { Label: i32; Kids: List[Tree]; }
+
+func Leaf(label: i32, in storage: Allocator): Tree
+{
+    return Tree { Label: label, Kids: List[Tree].Create(0) catch { _ => panic, } };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var current = Leaf(0);
+    var i = 1;
+    while i < 1000
+    {
+        var kids = List[Tree].Create(2) catch { _ => panic, };
+        kids.AddReserved(take current);
+        kids.AddReserved(Leaf(-i));
+        current = Tree { Label: i, Kids: take kids };
+        i = i + 1;
+    }
+    if current.Label != 999 { return 1; }
+    return 42;
+}
