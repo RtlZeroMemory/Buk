@@ -3119,12 +3119,15 @@ module internal BodyBinding =
                             let body =
                                 match bodySyntax with
                                 | ClosureExpressionBody expression ->
+                                    // An expression body returns its value: the exit checks of a
+                                    // `return` apply, so a MustDrop Take capture it still holds is
+                                    // SEM170 at the expression (A34).
                                     bindExpressionBody expression
                                     |> Result.bind (
                                         ClosureBinding.expressionBody
                                             isNeverType
                                             bodyState
-                                            validateChangeRestored
+                                            (validateMustDropExit false)
                                             closureRange
                                     )
                                 | ClosureBlockBody statements ->
@@ -3946,6 +3949,19 @@ module internal BodyBinding =
                                             Map.tryFind OrderingType bodyAuthenticatedTypes
 
                                     NumericBinding.comparisonCall bodyTree range expectedResult left right selected)
+                                |> Result.bind (fun call ->
+                                    // The operands are the call's arguments: an owned temporary
+                                    // must follow every operand that can exit (MP1, ERA1 K38).
+                                    if transferPrecedesExit [ left; right ] then
+                                        Error(
+                                            diagnostic
+                                                "SEM173"
+                                                bodyTree
+                                                range
+                                                "owning call transfer must follow every argument that can exit"
+                                        )
+                                    else
+                                        Ok call)
                                 |> Result.bind (fun call ->
                                     if equality then
                                         Ok(NumericBinding.equality builtins range operation call)
@@ -8759,11 +8775,25 @@ module internal BodyBinding =
                                     |> Result.bind (fun values ->
                                         let failureType = inhabitedFailure contract.FailureType
 
+                                        // The callee is the call's first operand: a Take
+                                        // invocation consumes it, so it must follow every
+                                        // argument that can exit, as a `take` argument
+                                        // must (MP1, ERA1 A29).
                                         let finish failure =
-                                            Ok
-                                                { Kind = BoundCallableCall(target.Head, failureType, failure, values)
-                                                  Type = contract.ResultType
-                                                  Origin = range }
+                                            if transferPrecedesExit (target.Head :: values) then
+                                                Error(
+                                                    diagnostic
+                                                        "SEM173"
+                                                        bodyTree
+                                                        range
+                                                        "owning call transfer must follow every argument that can exit"
+                                                )
+                                            else
+                                                Ok
+                                                    { Kind =
+                                                        BoundCallableCall(target.Head, failureType, failure, values)
+                                                      Type = contract.ResultType
+                                                      Origin = range }
 
                                         bindCallFailure $"callable '{name.Text}'" failureType |> Result.bind finish))
                         | _ -> Error(diagnostic "SEM031" bodyTree name.Range $"binding '{name.Text}' is not callable")

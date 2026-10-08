@@ -6090,6 +6090,21 @@ module internal MirLowering =
                 unsafeTargetsInTerminator block.Terminator
                 |> List.iter (authenticateLocation function'.FunctionId block.Id block.Instructions.Length)
 
+        // An unsafe call that no path reaches (after a `return`) is not lowered, so no MIR
+        // target authenticates its site and the MIR records no such call (ERA1 K48; the
+        // binder still required its unsafe block).
+        let unloweredUnsafeSites =
+            expectedUnsafeOrigins
+            |> Map.toSeq
+            |> Seq.collect (fun ((functionId, target), origins) ->
+                origins |> Seq.map (fun origin -> functionId, target, origin))
+            |> Set.ofSeq
+
+        let unsafeCalls =
+            unsafeCalls
+            |> List.filter (fun (functionId, site) ->
+                not (unloweredUnsafeSites.Contains(functionId, site.Target, site.Origin)))
+
         let unsafeEvidence =
             (loweredTemplates |> List.map (fun (_, (function', _)) -> function'))
             @ (loweredBodies |> List.map (fun (_, (function', _)) -> function'))
