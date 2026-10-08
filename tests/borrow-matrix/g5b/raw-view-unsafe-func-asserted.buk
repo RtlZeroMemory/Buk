@@ -12,7 +12,7 @@ unsafe func First(values: Span[i32]): i32
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var values = List[i32].Create(1);
+    var values = try List[i32].Create(1);
     values.AddReserved(42);
     unsafe "the list holds one element" { return First(values.AsSpan()); }
 }

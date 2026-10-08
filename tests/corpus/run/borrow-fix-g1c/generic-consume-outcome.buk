@@ -14,7 +14,7 @@ func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take w
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;
-    Consume(take Scope[i32](1, |scope| match scope.Spawn(|| Set(change value)) {
+    Consume(take try Scope[i32](1, |scope| match scope.Spawn(|| Set(change value)) {
         .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),

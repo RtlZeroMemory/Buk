@@ -16,7 +16,7 @@ func WrapThrough[W](wrapper: W, take s: List[Span[u8]]): Holder requires W: Wrap
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var a: [u8; 4] = [42; 4];
-    var items = List[Span[u8]].Create(1);
+    var items = try List[Span[u8]].Create(1);
     items.AddReserved(a.AsSpan());
     let p = Plain { Tag: 1 };
     let r = WrapThrough(p, take items);

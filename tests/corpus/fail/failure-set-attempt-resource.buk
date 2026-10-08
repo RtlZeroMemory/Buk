@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM175 @ 15:77
+// expect-error: SEM175 @ 14:77
 // ERROR-COMPOSE-001 (C06): attempt cannot hide a resource-bearing member of a set.
 module Main;
-import Std.Kernel.{Result};
 struct Flag { Hit: i32; }
 @must_drop struct Ticket
 {

@@ -30,7 +30,7 @@ func TOW(take o: Option[MutableSpan[u8]], take s: MutableSpan[u8]): i32 { return
 func G3(k: u8, take o: Option[MutableSpan[u8]], n: u8): i32 { return match o { .Some(s) => i32.From(At(s)) + i32.From(n) + i32.From(k), .None => 0, }; }
 func LOO(take o: Option[MutableSpan[u8]], p: Option[MutableSpan[u8]]): i32 { return match o { .Some(s) => i32.From(At(s)), .None => 0, }; }
 func AtO(take o: Option[MutableSpan[u8]]): u8 { return match o { .Some(s) => At(s) - 42, .None => 9, }; }
-func Inner(k: u8, change a: [u8; 4], change c: [u8; 4]): i32 fails E { var m = a.AsMutableSpan(); return TO(WO((change m)[0..2]), Fl(k)); }
+func Inner(k: u8, change a: [u8; 4], change c: [u8; 4]): i32 fails E { var m = a.AsMutableSpan(); return TO(WO((change m)[0..2]), try Fl(k)); }
 export func Main(): i32
 {
     var a: [u8; 4] = [42; 4];

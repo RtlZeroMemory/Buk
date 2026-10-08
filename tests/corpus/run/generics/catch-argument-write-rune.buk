@@ -12,14 +12,14 @@ import Std.Platform.{ConsoleError, Output};
 
 func WriteUnits[W](change writer: W, first: u16, second: u16) fails W.Error requires W: TextWriter
 {
-    WriteRune(change writer, Rune.TryFrom(u32.From(first)) catch { _ => panic, });
-    WriteRune(change writer, Rune.TryFrom(u32.From(second)) catch { _ => panic, });
+    try WriteRune(change writer, Rune.TryFrom(u32.From(first)) catch { _ => panic, });
+    try WriteRune(change writer, Rune.TryFrom(u32.From(second)) catch { _ => panic, });
 }
 
 func Run(): i32 fails ConsoleError
 {
     var output = Output.Standard;
-    WriteUnits(change output, 65, 90);
+    try WriteUnits(change output, 65, 90);
     return 42;
 }
 

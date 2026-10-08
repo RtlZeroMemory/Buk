@@ -10,7 +10,7 @@ func Check(ok: bool): i32 fails Bad
 }
 func Keep[T](take x: T, ok: bool): T fails Bad requires T: Copy
 {
-    let z = Check(ok);
+    let z = try Check(ok);
     return x;
 }
 export func Main(): i32

@@ -3,7 +3,6 @@
 // expect-exit: 42
 // Valid twin: the retained view and its holder are read before the source changes.
 module Main;
-import Std.Kernel.{Option};
 func SetSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]) { slot.Set(take incoming); }
 func SwapSlot(change slot: MutView[Span[u8]], take incoming: Span[u8]): Span[u8] { return slot.Replace(take incoming); }
 export func Main(): i32

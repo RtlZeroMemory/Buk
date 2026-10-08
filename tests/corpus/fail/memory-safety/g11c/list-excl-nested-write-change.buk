@@ -10,7 +10,7 @@ func Touch(change v: List[u8]): u8 { v.AddReserved(9); return 0; }
 func IdL(take x: MutableSpan[u8]): MutableSpan[u8] { return x; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var values = List[u8].Create(3);
+    var values = try List[u8].Create(3);
     values.AddReserved(42);
     values.AddReserved(42);
     var m = values.AsMutableSpan();

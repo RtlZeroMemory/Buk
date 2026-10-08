@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:13
+// expect-error: SEM202 @ 19:13
 // K18 p7c: a shared read through a Change-capture closure's result (`v = IdS(mk())`) keeps the captured `b` borrowed: writing `b` while `v` is live is SEM202 (PR66 and the checkpoint accepted it).
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 func IdS(s: Span[u8]): Span[u8] { return s; }
 func Two(s: Span[u8], n: i32): Span[u8] { return s; }

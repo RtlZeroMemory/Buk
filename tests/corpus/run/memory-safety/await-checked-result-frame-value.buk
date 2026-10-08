@@ -21,4 +21,4 @@ func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32
     if first != 42 or second != 42 or third != 42 or fourth != 42 { return 3; }
     return 42;
 }
-export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| (await Serve(runtime, in: storage)) + 0, in: storage) catch { _ => 0, }; }
+export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| (try await Serve(runtime, in: storage)) + 0, in: storage) catch { _ => 0, }; }

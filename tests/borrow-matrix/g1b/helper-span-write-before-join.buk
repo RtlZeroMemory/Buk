@@ -22,8 +22,8 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
     var array: [i32; 2] = [42, 0];
-    Consume(take Scope[i32](1, |scope| {
-        Inner(change scope, change seen, array.AsSpan());
+    Consume(take try Scope[i32](1, |scope| {
+        try Inner(change scope, change seen, array.AsSpan());
         array[0] = 7;
     }, in: storage));
     return seen;

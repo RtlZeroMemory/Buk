@@ -18,7 +18,7 @@ func Pick(change left: Buffer, change right: Buffer, failing: bool): MutableSpan
 
 func Count(change left: Buffer, change right: Buffer): i32 fails Missing
 {
-    let picked = Pick(change left, change right, false);
+    let picked = try Pick(change left, change right, false);
     right.Bytes[0] = 3;
     return i32.Truncate(picked.Count());
 }

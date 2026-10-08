@@ -54,9 +54,9 @@ conform Resources to Iterator;
 
 func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
 {
-    use state = Shared[State].Create(State { Value: 40 });
+    use state = try Shared[State].Create(State { Value: 40 });
     use source = Resources.Create(take state.Retain());
-    use items = await source.Collect(in: storage);
+    use items = try await source.Collect(in: storage);
     if items.Count() == 2 { return state.Get().Value + 2; }
     return 0;
 }

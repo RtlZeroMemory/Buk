@@ -6,7 +6,7 @@
 // out of the failure value), an identity widening cast and a partial-catch residual.
 // Four tickets close exactly once (hits 4).
 module Main;
-import Std.Kernel.{From, Result};
+import Std.Kernel.{From};
 import Std.Sync.{LoadOrder, RmwOrder};
 struct Flag { Hit: Atomic[i32]; }
 @must_drop struct Ticket

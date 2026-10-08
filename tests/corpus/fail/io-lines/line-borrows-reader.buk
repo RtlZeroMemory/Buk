@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.IO, Std.IO.Buffered, Std.Kernel, Std.Platform
-// expect-error: SEM202 @ 21:18
+// expect-error: SEM202 @ 21:22
 // A line borrows its LineReader: reading the next line while the previous one is
 // still used is rejected.
 module Main;
@@ -17,8 +17,8 @@ func Run(in storage: Allocator): usize fails InputError | AllocError
 {
     var input = Input.Standard;
     var lines = LineReader.Create(8) catch { _ => panic, };
-    let first = lines.ReadLine(change input);
-    let second = lines.ReadLine(change input);
+    let first = try lines.ReadLine(change input);
+    let second = try lines.ReadLine(change input);
     return Count(first) + Count(second);
 }
 

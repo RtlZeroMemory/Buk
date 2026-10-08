@@ -3,7 +3,7 @@
 // expect-exit: 42
 module Main;
 
-import Std.Kernel.{NumericConversionError, Ordering, Result};
+import Std.Kernel.{NumericConversionError, Ordering};
 import Std.Kernel.Float.{FloatValue, TotalCompare};
 
 func Rejects(value: f64): bool

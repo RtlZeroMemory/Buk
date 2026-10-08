@@ -9,13 +9,13 @@ struct Holder { Values: OwnedArray[Span[u8]]; }
 
 func Pack(bytes: Span[u8], in storage: Allocator): Holder fails AllocError
 {
-    return Holder { Values: OwnedArray[Span[u8]].Create(2, |index| bytes) };
+    return Holder { Values: try OwnedArray[Span[u8]].Create(2, |index| bytes) };
 }
 
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var data: [u8; 3] = [14; 3];
-    let holder = Pack(data.AsSpan());
+    let holder = try Pack(data.AsSpan());
     let second: Span[u8] = match holder.Values.AsSpan().GetChecked(1) { .Some(values) => values, .None => trap, };
     if second.Count() == 3 { return 42; }
     return 1;

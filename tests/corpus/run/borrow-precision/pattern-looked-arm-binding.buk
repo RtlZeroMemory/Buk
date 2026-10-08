@@ -7,7 +7,7 @@ module Main;
 union Holder { Full(List[u32]), Empty }
 union Outer { Wrap(Holder), Other }
 
-func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(List[u32].Create(4)); }
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(try List[u32].Create(4)); }
 func Count(take values: List[u32]): i32 { return 42; }
 func Size(values: List[u32]): i32 { return 42; }
 

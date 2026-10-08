@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:14
+// expect-error: SEM202 @ 19:14
 // K18 boundary: the reborrow pairing exempts only the capture's own loan; invoking the closure again while `v` is live still conflicts.
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 func IdS(s: Span[u8]): Span[u8] { return s; }
 func Two(s: Span[u8], n: i32): Span[u8] { return s; }

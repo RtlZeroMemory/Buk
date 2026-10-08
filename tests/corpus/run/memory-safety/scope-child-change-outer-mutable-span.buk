@@ -16,7 +16,7 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var values: [Cell; 1] = [Cell { Value: 0 }];
     var span = values.AsMutableSpan();
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         match scope.Spawn(|| Touch(change span, 42)) {
             .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),

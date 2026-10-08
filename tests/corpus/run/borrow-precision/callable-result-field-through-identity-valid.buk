@@ -3,7 +3,6 @@
 // expect-exit: 42
 // Valid twin of the inline IdH shape (42).
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 struct H { S: Span[u8]; }
 func IdH(h: H): H { return h; }

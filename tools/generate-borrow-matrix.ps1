@@ -253,7 +253,7 @@ function New-ScopeProgram([string[]] $Row, [string] $Rewrite, [string] $Twin) {
     $C, $K, $W, $X, $U, $B = $Row
     $kind, $viewType, $pre, $expression = $Creations[$C]
     $carrier = Get-Carrier $K $expression $kind $viewType $Rewrite
-    $access = 'SpawnAndWrite(change scope, change ' + $(if ($W -ceq 'other') { 'c' } else { 'b' }) + ');'
+    $access = 'try SpawnAndWrite(change scope, change ' + $(if ($W -ceq 'other') { 'c' } else { 'b' }) + ');'
     if ($Rewrite -ceq 'block') { $access = '{ ' + $access + ' }' }
     $body = @($carrier[0])
     if ($U -ceq 'before') { $body += "let item = $($carrier[1]);" }
@@ -266,9 +266,9 @@ function New-ScopeProgram([string[]] $Row, [string] $Rewrite, [string] $Twin) {
     $text = @($header) + @('module Main;', 'import Std.Kernel.{Option, Range};', 'import Std.Thread.{Scope, ThreadScope, ThreadScopeOutcome};', (Get-Support ''))
     $text += @'
 func Empty(): Unit fails i32 { return; }
-func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; panic; }
+func Discard[T,E](must_drop func take work(): T fails E): i32 { use rejected = take work; panic; }
 func SpawnAndWrite(change scope: ThreadScope[i32], change target: B) fails i32 {
-    match scope.Spawn(|| Empty()) {
+    match scope.Spawn(|| try Empty()) {
         .Started => 0,
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
@@ -277,7 +277,7 @@ func SpawnAndWrite(change scope: ThreadScope[i32], change target: B) fails i32 {
 }
 func Run(in storage: Allocator): i32 fails AllocError {
     var answer: i32 = 0;
-    use events = Scope[i32](1, |scope| {
+    use events = try Scope[i32](1, |scope| {
         var b = B { Bytes: [42; 4], Count: 0 };
         var c = B { Bytes: [5; 4], Count: 0 };
 '@

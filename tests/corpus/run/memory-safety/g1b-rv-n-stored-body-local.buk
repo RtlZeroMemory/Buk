@@ -31,7 +31,7 @@ func Run(using policy: BodyDischarge, in storage: Allocator): i32 fails AllocErr
             .Capacity(failure) => Discard(take failure.Work),
         };
     };
-    Consume(take Scope[i32](1, take body, in: storage));
+    Consume(take try Scope[i32](1, take body, in: storage));
     return seen;
 }
 export func Main(in storage: Allocator): i32 { let policy = BodyDischarge.Policy; return Run(policy: policy) catch { _ => 0, }; }

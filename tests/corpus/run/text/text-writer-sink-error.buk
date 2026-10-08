@@ -32,17 +32,17 @@ conform Limited to TextWriter
 
 func Emit[W](change writer: W) fails W.Error requires W: TextWriter
 {
-    W.Write(change writer, "a");
+    try W.Write(change writer, "a");
     let number: u16 = 12;
-    number.Display(change writer);
-    WriteRune(change writer, 'c');
-    W.Write(change writer, "never");
+    try number.Display(change writer);
+    try WriteRune(change writer, 'c');
+    try W.Write(change writer, "never");
 }
 
 func Run(budget: i32): i32 fails SinkError
 {
     var sink = Limited { Remaining: budget, Target: Output.Standard };
-    Emit(change sink);
+    try Emit(change sink);
     return 1;
 }
 

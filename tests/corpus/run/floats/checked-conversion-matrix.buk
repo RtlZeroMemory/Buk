@@ -2,7 +2,7 @@
 // deps: Std.Kernel
 // expect-exit: 42
 module Main;
-import Std.Kernel.{NumericConversionError,Result};
+import Std.Kernel.{NumericConversionError};
 func RejectI8F32(value: f32): bool { return (attempt i8.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
 func RejectI8F64(value: f64): bool { return (attempt i8.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
 func RejectI16F32(value: f32): bool { return (attempt i16.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }

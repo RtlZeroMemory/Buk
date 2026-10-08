@@ -9,7 +9,7 @@ import Std.Kernel.{NumericConversionError, TryFrom};
 
 func Checked[T,S](value: S): T fails NumericConversionError requires T: TryFrom[S]
 {
-    return T.TryFrom(value);
+    return try T.TryFrom(value);
 }
 
 func Next(change calls: i32): u64

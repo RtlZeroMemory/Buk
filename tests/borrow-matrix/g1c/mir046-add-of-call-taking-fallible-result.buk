@@ -13,7 +13,7 @@ func Drain(take events: List[ThreadScopeEvent[i32]], early: bool): i32 { use own
 func Run(in storage: Allocator): i32 fails AllocError
 {
     let round = 0;
-    let r = 1 + Drain(take Events(take Scope[i32](1, |scope| {  }, in: storage)), round == 0);
+    let r = 1 + Drain(take Events(take try Scope[i32](1, |scope| {  }, in: storage)), round == 0);
     return r + 40;
 }
 export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

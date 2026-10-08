@@ -9,12 +9,12 @@ func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoE
 func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32
 {
-    body(change scope);
+    try body(change scope);
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    Consume(take Scope[i32](1, |scope| {
-        Apply(change scope, |inner| {
+    Consume(take try Scope[i32](1, |scope| {
+        try Apply(change scope, |inner| {
             match inner.Spawn(|| {}) {
                 .Started => {},
                 .NotStarted(failure) => Discard(take failure.Work),

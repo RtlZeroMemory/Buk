@@ -23,7 +23,7 @@ func Swapped(rows: Span[Row]): usize
 
 func Listed(in storage: Allocator): usize fails AllocError
 {
-    var rows = List[Row].Create(1);
+    var rows = try List[Row].Create(1);
     rows.AddReserved(Row { Id: 0, Counts: Pair { Left: 20, Right: 22 } });
     var total = Pair { Left: 0, Right: 0 };
     for row in take rows { total = Combine(total, row.Counts); }

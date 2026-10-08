@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM351 @ 28:32
+// expect-error: SEM351 @ 28:36
 // Mirror of tests/borrow-matrix/g1b/rv-body-take-array-child-look.buk (G1b).
 // Review (a) p07: the child borrows a fixed array the body took by value (body frame).
 // Body take-captures (moves) a fixed array; the child Look-captures it (by-value body capture slot?).
@@ -15,7 +15,7 @@ func SlowArr(change target: i32, values: [i32; 64]) { let s = Slow(0); target = 
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Clobber(n: i32): i32 { var x: [i32; 256] = [n; 256]; x[1] = n + 1; return x[1] + x[255]; }
-func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32 { body(change scope); }
+func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32 { try body(change scope); }
 enum BodyDischarge { Policy }
 conform BodyDischarge to Discharge[scoped must_drop func take(change ThreadScope[i32]) fails i32]
 {
@@ -25,7 +25,7 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
     let array: [i32; 64] = [42; 64];
-    Consume(take Scope[i32](1, [take array, change seen] |scope| {
+    Consume(take try Scope[i32](1, [take array, change seen] |scope| {
         match scope.Spawn(|| SlowArr(change seen, array)) {
             .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),

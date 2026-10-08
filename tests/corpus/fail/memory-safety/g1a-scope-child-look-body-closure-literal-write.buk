@@ -14,7 +14,7 @@ func Apply(take body: scoped func take()) { body(); }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var values: [i32; 2] = [41, 0];
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         match scope.Spawn(|| { let seen = First(values.AsSpan()); return; }) { .Started => {}, .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), };
         Apply(|| { values[0] = 5; });
     }, in: storage));

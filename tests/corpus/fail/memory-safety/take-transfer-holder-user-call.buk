@@ -15,7 +15,7 @@ func Two(a: MutableSpan[u8], b: Span[u8]): i32
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var list = List[u8].Create(4);
+    var list = try List[u8].Create(4);
     list.AddReserved(7); list.AddReserved(7); list.AddReserved(7); list.AddReserved(7);
     var bytes = OwnedArray[u8].FromList(take list);
     let p = Pass(take Tail(change bytes));

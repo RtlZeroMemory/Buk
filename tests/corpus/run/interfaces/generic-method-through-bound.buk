@@ -37,26 +37,26 @@ conform Point to Render
 {
     func Render[W](self, change writer: W) fails W.Error requires W: Sink
     {
-        writer.Put(self.X);
-        writer.Put(self.Y);
+        try writer.Put(self.X);
+        try writer.Put(self.Y);
     }
 }
 
 func Inferred[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink
 {
-    value.Render(change writer);
+    try value.Render(change writer);
     return 0;
 }
 
 func Written[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink
 {
-    value.Render[W](change writer);
+    try value.Render[W](change writer);
     return 0;
 }
 
 func Direct(point: Point, change writer: Counter): i32 fails Full
 {
-    point.Render(change writer);
+    try point.Render(change writer);
     return 0;
 }
 

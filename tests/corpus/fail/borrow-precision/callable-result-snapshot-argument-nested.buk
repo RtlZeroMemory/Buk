@@ -1,10 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 21:13
+// expect-error: SEM202 @ 20:13
 // The same through a second argument position (SEM202).
 // (BORROW-PRECISION-CLOSEOUT-001 matrix reconciliation.)
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 struct H { S: Span[u8]; }
 func IdS(s: Span[u8]): Span[u8] { return s; }

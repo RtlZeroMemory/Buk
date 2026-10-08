@@ -22,13 +22,13 @@ func Inner(change scope: ThreadScope[i32], change seen: i32, values: Span[i32]) 
 func Outer(change scope: ThreadScope[i32], change seen: i32) fails i32
 {
     let local: [i32; 2] = [42, 0];
-    Inner(change scope, change seen, local.AsSpan());
+    try Inner(change scope, change seen, local.AsSpan());
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
-        Outer(change scope, change seen);
+    Consume(take try Scope[i32](1, |scope| {
+        try Outer(change scope, change seen);
     }, in: storage));
     return seen;
 }

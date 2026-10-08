@@ -8,7 +8,7 @@ const ScratchBytes: usize = 256;
 func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Allocate(in storage: Allocator): List[u32] fails AllocError
 {
-    return List[u32].Create(4, in: storage);
+    return try List[u32].Create(4, in: storage);
 }
 func Make(): func take(): u32
 {

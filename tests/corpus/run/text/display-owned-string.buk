@@ -14,25 +14,25 @@ import Std.Platform.{ConsoleError, Output};
 
 func Item[T](change output: Output, value: T, separator: Rune) fails ConsoleError requires T: DisplayFormat
 {
-    value.Display(change output);
-    WriteRune(change output, separator);
+    try value.Display(change output);
+    try WriteRune(change output, separator);
 }
 
 func Bracketed[T, W](change writer: W, value: T) fails W.Error requires T: DisplayFormat, W: TextWriter
 {
-    W.Write(change writer, "[");
-    value.Display(change writer);
-    W.Write(change writer, "]");
+    try W.Write(change writer, "[");
+    try value.Display(change writer);
+    try W.Write(change writer, "]");
 }
 
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    let text = String.ToOwned("owned é");
+    let text = try String.ToOwned("owned é");
     var output = Output.Standard;
     Item(change output, text.AsView(), '|') catch { _ => panic, };
     Item(change output, text, '|') catch { _ => panic, };
-    var builder = StringBuilder.Create(0);
-    Bracketed(change builder, text);
+    var builder = try StringBuilder.Create(0);
+    try Bracketed(change builder, text);
     let built = builder.Build();
     Item(change output, built, '\n') catch { _ => panic, };
     return 42;

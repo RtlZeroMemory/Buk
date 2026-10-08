@@ -18,7 +18,7 @@ func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0,
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         Consume(take Scope[i32](1, |inner| {
             let local = 42;
             match scope.Spawn(|| SlowStore(change seen, local)) {

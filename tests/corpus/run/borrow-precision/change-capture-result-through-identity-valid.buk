@@ -3,7 +3,6 @@
 // expect-exit: 42
 // K18 valid twin: the inherited shared loan is a reborrow under the capture's own authority, so it does not conflict with the closure at its issue point; `v` is read before `b` changes.
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 func IdS(s: Span[u8]): Span[u8] { return s; }
 func Two(s: Span[u8], n: i32): Span[u8] { return s; }

@@ -1,10 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 15:5
 // A payload written through a match-bound MutView lands in the referent every alias of
 // the view shares: `slot` keeps the replaced-in view of `second` live.
 module Main;
-import Std.Kernel.{Option};
 export func Main(): i32
 {
     var first: [u8; 1] = [20];

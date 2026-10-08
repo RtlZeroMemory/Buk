@@ -16,7 +16,7 @@ conform ResourceDischarge to Discharge[Resource] {
 }
 func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
-    use owners = List[Resource].Create(1);
+    use owners = try List[Resource].Create(1);
     owners.AddReserved(Resource { Value: 20 });
     let slots = owners.AsMutableSpan();
     let slot = match slots.GetMutChecked(0) { .Some(item) => item, .None => panic, };

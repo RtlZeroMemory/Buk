@@ -21,7 +21,7 @@ func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoE
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var values: [i32; 2] = [41, 1];
-    Consume(take Scope[i32](2, |scope| {
+    Consume(take try Scope[i32](2, |scope| {
         Handle(take scope.Spawn(|| { let s = First(values.AsSpan()); return; }));
         Handle(take scope.Spawn(|| { let t = values[1]; return; }));
     }, in: storage));

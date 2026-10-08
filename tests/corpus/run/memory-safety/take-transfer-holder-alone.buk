@@ -8,7 +8,7 @@ func Pass(take a: MutableSpan[u8]): MutableSpan[u8] { return a; }
 func View(bytes: OwnedArray[u8]): Span[u8] { return bytes.AsSpan(); }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var list = List[u8].Create(4);
+    var list = try List[u8].Create(4);
     list.AddReserved(21); list.AddReserved(7); list.AddReserved(7); list.AddReserved(7);
     var bytes = OwnedArray[u8].FromList(take list);
     let p = Pass(take bytes.AsMutableSpan());

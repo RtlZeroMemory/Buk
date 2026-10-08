@@ -27,8 +27,8 @@ func Inner(change seen: i32, in storage: Allocator) fails i32
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
-        Inner(change seen, in: storage);
+    Consume(take try Scope[i32](1, |scope| {
+        try Inner(change seen, in: storage);
     }, in: storage));
     return seen;
 }

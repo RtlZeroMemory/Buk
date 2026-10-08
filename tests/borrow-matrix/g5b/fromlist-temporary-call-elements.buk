@@ -5,14 +5,14 @@
 module Main;
 func Make(in storage: Allocator): List[i32] fails AllocError
 {
-    var values = List[i32].Create(2);
+    var values = try List[i32].Create(2);
     values.AddReserved(40);
     values.AddReserved(2);
     return values;
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    let a = OwnedArray[i32].FromList(Make());
+    let a = OwnedArray[i32].FromList(try Make());
     var sum = 0;
     for value in a.AsSpan() { sum = sum + value; }
     return sum;

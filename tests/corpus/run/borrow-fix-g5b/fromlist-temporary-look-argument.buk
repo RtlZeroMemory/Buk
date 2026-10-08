@@ -6,12 +6,12 @@ module Main;
 func Count(a: OwnedArray[i32]): i32 { return i32.Truncate(a.Count()); }
 func Make(in storage: Allocator): List[i32] fails AllocError
 {
-    var values = List[i32].Create(2);
+    var values = try List[i32].Create(2);
     values.AddReserved(40);
     return values;
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    return Count(OwnedArray[i32].FromList(Make())) + 41;
+    return Count(OwnedArray[i32].FromList(try Make())) + 41;
 }
 export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

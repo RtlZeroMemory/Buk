@@ -8,7 +8,7 @@ func WriteN(item: MutView[Cell], n: i32): i32 { item.Value = n; return n; }
 func Touch(change values: List[Cell]): i32 { return 0; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var values = List[Cell].Create(3);
+    var values = try List[Cell].Create(3);
     values.AddReserved(Cell { Value: 1 });
     values.AddReserved(Cell { Value: 2 });
     values.AddReserved(Cell { Value: 3 });

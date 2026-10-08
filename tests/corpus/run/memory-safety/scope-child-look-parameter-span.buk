@@ -14,7 +14,7 @@ func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take w
 func Read(span: Span[i32], in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         match scope.Spawn(|| Store(change seen, First(span) + 1)) {
             .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
@@ -26,6 +26,6 @@ func Read(span: Span[i32], in storage: Allocator): i32 fails AllocError
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var values: [i32; 2] = [41, 0];
-    return Read(values.AsSpan());
+    return try Read(values.AsSpan());
 }
 export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

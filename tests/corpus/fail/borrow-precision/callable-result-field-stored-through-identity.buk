@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 19:13
+// expect-error: SEM202 @ 18:13
 // The stored form of the field-lending callable result through IdH: SEM202.
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 struct H { S: Span[u8]; }
 func IdH(h: H): H { return h; }

@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:13
+// expect-error: SEM202 @ 19:13
 // K18: the same through a two-parameter forwarding call.
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 func IdS(s: Span[u8]): Span[u8] { return s; }
 func Two(s: Span[u8], n: i32): Span[u8] { return s; }

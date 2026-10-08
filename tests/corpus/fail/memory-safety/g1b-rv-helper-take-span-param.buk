@@ -25,8 +25,8 @@ func Helper(change scope: ThreadScope[i32], values: Span[i32]) fails i32
 func Run(in storage: Allocator): i32 fails AllocError
 {
     let array: [i32; 2] = [42, 0];
-    Consume(take Scope[i32](1, |scope| {
-        Helper(change scope, array.AsSpan());
+    Consume(take try Scope[i32](1, |scope| {
+        try Helper(change scope, array.AsSpan());
     }, in: storage));
     return 42;
 }

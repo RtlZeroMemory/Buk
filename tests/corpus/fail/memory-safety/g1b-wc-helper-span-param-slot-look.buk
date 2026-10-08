@@ -29,7 +29,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     var seen = 0;
     var junk = 0;
     let array: [i32; 2] = [42, 0];
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         Helper(change scope, change seen, array.AsSpan());
         junk = Clobber(7) + Clobber(9) + Clobber(11);
     }, in: storage));

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM168 @ 14:13
+// expect-error: SEM168 @ 14:17
 // A defer action cannot propagate a callable's failure.
 module Main;
 
@@ -11,7 +11,7 @@ func Run(change out: i32): i32 fails Problem
     var bump: scoped noalloc no_panic no_trap func change() fails Problem = || {
         out = 7;
     };
-    defer { bump(); }
+    defer { try bump(); }
     return 35;
 }
 

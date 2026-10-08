@@ -1,8 +1,8 @@
 // corpus: fail
-// expect-error: SEM127 @ 7:83
+// expect-error: SEM127 @ 7:87
 // A catch inside one branch stays local: the other branch's failure still needs handling.
 module Main;
 union E { Bad }
 func Failed(): i32 fails E { fail .Bad; }
-func Pick(flag: bool): i32 { return if flag { Failed() catch { _ => 1, } } else { Failed() }; }
+func Pick(flag: bool): i32 { return if flag { Failed() catch { _ => 1, } } else { try Failed() }; }
 export func Main(): i32 { return Pick(true) + 41; }

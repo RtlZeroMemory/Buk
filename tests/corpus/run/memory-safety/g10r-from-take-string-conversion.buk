@@ -12,13 +12,13 @@ conform AppError to From[String] {
     func From(take value: String): AppError { return AppError { Message: take value }; }
 }
 func Reject(take value: String): i32 fails String { fail value; }
-func Forward(take value: String): i32 fails AppError { return Reject(take value); }
+func Forward(take value: String): i32 fails AppError { return try Reject(take value); }
 func Recover(take error: AppError): i32 {
     if TextEquals(error.Message.AsView(), "owned diagnostic") { return 42; }
     return 1;
 }
 func Run(in storage: Allocator): i32 fails AllocError {
-    let message = String.ToOwned("owned diagnostic");
+    let message = try String.ToOwned("owned diagnostic");
     let answer = Forward(take message) catch { error => Recover(take error), };
     return answer;
 }

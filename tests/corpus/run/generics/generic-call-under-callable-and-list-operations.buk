@@ -15,8 +15,8 @@ func Apply[T](marker: T, func project(value: u32): u32, value: u32): u32
 
 func Fill[T](marker: T, value: u32, in storage: Allocator): u32 fails AllocError
 {
-    var values = List[u32].Create(Size(marker, 2));
-    values.Reserve(Size(marker, 4));
+    var values = try List[u32].Create(Size(marker, 2));
+    try values.Reserve(Size(marker, 4));
     if values.Capacity() < 4 { return 5; }
     return Id(marker, value);
 }

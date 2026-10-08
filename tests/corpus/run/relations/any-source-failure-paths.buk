@@ -19,7 +19,7 @@ func Pick(change left: Buffer, change right: Buffer, first: bool, failing: bool)
 
 func Count(change left: Buffer, change right: Buffer, failing: bool): i32 fails Missing
 {
-    let picked = Pick(change left, change right, true, failing);
+    let picked = try Pick(change left, change right, true, failing);
     return i32.Truncate(picked.Count());
 }
 

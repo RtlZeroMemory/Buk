@@ -13,7 +13,7 @@ import Std.Platform.{Output};
 @move_only struct Holder { Inner: Token; }
 conform Token to DisplayFormat
 {
-    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { self.Value.Display(change writer); }
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { try self.Value.Display(change writer); }
 }
 func Direct(token: Token): FormatPair[FormatValue[StringView], FormatValue[View[Token]]] { return $"{token}"; }
 func Field(holder: Holder): FormatPair[FormatValue[StringView], FormatValue[View[Token]]] { return $"{holder.Inner}"; }

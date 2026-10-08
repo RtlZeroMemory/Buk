@@ -6,9 +6,9 @@ module Main;
 import Lib.{AppError};
 import Std.Memory.Text.{String};
 func Reject(take value: String): i32 fails String { fail value; }
-func Forward(take value: String): i32 fails AppError { return Reject(take value); }
+func Forward(take value: String): i32 fails AppError { return try Reject(take value); }
 func Run(in storage: Allocator): i32 fails AllocError {
-    let message = String.ToOwned("d");
+    let message = try String.ToOwned("d");
     return Forward(take message) catch { _ => 42, };
 }
 export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }

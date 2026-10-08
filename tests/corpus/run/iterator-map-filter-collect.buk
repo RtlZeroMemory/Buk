@@ -26,7 +26,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     var counter = Counter { Remaining: 5 };
     var mapped = counter.Map(|value| value + 1);
     var filtered = mapped.Filter(|value| value % 2 == 0);
-    let values = await filtered.Collect(in: storage);
+    let values = try await filtered.Collect(in: storage);
     var total = 0;
 
     for value in take values

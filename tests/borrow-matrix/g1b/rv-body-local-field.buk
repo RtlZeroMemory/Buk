@@ -16,7 +16,7 @@ struct Pair { A: i32; B: i32; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         let pair = Pair { A: 42, B: 0 };
         match scope.Spawn(|| SlowStore(change seen, pair.A)) {
             .Started => {},

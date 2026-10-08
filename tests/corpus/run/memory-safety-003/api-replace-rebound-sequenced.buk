@@ -5,7 +5,6 @@
 // in its own statement, so Replace writes 42 into `b[0]`, returns `b[0]`'s old payload 0,
 // and leaves `a[0]` unchanged.
 module Main;
-import Std.Kernel.{Option};
 func Next(change slot: MutView[u8], take replacement: MutView[u8]): u8 {
     slot = replacement;
     return 42;

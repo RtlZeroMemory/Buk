@@ -6,7 +6,7 @@ module Main;
 func Consume(take values: List[i32]) { return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var values = List[i32].Create(1);
+    var values = try List[i32].Create(1);
     values.AddReserved(42);
     unsafe "the old storage is gone"
     {

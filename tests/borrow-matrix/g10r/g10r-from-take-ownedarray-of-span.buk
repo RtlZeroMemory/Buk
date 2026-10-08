@@ -14,7 +14,7 @@ func Convert[T](take h: OwnedArray[Span[u8]]): T requires T: From[OwnedArray[Spa
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var a: [u8; 4] = [42; 4];
-    let values = OwnedArray[Span[u8]].Create(2, [a] |index| a.AsSpan());
+    let values = try OwnedArray[Span[u8]].Create(2, [a] |index| a.AsSpan());
     let r: Holder = Convert(take values);
     a[0] = 7;
     let s: Span[u8] = match r.Values.AsSpan().GetChecked(1) { .Some(v) => v, .None => trap, };

@@ -1,10 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:9
+// expect-error: SEM202 @ 19:9
 // A loan re-sourced to stable array storage keeps the sources its descriptor carried: writing bytes while o is live is SEM202.
 // (BORROW-PRECISION-CLOSEOUT-001 matrix reconciliation.)
 module Main;
-import Std.Kernel.{Option};
 func Text(bytes: Span[u8]): StringView
 {
     unsafe "x" { return StringView.FromTrustedUtf8(bytes); }

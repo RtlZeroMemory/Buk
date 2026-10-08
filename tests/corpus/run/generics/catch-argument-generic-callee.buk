@@ -19,18 +19,18 @@ func Check(value: u32): u32 fails Bad
 
 func Take[W](change writer: W, value: u32) fails W.Error requires W: TextWriter
 {
-    W.Write(change writer, "x");
+    try W.Write(change writer, "x");
 }
 
 func Inner[W](change writer: W, value: u32) fails W.Error requires W: TextWriter
 {
-    Take(change writer, Check(value) catch { _ => panic, });
+    try Take(change writer, Check(value) catch { _ => panic, });
 }
 
 func Run(): i32 fails ConsoleError
 {
     var output = Output.Standard;
-    Inner(change output, 65);
+    try Inner(change output, 65);
     return 42;
 }
 

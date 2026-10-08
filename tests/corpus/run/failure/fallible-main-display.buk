@@ -8,7 +8,7 @@ conform Problem to DisplayFormat
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
-        writer.Write("formatted");
+        try writer.Write("formatted");
     }
 }
 export func Main(): i32 fails Problem { fail .Bad; }

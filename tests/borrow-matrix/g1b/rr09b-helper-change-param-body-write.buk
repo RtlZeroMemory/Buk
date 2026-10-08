@@ -24,8 +24,8 @@ func SpawnSet(change scope: ThreadScope[i32], change value: i32) fails i32
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;
-    Consume(take Scope[i32](1, |scope| {
-        SpawnSet(change scope, change value);
+    Consume(take try Scope[i32](1, |scope| {
+        try SpawnSet(change scope, change value);
         value = 5;
     }, in: storage));
     return value + 1;

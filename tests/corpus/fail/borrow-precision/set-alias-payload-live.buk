@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 13:5
 // MutView Set through a match-bound alias: the stored view of `second` is carried by `slot`.
 module Main;
-import Std.Kernel.{Option};
 export func Main(): i32
 {
     var first: [u8; 1] = [20];

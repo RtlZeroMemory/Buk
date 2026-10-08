@@ -13,7 +13,7 @@ func Spare(change bytes: OwnedArray[u8], start: usize): MutableSpan[u8]
 
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var list = List[u8].Create(4);
+    var list = try List[u8].Create(4);
     list.AddReserved(0); list.AddReserved(0); list.AddReserved(0); list.AddReserved(0);
     var bytes = OwnedArray[u8].FromList(take list);
     let spare = Spare(change bytes, 1);

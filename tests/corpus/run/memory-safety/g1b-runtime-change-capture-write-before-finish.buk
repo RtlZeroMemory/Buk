@@ -21,4 +21,4 @@ func Serve[C](runtime: Runtime[C]): i32 fails i32
     use outcome = await scope.Finish();
     return values[0] + result;
 }
-export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| try await Serve(runtime), in: storage) catch { _ => 0, }; }

@@ -14,7 +14,7 @@ func InvokeAfter(must_drop func take work() fails i32, change value: i32) { valu
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;
-    Consume(take Scope[i32](0, |scope| match scope.Spawn(|| Set(change value)) {
+    Consume(take try Scope[i32](0, |scope| match scope.Spawn(|| Set(change value)) {
         .Started => {},
         .NotStarted(failure) => InvokeAfter(take failure.Work, change value),
         .Capacity(failure) => InvokeAfter(take failure.Work, change value),

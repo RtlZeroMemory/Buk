@@ -16,7 +16,7 @@ func Check(value: i32) fails i32 { if value != 42 { fail value; } }
 func Helper(change scope: ThreadScope[i32]) fails AllocError
 {
     let local = 42;
-    match scope.Spawn([copy local] || Check(local)) {
+    match scope.Spawn([copy local] || try Check(local)) {
         .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
@@ -24,7 +24,7 @@ func Helper(change scope: ThreadScope[i32]) fails AllocError
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         Helper(change scope) catch { _ => {}, };
     }, in: storage));
     return 42;

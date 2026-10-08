@@ -13,8 +13,8 @@ import Std.Platform.{ConsoleError, Output};
 func Emit(): i32 fails ConsoleError
 {
     var output = Output.Standard;
-    output.Write("first\n");
-    output.Write("second\n");
+    try output.Write("first\n");
+    try output.Write("second\n");
     return 42;
 }
 

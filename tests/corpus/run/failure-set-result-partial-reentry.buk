@@ -4,7 +4,6 @@
 // ERROR-COMPOSE-001: a typed arm next to a residual binding arm, and try re-entry of
 // Result[T, A | B] into the wider set A | B | Third.
 module Main;
-import Std.Kernel.{Result};
 enum A { One }
 enum B { Two }
 enum Third { Three }

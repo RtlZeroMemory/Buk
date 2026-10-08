@@ -1,10 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 22:13
+// expect-error: SEM202 @ 21:13
 // A callable result passed as a Span argument (IdS(mk())) still borrows the closure capture: writing b while v is live is SEM202.
 // (BORROW-PRECISION-CLOSEOUT-001 matrix reconciliation.)
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 func IdS(s: Span[u8]): Span[u8] { return s; }
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

@@ -7,5 +7,5 @@ enum ReadError { Bad }
 union Error { Read(ReadError) }
 conform Error to From[ReadError] { func From(take value: ReadError): Error [pure, noalloc] { return .Read(value); } }
 func Read(): i32 fails ReadError { fail .Bad; }
-func Select(flag: bool): i32 fails Error { return if flag { Read() } else { 42 }; }
+func Select(flag: bool): i32 fails Error { return if flag { try Read() } else { 42 }; }
 export func Main(): i32 { let success = Select(false) catch { _ => 0, }; if success != 42 { return 1; } return Select(true) catch { .Read(.Bad) => 42, }; }

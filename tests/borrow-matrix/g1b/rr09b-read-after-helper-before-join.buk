@@ -22,8 +22,8 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;
     var copy = 0;
-    Consume(take Scope[i32](1, |scope| {
-        SpawnSet(change scope, change value);
+    Consume(take try Scope[i32](1, |scope| {
+        try SpawnSet(change scope, change value);
         copy = Keep(value);
     }, in: storage));
     return value + 2 + copy;

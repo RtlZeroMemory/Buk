@@ -13,14 +13,14 @@ func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsS
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Carry(change out: Span[u8], src: Span[u8], in storage: Allocator) fails AllocError
 {
-    Consume(take Scope[i32](1, |scope| { out = src[0..1]; }, in: storage));
+    Consume(take try Scope[i32](1, |scope| { out = src[0..1]; }, in: storage));
 }
 func Go(in storage: Allocator): i32 fails AllocError
 {
     var a: [u8; 4] = [7; 4];
     var b: [u8; 4] = [42; 4];
     var o = a.AsSpan();
-    Carry(change o, b.AsSpan(), in: storage);
+    try Carry(change o, b.AsSpan(), in: storage);
     let k = Clobber();
     return Head(o);
 }

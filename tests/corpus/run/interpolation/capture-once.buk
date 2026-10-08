@@ -11,9 +11,9 @@ conform Token to DisplayFormat
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
-        W.Write(change writer, "<");
-        self.Value.Display(change writer);
-        W.Write(change writer, ">");
+        try W.Write(change writer, "<");
+        try self.Value.Display(change writer);
+        try W.Write(change writer, ">");
     }
 }
 func Make(change sequence: i32): Token
@@ -27,7 +27,7 @@ func Next(change sequence: i32): i32
     return sequence;
 }
 func Report[W,T](change writer: W, value: T) fails W.Error requires W: TextWriter, T: DisplayFormat
-{ $"|{value}\n".Display(change writer); }
+{ try $"|{value}\n".Display(change writer); }
 export func Main(): i32
 {
     var output = Output.Standard;

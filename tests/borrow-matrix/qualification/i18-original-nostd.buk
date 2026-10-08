@@ -3,5 +3,5 @@ module Main;
 struct Holder { Values: OwnedArray[StringView]; }
 func Text(bytes: Span[u8]): StringView { unsafe "the fixture supplies valid UTF8" { return StringView.FromTrustedUtf8(bytes); } }
 func Echo(text: StringView): StringView { return text; }
-func Pack(bytes: Span[u8], in storage: Allocator): Holder fails AllocError { return Holder { Values: OwnedArray[StringView].Create(1, |index| Echo(Text(bytes))) }; }
+func Pack(bytes: Span[u8], in storage: Allocator): Holder fails AllocError { return Holder { Values: try OwnedArray[StringView].Create(1, |index| Echo(Text(bytes))) }; }
 export func Main(): i32 { return 42; }

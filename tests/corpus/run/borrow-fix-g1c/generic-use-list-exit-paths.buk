@@ -32,7 +32,7 @@ func DrainBoth[E](take first: List[ThreadScopeEvent[E]], take second: List[Threa
 }
 func Start(change total: i32, in storage: Allocator): ThreadScopeOutcome[i32] fails AllocError
 {
-    return Scope[i32](1, |scope| match scope.Spawn(|| Add(change total)) {
+    return try Scope[i32](1, |scope| match scope.Spawn(|| Add(change total)) {
         .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
@@ -44,10 +44,10 @@ func Run(in storage: Allocator): i32 fails AllocError
     var sum = 0;
     var round = 0;
     while round < 2 {
-        let drained = Drain(take Events(take Start(change total)), round == 0);
+        let drained = Drain(take Events(take try Start(change total)), round == 0);
         sum = sum + drained;
-        use first = Events(take Start(change total));
-        use second = Events(take Start(change total));
+        use first = Events(take try Start(change total));
+        use second = Events(take try Start(change total));
         sum = sum + DrainBoth(take first, take second);
         round = round + 1;
     }

@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:8
+// expect-error: SEM202 @ 16:8
 // Twin: while the rebound `slot` (now viewing `b`) is still used, reading `b` conflicts.
 module Main;
-import Std.Kernel.{Option};
 func Next(change slot: MutView[u8], take replacement: MutView[u8]): u8 {
     slot = replacement;
     return 42;

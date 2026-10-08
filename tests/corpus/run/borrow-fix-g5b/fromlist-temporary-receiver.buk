@@ -5,13 +5,13 @@
 module Main;
 func Make(in storage: Allocator): List[i32] fails AllocError
 {
-    var values = List[i32].Create(2);
+    var values = try List[i32].Create(2);
     values.AddReserved(40);
     return values;
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    let n = OwnedArray[i32].FromList(Make()).Count();
+    let n = OwnedArray[i32].FromList(try Make()).Count();
     return i32.Truncate(n) + 41;
 }
 export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

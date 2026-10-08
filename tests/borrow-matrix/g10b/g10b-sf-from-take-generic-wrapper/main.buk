@@ -12,7 +12,7 @@ func Convert[T](take values: OwnedArray[Wrapper[String]]): T requires T: From[Ow
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    let values = OwnedArray[Wrapper[String]].Create(1, |index| Wrapper[String] { Value: String.ToOwned("x") catch { _ => trap, } });
+    let values = try OwnedArray[Wrapper[String]].Create(1, |index| Wrapper[String] { Value: String.ToOwned("x") catch { _ => trap, } });
     let r: Report = Convert(take values);
     return i32.Truncate(r.Lines.Count()) + 41;
 }

@@ -10,7 +10,7 @@ func Whole(change values: List[u8]): MutableSpan[u8] { return values.AsMutableSp
 
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var values = List[u8].Create(1);
+    var values = try List[u8].Create(1);
     values.AddReserved(1);
     let whole: func(change List[u8]): MutableSpan[u8] = Whole;
     let span = whole(change values);

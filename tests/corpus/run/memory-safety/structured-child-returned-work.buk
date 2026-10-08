@@ -13,7 +13,7 @@ func Invoke(must_drop func take work() fails i32) { work() catch { _ => {}, }; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;
-    Consume(take Scope[i32](0, |scope| match scope.Spawn(|| Set(change value)) {
+    Consume(take try Scope[i32](0, |scope| match scope.Spawn(|| Set(change value)) {
         .Started => {},
         .NotStarted(failure) => Invoke(take failure.Work),
         .Capacity(failure) => Invoke(take failure.Work),

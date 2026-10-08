@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM386 @ 13:14
+// expect-error: SEM386 @ 12:14
 // ERROR-COMPOSE-001: a type-ascribed arm for a non-member of the set is rejected.
 module Main;
-import Std.Kernel.{Result};
 enum A { One }
 enum B { Two }
 enum Third { Three }

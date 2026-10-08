@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 21:13
+// expect-error: SEM202 @ 20:13
 // A stored callable result (let r = mk()) passed through a borrowing identity keeps the closure capture loan: writing b while v is live is SEM202 (BA1/RR45; PR66 and the checkpoint accepted it, exit 7).
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 struct H { S: Span[u8]; }
 func IdS(s: Span[u8]): Span[u8] { return s; }

@@ -20,7 +20,7 @@ func WriteLater[C](runtime: Runtime[C], change bytes: List[u8]): i32
 
 func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails AllocError
 {
-    var bytes = List[u8].Create(1);
+    var bytes = try List[u8].Create(1);
     bytes.AddReserved(0);
     let observed = await WriteLater(runtime, change bytes);
     let first: u8 = match bytes.GetChecked(0) { .None => 0, .Some(value) => value, };
@@ -30,5 +30,5 @@ func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails AllocError
 
 export func Main(in storage: Allocator): i32
 {
-    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+    return RuntimeHost.Run(Config(), |runtime| try await Serve(runtime), in: storage) catch { _ => 0, };
 }

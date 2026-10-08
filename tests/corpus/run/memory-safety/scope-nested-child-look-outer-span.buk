@@ -17,8 +17,8 @@ func Run(in storage: Allocator): i32 fails AllocError
     var values: [i32; 2] = [41, 0];
     let span = values.AsSpan();
     var seen = 0;
-    ConsumeOuter(take Scope[AllocError](1, |outer| {
-        Consume(take Scope[i32](1, |inner| {
+    ConsumeOuter(take try Scope[AllocError](1, |outer| {
+        Consume(take try Scope[i32](1, |inner| {
             match inner.Spawn(|| Store(change seen, First(span) + 1)) {
                 .Started => {},
                 .NotStarted(failure) => Discard(take failure.Work),

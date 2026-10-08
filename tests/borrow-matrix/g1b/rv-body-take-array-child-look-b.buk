@@ -14,7 +14,7 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
     let array: [i32; 4] = [1, 42, 3, 4];
-    Consume(take Scope[i32](1, [take array, change seen] |scope| {
+    Consume(take try Scope[i32](1, [take array, change seen] |scope| {
         match scope.Spawn(|| Store(change seen, array[1])) {
             .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),

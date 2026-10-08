@@ -30,7 +30,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     let implied: Implied = Tail;
     let many: [Implied; 1] = [implied];
     let explicit: [Explicit; 1] = many;
-    var list = List[Implied].Create(1);
+    var list = try List[Implied].Create(1);
     list.AddReserved(explicit[0]);
     let buffer = Buffer { Bytes: [7, 40, 9, 9] };
     return i32.From(First(list, buffer)) + 2;

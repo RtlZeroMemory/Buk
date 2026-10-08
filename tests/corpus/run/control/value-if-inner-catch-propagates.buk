@@ -4,7 +4,7 @@
 module Main;
 union E { Bad }
 func Failed(): i32 fails E { fail .Bad; }
-func Pick(flag: bool): i32 fails E { return if flag { Failed() catch { _ => 1, } } else { Failed() }; }
+func Pick(flag: bool): i32 fails E { return if flag { Failed() catch { _ => 1, } } else { try Failed() }; }
 export func Main(): i32
 {
     let local = Pick(true) catch { _ => 100, };

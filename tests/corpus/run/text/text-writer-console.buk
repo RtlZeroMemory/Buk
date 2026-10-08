@@ -14,20 +14,20 @@ import Std.Platform.{ConsoleError, ErrorOutput, Output};
 
 func Emit[W](change writer: W, text: StringView) fails W.Error requires W: TextWriter
 {
-    W.Write(change writer, text);
-    WriteRune(change writer, '!');
-    WriteRune(change writer, '\n');
+    try W.Write(change writer, text);
+    try WriteRune(change writer, '!');
+    try WriteRune(change writer, '\n');
 }
 
 func Run(): i32 fails ConsoleError
 {
     var output = Output.Standard;
-    output.WriteLine("first");
-    Emit(change output, "generic");
+    try output.WriteLine("first");
+    try Emit(change output, "generic");
     var error = ErrorOutput.Standard;
-    Emit(change error, "diagnostic");
-    ErrorOutput.Standard.WriteLine("diagnostic line");
-    output.WriteLine("line");
+    try Emit(change error, "diagnostic");
+    try ErrorOutput.Standard.WriteLine("diagnostic line");
+    try output.WriteLine("line");
     return 42;
 }
 

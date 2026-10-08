@@ -21,8 +21,8 @@ func Helper[E](change scope: ThreadScope[E]) fails E
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    Consume(take Scope[i32](1, |scope| {
-        Helper(change scope);
+    Consume(take try Scope[i32](1, |scope| {
+        try Helper(change scope);
     }, in: storage));
     return 42;
 }

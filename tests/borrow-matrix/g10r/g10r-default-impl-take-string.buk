@@ -11,7 +11,7 @@ conform Plain to Maker {}
 func Run(in storage: Allocator): i32 fails AllocError
 {
     let p = Plain { Tag: 1 };
-    let e = p.Make(take String.ToOwned("x"));
+    let e = p.Make(take try String.ToOwned("x"));
     return 42;
 }
 export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }

@@ -8,7 +8,7 @@ func Consume(must_drop func take work() fails i32) { work() catch { _ => {}, }; 
 func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; }
 func Run(in storage: Allocator): i32 fails AllocError {
     var value = 0;
-    return ConsumeOutcome(take Scope[i32](1, |scope| {
+    return ConsumeOutcome(take try Scope[i32](1, |scope| {
         match scope.Spawn(|| Set(change value)) {
             .Started => {}, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work),
         };

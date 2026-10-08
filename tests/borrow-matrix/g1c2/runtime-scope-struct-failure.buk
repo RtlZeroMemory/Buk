@@ -16,4 +16,4 @@ func Serve[C](runtime: Runtime[C]): i32 fails i32
     _ = outcome.Count();
     return seen;
 }
-export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| try await Serve(runtime), in: storage) catch { _ => 0, }; }

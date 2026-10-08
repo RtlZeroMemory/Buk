@@ -9,7 +9,7 @@ import Std.IO.Buffered.{LineReader};
 
 func Largest(in storage: Allocator): i32 fails AllocError
 {
-    let lines = LineReader.Create(18446744073709551615);
+    let lines = try LineReader.Create(18446744073709551615);
     return 1;
 }
 

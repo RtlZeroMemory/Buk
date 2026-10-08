@@ -8,15 +8,15 @@ module Main;
 
 func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError
 {
-    var bytes = List[u8].Create(count);
+    var bytes = try List[u8].Create(count);
     while bytes.Count() < count { bytes.AddReserved(7); }
     return OwnedArray[u8].FromList(take bytes);
 }
 
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var bytes = Make(2);
-    bytes = Make(4);
+    var bytes = try Make(2);
+    bytes = try Make(4);
     return i32.Truncate(bytes.Count()) + 38;
 }
 

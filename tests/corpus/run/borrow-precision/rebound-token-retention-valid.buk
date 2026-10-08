@@ -3,7 +3,6 @@
 // expect-exit: 42
 // A token rebound by Next (`slot = replacement`) retains nothing into the u8 array it first viewed; once `slot` is dead, reading `b` and `a` is valid (generation 5 restricted alias retention to payloads that can hold a borrow).
 module Main;
-import Std.Kernel.{Option};
 func Next(change slot: MutView[u8], take replacement: MutView[u8]): u8 {
     slot = replacement;
     return 42;

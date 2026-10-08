@@ -6,7 +6,6 @@
 // residual forwarding arm selecting E = B | Third miscompiled (native exit 3). The source
 // set B | Third and the target A | B | Third order their tags differently.
 module Main;
-import Std.Kernel.{Result};
 enum A { One }
 enum B { Two }
 enum Third { Three }

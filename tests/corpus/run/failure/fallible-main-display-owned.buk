@@ -15,7 +15,7 @@ import Std.Kernel.Format.{DisplayFormat, TextWriter};
 }
 conform Problem to DisplayFormat
 {
-    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { writer.Write("owned"); }
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { try writer.Write("owned"); }
 }
 export func Main(in storage: Allocator) fails Problem
 {

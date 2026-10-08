@@ -1,7 +1,7 @@
 // deps: Std.Kernel, Std.Thread
-// expect-verdict: reject SEM206|SEM416
+// expect-verdict: reject SEM206
 // Review (a) probe p05: the child Look-captures a List the body took by value. Rejected by
-// the List.Add spelling (SEM206); SEM144 left with CE5 (CALLABLE-ENV-DROP-001), SEM416 is C19.
+// the List.Add spelling (SEM206); SEM144 left with CE5 (CALLABLE-ENV-DROP-001); C19 marks the Scope call with try.
 // Body take-captures a List (the func-take body consumes its environment); the child
 // Look-captures the list, which the body may drop when it returns, before the join.
 module Main;
@@ -17,7 +17,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     var seen = 0;
     var list = List[i32].Create(4) catch { _ => trap, };
     list.Add(42) catch { _ => trap, };
-    Consume(take Scope[i32](2, [take list, change seen] |scope| {
+    Consume(take try Scope[i32](2, [take list, change seen] |scope| {
         match scope.Spawn(|| SlowList(change seen, list)) {
             .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),

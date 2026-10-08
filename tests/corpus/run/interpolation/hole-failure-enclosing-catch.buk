@@ -15,7 +15,7 @@ func Check(value: i32): i32 fails Problem
 }
 func Emit(change output: Output, value: i32): i32 fails Problem
 {
-    let pack = $"[{Check(value)}]\n";
+    let pack = $"[{try Check(value)}]\n";
     output.WriteFormat(pack) catch { _ => panic, };
     return 0;
 }

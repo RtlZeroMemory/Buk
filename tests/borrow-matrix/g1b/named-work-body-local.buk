@@ -11,7 +11,7 @@ func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoE
 func Discard[T,E](must_drop func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    Consume(take Scope[i32](1, |scope| {
+    Consume(take try Scope[i32](1, |scope| {
         var local: [i32; 2] = [0, 0];
         match scope.Spawn(|| { local[1] = 42; }) {
             .Started => {},

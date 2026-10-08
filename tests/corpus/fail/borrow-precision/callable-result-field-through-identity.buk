@@ -1,9 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 18:13
+// expect-error: SEM202 @ 17:13
 // A callable result whose field lends (H { S: b... }) passed whole through IdH keeps the field relation: SEM202 (PR66 and the checkpoint accepted it, exit 7).
 module Main;
-import Std.Kernel.{Option};
 struct B { Bytes: [u8; 4]; }
 struct H { S: Span[u8]; }
 func IdH(h: H): H { return h; }

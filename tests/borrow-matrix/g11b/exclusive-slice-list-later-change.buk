@@ -11,7 +11,7 @@ func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n);
 func Touch(change v: List[u8]): u8 { return 0; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    var values = List[u8].Create(2);
+    var values = try List[u8].Create(2);
     values.AddReserved(42);
     values.AddReserved(42);
     var m = values.AsMutableSpan();

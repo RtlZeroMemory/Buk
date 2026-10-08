@@ -5,7 +5,7 @@
 module Main;
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    let a = OwnedArray[u8].FromList(List[u8].Create(4));
+    let a = OwnedArray[u8].FromList(try List[u8].Create(4));
     return 42 + i32.Truncate(a.Count());
 }
 export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

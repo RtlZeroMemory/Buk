@@ -4,7 +4,6 @@
 // Positive control of replace-alias-named-payload-live: `second` is written only after
 // the last use of the MutView alias that carries its view.
 module Main;
-import Std.Kernel.{Option};
 export func Main(): i32
 {
     var first: [u8; 1] = [20];

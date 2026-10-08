@@ -88,7 +88,7 @@ func Make[T,D](capacity: usize, using messageDischarge: D, in storage: Allocator
 {
     let discharge = SlotDischarge[T].Value;
     let dischargeValue: noalloc no_panic no_trap func(take T) = |take value| D.Discharge(take value);
-    var slots = OwnedArray[Slot[T]].Create(
+    var slots = try OwnedArray[Slot[T]].Create(
         capacity,
         |index| Slot[T] {
             Value: Option[T].None,
@@ -101,7 +101,7 @@ func Make[T,D](capacity: usize, using messageDischarge: D, in storage: Allocator
         slots.StablePointer()
     };
     use control = Control[T] { Slots: pointer, Storage: take slots, Capacity: capacity, Discharge: dischargeValue };
-    use a = Shared[Control[T]].Create(take control);
+    use a = try Shared[Control[T]].Create(take control);
     use b = a.Retain();
     return Ends[T] { A: take a, B: take b };
 }

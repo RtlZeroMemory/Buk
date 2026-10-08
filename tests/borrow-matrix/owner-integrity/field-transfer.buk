@@ -5,11 +5,11 @@ module Main;
 struct Holder { V: OwnedArray[i32]; Tag: i32; }
 func Set(change holder: Holder, take incoming: OwnedArray[i32]) { holder.V = take incoming; }
 func Run(in storage: Allocator): i32 fails AllocError {
-    let first = Holder { V: OwnedArray[i32].Create(1, |index| 20), Tag: 0 };
+    let first = Holder { V: try OwnedArray[i32].Create(1, |index| 20), Tag: 0 };
     var rebuilt = take first with { Tag: 2 };
     let observer = rebuilt.V.AsSpan();
     let observed = match observer.GetChecked(0) { .Some(value) => value, .None => 0, };
-    let incoming = OwnedArray[i32].Create(1, |index| 22);
+    let incoming = try OwnedArray[i32].Create(1, |index| 22);
     Set(change rebuilt, take incoming);
     if rebuilt.Tag != 2 { return 0; }
     return match rebuilt.V.GetChecked(0) { .Some(value) => observed + value, .None => 0, };

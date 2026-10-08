@@ -8,7 +8,7 @@ struct Stored { Items: List[i32]; }
 func AbortPayload(): Stored { panic; }
 func Make(in storage: Allocator): Stored fails AllocError
 {
-    let inner = List[i32].Create(1);
+    let inner = try List[i32].Create(1);
     return Stored { Items: take inner };
 }
 func Initialize(index: usize, in storage: Allocator): Stored
@@ -17,7 +17,7 @@ func Initialize(index: usize, in storage: Allocator): Stored
 }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    let items = OwnedArray[Stored].Create(2, [storage] |index| Initialize(index, in: storage));
+    let items = try OwnedArray[Stored].Create(2, [storage] |index| Initialize(index, in: storage));
     return 42;
 }
 export func Main(in storage: Allocator): i32

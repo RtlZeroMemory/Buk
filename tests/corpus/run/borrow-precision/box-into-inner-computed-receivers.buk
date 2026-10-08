@@ -7,7 +7,6 @@
 // rejected the catch form with SEM207. A Box-valued match stays a located SEM152
 // (fail/borrow-precision/box-into-inner-match-receiver).
 module Main;
-import Std.Kernel.{Result};
 
 func Make(value: i32, in storage: Allocator): Box[i32] fails AllocError { return try Box[i32].Create(value); }
 

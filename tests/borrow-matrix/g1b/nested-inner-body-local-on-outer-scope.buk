@@ -24,8 +24,8 @@ func SpawnOn(change scope: ThreadScope[i32], change seen: i32, in storage: Alloc
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var seen = 0;
-    Consume(take Scope[i32](1, |scope| {
-        SpawnOn(change scope, change seen, in: storage);
+    Consume(take try Scope[i32](1, |scope| {
+        try SpawnOn(change scope, change seen, in: storage);
     }, in: storage));
     return seen;
 }

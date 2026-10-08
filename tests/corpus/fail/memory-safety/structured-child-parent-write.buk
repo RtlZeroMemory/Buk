@@ -18,7 +18,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     var span = values.AsMutableSpan();
     let (left, right) = span.SplitAtMut(1);
     var started = 0;
-    ConsumeOutcome(take Scope(2, |scope| {
+    ConsumeOutcome(take try Scope(2, |scope| {
         let first = match scope.Spawn(|| Touch(change left, 20)) {
             .Started => 1,
             .NotStarted(failure) => Consume(take failure.Work),

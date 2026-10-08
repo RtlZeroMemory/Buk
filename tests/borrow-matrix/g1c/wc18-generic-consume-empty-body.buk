@@ -9,7 +9,7 @@ import Std.Thread.{ThreadScopeOutcome};
 func Consume[E](take outcome: ThreadScopeOutcome[E]) { use events = outcome.IntoEvents(); return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
-    Consume(take Scope[AllocError](1, |outer| {
+    Consume(take try Scope[AllocError](1, |outer| {
 
     }, in: storage));
     return 42;
