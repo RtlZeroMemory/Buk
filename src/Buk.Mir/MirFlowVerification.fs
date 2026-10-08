@@ -1062,10 +1062,15 @@ module internal MirFlowVerification =
                 // An expanded intrinsic cleanup retires a plain owner by its transfer; a storage
                 // owner stays live and the MirStorageReclaim that follows retires it
                 // (MirTransforms.expandDefers).
+                // A callable `use` cleanup (MirTransforms) discharges a Take callable's
+                // environment; on a Panic edge too (A33).
                 let validExpandedIntrinsicCleanup operation owner ownerType storageForm =
                     Map.tryFind owner locals = Some ownerType
-                    && ownsStorage ownerType = storageForm
-                    && validIntrinsicCleanup ownerType operation
+                    && ((ownsStorage ownerType = storageForm && validIntrinsicCleanup ownerType operation)
+                        || (operation = MirCallableDischarge
+                            && not storageForm
+                            && (Map.tryFind ownerType typeDefinitions
+                                |> Option.exists (fun definition -> MirTypeKind.takeCallable definition.Kind))))
 
                 let validExpandedCleanupInstruction =
                     function
@@ -1110,16 +1115,6 @@ module internal MirFlowVerification =
                                             && argument.Type = parameter.Type
                                             && Map.tryFind local locals = Some parameter.Type
                                         | _ -> false)))
-                        // A callable `use` cleanup (MirTransforms) discharges the environment.
-                        | MirUnary(MirCallableDischarge,
-                                   { Kind = MirTransfer(true,
-                                                        None,
-                                                        { Kind = MirLoadLocal owner
-                                                          Type = ownerType })
-                                     Type = transferType }) when value.Type = builtins.Unit && transferType = ownerType ->
-                            Map.tryFind owner locals = Some ownerType
-                            && (Map.tryFind ownerType typeDefinitions
-                                |> Option.exists (fun definition -> MirTypeKind.takeCallable definition.Kind))
                         | MirUnary(operation,
                                    { Kind = MirTransfer(true,
                                                         None,
