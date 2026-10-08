@@ -8,6 +8,15 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarnOn>$(WarnOn);1182</WarnOn>
     <Deterministic>true</Deterministic>
+    <!-- Authority grants bind the compiler assemblies' MVIDs, so an S3 rebuild must reproduce
+         the build the grants were issued against byte for byte (decision HS3). F# parallel
+         compilation makes the MVIDs differ between rebuilds. In SDK 10.0.303,
+         Microsoft.FSharp.NetSdk.props defaults ParallelCompilation to true, and
+         Microsoft.FSharp.Targets passes the empty item @(ParallelCompilation), so
+         -p:ParallelCompilation=false has no effect. The compiler flag disables it. FS0075
+         marks that flag as "for test purposes only"; it is suppressed here alone. -->
+    <OtherFlags>$(OtherFlags) --parallelcompilation-</OtherFlags>
+    <NoWarn>$(NoWarn);75</NoWarn>
     <DebugType>portable</DebugType>
   </PropertyGroup>
 </Project>

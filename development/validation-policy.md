@@ -92,6 +92,9 @@ Std-dependent graphs need:
   token), whose manifest is a tracked `buk.toml` of the repository. It never
   passes the text to a shell.
 - Granting is an explicit act. `validate` never grants.
+- S3 requires deterministic builds. A grant binds the compiler assemblies'
+  identity, so the S3 rebuild must reproduce the granted build byte for byte.
+  For this reason F# parallel compilation is off (decision HS3).
 
 Profiles live in `development/agent-workflow-profiles.json`: `docs` for a
 candidate whose every changed path is docs-eligible ([docs profile](#docs-profile));

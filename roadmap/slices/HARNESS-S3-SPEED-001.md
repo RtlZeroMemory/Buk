@@ -6,7 +6,7 @@
 | Minimum review tier | C (the S3 sample is publication evidence; `tools/`) |
 | Depends on | none |
 | Unblocks | faster landings for every later slice |
-| Decisions | HS1, HS2; P1; owner request of 8 October 2026 |
+| Decisions | HS1, HS2, HS3; P1; owner request of 8 October 2026 |
 | Profile | foundation |
 | Status | landed |
 
@@ -102,7 +102,24 @@ TRX (MEMORY-SAFETY-003).
 
    Each sample class takes its shard index from its own name, which is the
    only source of the index.
-5. **Documents:**
+5. **Deterministic compiler builds (HS3).** Authority grants bind the compiler
+   assemblies' MVIDs. Two S3 runs of tree `6de3866b` passed the tests
+   (7,784 of 7,784, `dotnet test` 13.7 min against about 26 before) but failed
+   numeric-policy with PRJ032 "compiler build identity changed": the S3 full
+   rebuild did not reproduce the build the grants were issued against.
+   - The cause is F# parallel compilation, which makes rebuilds
+     non-deterministic: two rebuilds of Buk.Mir, Buk.Semantics and bukc give
+     different hashes.
+   - In SDK 10.0.303, `Microsoft.FSharp.NetSdk.props` defaults
+     `ParallelCompilation` to true, and `Microsoft.FSharp.Targets` passes the
+     empty item `@(ParallelCompilation)`, so `-p:ParallelCompilation=false` has
+     no effect.
+   - `Directory.Build.props` therefore passes `--parallelcompilation-` in
+     `OtherFlags` and suppresses FS0075, which marks that flag "for test
+     purposes only" and which `TreatWarningsAsErrors` would otherwise make an
+     error.
+   - The validation policy states that S3 requires deterministic builds.
+6. **Documents:**
    - the validation policy's borrow-matrix sample paragraph, with a note on the
      worker count;
    - `tests/borrow-matrix/README.md`;
@@ -146,6 +163,8 @@ Take it up if the S3 shows thread-pool starvation.
 5. Test-step estimate: about 13.6 min at 12 threads, which is the floor set by
    the 9,828 test-seconds outside the sample. S3 should then take about
    16–17 min. The coordinator measures the real number at this slice's S3.
+6. Two successive `build -Full` runs produce byte-identical compiler
+   assemblies (HS3), so grants issued against one build cover the S3 rebuild.
 
 ## Measurements
 
@@ -163,6 +182,7 @@ vary by about 10%.
 | Residual groups, after (round 1) | `FullyQualifiedName~owned collections discharge residual resource payloads` | `be596e1ee7674ad2838fb3d42b545bd7` | 11 groups passed in 33 s. The two former two-group classes ran serially: 20.9 + 20.9 s and 21.6 + 33.7 s. Their longest collection is now 33.7 s (`source-free`). |
 | Focused checks (round 1) | `outcomes are identical`, `corpus shards run every case`, `residual payload groups are each`, `self-test passes` | (inner loop) | 4 of 4 passed. |
 | Tool tests (round 2, `1b078c1b`) | `Category=BorrowMatrix` | `824a6de513af4ba8ae6e6ea4775bc6d2` | 19 of 19 passed in 1 min 28 s, including the new shared-workers Fact (1.9 s), the determinism Fact and the runner self-test (37 s). |
+| Determinism (round 4, with `--parallelcompilation-`) | `build -Full` twice | (harness builds) | Full rebuilds took 95 s and 90.3 s, against 61–66 s with parallel compilation: about +25 s. The SHA-256 prefixes of the 8 compiler assemblies were identical in both builds: Buk.Base `C3CB527C`, Buk.SourceSyntax `5ACCCC20`, Buk.Semantics `BC0D7C7C`, Buk.Mir `4AA1B329`, Buk.Codegen `1C238BC3`, Buk.Backend.Llvm `EE110EE7`, Buk.Project `C6784A63`, bukc `EA8F43E5`. These match the coordinator's two full solution rebuilds with the same flag. With parallel compilation, two rebuilds differed. |
 | Sample (round 2, `1b078c1b`) | `Category=BorrowMatrixSample` | `e381a9181f5848a8821ea8c023544f5a` | 4 of 4 shards passed; 752/751/751/751 cases built in 236–239 s each with 8 shared workers, 0 timeouts; 4 min 26 s. The same totals: ok 2962, unsupported 3, known-failure 40. |
 
 The sample's wall time on an idle-ish host stays about four minutes at 8
