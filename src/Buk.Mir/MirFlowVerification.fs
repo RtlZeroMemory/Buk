@@ -352,29 +352,25 @@ module internal MirFlowVerification =
         state.Problem <- Some problem
         state.Rule <- Some rule
 
-    // From the Primitive phase on, the availability of every storage owner (a Box,
-    // List or owned array, or an aggregate holding one) must agree exactly at a join:
-    // the primitive transform's reclaim insertion, the one StorageReclaim owner,
+    // From the Primitive phase on, the availability of every local that owns storage (a
+    // Box, List or owned array, or an aggregate holding one) must agree exactly at a
+    // join: the primitive transform's reclaim insertion, the one StorageReclaim owner,
     // reclaims an owner on the goto or branch edge where a join drops it, and this
-    // check is its tripwire (`storageOwner` is None before that phase). Other
-    // ownership, assignment and case facts intersect; enqueue only a new or changed
-    // incoming state.
+    // check is its tripwire (`storageOwner` is None before that phase). A borrowed
+    // pattern local (a binding out of a borrowed scrutinee,
+    // MirCleanupVerification.borrowedOwnershipLocals) owns nothing the transform could
+    // reclaim, so `storageOwner` excludes it, as the exit check does. Other ownership,
+    // assignment and case facts intersect; enqueue only a new or changed incoming state.
     let mergeIncoming
-        (locals: Map<LocalId, TypeId>)
         (state: MirFlowState)
-        (storageOwner: (TypeId -> bool) option)
+        (storageOwner: (LocalId -> bool) option)
         target
         (assigned, available, facts)
         =
         let disagrees known available =
             match storageOwner with
             | None -> false
-            | Some owns ->
-                let storageAvailable available =
-                    available
-                    |> Set.filter (fun local -> Map.tryFind local locals |> Option.exists owns)
-
-                storageAvailable known <> storageAvailable available
+            | Some owns -> Set.filter owns known <> Set.filter owns available
 
         match state.Incoming.TryGetValue target with
         | true, (knownAssigned, knownAvailable, knownFacts) ->
@@ -1328,10 +1324,11 @@ module internal MirFlowVerification =
 
                 let mergeIncoming =
                     mergeIncoming
-                        locals
                         flowState
                         (if expectedPhase = Primitive || expectedPhase = CodegenReady then
-                             Some ownsStorage
+                             Some(fun local ->
+                                 not (borrowedPatternLocals.Contains local)
+                                 && (Map.tryFind local locals |> Option.exists ownsStorage))
                          else
                              None)
 

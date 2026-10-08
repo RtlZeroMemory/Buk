@@ -1164,6 +1164,126 @@ func Run("
             (allocationOracle.Replace("tag <= 4", $"tag <= {boxes}"))
             (RuntimeSupport.expectExit 42)
 
+    // PR69 review A9 (EDGE-RECLAIM-001, BP-NESTED-STORAGE): a Box whose payload owns storage
+    // (OwnedArray or List) reclaims payload and Box exactly once on a typed failure exit, a
+    // Panic exit, break and continue, and as a field of a user struct or a union payload,
+    // including the old Box when the field or the union value is overwritten. Tags 1/2 mark the
+    // first payload and Box, 3/4 a replacement. A Panic cell runs the body under a caller that
+    // holds a must-drop guard: the guard's cleanup on the caller's panic edge sees the body's
+    // completed panic exit, checks the counts and exits 42 there (43 when they differ).
+    [<Theory;
+      InlineData("array-failure", 1, 1, 0, 0);
+      InlineData("list-failure", 1, 1, 0, 0);
+      InlineData("array-break", 1, 1, 0, 0);
+      InlineData("list-break", 1, 1, 0, 0);
+      InlineData("array-continue", 3, 3, 0, 0);
+      InlineData("list-continue", 3, 3, 0, 0);
+      InlineData("array-panic", 1, 1, 0, 0);
+      InlineData("list-panic", 1, 1, 0, 0);
+      InlineData("struct-field-drop", 1, 1, 0, 0);
+      InlineData("struct-field-overwrite", 1, 1, 1, 1);
+      InlineData("union-payload-drop", 1, 1, 0, 0);
+      InlineData("union-payload-overwrite", 1, 1, 1, 1)>]
+    member _.``Box storage reclaims once on failure panic and loop exits and in user values``
+        (shape: string, ones: int, twos: int, threes: int, fours: int)
+        =
+        let body =
+            match shape with
+            | "array-failure" -> "let b = Boxed(); if b.Get().Count() == 2 { fail Stop.Now; } return 0;"
+            | "list-failure" -> "let b = BoxedList(); if b.Get().AsSpan().Count() == 1 { fail Stop.Now; } return 0;"
+            | "array-break" -> "while true { let b = Boxed(); if b.Get().Count() == 2 { break; } } return 42;"
+            | "list-break" ->
+                "while true { let b = BoxedList(); if b.Get().AsSpan().Count() == 1 { break; } } return 42;"
+            | "array-continue" ->
+                "var i = 0; while i < 3 { i = i + 1; let b = Boxed(); if b.Get().Count() == 2 { continue; } return 0; } return 42;"
+            | "list-continue" ->
+                "var i = 0; while i < 3 { i = i + 1; let b = BoxedList(); if b.Get().AsSpan().Count() == 1 { continue; } return 0; } return 42;"
+            | "array-panic" -> "let b = Boxed(); if b.Get().Count() == 2 { panic; } return 0;"
+            | "list-panic" -> "let b = BoxedList(); if b.Get().AsSpan().Count() == 1 { panic; } return 0;"
+            | "struct-field-drop" -> "if Flag() { let h = H { B: Boxed(), Tag: 1 }; } return 42;"
+            | "struct-field-overwrite" ->
+                "var h = H { B: Boxed(), Tag: 1 }; h.B = Replacement(); unsafe Q_overwriteQ { if frees(1) != 1 or frees(2) != 1 or frees(3) != 0 or frees(4) != 0 { return 1; } } if h.B.Get().Count() == 2 { return 42; } return 0;"
+            | "union-payload-drop" -> "if Flag() { let u = U.Full(Boxed()); } return 42;"
+            | "union-payload-overwrite" ->
+                "var u = U.Full(Boxed()); u = U.Full(Replacement()); unsafe Q_overwriteQ { if frees(1) != 1 or frees(2) != 1 or frees(3) != 0 or frees(4) != 0 { return 1; } } if u is .Full(b) { return 42; } return 0;"
+            | other -> failwithf "unknown Box exit fixture %s" other
+
+        let source =
+            """@link(test) module Main;
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func exit_if_reclaimed(payloads: i32, boxes: i32): C.Void [noalloc, no_panic, no_trap];
+enum Stop { Now }
+struct H { B: Box[OwnedArray[u8]]; Tag: i32; }
+union U { Empty, Full(Box[OwnedArray[u8]]) }
+@must_drop struct Sentinel {
+    Tag: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "the panic edge reclaimed the Box before this earlier-declared cleanup" { exit_if_reclaimed(self.Tag, self.Tag); }
+        return;
+    }
+}
+func Flag(): bool { return true; }
+func Boxed(in storage: Allocator): Box[OwnedArray[u8]] {
+    unsafe "tag the payload" { tag_next(1); }
+    let a = OwnedArray[u8].Create(2, |i| 21) catch { _ => trap, };
+    unsafe "tag the Box" { tag_next(2); }
+    return Box[OwnedArray[u8]].Create(take a) catch { _ => trap, };
+}
+func Replacement(in storage: Allocator): Box[OwnedArray[u8]] {
+    unsafe "tag the replacement payload" { tag_next(3); }
+    let a = OwnedArray[u8].Create(2, |i| 21) catch { _ => trap, };
+    unsafe "tag the replacement Box" { tag_next(4); }
+    return Box[OwnedArray[u8]].Create(take a) catch { _ => trap, };
+}
+func BoxedList(in storage: Allocator): Box[List[u8]] {
+    unsafe "tag the list storage" { tag_next(1); }
+    var l = List[u8].Create(2) catch { _ => trap, };
+    l.AddReserved(21);
+    unsafe "tag the Box" { tag_next(2); }
+    return Box[List[u8]].Create(take l) catch { _ => trap, };
+}
+func Run(in storage: Allocator): i32 fails Stop {
+    BODY
+}
+func Guarded(in storage: Allocator): i32 fails Stop {
+    use guard = Sentinel { Tag: 1 };
+    return try Run();
+}
+export func Main(in storage: Allocator): i32 {
+    let result = ENTRY() catch { _ => 42, };
+    unsafe "every payload and Box is reclaimed exactly once" {
+        if result != 42 or frees(1) != ONES or frees(2) != TWOS or frees(3) != THREES or frees(4) != FOURS { return 2; }
+        if allocation_errors() != 0 or duplicate_frees() != 0 { return 3; }
+    }
+    return result;
+}"""
+
+        let exitHook =
+            "\nvoid exit_if_reclaimed(int payloads, int boxes) {\n    int code = frees(1) == payloads && frees(2) == boxes && duplicates == 0 ? 42 : 43;\n#ifdef _WIN32\n    ExitProcess((unsigned int)code);\n#else\n    extern void _exit(int);\n    _exit(code);\n#endif\n}\n"
+
+        // Loop cells allocate each tag three times; the others allocate each tag at most once.
+        let repeated = shape.EndsWith "-continue"
+        let tags = if threes = 0 then 2 else 4
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"box-exit-{shape}"
+            (source
+                .Replace(
+                    "BODY",
+                    body.Replace("Q_overwriteQ", "\"the old Box and payload are reclaimed at the overwrite\"")
+                )
+                .Replace("ENTRY", (if shape.EndsWith "-panic" then "Guarded" else "Run"))
+                .Replace("ONES", string ones)
+                .Replace("TWOS", string twos)
+                .Replace("THREES", string threes)
+                .Replace("FOURS", string fours))
+            ((allocationOracle.Replace("tag <= 4", (if repeated then "tag <= 0" else $"tag <= {tags}")))
+             + exitHook)
+            (RuntimeSupport.expectExit 42)
+
     [<Fact>]
     member _.``nested capacity failure cancels active owners in exact reverse order``() =
         let source =
