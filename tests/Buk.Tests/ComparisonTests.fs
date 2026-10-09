@@ -407,6 +407,102 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         Assert.Equal(42, runSourceFree consumer output "fieldlessmodel")
 
+    // FR1 S4: a derived union Eq/Ord compares the case tags, then matches one same-case
+    // pair, so the generated match arms grow linearly with the case count (one inner match
+    // with a right arm per left case gave N*N before).
+    [<Fact>]
+    member _.``derived union equality and ordering grow linearly with the case count``() =
+        let caseCount = 48
+
+        let cases = [ for index in 1..caseCount -> $"C{index}(i32)" ] |> String.concat ", "
+
+        let tree =
+            Helpers.parse
+                $"module Main; import Std.Kernel.{{Eq, Ord}}; @derive(Eq, Ord) union Wide {{ {cases} }} export func Main(): i32 {{ return 42; }}"
+
+        let expansion = CompilerDerivation.expand tree
+        Assert.Empty expansion.Problems
+
+        let rec expressionArms value =
+            let own =
+                match value with
+                | Buk.SourceSyntax.MatchExpression(_, arms, _) -> arms.Length
+                | _ -> 0
+
+            own + (Buk.SourceSyntax.SyntaxParts.expression value |> List.sumBy partArms)
+
+        and partArms part =
+            match part with
+            | Buk.SourceSyntax.SyntaxPart.Expression value -> expressionArms value
+            | Buk.SourceSyntax.SyntaxPart.Statement value ->
+                Buk.SourceSyntax.SyntaxParts.statement value |> List.sumBy partArms
+
+        let methods = expansion.Tree.Conformances |> List.collect _.Methods
+        Assert.Equal(2, methods.Length)
+
+        let arms =
+            methods
+            |> List.collect _.Body
+            |> List.sumBy (fun statement -> Buk.SourceSyntax.SyntaxParts.statement statement |> List.sumBy partArms)
+
+        Assert.True(arms <= 12 * caseCount, $"the derived Eq and Ord of {caseCount} cases have {arms} match arms")
+
+    // FR1 S8: two derived From cases with overlapping payload types are one SEM383 that
+    // names both cases (DERIVE-001), not one report from each side of the pair.
+    [<Fact>]
+    member _.``overlapping derived From cases give one error naming both cases``() =
+        let root =
+            Helpers.tempKernelSourcePackage
+                "module Main; import Std.Kernel.{From}; type Number = i32; @derive(From) union Error { First(i32), Second(Number), Third(bool) } export func Main(): i32 { return 42; }"
+
+        let report: SemanticReportV1 =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let problem =
+            report.Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id = "SEM383")
+            |> Assert.Single
+
+        Assert.Equal("From derive cases 'First' and 'Second' have overlapping payload types", problem.Message)
+
+    // FR1 E1 (DERIVE-001 "explain output lists the generated conformances"): the api
+    // explanation of a library lists a derived conformance like a hand-written one, with
+    // its selected member.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``explain lists a derived conformance like a hand-written one``() =
+        let explained =
+            Helpers.tempNamedSourcePackage
+                "Buk.Std.Kernel"
+                "module Std.Kernel; export interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; } export struct Manual { Id: i32; } @derive(Eq) export struct Key { Inner: Manual; } conform Manual to Eq { func Equals(self, other: Manual): bool { return self.Id == other.Id; } }"
+
+        let manifest = Path.Combine(explained, "buk.toml")
+        File.WriteAllText(manifest, "[package]\nname = \"Buk.Std.Kernel\"\nkind = \"library\"\nroot = \"src\"\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let explanation = Service.semanticExplanation "api" manifest |> Helpers.get
+        Assert.True(explanation.Diagnostics.IsEmpty, Service.renderSemanticExplanation false explanation)
+
+        let conformances =
+            explanation.Explanations
+            |> List.filter (fun explanation -> explanation.Name.StartsWith "conformance ")
+            |> List.map _.Name
+
+        Assert.Contains(conformances, fun name -> name.Contains "Key" && name.EndsWith "Eq")
+        Assert.Contains(conformances, fun name -> name.Contains "Manual" && name.EndsWith "Eq")
+
+        let derived =
+            explanation.Explanations
+            |> List.find (fun explanation ->
+                explanation.Name.StartsWith "conformance " && explanation.Name.Contains "Key")
+
+        Assert.Contains(
+            derived.Truth |> List.collect _.Properties,
+            fun (name, value) -> name.Contains "Equals" && value.Contains "Equals"
+        )
+
     [<Fact>]
     member _.``vacuous derive selectors get one diagnostic each and a selector-removal fix``() =
         let check source =

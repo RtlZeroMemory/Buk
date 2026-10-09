@@ -536,6 +536,10 @@ module internal ConformanceDeclarations =
                 parameters
             |> Option.isSome
 
+        // Each overlapping pair of derived From cases is one error naming both (FR1 S8),
+        // reported at the first of the two in declaration order.
+        let reportedDerivedPairs = HashSet<Set<ConformanceId>>()
+
         for child in candidates |> List.filter (fun (_, _, _, _, _, imported, _) -> not imported) do
             let childId, childParameters, childTarget, childArguments, childInterface, _, childRange =
                 child
@@ -582,22 +586,23 @@ module internal ConformanceDeclarations =
 
             let conflictingDerived =
                 match derivedCase childId with
-                | None -> None
+                | None -> []
                 | Some childCase ->
                     overlapping
-                    |> List.tryPick (fun (parentId, _, _, _, _, _, _) ->
-                        derivedCase parentId |> Option.map (fun parentCase -> childCase, parentCase))
+                    |> List.choose (fun (parentId, _, _, _, _, _, _) ->
+                        derivedCase parentId
+                        |> Option.map (fun parentCase -> parentId, childCase, parentCase))
 
-            if conflictingDerived.IsSome then
-                let childCase, parentCase = conflictingDerived.Value
-
-                errors.Add(
-                    diagnostic
-                        "SEM383"
-                        tree
-                        childRange
-                        $"From derive cases '{parentCase}' and '{childCase}' have overlapping payload types"
-                )
+            if not conflictingDerived.IsEmpty then
+                for parentId, childCase, parentCase in conflictingDerived do
+                    if reportedDerivedPairs.Add(set [ childId; parentId ]) then
+                        errors.Add(
+                            diagnostic
+                                "SEM383"
+                                tree
+                                childRange
+                                $"From derive cases '{childCase}' and '{parentCase}' have overlapping payload types"
+                        )
             elif not identical.IsEmpty then
                 errors.Add(
                     diagnostic "SEM293" tree childRange "specialization must be strictly more specific than its parent"

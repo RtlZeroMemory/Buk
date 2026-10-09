@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 15:5
+// FR1 S2 twin: a view argument moved into a Box payload under a catch keeps its relation,
+// so the result still borrows the viewed array and a write to it while the result is live
+// is rejected (the Copy-argument form is run/borrow-precision/copy-argument-box-payload-catch.buk).
+module Main;
+struct G { B: Box[Span[u8]]; }
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Mk(s: Span[u8], in storage: Allocator): G { let bx = Box[Span[u8]].Create(s) catch { _ => trap, }; return G { B: take bx }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 2] = [42, 7];
+    let g = Mk(a.AsSpan());
+    a[0] = 1;
+    return i32.From(Read(g.B.Get()));
+}

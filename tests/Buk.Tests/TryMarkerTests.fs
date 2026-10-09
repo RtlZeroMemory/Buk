@@ -308,3 +308,145 @@ type TryMarkerTests() =
         Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM410")
         Assert.DoesNotContain(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM416")
         Assert.DoesNotContain(report.Fixes, fun fix -> fix.Id = "CAN019")
+
+    // FR1 S1: the marker check (SEM416, repaired by CAN019) comes only where a `try` can
+    // propagate. A body with no failure contract (a function, an infallible closure, a defer
+    // in it) can only handle the call (SEM127); a defer action of a failing function may not
+    // fail at all (SEM168). None of them is offered a `try` that cannot repair it.
+    [<Theory>]
+    [<InlineData("func Run(): i32 { return Read(); }", "SEM127")>]
+    [<InlineData("func Apply(func action(): i32): i32 { return action(); } func Run(): i32 { return Apply(|| Read()); }",
+                 "SEM127")>]
+    [<InlineData("func Run(): i32 { defer { let x = Read(); } return 42; }", "SEM127")>]
+    [<InlineData("func Run(): i32 fails Error { defer { let x = Read(); } return 42; }", "SEM168")>]
+    member _.``a call where try cannot propagate names the reachable repair and offers no try``
+        (declarations: string, expected: string)
+        =
+        let root =
+            Helpers.tempSourcePackage (
+                "module Main; enum Error { Bad } func Read(): i32 fails Error { fail Error.Bad; } "
+                + declarations
+                + " export func Main(): i32 { return 42; }"
+            )
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let problem = Assert.Single report.Diagnostics
+        Assert.Equal(expected, problem.Id)
+        Assert.DoesNotContain(report.Fixes, fun fix -> fix.Id = "CAN019")
+
+    // FR1 S5: under a `try` that already covers a forwarding catch, CAN001 removes only the
+    // catch suffix (a second marker would be redundant, CAN020); without one it marks the
+    // operand. Either way a comment inside the removed catch text is kept, and the repaired
+    // program is canonical.
+    [<Theory>]
+    [<InlineData("return try Read() /* kept */ catch { error => fail error, };")>]
+    [<InlineData("return Read() /* kept */ catch { error => fail error, };")>]
+    member _.``a forwarding catch is replaced by one marked propagation keeping its comments``(statement: string) =
+        let source =
+            "module Main; enum Error { Bad } func Read(): i32 fails Error { fail Error.Bad; } func Forward(): i32 fails Error { "
+            + statement
+            + " } export func Main(): i32 { return Forward() catch { _ => 42, }; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let fix =
+            report.Fixes |> List.filter (fun fix -> fix.Id = "CAN001") |> Assert.Single
+
+        let repaired =
+            Service.applySemanticFix (Encoding.UTF8.GetBytes source) fix
+            |> Helpers.get
+            |> Encoding.UTF8.GetString
+
+        Assert.Contains("{ return try Read() /* kept */; }", repaired)
+
+        let again =
+            Service.semanticReport "check" (Path.Combine(Helpers.tempSourcePackage repaired, "buk.toml"))
+            |> Helpers.get
+
+        Assert.Empty again.Diagnostics
+        Assert.DoesNotContain(again.Fixes, fun fix -> fix.Id = "CAN001" || fix.Id = "CAN020")
+
+    // FR1 E1 (TRY-MARKER-001 acceptance): an imported failing function requires `try` as a
+    // local one does, with the dependency built from source and with a source-free consumer
+    // of its published interface, including a call inside a value `if`. The marked twin
+    // builds and runs.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Native")>]
+    member _.``an imported failing call needs try from source and source-free``() =
+        let unmarked =
+            "module Main; import Probe.Lib.{Read, ReadError}; func Forward(): i32 fails ReadError { let value = if true { Read(false) } else { 0 }; return Read(false) + value; } export func Main(): i32 { let total = Forward() catch { _ => 0, }; return total - 42; }"
+
+        let marked =
+            unmarked
+                .Replace("{ Read(false) }", "{ try Read(false) }")
+                .Replace("return Read(false)", "return try Read(false)")
+
+        let app = Helpers.tempKernelSourcePackage marked
+        let root = Directory.GetParent(app).FullName
+        let library = Path.Combine(root, "Lib")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "lib.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Probe.Lib; export enum ReadError { Missing } export func Read(flag: bool): i32 fails ReadError { if flag { fail ReadError.Missing; } return 42; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"probelib\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(app, "buk.toml")
+        File.AppendAllText(manifest, "lib = { path = \"../Lib\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let markerRanges (diagnostics: (string * int) list) =
+            let calls =
+                [ unmarked.IndexOf("Read(false) }", System.StringComparison.Ordinal)
+                  unmarked.IndexOf("Read(false) + value", System.StringComparison.Ordinal) ]
+
+            Assert.Equal<(string * int) list>(calls |> List.map (fun start -> "SEM416", start), diagnostics)
+
+        // Source-built dependency.
+        File.WriteAllText(Path.Combine(app, "src", "main.buk"), unmarked)
+        let report = Service.semanticReport "check" manifest |> Helpers.get
+
+        report.Diagnostics
+        |> List.map (fun diagnostic -> diagnostic.Id, diagnostic.Range |> Option.map _.Start |> Option.defaultValue -1)
+        |> markerRanges
+
+        // Source-free consumer: only the published interfaces remain.
+        for path in librarySource :: Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
+            File.Delete path
+
+        let packages =
+            [ "Buk.Std.Kernel"; "probelib" ]
+            |> List.map (fun package ->
+                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), true)
+
+        match
+            Service.compilePublishedSourceFree
+                (Buk.Project.Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 2)
+                (Encoding.UTF8.GetBytes unmarked)
+                packages
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            diagnostics
+            |> List.map (fun diagnostic ->
+                diagnostic.Id, diagnostic.Range |> Option.map _.Start |> Option.defaultValue -1)
+            |> markerRanges
+        | Error failure -> failwithf "unexpected source-free failure: %A" failure
+        | Ok _ -> failwith "a source-free unmarked imported failing call was admitted"

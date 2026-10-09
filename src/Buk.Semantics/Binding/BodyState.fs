@@ -48,6 +48,9 @@ type internal BodyBindingState =
       mutable BodyResultType: TypeId
       mutable InferredReturnTypes: ResizeArray<TypeId> option
       mutable BodyIsCleanup: bool
+      // The statements being bound are a defer's actions, which share the cleanup ceiling
+      // (SEM168) with an `@cleanup` body.
+      mutable InDeferActions: bool
       mutable Context: SemanticContext
       mutable CaptureFailure: bool
       mutable HandlingFailure: bool
@@ -114,6 +117,7 @@ module internal BodyState =
           BodyResultType = header.ResultType
           InferredReturnTypes = None
           BodyIsCleanup = header.IsCleanup
+          InDeferActions = false
           Context = initialContext
           CaptureFailure = false
           HandlingFailure = false
@@ -455,6 +459,7 @@ module internal BodyState =
           LookParameters: Set<LocalId>
           EnclosingFrameLocals: Set<LocalId>
           BodyIsCleanup: bool
+          InDeferActions: bool
           DeferredLocals: Set<LocalId>
           PatternOwners: Set<LocalId>
           CapturedPatternOwners: Set<LocalId>
@@ -480,6 +485,7 @@ module internal BodyState =
           LookParameters = state.LookParameters
           EnclosingFrameLocals = state.EnclosingFrameLocals
           BodyIsCleanup = state.BodyIsCleanup
+          InDeferActions = state.InDeferActions
           DeferredLocals = state.DeferredLocals
           PatternOwners = state.PatternOwners
           CapturedPatternOwners = state.CapturedPatternOwners
@@ -504,6 +510,7 @@ module internal BodyState =
         state.ExpectedOrigin <- None
         state.InferredReturnTypes <- None
         state.BodyIsCleanup <- false
+        state.InDeferActions <- false
         state.BodyParameters <- parameters
 
     let enterClosureOwnership (state: BodyBindingState) borrowed enclosing =
@@ -535,6 +542,7 @@ module internal BodyState =
         state.LookParameters <- saved.LookParameters
         state.EnclosingFrameLocals <- saved.EnclosingFrameLocals
         state.BodyIsCleanup <- saved.BodyIsCleanup
+        state.InDeferActions <- saved.InDeferActions
         state.DeferredLocals <- saved.DeferredLocals
         state.PatternOwners <- saved.PatternOwners
         state.CapturedPatternOwners <- saved.CapturedPatternOwners

@@ -1573,7 +1573,11 @@ module internal MirRelationInference =
             checkWork ()
             let hasReceiver = signature.HasReceiver
 
-            let boundaryOrigins boundary =
+            // A transferred argument hands the result what it carries (TransferOrigin), so an
+            // argument whose type cannot carry a relation (a Copy scalar moved into a Box
+            // payload) hands it none (FR1 S2); a borrow or backing of the argument's place
+            // keeps the place's origin whatever the argument's type.
+            let boundaryOrigins kind boundary =
                 let candidate =
                     BoundarySignature.item hasReceiver boundary arguments
                     |> Option.orElseWith (fun () ->
@@ -1581,10 +1585,13 @@ module internal MirRelationInference =
                         | EnvironmentRoot, [], true -> List.tryHead arguments
                         | _ -> None)
 
-                candidate
-                |> Option.bind joinedOrigin
-                |> Option.map (fun values ->
-                    values |> List.map (fun (source, mode) -> readSource source boundary.Path, mode))
+                match candidate with
+                | Some argument when kind = TransferOrigin && not (mayCarryRelation Set.empty argument.Type) -> Some []
+                | _ ->
+                    candidate
+                    |> Option.bind joinedOrigin
+                    |> Option.map (fun values ->
+                        values |> List.map (fun (source, mode) -> readSource source boundary.Path, mode))
 
             let exact =
                 InferredBorrowOrigin.resultOrigins signature relations
@@ -1603,7 +1610,7 @@ module internal MirRelationInference =
                             | Some(sources, kind) ->
                                 sources
                                 |> List.map (fun source ->
-                                    boundaryOrigins source
+                                    boundaryOrigins kind source
                                     |> Option.map (
                                         List.map (fun (place, original) ->
                                             place, InferredBorrowOrigin.through kind original)

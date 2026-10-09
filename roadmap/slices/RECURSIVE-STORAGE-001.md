@@ -127,9 +127,15 @@ records the cells and runs.
   fails closed with the backend limit `LLVM003 reclaim routine requested for an
   obligation-carrying recursive component` instead of an assertion.
 - **A21 spelling (appendix R5).** The moving spelling of a Box payload taken
-  from a field of a taken struct is `if node.Next is .Some(take b)`; the
-  non-moving `is .Some(b)` binds a BA10 field alias, which `Box.IntoInner`
-  rejects with SEM207.
+  from a field of a taken struct is `if node.Next is .Some(take b)` when the
+  struct's other fields own no storage (a field leaves only with its
+  single-field owner); the non-moving `is .Some(b)` binds a BA10 field alias,
+  which `Box.IntoInner` rejects with SEM207. A node with another
+  storage-owning field rejects the field spelling (SEM207, ERA1 final review
+  s5-F5c, limitation) and uses the whole-owner pattern
+  `if node is Node { Data: take d, Next: .Some(take b) }`
+  (cells `fail/recursive-storage/is-take-field-storage-sibling`,
+  `run/recursive-storage/destructure-node-take-next`).
 - **Ledger disposition.** DERIVE-001's row landed in the ERA1 integration as
   `lang.derive` (its spec named it `lang.compiler-known-derive`); the recursive
   derive evidence stays bound to `lang.recursive-storage`, where this slice

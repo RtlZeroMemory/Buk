@@ -1,0 +1,73 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 S4: derived Eq and Ord of a wide union (32 cases) order by case index first, then
+// by the payload of one same-case pair; the generator emits one tag comparison and one
+// same-case match, linear in the case count (it was one N x N match before).
+module Main;
+import Std.Kernel.{Eq, Ord, Ordering};
+
+@derive(Eq, Ord)
+struct Pair { A: i32; B: i32; }
+
+@derive(Eq, Ord)
+union Wide
+{
+    C0,
+    C1(i32),
+    C2(i32, bool),
+    C3(Pair),
+    C4,
+    C5(i32),
+    C6(i32, bool),
+    C7(Pair),
+    C8,
+    C9(i32),
+    C10(i32, bool),
+    C11(Pair),
+    C12,
+    C13(i32),
+    C14(i32, bool),
+    C15(Pair),
+    C16,
+    C17(i32),
+    C18(i32, bool),
+    C19(Pair),
+    C20,
+    C21(i32),
+    C22(i32, bool),
+    C23(Pair),
+    C24,
+    C25(i32),
+    C26(i32, bool),
+    C27(Pair),
+    C28,
+    C29(i32),
+    C30(i32, bool),
+    C31(Pair)
+}
+
+export func Main(): i32
+{
+    let low: Wide = .C3(Pair { A: 1, B: 2 });
+    let lowCopy: Wide = .C3(Pair { A: 1, B: 2 });
+    let lowLater: Wide = .C3(Pair { A: 1, B: 3 });
+    let high: Wide = .C17(5);
+    let higher: Wide = .C17(6);
+    let higherCopy: Wide = .C17(6);
+    let pairFalse: Wide = .C18(6, false);
+    let pairTrue: Wide = .C18(6, true);
+    let first: Wide = .C0;
+    let firstCopy: Wide = .C0;
+    let empty: Wide = .C28;
+    let last: Wide = .C31(Pair { A: 0, B: 0 });
+    var score = 0;
+    if low < high and high > low { score = score + 5; }
+    if high < higher and higher == higherCopy and high != higher { score = score + 5; }
+    if pairTrue != higher and pairFalse < pairTrue and higher < pairFalse { score = score + 5; }
+    if lowCopy == low and lowLater > low and lowLater < high { score = score + 5; }
+    if first == firstCopy and first < last and empty != first and empty < last { score = score + 5; }
+    score = score + match last.Compare(first) { .Greater => 7, _ => 0, };
+    score = score + match first.Compare(firstCopy) { .Equal => 10, _ => 0, };
+    return score;
+}

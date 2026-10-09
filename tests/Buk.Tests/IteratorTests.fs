@@ -346,7 +346,8 @@ export func Main(): i32
 """
             )
 
-        Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Semantic)
+        // The deleted selection is an unknown generic argument name (SEM229, ERA1 final review s4-F7).
+        Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM229")
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``deleted explicit Collect Error selection no longer binds``() =
@@ -363,7 +364,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 """
             )
 
-        Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Category = DiagnosticCategory.Semantic)
+        Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM229")
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MapIterator has no output Error parameter``() =

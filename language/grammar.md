@@ -10,8 +10,10 @@ Function and statement control bodies keep explicit statements and returns.
 Statement-position match/catch arm blocks contain ordinary statements and no
 tail expression; a live arm falls through as Unit. Empty product expressions
 `Name {}` are admitted by grammar context. At the outer level of a control
-header, empty braces belong to the control body; nested call arguments and
-parenthesized expressions admit empty products. Identifier capitalization and
+header, empty braces belong to the control body; an expression inside its own
+delimiters admits empty products: call arguments, parenthesized and tuple
+expressions, array and repeat literal elements, field values, interpolation
+holes and an unsafe value body. Identifier capitalization and
 name resolution do not decide that parse.
 
 The current scalar-constant implementation admits `[export] const Name [: Type]

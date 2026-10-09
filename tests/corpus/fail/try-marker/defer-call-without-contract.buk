@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM127 @ 11:21
+// FR1 S1: a defer action in a body without a failure contract cannot propagate, so an
+// unmarked failing call in it is SEM127 (TryMarkerTests checks that no CAN019 is offered).
+module Main;
+enum ReadError { Bad }
+func Read(): i32 fails ReadError { fail ReadError.Bad; }
+
+export func Main(): i32
+{
+    defer { let x = Read(); }
+    return 42;
+}

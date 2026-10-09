@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM015 @ 17:17
+// D15, FR1 S6: at the outer level of a control header empty braces belong to the control
+// body, whatever the name before them: `if value == Empty {} { ... }` compares with the
+// name `Empty` and takes `{}` as the body, so it is rejected (run twin:
+// run/control/empty-products-array-header.buk).
+module Main;
+import Std.Kernel.{Eq};
+
+@derive(Eq)
+struct Empty {}
+
+export func Main(): i32
+{
+    let value = Empty {};
+    if value == Empty {} { return 42; }
+    return 0;
+}

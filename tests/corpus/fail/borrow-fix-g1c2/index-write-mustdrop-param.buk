@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM170
-// Mirror of tests/borrow-matrix/g1c2/index-write-mustdrop-param.buk (G1C2).
+// Derived from tests/borrow-matrix/g1c2/index-write-mustdrop-param.buk (G1C2), not a mirror.
 // IE-31 root (HIR046 before): an indexed write may panic (bounds) while a MustDrop Take
 // parameter is still owned; the binder now reports the write's Panic edge as it does a read.
 // BA13: a constant in-bounds index is panic-free, so this negative uses a runtime index.

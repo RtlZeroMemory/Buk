@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM383
-// expect-error: SEM383
+// expect-error: SEM383 @ 8:2
+// FR1 S8: the overlapping pair is one error naming both cases (ComparisonTests checks the text).
 module Main;
 import Std.Kernel.{From};
 type Number = i32;

@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM127 @ 8:91
+// FR1 S1: a body without a failure contract cannot propagate, so an unmarked failing
+// call is SEM127 (handle it with catch or attempt), not SEM416 with a `try` fix that would
+// only lead to SEM127 (TryMarkerTests checks that no CAN019 is offered).
+module Main;
+enum ReadError { Bad }
+func Read(): i32 fails ReadError { fail ReadError.Bad; } export func Main(): i32 { return Read(); }

@@ -76,6 +76,35 @@ type SourceSyntaxTests() =
 
         Assert.Empty identity.Diagnostics
 
+    // D15, FR1 S6: an empty product nested in an array or repeat literal, an unsafe value
+    // body or a field value is inside its own delimiters, so a control header admits it (one
+    // grammar-context owner); empty braces at the header's outer level stay the control
+    // body (the corpus twin fail/control/empty-product-header-brace.buk).
+    [<Theory; Trait("Category", "SourceSyntax")>]
+    [<InlineData("if [Empty {}][0] == x { }", 1)>]
+    [<InlineData("while [Empty {}; 2][1] == x { }", 1)>]
+    [<InlineData("for item in [Empty {}, Empty {}] { }", 2)>]
+    [<InlineData("if unsafe \"probe\" { Empty {} } == x { }", 1)>]
+    [<InlineData("match [Wrap { Inner: Empty {} }][0] { _ => { }, };", 1)>]
+    member _.``empty products nested in delimiters parse inside a control header``(statement: string, count: int) =
+        let tree = Helpers.parse $"module Main; func Probe(x: Empty) {{ {statement} }}"
+
+        Assert.Empty tree.Diagnostics
+
+        let rec emptyProducts part =
+            match part with
+            | SyntaxPart.Expression value ->
+                let own =
+                    match value with
+                    | ProductExpression(NameExpression name, [], _) when name.Text = "Empty" -> 1
+                    | _ -> 0
+
+                own + (SyntaxParts.expression value |> List.sumBy emptyProducts)
+            | SyntaxPart.Statement value -> SyntaxParts.statement value |> List.sumBy emptyProducts
+
+        let statement = Assert.Single tree.Functions.Head.Body
+        Assert.Equal(count, emptyProducts (SyntaxPart.Statement statement))
+
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``negated is and empty else remain explicit in syntax``() =
         let parse body =

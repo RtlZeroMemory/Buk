@@ -150,8 +150,9 @@ export func Main(): i32 {
             |> Binding.bindModule context
             |> Helpers.get
 
+        // A36 (ruling FR1 D4): source is lowered through the production HIR route.
         let hir =
-            Hir.lower { Module = bound; Main = None }
+            Helpers.lowerHir { Module = bound; Main = None }
             |> Hir.verifyLibrary builtins
             |> Helpers.get
 

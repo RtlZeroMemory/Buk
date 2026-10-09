@@ -5079,6 +5079,7 @@ module internal BodyBinding =
                         description
                         failureType
                         (bodyState.HandlingFailure || bodyState.PropagationAllowed)
+                        (bodyState.BodyIsCleanup || bodyState.InDeferActions)
                         bodyState.CaptureFailure
                         bodyState.AmbientFailureType
                         (Map.tryFind NeverType authenticatedTypes)
@@ -7200,6 +7201,8 @@ module internal BodyBinding =
                                         (BoundPropagate conversion)))
                 | CatchExpression(operandSyntax, arms, _) ->
                     let outer = localNames ()
+                    // Whether a `try` around this catch already marks its propagation (CAN001).
+                    let marked = bodyState.PropagationAllowed
 
                     // The operand's success value and the handler arms are one result join
                     // (delayed integer defaulting). When the operand has no type of its own
@@ -7338,6 +7341,7 @@ module internal BodyBinding =
                                         "partial catch"
                                         (Some residual)
                                         (bodyState.HandlingFailure || bodyState.PropagationAllowed)
+                                        (bodyState.BodyIsCleanup || bodyState.InDeferActions)
                                         bodyState.CaptureFailure
                                         bodyState.AmbientFailureType
                                         (Map.tryFind NeverType authenticatedTypes)
@@ -7393,6 +7397,7 @@ module internal BodyBinding =
                                         bodyTree
                                         bodyState.AmbientFailureType
                                         header.Name
+                                        marked
                                         operandSyntax
                                         range
                                         errorLocal
@@ -12392,23 +12397,16 @@ module internal BodyBinding =
                             )
 
                             None
-                        | _ when isStorageOwnerRoot value.Type ->
-                            bodyState.Errors.Add(
-                                diagnostic
-                                    "SEM149"
-                                    bodyTree
-                                    range
-                                    $"result of type '{describeType value.Type}' owns storage and cannot be discarded: bind it with an owning `let` in the function's top-level scope"
-                            )
+                        // The advice names the spellings that reclaim the value (K58, FR1 S7).
+                        | _ when isStorageOwnerRoot value.Type || ownsNestedStorage value.Type ->
+                            let owns = if isStorageOwnerRoot value.Type then "owns" else "holds"
 
-                            None
-                        | _ when ownsNestedStorage value.Type ->
                             bodyState.Errors.Add(
                                 diagnostic
                                     "SEM149"
                                     bodyTree
                                     range
-                                    $"result of type '{describeType value.Type}' holds storage and requires an owning binding"
+                                    $"result of type '{describeType value.Type}' {owns} storage, which an expression statement cannot drop: discard it with `_ =`, bind it with an owning `let`, or pass it on with `take`"
                             )
 
                             None
@@ -12907,7 +12905,10 @@ module internal BodyBinding =
                     let beforeActions = availability outerNames
                     let beforeUses = bodyState.ArmedUses
                     let beforeErrors = bodyState.Errors.Count
+                    let outerDefer = bodyState.InDeferActions
+                    bodyState.InDeferActions <- true
                     let boundActions = bindNestedStatements loopDepth actions
+                    bodyState.InDeferActions <- outerDefer
                     let actionsFailed = bodyState.Errors.Count > beforeErrors
 
                     let demands =

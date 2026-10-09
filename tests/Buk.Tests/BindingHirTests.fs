@@ -637,10 +637,12 @@ type BindingHirTests() =
     [<InlineData("var box = try Box[i32].Create(42); let other = box;",
                  "binding a 'Box[i32]' from a local would make a second owner of its storage: keep using the original local, or pass it on with `take` as a call argument")>]
     [<InlineData("try Box[i32].Create(42);",
-                 "result of type 'Box[i32]' owns storage and cannot be discarded: bind it with an owning `let` in the function's top-level scope")>]
+                 "result of type 'Box[i32]' owns storage, which an expression statement cannot drop: discard it with `_ =`, bind it with an owning `let`, or pass it on with `take`")>]
+    [<InlineData("if true { try Hold.Make(); }",
+                 "result of type 'Hold' holds storage, which an expression statement cannot drop: discard it with `_ =`, bind it with an owning `let`, or pass it on with `take`")>]
     member _.``SEM149 names the storage owner and an admitted spelling``(statements: string, message: string) =
         match
-            $"module Main; func Run(in storage: Allocator): i32 fails AllocError {{ {statements} return 1; }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 1, }}; }}"
+            $"module Main; struct Hold {{ Items: List[i32]; func Make(in storage: Allocator): Hold fails AllocError {{ return Hold {{ Items: try List[i32].Create(1) }}; }} }} func Run(in storage: Allocator): i32 fails AllocError {{ {statements} return 1; }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 1, }}; }}"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
         with

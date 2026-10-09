@@ -2021,8 +2021,16 @@ module Parser =
 
         and parseExpression () = parseCatch ()
 
-        and parseExpressionInContext allowEmptyProduct =
-            withEmptyProductContext allowEmptyProduct parseExpression
+        // The grammar context of an empty product `Name {}` (D15, FR1 S6) has one owner:
+        // an expression at the outer level of a control header leaves empty braces to the
+        // control body (parseHeaderExpression); an expression inside delimiters (call
+        // arguments, parentheses and tuples, array and repeat literals, field values,
+        // interpolation holes, an unsafe body) admits them again (parseDelimitedExpression).
+        and parseHeaderExpression () =
+            withEmptyProductContext false parseExpression
+
+        and parseDelimitedExpression () =
+            withEmptyProductContext true parseExpression
 
         // A brace-delimited arm list or block ends any control-header context: an
         // empty product `Name {}` is admitted again inside it.
@@ -2423,7 +2431,7 @@ module Parser =
                     while not (at RightBrace) && not (at EndOfFile) do
                         let name = expect "SYN023" Identifier "expected field name"
                         expect "SYN024" Colon "expected ':' after field name" |> ignore
-                        fields.Add(name, parseExpression ())
+                        fields.Add(name, parseDelimitedExpression ())
 
                         if at Comma then
                             advance () |> ignore
@@ -2712,9 +2720,9 @@ module Parser =
                             let argumentStart = (current ()).Range.Start
                             let label = advance ()
                             advance () |> ignore
-                            LabeledExpression(label, parseExpressionInContext true, rangeFrom argumentStart)
+                            LabeledExpression(label, parseDelimitedExpression (), rangeFrom argumentStart)
                         else
-                            parseExpressionInContext true
+                            parseDelimitedExpression ()
 
                     if not (at RightParen) then
                         arguments.Add(parseArgument ())
@@ -2756,7 +2764,7 @@ module Parser =
                         while not (at RightBrace) && not (at EndOfFile) do
                             let name = expect "SYN023" Identifier "expected field name"
                             expect "SYN024" Colon "expected ':' after field name" |> ignore
-                            fields.Add(name, parseExpressionInContext true)
+                            fields.Add(name, parseDelimitedExpression ())
 
                             if at Comma then
                                 advance () |> ignore
@@ -2867,7 +2875,7 @@ module Parser =
 
                                 InvalidExpression range
                             else
-                                parseExpression ()
+                                parseDelimitedExpression ()
 
                         let spec = if at InterpolationSpec then Some(advance ()) else None
 
@@ -2930,18 +2938,18 @@ module Parser =
                 let start = (advance ()).Range.Start
                 let reason = expect "SYN094" String "expected unsafe reason string"
                 expect "SYN095" LeftBrace "expected '{' after unsafe reason" |> ignore
-                let value = parseExpression ()
+                let value = parseDelimitedExpression ()
                 expect "SYN096" RightBrace "expected '}' after unsafe expression" |> ignore
                 UnsafeExpression(reason, value, rangeFrom start)
             | MatchKeyword ->
                 let start = (advance ()).Range.Start
-                let subject = parseExpressionInContext false
+                let subject = parseHeaderExpression ()
                 expect "SYN036" LeftBrace "expected '{' after match subject" |> ignore
                 MatchExpression(subject, parseMatchArms "SYN039" "expected '}' after match", rangeFrom start)
             | IfKeyword -> parseValueIf ()
             | LeftParen ->
                 let start = (advance ()).Range.Start
-                let first = parseExpressionInContext true
+                let first = parseDelimitedExpression ()
 
                 if at Comma then
                     let values = ResizeArray<ExpressionSyntax>()
@@ -2951,7 +2959,7 @@ module Parser =
                         advance () |> ignore
 
                         if not (at RightParen) then
-                            values.Add(parseExpressionInContext true)
+                            values.Add(parseDelimitedExpression ())
 
                     if values.Count < 2 then
                         diagnostics.Add
@@ -3024,11 +3032,11 @@ module Parser =
                     advance () |> ignore
                     FixedArrayExpression([], rangeFrom start)
                 else
-                    let first = parseExpression ()
+                    let first = parseDelimitedExpression ()
 
                     if at Semicolon then
                         advance () |> ignore
-                        let length = parseExpression ()
+                        let length = parseDelimitedExpression ()
 
                         expect "SYN080" RightBracket "expected ']' after fixed-array repeat literal"
                         |> ignore
@@ -3042,7 +3050,7 @@ module Parser =
                             advance () |> ignore
 
                             if not (at RightBracket) then
-                                values.Add(parseExpression ())
+                                values.Add(parseDelimitedExpression ())
 
                         expect "SYN081" RightBracket "expected ']' after fixed-array literal" |> ignore
                         FixedArrayExpression(values |> Seq.toList, rangeFrom start)
@@ -3062,7 +3070,7 @@ module Parser =
         and parseValueIf () =
             let token = advance ()
             let start = token.Range.Start
-            let condition = parseExpressionInContext false
+            let condition = parseHeaderExpression ()
             let yes = parseArmBlock ()
 
             let no =
@@ -3243,7 +3251,7 @@ module Parser =
             advance () |> ignore
             let pattern = parsePattern ()
             expect "SYN082" InKeyword "expected 'in' after for pattern" |> ignore
-            let source = parseExpressionInContext false
+            let source = parseHeaderExpression ()
             ForStatement(pattern, source, parseBlock (), tryMarked, rangeFrom start)
 
         and parseAwaitFor tryMarked start =
@@ -3251,7 +3259,7 @@ module Parser =
             advance () |> ignore
             let pattern = parsePattern ()
             expect "SYN042" InKeyword "expected 'in' after await-for pattern" |> ignore
-            let source = parseExpressionInContext false
+            let source = parseHeaderExpression ()
             AwaitForStatement(pattern, source, parseBlock (), tryMarked, rangeFrom start)
 
         and parseStatement () =
@@ -3354,7 +3362,7 @@ module Parser =
             | IfKeyword when blockTailAllowed && valueIfTail () -> ExpressionStatement(blockTail.Value, rangeFrom start)
             | IfKeyword ->
                 advance () |> ignore
-                let condition = parseExpressionInContext false
+                let condition = parseHeaderExpression ()
                 let whenTrue = parseBlock ()
 
                 let hasElse, whenFalse =
@@ -3371,7 +3379,7 @@ module Parser =
                 IfStatement(condition, whenTrue, whenFalse, hasElse, rangeFrom start)
             | WhileKeyword ->
                 advance () |> ignore
-                let condition = parseExpressionInContext false
+                let condition = parseHeaderExpression ()
                 WhileStatement(condition, parseBlock (), rangeFrom start)
             | ForKeyword -> parseFor false start
             | AwaitKeyword when kindAt (position + 1) = Some ForKeyword -> parseAwaitFor false start

@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// D15, FR1 S6: an empty product inside an array or repeat literal or a field value is
+// nested in its own delimiters, so a control header admits it; only empty braces at the
+// header's outer level belong to the control body (fail twin:
+// fail/control/empty-product-header-brace.buk).
+module Main;
+import Std.Kernel.{Eq};
+
+@derive(Eq)
+struct Empty {}
+struct Wrap { Inner: Empty; Count: i32; }
+
+export func Main(): i32
+{
+    var total = 0;
+    if [Empty {}][0] == [Empty {}, Empty {}][1] { total = total + 10; }
+    while total < 20 and [Empty {}; 2][1] == [Empty {}][0] { total = total + 10; }
+    if [Wrap { Inner: Empty {}, Count: 12 }][0].Count == 12 { total = total + 12; }
+    match [Wrap { Inner: Empty {}, Count: 10 }][0].Count
+    {
+        10 => { total = total + 10; },
+        _ => { },
+    };
+    return total;
+}

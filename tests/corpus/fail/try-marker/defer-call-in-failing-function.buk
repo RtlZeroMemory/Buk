@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM168 @ 12:21
+// FR1 S1: a defer action may not fail even in a failing function (cleanup/defer
+// ceiling), so its unmarked failing call is SEM168, as the marked call is; SEM416 with a
+// `try` fix would only lead to SEM168 (TryMarkerTests checks that no CAN019 is offered).
+module Main;
+enum ReadError { Bad }
+func Read(): i32 fails ReadError { fail ReadError.Bad; }
+
+func Work(): i32 fails ReadError
+{
+    defer { let x = Read(); }
+    return 42;
+}
+
+export func Main(): i32 { return Work() catch { _ => 1, }; }

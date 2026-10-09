@@ -223,6 +223,21 @@ module internal CompilerDerivation =
             |> List.map (fun field ->
                 memberValue range self field.Name.Value.Text, memberValue range other field.Name.Value.Text)
 
+        // One `CaseTag<Name>: u32` constant per union case, its declaration index.
+        let caseTags () =
+            target.Cases
+            |> List.mapi (fun index case ->
+                ConstantStatement
+                    { Visibility = None
+                      Name = Some(token range ("CaseTag" + case.Name.Value.Text))
+                      Type = Some(namedType range "u32" [])
+                      Value =
+                        IntegerExpression(
+                            { token range (string index) with
+                                Kind = Integer }
+                        )
+                      Range = range })
+
         let body, constants =
             if target.Kind = StructDeclaration then
                 (match selector with
@@ -231,19 +246,7 @@ module internal CompilerDerivation =
                  | _ -> ordering range fields),
                 []
             elif selector = "Hash" then
-                let constants =
-                    target.Cases
-                    |> List.mapi (fun index case ->
-                        ConstantStatement
-                            { Visibility = None
-                              Name = Some(token range ("CaseTag" + case.Name.Value.Text))
-                              Type = Some(namedType range "u32" [])
-                              Value =
-                                IntegerExpression(
-                                    { token range (string index) with
-                                        Kind = Integer }
-                                )
-                              Range = range })
+                let constants = caseTags ()
 
                 let arms =
                     target.Cases
@@ -261,38 +264,80 @@ module internal CompilerDerivation =
 
                 MatchExpression(self, arms, range), constants
             else
+                // Linear in the case count (FR1 S4): Eq compares the payloads of one same-case
+                // pair and answers false for any other pair; Ord first orders the case tags
+                // (declaration index), so its payload match meets only same-case pairs.
+                let differentCase =
+                    if target.Cases.Length < 2 then
+                        []
+                    elif selector = "Eq" then
+                        [ arm
+                              range
+                              (WildcardPattern range)
+                              (BooleanExpression(
+                                  { token range "false" with
+                                      Kind = FalseKeyword },
+                                  false
+                              )) ]
+                    else
+                        [ arm range (WildcardPattern range) (caseValue range "Equal") ]
+
                 let arms =
                     target.Cases
-                    |> List.mapi (fun leftIndex case ->
+                    |> List.map (fun case ->
                         let pattern, left = casePattern range case "left"
+                        let otherPattern, right = casePattern range case "right"
 
-                        let matches =
-                            target.Cases
-                            |> List.mapi (fun rightIndex otherCase ->
-                                let otherPattern, right = casePattern range otherCase "right"
+                        let result =
+                            if selector = "Eq" then
+                                equality range (List.zip left right)
+                            else
+                                ordering range (List.zip left right)
 
-                                let result =
-                                    if leftIndex = rightIndex then
-                                        if selector = "Eq" then
-                                            equality range (List.zip left right)
-                                        else
-                                            ordering range (List.zip left right)
-                                    elif selector = "Eq" then
-                                        BooleanExpression(
-                                            { token range "false" with
-                                                Kind = FalseKeyword },
-                                            false
-                                        )
-                                    elif leftIndex < rightIndex then
-                                        caseValue range "Less"
-                                    else
-                                        caseValue range "Greater"
+                        arm
+                            range
+                            pattern
+                            (MatchExpression(other, arm range otherPattern result :: differentCase, range)))
 
-                                arm range otherPattern result)
+                let tagOf subject =
+                    MatchExpression(
+                        subject,
+                        target.Cases
+                        |> List.map (fun case ->
+                            arm
+                                range
+                                (CasePattern(
+                                    None,
+                                    case.Name |> Option.map (fun name -> { name with Range = range }),
+                                    case.Payload |> List.map (fun _ -> WildcardPattern range),
+                                    range
+                                ))
+                                (value range ("CaseTag" + case.Name.Value.Text))),
+                        range
+                    )
 
-                        arm range pattern (MatchExpression(other, matches, range)))
+                let tagOrder =
+                    if selector = "Eq" || target.Cases.Length < 2 then
+                        []
+                    else
+                        let tagType = Some(namedType range "u32" [])
 
-                MatchExpression(self, arms, range), []
+                        let returnWhen operator result =
+                            IfStatement(
+                                BinaryExpression(value range "selfTag", operator, value range "otherTag", range),
+                                [ ReturnStatement(Some(caseValue range result), range) ],
+                                [],
+                                false,
+                                range
+                            )
+
+                        caseTags ()
+                        @ [ BindingStatement(Immutable, Some(token range "selfTag"), tagType, tagOf self, range)
+                            BindingStatement(Immutable, Some(token range "otherTag"), tagType, tagOf other, range)
+                            returnWhen LessThan "Less"
+                            returnWhen GreaterThan "Greater" ]
+
+                MatchExpression(self, arms, range), tagOrder
 
         { GenericParameters = target.GenericParameters
           Target = owner

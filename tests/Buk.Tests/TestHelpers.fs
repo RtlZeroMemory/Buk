@@ -156,8 +156,9 @@ module internal Helpers =
     /// The production HIR route for a test program (A36): Buk.Compiler's ConsumerBinding.lowerHir,
     /// which completes the lowered HIR (each function application gets its own closure environment
     /// and the imported templates it uses), over an empty prepared import set, since a test
-    /// program has no dependencies. MIR-level tests lower through this (or the pipelines below),
-    /// never through a bare `Hir.lower`, so they verify the program a build verifies.
+    /// program has no dependencies. MIR-level tests that compile SOURCE use this or the helper
+    /// pipelines below, so they verify the program a build verifies; tests that forge HIR may use
+    /// a bare `Hir.lower` and say so (ruling FR1 D4).
     let lowerHir (program: ExecutableProgram) =
         let contracts: ImportedContractSet =
             { Contracts = []

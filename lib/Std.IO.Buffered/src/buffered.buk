@@ -138,7 +138,8 @@ func ReadSpace[R](change input: R, bytes: MutableSpan[u8], filled: usize): usize
 // The buffered remainder belongs to the input it was read from, so every
 // ReadLine call on one reader passes the same input. Lines are raw bytes with
 // no encoding check. LineReader is not an Iterator: a call after None or after
-// Reader(error) or Allocation(error) reads the input again.
+// a reader failure (R.Error) or an allocation failure (AllocError) reads the
+// input again.
 @move_only export opaque LineReader: LineState
 {
     export func Create(capacity: usize, in storage: Allocator): LineReader fails AllocError
