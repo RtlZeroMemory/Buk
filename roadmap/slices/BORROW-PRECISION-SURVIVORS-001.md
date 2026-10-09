@@ -65,3 +65,41 @@ downgraded assignment taints the earlier write.
   negatives above) pins it.
 - The borrow corpus, `Category=BorrowMatrixSample`, `Category=BorrowMatrix` and the
   PR69 291 F# rows show no other change.
+
+## Survivor 2: parametric transfer readings (FR1 B4-P1, REPAIR exception)
+
+ERA1 FR1 B4 made a coarse transfer contract land its sources' loans on the selected
+result part as a whole (`BorrowRecovery.recoverCoarseTransfer`), which fixed wrong code
+(a generic wrapper of a `take` input lost its loans) and is sound. A template
+application's contract is the EL1 reading of its substituted signature, which backs the
+whole result by every `take` input, so a part that holds only one input is also charged
+the others'. The PR69 tip accepted three such programs (and ran 42) through the loss B4
+fixed; they are SEM202 now (the s5 recheck at `4377f921`, `.buk/reviews/era1-integration-001/final/s5-adversarial-fr1e.md`).
+Verdict: REPAIR of the summary owner, a precision limitation that stays sound until then.
+
+Mechanism (required): a template body cannot make a value of a type parameter `X` out of
+an input whose type does not mention `X`, so a result part whose template type mentions
+only parameters `P` can carry only what the inputs mentioning one of `P` transfer, unless
+a bound other than Copy relates the parameters or two parameters are instantiated to one
+type. The narrowed reading must be the template's own contract (P3 on the symbolic
+body, with parameters as relation carriers), so that P7's check that each materialized
+body's inferred summary refines it still holds. The FR1 attempt that split the
+application contract at P3c (`MirSummaryScheduler.applicationRelations`) was withdrawn:
+an instance body that returns a whole `Option[T]` field (`Bag[T].Take`: inferred
+`result <- self.Item`) does not structurally refine a per-case split (`result.Some <- self`,
+MIR062), and an instance that forwards to a coarse callee would infer a whole-result
+relation no split contract admits. The same attempt found that carrier forwarding
+(`BorrowForwarding`) grows a carrier path that leaves its root's type on every turn of
+a loop through a precise and a coarse transfer (`o = Give(take h); h = Back(take o, ..)`
+hung); the narrowed reading needs a typed-prefix cut of such carriers beside the
+recursion cut.
+
+| Case | Today | Acceptance |
+| --- | --- | --- |
+| `fail/relation-completion/parametric-tuple-swap-part-coarse` (s5 g1ok) | SEM202 (precision limitation, sound) | run, exit 42 |
+| `fail/relation-completion/parametric-tuple-swap-fresh-part-coarse` (s5 g9) | SEM202 | run, exit 42 |
+| `fail/relation-completion/parametric-method-part-coarse` (s5 g6ok) | SEM202 | run, exit 42 |
+| `parametric-{tuple-swap-part,pair-first,two-right,method-into,method-part,swap-generic-and-concrete,wrap-across-await}-outlived` (s5 g1, g2, g4, g5, g6, h2, aw3) and every `generic-*-wrap-take-*` cell of B4 | SEM202 / 42 | unchanged |
+| `Give2[Holder, Holder]` (both parameters one type) | SEM202 | SEM202 (ambiguous: stays whole) |
+| the `b4_loop` shape (`relation-completion/generic-wrap-take-loop-*`) | SEM202 / 42 | unchanged, and the check ends |
+
