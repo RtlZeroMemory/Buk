@@ -51,6 +51,9 @@ module internal FactProducerGateAllowlist =
     let private accepts =
         "open: an unlisted form is accepted (true, Ok, not invalid, or an unchanged state) without the check the named forms get"
 
+    let private failSafe =
+        "closed: an unlisted form names no place or known case, so it proves no empty case and an update that needs the evidence is rejected (SEM203, HIR044)"
+
     let private successors =
         "open: re-lists terminator successors instead of using MirTerminator.successors; a new terminator would have none"
 
@@ -345,6 +348,10 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (binding "BoundFlow")
             [ "changedReceiver", 1, absent
+              "emptyCasePlace", 1, failSafe
+              "constructedCase", 1, failSafe
+              "unprovenEmptyCaseUpdates/effects", 1, delegates
+              "unprovenEmptyCaseUpdates/refine", 1, delegates
               "freshProjection/root", 1, rejects
               "placeRoot", 1, absent
               "throughIndex", 1, absent
@@ -403,7 +410,8 @@ module internal FactProducerGateAllowlist =
               "verifyEmptyCaseUpdatesWithFacts/effects", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/refine", 1, delegates
               "verifyEmptyCaseUpdatesWithFacts/sequence/next/storedType", 1, fallsBack
-              "verifyEmptyCaseUpdatesWithFacts/sequence/next", 2, accepts
+              "verifyEmptyCaseUpdatesWithFacts/sequence/next", 1, accepts
+              "constructedCase", 1, failSafe
               "hasCapturedExit", 1, absent
               "ownershipExpressionWithFacts/propagates", 1, absent
               "ownershipExpressionWithFacts/mayPanic", 1, delegates
@@ -733,7 +741,6 @@ module internal FactProducerGateAllowlist =
         @ oversizedIn
             (hir "HirOwnershipVerification")
             [ "verifyEmptyCaseUpdatesWithFacts/sequence"
-              "verifyEmptyCaseUpdatesWithFacts/sequence/next"
               "ownershipExpressionCoreWithFacts"
               "verifyCleanupExpressionCoreWithFacts"
               "verifyCleanupStatementsWithFacts/next"

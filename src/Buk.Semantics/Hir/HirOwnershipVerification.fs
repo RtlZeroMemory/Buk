@@ -63,6 +63,30 @@ module internal HirOwnershipVerification =
             | HirCallable contract -> contract.Invocation <> Look
             | _ -> false)
 
+    // The case a field update stores, when its value is a constructed (and transferred) case.
+    let rec private constructedCase (value: HirExpression) =
+        match value.Kind with
+        | HirSumCase(_, caseId, _) -> Some caseId
+        | HirTransfer(_, _, nested) -> constructedCase nested
+        | _ -> None
+
+    // Each arm of a match (a value `if`'s two included) starts from the facts after the
+    // subject, never from another arm's (FR1 C10); the facts of the arms that continue are
+    // joined, and a match no arm continues from leaves none.
+    let private armFacts effects after (arms: HirMatchArm list) =
+        arms
+        |> List.choose (fun arm ->
+            let guarded = arm.Condition |> Option.fold effects after
+            let reached = effects guarded arm.Value
+
+            if HirFacts.expressionStops arm.Value then
+                None
+            else
+                Some reached)
+        |> function
+            | [] -> Set.empty
+            | first :: rest -> List.fold Set.intersect first rest
+
     let verifyEmptyCaseUpdatesWithFacts (context: HirBodyVerificationContext) statements =
         let builtins = context.Builtins
         let exactCleanupOwners = context.ExactCleanupOwners
@@ -106,22 +130,7 @@ module internal HirOwnershipVerification =
                     after
                 else
                     Set.intersect after (effects after handler)
-            // Each arm (a value `if`'s two included) starts from the facts after the subject,
-            // never from another arm's (FR1 C10); the arms that continue are joined.
-            | HirMatch(subject, _, arms, _) ->
-                let after = effects facts subject
-
-                let reached =
-                    arms
-                    |> List.choose (fun arm ->
-                        let guarded = arm.Condition |> Option.fold effects after
-                        let armFacts = effects guarded arm.Value
-
-                        if expressionStops arm.Value then None else Some armFacts)
-
-                match reached with
-                | [] -> Set.empty
-                | first :: rest -> List.fold Set.intersect first rest
+            | HirMatch(subject, _, arms, _) -> armFacts effects (effects facts subject) arms
             | HirPass(_, Change, _, _, _) -> Set.empty
             | HirPass(_, Take, true, _, changed)
             | HirTransfer(true, _, changed) ->
@@ -184,13 +193,6 @@ module internal HirOwnershipVerification =
                                 destination
                                 |> Option.map (fun (local, _) -> invalidate local after)
                                 |> Option.defaultValue Set.empty
-
-                            // A transferred constructed case is the field's new case.
-                            let rec constructedCase (value: HirExpression) =
-                                match value.Kind with
-                                | HirSumCase(_, caseId, _) -> Some caseId
-                                | HirTransfer(_, _, nested) -> constructedCase nested
-                                | _ -> None
 
                             match destination, constructedCase value with
                             | Some destination, Some caseId -> Ok(Some(Set.add (destination, caseId) updated))
