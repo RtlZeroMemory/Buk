@@ -1,0 +1,32 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 20:5
+// FR1 B3 (pre-existing on main 04d83eac): SmallList.Add's terminator takes `h`, so on the rejection edge
+// the Rejected value is read after that move. Recovery found no reaching definition (unknown) and made the
+// load its own origin, which loan issue ignores for the mutable `keep`; the program was accepted and read
+// a dead slot (exit 1). The unknown arm now also follows the definitions the local held before the move
+// (BorrowRecovery.recoverLoadedLocal), so `keep` keeps `a`'s loan.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    var list = SmallList[Holder, 1].Create();
+    list.Add(take Holder { S: z.AsSpan() }) catch { _ => trap, };
+    {
+        let a: [u8; 4] = [1; 4];
+        let h = Holder { S: a.AsSpan() };
+        let result = attempt list.Add(take h);
+        match result
+        {
+            .Ok(_) => { },
+            .Err(error) => { keep = match error { Rejected { Value: v, Error: _ } => v, }; },
+        };
+    }
+    let c = Clob();
+    return i32.From(Head(keep.S)) + c - 7;
+}

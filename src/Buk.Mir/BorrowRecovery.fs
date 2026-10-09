@@ -811,6 +811,28 @@ module internal BorrowRecovery =
             result
 
 
+    // The reaching stores of a place read through the local's moves: the value its
+    // descriptor held before a retiring transfer (FR1 B3, an unknown reaching definition).
+    let internal storesReachingThroughMoves
+        (context: BorrowRecoveryFacts)
+        (graph: BorrowStoreGraph)
+        at
+        local
+        selection
+        =
+        let isParameter local =
+            graph.FunctionBody.Parameters
+            |> List.exists (fun parameter -> parameter.LocalId = local)
+
+        MirStoreRecovery.reachingThroughMoves
+            graph.Shape
+            isParameter
+            (storeChangedAt context graph local)
+            (callbackReplaces context graph local selection)
+            at
+            local
+            selection
+
     // Retained calls and indirect writes are mutation occurrences of the same
     // carrier, even when they have no physical definition of its descriptor.
     let internal storesReachingWithEntries recovery (graph: BorrowStoreGraph) entered at local selection =
@@ -2162,6 +2184,22 @@ module internal BorrowRecovery =
         | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
             let definitions, unknown, incoming, mutations, _ =
                 storesReaching recovery.Graph at local selection
+
+            // An unknown reaching definition keeps every loan that reaches the loaded place
+            // (FR1 B3). A path that meets a move of the local before any definition (a
+            // container's rejected value, read on the rejection edge after the terminator
+            // that took it) also follows the definitions the local held before that move, so
+            // their loans stay; the load stays an origin for what no definition names.
+            let definitions =
+                if unknown then
+                    let moved, _, _, _, _ =
+                        storesReachingThroughMoves context recovery.Graph at local selection
+
+                    definitions
+                    @ (moved
+                       |> List.filter (fun definition -> not (List.contains definition definitions)))
+                else
+                    definitions
 
             if unknown then
                 found.Add(value, prefix, selection, recoveredAt fallback (Some at))

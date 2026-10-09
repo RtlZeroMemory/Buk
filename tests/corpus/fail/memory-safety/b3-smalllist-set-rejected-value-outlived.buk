@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 17:5
+// FR1 B3 sibling (same arm): SmallList.Set's terminator takes the value too; an out-of-bounds Set hands it
+// back on the rejection edge, read after the move (it was accepted, exit 1).
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    var list = SmallList[Holder, 1].Create();
+    {
+        let a: [u8; 4] = [1; 4];
+        let h = Holder { S: a.AsSpan() };
+        let result = attempt list.Set(3, take h);
+        match result
+        {
+            .Ok(old) => { keep = old; },
+            .Err(error) => { keep = match error { Rejected { Value: v, Error: _ } => v, }; },
+        };
+    }
+    let c = Clob();
+    return i32.From(Head(keep.S)) + c - 7;
+}
