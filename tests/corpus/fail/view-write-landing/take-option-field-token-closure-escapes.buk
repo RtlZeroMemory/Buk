@@ -1,0 +1,31 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 20:90
+// FR1 B1-R1 (s5 recheck of bf67efc7, e8o): the e8 closure case behind an Option: a capturing closure stored through an
+// Option-wrapped token of a `take` parameter keeps its environment in the callee's frame (SEM351). Before the
+// fix the caller ran the closure's freed environment and crashed (segmentation fault, exit 139).
+module Main;
+type Work = func take(): i32;
+struct H { W: Work; }
+struct VH { V: Option[MutView[H]]; }
+func Sum(take xs: List[i32]): i32 { let s = xs.AsSpan(); return s[0] + s[1]; }
+func Make(a: i32, in storage: Allocator): List[i32]
+{
+    var xs = List[i32].Create(2) catch { _ => trap, };
+    xs.AddReserved(a);
+    xs.AddReserved(2);
+    return xs;
+}
+func Clobber(a: i32, b: i32, c: i32): i32 { var q: [i32; 32] = [a; 32]; q[3] = b + c; return q[3] - b - c + q[5] - a; }
+func PutV(take vh: VH, in storage: Allocator) { let xs = Make(40); if vh.V is .Some(x) { x.Set(H { W: [take xs] || Sum(take xs) }); } }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [H; 1] = [H { W: || 0 }];
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        PutV(take VH { V: .Some(v) });
+    }
+    let z = Clobber(1, 2, 3);
+    return 42;
+}

@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 B1-R valid twin of the r3vr cell: the stored span's array outlives every read of `arr`, and
+// the read sees the written value.
+module Main;
+struct Holder { S: Span[u8]; }
+struct RN { V: MutView[Holder]; Next: Option[Box[RN]]; }
+struct NN { V: MutView[Holder]; Next: Option[Box[i32]]; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    let a: [u8; 4] = [42; 4];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let tail = Box[RN].Create(RN { V: v, Next: .None }) catch { _ => trap, };
+        let node = tail.IntoInner();
+        match node { RN { V: vv, Next: nx } => { vv.Set(take Holder { S: a.AsSpan() }); }, };
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

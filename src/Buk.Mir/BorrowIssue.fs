@@ -236,10 +236,18 @@ module internal BorrowIssue =
                       | Some(capture, _, _) -> yield destination, capture
                       | None -> () ]
 
-    // The places a value stored into an exclusive view place stands for: what a write
-    // token it holds views (a checked element index or another exclusive compiler-known
-    // view of a place stands for that place, a borrowing call's result for each argument
-    // place the callee's exclusive result relation names), followed below a path (FR1 B1).
+    // What a write token at a path of a value views: the one place walk of FR1 B1 (and
+    // its rechecks B1-R1, B1-R2). A value that names a place (a local; a field, element
+    // or tuple projection; a case payload over any place) stands for that place below the
+    // path, which viewedSteps resolves through the place's own definitions; a projection
+    // of a value that names no place narrows that value's views. A constructed struct,
+    // tuple, array or case value selects its field, element or payload. A Box's moved-out
+    // payload (IntoInner, an operation that preserves its operand's payload dependencies,
+    // BOX-TAKE-PAYLOAD-001) and a result its call's transfer contract backs (Box.Create's
+    // payload) continue in the operand or argument at the matching path. A checked element
+    // index or another exclusive compiler-known view of a place stands for that place (the
+    // whole array, for an element), and a borrowing call's result for each argument place
+    // its exclusive result relation names.
     let private valueViews (origins: BorrowOriginFacts) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
@@ -268,99 +276,153 @@ module internal BorrowIssue =
                     | _ -> [])
             | None -> []
 
-        let rec viewed (value: MirValue) =
+        // The argument a call's transfer contract backs a result path with, and the path
+        // inside it that matches `projections`.
+        let transferred (value: MirValue) projections =
+            resolvedCall origins value
+            |> Option.map resultTransfers
+            |> Option.defaultValue []
+            |> List.choose (fun (target, source, argument) ->
+                match
+                    appendProjections typeDefinitions value.Type target.Path [],
+                    appendProjections typeDefinitions argument.Type source.Path []
+                with
+                | Some resultPath, Some argumentPath when startsWith resultPath projections ->
+                    Some(argumentPath @ List.skip resultPath.Length projections, argument)
+                | _ -> None)
+
+        // The operand an operation keeps the payload dependencies of (a Box's IntoInner).
+        let payloadOperand (value: MirValue) =
+            MirOperation.valueClassification typeDefinitions value
+            |> Option.filter (fun usage ->
+                usage.Classification.Backing
+                |> Option.exists (fun backing ->
+                    backing.PreservePayloadDependencies
+                    && backing.ResultPath = DirectOperationResult))
+            |> Option.map _.Operand
+
+        // The parts of a constructed value a path selects, each with the rest of the path:
+        // a struct or tuple field, an array element (every element for an index it cannot
+        // name), a case payload. A whole constructed value is its own storage.
+        let fieldParts projections (fields: (FieldId * MirValue) list) =
+            match projections with
+            | FieldProjection field :: rest ->
+                fields
+                |> List.filter (fst >> (=) field)
+                |> List.map (fun (_, part) -> rest, part)
+            | _ -> []
+
+        let elementParts projections (elements: MirValue list) =
+            match projections with
+            | [] -> []
+            | IndexProjection index :: rest ->
+                List.tryItem index elements
+                |> Option.toList
+                |> List.map (fun part -> rest, part)
+            | _ :: rest -> elements |> List.map (fun part -> rest, part)
+
+        let payloadParts projections typeId caseId (values: MirValue list) =
+            match projections with
+            | CaseFieldProjection(case, field) :: rest when case = caseId ->
+                Map.tryFind typeId typeDefinitions
+                |> Option.bind (fun definition -> definition.Cases |> List.tryFind (_.CaseId >> (=) caseId))
+                |> Option.bind (fun case -> case.Fields |> List.tryFindIndex (_.FieldId >> (=) field))
+                |> Option.bind (fun index -> List.tryItem index values)
+                |> Option.toList
+                |> List.map (fun part -> rest, part)
+            | _ -> []
+
+        let rec viewed projections (value: MirValue) =
             let value =
                 checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
 
+            let token = MirParameterPassing.writeToken typeDefinitions value.Type
+            let parts = List.collect (fun (rest, part) -> viewed rest part)
+
             match value.Kind with
-            // A write token bound out of a local's case payload (`match
-            // holders.GetMutChecked(0) { .Some(item) => item, ... }`) views what that
-            // local's payload token views.
-            | MirCasePayload({ Kind = MirLoadLocal _ }, _, _, _) when
-                MirParameterPassing.writeToken typeDefinitions value.Type
-                ->
-                placeOf value
+            | MirProduct(_, fields) -> fieldParts projections fields |> parts
+            | MirFixedArrayValue elements -> elementParts projections elements |> parts
+            // Every element of a repeat literal is its one element.
+            | MirFixedArrayRepeat(element, _) ->
+                match projections with
+                | [] -> []
+                | _ :: rest -> viewed rest element
+            | MirSumCase(typeId, caseId, values) -> payloadParts projections typeId caseId values |> parts
             | MirPass(_, _, _, _, nested)
-            | MirTransfer(_, _, nested)
-            | MirCasePayload(nested, _, _, _) -> viewed nested
-            | MirLoadLocal local when MirParameterPassing.writeToken typeDefinitions value.Type ->
-                [ { Root = local; Projections = [] } ]
-            // A write token read out of a holder's field (`let alias = holder.Token`) is
-            // that held token: the alias stands for the enduring field place, so a
-            // value copied from a scoped alias keeps the holder's authority, not the
-            // alias slot's.
-            | MirField _ when MirParameterPassing.writeToken typeDefinitions value.Type -> placeOf value
+            | MirTransfer(_, _, nested) -> viewed projections nested
+            // A place stands for itself below the path; a whole place that is no write
+            // token forms no view (a struct or tuple is its own storage).
+            | MirLoadLocal _
+            | MirField _
+            | MirCasePayload _ when (place typeDefinitions projections value).IsSome ->
+                if projections.IsEmpty && not token then
+                    []
+                else
+                    place typeDefinitions projections value |> Option.toList
+            | MirField(receiver, field) -> viewed (FieldProjection field :: projections) receiver
+            | MirCasePayload(receiver, caseId, field, _) ->
+                viewed (CaseFieldProjection(caseId, field) :: projections) receiver
             | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) ->
                 placeOf operand
             | MirInvokeSuccess predecessor ->
                 match Map.tryFind predecessor origins.Blocks |> Option.bind _.Terminator with
                 | Some(MirCheckedBinary(operand, MirFixedArrayIndex, _, _, _, _)) -> placeOf operand
-                | _ -> callSteps value
+                | _ -> results projections value
             | MirCall _
             | MirInterfaceCall _
-            | MirCallableCall _ -> callSteps value
+            | MirCallableCall _ -> results projections value
             | MirUnary _
             | MirBinary _ ->
-                match compilerKnownLoan typeDefinitions value with
-                | Some(operand, kinds, _) when List.contains ExclusiveLoan kinds -> placeOf operand
-                | Some _
-                | None -> []
+                match payloadOperand value, compilerKnownLoan typeDefinitions value with
+                | Some operand, _ -> viewed projections operand
+                | None, Some(operand, kinds, _) when List.contains ExclusiveLoan kinds -> placeOf operand
+                | None, Some _
+                | None, None -> []
             // Every other form forms no exclusive view of a place: the view local itself
-            // is what a store into it writes. A struct or tuple is its own storage; a
-            // field of it is named by its path (projected).
-            | (MirLoadLocal _ | MirField _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirProduct _ | MirFixedArrayValue _ | MirFixedArrayRepeat _ | MirSumCase _ | MirCaseTest _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
+            // is what a store into it writes.
+            | (MirLoadLocal _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
                 []
 
-        // What a value stands for below a path: a struct or tuple selects its field, an
-        // array literal its element (every element for an index it cannot name), a case
-        // value its payload, a moved, passed or loaded place continues at that place, and
-        // a call result names its exclusive relation's argument places.
-        let rec projected projections (value: MirValue) =
-            match projections with
-            | [] -> viewed value
-            | projection :: rest ->
-                let value =
-                    checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
+        // A call result: its exclusive relation's argument places, and what the argument a
+        // transfer backs the selected path with views.
+        and results projections value =
+            callSteps value
+            @ (transferred value projections
+               |> List.collect (fun (path, argument) -> viewed path argument))
 
-                match value.Kind with
-                | MirProduct(_, fields) ->
-                    match projection with
-                    | FieldProjection field ->
-                        fields |> List.filter (fst >> (=) field) |> List.collect (snd >> projected rest)
-                    | _ -> []
-                | MirFixedArrayValue elements ->
-                    match projection with
-                    | IndexProjection index -> List.tryItem index elements |> Option.toList
-                    | _ -> elements
-                    |> List.collect (projected rest)
-                | MirFixedArrayRepeat(element, _) -> projected rest element
-                | MirSumCase(typeId, caseId, values) ->
-                    match projection with
-                    | CaseFieldProjection(case, field) when case = caseId ->
-                        Map.tryFind typeId typeDefinitions
-                        |> Option.bind (fun definition -> definition.Cases |> List.tryFind (_.CaseId >> (=) caseId))
-                        |> Option.bind (fun case -> case.Fields |> List.tryFindIndex (_.FieldId >> (=) field))
-                        |> Option.bind (fun index -> List.tryItem index values)
-                        |> Option.toList
-                        |> List.collect (projected rest)
-                    | _ -> []
-                | MirPass(_, _, _, _, nested)
-                | MirTransfer(_, _, nested) -> projected projections nested
-                | MirLoadLocal _
-                | MirField _
-                | MirCasePayload _ -> place typeDefinitions projections value |> Option.toList
-                // A call or compiler-known view result names what its exclusive relation or
-                // loan names, whichever path of the result is taken.
-                | MirCall _
-                | MirInterfaceCall _
-                | MirCallableCall _
-                | MirInvokeSuccess _
-                | MirUnary _
-                | MirBinary _ -> viewed value
-                | (MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
-                    []
+        viewed
 
-        viewed, projected
+    // A place walk along a recursive storage type comes back to a type it already passed
+    // (`cursor = node.Next` in a loop names one node deeper on every turn, B1-R2). The
+    // cycle is collapsed (the walker rule of RS1 Step 5): the place one cycle shallower is
+    // reached through the same definitions, so the walk ends and keeps what every deeper
+    // node views.
+    let private collapsedPlace (origins: BorrowOriginFacts) (target: Place) =
+        let payloadType rootType projections =
+            payloadTypeAt origins.Boundary.Calls.Definitions origins.Boundary.FixedArrays rootType projections
+
+        let rec collapse rootType (projections: PlaceProjection list) =
+            let types =
+                [ 0 .. projections.Length ]
+                |> List.map (fun length -> payloadType rootType (List.take length projections))
+
+            let cycle =
+                types
+                |> List.indexed
+                |> List.tryPick (fun (index, typeId) ->
+                    typeId
+                    |> Option.bind (fun typeId -> List.take index types |> List.tryFindIndex ((=) (Some typeId)))
+                    |> Option.map (fun earlier -> earlier, index))
+
+            match cycle with
+            | Some(earlier, later) -> collapse rootType (List.take earlier projections @ List.skip later projections)
+            | None -> projections
+
+        match Map.tryFind target.Root origins.Views.LocalTypes with
+        | Some rootType ->
+            { target with
+                Projections = collapse rootType target.Projections }
+        | None -> target
 
     // The places an exclusive view place writes through: one defined by a checked
     // element index or another exclusive compiler-known view of a place stands for that
@@ -375,7 +437,7 @@ module internal BorrowIssue =
     // write token of this body views.
     let private viewedSteps repoints (origins: BorrowOriginFacts) (target: Place) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
-        let viewed, projected = valueViews origins
+        let viewed = valueViews origins
 
         let views = origins.Views
 
@@ -384,7 +446,7 @@ module internal BorrowIssue =
             |> Option.defaultValue []
             |> List.collect (fun (path, value) ->
                 if startsWith path target.Projections then
-                    projected (List.skip path.Length target.Projections) value
+                    viewed (List.skip path.Length target.Projections) value
                 else
                     [])
 
@@ -404,11 +466,14 @@ module internal BorrowIssue =
                     retained.Root = target.Root
                     && (startsWith retained.Projections target.Projections
                         || startsWith target.Projections retained.Projections))
-                |> List.collect (snd >> viewed)
+                |> List.collect (snd >> viewed [])
             else
                 []
 
-        defined @ repointed |> List.filter ((<>) target) |> List.distinct
+        defined @ repointed
+        |> List.map (collapsedPlace origins)
+        |> List.filter ((<>) target)
+        |> List.distinct
 
     // The place a view local finally views: the chain of single steps from the local
     // itself. A local that views more than one place (a call whose exclusive result
