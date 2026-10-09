@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 C5 (s5-F3; f6, f7, f1 were MIR056): a catch whose typed arm moves a storage-owning member out
+// while a wildcard handles the rest owns the caught value: the typed arm's binding takes the member (it was
+// a non-retiring copy of the payload, matched in place) and the residual member is reclaimed where the
+// wildcard keeps it. Typed + `_` with the selected, a storage-free and a storage-owning residual member,
+// typed + `error =>`, and a partial catch re-raised into typed + `_`. Each value is reclaimed once: a leak
+// or a second reclaim traps at the system allocator's exit check (4 + 3 + 5 + 6 + 5 + 7 + 12).
+module Main;
+struct Problem { B: Box[i32]; }
+struct Big { L: List[i32]; }
+enum Other { One }
+func Fail(k: i32, in storage: Allocator): i32 fails Problem | Other | Big
+{
+    if k == 0 { fail Problem { B: Box[i32].Create(4) catch { _ => trap, } }; }
+    if k == 1 { fail Other.One; }
+    var l = List[i32].Create(3) catch { _ => trap, };
+    l.AddReserved(5);
+    fail Big { L: take l };
+}
+func Partial(k: i32, in storage: Allocator): i32 fails Problem | Big { return try (Fail(k) catch { error: Other => 7, }); }
+export func Main(in storage: Allocator): i32
+{
+    let a = Fail(0) catch { error: Problem => error.B.Get(), _ => 100, };
+    let b = Fail(1) catch { error: Problem => error.B.Get(), _ => 3, };
+    let c = Fail(2) catch { error: Problem => error.B.Get(), _ => 5, };
+    let d = Fail(2) catch { error: Problem => 100, error => 6, };
+    let e = Partial(0) catch { error: Problem => error.B.Get() + 1, _ => 100, };
+    let f = Partial(1) catch { error: Big => 100, _ => 100, };
+    let g = Partial(2) catch { error: Big => error.L.AsSpan()[0] + 7, _ => 100, };
+    return a + b + c + d + e + f + g;
+}

@@ -4359,15 +4359,24 @@ module internal MirLowering =
                             || not (observedSubject.Kind.IsMirLoadLocal || isBorrowingView observedSubject.Type)
                             || (match Map.tryFind observedSubject.Type typeDefinitions with
                                 | Some definition ->
+                                    let consumedByEveryArm =
+                                        arms
+                                        |> List.forall (fun arm -> consumesWholeOwner observedSubject.Type arm.Pattern)
+
                                     match definition.Kind with
                                     | HirStruct
                                     | HirUnion
-                                    | HirFailureSet _
-                                    | HirTuple _ ->
-                                        not (
+                                    | HirTuple _ -> not consumedByEveryArm
+                                    // A caught failure's typed arm moves its member out while a
+                                    // wildcard keeps the others (FR1 C5): the match owns the
+                                    // value, and the residual is reclaimed where it stays.
+                                    | HirFailureSet _ ->
+                                        not consumedByEveryArm
+                                        && not (
                                             arms
-                                            |> List.forall (fun arm ->
-                                                consumesWholeOwner observedSubject.Type arm.Pattern)
+                                            |> List.exists (fun arm ->
+                                                patternBindings observedSubject arm.Pattern
+                                                |> List.exists (fun (_, value, _) -> not (isCopy value.Type)))
                                         )
                                     | _ -> false
                                 | None -> false))
