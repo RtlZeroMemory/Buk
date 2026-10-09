@@ -164,15 +164,14 @@ change (M3).
   3. The policy is part of every memo and store key; Paranoid bypasses process
      and persistent reuse.
   4. Work charged by verifications that only Paranoid runs goes to a separate
-     counter `verify-work` with no cap, so a program's capacity outcome is the
-     same in both modes; numeric policy measures Production.
+     counter `verify-work` capped at `MaxMirWork`; numeric policy measures
+     Production.
   5. Tests default to Paranoid (TestHelpers); the inner-loop corpus and
-     `test -Affected` run Production; `validate`'s `tests` step sets
-     `BUK_VERIFY=paranoid` for the corpus and borrow-matrix classes (CORPUS1);
-     MIR verifier and hostile tests always Paranoid.
+     `test -Affected` run Production; `validate` sets `BUK_VERIFY=shadow-assert`
+     for the whole tests step (CORPUS1); MIR verifier and hostile tests force
+     Paranoid by trait.
   6. Delete: phase-keyed reuse facts beyond SemanticGeneric, the later-phase
-     borrow certificates and their counters, the Primitive rejection relocation
-     (its cases are now rejected at SemanticGeneric), the physical CodegenReady
+     borrow certificates and their counters, the physical CodegenReady
      proof branch, and the tests that pinned those counters
      (`QueryTests.fs` ~85-110 and ~181-191, `BorrowRelationTests.fs` ~556-610,
      `CompilerCliTests.fs` ~1515-1565 as listed by R2).
@@ -280,7 +279,7 @@ change (M3).
 2. Host: 50k private edit ≤25 s; bsum private edit ≤0.8 s.
 3. mirWork ≤5.5M (current metric; Production mode).
 4. 50k allocation ≤20 GB.
-5. S3 ≤18 min (S3 runs the corpus and matrix in Paranoid).
+5. S3 ≤19 min (the whole tests step runs under Shadow-assert, CORPUS1).
 
 ## Review surfaces
 

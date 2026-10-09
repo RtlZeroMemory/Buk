@@ -8,7 +8,7 @@
 | Pre-review | required after M2 |
 | Depends on | PERF-REDUNDANT-001 landed and its gate measured |
 | Unblocks | PERF-VERIFY-001 |
-| Decisions | XR1, EC1, HOST1, SGC1 (decided; CC1a not adopted, so T2.2 is removed: see plan §10.3) |
+| Decisions | XR1, ECUT1, HOST1, SGC1 (decided; CC1a not adopted, so T2.2 is the lazy projection signer: see plan §10.3) |
 | Profile | stdlib-core |
 | Status | queued (sprint of the accepted [compiler performance plan](../compiler-performance-plan.md); read its §10 rulings first) |
 
@@ -24,17 +24,18 @@ the default way `bukc build` runs, through the same driver.
 ## Entry criteria
 
 - Sprint 1 landed; its measured gate is in its report.
-- CC1a ratified before T2.2; CP1b before T2.5; HOST1 before T2.7; GC1 before T2.8.
+- XR1, ECUT1, HOST1 and SGC1 are decided (plan §7). CC1a is not adopted, so there
+  is no persisted admission.
 
 ## Milestones
 
 - **M1 (in-process sharing):** T2.1. Landable alone.
-- **M2 (cross-process and cross-package reuse):** T2.2–T2.6. Pre-review after M2.
+- **M2 (cross-package reuse and the true no-op):** T2.2–T2.6. Pre-review after M2.
 - **M3 (host):** T2.7–T2.9.
 
 ## Tasks
 
-### T2.1 One immutable import environment per Std identity, shared in process
+### T2.1 Shared per-bundle import facts (narrowed by plan §10.3; the items below beyond per-bundle facts wait for Sprint 4)
 
 - **WHERE.** `src/Buk.Compiler/SourceFreeCompilation.fs` `prepareConsumerImports`
   (~198-268), `combinedOverlay` (~144-192), `dependencyOverlay` (~58-142: loads and
@@ -81,46 +82,26 @@ the default way `bukc build` runs, through the same driver.
   test). (b) Isolation: two concurrent consumers with different substitutions
   see their own overlays. (c) Key sensitivity: a changed bundle byte, cohort or
   target misses. (d) A cancelled preparation is not reused.
-- **ACCEPTANCE.** S3 corpus test-seconds fall ≥1,500 against Sprint 1's S3;
-  `sf-import-prepare` in a warm process ≤50 ms for bsum.
+- **ACCEPTANCE.** As narrowed by plan §10.3: full byte parity; corpus
+  test-seconds fall ≥800 (parent vs task commit, §10.1).
 - **KILL.** If a consumer's result depends on mutation of the shared catalog that
   cannot be moved to the overlay without changing results, stop with the case.
 - **DEPENDS / TIER / SURFACES.** Sprint 1 / C / imports and projection trust.
 
-### T2.2 Persisted admission receipts and capsule-verification outcomes (CC1a)
+### T2.2 Lazy projection signer
 
-- **WHERE.** `src/Buk.Compiler/PackageCompilation.fs` ~1130-1139 (a store hit is
-  re-signed with the process's ephemeral signer, then fully admitted);
-  `src/Buk.Compiler/ImportAdmission.fs` (session admission, keyed by CC1's
-  `AdmissionInputs`); `ProjectionBundle.fs` ~1155-1176 (capsule outcomes memoized
-  per `AdmittedBundle` object only); `src/Buk.Compiler/LibraryArtifactStore.fs`
-  (HMAC store); `CompilationHost.fs` ~62-63 (RSA-2048 signer created eagerly at
-  startup).
-- **WHAT.**
-  1. New store role `admission` (schema bump; old schemas miss): key =
-     CC1's `AdmissionInputs` (image SHA-256, trust key, expected package,
-     cohort) plus the compiler's physical identity; value = the admission's
-     success marker and, per generic capsule, its verification outcome with
-     WB1's observation sets.
-  2. A hit decodes the bundle and constructs the `AdmittedBundle` without
-     re-running verification and without resealing; every consumer still applies
-     its own target, grant and authority checks (OC12) and receives fresh semantic
-     IDs. A miss admits normally and publishes the record after success only.
-  3. The projection signer becomes lazy: created only when the process produces
-     and signs a new bundle.
-- **WHY.** 154–179 ms re-admission per CLI build; capsule verification is most of
-  the 752 ms target overlay in a fresh process; RSA key generation 100–200 ms.
-- **INVARIANTS.** CC1 (key holds exactly what admission reads, plus the verifier's
-  identity); a corrupt, substituted or rotated-key record is rejected and
-  re-admitted; a bundle whose bytes differ always misses; failures are never
-  persisted.
-- **TESTS.** Hostile: forged record, wrong role, rotated key, truncated record,
-  record for different bytes, record from another compiler identity → ordinary
-  admission. Parity: bsum/Rift/Weave outputs equal with and without records.
-- **ACCEPTANCE.** CLI bsum unchanged build ≤0.45 s; CLI bsum private edit ≤2.6 s.
-- **KILL.** If a verification outcome has an input outside its key (found by a
-  hostile test), stop and extend the key or drop that outcome.
-- **DEPENDS / TIER / SURFACES.** CC1a / C / projection trust.
+- **WHERE.** `src/Buk.Compiler/CompilationHost.fs` ~62-63: a module-level
+  `ProjectionAuthority.createEphemeral()` generates an RSA-2048 key at startup in
+  every process (100–200 ms), including commands that sign nothing.
+- **WHAT.** Create the signer on first use (a function returning the process's one
+  signer, created under a lock the first time a bundle is produced or resealed).
+  CC1a is not adopted: store hits are still resealed and admitted exactly as today.
+- **WHY.** Startup cost of every non-producing command; after XR1, of a no-op.
+- **INVARIANTS.** One signer per process; identical bundles and admissions.
+- **TESTS.** A no-op build creates no signer (counter); a producing build creates one.
+- **ACCEPTANCE.** CLI bsum unchanged ≤0.60 s together with T2.5.
+- **KILL.** none.
+- **DEPENDS / TIER / SURFACES.** Sprint 1 / C / projection trust.
 
 ### T2.3 Early cutoff: dependents keyed by their dependencies' interface vector
 
@@ -172,7 +153,7 @@ the default way `bukc build` runs, through the same driver.
   report which; prepared Std then applies only to roots with equal scopes.
 - **DEPENDS / TIER / SURFACES.** T2.3 / C / cache keys, authority.
 
-### T2.5 Completed-link receipt: a true no-op (CP1b)
+### T2.5 Completed-link receipt: a true no-op (XR1)
 
 - **WHERE.** `src/Buk.Compiler/NativeBuild.fs` ~226-364 (every build stages,
   copies, plans, verifies and runs the linker); `LinkPlan.fs` ~161-220.
@@ -182,17 +163,19 @@ the default way `bukc build` runs, through the same driver.
   identities, output path; value = produced executable SHA-256 and payload
   hashes. On a hit, hash the existing executable and payloads; if equal, skip
   staging, copies and the link and return; otherwise run the ordinary route.
-  The executable key on a no-op is computed from CC1a admission receipts, without
-  decoding bundles beyond their identities.
+  Dependency admission and authority brackets run before the receipt check,
+  exactly as today; the executable key is computed from the admitted images.
 - **WHY.** Link verify + link + plan ≈180 ms, staging and copies, re-admission:
   most of the 0.85 s no-op.
 - **INVARIANTS.** A missing, corrupt or modified executable or payload is rebuilt;
   any changed input misses.
 - **TESTS.** Delete the executable → relinked; flip a byte → relinked; replace
-  the linker (T1.12 lease) → miss; unchanged → no linker process (counter).
-- **ACCEPTANCE.** CLI bsum unchanged ≤0.40 s (with T2.2).
+  the linker (T1.12 lease) → miss; unchanged → no linker process (counter);
+  revoked grant → the unchanged build fails; substituted dependency bundle in the
+  store → different key, old executable never served.
+- **ACCEPTANCE.** CLI bsum unchanged ≤0.60 s (with T2.2).
 - **KILL.** none expected.
-- **DEPENDS / TIER / SURFACES.** CP1b, T1.12, T2.2 / C / native build, receipts.
+- **DEPENDS / TIER / SURFACES.** XR1, T1.12 / C / native build, receipts.
 
 ### T2.6 Store hygiene
 
@@ -260,9 +243,9 @@ the default way `bukc build` runs, through the same driver.
 - **KILL.** If the NativeAOT client cannot be built in the pinned SDK without new
   package sources, ship the host with the same executable as client (a smaller
   gain: .NET start ~50–90 ms) and report.
-- **DEPENDS / TIER / SURFACES.** HOST1, T2.1, T2.2 / C / process model, harness.
+- **DEPENDS / TIER / SURFACES.** HOST1, T2.1 / C / process model, harness.
 
-### T2.8 Host GC policy (GC1)
+### T2.8 Host GC policy (SGC1)
 
 - **WHERE.** The host's runtimeconfig (`Buk.Compiler.fsproj` properties).
 - **WHAT.** The host runs `ServerGarbageCollector=true` with DATAS (the .NET 10
@@ -274,7 +257,7 @@ the default way `bukc build` runs, through the same driver.
 - **TESTS.** none beyond parity (GC policy cannot change semantics).
 - **ACCEPTANCE.** Host 50k private edit ≤45 s (with T2.7).
 - **KILL.** If host memory exceeds the ceiling on the 50k program, use workstation GC.
-- **DEPENDS / TIER / SURFACES.** GC1, T2.7 / B / host.
+- **DEPENDS / TIER / SURFACES.** SGC1, T2.7 / B / host.
 
 ### T2.9 Measurement through the host
 
@@ -295,21 +278,22 @@ Verification policy, identity changes, body-level reuse, parallelism.
 
 1. Host: bsum unchanged ≤60 ms; bsum private edit ≤1.3 s; 50k private edit ≤45 s;
    Kernel private edit → bsum ≤3.0 s.
-2. CLI one-shot: bsum unchanged ≤0.40 s; bsum private edit ≤2.6 s; first build
-   with prepared Std ≤2.6 s; Kernel private edit → bsum ≤4.0 s.
-3. S3 ≤20 min; mirWork unchanged or lower than Sprint 1's.
+2. CLI one-shot: bsum unchanged ≤0.60 s; bsum private edit ≤2.9 s; first build
+   with prepared Std ≤2.9 s; Kernel private edit → bsum ≤4.0 s.
+3. S3 ≤22 min; mirWork unchanged or lower than Sprint 1's.
 4. Parity: host = one-shot = clean build outputs and diagnostics.
 
 ## Review surfaces
 
-1. Projection trust and cache keys (T2.1–T2.5).
+1. Cache keys, early cutoff and the no-op receipt (T2.1–T2.6).
 2. Process model and request inputs (T2.7–T2.9).
 3. Tests and evidence: hostile-record and parity coverage.
 
 ## Greenfield
 
-Deleted: per-compile import preparation, the demand-keyed wire memo, resealing
-on store hits, the eager signer, the eviction scan, every mid-build ambient read.
+Deleted: the per-compile recomputation of per-bundle import facts, the eager
+signer, the eviction scan, every mid-build ambient read, relinking of unchanged
+outputs.
 The one-shot route is the host's driver called in process, not a second route.
 
 ## Exit and stop conditions

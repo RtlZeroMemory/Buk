@@ -82,7 +82,7 @@ interleaved rounds, §6), except where "host" names the retained compile host.
 
 | Scenario | Baseline | Sprint gates (sprint number) | End state (confidence) |
 | --- | ---: | --- | ---: |
-| bsum unchanged (no-op) | 0.85 s | ≤0.75 s CLI (1); ≤0.45 s CLI, ≤60 ms host (2); ≤30 ms host (5) | **≤30 ms host** (high) |
+| bsum unchanged (no-op) | 0.85 s | ≤0.75 s CLI (1); ≤0.60 s CLI, ≤60 ms host (2); ≤30 ms host (5) | **≤30 ms host** (high) |
 | bsum private edit | 3.78 s | ≤3.4 s (1); ≤2.9 s CLI, ≤1.3 s host (2); ≤0.8 s host (3); ≤0.5 s host (4); ≤0.3 s host (5) | **≤0.3 s host** (medium) |
 | bsum first build with prepared Std | 10.17 s (Std from source) | ≤2.9 s CLI, ≤1.3 s host (2) | **≤1.0 s host** (medium) |
 | Std.Kernel private edit → bsum | 9.94 s | ≤4.0 s CLI, ≤3.0 s host (2) | **≤1.5 s host** (medium) |
@@ -92,7 +92,8 @@ interleaved rounds, §6), except where "host" names the retained compile host.
 | mirWork, current metric | 9,655,514 | ≤7.6M (1); ≤5.5M (3) | **≤5.5M** (medium-high) |
 | managed allocation, 50k edit | 47 GB | ≤20 GB (3) | **≤10 GB** (medium) |
 
-Expected values, as opposed to gates, are in each sprint spec. Confidence is
+This table owns the gates; each sprint spec's Acceptance repeats them and must
+match. Expected values, as opposed to gates, are in each sprint spec. Confidence is
 "high" where the mechanism is already measured end to end (a no-op through a
 warm process), "medium" where each component is measured but the composition is
 not, and "medium-low" where the result depends on Sprint 4's replay exactness.
@@ -282,8 +283,8 @@ The owner may revisit any row before the sprint that implements it.
 | VC1-R | P6 re-derivation of the scheduler's own contracts runs in Paranoid only. | 3 |
 | CORPUS1 | Inner-loop runs use Production. The S3 `tests` step runs every test under **Shadow-assert**: all five verifiers run, the reported outcome is Production's, and any rejection that only a later verifier produces fails the test, so S3 catches a Production-only unsoundness. MIR verifier and hostile tests force Paranoid by trait. | 3 |
 | CC1a | **Not adopted now.** Cross-process admission records need a new trust root that would amend OD4, PC1 and PC4; the compile host keeps admissions in memory (CC1 already permits sharing within a process), which removes re-admission from the edit loop. Revisit only if the one-shot path matters after Sprint 2. | — |
-| XR1 | A completed-link receipt lets an unchanged build return without re-admission, link verification or linking when the outputs hash equal; authority brackets (grant reads) still run first. Amends CP1 (executable reuse, decision-log line ~825). | 2 |
-| EC1 | Library and executable compile keys bind the physical content identity of **every admitted image in the transitive closure** plus the authority scopes, instead of dependency input keys (early cutoff). | 2 |
+| XR1 | After dependency admission and authority brackets run exactly as today, a completed-link receipt lets an unchanged build skip link verification, linking and output rewrites when the existing outputs hash equal to the receipt. No bundle is trusted from the store without admission (OD4 unchanged); only CP1's "fresh link verification and linking follow it" is amended. | 2 |
+| ECUT1 | Library and executable compile keys bind the physical content identity of **every admitted image in the transitive closure** plus the authority scopes, instead of dependency input keys (early cutoff). | 2 |
 | LK1 | Toolchain identity by lease: hashed once, revalidated before each use by volume serial, file ID, size, last-write and change time (Windows `GetFileInformationByHandleEx`; Linux `fstat` dev/ino/size/mtime/ctime); on Windows a read-share handle is held for the duration of a link and released afterwards (no indefinite pins); any difference rehashes. | 1 |
 | MW1 | **Keep today's metric** (no budget change). Sprint 1 adds per-package own/replayed work and the distinct total to the report so the Std rewrite can budget Kernel growth; a metric change is a separate future decision. | 1 |
 | HS4 | S3 order: `grants`, then `validate` (which performs the full locked rebuild). | 1 |
@@ -341,7 +342,7 @@ ledger is in the [assessment](assessments/compiler-performance-baseline-2026-10-
 | Two-pass parallel front end with frozen headers | refuted as stated; restated | Sprint 4 query families with SCC nodes and overlay interners |
 | Early cutoff exists for private Std edits | refuted (Kernel private edit = cold build) | interface-vector keys (Sprint 2) |
 | Cold-read implementer review of the five specs | 68 guess points, 10 dangerous | resolved in §10 |
-| Adversarial correctness review of the five specs | blocked: 6 blocking, 18 should-fix | blocking items resolved in §7 (EC1, CC1a deferred, Shadow-assert, capped `verify-work`) and §10 (per-bundle sharing only, cross-body fact inventory) |
+| Adversarial correctness review of the five specs | blocked: 6 blocking, 18 should-fix | blocking items resolved in §7 (ECUT1, CC1a deferred, Shadow-assert, capped `verify-work`) and §10 (per-bundle sharing only, cross-body fact inventory) |
 
 ## 10. Implementation rulings (binding; they override spec text)
 
@@ -448,16 +449,19 @@ decision for the implementer; nothing here is left to guess.
   `ProjectionBundle.admissionIdentity` and `CompilerBuildIdentity`. Acceptance:
   full byte parity of corpus, Std and dogfood outputs; corpus test-seconds fall
   ≥800.
-- **T2.2 (CC1a) is removed** (§7). The projection signer becomes lazy instead.
-- **T2.3 (EC1, adversarial A1).** Keys bind every admitted image in the transitive
+- **T2.2 is the lazy projection signer** (CC1a is not adopted, §7); store hits are still resealed and admitted as today.
+- **T2.3 (ECUT1, adversarial A1).** Keys bind every admitted image in the transitive
   closure by physical content identity plus authority scopes. Tests: a transitive
   capsule edit, a transitive grant-scope change, and one offset-shifting private
   edit (until ID1 lands, closure keys carry package offsets, so it is expected to
   miss; report it).
 - **T2.4.** `scale` gains a `prepared` scenario: publish Std into the run's private
   store, then time the first bsum build.
-- **T2.5 (XR1).** Authority brackets run before the receipt check; a revoked grant
-  makes an unchanged build fail (test).
+- **T2.5 (XR1).** Dependency admission and authority brackets run before the
+  receipt check, exactly as today; the executable key is computed from the admitted
+  images. Tests: a revoked grant makes an unchanged build fail; a substituted
+  dependency bundle in the store changes the key and is never served the old
+  executable.
 - **T2.6.** Median publish at 10,000 entries ≤1.2× the median at 100 entries
   (20 runs).
 - **T2.7 is split.** (a) `BuildRequest`: the client's entire environment snapshot,

@@ -5,7 +5,7 @@
 | Lane | C (compiler core); its `tools/` edits land with it, solo (validation-policy merge-train rule) |
 | Sprint | 1 of 5 in the [compiler performance plan](../compiler-performance-plan.md) |
 | Minimum review tier | C (MIR, borrow, LLVM and `tools/` gate code) |
-| Pre-review | required after M1 |
+| Pre-review | required after M2 |
 | Depends on | ERA1-INTEGRATION-001 (landed at `8c1767cb`); owner acceptance of the plan |
 | Unblocks | PERF-PRODUCTS-001 |
 | Decisions | LK1, HS4, RA1, MW1 (decided; plan §7 and §10.2) |
@@ -403,7 +403,7 @@ LK1's lease.
   `PackageCompilation.fs` ~1153-1163.
 - **WHAT.** Compare the existing destination's bytes (length, then SHA-256 of the
   existing file against the in-memory bytes' hash) before writing; skip equal
-  files. Keep the link unconditional in this sprint (CP1b is Sprint 2).
+  files. Keep the link unconditional in this sprint (XR1 is Sprint 2).
 - **WHY.** Removes 18–36 file writes per build (antivirus-scanned) on every
   unchanged and edited build.
 - **INVARIANTS.** Destination contents identical to today after every build.

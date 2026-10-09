@@ -6,7 +6,7 @@
 | Minimum review tier | as computed by the harness |
 | Depends on | ERA1-INTEGRATION-001 (landed at `8c1767cb`) |
 | Unblocks | PERF-REDUNDANT-001 → PERF-PRODUCTS-001 → PERF-VERIFY-001 → PERF-IDENTITY-001 → PERF-PARALLEL-001 |
-| Decisions | VC1, VC1-R, CORPUS1, CC1a (not adopted), XR1, EC1, LK1, MW1, HS4, RA1, ID1, DS1, FP1, CS-NATIVE2, HOST1, SGC1 (decided under the owner's delegation) |
+| Decisions | VC1, VC1-R, CORPUS1, CC1a (not adopted), XR1, ECUT1, LK1, MW1, HS4, RA1, ID1, DS1, FP1, CS-NATIVE2, HOST1, SGC1 (decided under the owner's delegation) |
 | Profile | docs |
 | Status | landed (docs); the plan is accepted and its decisions decided under the owner's delegation (9 October 2026) |
 
