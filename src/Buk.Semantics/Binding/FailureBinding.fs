@@ -269,8 +269,9 @@ module internal FailureBinding =
     // The marker check (SEM416, repaired by CAN019's `try`) comes only where a `try` can
     // propagate (FR1 S1). A body without an ambient contract that neither captures nor
     // infers its failures can only handle the call (SEM127). A cleanup or defer action may
-    // not fail at all: its call takes the marked path, and the cleanup/defer ceiling
-    // (SEM168) reports it, so neither diagnostic offers a `try` that cannot repair it.
+    // not fail at all: with a contract its call takes the marked path and the summary's
+    // cleanup/defer ceiling reports it; without one the ceiling is reported here (SEM168),
+    // so no diagnostic offers a `try` that cannot repair it.
     let prepareCallFailure
         tree
         range
@@ -284,6 +285,16 @@ module internal FailureBinding =
         =
         match inhabitedFailure neverType failureType with
         | None -> Ok(CallFailureReady None)
+        // A cleanup or defer action of a body without a contract: the ceiling wins over
+        // the handling advice (ERA1 FR2 R2-3), as it does where the call can be converted.
+        | Some _ when cleanupCeiling && not captureFailure && Option.isNone ambientFailure ->
+            Error(
+                diagnostic
+                    "SEM168"
+                    tree
+                    range
+                    $"cleanup/defer ceiling disallows the call to failing {description}: a cleanup or defer action may not fail"
+            )
         | Some _ when not captureFailure && Option.isNone ambientFailure ->
             Error(diagnostic "SEM127" tree range $"call to failing {description} requires catch or attempt")
         | Some _ when not covered && not cleanupCeiling ->

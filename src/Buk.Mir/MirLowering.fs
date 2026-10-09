@@ -1202,10 +1202,15 @@ module internal MirLowering =
                           Type = fieldDefinitions[selected].Type }
                         rest
 
+            // A root that is itself a view (the element view a checked variable index
+            // yields, a view returned by a call) is a held descriptor: the projection
+            // reborrows through it like the unchecked constant index, never decomposes it
+            // (ERA1 FR2 R2-1: `change arr[j].Box` was CMP001 here).
             match builtinApplication value.Type with
             | Some(BuiltinRepresentation(identity, _)) when
                 OwnershipObligations.builtinOwnership identity = BuiltinOwnership.WriteToken
                 && MirValue.isProducedInPlace root
+                && not (isBorrowingView root.Type)
                 && not (semanticObligation root.Type)
                 ->
                 materializeTemporary true false origin block root

@@ -361,8 +361,14 @@ module internal BodyBinding =
 
             // Bare `fails` inference (IT4) binds the body like an inferring closure:
             // every marked escaping failure is captured, never converted, and the
-            // caller normalizes the captured set into the header contract.
-            if inferFailure then
+            // caller normalizes the captured set into the header contract. A bare
+            // `fails` body whose inference was rejected still has no contract when it
+            // is bound for its diagnostics; it keeps the inferring frame, so an unmarked
+            // failing call is SEM416 with CAN019, never SEM127 (ERA1 FR2 R2-2).
+            if
+                inferFailure
+                || (header.Syntax.InferredFailure.IsSome && header.FailureType.IsNone)
+            then
                 bodyState.AmbientFailureType <- None
                 bodyState.CaptureFailure <- true
 

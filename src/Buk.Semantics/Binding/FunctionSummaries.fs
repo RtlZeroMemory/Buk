@@ -1482,6 +1482,15 @@ module internal FunctionSummaries =
                 (function'.Parameters
                  |> List.findIndex (fun value -> value.LocalId = parameter.LocalId))
 
+            let movedIntoLocal = ref false
+
+            let rec movesParameter (value: BoundExpression) =
+                match value.Kind with
+                | BoundLocal local -> local = parameter.LocalId
+                | BoundTransfer(_, _, nested)
+                | BoundPass(_, Take, _, _, nested) -> movesParameter nested
+                | _ -> false
+
             let rec analyzeExpression inFailurePayload (value: BoundExpression) =
                 let many values =
                     values
@@ -1623,6 +1632,13 @@ module internal FunctionSummaries =
 
             and statement =
                 function
+                // The owner moved into a local (`let x = p;`, or `_ = p;` whose hidden local
+                // reclaims it) leaves that path without a verified disposition: an
+                // incomplete disposition rejects, whatever another path publishes (ERA1
+                // FR2 R2-4; `Reclaimed` is FALLIBLE-TAKE-RECLAIM-001).
+                | BoundLocalDeclaration(_, _, value, _) when movesParameter value ->
+                    movedIntoLocal.Value <- true
+                    analyzeExpression false value
                 | BoundLocalDeclaration(_, _, value, _)
                 | BoundAssignment(_, value, _)
                 | BoundExpressionStatement(value, _)
@@ -1684,7 +1700,12 @@ module internal FunctionSummaries =
                         Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                     (Set.empty, Set.empty)
 
-            sequence function'.Body.Statements
+            let analyzed = sequence function'.Body.Statements
+
+            if movedIntoLocal.Value then
+                Set.empty, Set.empty
+            else
+                analyzed
 
         let requiredParameters =
             requiredParameters declarationState.Builtins definitionsById fixedArrays copyBound

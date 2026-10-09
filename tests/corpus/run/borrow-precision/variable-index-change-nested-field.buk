@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 FR2 R2-1: `change arr[j].I` with a variable index, where `I` is a user struct
+// holding a Box (no compiler container), is passed as a place (it was CMP001). Each call
+// replaces the struct and reclaims its old Box once (system allocator exit check).
+module Main;
+struct In { X: Box[i32]; }
+struct B { I: In; N: i32; }
+func Mk(v: i32, in storage: Allocator): B { return B { I: In { X: Box[i32].Create(v) catch { _ => trap, } }, N: v }; }
+func Bump(change b: In, k: i32, in storage: Allocator) { b = In { X: Box[i32].Create(k) catch { _ => trap, } }; }
+func Go(change arr: [B; 2], j: usize, in storage: Allocator): i32
+{
+    var k: i32 = 0;
+    while k < 3 { Bump(change arr[j].I, k + 39); k = k + 1; }
+    return arr[j].I.X.Get() + arr[1].N;
+}
+export func Main(in storage: Allocator): i32
+{
+    let b0 = Mk(1);
+    let b1 = Mk(1);
+    var arr: [B; 2] = [take b0, take b1];
+    return Go(change arr, 0);
+}

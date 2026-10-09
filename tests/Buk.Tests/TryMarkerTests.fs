@@ -310,15 +310,17 @@ type TryMarkerTests() =
         Assert.DoesNotContain(report.Fixes, fun fix -> fix.Id = "CAN019")
 
     // FR1 S1: the marker check (SEM416, repaired by CAN019) comes only where a `try` can
-    // propagate. A body with no failure contract (a function, an infallible closure, a defer
-    // in it) can only handle the call (SEM127); a defer action of a failing function may not
-    // fail at all (SEM168). None of them is offered a `try` that cannot repair it.
+    // propagate. A body with no failure contract (a function, an infallible closure) can
+    // only handle the call (SEM127); a defer or cleanup action may not fail at all, with or
+    // without a contract (SEM168, FR2 R2-3). None of them is offered a `try` that cannot
+    // repair it.
     [<Theory>]
     [<InlineData("func Run(): i32 { return Read(); }", "SEM127")>]
     [<InlineData("func Apply(func action(): i32): i32 { return action(); } func Run(): i32 { return Apply(|| Read()); }",
                  "SEM127")>]
-    [<InlineData("func Run(): i32 { defer { let x = Read(); } return 42; }", "SEM127")>]
+    [<InlineData("func Run(): i32 { defer { let x = Read(); } return 42; }", "SEM168")>]
     [<InlineData("func Run(): i32 fails Error { defer { let x = Read(); } return 42; }", "SEM168")>]
+    [<InlineData("@must_drop struct Res { @cleanup func Close(take self) { let x = Read(); } }", "SEM168")>]
     member _.``a call where try cannot propagate names the reachable repair and offers no try``
         (declarations: string, expected: string)
         =
@@ -450,3 +452,37 @@ type TryMarkerTests() =
             |> markerRanges
         | Error failure -> failwithf "unexpected source-free failure: %A" failure
         | Ok _ -> failwith "a source-free unmarked imported failing call was admitted"
+
+    // ERA1 FR2 R2-2: a bare `fails` body infers its contract, so an unmarked failing call in
+    // it is SEM416 with the CAN019 `try` fix, also after the inference round rejected the
+    // body (before R2-2 the final bind gave SEM127 with no fix).
+    [<Theory>]
+    [<InlineData("func Run(v: i32): i32 fails { return Read(v); }")>]
+    [<InlineData("func Run(v: i32): i32 fails { let a = try Read(v); return Read(a); }")>]
+    member _.``an unmarked call in an inferring body keeps the try fix``(declarations: string) =
+        let source =
+            "module Main; enum Error { Bad } func Read(v: i32): i32 fails Error { if v == 0 { fail Error.Bad; } return v; } "
+            + declarations
+            + " export func Main(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let problem = Assert.Single report.Diagnostics
+        Assert.Equal("SEM416", problem.Id)
+
+        let fix =
+            report.Fixes |> List.filter (fun fix -> fix.Id = "CAN019") |> Assert.Single
+
+        let repaired =
+            Service.applySemanticFix (Encoding.UTF8.GetBytes source) fix
+            |> Helpers.get
+            |> Encoding.UTF8.GetString
+
+        let again =
+            Service.semanticReport "check" (Path.Combine(Helpers.tempSourcePackage repaired, "buk.toml"))
+            |> Helpers.get
+
+        Assert.Empty again.Diagnostics

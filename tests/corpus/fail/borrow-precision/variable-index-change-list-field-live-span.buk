@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:21
+// ERA1 FR2 R2-1 twin (the original C7 shape, s5 i_j): a span of `arr[0].L` is live while
+// `Push(change arr[j].L, k)` may grow that List, so the change is rejected (it was CMP001).
+module Main;
+import Std.Kernel.{Rejected};
+struct B { L: List[i32]; }
+func Mk(v: i32, in storage: Allocator): B { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return B { L: take l }; }
+func Push(change l: List[i32], v: i32, in storage: Allocator) { l.Add(v) catch { _ => trap, }; }
+func Grow(change arr: [B; 2], j: usize, in storage: Allocator): i32
+{
+    let s = arr[0].L.AsSpan();
+    var k: i32 = 0;
+    while k < 100 { Push(change arr[j].L, k); k = k + 1; }
+    return s[0];
+}
+export func Main(in storage: Allocator): i32
+{
+    let b0 = Mk(42);
+    let b1 = Mk(1);
+    var arr: [B; 2] = [take b0, take b1];
+    return Grow(change arr, 0);
+}

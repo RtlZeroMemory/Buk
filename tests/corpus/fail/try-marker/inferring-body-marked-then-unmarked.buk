@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM416 @ 11:12
+// ERA1 FR2 R2-2: in a bare `fails` body the marked call is admitted and the unmarked one
+// is SEM416 (with the CAN019 fix), not SEM127 for either.
+module Main;
+enum ReadError { Bad }
+func Read(v: i32): i32 fails ReadError { if v == 0 { fail ReadError.Bad; } return v; }
+func Forward(v: i32): i32 fails
+{
+    let a = try Read(v);
+    return Read(a);
+}
+export func Main(): i32 { return 42; }

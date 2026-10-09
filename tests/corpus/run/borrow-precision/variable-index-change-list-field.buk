@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 FR2 R2-1 (the original C7, s5-F5a): `Push(change arr[j].L, k)` with a variable
+// index passes the element's List as a place (it was CMP001); the same owner fix covers
+// the List and the user-struct forms. Twin: fail/borrow-precision/variable-index-change-list-field-live-span.buk.
+module Main;
+import Std.Kernel.{Rejected};
+struct B { L: List[i32]; }
+func Mk(v: i32, in storage: Allocator): B { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return B { L: take l }; }
+func Push(change l: List[i32], v: i32, in storage: Allocator) { l.Add(v) catch { _ => trap, }; }
+func Grow(change arr: [B; 2], j: usize, in storage: Allocator): i32
+{
+    var k: i32 = 0;
+    while k < 100 { Push(change arr[j].L, k); k = k + 1; }
+    return arr[0].L.AsSpan()[0] + i32.Truncate(arr[j].L.Count()) - 101;
+}
+export func Main(in storage: Allocator): i32
+{
+    let b0 = Mk(42);
+    let b1 = Mk(1);
+    var arr: [B; 2] = [take b0, take b1];
+    return Grow(change arr, 0);
+}

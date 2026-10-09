@@ -64,7 +64,8 @@ branch (FR1 C2), and pinned this concrete form at SEM174.
 | --- | --- | --- |
 | fail/control/discard-take-parameter-before-failure | SEM174 @12:16 | moves to run/, exit 42 |
 | fail/control/fallible-take-let-move-unreclaimed | SEM149, SEM174 x2 | unchanged (intended) |
-| run/control/discard-take-parameter-fallible | 42 | unchanged |
+| fail/control/discard-take-parameter-mixed-paths (the generic `fail e` + `_ = e` forms and the concrete `Eat(take l)` + `_ = l` form) | SEM174 x3 (ERA1 FR2 R2-4: an incomplete disposition rejects; FR1 C2 had admitted the generic form) | moves to run/ with a per-path `Reclaimed` beside `Returned`/`Committed`, exit 42 |
+| run/control/take-parameter-committed-all-paths | 42 | unchanged |
 
 Plus a source-free twin: a library exporting `Save` with the published `Reclaimed`
 disposition, consumed from source and source-free, and an HIR test that forges a
