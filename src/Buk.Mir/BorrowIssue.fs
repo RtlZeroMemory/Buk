@@ -162,7 +162,7 @@ module internal BorrowIssue =
 
     // Whether values of a type hold a write token: the type is one, or a field, case
     // payload or element of it holds one.
-    let private holdsWriteToken (origins: BorrowOriginFacts) typeId =
+    let internal holdsWriteToken (origins: BorrowOriginFacts) typeId =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
         let rec holds visited typeId =
@@ -236,18 +236,11 @@ module internal BorrowIssue =
                       | Some(capture, _, _) -> yield destination, capture
                       | None -> () ]
 
-    // The places an exclusive view place writes through: one defined by a checked
-    // element index or another exclusive compiler-known view of a place stands for that
-    // place (the whole array, for an element), and one defined by a borrowing call's
-    // result stands for each argument place the callee's exclusive result relation names
-    // (the boundary facts its call-result loans use), so a retention or store into the
-    // view lands on what it views. Every definition counts (FR1 B1): each whole
-    // definition of the place's local and each field store of a prefix of its path,
-    // followed through the projections below it (a token in a struct, tuple, array or
-    // Option field stands for what that token views). A token place a Change pass,
-    // capture or suspension may replace (AffineScope.Ineligible) may view anything a
-    // write token of this body views.
-    let private viewedSteps repoints (origins: BorrowOriginFacts) (target: Place) =
+    // The places a value stored into an exclusive view place stands for: what a write
+    // token it holds views (a checked element index or another exclusive compiler-known
+    // view of a place stands for that place, a borrowing call's result for each argument
+    // place the callee's exclusive result relation names), followed below a path (FR1 B1).
+    let private valueViews (origins: BorrowOriginFacts) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
         let placeOf value =
@@ -366,6 +359,23 @@ module internal BorrowIssue =
                 | MirBinary _ -> viewed value
                 | (MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
                     []
+
+        viewed, projected
+
+    // The places an exclusive view place writes through: one defined by a checked
+    // element index or another exclusive compiler-known view of a place stands for that
+    // place (the whole array, for an element), and one defined by a borrowing call's
+    // result stands for each argument place the callee's exclusive result relation names
+    // (the boundary facts its call-result loans use), so a retention or store into the
+    // view lands on what it views. Every definition counts (FR1 B1): each whole
+    // definition of the place's local and each field store of a prefix of its path,
+    // followed through the projections below it (a token in a struct, tuple, array or
+    // Option field stands for what that token views). A token place a Change pass,
+    // capture or suspension may replace (AffineScope.Ineligible) may view anything a
+    // write token of this body views.
+    let private viewedSteps repoints (origins: BorrowOriginFacts) (target: Place) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let viewed, projected = valueViews origins
 
         let views = origins.Views
 

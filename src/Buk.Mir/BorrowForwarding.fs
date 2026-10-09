@@ -130,6 +130,37 @@ module internal BorrowForwarding =
         Map.tryFind source.Root context.State.LocalTypes
         |> Option.bind (fun typeId -> typeAtPlace typeId source.Projections)
 
+    // A carrier extended along a recursive storage type comes back to a type it already
+    // passed (a loop's `cursor = .Some(Box.Create(Node { Next: take rest }))` puts a
+    // carrier one node deeper on every turn, so propagation would not end). It is cut at
+    // the first such return (the walker rule of RS1 Step 5; FR1 B2): the shorter place
+    // holds every deeper node, so the loan stays on all of them.
+    let private recursionCut (context: ForwardingContext) (carrier: Place) =
+        match Map.tryFind carrier.Root context.State.LocalTypes with
+        | None -> carrier
+        | Some rootType ->
+            let types =
+                [ 0 .. carrier.Projections.Length ]
+                |> List.map (fun length ->
+                    payloadTypeAt
+                        context.Origins.Boundary.Calls.Definitions
+                        context.Origins.Boundary.FixedArrays
+                        rootType
+                        (List.take length carrier.Projections))
+
+            let returned =
+                types
+                |> List.indexed
+                |> List.tryPick (fun (index, typeId) ->
+                    typeId
+                    |> Option.bind (fun typeId -> List.take index types |> List.tryFindIndex ((=) (Some typeId))))
+
+            match returned with
+            | Some earlier ->
+                { carrier with
+                    Projections = List.take earlier carrier.Projections }
+            | None -> carrier
+
     let private needsCarrierGuard (context: ForwardingContext) local =
         BorrowPlaces.needsCarrierGuard
             context.Origins.Boundary.Calls.Definitions
@@ -302,6 +333,7 @@ module internal BorrowForwarding =
         (source: Place)
         (rebased: Place)
         =
+        let rebased = recursionCut context rebased
         let reissued = propagation.Reissued
         let carrierGuards = propagation.CarrierGuards
         let mutable changed = false
@@ -908,17 +940,25 @@ module internal BorrowForwarding =
                 || (parameter.Mode = Look
                     && MirParameterPassing.writeToken typeDefinitions parameter.Type)))
 
-    // Whether a written place lies under a write token a parameter holds (FR1 B1): the
-    // parameter itself, or a field or element of it, is a MutView or MutableSpan. Whatever
-    // the parameter's mode (a Take aggregate holding a token, a Take or Look token), a
-    // store through that token lands on the caller's referent, which outlives the call,
-    // and a write token retains nothing (OD2b).
-    let private parameterTokenPlace (context: ForwardingContext) (written: Place) =
+    // Whether a written place lies under a write token a parameter holds (FR1 B1): a
+    // field or element of the parameter, or the parameter itself, is a MutView or
+    // MutableSpan strictly above the place, or is the place itself when `whole` (a store
+    // through that token rather than one that rebinds it). Whatever the parameter's mode
+    // (a Take aggregate holding a token, a Take or Look token), a store through the token
+    // lands on the caller's referent, which outlives the call, and a write token retains
+    // nothing (OD2b). Rebinding a Take parameter's own token field writes its storage.
+    let private parameterTokenPlace (context: ForwardingContext) whole (written: Place) =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let last =
+            if whole then
+                written.Projections.Length
+            else
+                written.Projections.Length - 1
 
         context.Recovery.Function.Parameters
         |> List.exists (fun parameter -> parameter.LocalId = written.Root)
-        && [ 0 .. written.Projections.Length ]
+        && [ 0..last ]
            |> List.exists (fun length ->
                placeType
                    context
@@ -926,17 +966,32 @@ module internal BorrowForwarding =
                        Projections = List.take length written.Projections }
                |> Option.exists (MirParameterPassing.writeToken typeDefinitions))
 
+    // Whether a local is a write token: a store into it writes its referent.
+    let private tokenLocal (context: ForwardingContext) local =
+        Map.tryFind local context.State.LocalTypes
+        |> Option.exists (MirParameterPassing.writeToken context.Origins.Boundary.Calls.Definitions)
+
     // The parameter a store into a local writes: the local itself, or the parameter
     // an exclusive view local was taken from (an element or field reached through a
     // checked index or a mutable view, `cells[0] = s`, `hs[1].Last = s`), or whose held
-    // write token the view local writes through (`vh.V.Set(s)`).
+    // write token a token local writes through (`vh.V.Set(s)`, FR1 B1).
     let private writtenParameter (context: ForwardingContext) local =
         let written = viewedPlace context.Origins { Root = local; Projections = [] }
 
-        if writableParameter context written.Root || parameterTokenPlace context written then
+        if
+            writableParameter context written.Root
+            || (tokenLocal context local && parameterTokenPlace context true written)
+        then
             Some written.Root
         else
             None
+
+    // Whether a store into `local` on `written` lands under a parameter's write token: the
+    // local is a token (the store writes its referent) or the written place lies strictly
+    // under a token the parameter holds.
+    let private throughParameterToken (context: ForwardingContext) local written =
+        (tokenLocal context local && parameterTokenPlace context true written)
+        || parameterTokenPlace context false written
 
     // Whether a loan of a parameter place borrows the referent the parameter's value
     // carries (a view, a view struct, StringView) rather than storage the parameter
@@ -1063,7 +1118,15 @@ module internal BorrowForwarding =
     // other parameter, a view of local storage, a closure's capture or a loan of a
     // local escapes (SEM351). A local that received retentions stands for the
     // values retained into it (checked in turn).
-    let rec private unretained (check: RetentionCheck) visited target destination pointId (value: MirValue) =
+    let rec private unretained
+        (check: RetentionCheck)
+        visited
+        target
+        (throughToken: bool)
+        destination
+        pointId
+        (value: MirValue)
+        =
         let context = check.Context
         let origins = context.Origins
         let recovery = context.Recovery
@@ -1135,7 +1198,7 @@ module internal BorrowForwarding =
         // Only a writable parameter's storage, or a referent a parameter's write token
         // views, outlives the call. Local field stores are authenticated by carrier
         // liveness and returned-boundary checks.
-        let writable = writableParameter target || parameterTokenPlace context destination
+        let writable = writableParameter target || throughToken
 
         // The allocation backing of a parameter's allocator outlives the body: the
         // caller supplies that allocator. A local may hold an owner allocated there; a
@@ -1191,8 +1254,9 @@ module internal BorrowForwarding =
         || (writable && storesCapture)
         || (writable && storesIncomingCallable check capturedTogether target pointId value)
         || (writable
-            && storesRetainedValue check visited target destination pointId (storedPlaces false))
-        || (writable && storesBorrowedResult check visited target destination pointId value)
+            && storesRetainedValue check visited target throughToken destination pointId (storedPlaces false))
+        || (writable
+            && storesBorrowedResult check visited target throughToken destination pointId value)
         || (writable
             && storesLocalAllocation check parameterAllocationBacking target pointId)
 
@@ -1202,6 +1266,7 @@ module internal BorrowForwarding =
         (check: RetentionCheck)
         visited
         target
+        throughToken
         destination
         pointId
         (storedPlaces: Place list)
@@ -1238,7 +1303,14 @@ module internal BorrowForwarding =
                            source.Projections))
             |> List.distinctBy (fun retention -> retention.Point, retention.Value)
             |> List.exists (fun retention ->
-                unretained check (Set.add local visited) target destination retention.Point retention.Value))
+                unretained
+                    check
+                    (Set.add local visited)
+                    target
+                    throughToken
+                    destination
+                    retention.Point
+                    retention.Value))
 
     // A borrowing call's result stored here keeps what the call borrows (G2c3), as the
     // same result held in a local and stored from there does (storesCarriedLoan): a view
@@ -1246,7 +1318,7 @@ module internal BorrowForwarding =
     // a view of it (storesDirectBorrow), an escape unless it is the target's own. A
     // captured owner's storage escapes too, as a compiler-known view of it does: its
     // creator has no loan of it to issue for the capture it lands in (G2c4).
-    and private storesBorrowedResult (check: RetentionCheck) visited target destination pointId value =
+    and private storesBorrowedResult (check: RetentionCheck) visited target throughToken destination pointId value =
         let context = check.Context
         let place = place context.Origins.Boundary.Calls.Definitions
 
@@ -1257,17 +1329,25 @@ module internal BorrowForwarding =
             resultBorrowSources call
             |> List.exists (fun argument ->
                 if canCarryBorrow context.Recovery Set.empty argument.Type then
-                    unretained check visited target destination pointId argument
+                    unretained check visited target throughToken destination pointId argument
                 else
                     place [] argument |> Option.exists (fun source -> source.Root <> target))
         | None -> false
 
-    let private rejectUnretainedStore (check: RetentionCheck) target written pointId (value: MirValue) destination =
+    let private rejectUnretainedStore
+        (check: RetentionCheck)
+        target
+        throughToken
+        written
+        pointId
+        (value: MirValue)
+        destination
+        =
         let recovery = check.Context.Recovery
         let function' = recovery.Function
         let recoveryProblem = recovery.Problem
 
-        if unretained check Set.empty target written pointId value then
+        if unretained check Set.empty target throughToken written pointId value then
             // A stored closure whose environment lives in this frame is named as such (G12).
             let stored = valuePlaces recovery.Boundary.Calls.Definitions value
 
@@ -1740,7 +1820,7 @@ module internal BorrowForwarding =
                             { Root = local
                               Projections = path |> List.map (snd >> FieldProjection) }
 
-                    [ parameter, written, pointId, value, "field storage" ]
+                    [ parameter, written, throughParameterToken context local written, pointId, value, "field storage" ]
                 | None when
                     path.IsEmpty
                     && (context.Retentions
@@ -1754,28 +1834,39 @@ module internal BorrowForwarding =
                     // retention carrier. The borrow solve checks its lifetime and later escapes.
                     []
                 | None ->
-                    [ local,
-                      { Root = local
-                        Projections = path |> List.map (snd >> FieldProjection) },
-                      pointId,
-                      value,
-                      "field storage" ]
+                    let written =
+                        { Root = local
+                          Projections = path |> List.map (snd >> FieldProjection) }
+
+                    [ local, written, throughParameterToken context local written, pointId, value, "field storage" ]
             | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) when writableParameter local ->
-                [ local, { Root = local; Projections = [] }, pointId, value, "whole Change storage" ]
+                [ local, { Root = local; Projections = [] }, false, pointId, value, "whole Change storage" ]
             | _ -> []
 
+        // A retention into a parameter's token place whose value holds no write token
+        // stores through the token (`vh.V.Replace(take h)`, FR1 B1); a token retained
+        // there rebinds it (a Repoint call), which writes the parameter's own storage.
         let retainedStores =
             context.Retentions
             |> List.filter (fun retention -> retention.Point = pointId)
             |> List.choose (fun retention ->
-                writtenParameter retention.Target.Root
+                let written = writtenPlace context retention.Target
+
+                let throughToken =
+                    throughParameterToken context retention.Target.Root written
+                    || (parameterTokenPlace context true written
+                        && not (holdsWriteToken context.Origins retention.Value.Type))
+
+                let target =
+                    match writtenParameter retention.Target.Root with
+                    | Some parameter -> Some parameter
+                    | None when throughToken -> Some written.Root
+                    | None -> None
+
+                target
                 |> Option.map (fun parameter ->
-                    parameter,
-                    writtenPlace context retention.Target,
-                    retention.Point,
-                    retention.Value,
-                    "Change storage"))
-            |> List.distinctBy (fun (target, written, _, value, _) -> target, written, value)
+                    parameter, written, throughToken, retention.Point, retention.Value, "Change storage"))
+            |> List.distinctBy (fun (target, written, _, _, value, _) -> target, written, value)
 
         // An allocation-backed owner carries its allocation's backing loans (G10B2): a
         // scratch allocation stored into a Change parameter escapes the block. A retained
@@ -1795,15 +1886,15 @@ module internal BorrowForwarding =
 
         // A store through a parameter's write token lands on the caller's referent, which
         // no later store in this body replaces.
-        for target, written, point, value, destination in escapingStore @ retainedStores do
+        for target, written, throughToken, point, value, destination in escapingStore @ retainedStores do
             if
-                (parameterTokenPlace context written || survivesBoundary target point)
+                (throughToken || survivesBoundary target point)
                 && (canCarryBorrow Set.empty value.Type
                     || recovery.CallableTypes.Contains value.Type
                     || recovery.AllocationBackedTypes.Contains value.Type
                     || value.Type = recovery.Builtins.Allocator)
             then
-                rejectUnretainedStore check target written point value destination
+                rejectUnretainedStore check target throughToken written point value destination
 
     // A closure invoked here that stores a captured value into a Change capture naming a
     // writable parameter's storage stores it there as this body would (G2c2): each such
@@ -1832,7 +1923,16 @@ module internal BorrowForwarding =
             for destination, stored in callbackStoredCaptures recovery graph outlives pointId None do
                 match written destination, stored with
                 | Some target, Some(value, _, _) ->
-                    rejectUnretainedStore check target (writtenPlace context destination) pointId value "Change storage"
+                    let written = writtenPlace context destination
+
+                    rejectUnretainedStore
+                        check
+                        target
+                        (throughParameterToken context destination.Root written)
+                        written
+                        pointId
+                        value
+                        "Change storage"
                 | Some _, None
                 | None, _ ->
                     RecoveryProblem.setRule

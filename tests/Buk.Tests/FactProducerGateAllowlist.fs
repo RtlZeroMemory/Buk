@@ -142,7 +142,7 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "BorrowIssue")
             [ "closureCaptureDependencies/walk", 3, all [ delegates; typeGuarded; fallsBack ]
-              "viewedSteps/viewed", 1, fallsBack // an invoke success that is no checked index reads the call's exclusive result relation
+              "valueViews/viewed", 1, fallsBack // an invoke success that is no checked index reads the call's exclusive result relation
               "collectLoans/storeAt", 1, selects
               "rejectExitScratchBacking", 1, selects
               "loanIssueContext/canonicalDisjointSource", 1, absent

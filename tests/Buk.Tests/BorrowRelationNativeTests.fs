@@ -2884,6 +2884,73 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
             | result -> failwithf "source-free %s lost its conflict: %A" name result
 
+    // FR1 B1 (final review s5-F1, xp/x5) through a .bki: a callee that writes through a
+    // MutView held in a `take` struct parameter stores into the caller's referent. A
+    // borrow-free payload written with Set and Replace reaches the caller's array from
+    // source and source-free (40 + 2 + 1 - 1), and a library whose callee stores a view of
+    // its own local array there is rejected when it builds (SEM351), where it once
+    // published a contract with no escape and its consumers read freed stack.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free take aggregate token writes are applied and an escaping store fails at the library``() =
+        let consumer =
+            "module Main; import Token.Api.{Cell, VC, Put, Swap}; export func Main(): i32 { var arr: [Cell; 2] = [Cell { N: 1 }, Cell { N: 1 }]; var got = 0; { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Put(take VC { V: v }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(1) { .Some(x) => x, .None => trap, }; got = Swap(take VC { V: v }); } return arr[0].N + arr[1].N + got - 1; }"
+
+        let api =
+            "module Token.Api; export struct Cell { N: i32; } export struct VC { V: MutView[Cell]; } export func Put(take vc: VC) { vc.V.Set(take Cell { N: 40 }); } export func Swap(take vc: VC): i32 { let old = vc.V.Replace(take Cell { N: 2 }); return old.N; }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "token")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+        File.WriteAllText(librarySource, api)
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"tokenapi\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "token = { path = \"token\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "tokenapi" |> Helpers.get, Path.Combine(output, "tokenapi.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        // The escaping callee: a view of its local array stored through the token.
+        File.WriteAllText(
+            librarySource,
+            api
+            + " export struct Holder { S: Span[u8]; } export struct VH { V: MutView[Holder]; } export func PutS(take vh: VH) { let a: [u8; 4] = [1; 4]; vh.V.Set(take Holder { S: a.AsSpan() }); }"
+        )
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "escaping-out")) with
+        | Error(PackageDiagnostics(_, diagnostics)) ->
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id)
+            Assert.Contains("'PutS'", (Assert.Single diagnostics).Message)
+        | other -> failwithf "the escaping token store was published: %A" other
+
     // TAKE-VIEW-RETURN-LOAN-001 (BA1; H-04, H-14) through a .bki: a Take parameter
     // published as a transfer source keeps the supplied view's loans in the result,
     // for a concrete, a shared, a generic (capsule) and a struct-wrapping callee, and

@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:66
+// FR1 B1 (found while finishing s5-F1): `Replace` through a MutView held in a `take` struct parameter stores
+// into the caller's referent as `Set` does, so a view of the callee's local array escapes (SEM351).
+// Before the fix the retention was dropped (its target is the token place itself) and the caller read
+// freed stack.
+module Main;
+struct Holder { S: Span[u8]; }
+struct VH { V: MutView[Holder]; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func PutS(take vh: VH): i32 { let a: [u8; 4] = [1; 4]; let old = vh.V.Replace(take Holder { S: a.AsSpan() }); return 0; }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let k = PutS(take VH { V: v });
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

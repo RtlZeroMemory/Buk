@@ -1060,10 +1060,9 @@ module internal BorrowRecovery =
 
         not repeated
 
-    // The field value a product holds on a selected path, with the rest of the path.
     // The type at a selection with Box payloads transparent, as the recovery's selections
     // are (a Box adds no place projection).
-    let rec private payloadTypeAt
+    let rec internal payloadTypeAt
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         typeId
@@ -1106,6 +1105,7 @@ module internal BorrowRecovery =
                 localType
                 (List.take (selection.Length - visited.Length) selection) = Some localType)
 
+    // The field value a product holds on a selected path, with the rest of the path.
     let private selectedProductField (fields: (FieldId * MirValue) list) selection =
         match selection with
         | FieldProjection field :: rest ->
@@ -2024,7 +2024,10 @@ module internal BorrowRecovery =
             // read after the call found `tail` moved and lost what it carried). A point-free
             // recovery stays point-free: forwarding reads the argument places themselves.
             let producedAt =
-                if at.IsSome then valueProducerPoint recovery.Graph at value else at
+                if at.IsSome then
+                    valueProducerPoint recovery.Graph at value
+                else
+                    at
 
             let push (argument, prefix, selection) =
                 recovery.Pending.Push(argument, prefix, selection, producedAt, fallback, visiting)
