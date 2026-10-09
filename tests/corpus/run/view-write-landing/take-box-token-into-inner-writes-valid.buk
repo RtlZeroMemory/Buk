@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 B1-R3 valid twin: borrow-free payloads written through the token in a `take Box[VC]` parameter and
+// through `Option[Box[VC]]` in a `take` struct reach the caller's array (40 + 2). A borrowed payload written
+// through a parameter's token is SEM351 for every holder (OD2b), as for `take h: VH`.
+module Main;
+struct Cell { N: i32; }
+struct VC { V: MutView[Cell]; }
+struct OB { B: Option[Box[VC]]; }
+func PutB(take o: Box[VC]): i32 { var inner = o.IntoInner(); inner.V.Set(take Cell { N: 40 }); return 0; }
+func PutOB(take o: OB): i32 { let ob = o.B; match ob { .Some(bx) => { var inner = bx.IntoInner(); inner.V.Set(take Cell { N: 2 }); }, .None => {}, }; return 0; }
+export func Main(in storage: Allocator): i32
+{
+    var arr: [Cell; 2] = [Cell { N: 1 }, Cell { N: 1 }];
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let b = Box[VC].Create(VC { V: v }) catch { _ => trap, };
+        let k = PutB(take b);
+    }
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(1) { .Some(x) => x, .None => trap, };
+        let b = Box[VC].Create(VC { V: v }) catch { _ => trap, };
+        let k = PutOB(take OB { B: .Some(take b) });
+    }
+    return arr[0].N + arr[1].N;
+}

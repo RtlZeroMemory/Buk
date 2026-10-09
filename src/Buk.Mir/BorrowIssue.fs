@@ -236,6 +236,83 @@ module internal BorrowIssue =
                       | Some(capture, _, _) -> yield destination, capture
                       | None -> () ]
 
+    // Every path below a type that reaches a write token: a struct or tuple field, a case
+    // payload, every element of a fixed array; a Box payload adds no projection (the view
+    // walk's places keep Box payloads transparent). A type the path already passed ends
+    // it: a recursive type's deeper tokens collapse onto the shallower place
+    // (collapsedPlace).
+    let private writeTokenPaths (origins: BorrowOriginFacts) typeId =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let rec paths visited typeId =
+            if MirParameterPassing.writeToken typeDefinitions typeId then
+                [ [] ]
+            elif Set.contains typeId visited then
+                []
+            else
+                let visited = Set.add typeId visited
+
+                let below projection memberType =
+                    paths visited memberType |> List.map (fun path -> projection :: path)
+
+                match Map.tryFind typeId typeDefinitions, Map.tryFind typeId origins.Boundary.FixedArrays with
+                | Some { Kind = MirBox payload }, _ -> paths visited payload
+                | Some definition, _ ->
+                    (definition.Fields
+                     |> List.collect (fun field -> below (FieldProjection field.FieldId) field.Type))
+                    @ (definition.Cases
+                       |> List.collect (fun case ->
+                           case.Fields
+                           |> List.collect (fun field ->
+                               below (CaseFieldProjection(case.CaseId, field.FieldId)) field.Type)))
+                | None, Some array -> below (RangeProjection(0UL, System.UInt64.MaxValue)) array.ElementTypeId
+                | None, None -> []
+
+        paths Set.empty typeId
+
+    // A type with its Box layers removed: the view walk's places do not project them.
+    let rec private unboxedType (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions with
+        | Some { Kind = MirBox payload } -> unboxedType typeDefinitions payload
+        | _ -> typeId
+
+    // The argument a call's transfer contract backs a result path of `value` with, and the
+    // path inside it that matches `projections` (the view walk's transfer step). A transfer
+    // whose source is coarser than its result (a generic `take self` result backed by the
+    // whole receiver, B1-R4) names no path inside the source: a token at `projections` of
+    // the result may be any token the source part holds, so the walk continues into each.
+    let private transferredViews (origins: BorrowOriginFacts) (value: MirValue) projections =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let payloadType typeId projections =
+            payloadTypeAt typeDefinitions origins.Boundary.FixedArrays typeId projections
+            |> Option.map (unboxedType typeDefinitions)
+
+        resolvedCall origins value
+        |> Option.map resultTransfers
+        |> Option.defaultValue []
+        |> List.collect (fun (target, source, argument) ->
+            match
+                appendProjections typeDefinitions value.Type target.Path [],
+                appendProjections typeDefinitions argument.Type source.Path []
+            with
+            | Some resultPath, Some argumentPath when startsWith resultPath projections ->
+                let sourceType = payloadType argument.Type argumentPath
+
+                if payloadType value.Type resultPath = sourceType then
+                    [ argumentPath @ List.skip resultPath.Length projections, argument ]
+                elif
+                    payloadType value.Type projections
+                    |> Option.forall (writeTokenPaths origins >> List.isEmpty >> not)
+                then
+                    sourceType
+                    |> Option.map (writeTokenPaths origins)
+                    |> Option.defaultValue []
+                    |> List.map (fun path -> argumentPath @ path, argument)
+                else
+                    []
+            | _ -> [])
+
     // What a write token at a path of a value views: the one place walk of FR1 B1 (and
     // its rechecks B1-R1, B1-R2). A value that names a place (a local; a field, element
     // or tuple projection; a case payload over any place) stands for that place below the
@@ -276,20 +353,7 @@ module internal BorrowIssue =
                     | _ -> [])
             | None -> []
 
-        // The argument a call's transfer contract backs a result path with, and the path
-        // inside it that matches `projections`.
-        let transferred (value: MirValue) projections =
-            resolvedCall origins value
-            |> Option.map resultTransfers
-            |> Option.defaultValue []
-            |> List.choose (fun (target, source, argument) ->
-                match
-                    appendProjections typeDefinitions value.Type target.Path [],
-                    appendProjections typeDefinitions argument.Type source.Path []
-                with
-                | Some resultPath, Some argumentPath when startsWith resultPath projections ->
-                    Some(argumentPath @ List.skip resultPath.Length projections, argument)
-                | _ -> None)
+        let transferred = transferredViews origins
 
         // The operand an operation keeps the payload dependencies of (a Box's IntoInner).
         let payloadOperand (value: MirValue) =
@@ -371,6 +435,9 @@ module internal BorrowIssue =
             | MirCall _
             | MirInterfaceCall _
             | MirCallableCall _ -> results projections value
+            | MirBinary(operand, MirFixedArrayIntoIter, _) -> viewed projections operand
+            | MirBinary(receiver, MirSmallListRemove, _)
+            | MirUnary(MirListNext, receiver) -> consumed projections receiver
             | MirUnary _
             | MirBinary _ ->
                 match payloadOperand value, compilerKnownLoan typeDefinitions value with
@@ -382,6 +449,16 @@ module internal BorrowIssue =
             // is what a store into it writes.
             | (MirLoadLocal _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
                 []
+
+        // An element a consuming iteration moves out of `receiver` (`for x in take` over a
+        // fixed array removes the front element of its iterator, which holds that array's
+        // elements; a SmallList's Remove, a List's Next) is an element of its source: its
+        // Some payload stands for every element place, which carries what was stored there
+        // (B1-R4).
+        and consumed projections receiver =
+            match projections with
+            | CaseFieldProjection _ :: rest -> viewed (RangeProjection(0UL, System.UInt64.MaxValue) :: rest) receiver
+            | _ -> []
 
         // A call result: its exclusive relation's argument places, and what the argument a
         // transfer backs the selected path with views.

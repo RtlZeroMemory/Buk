@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 11:75
+// FR1 B3 applicability (non-container sibling): a user fallible function cannot hand a moved-in borrowed value
+// back in its failure as SmallList.Add hands back its rejected value: the failure escape is rejected at the callee
+// (SEM351), so no caller reads the value after its move. The SmallList forms are fixed by the B3 arm
+// (fail/memory-safety/b3-smalllist-add-rejected-value-outlived and its Set sibling).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+struct Holder { S: Span[u8]; }
+func TryKeep(take h: Holder): i32 fails Rejected[Holder, CapacityError] { fail Rejected[Holder, CapacityError] { Value: take h, Error: CapacityError.Full }; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    {
+        let a: [u8; 4] = [1; 4];
+        let h = Holder { S: a.AsSpan() };
+        let result = attempt TryKeep(take h);
+        match result
+        {
+            .Ok(_) => { },
+            .Err(error) => { keep = match error { Rejected { Value: v, Error: _ } => v, }; },
+        };
+    }
+    let c = Clob();
+    return i32.From(Head(keep.S)) + c - 7;
+}

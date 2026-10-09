@@ -2189,7 +2189,14 @@ module internal BorrowRecovery =
             // (FR1 B3). A path that meets a move of the local before any definition (a
             // container's rejected value, read on the rejection edge after the terminator
             // that took it) also follows the definitions the local held before that move, so
-            // their loans stay; the load stays an origin for what no definition names.
+            // their loans stay. Every other producer of `unknown` (MirStoreRecovery.reaching)
+            // leaves no loan unnamed: an unknown mutation keeps walking to the previous
+            // definitions and reports its own stores (the mutations below, and the carriers a
+            // retention puts into the local); a point without predecessors starts no
+            // execution; and a path that reaches the local's declaration, storage end or
+            // retirement, or the entry of a non-parameter, holds no value of it there, so it
+            // carries no loan (verified MIR never loads a local on such a path: MIR032
+            // availability and definite assignment are must-facts). The load stays an origin.
             let definitions =
                 if unknown then
                     let moved, _, _, _, _ =

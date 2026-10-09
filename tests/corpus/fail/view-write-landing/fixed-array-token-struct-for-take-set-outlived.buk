@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// FR1 B1-R4 sibling: the fixed array's elements are structs holding the token (accepted before the fix, exit 1).
+module Main;
+struct Holder { S: Span[u8]; }
+struct VH { V: MutView[Holder]; }
+
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        let a: [u8; 4] = [1; 4];
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var xs: [VH; 1] = [VH { V: v }];
+        for x in take xs { var y = x; y.V.Set(take Holder { S: a.AsSpan() }); }
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

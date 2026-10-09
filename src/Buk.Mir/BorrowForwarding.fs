@@ -947,6 +947,9 @@ module internal BorrowForwarding =
     // (a Take aggregate holding a token, a Take or Look token), a store through the token
     // lands on the caller's referent, which outlives the call, and a write token retains
     // nothing (OD2b). Rebinding a Take parameter's own token field writes its storage.
+    // The written place comes from the view walk (BorrowIssue.valueViews), whose places
+    // keep Box payloads transparent (a moved-out payload continues in its operand's place,
+    // FR1 B1-R3), so its prefixes are typed the same way (payloadTypeAt).
     let private parameterTokenPlace (context: ForwardingContext) whole (written: Place) =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
 
@@ -960,10 +963,13 @@ module internal BorrowForwarding =
         |> List.exists (fun parameter -> parameter.LocalId = written.Root)
         && [ 0..last ]
            |> List.exists (fun length ->
-               placeType
-                   context
-                   { written with
-                       Projections = List.take length written.Projections }
+               Map.tryFind written.Root context.State.LocalTypes
+               |> Option.bind (fun rootType ->
+                   payloadTypeAt
+                       typeDefinitions
+                       context.Origins.Boundary.FixedArrays
+                       rootType
+                       (List.take length written.Projections))
                |> Option.exists (MirParameterPassing.writeToken typeDefinitions))
 
     // Whether a local is a write token: a store into it writes its referent.

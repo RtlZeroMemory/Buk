@@ -2884,20 +2884,24 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
             | result -> failwithf "source-free %s lost its conflict: %A" name result
 
-    // FR1 B1 (final review s5-F1, xp/x5; recheck B1-R1, xp PutO) through a .bki: a callee
-    // that writes through a MutView held in a `take` struct parameter, directly or wrapped
-    // in an Option, stores into the caller's referent. A borrow-free payload written with
-    // Set and Replace reaches the caller's array from source and source-free
-    // (40 + 2 + 0 + 1 - 1), and a library whose callee stores a view of its own local array
-    // there is rejected when it builds (SEM351, once per callee), where it once published a
-    // contract with no escape and its consumers read freed stack.
+    // FR1 B1 (final review s5-F1, xp/x5; recheck B1-R1, xp PutO; B1-R3, xp/rlib2 PutOB;
+    // B1-R4) through a .bki: a callee that writes through a MutView held in a `take` struct
+    // parameter, directly, wrapped in an Option, or in a Box payload it moves out, stores
+    // into the caller's referent. A borrow-free payload written with Set and Replace
+    // reaches the caller's array from source and source-free, as does one written through
+    // a token a library generic container hands back from its `take self` method
+    // (40 + 2 + 0 + 3 + 4 + 5 + 1 - 13). A library whose callee stores a view of its own
+    // local array there is rejected when it builds (SEM351, once per callee), where it once
+    // published a contract with no escape and its consumers read freed stack; a
+    // source-free consumer that writes a dying view through the container's token is
+    // rejected (SEM202).
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free take aggregate token writes are applied and an escaping store fails at the library``() =
         let consumer =
-            "module Main; import Token.Api.{Cell, VC, OC, Put, Swap, PutO}; export func Main(): i32 { var arr: [Cell; 3] = [Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }]; var got = 0; { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Put(take VC { V: v }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(1) { .Some(x) => x, .None => trap, }; got = Swap(take VC { V: v }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(2) { .Some(x) => x, .None => trap, }; PutO(take OC { V: .Some(v) }); } return arr[0].N + arr[1].N + arr[2].N + got - 1; }"
+            "module Main; import Token.Api.{Cell, VC, OC, OBC, Bag, Put, Swap, PutO, PutB, PutOB}; export func Main(in storage: Allocator): i32 { var arr: [Cell; 6] = [Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }]; var got = 0; { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; Put(take VC { V: v }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(1) { .Some(x) => x, .None => trap, }; got = Swap(take VC { V: v }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(2) { .Some(x) => x, .None => trap, }; PutO(take OC { V: .Some(v) }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(3) { .Some(x) => x, .None => trap, }; let b = Box[VC].Create(VC { V: v }) catch { _ => trap, }; PutB(take b); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(4) { .Some(x) => x, .None => trap, }; let b = Box[VC].Create(VC { V: v }) catch { _ => trap, }; PutOB(take OBC { B: .Some(take b) }); } { var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(5) { .Some(x) => x, .None => trap, }; match Bag[MutView[Cell]] { Item: .Some(v) }.Take() { .Some(x) => { x.Set(take Cell { N: 5 }); }, .None => {}, }; } return arr[0].N + arr[1].N + arr[2].N + arr[3].N + arr[4].N + arr[5].N + got - 13; }"
 
         let api =
-            "module Token.Api; export struct Cell { N: i32; } export struct VC { V: MutView[Cell]; } export func Put(take vc: VC) { vc.V.Set(take Cell { N: 40 }); } export func Swap(take vc: VC): i32 { let old = vc.V.Replace(take Cell { N: 2 }); return old.N; } export struct OC { V: Option[MutView[Cell]]; } export func PutO(take o: OC) { if o.V is .Some(x) { x.Set(take Cell { N: 0 }); } }"
+            "module Token.Api; export struct Cell { N: i32; } export struct Holder { S: Span[u8]; } export struct VC { V: MutView[Cell]; } export func Put(take vc: VC) { vc.V.Set(take Cell { N: 40 }); } export func Swap(take vc: VC): i32 { let old = vc.V.Replace(take Cell { N: 2 }); return old.N; } export struct OC { V: Option[MutView[Cell]]; } export func PutO(take o: OC) { if o.V is .Some(x) { x.Set(take Cell { N: 0 }); } } export func PutB(take o: Box[VC]) { var inner = o.IntoInner(); inner.V.Set(take Cell { N: 3 }); } export struct OBC { B: Option[Box[VC]]; } export func PutOB(take o: OBC) { let ob = o.B; match ob { .Some(bx) => { var inner = bx.IntoInner(); inner.V.Set(take Cell { N: 4 }); }, .None => {}, }; } export struct Bag[T] { Item: Option[T]; export func Take(take self): Option[T] { return self.Item; } }"
 
         let root = Helpers.tempKernelSourcePackage consumer
         let library = Path.Combine(root, "token")
@@ -2939,17 +2943,31 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         Assert.Equal(42, Helpers.run executable)
 
-        // The escaping callees: a view of a local array stored through the token, directly
-        // and behind an Option. Borrow verification reports the first failing body, so
-        // each one is built on its own.
+        // A view of a block-local array written through the token the container hands
+        // back outlives that array (B1-R4).
+        let dying =
+            "module Main; import Token.Api.{Holder, Bag}; func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; } export func Main(): i32 { let z: [u8; 1] = [42; 1]; var arr: [Holder; 1] = [Holder { S: z.AsSpan() }]; { let a: [u8; 4] = [1; 4]; var m = arr.AsMutableSpan(); let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; match Bag[MutView[Holder]] { Item: .Some(v) }.Take() { .Some(x) => { x.Set(take Holder { S: a.AsSpan() }); }, .None => {}, }; } return i32.From(Read(arr)); }"
+
+        match Service.compilePublishedSourceFree host (SourceFileId.create 2) (Encoding.UTF8.GetBytes dying) bundle with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+        | result -> failwithf "source-free container token write lost its conflict: %A" result
+
+        // The escaping callees: a view of a local array stored through the token, directly,
+        // behind an Option and in a moved-out Box payload. Borrow verification reports the
+        // first failing body, so each one is built on its own.
         let escaping =
             [ "PutS",
               " export struct VH { V: MutView[Holder]; } export func PutS(take vh: VH) { let a: [u8; 4] = [1; 4]; vh.V.Set(take Holder { S: a.AsSpan() }); }"
               "PutOS",
-              " export struct OH { V: Option[MutView[Holder]]; } export func PutOS(take o: OH) { let a: [u8; 4] = [1; 4]; if o.V is .Some(x) { x.Set(take Holder { S: a.AsSpan() }); } }" ]
+              " export struct OH { V: Option[MutView[Holder]]; } export func PutOS(take o: OH) { let a: [u8; 4] = [1; 4]; if o.V is .Some(x) { x.Set(take Holder { S: a.AsSpan() }); } }"
+              "PutBS",
+              " export struct VH { V: MutView[Holder]; } export func PutBS(take o: Box[VH]) { let a: [u8; 4] = [1; 4]; var inner = o.IntoInner(); inner.V.Set(take Holder { S: a.AsSpan() }); }"
+              "PutOBS",
+              " export struct VH { V: MutView[Holder]; } export struct OB { B: Option[Box[VH]]; } export func PutOBS(take o: OB) { let a: [u8; 4] = [1; 4]; let ob = o.B; match ob { .Some(bx) => { var inner = bx.IntoInner(); inner.V.Set(take Holder { S: a.AsSpan() }); }, .None => {}, }; }" ]
 
         for index, (name, callee) in escaping |> List.indexed do
-            File.WriteAllText(librarySource, api + " export struct Holder { S: Span[u8]; }" + callee)
+            File.WriteAllText(librarySource, api + callee)
 
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, $"escaping-out-{index}")) with
             | Error(PackageDiagnostics(_, diagnostics)) ->
