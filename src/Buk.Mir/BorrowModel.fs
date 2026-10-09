@@ -293,6 +293,47 @@ module internal BorrowModel =
             |> Seq.tryFind (fun pair -> pair.Value = pointId)
             |> Option.map _.Key
 
+    // Every definition of a body's places, flow-insensitively (FR1 B1): a write through a
+    // view place lands on what each definition of that place views. `Definitions` holds
+    // each local's whole definitions (the empty path) and field stores (the stored field
+    // path); `LocalTypes` the declared types (a token place a Change pass may replace
+    // also views what the call's retention stores into it, BorrowIssue.viewedSteps);
+    // `ClosureStores` each captured value a closure invoked in the body stores into one
+    // of its Change captures (BorrowIssue.closureTokenStores).
+    type BorrowViewDefinitions =
+        { Definitions: Map<LocalId, (PlaceProjection list * MirValue) list>
+          LocalTypes: Map<LocalId, TypeId>
+          ClosureStores: Lazy<(Place * MirValue) list> }
+
+    [<RequireQualifiedAccess>]
+    module BorrowViewDefinitions =
+        // No body: a summary reading names no view place's definitions.
+        let empty =
+            { Definitions = Map.empty
+              LocalTypes = Map.empty
+              ClosureStores = lazy [] }
+
+        // One body's definitions. A field store with an empty path is a MutView Set (a
+        // write through the view), not a definition of the view local.
+        let ofBody localTypes closureStores (blocks: MirBlock list) =
+            let definitions =
+                blocks
+                |> List.collect _.Instructions
+                |> List.choose (fun instruction ->
+                    match MirInstruction.wholeDefinition instruction, MirInstruction.fieldStore instruction with
+                    | Some(local, value), _ -> Some(local, ([], value))
+                    | None, Some(local, (_ :: _ as path), value) ->
+                        Some(local, (path |> List.map (snd >> FieldProjection), value))
+                    | None, Some(_, [], _)
+                    | None, None -> None)
+                |> List.groupBy fst
+                |> List.map (fun (local, entries) -> local, List.map snd entries)
+                |> Map.ofList
+
+            { Definitions = definitions
+              LocalTypes = localTypes
+              ClosureStores = closureStores }
+
     type BorrowOriginFacts =
         { Boundary: BorrowBoundaryFacts
           Blocks: Map<BlockId, MirBlock>
@@ -303,7 +344,10 @@ module internal BorrowModel =
           // Compiler temporaries stored once with an evaluated value (a lent
           // non-addressable Copy argument, a materialized owned array): a call's argument
           // rules read the value evaluated there, as for a snapshot.
-          ArgumentTemporaries: Map<LocalId, MirValue> }
+          ArgumentTemporaries: Map<LocalId, MirValue>
+          // The definitions BorrowIssue.viewedSteps reads for where a write through a view
+          // place lands.
+          Views: BorrowViewDefinitions }
 
     // Where recoverBorrowValues found an origin: evaluated by the recovered value itself,
     // by the defining store of a local it loads, or flowing in from the function entry.

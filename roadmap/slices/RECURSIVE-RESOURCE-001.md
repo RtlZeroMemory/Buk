@@ -47,7 +47,12 @@ rejected today.
 5. **The template rules.** Lifting RS2's rules for MustDrop-permitted
    parameters, which today cover collection payload positions and owner
    construction sites.
-6. **Callables and erased callable boxes.** Recursion through them, whose
-   reclaim runs a capture-discharge thunk. RS2 makes every callable member a
-   root, Copy callables included; decide whether capture-free Copy callables
-   can be exempted.
+6. **Callables and erased callable boxes.** Since the ERA1 integration (K46
+   with CALLABLE-ENV-DROP-001), unmarked callable members of recursive nodes
+   are storage leaves and only `must_drop` ones are roots (decision CE10). The
+   remaining work is a constant-stack reclaim through callable environments:
+   today the routine reclaims a callable member's environment by bounded native
+   recursion per nesting level, which overflows at about 8,000 nested levels
+   (the stack-model limitation in
+   [RECURSIVE-STORAGE-001](RECURSIVE-STORAGE-001.md)). Erased interface owners
+   stay roots (RS2).

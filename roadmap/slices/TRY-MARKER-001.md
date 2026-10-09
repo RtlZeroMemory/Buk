@@ -127,8 +127,10 @@ warning mode).
 - `language/constitution.md` (visible failure edges);
 - `language/syntax.md`, `language/grammar.md`;
 - `AI.md`, `language/normal-buk.md`, `development/buk-code-standards.md`;
-- `status/language-capabilities.json`: add a new row `lang.visible-failure-propagation`
-  (state `implemented` with evidence tests when this slice lands). The language
+- `status/language-capabilities.json`: add a new row (state `implemented` with
+  evidence tests when this slice lands). It landed as `lang.try-marker`; this spec
+  called it `lang.visible-failure-propagation` at design time (ERA1 final review
+  s4-F6). The language
   documents switch from "current source propagates without the marker" to the
   marked form when this row is implemented.
 

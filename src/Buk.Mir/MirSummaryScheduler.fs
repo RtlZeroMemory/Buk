@@ -228,7 +228,8 @@ module internal MirSummaryScheduler =
               Stores = Map.empty }
           Snapshots = Map.empty
           SnapshotPoints = Map.empty
-          ArgumentTemporaries = Map.empty }
+          ArgumentTemporaries = Map.empty
+          Views = BorrowViewDefinitions.empty }
 
     let private callReading program functions conformances function' =
         callOrigins program functions conformances function'

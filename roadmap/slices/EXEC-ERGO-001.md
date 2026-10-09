@@ -79,9 +79,11 @@ suspending call), warning snapshot.
 ## Documents and ledgers to update
 
 `language/async-execution.md` (the await rule), `language/iteration.md`,
-`AI.md`, `language/normal-buk.md`, and a new row `lang.await-elision` in
+`AI.md`, `language/normal-buk.md`, and a new row in
 `status/language-capabilities.json` (implemented with evidence tests when this
-slice lands; the language documents gate the new rule on that row).
+slice lands; the language documents gate the new rule on that row). It landed as
+`lang.execution-ergonomics`; this spec called it `lang.await-elision` at design
+time (ERA1 final review s4-F6).
 
 ## Flagship use
 

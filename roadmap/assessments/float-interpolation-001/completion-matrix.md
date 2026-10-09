@@ -55,7 +55,7 @@ T4's 277 rows:
 | H6 | Source-free real typed writer failure and owner cleanup | done (Windows) | NativeCollectionTests | T2/T4: `generic interpolation report surfaces typed sink failure and releases owners with sources deleted` | Covers nested generic Report/Inner, typed `SinkError.Full(at)`, an exact written prefix, padded signed zero, `.2` precision and one owner release on both routes. Runs from source and with the library and Kernel sources deleted. |
 | H7 | Final independent review, attestation, S3 | dependency(coordinator) | coordinator | | |
 | H8 | Docs and ledgers reconciled to executed evidence | done (pre-merge candidate) | language/types.md, language/c-abi.md, std/formatting.md, language/syntax.md, status ledgers | | Specs `Status: landed`; CONTEXT.md and project-state gaps removed; roadmap lane rows; ledger rows stay `implemented` (no S3 receipt yet), pending-review blockers removed, Linux not claimed. Merge deltas rechecked after PR69/PR67. |
-| H9 | Predecessor merges PR69, PR67 | dependency(PR69, PR67) | coordinator | | PR66 is merged (`a2d95a5f`). |
+| H9 | Predecessor merges PR69, PR67 | done (ERA1 integration steps 1-3: PR69, PR67 and PR68 merged on one branch; ERA1 final review s3-F3) | coordinator | ERA1 integration record, merge sequence | PR66 is merged (`a2d95a5f`). |
 
 ## Resolved diagnoses carried from the handoff
 

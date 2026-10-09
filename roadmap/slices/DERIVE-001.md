@@ -94,8 +94,9 @@ later derive slice that is not yet filed), and user-defined derives (Meta).
   cells (`run/derive-recursive-box` restored, `run/recursive-storage/derive-*`,
   depth guaranteed to 800 levels by K49) are evidence
   `RECURSIVESTORAGE001.derive-depth-native`. That evidence is bound to
-  `lang.recursive-storage`, because the `lang.compiler-known-derive` row named
-  below does not exist yet; RECURSIVE-STORAGE-001 did not create it.
+  `lang.recursive-storage`: RECURSIVE-STORAGE-001 landed before this slice's row,
+  which landed as `lang.derive` (named `lang.compiler-known-derive` below at design
+  time).
 - Source-free: a derived conformance in a library is usable by a consumer with
   source deleted.
 - Explain output lists the generated conformances.
@@ -116,8 +117,9 @@ types, non-Eq field, `Hash`/`Ord` without `Eq`, vacuous derive).
 
 `language/derivation.md` (the compiler-known stage is now implemented, listing
 the admitted derives), `language/source-ergonomics.md` §7,
-`status/language-capabilities.json`: add a new row `lang.compiler-known-derive`
-(implemented with evidence tests when this slice lands).
+`status/language-capabilities.json`: add a new row (implemented with evidence tests
+when this slice lands). It landed as `lang.derive`; this spec called it
+`lang.compiler-known-derive` at design time (ERA1 final review s4-F6).
 
 ## Flagship use
 

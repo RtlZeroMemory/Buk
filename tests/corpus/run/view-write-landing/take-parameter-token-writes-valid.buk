@@ -1,0 +1,32 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 B1 valid twins of the take-parameter write cells: a borrow-free payload written through a token
+// held in a `take` struct, a generic `take` tuple and a `take` MutView parameter reaches the caller's
+// array (42 + 2 + 40 - 42).
+module Main;
+struct Cell { N: i32; }
+struct VC { V: MutView[Cell]; }
+func Put(take vc: VC): i32 { vc.V.Set(take Cell { N: 42 }); return 0; }
+func PutG[V](take p: (MutView[Cell], V), n: i32) { p.0.Set(take Cell { N: n }); }
+func PutT(take v: MutView[Cell]) { v.Set(take Cell { N: 40 }); }
+export func Main(): i32
+{
+    var arr: [Cell; 3] = [Cell { N: 1 }, Cell { N: 1 }, Cell { N: 1 }];
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        let k = Put(take VC { V: v });
+    }
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(1) { .Some(x) => x, .None => trap, };
+        PutG(take (v, true), 2);
+    }
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(2) { .Some(x) => x, .None => trap, };
+        PutT(take v);
+    }
+    return arr[0].N + arr[1].N + arr[2].N - 42;
+}

@@ -1081,8 +1081,8 @@ module internal BorrowRecovery =
     // path, again on every turn, so the walk would not end. Such an extension leads from the
     // local's type back to that type, which only storage recursion allows (RS1, the walker
     // audit of RECURSIVE-STORAGE-001 Step 5); a non-recursive revisit with a longer selection
-    // ends by itself and is not one. The cut treats the load as an unknown reaching
-    // definition: recoverLoadedLocal makes the load its own origin, and stableOwnerSources
+    // ends by itself and is not one. At the cut, recoverLoadedLocal recovers the local's
+    // whole value once, so every loan it can carry stays (FR1 B2), and stableOwnerSources
     // leaves the path unresolved, which its consumers (an owner access, an argument window)
     // read as reaching every array a stable backing move put into an owner (fail-closed).
     let private growthCycle
@@ -1306,7 +1306,10 @@ module internal BorrowRecovery =
           Pending: Stack<RecoveryStep>
           Found: ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>
           ElementStorageCache: Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>
-          mutable ElementDepth: int }
+          mutable ElementDepth: int
+          // The loads whose whole value a growth-cycle cut already recovered (FR1 B2),
+          // shared with that nested recovery so a cycle it meets again stops.
+          Flattened: HashSet<FunctionId * PointId * LocalId> }
 
     let private elementType
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -1825,6 +1828,32 @@ module internal BorrowRecovery =
         readPoint
         root
         =
+        recoverValuesWith
+            (HashSet())
+            context
+            allocationBackingOnly
+            producersOnly
+            reportsCall
+            activeFunctions
+            work
+            graph
+            at
+            readPoint
+            root
+
+    and private recoverValuesWith
+        (flattened: HashSet<FunctionId * PointId * LocalId>)
+        (context: BorrowRecoveryFacts)
+        allocationBackingOnly
+        producersOnly
+        (reportsCall: MirValue -> bool)
+        activeFunctions
+        (work: int ref)
+        (graph: BorrowStoreGraph)
+        at
+        readPoint
+        root
+        =
         let recovery: BorrowValueRecovery =
             { Facts = context
               ReportsCall = reportsCall
@@ -1837,7 +1866,8 @@ module internal BorrowRecovery =
               Pending = Stack<RecoveryStep>()
               Found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * RecoveredOrigin>()
               ElementStorageCache = Dictionary<PointId option * MirValue, (MirValue * PointId option) list option>()
-              ElementDepth = 0 }
+              ElementDepth = 0
+              Flattened = flattened }
 
         let recoveryProblem = context.Problem
         let pending = recovery.Pending
@@ -1989,6 +2019,16 @@ module internal BorrowRecovery =
             if reportsCall value then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
+            // A transferring call read its arguments at its producing terminator, before a
+            // Take there moved them (FR1 B2: `Box.Create(Node { Next: .Some(take tail) })`
+            // read after the call found `tail` moved and lost what it carried). A point-free
+            // recovery stays point-free: forwarding reads the argument places themselves.
+            let producedAt =
+                if at.IsSome then valueProducerPoint recovery.Graph at value else at
+
+            let push (argument, prefix, selection) =
+                recovery.Pending.Push(argument, prefix, selection, producedAt, fallback, visiting)
+
             for resultPath, argument, argumentPath in transfers do
                 if startsWith resultPath selection then
                     push (argument, prefix, argumentPath @ List.skip resultPath.Length selection)
@@ -2090,12 +2130,32 @@ module internal BorrowRecovery =
         | Some _, paths when paths <> [ [] ] && not paths.IsEmpty ->
             for path in paths do
                 push (value, prefix @ path, selection @ path)
-        // A growing cycle through a recursive type is cut where it returns: the load is its
-        // own origin, as for reaching definitions the graph cannot name.
+        // A growing cycle through a recursive type is cut where it returns (RS1 Step 5),
+        // keeping every loan the local can carry (FR1 B2): the local's whole value is
+        // recovered once per load, without the cycle's selection, and each origin found
+        // there lands on this value's carrier path. A list popped in a loop can hand any
+        // node's view to the value, so no node's loan may be lost; making the load its own
+        // origin issued none. The same growth met again inside that recovery stops.
         | Some at, _ when
             growthCycle typeDefinitions context.Boundary.FixedArrays visiting at local value.Type selection
             ->
-            found.Add(value, prefix, selection, recoveredAt fallback (Some at))
+            if recovery.Flattened.Add(recovery.Graph.FunctionBody.FunctionId, at, local) then
+                let whole =
+                    recoverValuesWith
+                        recovery.Flattened
+                        context
+                        recovery.AllocationBackingOnly
+                        recovery.ProducersOnly
+                        recovery.ReportsCall
+                        recovery.ActiveFunctions
+                        recovery.Work
+                        recovery.Graph
+                        (Some at)
+                        recovery.ReadPoint
+                        value
+
+                for nested, _, nestedSelection, origin in whole do
+                    found.Add(nested, prefix, nestedSelection, origin)
         | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
             let definitions, unknown, incoming, mutations, _ =
                 storesReaching recovery.Graph at local selection

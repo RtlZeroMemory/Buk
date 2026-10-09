@@ -160,13 +160,94 @@ module internal BorrowIssue =
     let internal captureDependencies context origins root =
         captureDependenciesAt context origins None root |> List.map snd
 
-    // The places an exclusive view local writes through: a local initialized with a
-    // checked element index or another exclusive compiler-known view of a place stands
-    // for that place (the whole array, for an element), and one initialized with a
-    // borrowing call's result stands for each argument place the callee's exclusive
-    // result relation names (the boundary facts its call-result loans use), so a
-    // retention or store into the view lands on what it views.
-    let private viewedSteps (origins: BorrowOriginFacts) (target: Place) =
+    // Whether values of a type hold a write token: the type is one, or a field, case
+    // payload or element of it holds one.
+    let private holdsWriteToken (origins: BorrowOriginFacts) typeId =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let rec holds visited typeId =
+            MirParameterPassing.writeToken typeDefinitions typeId
+            || (not (Set.contains typeId visited)
+                && (Map.tryFind typeId typeDefinitions
+                    |> Option.map (fun definition ->
+                        (definition.Fields |> List.map _.Type)
+                        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type)))
+                    |> Option.orElse (
+                        Map.tryFind typeId origins.Boundary.FixedArrays
+                        |> Option.map (fun array -> [ array.ElementTypeId ])
+                    )
+                    |> Option.defaultValue []
+                    |> List.exists (holds (Set.add typeId visited))))
+
+        holds Set.empty typeId
+
+    // Every retention into a place whose stored value holds a write token: the target
+    // argument's place and the stored token value (a Change pass that may replace the
+    // token the place holds, BorrowCalls.retainingCalls' contract pairs).
+    let private tokenRetentions (origins: BorrowOriginFacts) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let argumentPlace =
+            retentionTargetPlace
+                origins.Blocks
+                (BorrowPlaces.argumentPlace
+                    typeDefinitions
+                    origins.Blocks
+                    (affineValueFor origins.Blocks origins.Affine Set.empty)
+                    [])
+
+        let retained (signature: BoundarySignature, pairs, arguments: MirValue list) =
+            pairs
+            |> List.choose (fun (target, source) ->
+                match
+                    BoundarySignature.item signature.HasReceiver target arguments
+                    |> Option.bind argumentPlace,
+                    BoundarySignature.item signature.HasReceiver source arguments
+                with
+                | Some place, Some value when holdsWriteToken origins value.Type -> Some(place, value)
+                | _ -> None)
+
+        [ for block in origins.Blocks.Values do
+              for instruction in block.Instructions do
+                  for call in
+                      retainingCalls origins.Boundary (Some instruction) (MirInstruction.values instruction) None do
+                      yield! retained call
+
+              for call in
+                  retainingCalls origins.Boundary None (MirTerminator.blockValues block.Terminator) block.Terminator do
+                  yield! retained call
+
+          yield!
+              origins.Views.ClosureStores.Value
+              |> List.filter (fun (_, value) -> holdsWriteToken origins value.Type) ]
+
+    // The captured values each closure invoked in a body stores into one of its Change
+    // captures, with the invoking body's destination place (`[change v, take w] || { v
+    // = w; }` rebinds v): BorrowRecovery.callbackStoredCaptures at every completion. An
+    // origin the body cannot name is rejected where the destination is read.
+    let internal closureTokenStores (recovery: BorrowRecoveryFacts) =
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
+
+        [ for point, after, _, _ in graph.FlowEntries do
+              for completed in valueCompletions graph point after do
+                  for destination, stored in
+                      callbackStoredCaptures recovery graph (fun _ -> true) point (Some completed) do
+                      match stored with
+                      | Some(capture, _, _) -> yield destination, capture
+                      | None -> () ]
+
+    // The places an exclusive view place writes through: one defined by a checked
+    // element index or another exclusive compiler-known view of a place stands for that
+    // place (the whole array, for an element), and one defined by a borrowing call's
+    // result stands for each argument place the callee's exclusive result relation names
+    // (the boundary facts its call-result loans use), so a retention or store into the
+    // view lands on what it views. Every definition counts (FR1 B1): each whole
+    // definition of the place's local and each field store of a prefix of its path,
+    // followed through the projections below it (a token in a struct, tuple, array or
+    // Option field stands for what that token views). A token place a Change pass,
+    // capture or suspension may replace (AffineScope.Ineligible) may view anything a
+    // write token of this body views.
+    let private viewedSteps repoints (origins: BorrowOriginFacts) (target: Place) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
         let placeOf value =
@@ -201,11 +282,11 @@ module internal BorrowIssue =
             match value.Kind with
             // A write token bound out of a local's case payload (`match
             // holders.GetMutChecked(0) { .Some(item) => item, ... }`) views what that
-            // local's token views.
-            | MirCasePayload({ Kind = MirLoadLocal local }, _, _, _) when
+            // local's payload token views.
+            | MirCasePayload({ Kind = MirLoadLocal _ }, _, _, _) when
                 MirParameterPassing.writeToken typeDefinitions value.Type
                 ->
-                [ { Root = local; Projections = [] } ]
+                placeOf value
             | MirPass(_, _, _, _, nested)
             | MirTransfer(_, _, nested)
             | MirCasePayload(nested, _, _, _) -> viewed nested
@@ -232,14 +313,92 @@ module internal BorrowIssue =
                 | Some _
                 | None -> []
             // Every other form forms no exclusive view of a place: the view local itself
-            // is what a store into it writes.
+            // is what a store into it writes. A struct or tuple is its own storage; a
+            // field of it is named by its path (projected).
             | (MirLoadLocal _ | MirField _ | MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirProduct _ | MirFixedArrayValue _ | MirFixedArrayRepeat _ | MirSumCase _ | MirCaseTest _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
                 []
 
-        Map.tryFind target.Root origins.Initializers
-        |> Option.map viewed
-        |> Option.defaultValue []
-        |> List.distinct
+        // What a value stands for below a path: a struct or tuple selects its field, an
+        // array literal its element (every element for an index it cannot name), a case
+        // value its payload, a moved, passed or loaded place continues at that place, and
+        // a call result names its exclusive relation's argument places.
+        let rec projected projections (value: MirValue) =
+            match projections with
+            | [] -> viewed value
+            | projection :: rest ->
+                let value =
+                    checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
+
+                match value.Kind with
+                | MirProduct(_, fields) ->
+                    match projection with
+                    | FieldProjection field ->
+                        fields |> List.filter (fst >> (=) field) |> List.collect (snd >> projected rest)
+                    | _ -> []
+                | MirFixedArrayValue elements ->
+                    match projection with
+                    | IndexProjection index -> List.tryItem index elements |> Option.toList
+                    | _ -> elements
+                    |> List.collect (projected rest)
+                | MirFixedArrayRepeat(element, _) -> projected rest element
+                | MirSumCase(typeId, caseId, values) ->
+                    match projection with
+                    | CaseFieldProjection(case, field) when case = caseId ->
+                        Map.tryFind typeId typeDefinitions
+                        |> Option.bind (fun definition -> definition.Cases |> List.tryFind (_.CaseId >> (=) caseId))
+                        |> Option.bind (fun case -> case.Fields |> List.tryFindIndex (_.FieldId >> (=) field))
+                        |> Option.bind (fun index -> List.tryItem index values)
+                        |> Option.toList
+                        |> List.collect (projected rest)
+                    | _ -> []
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested) -> projected projections nested
+                | MirLoadLocal _
+                | MirField _
+                | MirCasePayload _ -> place typeDefinitions projections value |> Option.toList
+                // A call or compiler-known view result names what its exclusive relation or
+                // loan names, whichever path of the result is taken.
+                | MirCall _
+                | MirInterfaceCall _
+                | MirCallableCall _
+                | MirInvokeSuccess _
+                | MirUnary _
+                | MirBinary _ -> viewed value
+                | (MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirClosedThunk _ | MirOpaquePack _ | MirErasedPack _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirCaseTest _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
+                    []
+
+        let views = origins.Views
+
+        let defined =
+            Map.tryFind target.Root views.Definitions
+            |> Option.defaultValue []
+            |> List.collect (fun (path, value) ->
+                if startsWith path target.Projections then
+                    projected (List.skip path.Length target.Projections) value
+                else
+                    [])
+
+        // A token place a Change pass may replace views what each token value a call's
+        // retention contract stores into it views (`Repoint(change v, take w)`).
+        let repointed =
+            if
+                repoints
+                && origins.Affine.Ineligible.Contains target.Root
+                && Map.tryFind target.Root views.LocalTypes
+                   |> Option.bind (fun typeId ->
+                       typeAtPlace typeDefinitions origins.Boundary.FixedArrays typeId target.Projections)
+                   |> Option.exists (MirParameterPassing.writeToken typeDefinitions)
+            then
+                tokenRetentions origins
+                |> List.filter (fun (retained: Place, _) ->
+                    retained.Root = target.Root
+                    && (startsWith retained.Projections target.Projections
+                        || startsWith target.Projections retained.Projections))
+                |> List.collect (snd >> viewed)
+            else
+                []
+
+        defined @ repointed |> List.filter ((<>) target) |> List.distinct
 
     // The place a view local finally views: the chain of single steps from the local
     // itself. A local that views more than one place (a call whose exclusive result
@@ -249,7 +408,7 @@ module internal BorrowIssue =
             if Set.contains target.Root visited then
                 target
             else
-                match viewedSteps origins target with
+                match viewedSteps true origins target with
                 | [ source ] -> follow (Set.add target.Root visited) source
                 | _ -> target
 
@@ -258,15 +417,21 @@ module internal BorrowIssue =
     // Every place a payload write through an exclusive view local lands on: the view
     // local, each write-token local it was initialized from, and every place they view. The
     // write changes the referent every alias shares, so each alias carries what was
-    // written (a store reaching one alias does not flow back to an earlier one).
-    let internal viewedAliases (origins: BorrowOriginFacts) (target: Place) =
+    // written (a store reaching one alias does not flow back to an earlier one). A
+    // retention of a token value into a token place rebinds the place itself
+    // (`Repoint(change v, take w)`), so it does not follow the place's own repoints
+    // (`repoints` false): w's referent must not carry w's own loan.
+    let internal viewedAliasesWith repoints (origins: BorrowOriginFacts) (target: Place) =
         let rec walk visited (pending: Place list) found =
             match pending with
             | [] -> List.rev found
             | target :: rest when Set.contains target visited -> walk visited rest found
-            | target :: rest -> walk (Set.add target visited) (rest @ viewedSteps origins target) (target :: found)
+            | target :: rest ->
+                walk (Set.add target visited) (rest @ viewedSteps repoints origins target) (target :: found)
 
         walk Set.empty [ target ] []
+
+    let internal viewedAliases origins target = viewedAliasesWith true origins target
 
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
@@ -330,7 +495,7 @@ module internal BorrowIssue =
                             | _ -> true)
 
                     (if referentHolds then
-                         viewedAliases origins targetPlace
+                         viewedAliasesWith (not (holdsWriteToken origins value.Type)) origins targetPlace
                      else
                          [ targetPlace ])
                     |> List.map (fun alias ->

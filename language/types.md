@@ -367,6 +367,8 @@ storage edges alike, so a `List[Handle]` field is a root path. The roots are:
 - a `@must_drop` type, or one that owns an exact `@cleanup`;
 - a `Shared[T]` or `Weak[T]` claim;
 - an erased interface owner, whose reclaim would run a stored discharge;
+- a `must_drop` callable member, whose environment may own an obligation
+  (decisions CE2 and CE10);
 - a MustDrop-permitted type parameter, in the generic function positions that
   [generics](generics-interfaces.md) names;
 - a missing definition or an exhausted walk, which fail closed.
@@ -374,12 +376,16 @@ storage edges alike, so a `List[Handle]` field is a root path. The roots are:
 A cycle back edge contributes nothing, and the declaration's own type
 parameters are unbounded, not roots; a concrete application such as
 `Tree[Handle]` is checked where it is requested. The non-owning `Allocator`
-capability is not a root. Callable members are not roots: a repeatable callable
-is obligation-free, and a consuming (`func take`) callable value is either an
-unbounded type argument, whose environment the call proves obligation-free, or
-rejected where it is stored in a field, case payload or element (SEM321). The
-storage a stored callable environment owns is reclaimed with the callable.
-SEM150 is reported at each declaration whose own member introduces a root,
+capability is not a root. An unmarked callable member, repeatable or consuming
+(`func take`), is a storage leaf, not a root: its environment is obligation-free
+(decision CE1), and the node's reclaim reclaims the storage that environment
+owns through the callable's cleanup word, exactly once (a Take invocation
+consumes it first). The reclaim of a callable member's environment recurses
+natively once per nesting level (one callable whose environment holds a node
+whose callable member holds another), so that depth is bounded by the native
+stack rather than by the recursive-storage stack model
+([RECURSIVE-RESOURCE-001](../roadmap/slices/RECURSIVE-RESOURCE-001.md) owns a
+constant-stack reclaim through callable environments). SEM150 is reported at each declaration whose own member introduces a root,
 naming the member and the path to the root, and at each source syntax that
 requests an obligation-carrying concrete application. Written type syntax
 requests each application at the syntax that names it, so

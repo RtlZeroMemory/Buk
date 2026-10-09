@@ -908,13 +908,32 @@ module internal BorrowForwarding =
                 || (parameter.Mode = Look
                     && MirParameterPassing.writeToken typeDefinitions parameter.Type)))
 
+    // Whether a written place lies under a write token a parameter holds (FR1 B1): the
+    // parameter itself, or a field or element of it, is a MutView or MutableSpan. Whatever
+    // the parameter's mode (a Take aggregate holding a token, a Take or Look token), a
+    // store through that token lands on the caller's referent, which outlives the call,
+    // and a write token retains nothing (OD2b).
+    let private parameterTokenPlace (context: ForwardingContext) (written: Place) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        context.Recovery.Function.Parameters
+        |> List.exists (fun parameter -> parameter.LocalId = written.Root)
+        && [ 0 .. written.Projections.Length ]
+           |> List.exists (fun length ->
+               placeType
+                   context
+                   { written with
+                       Projections = List.take length written.Projections }
+               |> Option.exists (MirParameterPassing.writeToken typeDefinitions))
+
     // The parameter a store into a local writes: the local itself, or the parameter
     // an exclusive view local was taken from (an element or field reached through a
-    // checked index or a mutable view, `cells[0] = s`, `hs[1].Last = s`).
+    // checked index or a mutable view, `cells[0] = s`, `hs[1].Last = s`), or whose held
+    // write token the view local writes through (`vh.V.Set(s)`).
     let private writtenParameter (context: ForwardingContext) local =
         let written = viewedPlace context.Origins { Root = local; Projections = [] }
 
-        if writableParameter context written.Root then
+        if writableParameter context written.Root || parameterTokenPlace context written then
             Some written.Root
         else
             None
@@ -1113,9 +1132,10 @@ module internal BorrowForwarding =
                     | MirBinary(_, (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut), _) -> true
                     | _ -> false)
 
-        // Only a writable parameter's storage outlives the call. Local field
-        // stores are authenticated by carrier liveness and returned-boundary checks.
-        let writable = writableParameter target
+        // Only a writable parameter's storage, or a referent a parameter's write token
+        // views, outlives the call. Local field stores are authenticated by carrier
+        // liveness and returned-boundary checks.
+        let writable = writableParameter target || parameterTokenPlace context destination
 
         // The allocation backing of a parameter's allocator outlives the body: the
         // caller supplies that allocator. A local may hold an owner allocated there; a
@@ -1773,9 +1793,11 @@ module internal BorrowForwarding =
                     exit
                     [])
 
+        // A store through a parameter's write token lands on the caller's referent, which
+        // no later store in this body replaces.
         for target, written, point, value, destination in escapingStore @ retainedStores do
             if
-                survivesBoundary target point
+                (parameterTokenPlace context written || survivesBoundary target point)
                 && (canCarryBorrow Set.empty value.Type
                     || recovery.CallableTypes.Contains value.Type
                     || recovery.AllocationBackedTypes.Contains value.Type

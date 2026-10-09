@@ -105,7 +105,7 @@ Terminal modes and raw keyboard input are Terminal concerns.
 storage; `Std.IO` itself depends on nothing (decision SI5). Its `LineReader`
 yields byte lines from any Reader (decision SI3b):
 
-    var lines = LineReader.Create(4096, in: storage);
+    var lines = try LineReader.Create(4096, in: storage);
     let line = try lines.ReadLine(change input);
 
 `Create(capacity, in storage)` allocates the initial buffer;

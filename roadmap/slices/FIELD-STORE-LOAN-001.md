@@ -9,6 +9,7 @@
 | Decisions | BA1, BA10, the PR69 coordinator ruling of 8 October 2026 (gated deferral) |
 | Profile | stdlib-core |
 | Status | queued |
+| Deferral verdict | NEW (a field-store loan mechanism); ERA1 final review ruling D6 (9 October 2026) |
 
 ## Goal
 

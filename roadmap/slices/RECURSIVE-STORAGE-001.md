@@ -130,10 +130,10 @@ records the cells and runs.
   from a field of a taken struct is `if node.Next is .Some(take b)`; the
   non-moving `is .Some(b)` binds a BA10 field alias, which `Box.IntoInner`
   rejects with SEM207.
-- **Ledger disposition.** DERIVE-001's promised `lang.compiler-known-derive`
-  row does not exist after the ERA1 integration, so the recursive derive
-  evidence binds to `lang.recursive-storage` only; this slice does not create
-  that row.
+- **Ledger disposition.** DERIVE-001's row landed in the ERA1 integration as
+  `lang.derive` (its spec named it `lang.compiler-known-derive`); the recursive
+  derive evidence stays bound to `lang.recursive-storage`, where this slice
+  recorded it.
 - **Report order (RS2, RS3, RS8).** SEM150 and SEM417 follow the binder's one
   diagnostic order: the package source path of the file, then the source
   offset, not the declared module name (ModulePackageTests "recursive storage
@@ -516,6 +516,17 @@ resource destruction", and [arrays](../../language/arrays.md) says StorageReclai
   `IntoInner` in a loop.
 - **Room for improvement.** An implementation may use less stack, for example
   with pointer-reversing reclaim. It may never use more.
+- **Callable members (ERA1 integration, K46 with CALLABLE-ENV-DROP-001).** The
+  model above counts recursive owners only. An unmarked callable member is a
+  storage leaf whose environment the routine reclaims through the callable's
+  cleanup word, which re-enters the reclaim routine for a node the environment
+  captured. That reclaim is bounded native recursion per nesting level of
+  callables (a callable whose environment holds a node whose callable member
+  holds another), outside the iterative last-owner path: the ERA1 final review
+  measured a stack overflow at about 8,000 nested levels (7,000 runs). It is
+  environmental fatal exhaustion, as above, and a recorded limitation;
+  [RECURSIVE-RESOURCE-001](RECURSIVE-RESOURCE-001.md) item 6 owns a
+  constant-stack reclaim through callable environments.
 
 ### 5. Ownership, borrowing and exits (RS1, no new rules)
 

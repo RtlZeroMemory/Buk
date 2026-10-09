@@ -1625,7 +1625,8 @@ type BorrowRelationTests() =
               Affine = affine
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
-              ArgumentTemporaries = Map.empty }
+              ArgumentTemporaries = Map.empty
+              Views = BorrowModel.BorrowViewDefinitions.empty }
 
         let accesses = ResizeArray<Access>()
 
@@ -5126,7 +5127,8 @@ export func Main(): i32 {{
               Affine = affine
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
-              ArgumentTemporaries = Map.empty }
+              ArgumentTemporaries = Map.empty
+              Views = BorrowModel.BorrowViewDefinitions.empty }
 
         let initializedCreation =
             allocation.Blocks

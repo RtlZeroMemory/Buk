@@ -1,0 +1,41 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 B2 valid twin of fail/recursive-storage/popped-node-view-outlives-source-built-loop.
+module Main;
+struct Node { S: Span[u8]; Next: Option[Box[Node]]; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    let a: [u8; 4] = [42; 4];
+    var found = z.AsSpan();
+    {
+        var cursor: Option[Box[Node]] = .Some(Box[Node].Create(Node { S: a.AsSpan(), Next: .None }) catch { _ => trap, });
+        var k = 0;
+        while k < 3
+        {
+            let rest = cursor;
+            cursor = .Some(Box[Node].Create(Node { S: z.AsSpan(), Next: take rest }) catch { _ => trap, });
+            k = k + 1;
+        }
+        var running = true;
+        while running
+        {
+            let next = cursor;
+            match next
+            {
+                .None => { running = false; cursor = .None; },
+                .Some(boxed) =>
+                {
+                    let node = boxed.IntoInner();
+                    found = node.S;
+                    cursor = node.Next;
+                },
+            };
+        }
+    }
+    let c = Clob();
+    return i32.From(Head(found)) + c - 7;
+}

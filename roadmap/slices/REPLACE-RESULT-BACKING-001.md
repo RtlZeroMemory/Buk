@@ -9,6 +9,7 @@
 | Decisions | BA1, BA8, OD2/OD2a/OD2b, the PR69 coordinator ruling of 8 October 2026 (precision regression accepted for soundness); needs a new owner decision (below) |
 | Profile | stdlib-core |
 | Status | queued |
+| Deferral verdict | NEW; needs the owner's relation-atom decision; ERA1 final review ruling D6 (9 October 2026) |
 
 ## Problem
 

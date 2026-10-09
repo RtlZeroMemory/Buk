@@ -9,6 +9,7 @@
 | Decisions | GR1; the ERA1 coordinator ruling K47 (oracle update with this follow-up, REPAIR verdict) |
 | Profile | stdlib-core |
 | Status | queued |
+| Deferral verdict | REPAIR, not bounded (a simultaneous substitution design), deferred by ruling D6 (ERA1 final review, 9 October 2026); also owns the pre-existing HIR026; an exception to orchestration §5, listed for the owner |
 
 ## Goal
 

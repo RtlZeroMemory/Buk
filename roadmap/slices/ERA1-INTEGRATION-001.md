@@ -51,7 +51,25 @@ parallel against the integration branch, joined it before the final checks.
 BH1 (builtin-head coherence argument clause), FB6 (float literal overflow), SE-W1
 (`break` in a `while` condition), PA-G1 (alternative guard evaluated once),
 BP-REPLACE-RECEIVER, the REPLACE-RESULT-BACKING-001 relation atom, CE2, CE6 and the
-AT4 amendment of CE7, and the K64 surface rule (a MustDrop restore keeps its visible
-`take`). The follow-up specs FIELD-STORE-LOAN-001, BORROW-PRECISION-SURVIVORS-001,
-DIAG-INLINE-ORIGIN-001, REPLACE-RESULT-BACKING-001, RECURSIVE-TRAVERSAL-001 and
-RECURSIVE-RESOURCE-001 own the deferred work.
+AT4 amendment of CE7, the K64 surface rule (a MustDrop restore keeps its visible
+`take`, decision row K64), and two new public rejections: EI-CANCEL-MUSTDROP (a
+MustDrop owner live at a suspension is SEM170) and K61-GC4 (a moved-out `change`
+parameter not restored at a suspension is SEM207). The follow-up specs
+FIELD-STORE-LOAN-001, BORROW-PRECISION-SURVIVORS-001, DIAG-INLINE-ORIGIN-001,
+REPLACE-RESULT-BACKING-001, RECURSIVE-TRAVERSAL-001 and RECURSIVE-RESOURCE-001 own
+the deferred work.
+
+## Deferral verdicts (final review round 1, ruling D6)
+
+Orchestration §5 does repairs in place and gives only new mechanisms a follow-up
+spec. The verdicts:
+- FIELD-STORE-LOAN-001: NEW (a field-store loan mechanism).
+- REPLACE-RESULT-BACKING-001: NEW; it needs the owner's relation-atom decision.
+- DIAG-INLINE-ORIGIN-001: REPAIR, deferred by ruling because it needs the DIAG-003
+  deduplication policy. **An exception, listed for the owner.**
+- A27-P (ruling K45, exit facts of concrete-subject interface calls): REPAIR
+  (precision), deferred by ruling because it changes published contracts. **An
+  exception, listed for the owner.**
+- CONST-SUBSTITUTION-001 (ruling K47): REPAIR, not bounded (it needs a simultaneous
+  substitution design); it also owns the pre-existing HIR026. **An exception, listed
+  for the owner.**

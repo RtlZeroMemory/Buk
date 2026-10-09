@@ -9,6 +9,7 @@
 | Decisions | BA13; the PR69 coordinator ruling of 7 October 2026 (column-only oracle relabels) |
 | Profile | stdlib-core |
 | Status | queued |
+| Deferral verdict | REPAIR, deferred by ruling D6 (ERA1 final review, 9 October 2026) because it needs the DIAG-003 deduplication policy; an exception to orchestration §5, listed for the owner |
 
 ## Goal
 

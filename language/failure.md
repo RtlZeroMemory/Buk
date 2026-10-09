@@ -73,10 +73,11 @@ Redundancy is judged from the visible selected contract while checking the
 body/template. An unresolved generic failure parameter is potentially failing;
 substituting Never later introduces no new redundancy warning.
 
-Until the language capability ledger records the marker as implemented, current
-source propagates without it as described next.
+An unmarked failing call outside a catch or attempt is rejected (SEM416, decision
+EI-SEM416) with the machine-applicable fix CAN019 where a `try` can propagate the
+failure; the marker is implemented (`lang.try-marker`).
 
-Compatible calls propagate automatically by identity or exactly one visible
+A marked call's failure propagates by identity or exactly one visible
 direct From[E1] for E2 whose selected safe conversion is Direct, infallible,
 pure, noalloc, no_panic and no_trap. These are checked eligibility facts of the
 exact nominal implementation, including generic substitution and authenticated
