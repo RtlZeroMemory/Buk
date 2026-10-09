@@ -355,12 +355,14 @@ type StructuralFingerprintTests() =
             // FLOAT-001 adds the f32/f64 builtin identities and float MIR cases, which
             // every sealed root contains from the generic phase on. The ERA1 integration
             // recaptured them from the combined roots: PR67's startup identities and value
-            // forms, PR68's float and formatting identities and PR69's MIR facts.
-            [ "b116d2dd3b590567614effd201c1a26780c47922e4952927c045500d58e586cd"
-              "711d88a2a268ae327cd14e2ff04d0da3d811abddcb7633248820a4d509e09f9c"
-              "13a7a0484d6a329a88d4635c608fac6e96fe7556a4fea26a1a7384ae0aa3818d"
-              "778fef2d95a36c66c5a9026467a44ab1a615fc5e8bab5060eaef9dd46026ec2e"
-              "a03bf8f67f375034581e305108b3b48647df3a3d66f36352aa3b1e34d6f0cc99" ]
+            // forms, PR68's float and formatting identities and PR69's MIR facts, then
+            // again after PR70's failure-set and marker identities, RECURSIVE-STORAGE-001
+            // and CALLABLE-ENV-DROP-001 joined the combined roots.
+            [ "94d7ada4078d64fd54ee8f8abccbdd42d77f5cc68347a0639037a50c37045efb"
+              "ea2cfa7fefe8017f67bda58121a41559a696056644afed0eeccc2d16db8dd781"
+              "b36229ada5beb508bdcb92bdeca4bc902dfa2d384d421f512cd9bea8977fbf82"
+              "e954bfda4367231d245828592654b89640ea1169fb2ac8e4ea41f33c2d30e7f2"
+              "def43c4105705b54c6464c0b49c3cfdb78b55bd267cdb3114a8fdd5408b540b0" ]
 
         if actual <> expected then
             let captured = String.concat "|" actual
