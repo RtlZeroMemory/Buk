@@ -270,12 +270,6 @@ module internal BorrowIssue =
 
         paths Set.empty typeId
 
-    // A type with its Box layers removed: the view walk's places do not project them.
-    let rec private unboxedType (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
-        match Map.tryFind typeId typeDefinitions with
-        | Some { Kind = MirBox payload } -> unboxedType typeDefinitions payload
-        | _ -> typeId
-
     // The argument a call's transfer contract backs a result path of `value` with, and the
     // path inside it that matches `projections` (the view walk's transfer step). A transfer
     // whose source is coarser than its result (a generic `take self` result backed by the

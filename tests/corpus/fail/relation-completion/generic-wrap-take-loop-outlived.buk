@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// FR1 B4 cycle guard: a value wrapped and unwrapped by generic functions in a loop is recovered through
+// the coarse transfer once per reaching definition (the nested walk inherits the visiting set), so the
+// check ends and keeps the loan of `a` (SEM202).
+module Main;
+struct Holder { S: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+func Give[T](take h: T): Option[T] { return .Some(take h); }
+func Back[T](take o: Option[T], take d: T): T { return match o { .Some(v) => v, .None => d, }; }
+export func Main(): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var keep = Holder { S: z.AsSpan() };
+    {
+        let a: [u8; 4] = [1; 4];
+        var h = Holder { S: a.AsSpan() };
+        var i = 0;
+        while i < 3 { let o = Give(take h); h = Back(take o, Holder { S: z.AsSpan() }); i = i + 1; }
+        keep = h;
+    }
+    let c = Clob();
+    return i32.From(Head(keep.S)) + c - 7;
+}

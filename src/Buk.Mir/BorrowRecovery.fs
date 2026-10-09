@@ -1101,6 +1101,12 @@ module internal BorrowRecovery =
 
         not repeated
 
+    // A type with its Box layers removed: selections do not project them.
+    let rec internal unboxedType (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions with
+        | Some { Kind = MirBox payload } -> unboxedType typeDefinitions payload
+        | _ -> typeId
+
     // The type at a selection with Box payloads transparent, as the recovery's selections
     // are (a Box adds no place projection).
     let rec internal payloadTypeAt
@@ -1857,6 +1863,27 @@ module internal BorrowRecovery =
           ReportsCall: MirValue -> bool
           Work: int ref }
 
+    // Whether a transfer's result path holds the same shape as its source path, so a
+    // selection below the result path names the same part of the source (BA1; a Box adds
+    // no projection). A coarser contract names no such path: a template application's EL1
+    // reading backs a whole `Option[T]` or `W[T]` result by its whole `take` input (FR1 B4).
+    let private sameShape
+        (context: BorrowRecoveryFacts)
+        (value: MirValue)
+        resultPath
+        (argument: MirValue)
+        argumentPath
+        =
+        let typeDefinitions = context.Boundary.Calls.Definitions
+
+        let shapeAt typeId path =
+            payloadTypeAt typeDefinitions context.Boundary.FixedArrays typeId path
+            |> Option.map (unboxedType typeDefinitions)
+
+        match shapeAt value.Type resultPath, shapeAt argument.Type argumentPath with
+        | Some resultType, Some sourceType -> resultType = sourceType
+        | _ -> false
+
     let rec private recoverValues
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
@@ -1871,6 +1898,7 @@ module internal BorrowRecovery =
         =
         recoverValuesWith
             (HashSet())
+            Set.empty
             context
             allocationBackingOnly
             producersOnly
@@ -1882,8 +1910,11 @@ module internal BorrowRecovery =
             readPoint
             root
 
+    // `visiting` is the walk's cycle guard on entry: a nested recovery inside a walk (a
+    // coarse transfer's source) inherits it, so a loop through that source stops.
     and private recoverValuesWith
         (flattened: HashSet<FunctionId * PointId * LocalId>)
+        (visiting: Set<PointId * LocalId * PlaceProjection list>)
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
         producersOnly
@@ -1912,7 +1943,7 @@ module internal BorrowRecovery =
 
         let recoveryProblem = context.Problem
         let pending = recovery.Pending
-        pending.Push(root, [], [], at, None, Set.empty)
+        pending.Push(root, [], [], at, None, visiting)
 
         // `visiting` stops a cycle of reaching definitions on one path; the work
         // count bounds the paths, which may share definitions across joins.
@@ -2060,25 +2091,7 @@ module internal BorrowRecovery =
             if reportsCall value then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
-            // A transferring call read its arguments at its producing terminator, before a
-            // Take there moved them (FR1 B2: `Box.Create(Node { Next: .Some(take tail) })`
-            // read after the call found `tail` moved and lost what it carried). A point-free
-            // recovery stays point-free: forwarding reads the argument places themselves.
-            let producedAt =
-                if at.IsSome then
-                    valueProducerPoint recovery.Graph at value
-                else
-                    at
-
-            let push (argument, prefix, selection) =
-                recovery.Pending.Push(argument, prefix, selection, producedAt, fallback, visiting)
-
-            for resultPath, argument, argumentPath in transfers do
-                if startsWith resultPath selection then
-                    push (argument, prefix, argumentPath @ List.skip resultPath.Length selection)
-                else
-                    selectedCarrier prefix selection resultPath
-                    |> Option.iter (fun prefix -> push (argument, prefix, argumentPath))
+            recoverTransfers recovery value transfers (prefix, selection, at, fallback, visiting)
         // An allocator source is a physical value too. Recover its reaching
         // parameter/store before reporting a scalar leaf; replaying the same
         // load as a root producer would lose its authentic entry authority.
@@ -2093,6 +2106,86 @@ module internal BorrowRecovery =
         | _ when canCarryBorrow Set.empty value.Type ->
             recoverAggregate recovery value (prefix, selection, at, fallback, visiting)
         | _ -> ()
+
+    // The arguments a transferring call's result carries (BA1), each followed at the result
+    // part's carrier: through the same path when the source part has the result part's
+    // shape (sameShape), and as a whole otherwise (recoverCoarseTransfer, FR1 B4).
+    and private recoverTransfers
+        (recovery: BorrowValueRecovery)
+        (value: MirValue)
+        transfers
+        (prefix, selection, at, fallback, visiting)
+        =
+        let context = recovery.Facts
+
+        // A transferring call read its arguments at its producing terminator, before a
+        // Take there moved them (FR1 B2: `Box.Create(Node { Next: .Some(take tail) })`
+        // read after the call found `tail` moved and lost what it carried). A point-free
+        // recovery stays point-free: forwarding reads the argument places themselves.
+        let producedAt =
+            if at.IsSome then
+                valueProducerPoint recovery.Graph at value
+            else
+                at
+
+        let push (argument, prefix, selection) =
+            recovery.Pending.Push(argument, prefix, selection, producedAt, fallback, visiting)
+
+        // The carrier the source part lands on: the selected part of the result, or the
+        // rest of the result path below a shorter selection.
+        let carrierOf resultPath =
+            if startsWith resultPath selection then
+                Some prefix
+            else
+                selectedCarrier prefix selection resultPath
+
+        for resultPath, argument, argumentPath in transfers do
+            if sameShape context value resultPath argument argumentPath then
+                if startsWith resultPath selection then
+                    push (argument, prefix, argumentPath @ List.skip resultPath.Length selection)
+                else
+                    carrierOf resultPath
+                    |> Option.iter (fun prefix -> push (argument, prefix, argumentPath))
+            else
+                carrierOf resultPath
+                |> Option.iter (fun carrier ->
+                    recoverCoarseTransfer recovery producedAt visiting carrier argument argumentPath)
+
+    // A transfer whose source part does not have the result part's shape (sameShape)
+    // carries that part's dependencies as a whole: each origin its own recovery finds lands
+    // on the carrier, never on a path of the source's type, which the result does not have
+    // (FR1 B4). The nested walk inherits `visiting`, so a loop through the source stops.
+    and private recoverCoarseTransfer
+        (recovery: BorrowValueRecovery)
+        at
+        visiting
+        carrier
+        (argument: MirValue)
+        argumentPath
+        =
+        let context = recovery.Facts
+
+        let source =
+            projectedValue context.Boundary.Calls.Definitions context.Boundary.FixedArrays argument argumentPath
+            |> Option.defaultValue argument
+
+        let whole =
+            recoverValuesWith
+                recovery.Flattened
+                visiting
+                context
+                recovery.AllocationBackingOnly
+                recovery.ProducersOnly
+                recovery.ReportsCall
+                recovery.ActiveFunctions
+                recovery.Work
+                recovery.Graph
+                at
+                recovery.ReadPoint
+                source
+
+        for nested, _, nestedSelection, origin in whole do
+            recovery.Found.Add(nested, carrier, nestedSelection, origin)
 
     // An operation that backs its result (a retained claim, a weak reference, an
     // upgraded claim, a list taken over by an array, a Box's moved-out payload) names
@@ -2187,6 +2280,7 @@ module internal BorrowRecovery =
                 let whole =
                     recoverValuesWith
                         recovery.Flattened
+                        Set.empty
                         context
                         recovery.AllocationBackingOnly
                         recovery.ProducersOnly

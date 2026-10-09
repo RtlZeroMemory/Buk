@@ -2976,6 +2976,91 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 Assert.Contains($"'{name}'", diagnostic.Message)
             | other -> failwithf "the escaping token store in %s was published: %A" name other
 
+    // FR1 B4 (s5 G1, wrong code on main): a library's generic functions that wrap a `take`
+    // input in an Option, a struct and a union publish the EL1 reading of their applications,
+    // which backs the whole wrapper by the whole input. A consumer that keeps the payload
+    // keeps the loans the input carried: from source and source-free, an array that outlives
+    // the kept payloads runs (10 + 12 + 20), and one that dies while a payload is kept is
+    // SEM202 for each wrapper, where the caller once lost the loan and read freed stack.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a library's generic take wrappers keep their input's loans from source and source-free``() =
+        let prelude =
+            "module Main; import Wrap.Api.{Holder, W, R, GiveO, GiveW, GiveR}; func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; } "
+
+        let consumer =
+            prelude
+            + "export func Main(): i32 { let a: [u8; 1] = [10; 1]; let b: [u8; 1] = [12; 1]; let c: [u8; 1] = [20; 1]; let z: [u8; 1] = [0; 1]; var k1 = Holder { S: z.AsSpan() }; var k2 = Holder { S: z.AsSpan() }; var k3 = Holder { S: z.AsSpan() }; { if GiveO(take Holder { S: a.AsSpan() }) is .Some(v) { k1 = v; } } { let w = GiveW(take Holder { S: b.AsSpan() }); k2 = match w { W { X: v } => v, }; } { match GiveR(take Holder { S: c.AsSpan() }) { .Back(v) => { k3 = v; }, .Ok(_) => {}, }; } return i32.From(Head(k1.S)) + i32.From(Head(k2.S)) + i32.From(Head(k3.S)); }"
+
+        let api =
+            "module Wrap.Api; export struct Holder { S: Span[u8]; } export struct W[T] { X: T; } export union R[T] { Ok(i32), Back(T) } export func GiveO[T](take h: T): Option[T] { return .Some(take h); } export func GiveW[T](take h: T): W[T] { return W[T] { X: take h }; } export func GiveR[T](take h: T): R[T] { return R[T].Back(take h); }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "wrap")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        File.WriteAllText(Path.Combine(library, "src", "api.buk"), api)
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"wrapapi\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "wrap = { path = \"wrap\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "wrapapi" |> Helpers.get, Path.Combine(output, "wrapapi.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let dying =
+            [ "GiveO", "if GiveO(take Holder { S: a.AsSpan() }) is .Some(v) { keep = v; }"
+              "GiveW", "let w = GiveW(take Holder { S: a.AsSpan() }); keep = match w { W { X: v } => v, };"
+              "GiveR", "match GiveR(take Holder { S: a.AsSpan() }) { .Back(v) => { keep = v; }, .Ok(_) => {}, };" ]
+
+        for index, (name, keep) in dying |> List.indexed do
+            let source =
+                prelude
+                + $"export func Main(): i32 {{ let z: [u8; 1] = [42; 1]; var keep = Holder {{ S: z.AsSpan() }}; {{ let a: [u8; 4] = [1; 4]; {keep} }} return i32.From(Head(keep.S)); }}"
+
+            File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+
+            match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, $"dying-out-{index}")) with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+            | other -> failwithf "the dying payload kept through %s was accepted from source: %A" name other
+
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create (index + 2))
+                    (Encoding.UTF8.GetBytes source)
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+            | result -> failwithf "the dying payload kept through %s was accepted source-free: %A" name result
+
     // FR1 C1 (final review s1-F1): a library's generic Look discard (`_ = t;`) only reads
     // its borrowed argument. Instantiated by a consumer with a Box and a List it runs from
     // source and source-free (the instance was MIR045), and the consumer still owns both
