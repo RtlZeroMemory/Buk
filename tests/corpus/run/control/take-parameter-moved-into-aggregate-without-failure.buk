@@ -1,0 +1,36 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERA1 FR3 R3-1 valid twin of fail/control/take-parameter-moved-into-aggregate-mixed-paths: every path
+// that reaches a failure edge has a verified disposition (`Eat(take l)` commits the owner before
+// `try FA(v)`), and the path that moves the owner into a struct or a tuple reaches no failure edge.
+// The system allocator's exit check rejects a leaked or doubly freed list. 1 + 5 + 10 + 2 + 7 + 17.
+module Main;
+enum A { X }
+func FA(v: i32): i32 fails A { if v == 1 { fail A.X; } return v; }
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+func Eat(take l: List[i32]) { return; }
+struct H { L: List[i32]; }
+func Count(h: H): i32 { return i32.Truncate(h.L.AsSpan().Count()); }
+func Struct(v: i32, take l: List[i32]): i32 fails A
+{
+    if v == 0 { let h = H { L: l }; return Count(h); }
+    Eat(take l);
+    return try FA(v);
+}
+func Tuple(v: i32, take l: List[i32]): i32 fails A
+{
+    if v == 0 { let t = (l, 2); return t.1; }
+    Eat(take l);
+    return try FA(v);
+}
+export func Main(in storage: Allocator): i32
+{
+    let a = Struct(0, Make()) catch { _ => 0, };
+    let b = Struct(5, Make()) catch { _ => 0, };
+    let c = Struct(1, Make()) catch { _ => 10, };
+    let d = Tuple(0, Make()) catch { _ => 0, };
+    let e = Tuple(7, Make()) catch { _ => 0, };
+    let f = Tuple(1, Make()) catch { _ => 17, };
+    return a + b + c + d + e + f;
+}
