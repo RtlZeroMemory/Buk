@@ -1482,42 +1482,27 @@ module internal FunctionSummaries =
                 (function'.Parameters
                  |> List.findIndex (fun value -> value.LocalId = parameter.LocalId))
 
-            // The path rule (ERA1 FR3 R3-1): the published dispositions must hold on every path
-            // that reaches a failure edge, so one path's Committed or Returned never masks
-            // another path that moved the owner where no disposition is verified (into a
-            // local, a struct, a tuple, a stored field: reclaimed at scope exit, which is no
-            // disposition). The analysis below marks each such move (`lostMoves`), and the
-            // statement walk carries whether the owner may have been lost on the way; a
-            // propagating failure point reached in that state makes the whole parameter
-            // unverified (SEM174). A failure point in the same statement as the move counts as
-            // after it. `Reclaimed` is FALLIBLE-TAKE-RECLAIM-001.
-            let lostMoves = ref 0
-            let lostBeforeFailure = ref false
-
-            let rec propagates part =
+            // A path that moves the owner into a local (`let x = p;`, or `_ = p;` whose hidden
+            // local reclaims it) leaves that path without a verified disposition, and an
+            // incomplete disposition rejects whatever another path publishes (ERA1 FR2 R2-4;
+            // `Reclaimed` is FALLIBLE-TAKE-RECLAIM-001). The walk is the total structural one.
+            let rec movesIntoLocal part =
                 match part with
-                | BoundPart.Expression expression ->
-                    (match BoundFlow.failureDisposition expression with
-                     | Some(BoundPropagate _) -> true
-                     | Some BoundCapture
-                     | None -> false)
-                    || (BoundParts.expressionParts expression |> List.exists propagates)
-                | BoundPart.Statement statement -> BoundParts.statementParts statement |> List.exists propagates
-
-            // Runs one statement's analysis and applies the path rule to it.
-            let guarded mayLost current analyze =
-                let before = lostMoves.Value
-                let result: Set<TakeFailureDisposition> * Set<FunctionId * int> = analyze ()
-                let lostHere = lostMoves.Value > before
-
-                if (mayLost || lostHere) && propagates (BoundPart.Statement current) then
-                    lostBeforeFailure.Value <- true
-
-                result, mayLost || lostHere
-
-            let lose () =
-                lostMoves.Value <- lostMoves.Value + 1
-                Set.empty, Set.empty
+                | BoundPart.Statement(BoundLocalDeclaration(_, _, { Kind = BoundLocal local }, _))
+                | BoundPart.Statement(BoundLocalDeclaration(_,
+                                                            _,
+                                                            { Kind = BoundTransfer(_, _, { Kind = BoundLocal local }) },
+                                                            _))
+                | BoundPart.Statement(BoundLocalDeclaration(_,
+                                                            _,
+                                                            { Kind = BoundPass(_,
+                                                                               Take,
+                                                                               _,
+                                                                               _,
+                                                                               { Kind = BoundLocal local }) },
+                                                            _)) when local = parameter.LocalId -> true
+                | BoundPart.Statement statement -> BoundParts.statementParts statement |> List.exists movesIntoLocal
+                | BoundPart.Expression expression -> BoundParts.expressionParts expression |> List.exists movesIntoLocal
 
             let rec analyzeExpression inFailurePayload (value: BoundExpression) =
                 let many values =
@@ -1528,14 +1513,8 @@ module internal FunctionSummaries =
                             Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                         (Set.empty, Set.empty)
 
-                // The operands other than a direct `take` of the parameter, which the form
-                // itself turns into a disposition or a dependency.
-                let others values =
-                    values
-                    |> List.filter (directTakenLocal >> Option.forall (snd >> (<>) parameter.LocalId))
-
                 let call target values =
-                    let mutable nested = many (others values)
+                    let mutable nested = many values
 
                     for value in values do
                         match value.Kind with
@@ -1568,21 +1547,17 @@ module internal FunctionSummaries =
 
                 match value.Kind with
                 | BoundBlockValue(statements, tail) ->
-                    let (dispositions, dependencies), _ = sequence false statements
+                    let dispositions, dependencies = sequence statements
                     let tailDispositions, tailDependencies = analyzeExpression inFailurePayload tail
                     Set.union dispositions tailDispositions, Set.union dependencies tailDependencies
                 | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
                     if inFailurePayload then
                         Set.singleton Returned, Set.empty
                     else
-                        lose ()
-                | BoundPass(_, Take, true, _, { Kind = BoundLocal local }) when
-                    local = parameter.LocalId && not inFailurePayload
-                    ->
-                    lose ()
+                        Set.empty, Set.empty
                 | BoundCall(target, _, _, values) -> call target values
                 | BoundCallableCall(callable, _, _, values) ->
-                    let dispositions, dependencies = many (others [ callable ] @ values)
+                    let dispositions, dependencies = many (callable :: values)
 
                     match directTakenLocal callable with
                     | Some(_, local) when local = parameter.LocalId ->
@@ -1605,11 +1580,15 @@ module internal FunctionSummaries =
                     Set.unionMany [ receiverDependencies; indexDependencies; addedDependencies ]
                 | BoundSmallListSet(receiver, index, added, _, _, _, BoundCapture) -> many [ receiver; index; added ]
                 | BoundInterfaceCall(subject, interfaceId, slot, _, _, values, interfaceArguments) ->
-                    match interfaceTarget subject interfaceId interfaceArguments slot with
-                    | Some target -> call target values
-                    | None -> many values
+                    interfaceTarget subject interfaceId interfaceArguments slot
+                    |> Option.map (fun target -> call target values)
+                    |> Option.toList
+                    |> List.fold
+                        (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                            Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                        (many values)
                 | BoundBoxCreate(_, _, values) ->
-                    let dispositions, dependencies = many (others values)
+                    let dispositions, dependencies = many values
 
                     values
                     |> List.choose directTakenLocal
@@ -1618,24 +1597,22 @@ module internal FunctionSummaries =
                         (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
                         (dispositions, dependencies)
                 | BoundStructuredCallbackScope(_, values) ->
-                    // The environment operand (index 1) discharges the moved parameter; a move
-                    // of it into any other operand is analyzed, and verifies nothing.
-                    match
-                        values
-                        |> List.indexed
-                        |> List.choose (fun (index, value) ->
-                            match value.Kind with
-                            | BoundPass(_, Take, true, _, { Kind = BoundLocal local })
-                            | BoundTransfer(true, _, { Kind = BoundLocal local }) -> Some(index, local)
-                            | _ -> None)
-                        |> List.tryFind (fun (index, local) -> index = 1 && local = parameter.LocalId)
-                    with
-                    | Some _ ->
-                        let dispositions, dependencies =
-                            values |> List.indexed |> List.filter (fst >> (<>) 1) |> List.map snd |> many
+                    let dispositions, dependencies = many values
 
-                        Set.add (EnvironmentDischarged parameter.Type) dispositions, dependencies
-                    | None -> many values
+                    values
+                    |> List.indexed
+                    |> List.choose (fun (index, value) ->
+                        match value.Kind with
+                        | BoundPass(_, Take, true, _, { Kind = BoundLocal local })
+                        | BoundTransfer(true, _, { Kind = BoundLocal local }) -> Some(index, local)
+                        | _ -> None)
+                    |> List.filter (snd >> (=) parameter.LocalId)
+                    |> List.fold
+                        (fun (dispositions, dependencies) (index, _) ->
+                            match index with
+                            | 1 -> Set.add (EnvironmentDischarged parameter.Type) dispositions, dependencies
+                            | _ -> dispositions, dependencies)
+                        (dispositions, dependencies)
                 | BoundFail(_, nested, _, BoundPropagate _) -> analyzeExpression true nested
                 | BoundFail(_, nested, _, BoundCapture) -> analyzeExpression false nested
                 | BoundTransfer(_, _, nested)
@@ -1666,105 +1643,73 @@ module internal FunctionSummaries =
                 | BoundAwait(_, nested) -> analyzeExpression inFailurePayload nested
                 | _ -> Set.empty, Set.empty
 
-            and statement mayLost =
+            and statement =
                 function
                 | BoundLocalDeclaration(_, _, value, _)
                 | BoundAssignment(_, value, _)
                 | BoundExpressionStatement(value, _)
-                | BoundReturn(_, value, _) as current ->
-                    guarded mayLost current (fun () -> analyzeExpression false value)
-                | BoundFieldAssignment(target, value, _) as current ->
-                    guarded mayLost current (fun () ->
-                        let firstDispositions, firstDependencies = analyzeExpression false target
-                        let secondDispositions, secondDependencies = analyzeExpression false value
+                | BoundReturn(_, value, _) -> analyzeExpression false value
+                | BoundFieldAssignment(target, value, _) ->
+                    let firstDispositions, firstDependencies = analyzeExpression false target
+                    let secondDispositions, secondDependencies = analyzeExpression false value
 
-                        Set.union firstDispositions secondDispositions, Set.union firstDependencies secondDependencies)
-                | BoundIf(condition, yes, no, _) -> branches mayLost condition yes no
-                | BoundWhile(condition, body, _) -> repeated mayLost (Some condition) body
+                    Set.union firstDispositions secondDispositions, Set.union firstDependencies secondDependencies
+                | BoundIf(condition, yes, no, _) ->
+                    sequence (BoundExpressionStatement(condition, condition.Origin) :: yes @ no)
+                | BoundWhile(condition, body, _) ->
+                    sequence (BoundExpressionStatement(condition, condition.Origin) :: body)
                 | BoundLoop(body, _)
-                | BoundAwaitFor(body, _) -> repeated mayLost None body
-                | BoundBlock(body, _) -> sequence mayLost body
-                | BoundUse(_, _, target, value, _) as current ->
-                    guarded mayLost current (fun () ->
-                        match value.Kind with
-                        | BoundLocal local
-                        | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
+                | BoundAwaitFor(body, _)
+                | BoundBlock(body, _) -> sequence body
+                | BoundUse(_, _, target, value, _) ->
+                    let dispositions, dependencies = analyzeExpression false value
+
+                    match value.Kind with
+                    | BoundLocal local
+                    | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
+                        let disposition =
                             match target with
-                            | StaticCleanupTarget target -> Set.singleton (Discharged target), Set.empty
-                            | CallableEnvironmentCleanupTarget typeId ->
-                                Set.singleton (EnvironmentDischarged typeId), Set.empty
-                        | _ ->
-                            match value.Kind with
-                            | BoundUnary(BoundOwnedArrayFromList,
-                                         { Kind = BoundPass(_, Take, true, _, { Kind = BoundLocal local }) })
-                            | BoundUnary(BoundBoxIntoInner,
-                                         { Kind = BoundTransfer(true, _, { Kind = BoundLocal local }) }) when
-                                local = parameter.LocalId
-                                ->
-                                // The original storage is consumed, and the payload's registered
-                                // static cleanup covers every later failure. Environment discharge
-                                // describes a taken callable itself; it cannot certify an
-                                // extracted container payload.
+                            | StaticCleanupTarget target -> Discharged target
+                            | CallableEnvironmentCleanupTarget typeId -> EnvironmentDischarged typeId
+
+                        Set.add disposition dispositions, dependencies
+                    | _ ->
+                        match value.Kind with
+                        | BoundUnary(BoundOwnedArrayFromList,
+                                     { Kind = BoundPass(_, Take, true, _, { Kind = BoundLocal local }) })
+                        | BoundUnary(BoundBoxIntoInner, { Kind = BoundTransfer(true, _, { Kind = BoundLocal local }) }) when
+                            local = parameter.LocalId
+                            ->
+                            // The original storage is consumed, and the payload's
+                            // registered static cleanup covers every later failure.
+                            // Environment discharge describes a taken callable itself;
+                            // it cannot certify an extracted container payload.
+                            let disposition =
                                 match target with
-                                | StaticCleanupTarget cleanup -> Set.singleton (Discharged cleanup), Set.empty
-                                | CallableEnvironmentCleanupTarget _ ->
-                                    Set.singleton (Transferred value.Type), Set.empty
-                            | _ -> analyzeExpression false value)
+                                | StaticCleanupTarget cleanup -> Discharged cleanup
+                                | CallableEnvironmentCleanupTarget _ -> Transferred value.Type
+
+                            Set.add disposition dispositions, dependencies
+                        | _ -> dispositions, dependencies
                 | BoundDefer(_, target, captures, _) when
                     captures
                     |> List.exists (fun (local, mode, _, _) -> local = parameter.LocalId && mode = Take)
                     ->
-                    ((directDisposition target |> Option.toList |> Set.ofList), Set.empty), mayLost
-                | _ -> (Set.empty, Set.empty), mayLost
+                    (directDisposition target |> Option.toList |> Set.ofList), Set.empty
+                | _ -> Set.empty, Set.empty
 
-            // An `if` continues with what either branch that does not leave carries.
-            and branches mayLost condition yes no =
-                let (conditionDispositions, conditionDependencies), afterCondition =
-                    guarded mayLost (BoundExpressionStatement(condition, condition.Origin)) (fun () ->
-                        analyzeExpression false condition)
-
-                let (yesDispositions, yesDependencies), afterYes = sequence afterCondition yes
-                let (noDispositions, noDependencies), afterNo = sequence afterCondition no
-
-                let continues statements after =
-                    after && not (BoundFlow.sequenceDiverges statements)
-
-                (Set.unionMany [ conditionDispositions; yesDispositions; noDispositions ],
-                 Set.unionMany [ conditionDependencies; yesDependencies; noDependencies ]),
-                continues yes afterYes || continues no afterNo
-
-            // A loop body is entered with what its condition carries (a body that moved the owner
-            // and continued is SEM123); after the loop a move anywhere in it may be lost, by a
-            // `break` or a final iteration.
-            and repeated mayLost condition body =
-                let before = lostMoves.Value
-
-                let (conditionDispositions, conditionDependencies), afterCondition =
-                    match condition with
-                    | Some condition ->
-                        guarded mayLost (BoundExpressionStatement(condition, condition.Origin)) (fun () ->
-                            analyzeExpression false condition)
-                    | None -> (Set.empty, Set.empty), mayLost
-
-                let (bodyDispositions, bodyDependencies), _ = sequence afterCondition body
-
-                (Set.union conditionDispositions bodyDispositions, Set.union conditionDependencies bodyDependencies),
-                afterCondition || lostMoves.Value > before
-
-            and sequence mayLost statements =
+            and sequence statements =
                 statements
+                |> List.map statement
                 |> List.fold
-                    (fun ((dispositions, dependencies), mayLost) current ->
-                        let (nextDispositions, nextDependencies), after = statement mayLost current
-                        (Set.union dispositions nextDispositions, Set.union dependencies nextDependencies), after)
-                    ((Set.empty, Set.empty), mayLost)
+                    (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                        Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                    (Set.empty, Set.empty)
 
-            let analyzed, _ = sequence false function'.Body.Statements
-
-            if lostBeforeFailure.Value then
+            if function'.Body.Statements |> List.exists (BoundPart.Statement >> movesIntoLocal) then
                 Set.empty, Set.empty
             else
-                analyzed
+                sequence function'.Body.Statements
 
         let requiredParameters =
             requiredParameters declarationState.Builtins definitionsById fixedArrays copyBound

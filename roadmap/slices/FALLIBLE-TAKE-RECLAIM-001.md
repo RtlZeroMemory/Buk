@@ -66,8 +66,20 @@ branch (FR1 C2), and pinned this concrete form at SEM174.
 | fail/control/fallible-take-let-move-unreclaimed | SEM149, SEM174 x2 | unchanged (intended) |
 | fail/control/discard-take-parameter-mixed-paths (the generic `fail e` + `_ = e` forms and the concrete `Eat(take l)` + `_ = l` form) | SEM174 x3 (ERA1 FR2 R2-4: an incomplete disposition rejects; FR1 C2 had admitted the generic form) | moves to run/ with a per-path `Reclaimed` beside `Returned`/`Committed`, exit 42 |
 | run/control/take-parameter-committed-all-paths | 42 | unchanged |
-| fail/control/take-parameter-moved-into-aggregate-mixed-paths (`Eat(take l)` on one path; `let h = H { L: l }` or `let t = (l, 1)` then `try FA(v)` on the other) | SEM174 x2 (ERA1 FR3 R3-1: the dispositions must hold on every path that reaches a failure edge) | unchanged unless `Reclaimed` covers an aggregate's scope-exit reclaim, which this spec must decide |
-| run/control/take-parameter-moved-into-aggregate-without-failure (the aggregate move on a path that reaches no failure edge) | 42 | unchanged |
+
+### Join completeness (follow-up from the ERA1 final review)
+
+`FunctionSummaries.analyzeParameter` joins the paths of a fallible Take owner by a union, so
+one path's disposition can mask another's missing one; ERA1 FR2 R2-4 added a narrow
+moved-into-local detector. The join must become ONE total rule (the published dispositions
+hold on every path that reaches a failure edge, and only there) that handles all of these:
+
+| Shape | Today | Required | Probes |
+| --- | --- | --- | --- |
+| (a) mixed paths: a move into a local struct or tuple and then `try` on one path, `Eat(take l)` (Committed) on the other (s3 N2) | accepted; Committed(Eat) is published inexactly | SEM174 | `.buk/product-workers/final-s3-r3/p-struct`, `p-tuple` (also `p-let`, `p-letty`, `p-var`, `p-match`, `p-nested`, `p-assign`) |
+| (b) plain-local mixed paths: `let held = p;` then `fail` or `try` on one path, `fail p` or `Keep(take p)` on the other (s4 R4-1) | SEM174 | SEM174. The reverted ERA1 FR3 R3-1 attempt (a lost-move mark over the analysis) turned these into the internal error HIR046 | `.buk/product-workers/final-s4-r4/variants/tk2.buk`, `tk6.buk`, `tk7.buk`, `tk8.buk` (single-path `tk3`, `tk5`) |
+| (c) an explicit `_ = p` on a path with no failure edge: `if v == 0 { _ = l; return 0; } Eat(take l); return try FA(v);` (s1 O1) | SEM174 (the implicit drop on that path is admitted) | admitted, exit 42 | `.buk/product-workers/final-s1-r3/variants/r4.buk` |
+| (d) a commit sequenced before the failure point inside one expression: `return try FA(v + Count(take l));` (s1 F-R4-1, pre-existing) | internal error MIR057 "invalid fallible Take disposition" | a verified disposition or a located diagnostic, never an internal error | `.buk/product-workers/final-s1-r4/variants/r6.buk` (last case) |
 
 Plus a source-free twin: a library exporting `Save` with the published `Reclaimed`
 disposition, consumed from source and source-free, and an HIR test that forges a
