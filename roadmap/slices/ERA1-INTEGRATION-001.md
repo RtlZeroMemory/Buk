@@ -56,8 +56,8 @@ AT4 amendment of CE7, the K64 surface rule (a MustDrop restore keeps its visible
 MustDrop owner live at a suspension is SEM170) and K61-GC4 (a moved-out `change`
 parameter not restored at a suspension is SEM207). The follow-up specs
 FIELD-STORE-LOAN-001, BORROW-PRECISION-SURVIVORS-001, DIAG-INLINE-ORIGIN-001,
-REPLACE-RESULT-BACKING-001, FALLIBLE-TAKE-RECLAIM-001, RECURSIVE-TRAVERSAL-001 and RECURSIVE-RESOURCE-001 own
-the deferred work.
+REPLACE-RESULT-BACKING-001, FALLIBLE-TAKE-RECLAIM-001, CONST-SUBSTITUTION-001, PARTIAL-MOVE-RECLAIM-001,
+RECURSIVE-TRAVERSAL-001 and RECURSIVE-RESOURCE-001 own the deferred work.
 
 ## Deferral verdicts (final review round 1, ruling D6)
 

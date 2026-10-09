@@ -52,7 +52,14 @@ The rules:
    for a concrete MustDrop value and for a `requires T: MustDrop` parameter. An
    unbounded generic `T` admits only arguments without cleanup obligations
    (decision BF-G3), so it may be discarded; a Look `T` stays borrowed and
-   cannot be given away (GC4). `{}` is a valid Unit arm body in `match` and
+   cannot be given away (GC4). Discarding a named binding (`_ = name;`) depends
+   on what the name holds (ERA1 ruling FR1 C1): an owned binding (a `let`/`var`
+   local, a Take parameter, a pattern owner) moves into the discard and is
+   reclaimed where the statement ends, so a later use is SEM117; a borrowed
+   binding (a Look or Change parameter, a Look `T`, a borrowed local) is a
+   no-op that reads it and gives nothing away. A fallible function that discards
+   a Take owner has no verified disposition for it (SEM174, until
+   FALLIBLE-TAKE-RECLAIM-001). `{}` is a valid Unit arm body in `match` and
    `catch`.
 9. Statement-position match and catch arm blocks contain ordinary statements
    and no tail expression. Normal fallthrough yields Unit; absence of a normal
