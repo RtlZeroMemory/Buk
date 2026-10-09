@@ -722,6 +722,164 @@ module internal BoundFlow =
     let sequenceDiverges statements =
         sequenceDivergesWithFacts (fun _ -> false) statements
 
+    // The local and field path an empty-case fact names, when the value is such a place.
+    let rec private emptyCasePlace (value: BoundExpression) =
+        match value.Kind with
+        | BoundLocal local -> Some(local, [])
+        | BoundField(receiver, field) ->
+            emptyCasePlace receiver
+            |> Option.map (fun (local, path) -> local, path @ [ field ])
+        | _ -> None
+
+    // The case a field update stores, when its value is a constructed (and transferred) case.
+    let rec private constructedCase (value: BoundExpression) =
+        match value.Kind with
+        | BoundSumCase(_, caseId, _) -> Some caseId
+        | BoundTransfer(_, _, nested) -> constructedCase nested
+        | _ -> None
+
+    /// The field updates whose old value needs current empty-case evidence that the body
+    /// does not give (a non-Copy union field replacement, language/ownership.md and
+    /// compiler/hir.md), with their ranges. A fact names a place's known case: an `is`
+    /// test adds one on its true edge and an update to a constructed case adds one; a
+    /// store or move of the place's root and every authority-changing effect (a Change
+    /// pass, an environment-changing callable call, an await) removes them; branches and
+    /// match arms each start from the facts before them and a join keeps what every path
+    /// that continues knows; a loop body starts with none. The HIR verifier re-derives the
+    /// same facts (HirOwnershipVerification.verifyEmptyCaseUpdatesWithFacts, HIR044).
+    let unprovenEmptyCaseUpdates
+        (needsEvidence: TypeId -> bool)
+        (emptyCase: TypeId -> CaseId -> bool)
+        (changesEnvironment: TypeId -> bool)
+        statements
+        =
+        let problems = ResizeArray<TextRange * TypeId>()
+        let place = emptyCasePlace
+
+        let invalidate local facts =
+            facts |> Set.filter (fun ((root, _), _) -> root <> local)
+
+        let join (paths: Set<(LocalId * FieldId list) * CaseId> option list) =
+            match List.choose id paths with
+            | [] -> None
+            | first :: rest -> Some(List.fold Set.intersect first rest)
+
+        let rec effects facts (value: BoundExpression) =
+            match value.Kind with
+            | BoundBlockValue(statements, tail) ->
+                match sequence facts statements with
+                | Some after -> effects after tail
+                | None -> Set.empty
+            | BoundCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
+            | BoundPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
+            | BoundCatch(value, _, handler, _) ->
+                let after = effects facts value
+                let handled = effects after handler
+
+                if expressionDiverges handler then
+                    after
+                else
+                    Set.intersect after handled
+            | BoundMatch(subject, _, arms, _) ->
+                let after = effects facts subject
+
+                arms
+                |> List.map (fun arm ->
+                    let guarded = arm.Condition |> Option.fold effects after
+                    let reached = effects guarded arm.Value
+
+                    if expressionDiverges arm.Value then None else Some reached)
+                |> join
+                |> Option.defaultValue Set.empty
+            | BoundPass(_, Change, _, _, _) -> Set.empty
+            | BoundPass(_, Take, true, _, changed)
+            | BoundTransfer(true, _, changed) ->
+                let after = effects facts changed
+
+                place changed
+                |> Option.map (fun (local, _) -> invalidate local after)
+                |> Option.defaultValue Set.empty
+            | BoundAwait _ -> Set.empty
+            | _ -> expressionChildren value |> List.fold effects facts
+
+        and refine truth facts (condition: BoundExpression) =
+            match truth, condition.Kind with
+            | _, BoundUnary(BoundNot, nested) -> refine (not truth) facts nested
+            | true, BoundBinary(left, BoundAnd, right) -> refine true (refine true facts left) right
+            | false, BoundBinary(left, BoundAnd, right) ->
+                Set.intersect (refine false facts left) (refine false (refine true facts left) right)
+            | false, BoundBinary(left, BoundOr, right) -> refine false (refine false facts left) right
+            | true, BoundBinary(left, BoundOr, right) ->
+                Set.intersect (refine true facts left) (refine true (refine false facts left) right)
+            | truth, BoundIs(subject, _, BoundCasePattern(_, caseId, _), _, negated) when truth <> negated ->
+                let facts = effects facts condition
+
+                place subject
+                |> Option.map (fun path -> Set.add (path, caseId) facts)
+                |> Option.defaultValue facts
+            | _ -> effects facts condition
+
+        and sequence facts statements =
+            match statements with
+            | [] -> Some facts
+            | statement :: rest ->
+                let next =
+                    match statement with
+                    | BoundFieldAssignment(target, value, range) ->
+                        let after = effects (effects facts target) value
+                        let destination = place target
+
+                        let oldEmpty =
+                            destination
+                            |> Option.exists (fun destination ->
+                                after
+                                |> Set.exists (fun (known, caseId) ->
+                                    known = destination && emptyCase target.Type caseId))
+
+                        if needsEvidence target.Type && not oldEmpty then
+                            problems.Add(range, target.Type)
+
+                        let updated =
+                            destination
+                            |> Option.map (fun (local, _) -> invalidate local after)
+                            |> Option.defaultValue Set.empty
+
+                        match destination, constructedCase value with
+                        | Some destination, Some caseId -> Some(Set.add (destination, caseId) updated)
+                        | _ -> Some updated
+                    | BoundIf(condition, yes, no, _) ->
+                        join
+                            [ sequence (refine true facts condition) yes
+                              sequence (refine false facts condition) no ]
+                    | BoundBlock(body, _) -> sequence facts body |> Option.map (fun _ -> Set.empty)
+                    | BoundWhile(condition, body, _) ->
+                        effects Set.empty condition |> ignore
+                        sequence Set.empty body |> ignore
+                        Some Set.empty
+                    | BoundAwaitFor(body, _)
+                    | BoundLoop(body, _) ->
+                        sequence Set.empty body |> ignore
+                        Some Set.empty
+                    | BoundLocalDeclaration(local, _, value, _)
+                    | BoundAssignment(local, value, _)
+                    | BoundUse(_, local, _, value, _) ->
+                        let after = effects facts value |> invalidate local
+                        if expressionDiverges value then None else Some after
+                    | BoundExpressionStatement(value, _) ->
+                        let after = effects facts value
+                        if expressionDiverges value then None else Some after
+                    | BoundReturn(_, value, _) ->
+                        effects facts value |> ignore
+                        None
+                    | BoundBreak _
+                    | BoundContinue _ -> None
+                    | BoundDefer _ -> Some facts
+
+                next |> Option.bind (fun facts -> sequence facts rest)
+
+        sequence Set.empty statements |> ignore
+        List.ofSeq problems
+
     // Enumerate result owners lazily so the driver stops at the first retained
     // MustDrop local. Match subjects/guards are observations, not returned owners;
     // Copy components, consuming transfers and creating operations do not retain one.

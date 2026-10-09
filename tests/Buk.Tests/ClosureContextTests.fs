@@ -115,20 +115,78 @@ type ClosureContextTests() =
         let source =
             $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union State {{ Empty, Ready(Resource) }} struct Holder {{ State: State; @cleanup func Close(take self) {{ Drop(take self.State); return; }} }} func Noop() {{ return; }} func Drop(take state: State) {{ return match state {{ .Empty => Noop(), .Ready(value) => value.Close(), }}; }} func Fill(change holder: Holder): bool {{ if holder.State is .Empty {{ holder.State = State.Ready(Resource {{ Value: 42 }}); }} return true; }} func Update(change holder: Holder) {{ if {condition} {{ holder.State = State.Empty; }} return; }} export func Main(): i32 {{ return 42; }}"
 
-        let context = Helpers.semanticContext ()
-        let builtins = Helpers.builtins context
-
-        let hir =
-            Helpers.parse source
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
-            |> Helpers.get
-            |> Hir.lower
-
-        match Hir.verify builtins hir with
+        // The binder owns the evidence (FR1 C10): an unproven replacement is the located
+        // SEM203, where it once reached the HIR verifier's HIR044; a proven one verifies.
+        match Helpers.bind source with
         | Ok _ when admitted -> Helpers.codegenReadySource source |> ignore
-        | Error problem when not admitted -> Assert.Contains("HIR044 field update discarding an obligation", problem)
+        | Error diagnostics when not admitted ->
+            let diagnostic = Assert.Single diagnostics
+            Assert.Equal("SEM203", diagnostic.Id)
+            Assert.True(diagnostic.Range.IsSome)
+            Assert.Contains("prove the field holds an empty case", diagnostic.Message)
         | result -> failwithf "unexpected empty-case admission: %A" result
+
+    // FR1 C10: the HIR verifier re-derives the empty-case facts, and no arm of a match (a
+    // value `if` included) starts from another arm's. The first arm of this value `if`
+    // proves `holder.State` empty (it returns otherwise); the second replaces it under its
+    // own `is` guard, and the program verifies. With that guard removed from the lowered
+    // HIR the replacement discards an unproven old value (HIR044), where the first arm's
+    // fact once reached the second arm and the program failed only in MIR (MIR057).
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "HirVerifier")>]
+    member _.``empty case evidence does not cross match arms in HIR verification``() =
+        let source =
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } union State { Empty, Ready(Resource) } struct Holder { State: State; @cleanup func Close(take self) { Drop(take self.State); return; } } func Noop() { return; } func Drop(take state: State) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; } func Update(change holder: Holder, c: bool): i32 { let n = if c { if not (holder.State is .Empty) { return 0; } 1 } else { if holder.State is .Empty { holder.State = State.Ready(Resource { Value: 2 }); } 2 }; return n; } export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let program = Hir.lower bound
+        Hir.verify builtins program |> Helpers.get |> ignore
+        let mutable stripped = 0
+
+        let rec statements list =
+            list
+            |> List.collect (function
+                | HirIf(_, [ HirFieldAssignment _ as update ], [], _) ->
+                    stripped <- stripped + 1
+                    [ update ]
+                | HirIf(condition, yes, no, origin) -> [ HirIf(condition, statements yes, statements no, origin) ]
+                | HirLocalDeclaration(local, mutable', value, origin) ->
+                    [ HirLocalDeclaration(local, mutable', expression value, origin) ]
+                | statement -> [ statement ])
+
+        and expression (value: HirExpression) =
+            match value.Kind with
+            | HirMatch(subject, before, arms, after) ->
+                { value with
+                    Kind =
+                        HirMatch(
+                            subject,
+                            before,
+                            arms
+                            |> List.map (fun arm ->
+                                { arm with
+                                    Value = expression arm.Value }),
+                            after
+                        ) }
+            | HirBlockValue(body, tail) ->
+                { value with
+                    Kind = HirBlockValue(statements body, tail) }
+            | _ -> value
+
+        let bodies =
+            program.Bodies
+            |> List.map (fun body ->
+                if body.Name = "Update" then
+                    { body with
+                        Statements = statements body.Statements }
+                else
+                    body)
+
+        Assert.Equal(1, stripped)
+
+        match Hir.verify builtins { program with Bodies = bodies } with
+        | Error problem -> Assert.Contains("HIR044 field update discarding an obligation", problem)
+        | Ok _ -> failwith "an empty-case fact of one arm proved another arm's replacement"
 
     [<Theory; Trait("Category", "Callable")>]
     [<InlineData(false)>]

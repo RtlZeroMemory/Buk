@@ -639,11 +639,15 @@ type CheckedArithmeticSemanticTests() =
         let source =
             $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Slot[T] {{ Empty, Full(T) }} struct Holder[T] {{ Value: Slot[T]; }} {signature} export func Main(): i32 {{ let update: scoped func(change holder: Holder[Resource]) = |holder| {{ if {condition} {{ holder.Value = Slot[Resource].Empty; }} return; }}; return 42; }}"
 
-        let program = Helpers.bind source |> Helpers.get
-
-        match program |> Hir.lower |> Hir.verify (Helpers.builtins program.Module.Context) with
-        | Ok _ when guarded -> ()
-        | Error problem when not guarded -> Assert.Contains("HIR044 field update discarding an obligation", problem)
+        // An unproven replacement is the binder's located SEM203 (FR1 C10).
+        match Helpers.bind source with
+        | Ok program when guarded ->
+            program
+            |> Hir.lower
+            |> Hir.verify (Helpers.builtins program.Module.Context)
+            |> Helpers.get
+            |> ignore
+        | Error diagnostics when not guarded -> Assert.Equal<string list>([ "SEM203" ], diagnostics |> List.map _.Id)
         | result -> failwithf "unexpected empty-case admission: %A" result
 
     [<Fact; Trait("Category", "SemanticCore")>]

@@ -106,6 +106,22 @@ module internal HirOwnershipVerification =
                     after
                 else
                     Set.intersect after (effects after handler)
+            // Each arm (a value `if`'s two included) starts from the facts after the subject,
+            // never from another arm's (FR1 C10); the arms that continue are joined.
+            | HirMatch(subject, _, arms, _) ->
+                let after = effects facts subject
+
+                let reached =
+                    arms
+                    |> List.choose (fun arm ->
+                        let guarded = arm.Condition |> Option.fold effects after
+                        let armFacts = effects guarded arm.Value
+
+                        if expressionStops arm.Value then None else Some armFacts)
+
+                match reached with
+                | [] -> Set.empty
+                | first :: rest -> List.fold Set.intersect first rest
             | HirPass(_, Change, _, _, _) -> Set.empty
             | HirPass(_, Take, true, _, changed)
             | HirTransfer(true, _, changed) ->
@@ -169,9 +185,15 @@ module internal HirOwnershipVerification =
                                 |> Option.map (fun (local, _) -> invalidate local after)
                                 |> Option.defaultValue Set.empty
 
-                            match destination, value.Kind with
-                            | Some destination, HirSumCase(_, caseId, _) ->
-                                Ok(Some(Set.add (destination, caseId) updated))
+                            // A transferred constructed case is the field's new case.
+                            let rec constructedCase (value: HirExpression) =
+                                match value.Kind with
+                                | HirSumCase(_, caseId, _) -> Some caseId
+                                | HirTransfer(_, _, nested) -> constructedCase nested
+                                | _ -> None
+
+                            match destination, constructedCase value with
+                            | Some destination, Some caseId -> Ok(Some(Set.add (destination, caseId) updated))
                             | _ -> Ok(Some updated)
                     | HirIf(condition, yes, no, _) ->
                         sequence (refine true facts condition) yes

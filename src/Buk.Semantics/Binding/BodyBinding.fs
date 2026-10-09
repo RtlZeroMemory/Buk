@@ -3023,7 +3023,39 @@ module internal BodyBinding =
                 | ConcurrencyBinding.CaptureNeedsCopy typeId
                 | ConcurrencyBinding.OwnedCapture typeId -> Some(bodyCrossingFacts typeId |> Set.contains SendRequired)
 
+            // A field update that replaces an empty-case union on its type alone (the
+            // assignment site's exception) needs current empty-case evidence: an update the
+            // body's flow facts do not prove would discard an old value with an obligation
+            // (SEM203), where the HIR verifier fails closed (HIR044, FR1 C10).
+            let reportUnprovenEmptyCaseUpdates statements =
+                let emptyCase typeId caseId =
+                    tryDefinition typeId
+                    |> Option.exists (fun definition ->
+                        definition.Cases
+                        |> List.exists (fun case -> case.CaseId = caseId && case.Fields.IsEmpty))
+
+                let changesEnvironment typeId =
+                    match tryDefinition typeId with
+                    | Some { Kind = CallableType contract } -> contract.Invocation <> Look
+                    | _ -> false
+
+                for range, typeId in
+                    BoundFlow.unprovenEmptyCaseUpdates
+                        (canImplicitlyRetire >> not)
+                        emptyCase
+                        changesEnvironment
+                        statements do
+                    bodyState.Errors.Add(
+                        diagnostic
+                            "SEM203"
+                            bodyTree
+                            range
+                            $"assignment would discard the old {describeType typeId} value, whose cleanup is a semantic or unproven obligation; prove the field holds an empty case here (an `is` test of it), move the old value out first, or use a replacement method that returns it"
+                    )
+
             let completeBodyStatements name resultType range statements =
+                reportUnprovenEmptyCaseUpdates statements
+
                 BodyState.completeStatements
                     bodyTree
                     bodyState

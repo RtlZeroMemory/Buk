@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 C10: an update to a constructed case is the field's new case, also through the transfer that
+// stores it, so a second update right after it is proven.
+module Main;
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+union State { Empty, Ready(Resource) }
+struct Holder { State: State; @cleanup func Close(take self) { Drop(take self.State); return; } }
+func Noop() { return; }
+func Drop(take state: State) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; }
+func Update(change holder: Holder, c: bool): i32 { if holder.State is .Empty { holder.State = State.Empty; holder.State = State.Empty; return 1; } return 0; }
+export func Main(): i32 { use h = Holder { State: State.Empty }; return Update(change h, true) + 41; }

@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM203 @ 12:40
+// FR1 C10 (pre-existing on main: infrastructure HIR044): a generic method replaces an `Option[T]` field
+// without empty-case evidence. Non-Copy union field replacement requires current empty-case evidence
+// (language/ownership.md; compiler/hir.md); under BF-G3 an unbounded `T` may hold a value whose old copy
+// cannot be implicitly retired (a `Shared` claim), so the old `.Some` may not be discarded: SEM203 at the
+// update, from the binder's evidence (BoundFlow.unprovenEmptyCaseUpdates).
+module Main;
+struct Bag[T] {
+    Item: Option[T];
+    func Add(change self, take t: T) { self.Item = .Some(take t); }
+}
+export func Main(): i32
+{
+    var xs = Bag[i32] { Item: .None };
+    xs.Add(42);
+    return match xs.Item { .Some(x) => x, .None => 0, };
+}
