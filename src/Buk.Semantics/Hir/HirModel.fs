@@ -696,20 +696,26 @@ type HirCaseDefinition =
       FlagsRole: FiniteScalarCaseRole }
 
 type HirTypeDefinition =
-    { TypeId: TypeId
-      Name: string
-      Kind: HirTypeKind
-      Representation: CRepresentation option
-      Sealed: bool
-      InlineOpaque: bool
-      ModuleOwned: bool
-      MoveOnlyRoot: bool
-      MustDropRoot: bool
-      NoSendRoot: bool
-      NoSuspendRoot: bool
-      Fields: HirFieldDefinition list
-      Cases: HirCaseDefinition list
-      FiniteScalar: FiniteScalarFacts option }
+    {
+        TypeId: TypeId
+        Name: string
+        Kind: HirTypeKind
+        Representation: CRepresentation option
+        Sealed: bool
+        InlineOpaque: bool
+        ModuleOwned: bool
+        MoveOnlyRoot: bool
+        MustDropRoot: bool
+        NoSendRoot: bool
+        NoSuspendRoot: bool
+        /// The empty-case update exception fact (R2-5): recorded at lowering from the declared
+        /// roots by OwnershipObligations.emptyCaseUpdateEligible and kept unchanged when
+        /// verified HIR closes MoveOnlyRoot over members.
+        EmptyCaseUpdateEligible: bool
+        Fields: HirFieldDefinition list
+        Cases: HirCaseDefinition list
+        FiniteScalar: FiniteScalarFacts option
+    }
 
 type HirGenericParameter =
     { TypeId: TypeId
@@ -791,6 +797,16 @@ module HirTypeDefinition =
     let ownedDispositionShape (definition: HirTypeDefinition) =
         representation definition
         |> OwnershipObligations.ownedDispositionShape definition.MustDropRoot (storedMembers definition)
+
+    /// Whether the definition's EmptyCaseUpdateEligible fact is admissible for its roots
+    /// (OwnershipObligations.emptyCaseUpdateFactAdmissible; HIR012).
+    let emptyCaseUpdateFactAdmissible (definition: HirTypeDefinition) =
+        OwnershipObligations.emptyCaseUpdateFactAdmissible
+            definition.EmptyCaseUpdateEligible
+            (definition.Kind = HirUnion)
+            definition.MoveOnlyRoot
+            definition.MustDropRoot
+            (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty))
 
     /// Whether a value's own storage can back a view: an aggregate with fields, cases
     /// or elements. Scalars, enums and handle types lend only what they point to.

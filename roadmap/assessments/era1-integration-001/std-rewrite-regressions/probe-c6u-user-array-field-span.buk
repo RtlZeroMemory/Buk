@@ -1,0 +1,9 @@
+module Main;
+struct B { L: [i32; 2]; }
+func Elem(arr: [B; 2], i: usize): Span[i32] { return arr[i].L.AsSpan(); }
+export func Main(): i32
+{
+    var arr: [B; 2] = [B { L: [42, 1] }, B { L: [3, 4] }];
+    let s = Elem(arr, 0);
+    return s[0];
+}

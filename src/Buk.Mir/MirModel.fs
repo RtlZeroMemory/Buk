@@ -1047,20 +1047,27 @@ type MirCaseDefinition =
       FlagsRole: FiniteScalarCaseRole }
 
 type MirTypeDefinition =
-    { TypeId: TypeId
-      Name: string
-      Kind: MirTypeKind
-      Representation: CRepresentation option
-      Sealed: bool
-      InlineOpaque: bool
-      ModuleOwned: bool
-      MoveOnlyRoot: bool
-      MustDropRoot: bool
-      NoSendRoot: bool
-      NoSuspendRoot: bool
-      Fields: MirFieldDefinition list
-      Cases: MirCaseDefinition list
-      FiniteScalar: FiniteScalarFacts option }
+    {
+        TypeId: TypeId
+        Name: string
+        Kind: MirTypeKind
+        Representation: CRepresentation option
+        Sealed: bool
+        InlineOpaque: bool
+        ModuleOwned: bool
+        MoveOnlyRoot: bool
+        MustDropRoot: bool
+        NoSendRoot: bool
+        NoSuspendRoot: bool
+        /// HIR's empty-case update exception fact (R2-5), copied at lowering. It was decided on the
+        /// declared roots; MoveOnlyRoot here is verified HIR's closure over members, so the MIR
+        /// flow verifier reads this fact instead (MirContracts.invalidTypeShape checks that it is
+        /// admissible for those roots).
+        EmptyCaseUpdateEligible: bool
+        Fields: MirFieldDefinition list
+        Cases: MirCaseDefinition list
+        FiniteScalar: FiniteScalarFacts option
+    }
 
 type MirOperationLoanAuthority =
     | SharedOperationLoan

@@ -1,0 +1,25 @@
+module Main;
+import Std.Kernel.{Iterator};
+struct Holder { S: Span[u8]; }
+struct Bag[T] {
+    Item: Option[T];
+    func Add(change self, take t: T) { self.Item = .Some(take t); }
+    func Next(change self): Option[T] { let t = self.Item; self.Item = .None; return t; }
+}
+conform[T] Bag[T] to Iterator { type Item = T; }
+func Read(arr: [Holder; 1]): u8 { return match arr[0].S.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clob(): i32 { let q: [u8; 64] = [7; 64]; return i32.From(q[3]); }
+export func Main(in storage: Allocator): i32
+{
+    let z: [u8; 1] = [42; 1];
+    var arr: [Holder; 1] = [Holder { S: z.AsSpan() }];
+    {
+        let a: [u8; 4] = [1; 4];
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var xs = Bag[MutView[Holder]] { Item: .Some(v) };
+        for x in take xs { x.Set(take Holder { S: a.AsSpan() }); }
+    }
+    let c = Clob();
+    return i32.From(Read(arr)) + c - 7;
+}

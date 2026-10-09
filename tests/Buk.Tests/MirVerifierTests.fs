@@ -6056,6 +6056,165 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         Assert.True duplicated
         Assert.True(Pipeline.tryAdmitUnchecked builtins doubleReclaim |> Result.isError)
 
+    // FR2 R2-5: the empty-case update exception is one decision. A union that reaches a Box
+    // through a MustDrop payload is eligible on its DECLARED roots; the HIR verifier used to
+    // read its MoveOnlyRoot closure and failed the valid update with HIR004, and MIR read the
+    // same closure (MIR057). HIR lowering now records the binder's answer as a type fact that
+    // both verifiers read, HIR rechecks it against the declared roots, MIR rechecks its shape,
+    // and each verifier still requires its own empty-case evidence at the update.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``the empty-case update fact is one decision and each verifier still needs evidence``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; @must_drop struct Handle { F: Box[i32]; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } union State { Empty, Ready(Handle) } struct Holder { State: State; @cleanup func Close(take self) { Drop(take self.State); return; } } func Noop() { return; } func Drop(take state: State) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; } func Fill(change holder: Holder) { if holder.State is .Empty { holder.State = State.Empty; } } export func Main(): i32 { use h = Holder { State: State.Empty }; Fill(change h); return 42; }"
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let named name =
+            hir.Types |> List.find (fun definition -> definition.Name = name)
+
+        let state = named "State"
+        Assert.True state.EmptyCaseUpdateEligible
+        Assert.False (named "Holder").EmptyCaseUpdateEligible
+        Assert.False (named "Handle").EmptyCaseUpdateEligible
+        Assert.True(Hir.verify builtins hir |> Result.isOk)
+
+        let withState (definition: HirTypeDefinition) =
+            { hir with
+                Types =
+                    hir.Types
+                    |> List.map (fun value -> if value.TypeId = state.TypeId then definition else value) }
+
+        let rejectedBy (prefix: string) program =
+            match Hir.verify builtins program with
+            | Error message -> Assert.StartsWith(prefix, message)
+            | Ok _ -> failwithf "forged HIR was admitted; expected %s" prefix
+
+        // A fact that disagrees with the declared roots never reaches a body: withdrawn from an
+        // eligible union, or claimed for a declared MustDrop one.
+        rejectedBy
+            "HIR012"
+            (withState
+                { state with
+                    EmptyCaseUpdateEligible = false })
+
+        rejectedBy "HIR012" (withState { state with MustDropRoot = true })
+
+        // A consistent "not eligible" (State declared move_only) leaves the update malformed.
+        rejectedBy
+            "HIR004"
+            (withState
+                { state with
+                    MoveOnlyRoot = true
+                    EmptyCaseUpdateEligible = false })
+
+        // An eligible update without its `is` test has no evidence.
+        let fill = hir.Bodies |> List.find (fun body -> body.Name = "Fill")
+
+        rejectedBy
+            "HIR044"
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = fill.FunctionId then
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.collect (function
+                                        | HirIf(_, yes, _, _) -> yes
+                                        | statement -> [ statement ]) }
+                        else
+                            body) }
+
+        let admitted = Helpers.codegenReadySource source
+        let ready = admitted |> Pipeline.value
+
+        let mirState =
+            ready.Types |> List.find (fun definition -> definition.Name = "State")
+
+        let mirHolder =
+            ready.Types |> List.find (fun definition -> definition.Name = "Holder")
+
+        Assert.True mirState.EmptyCaseUpdateEligible
+        Assert.Equal(Ok(), Pipeline.tryAdmitCodegenReadyUnchecked id admitted)
+
+        let withMirType (definition: MirTypeDefinition) (body: UncheckedMir) =
+            { body with
+                Types =
+                    body.Types
+                    |> List.map (fun value ->
+                        if value.TypeId = definition.TypeId then
+                            definition
+                        else
+                            value) }
+
+        let mirRejectedBy (code: string) forge =
+            match Pipeline.tryAdmitCodegenReadyUnchecked forge admitted with
+            | Error message -> Assert.Contains(code, message)
+            | Ok() -> failwithf "forged MIR was admitted; expected %s" code
+
+        // The flow verifier reads the fact: withdrawn, the update is an invalid field store.
+        mirRejectedBy
+            "MIR057"
+            (withMirType
+                { mirState with
+                    EmptyCaseUpdateEligible = false })
+        // A fact claimed for a struct is an invalid type definition.
+        mirRejectedBy
+            "MIR019"
+            (withMirType
+                { mirHolder with
+                    EmptyCaseUpdateEligible = true })
+
+        // The update's evidence is the `is` branch: with a constant condition it has none.
+        let storesState (function': MirFunction) =
+            function'.Blocks
+            |> List.exists (fun block ->
+                block.Instructions
+                |> List.exists (function
+                    | MirStoreField(_, _, value) -> value.Type = mirState.TypeId
+                    | _ -> false))
+
+        let mutable unguarded = false
+
+        mirRejectedBy "MIR057" (fun body ->
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if storesState function' then
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        match block.Terminator with
+                                        | Some(MirBranch(condition, yes, no)) ->
+                                            unguarded <- true
+
+                                            { block with
+                                                Terminator =
+                                                    Some(
+                                                        MirBranch(
+                                                            { condition with
+                                                                Kind = MirBooleanConstant true },
+                                                            yes,
+                                                            no
+                                                        )
+                                                    ) }
+                                        | _ -> block) }
+                        else
+                            function') })
+
+        Assert.True unguarded
+
     // MIR043 checks storage agreement at a join from the Primitive phase on, after the
     // primitive transform's reclaim insertion (EDGE-RECLAIM-001 part 1). A catch whose
     // failure edge still owns a moved Box is admitted only because that edge reclaims
@@ -6130,6 +6289,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
               MustDropRoot = false
               NoSendRoot = false
               NoSuspendRoot = false
+              EmptyCaseUpdateEligible = false
               Fields = []
               Cases = []
               FiniteScalar = None }
@@ -6197,6 +6357,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
               MustDropRoot = false
               NoSendRoot = false
               NoSuspendRoot = false
+              EmptyCaseUpdateEligible = false
               Fields =
                 [ { FieldId = FieldId.create 999
                     Name = "Value"
@@ -6216,6 +6377,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
               MustDropRoot = false
               NoSendRoot = false
               NoSuspendRoot = false
+              EmptyCaseUpdateEligible = false
               Fields = []
               Cases = []
               FiniteScalar = None }
@@ -6651,6 +6813,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         MustDropRoot = false
                         NoSendRoot = false
                         NoSuspendRoot = false
+                        EmptyCaseUpdateEligible = false
                         Fields =
                           [ { FieldId = FieldId.create 999
                               Name = "Self"

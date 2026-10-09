@@ -102,3 +102,37 @@ recursion cut.
 | `parametric-{tuple-swap-part,pair-first,two-right,method-into,method-part,swap-generic-and-concrete,wrap-across-await}-outlived` (s5 g1, g2, g4, g5, g6, h2, aw3) and every `generic-*-wrap-take-*` cell of B4 | SEM202 / 42 | unchanged |
 | `Give2[Holder, Holder]` (both parameters one type) | SEM202 | SEM202 (ambiguous: stays whole) |
 | the `b4_loop` shape (`relation-completion/generic-wrap-take-loop-*`) | SEM202 / 42 | unchanged, and the check ends |
+
+## Survivor 3: call-result spans of indexed-element arguments (ERA1 FR2 R2-11, REPAIR exception)
+
+A function that returns a call result viewing an indexed element's field is a false
+SEM351 ("a borrowed value in 'Elem' escapes into storage, a result or a failure that
+outlives what it borrows from"):
+
+```buk
+struct Inner { A: [i32; 2]; }
+func Items(i: Inner): Span[i32] { return i.A.AsSpan(); }
+struct B { L: Inner; }
+func Elem(arr: [B; 2], i: usize): Span[i32] { return Items(arr[i].L); }
+```
+
+The in-place span `arr[i].L.A.AsSpan()` and the non-indexed call `Items(b.L)` are both
+admitted with a relation to the parameter, so the result can carry its relation; only
+the call on an indexed element's field loses it. Pre-existing on main (the main `bukc`
+reports the same SEM351); found by the ERA1 final review round 2 (s2 N3, probes `c6x`,
+`c6w` for the method form, `c6y` for the twin). It is a precision gap, located and
+sound, not wrong code, and it is not container-only: the C6 crash through a List field
+is superseded by the Std rewrite
+(`roadmap/assessments/era1-integration-001/std-rewrite-regressions/`).
+
+Owner: `MirRelationInference.placeLoan` and the call-result relation for an argument
+that is an indexed element's field: the argument's place must name the element of the
+parameter's array (as the in-place projection does), so the callee's `result <- i`
+relation maps to `result <- arr` at the call. Verdict: REPAIR, deferred by ruling.
+
+| Case | Today | Acceptance |
+| --- | --- | --- |
+| `fail/borrow-precision/call-result-span-of-indexed-element-field` (s2 c6x) | SEM351 (precision limitation, sound) | run, exit 42 |
+| `run/borrow-precision/call-result-span-of-field-non-indexed` (s2 c6y) | 42 | unchanged |
+| the method form `arr[i].L.Items()` (s2 c6w) | SEM351 | run, exit 42 (new cell) |
+| a write to `arr[i]` while the returned span is live | SEM202 | SEM202 (new fail cell) |

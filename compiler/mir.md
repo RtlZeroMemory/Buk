@@ -479,6 +479,13 @@ defer unresolved classification to concrete MIR; this grants no Copy authority.
 Non-Copy union field replacement requires current empty-case evidence and no
 independent exact cleanup owner. Proofs respect evaluation order and invalidate
 on authority-changing effects; the destination must survive the replacement RHS.
+Eligibility is HIR's `EmptyCaseUpdateEligible` fact, copied to
+`MirTypeDefinition` (MIR's `MoveOnlyRoot` is verified HIR's closure over members);
+MIR019 checks that the fact is admissible for those roots (an eligible type is a
+union with a fieldless case and no MustDrop root, and a type that is not MoveOnly
+here has exactly the rule's answer). An evidenced empty-case update needs no `MirStorageReclaim` before
+it, and the primitive transform emits none before a store of a MustDrop value,
+whose only admitted field store is this update (R2-5).
 
 
 Explicit Copy captures normalize to nonretiring Take values with no cleanup

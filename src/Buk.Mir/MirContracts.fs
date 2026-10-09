@@ -3508,6 +3508,19 @@ module internal MirContracts =
         let validTypes = types.ValidTypes
         let fixedArrays = types.FixedArrays
 
+        // The empty-case update fact (R2-5) was checked against the declared roots in HIR
+        // (HIR012); MIR's MoveOnlyRoot is verified HIR's closure over members, so MIR checks
+        // that the fact is admissible for it.
+        let invalidEmptyCaseUpdateFact =
+            not (
+                OwnershipObligations.emptyCaseUpdateFactAdmissible
+                    definition.EmptyCaseUpdateEligible
+                    (definition.Kind = MirUnion)
+                    definition.MoveOnlyRoot
+                    definition.MustDropRoot
+                    (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty))
+            )
+
         (match definition.Kind with
          | MirStruct
          | MirViewStruct -> not definition.Cases.IsEmpty
@@ -3612,6 +3625,7 @@ module internal MirContracts =
                  { DiscriminantBits = case.DiscriminantBits
                    FlagsRole = case.FlagsRole
                    HasFields = not case.Fields.IsEmpty }))
+        || invalidEmptyCaseUpdateFact
 
 
     // Whether a body's startup report plans disagree with its fallible Mains: the

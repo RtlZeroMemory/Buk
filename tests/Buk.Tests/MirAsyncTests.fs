@@ -213,6 +213,7 @@ type MirAsyncTests() =
               MustDropRoot = false
               NoSendRoot = false
               NoSuspendRoot = false
+              EmptyCaseUpdateEligible = false
               Fields = []
               Cases = []
               FiniteScalar = None }

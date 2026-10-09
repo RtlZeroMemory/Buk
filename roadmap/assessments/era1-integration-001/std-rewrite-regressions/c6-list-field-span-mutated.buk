@@ -1,0 +1,16 @@
+module Main;
+import Std.Kernel.{Rejected};
+struct B { L: List[i32]; }
+func Mk(v: i32, in storage: Allocator): B { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return B { L: take l }; }
+func Push(change l: List[i32], v: i32, in storage: Allocator) { l.Add(v) catch { _ => trap, }; }
+func Elem(arr: [B; 2], i: usize): Span[i32] { return arr[i].L.AsSpan(); }
+export func Main(in storage: Allocator): i32
+{
+    let b0 = Mk(42);
+    let b1 = Mk(1);
+    var arr: [B; 2] = [take b0, take b1];
+    let s = Elem(arr, 0);
+    var k: i32 = 0;
+    while k < 100 { Push(change arr[0].L, k); k = k + 1; }
+    return s[0];
+}

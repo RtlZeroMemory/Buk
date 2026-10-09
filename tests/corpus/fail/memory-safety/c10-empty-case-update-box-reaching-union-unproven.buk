@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM203 @ 13:36
+// FR2 R2-5 fail twin of run/memory-safety/c10-empty-case-update-box-reaching-union: the same update of a
+// Box-reaching union field without empty-case evidence discards an old value that may hold a MustDrop
+// Handle, so the binder rejects it (the type is eligible; the evidence is missing).
+module Main;
+@must_drop struct Handle { F: Box[i32]; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }
+union State { Empty, Ready(Handle) }
+struct Holder { State: State; @cleanup func Close(take self) { Drop(take self.State); return; } }
+func Noop() { return; }
+func Drop(take state: State) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; }
+export func Main(): i32 { use h = Holder { State: State.Empty }; Fill(change h); return 42; }
+func Fill(change holder: Holder) { holder.State = State.Empty; }

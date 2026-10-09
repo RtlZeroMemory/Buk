@@ -1,0 +1,25 @@
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Mk(n: u8, in storage: Allocator): List[u8] { var l = List[u8].Create(2) catch { _ => trap, }; l.AddReserved(n); return l; }
+struct Bag {
+    Count: usize;
+    func Put(change self, i: usize, take v: List[u8]): List[u8] fails Rejected[List[u8], BoundsError] {
+        if i >= self.Count { fail Rejected[List[u8], BoundsError] { Value: take v, Error: BoundsError.OutOfBounds }; }
+        return v;
+    }
+}
+func Store(change b: Bag, i: usize, take v: List[u8]): List[u8] fails Rejected[List[u8], BoundsError] { return try b.Put(i, take v); }
+func Put1(change b: Bag, i: usize, in storage: Allocator) fails Rejected[List[u8], BoundsError] { let old = try b.Put(i, Mk(7)); }
+func Put2(change b: Bag, i: usize, in storage: Allocator) fails Rejected[List[u8], BoundsError] { let old = try Store(change b, i, Mk(7)); }
+func Put3(in storage: Allocator): i32 fails AllocError { let bx = try Box[List[u8]].Create(Mk(7)); return 1; }
+export func Main(in storage: Allocator): i32
+{
+    var b = Bag { Count: 1 };
+    Put1(change b, 0) catch { _ => panic, };
+    Put1(change b, 3) catch { _ => {}, };
+    Put2(change b, 0) catch { _ => panic, };
+    Put2(change b, 3) catch { _ => {}, };
+    let k = Put3() catch { _ => 0, };
+    return 41 + k;
+}

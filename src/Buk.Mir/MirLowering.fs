@@ -6200,6 +6200,7 @@ module internal MirLowering =
                       MustDropRoot = definition.MustDropRoot
                       NoSendRoot = definition.NoSendRoot
                       NoSuspendRoot = definition.NoSuspendRoot
+                      EmptyCaseUpdateEligible = definition.EmptyCaseUpdateEligible
                       Kind =
                         match definition.Kind with
                         | HirStruct -> MirStruct
@@ -6251,6 +6252,7 @@ module internal MirLowering =
                           MustDropRoot = template.Definition.MustDropRoot
                           NoSendRoot = template.Definition.NoSendRoot
                           NoSuspendRoot = template.Definition.NoSuspendRoot
+                          EmptyCaseUpdateEligible = template.Definition.EmptyCaseUpdateEligible
                           Kind =
                             match template.Definition.Kind with
                             | HirStruct -> MirStruct

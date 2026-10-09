@@ -339,6 +339,42 @@ module OwnershipObligations =
         semanticRepresentation definition.Kind definition.InlineOpaque
         |> ownedDispositionShape definition.MustDropRoot (semanticStoredMembers definition)
 
+    /// The empty-case update exception (C10, R2-5): a field whose type is a union that is
+    /// neither a DECLARED MoveOnly nor a DECLARED MustDrop root, with a fieldless case, may be
+    /// overwritten where current flow evidence proves it holds a fieldless case. The roots are
+    /// the declared attributes, never a closure over members: an empty case owns nothing,
+    /// whatever its siblings hold. This is the one derivation. The binder asks it through
+    /// semanticEmptyCaseUpdateEligible, HIR lowering records its answer as the
+    /// HirTypeDefinition.EmptyCaseUpdateEligible fact (MIR copies it), and the HIR and MIR
+    /// verifiers read that fact and check it with emptyCaseUpdateFactAdmissible (HIR012,
+    /// MIR019). Each still requires its own empty-case evidence at the update (SEM203,
+    /// HIR044, MIR057).
+    let emptyCaseUpdateEligible isUnion declaredMoveOnlyRoot declaredMustDropRoot hasFieldlessCase =
+        isUnion
+        && not declaredMoveOnlyRoot
+        && not declaredMustDropRoot
+        && hasFieldlessCase
+
+    /// Whether a recorded EmptyCaseUpdateEligible fact can be emptyCaseUpdateEligible's answer
+    /// for a definition whose MoveOnlyRoot may already be closed over members (verified HIR
+    /// and MIR carry the closure). The closure only adds MoveOnly roots, so a definition that
+    /// is not MoveOnly here has the declared answer exactly, and an eligible one must be a
+    /// union with a fieldless case and no MustDrop root. Over declared roots (freshly lowered
+    /// HIR) this is equality with the rule.
+    let emptyCaseUpdateFactAdmissible fact isUnion moveOnlyRoot mustDropRoot hasFieldlessCase =
+        if fact then
+            emptyCaseUpdateEligible isUnion false mustDropRoot hasFieldlessCase
+        else
+            not (emptyCaseUpdateEligible isUnion moveOnlyRoot mustDropRoot hasFieldlessCase)
+
+    /// The binder catalog's adapter onto emptyCaseUpdateEligible.
+    let semanticEmptyCaseUpdateEligible (definition: SemanticTypeDefinition) =
+        emptyCaseUpdateEligible
+            (definition.Kind = UnionType)
+            definition.MoveOnlyRoot
+            definition.MustDropRoot
+            (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty))
+
     /// The storage-owner root rule (CE1): a builtin storage owner (Box, List, OwnedArray) or
     /// an unmarked `func take` callable, whose obligation-free environment its death reclaims.
     /// MirStorageOwners.isRoot is its MIR twin and the binder's statement-discard rule (K58)

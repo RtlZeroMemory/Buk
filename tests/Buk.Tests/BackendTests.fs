@@ -1146,6 +1146,7 @@ type BackendTests() =
               MustDropRoot = false
               NoSendRoot = false
               NoSuspendRoot = false
+              EmptyCaseUpdateEligible = false
               Fields =
                 fields
                 |> List.mapi (fun index target ->

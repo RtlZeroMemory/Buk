@@ -1,0 +1,15 @@
+module Main;
+func Mk(n: u8, in storage: Allocator): List[u8] { var l = List[u8].Create(2) catch { _ => trap, }; l.AddReserved(n); return l; }
+struct Big { Value: List[u8]; }
+union Bad { Owned(List[u8]), Plain(i32) }
+func FailS(in storage: Allocator): i32 fails Big { fail Big { Value: Mk(7) }; }
+func FailU(in storage: Allocator): i32 fails Bad { fail Bad.Owned(Mk(7)); }
+func FailSet(first: bool, in storage: Allocator): i32 fails Big | Bad { if first { fail Big { Value: Mk(7) }; } fail Bad.Owned(Mk(8)); }
+export func Main(in storage: Allocator): i32
+{
+    let a = FailS() catch { e => i32.Truncate(e.Value.AsSpan().Count()), };
+    let b = FailU() catch { .Owned(l) => i32.Truncate(l.AsSpan().Count()), .Plain(n) => n, };
+    let c = FailSet(true) catch { _ => 20, };
+    let d = FailSet(false) catch { _ => 20, };
+    return a + b + c + d;
+}

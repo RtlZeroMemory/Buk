@@ -1,0 +1,16 @@
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Mk(n: u8, in storage: Allocator): List[u8] { var l = List[u8].Create(2) catch { _ => trap, }; l.AddReserved(n); return l; }
+func Put(change s: SmallList[List[u8], 4], i: usize, in storage: Allocator) fails Rejected[List[u8], BoundsError]
+{
+    let old = try s.Set(i, Mk(7));
+}
+export func Main(in storage: Allocator): i32
+{
+    var s = SmallList[List[u8], 4].Create();
+    s.Add(Mk(1)) catch { _ => panic, };
+    Put(change s, 0) catch { _ => panic, };
+    Put(change s, 3) catch { _ => {}, };
+    return 42;
+}

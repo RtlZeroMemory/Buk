@@ -586,6 +586,8 @@ module HirVerification =
                                                                                                   |> List.sumBy (fun definition ->
                                                                                                       definition.Fields.Length
                                                                                                       + (definition.Cases |> List.sumBy (fun case -> case.Fields.Length)))}; cases {cases.Count}, expected {programTypes |> List.sumBy (fun definition -> definition.Cases.Length)})"
+        elif preliminaryTypes.InvalidEmptyCaseUpdateFacts then
+            invariant "HIR012 empty-case update eligibility disagrees with the type's roots"
         elif programTypes |> List.exists invalidTypeDefinition then
             let definition = programTypes |> List.find invalidTypeDefinition
 

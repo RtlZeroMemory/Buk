@@ -57,7 +57,7 @@ MustDrop owner live at a suspension is SEM170) and K61-GC4 (a moved-out `change`
 parameter not restored at a suspension is SEM207). The follow-up specs
 FIELD-STORE-LOAN-001, BORROW-PRECISION-SURVIVORS-001, DIAG-INLINE-ORIGIN-001,
 REPLACE-RESULT-BACKING-001, FALLIBLE-TAKE-RECLAIM-001, CONST-SUBSTITUTION-001, PARTIAL-MOVE-RECLAIM-001,
-RECURSIVE-TRAVERSAL-001 and RECURSIVE-RESOURCE-001 own the deferred work.
+EMPTY-CASE-EVIDENCE-001, RECURSIVE-TRAVERSAL-001 and RECURSIVE-RESOURCE-001 own the deferred work.
 
 ## Deferral verdicts (final review round 1, ruling D6)
 
@@ -83,3 +83,11 @@ spec. The verdicts:
   reading): REPAIR, deferred after a time-boxed attempt failed closed (MIR062) on
   admitted token-take cells; the reading is sound (SEM202). **An exception, listed for
   the owner.**
+- BORROW-PRECISION-SURVIVORS-001 Survivor 3 (FR2 R2-11, the call-result span of an
+  indexed element's field, `Items(arr[i].L)`): REPAIR at `MirRelationInference.placeLoan`,
+  deferred by ruling; a false SEM351, pre-existing on main, sound. **An exception,
+  listed for the owner.**
+- EMPTY-CASE-EVIDENCE-001 (FR2 R2-10): REPAIR (flow-sensitive empty-case evidence in
+  both the binder and the HIR verifier twins), deferred by ruling; a match guard, an
+  intervening loop or block and the complement form are SEM203, located and sound.
+  **An exception, listed for the owner.**

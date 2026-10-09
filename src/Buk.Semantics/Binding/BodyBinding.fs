@@ -3056,7 +3056,7 @@ module internal BodyBinding =
                             "SEM203"
                             bodyTree
                             range
-                            $"assignment would discard the old {describeType typeId} value, whose cleanup is a semantic or unproven obligation; prove the field holds an empty case here (an `is` test of it), move the old value out first, or use a replacement method that returns it"
+                            $"assignment would discard the old {describeType typeId} value, whose cleanup is a semantic or unproven obligation; prove the field holds an empty case here (an `is` test of it in an enclosing `if`, with no loop, block or call that can change the field between the test and the update), move the old value out first, or use a replacement method that returns it"
                     )
 
             let completeBodyStatements name resultType range statements =
@@ -12251,7 +12251,8 @@ module internal BodyBinding =
                                     (match target.Kind with
                                      | BoundField _ -> true
                                      | _ -> false)
-                                    && (tryDefinition value.Type |> PlaceBinding.emptyCaseReplacement)
+                                    && (tryDefinition value.Type
+                                        |> Option.exists OwnershipObligations.semanticEmptyCaseUpdateEligible)
                                 )
                                 ->
                                 bodyState.Errors.Add(

@@ -345,6 +345,7 @@ module internal HirLowering =
           MustDropRoot = definition.MustDropRoot
           NoSendRoot = definition.NoSendRoot
           NoSuspendRoot = definition.NoSuspendRoot
+          EmptyCaseUpdateEligible = OwnershipObligations.semanticEmptyCaseUpdateEligible definition
           Kind =
             match definition.Kind with
             | StructType -> HirStruct

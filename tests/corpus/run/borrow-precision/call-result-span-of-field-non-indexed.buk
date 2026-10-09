@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// FR2 R2-11 run twin of fail/borrow-precision/call-result-span-of-indexed-element-field (BORROW-PRECISION-
+// SURVIVORS-001 Survivor 3): the same call-result span of a user struct's inline array through a
+// non-indexed field, `Items(b.L)`, carries its relation to `b` and runs.
+module Main;
+struct Inner { A: [i32; 2]; }
+func Items(i: Inner): Span[i32] { return i.A.AsSpan(); }
+struct B { L: Inner; }
+func Elem(b: B): Span[i32] { return Items(b.L); }
+export func Main(): i32
+{
+    let b = B { L: Inner { A: [42, 1] } };
+    let s = Elem(b);
+    return s[0];
+}

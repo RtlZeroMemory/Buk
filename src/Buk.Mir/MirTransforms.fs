@@ -1969,6 +1969,19 @@ module internal MirTransforms =
         let storageOwnerTypes =
             MirStorageOwners.reachingWithWork checkWork body.Types body.FixedArrays
 
+        // A MustDrop value's only admitted field store is the empty-case update
+        // (MirFlowVerification, R2-5): its old value is a fieldless case that owns
+        // nothing, and a reclaim cannot discharge a MustDrop payload, so none precedes it.
+        let requiresCleanup =
+            MirFacts.cleanupQuery
+                builtins
+                { Definitions = definitions
+                  TypeApplications = Map.empty
+                  ApplicationTemplates = Map.empty
+                  ConstructorTemplates = Map.empty
+                  Templates = Map.empty
+                  FixedArrays = fixedArrays }
+
         let cleanupTargets =
             [ yield!
                   body.Functions
@@ -3485,7 +3498,9 @@ module internal MirTransforms =
                                                     FieldPath = []
                                                     Type = value.Type }
                                               instruction ]
-                                        | MirStoreField(local, path, value) when storageOwnerTypes.Contains value.Type ->
+                                        | MirStoreField(local, path, value) when
+                                            storageOwnerTypes.Contains value.Type && not (requiresCleanup value.Type)
+                                            ->
                                             [ MirStorageReclaim
                                                   { Root = local
                                                     FieldPath = path

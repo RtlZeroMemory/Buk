@@ -162,6 +162,13 @@ defer unresolved classification to concrete MIR; this grants no Copy authority.
 Non-Copy union field replacement requires current empty-case evidence and no
 independent exact cleanup owner. Proofs respect evaluation order and invalidate
 on authority-changing effects; the destination must survive the replacement RHS.
+Whether a union may take this exception at all is one fact,
+`HirTypeDefinition.EmptyCaseUpdateEligible`: lowering records the binder's answer
+(`OwnershipObligations.emptyCaseUpdateEligible`: a union with a fieldless case that
+is not a declared MoveOnly or MustDrop root), the verifier checks that the fact is
+admissible for the roots before it closes `MoveOnlyRoot` over members (HIR012:
+exact over declared roots), and the field-assignment check reads the fact, never
+that closure (R2-5).
 
 
 Explicit Copy capture is a source-only choice normalized to Take without retirement

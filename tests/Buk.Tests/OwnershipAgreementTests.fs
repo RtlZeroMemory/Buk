@@ -102,6 +102,7 @@ module private OwnershipAgreementFixtures =
           MustDropRoot = mustDrop
           NoSendRoot = false
           NoSuspendRoot = false
+          EmptyCaseUpdateEligible = false
           Fields =
             members
             |> List.mapi (fun index memberType ->

@@ -2196,9 +2196,7 @@ module internal MirFlowVerification =
                                     |> Option.exists (fun destination ->
                                         Map.tryFind value.Type typeDefinitions
                                         |> Option.exists (fun definition ->
-                                            definition.Kind = MirUnion
-                                            && not definition.MoveOnlyRoot
-                                            && not definition.MustDropRoot
+                                            definition.EmptyCaseUpdateEligible
                                             && not (exactCleanupOwners.Contains value.Type)
                                             && (definition.Cases
                                                 |> List.exists (fun case ->
@@ -2254,8 +2252,11 @@ module internal MirFlowVerification =
                                         |> not)
                                     || value.Type = builtins.Allocator
                                     || (not emptyUpdate && not (retirable value.Type))
+                                    // The old value is reclaimed first, unless the update's
+                                    // evidence proves it a fieldless case that owns nothing.
                                     || ((expectedPhase = Primitive || expectedPhase = CodegenReady)
                                         && ownsStorage value.Type
+                                        && not emptyUpdate
                                         && (block.Instructions |> List.tryItem (instructionIndex - 1)
                                             <> Some(
                                                 MirStorageReclaim

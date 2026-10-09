@@ -26,28 +26,32 @@ type internal HirSubstitutionState =
       Failures: ResizeArray<Diagnostic> }
 
 type internal HirTypeFacts =
-    { Templates: Map<TypeId, HirTypeTemplate>
-      Applications: Map<TypeId, HirTypeApplication>
-      ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
-      Constructors: Map<TypeId, SemanticTypeConstructor>
-      FixedArrays: Map<TypeId, HirFixedArray>
-      FixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>
-      AssociatedSlots: Map<TypeId, HirInterface * int>
-      ValidApplicationMetadata: bool
-      ApplicationMetadataFailure: string
-      CallableTypesById: Map<TypeId, CallableContract>
-      CallableTypesByShape: HirCallableIdentities
-      TupleTypesById: Map<TypeId, TypeId list>
-      TupleTypesByShape: Map<TypeId list, TypeId>
-      DeclaredTypeDefinitions: Map<TypeId, HirTypeDefinition>
-      ProgramTypes: HirTypeDefinition list
-      TypeDefinitions: Map<TypeId, HirTypeDefinition>
-      InvalidPrimitiveShape: bool
-      TypeIds: Set<TypeId>
-      ViewTypes: Set<TypeId>
-      RelationTypes: Set<TypeId>
-      FieldNames: Map<FieldId, string>
-      Cases: Map<CaseId, HirCaseDefinition> }
+    {
+        Templates: Map<TypeId, HirTypeTemplate>
+        Applications: Map<TypeId, HirTypeApplication>
+        ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
+        Constructors: Map<TypeId, SemanticTypeConstructor>
+        FixedArrays: Map<TypeId, HirFixedArray>
+        FixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>
+        AssociatedSlots: Map<TypeId, HirInterface * int>
+        ValidApplicationMetadata: bool
+        ApplicationMetadataFailure: string
+        CallableTypesById: Map<TypeId, CallableContract>
+        CallableTypesByShape: HirCallableIdentities
+        TupleTypesById: Map<TypeId, TypeId list>
+        TupleTypesByShape: Map<TypeId list, TypeId>
+        DeclaredTypeDefinitions: Map<TypeId, HirTypeDefinition>
+        ProgramTypes: HirTypeDefinition list
+        TypeDefinitions: Map<TypeId, HirTypeDefinition>
+        InvalidPrimitiveShape: bool
+        /// A definition whose EmptyCaseUpdateEligible fact is inadmissible for its roots (R2-5).
+        InvalidEmptyCaseUpdateFacts: bool
+        TypeIds: Set<TypeId>
+        ViewTypes: Set<TypeId>
+        RelationTypes: Set<TypeId>
+        FieldNames: Map<FieldId, string>
+        Cases: Map<CaseId, HirCaseDefinition>
+    }
 
 type internal HirNormalizedTypeFacts =
     { AllBodies: HirBody list
@@ -1413,13 +1417,12 @@ module internal HirTypes =
             root
 
 
+    /// Whether a field of this type may take the empty-case update exception: the lowered
+    /// fact (OwnershipObligations.emptyCaseUpdateEligible over the DECLARED roots), never this
+    /// context's MoveOnlyRoot closure, which marks every union reaching a Box. The update
+    /// still needs current empty-case evidence (HirOwnershipVerification, HIR044).
     let emptyCaseUpdateTypeWithFacts (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
-        Map.tryFind typeId typeDefinitions
-        |> Option.exists (fun definition ->
-            definition.Kind = HirUnion
-            && not definition.MoveOnlyRoot
-            && not definition.MustDropRoot
-            && (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty)))
+        Map.tryFind typeId typeDefinitions |> Option.exists _.EmptyCaseUpdateEligible
 
 
     let rec patternSpaceWithFacts builtins (definitions: Map<TypeId, HirTypeDefinition>) projectedType typeId =
@@ -2750,6 +2753,7 @@ module internal HirTypes =
                           MustDropRoot = mustDropRoot
                           NoSendRoot = false
                           NoSuspendRoot = false
+                          EmptyCaseUpdateEligible = false
                           Fields = []
                           Cases = []
                           FiniteScalar = None }
@@ -2865,10 +2869,17 @@ module internal HirTypes =
                                 MoveOnlyRoot = value.MoveOnlyRoot
                                 MustDropRoot = value.MustDropRoot
                                 NoSendRoot = value.NoSendRoot
-                                NoSuspendRoot = value.NoSuspendRoot })
+                                NoSuspendRoot = value.NoSuspendRoot
+                                EmptyCaseUpdateEligible = value.EmptyCaseUpdateEligible })
                         |> Option.defaultValue definition))
 
         let rawProgramTypes = program.Types @ materializedApplications
+
+        // The empty-case update fact is checked here, before the MoveOnlyRoot closure below,
+        // so a freshly lowered program's fact is checked against its declared roots (R2-5).
+        let invalidEmptyCaseUpdateFacts =
+            rawProgramTypes
+            |> List.exists (HirTypeDefinition.emptyCaseUpdateFactAdmissible >> not)
 
         let rawTypeDefinitions =
             rawProgramTypes
@@ -3066,6 +3077,7 @@ module internal HirTypes =
               ProgramTypes = programTypes
               TypeDefinitions = typeDefinitions
               InvalidPrimitiveShape = invalidPrimitiveShape
+              InvalidEmptyCaseUpdateFacts = invalidEmptyCaseUpdateFacts
               TypeIds = typeIds
               ViewTypes = viewTypes
               RelationTypes = relationTypes

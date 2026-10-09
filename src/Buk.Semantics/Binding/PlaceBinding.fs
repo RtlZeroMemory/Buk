@@ -281,14 +281,6 @@ module internal PlaceBinding =
             |> List.exists (fun owner -> tryDefinition owner.Type |> sharedViewBoundary)
         )
 
-    let emptyCaseReplacement (definition: SemanticTypeDefinition option) =
-        definition
-        |> Option.exists (fun definition ->
-            definition.Kind = UnionType
-            && not definition.MoveOnlyRoot
-            && not definition.MustDropRoot
-            && (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty)))
-
     let indexSyntax (tree: SyntaxTree) (item: BracketItemSyntax) =
         let parsed, expression = Parser.parseExpressionTokens tree.FileId item.Tokens
 

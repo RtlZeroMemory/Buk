@@ -1,0 +1,42 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// FR2 R2-5: the empty-case update of an imported generic union, Option[Handle] with a Box-reaching
+// Handle. The application's fact comes from the Option template's declared roots (projected from
+// Std.Kernel), not from the MoveOnlyRoot closure. Counts from 40: the second Put closes its rejected
+// handle (+1) and the Slot cleanup closes the stored handle once (+1).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Box[i32];
+    C: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Handle { F: f, C: c } => Mark(take c), }; }
+}
+func Mark(take c: Shared[Flag]) { let v = c.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); c.Release(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+struct Slot { Item: Option[Handle]; @cleanup func Close(take self) { DropItem(take self.Item); return; } }
+func Noop() { return; }
+func DropItem(take item: Option[Handle]) { return match item { .None => Noop(), .Some(value) => value.Close(), }; }
+func Put(change slot: Slot, take handle: Handle)
+{
+    if slot.Item is .None { slot.Item = .Some(take handle); } else { handle.Close(); }
+}
+func Make(flag: Shared[Flag], in storage: Allocator): Handle
+{
+    let f = Box[i32].Create(7) catch { _ => panic, };
+    return Handle { C: flag.Retain(), F: take f };
+}
+func Run(flag: Shared[Flag], in storage: Allocator)
+{
+    use slot = Slot { Item: .None };
+    Put(change slot, Make(flag));
+    Put(change slot, Make(flag));
+}
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(40) }) catch { _ => panic, };
+    Run(flag);
+    return Hits(flag);
+}
