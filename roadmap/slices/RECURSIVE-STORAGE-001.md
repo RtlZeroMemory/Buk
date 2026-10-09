@@ -132,7 +132,7 @@ records the cells and runs.
   single-field owner); the non-moving `is .Some(b)` binds a BA10 field alias,
   which `Box.IntoInner` rejects with SEM207. A node with another
   storage-owning field rejects the field spelling (SEM207, ERA1 final review
-  s5-F5c, limitation) and uses the whole-owner pattern
+  s5-F5c, limitation; PARTIAL-MOVE-RECLAIM-001) and uses the whole-owner pattern
   `if node is Node { Data: take d, Next: .Some(take b) }`
   (cells `fail/recursive-storage/is-take-field-storage-sibling`,
   `run/recursive-storage/destructure-node-take-next`).

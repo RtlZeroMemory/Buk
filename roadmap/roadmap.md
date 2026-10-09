@@ -87,6 +87,7 @@ marks done; the last four rows are its gated follow-ups.
 | Flow-sensitive write-token reach | [BORROW-PRECISION-SURVIVORS-001](slices/BORROW-PRECISION-SURVIVORS-001.md) (queued after FIELD-STORE-LOAN-001; the PR69 census row rr21) |
 | Replace results that follow the prior payload | [REPLACE-RESULT-BACKING-001](slices/REPLACE-RESULT-BACKING-001.md) (queued; needs an owner decision on the relation atom; re-admits the two exchange rows PR69 pinned to SEM202) |
 | A fallible Take storage owner discarded with `_ =` before its failure points | [FALLIBLE-TAKE-RECLAIM-001](slices/FALLIBLE-TAKE-RECLAIM-001.md) (queued; a `Reclaimed` disposition in the published schema, flagged for the owner; ERA1 FR1 C2) |
+| One storage field moved out of an owner that has others | [PARTIAL-MOVE-RECLAIM-001](slices/PARTIAL-MOVE-RECLAIM-001.md) (queued; partial moves with remainder reclaim; ERA1 FR1 S3) |
 
 New failure-root algebra, generic Send, new opaque associated-item facilities,
 stable escaping closure environments and pending runtime containment retain

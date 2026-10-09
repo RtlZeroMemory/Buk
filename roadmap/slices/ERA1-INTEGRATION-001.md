@@ -76,3 +76,10 @@ spec. The verdicts:
 - CONST-SUBSTITUTION-001 (ruling K47): REPAIR, not bounded (it needs a simultaneous
   substitution design); it also owns the pre-existing HIR026. **An exception, listed
   for the owner.**
+- PARTIAL-MOVE-RECLAIM-001 (FR1 S3): NEW (partial moves with remainder reclaim); the
+  field spelling `node.Next is .Some(take b)` on a node with another storage field stays
+  SEM207, an over-rejection, not wrong code; the whole-owner pattern is admitted.
+- BORROW-PRECISION-SURVIVORS-001 Survivor 2 (FR1 B4-P1, the coarse generic transfer
+  reading): REPAIR, deferred after a time-boxed attempt failed closed (MIR062) on
+  admitted token-take cells; the reading is sound (SEM202). **An exception, listed for
+  the owner.**
