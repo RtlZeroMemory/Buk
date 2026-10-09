@@ -102,4 +102,3 @@ recursion cut.
 | `parametric-{tuple-swap-part,pair-first,two-right,method-into,method-part,swap-generic-and-concrete,wrap-across-await}-outlived` (s5 g1, g2, g4, g5, g6, h2, aw3) and every `generic-*-wrap-take-*` cell of B4 | SEM202 / 42 | unchanged |
 | `Give2[Holder, Holder]` (both parameters one type) | SEM202 | SEM202 (ambiguous: stays whole) |
 | the `b4_loop` shape (`relation-completion/generic-wrap-take-loop-*`) | SEM202 / 42 | unchanged, and the check ends |
-
