@@ -1482,14 +1482,27 @@ module internal FunctionSummaries =
                 (function'.Parameters
                  |> List.findIndex (fun value -> value.LocalId = parameter.LocalId))
 
-            let movedIntoLocal = ref false
-
-            let rec movesParameter (value: BoundExpression) =
-                match value.Kind with
-                | BoundLocal local -> local = parameter.LocalId
-                | BoundTransfer(_, _, nested)
-                | BoundPass(_, Take, _, _, nested) -> movesParameter nested
-                | _ -> false
+            // A path that moves the owner into a local (`let x = p;`, or `_ = p;` whose hidden
+            // local reclaims it) leaves that path without a verified disposition, and an
+            // incomplete disposition rejects whatever another path publishes (ERA1 FR2 R2-4;
+            // `Reclaimed` is FALLIBLE-TAKE-RECLAIM-001). The walk is the total structural one.
+            let rec movesIntoLocal part =
+                match part with
+                | BoundPart.Statement(BoundLocalDeclaration(_, _, { Kind = BoundLocal local }, _))
+                | BoundPart.Statement(BoundLocalDeclaration(_,
+                                                            _,
+                                                            { Kind = BoundTransfer(_, _, { Kind = BoundLocal local }) },
+                                                            _))
+                | BoundPart.Statement(BoundLocalDeclaration(_,
+                                                            _,
+                                                            { Kind = BoundPass(_,
+                                                                               Take,
+                                                                               _,
+                                                                               _,
+                                                                               { Kind = BoundLocal local }) },
+                                                            _)) when local = parameter.LocalId -> true
+                | BoundPart.Statement statement -> BoundParts.statementParts statement |> List.exists movesIntoLocal
+                | BoundPart.Expression expression -> BoundParts.expressionParts expression |> List.exists movesIntoLocal
 
             let rec analyzeExpression inFailurePayload (value: BoundExpression) =
                 let many values =
@@ -1632,13 +1645,6 @@ module internal FunctionSummaries =
 
             and statement =
                 function
-                // The owner moved into a local (`let x = p;`, or `_ = p;` whose hidden local
-                // reclaims it) leaves that path without a verified disposition: an
-                // incomplete disposition rejects, whatever another path publishes (ERA1
-                // FR2 R2-4; `Reclaimed` is FALLIBLE-TAKE-RECLAIM-001).
-                | BoundLocalDeclaration(_, _, value, _) when movesParameter value ->
-                    movedIntoLocal.Value <- true
-                    analyzeExpression false value
                 | BoundLocalDeclaration(_, _, value, _)
                 | BoundAssignment(_, value, _)
                 | BoundExpressionStatement(value, _)
@@ -1700,12 +1706,10 @@ module internal FunctionSummaries =
                         Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                     (Set.empty, Set.empty)
 
-            let analyzed = sequence function'.Body.Statements
-
-            if movedIntoLocal.Value then
+            if function'.Body.Statements |> List.exists (BoundPart.Statement >> movesIntoLocal) then
                 Set.empty, Set.empty
             else
-                analyzed
+                sequence function'.Body.Statements
 
         let requiredParameters =
             requiredParameters declarationState.Builtins definitionsById fixedArrays copyBound
