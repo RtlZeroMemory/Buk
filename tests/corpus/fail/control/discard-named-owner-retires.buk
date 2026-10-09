@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM117 @ 11:25
+// FR1 C1: `_ = l` retires an owned binding as `Eat(take l)` would; a later use is SEM117.
+module Main;
+func Make(in storage: Allocator): List[i32] { var xs = List[i32].Create(2) catch { _ => trap, }; xs.AddReserved(1); return xs; }
+export func Main(in storage: Allocator): i32
+{
+    let l = Make();
+    _ = l;
+    return i32.Truncate(l.AsSpan().Count()) + 41;
+}

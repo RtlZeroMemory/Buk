@@ -11958,7 +11958,12 @@ module internal BodyBinding =
                         )
 
                         None
-                    | (true, local), Ok _ when bodyState.ArmedUses.ContainsKey local.Id ->
+                    // A `use` owner is never replaced, armed or moved out (FR1 C3): a store
+                    // into a moved-out one is no MustDrop restore (K64).
+                    | (true, local), Ok _ when
+                        bodyState.ArmedUses.ContainsKey local.Id
+                        || bodyState.UseOwners.Contains local.Id
+                        ->
                         bodyState.Errors.Add(diagnostic "SEM171" bodyTree range "use owner cannot be replaced")
                         None
                     | (true, local), Ok value when local.Type <> value.Type ->
@@ -12262,6 +12267,27 @@ module internal BodyBinding =
                         bodyState.Errors.Add(diagnostic "SEM167" bodyTree range message)
                         None
 
+                    // The discard's hidden local holds the value until the statement ends,
+                    // where its owner reclaims it (K58).
+                    let declare (value: BoundExpression) =
+                        let local, next = SemanticContext.addLocal bodyState.Context
+                        bodyState.Context <- next
+                        Some(BoundBlock([ BoundLocalDeclaration(local, false, value, range) ], range))
+
+                    // A named whole binding (`_ = name`), as opposed to a place under it or a
+                    // computed value.
+                    let wholeBinding (value: BoundExpression) =
+                        ArgumentBinding.rootLocal (BindingModel.ungroupPlace syntax)
+                        |> Option.bind (fun token ->
+                            match bodyState.Locals.TryGetValue token.Text with
+                            | true, local when value.Kind = BoundLocal local.Id -> Some(token, local)
+                            | true, _
+                            | false, _ -> None)
+
+                    let changeParameter (local: LocalBinding) =
+                        bodyState.BodyParameters
+                        |> List.exists (fun parameter -> parameter.LocalId = local.Id && parameter.Mode = Change)
+
                     match bindExpression syntax with
                     | Error problem ->
                         bodyState.Errors.Add problem
@@ -12274,14 +12300,29 @@ module internal BodyBinding =
                             reject
                                 $"discard of '{describeType value.Type}' would drop a MustDrop obligation; discharge the value explicitly"
                         else
-                            match bindLocalInitializer value syntax with
-                            | Error problem ->
-                                bodyState.Errors.Add problem
-                                None
-                            | Ok value ->
-                                let local, next = SemanticContext.addLocal bodyState.Context
-                                bodyState.Context <- next
-                                Some(BoundBlock([ BoundLocalDeclaration(local, false, value, range) ], range))
+                            // The one discard owner for a named binding (FR1 C1, C2). A borrowed
+                            // binding (a Look or Change parameter, a generic Look `T`, a
+                            // borrowed local) only stays borrowed (GC4): the discard reads it
+                            // and binds nothing to reclaim. An owned binding (a `let`/`var`
+                            // local, a Take parameter, a pattern owner) moves into the hidden
+                            // local, which reclaims it where the statement ends (K58): it
+                            // retires as `Eat(take name)` would, so a later use is SEM117 and
+                            // no failure edge after it still holds it.
+                            match wholeBinding value |> Option.filter (fun _ -> not (isCopy value.Type)) with
+                            | Some(_, local) when borrowedBound value || changeParameter local ->
+                                Some(BoundBlock([], range))
+                            | Some(token, local) ->
+                                match StorageBinding.transferOwner bodyTree bodyState token range value local with
+                                | Error problem ->
+                                    bodyState.Errors.Add problem
+                                    None
+                                | Ok moved -> declare moved
+                            | None ->
+                                match bindLocalInitializer value syntax with
+                                | Error problem ->
+                                    bodyState.Errors.Add problem
+                                    None
+                                | Ok value -> declare value
                 | ExpressionStatement(value, range) ->
                     let rec statementArms =
                         function

@@ -56,7 +56,7 @@ AT4 amendment of CE7, the K64 surface rule (a MustDrop restore keeps its visible
 MustDrop owner live at a suspension is SEM170) and K61-GC4 (a moved-out `change`
 parameter not restored at a suspension is SEM207). The follow-up specs
 FIELD-STORE-LOAN-001, BORROW-PRECISION-SURVIVORS-001, DIAG-INLINE-ORIGIN-001,
-REPLACE-RESULT-BACKING-001, RECURSIVE-TRAVERSAL-001 and RECURSIVE-RESOURCE-001 own
+REPLACE-RESULT-BACKING-001, FALLIBLE-TAKE-RECLAIM-001, RECURSIVE-TRAVERSAL-001 and RECURSIVE-RESOURCE-001 own
 the deferred work.
 
 ## Deferral verdicts (final review round 1, ruling D6)
@@ -65,6 +65,9 @@ Orchestration §5 does repairs in place and gives only new mechanisms a follow-u
 spec. The verdicts:
 - FIELD-STORE-LOAN-001: NEW (a field-store loan mechanism).
 - REPLACE-RESULT-BACKING-001: NEW; it needs the owner's relation-atom decision.
+- FALLIBLE-TAKE-RECLAIM-001: NEW (a `Reclaimed` entry in the published disposition
+  vocabulary); the concrete `_ = p` form before a failure point stays SEM174, an
+  over-rejection, not wrong code (ruling FR1 C2).
 - DIAG-INLINE-ORIGIN-001: REPAIR, deferred by ruling because it needs the DIAG-003
   deduplication policy. **An exception, listed for the owner.**
 - A27-P (ruling K45, exit facts of concrete-subject interface calls): REPAIR

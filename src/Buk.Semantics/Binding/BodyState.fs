@@ -67,6 +67,9 @@ type internal BodyBindingState =
       // first. Those edges bypass the body's end, so its restoring assignments do not cover them.
       mutable LoopContinueRetired: System.Collections.Generic.HashSet<string> list
       mutable ArmedUses: Map<LocalId, CleanupId>
+      // Every `use` binding of the body, armed or moved out: a `use` owner is never
+      // replaced (SEM171), so a later store into a moved-out one is no restore (FR1 C3).
+      UseOwners: HashSet<LocalId>
       mutable CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
       mutable OwnerScopeDepth: int
       mutable ActiveUnsafeReason: string option
@@ -128,6 +131,7 @@ module internal BodyState =
           LoopOuterLocals = []
           LoopContinueRetired = []
           ArmedUses = Map.empty
+          UseOwners = HashSet<LocalId>()
           CapturedStates = None
           OwnerScopeDepth = 0
           ActiveUnsafeReason = None
@@ -781,6 +785,7 @@ module internal BodyState =
             let cleanupId, next = SemanticContext.addCleanup state.Context
             state.Context <- next
             state.ArmedUses <- Map.add local cleanupId state.ArmedUses
+            state.UseOwners.Add local |> ignore
 
             let target =
                 cleanup

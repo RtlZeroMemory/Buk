@@ -1767,6 +1767,73 @@ export func Main(in storage: Allocator): i32 {
             native
             (RuntimeSupport.expectExit 42)
 
+    // FR1 C4 (final review s4-F2): the SmallList sibling of the A17 row above. A fallible
+    // constructor inside SmallList.Add's take argument was MIR046 (the A17 temporary skipped
+    // SmallList); MirLowering.containerOperand now moves the owned result into a temporary
+    // for every container terminator. Every path reclaims each children list once: the
+    // built element, an inner Create that fails, and an Add on a full list, whose Rejected
+    // member hands the Leaf (and its children) back to the catch arm, which drops it. The
+    // SmallList is inline storage; tag 2 marks each children list.
+    [<Theory; InlineData("built", 1); InlineData("inner-create-fails", 0); InlineData("full", 2)>]
+    member _.``a fallible constructor inside a SmallList.Add argument reclaims every path once``
+        (shape: string, twos: int)
+        =
+        let body =
+            match shape with
+            | "built" ->
+                "var list = SmallList[Leaf, 1].Create(); Insert(change list) catch { _ => { failed = 1; }, }; if failed == 0 and list.AsSpan().Count() == 1 { return 42; } return 0;"
+            | "inner-create-fails" ->
+                "var list = SmallList[Leaf, 1].Create(); unsafe Q_failQ { fail_after(1); } Insert(change list) catch { _ => { failed = 1; }, }; if failed == 1 and list.AsSpan().Count() == 0 { return 42; } return 0;"
+            | "full" ->
+                "var list = SmallList[Leaf, 1].Create(); Insert(change list) catch { _ => { failed = 2; }, }; Insert(change list) catch { _ => { failed = 1; }, }; if failed == 1 and list.AsSpan().Count() == 1 { return 42; } return 0;"
+            | other -> failwithf "unknown SmallList.Add argument fixture %s" other
+
+        let source =
+            """@link(test) module Main;
+import Std.Kernel.{CapacityError, Rejected};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func fail_after(count: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+struct Leaf { Value: i32; Children: List[i32]; }
+func Insert(change list: SmallList[Leaf, 1], in storage: Allocator) fails AllocError | Rejected[Leaf, CapacityError] {
+    unsafe "tag the children" { tag_next(2); }
+    try list.Add(take Leaf { Value: 10, Children: try List[i32].Create(1) });
+}
+func Run(in storage: Allocator): i32 {
+    var failed = 0;
+    BODY
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run();
+    unsafe "every allocation is reclaimed exactly once" {
+        if result != 42 or frees(2) != TWOS { return 2; }
+        if duplicate_frees() != 0 { return 3; }
+    }
+    return result;
+}"""
+
+        let native =
+            allocationOracle
+                .Replace("tag <= 4", "tag <= 0")
+                .Replace(
+                    "    if (count == 32 || size > sizeof(backing) - offset) return (void*)0;",
+                    "    if (fail_pending > 0) { fail_pending -= 1; if (fail_pending == 0) { pending_tag = 0; return (void*)0; } }\n    if (count == 32 || size > sizeof(backing) - offset) return (void*)0;"
+                )
+                .Replace(
+                    "void tag_next(int value)",
+                    "static int fail_pending;\nvoid fail_after(int value) { fail_pending = value; }\nvoid tag_next(int value)"
+                )
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"smalllist-add-fallible-argument-{shape}"
+            (source
+                .Replace("BODY", body.Replace("Q_failQ", "\"the children allocation fails\""))
+                .Replace("TWOS", string twos))
+            native
+            (RuntimeSupport.expectExit 42)
+
     [<Fact>]
     member _.``nested capacity failure cancels active owners in exact reverse order``() =
         let source =

@@ -2958,6 +2958,58 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 Assert.Contains($"'{name}'", diagnostic.Message)
             | other -> failwithf "the escaping token store in %s was published: %A" name other
 
+    // FR1 C1 (final review s1-F1): a library's generic Look discard (`_ = t;`) only reads
+    // its borrowed argument. Instantiated by a consumer with a Box and a List it runs from
+    // source and source-free (the instance was MIR045), and the consumer still owns both
+    // afterwards (1 + 1 + 3 + 1 + 36).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a library generic Look discard instantiated with Box and List runs from source and source-free``() =
+        let consumer =
+            "module Main; import Look.Api.{LookT}; export func Main(in storage: Allocator): i32 { let b = Box[i32].Create(3) catch { _ => trap, }; var l = List[i32].Create(2) catch { _ => trap, }; l.AddReserved(1); return LookT(b) + LookT(l) + b.Get() + i32.Truncate(l.AsSpan().Count()) + 36; }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "look")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "api.buk"),
+            "module Look.Api; export func LookT[T](t: T): i32 { _ = t; return 1; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"lookapi\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "look = { path = \"look\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "lookapi" |> Helpers.get, Path.Combine(output, "lookapi.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
     // TAKE-VIEW-RETURN-LOAN-001 (BA1; H-04, H-14) through a .bki: a Take parameter
     // published as a transfer source keeps the supplied view's loans in the result,
     // for a concrete, a shared, a generic (capsule) and a struct-wrapping callee, and

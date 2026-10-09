@@ -2108,6 +2108,11 @@ module internal HirTypes =
             | HirUse(_, _, _, value, _) -> validTransferExpression cleanupOwner true value
             | HirLocalDeclaration(_, _, value, _) when transfersCompleteFieldOwner value ->
                 validTransferExpression cleanupOwner true value
+            // A fresh immutable local that takes a whole owned local (a discard `_ = name`
+            // moving the owner into its hidden local, FR1 C1) is the top-level transfer an
+            // assignment is: the source retires and the new local reclaims it.
+            | HirLocalDeclaration(_, false, ({ Kind = HirTransfer(true, _, { Kind = HirLocal _ }) } as value), _) ->
+                validTransferExpression cleanupOwner true value
             | HirLocalDeclaration(_, _, value, _) -> validTransferExpression cleanupOwner false value
             | HirExpressionStatement(value, _) when tupleBindingRetirement typeDefinitions preceding value ->
                 validTransferExpression cleanupOwner true value

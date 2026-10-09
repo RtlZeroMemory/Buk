@@ -1716,6 +1716,37 @@ module internal MirLowering =
                   Type = passed.Type }
             | _ -> invalidOp "verified Take argument has no passing form"
 
+        // A container operation consumes its Take value one terminator after the value was
+        // evaluated (List.Add reserves capacity first) or hands it back on rejection
+        // (List.Add, SmallList.Add, SmallList.Set). A value that holds an invoke result
+        // (`take Leaf { Children: try List[i32].Create(0) }`) is first moved into a
+        // temporary: an owned result has its one immediate disposition there, and the
+        // operation and its rejection take the temporary (A17; FR1 C4 for SmallList).
+        let containerOperand origin block (value: MirValue) =
+            let rec holdsInvokeResult (value: MirValue) =
+                match value.Kind with
+                | MirInvokeSuccess _
+                | MirInvokeFailure _ -> true
+                | _ -> MirValue.children value |> List.exists holdsInvokeResult
+
+            match value.Kind with
+            | MirPass(index, Take, false, cleanup, passed) when holdsInvokeResult passed ->
+                let local = allocateLocal ()
+                addSourceInstruction origin block (MirDeclareLocal(local, false, passed.Type))
+                addSourceInstruction origin block (MirInitializeLocal(local, passed))
+
+                { value with
+                    Kind =
+                        MirPass(
+                            index,
+                            Take,
+                            true,
+                            cleanup,
+                            { Kind = MirLoadLocal local
+                              Type = passed.Type }
+                        ) }
+            | _ -> value
+
         let rec sequenceValue origin (block: BlockDraft) (value: MirValue) =
             let sequence values =
                 let values, block =
@@ -2982,36 +3013,7 @@ module internal MirLowering =
                         Type = expression.Type }
                 else
                     let block, value = sequenceValue valueOrigin block values[1]
-
-                    // List.Add reserves capacity before it appends, so the appended value is
-                    // consumed one terminator later than it was evaluated. A value that holds
-                    // an invoke result (`take Leaf { Children: try List[i32].Create(0) }`) is
-                    // first moved into a temporary: an owned result has its one immediate
-                    // disposition there, and the append and the rejection take the temporary.
-                    let rec holdsInvokeResult (value: MirValue) =
-                        match value.Kind with
-                        | MirInvokeSuccess _
-                        | MirInvokeFailure _ -> true
-                        | _ -> MirValue.children value |> List.exists holdsInvokeResult
-
-                    let value =
-                        match value.Kind with
-                        | MirPass(index, Take, false, cleanup, passed) when not smallList && holdsInvokeResult passed ->
-                            let local = allocateLocal ()
-                            addSourceInstruction valueOrigin block (MirDeclareLocal(local, false, passed.Type))
-                            addSourceInstruction valueOrigin block (MirInitializeLocal(local, passed))
-
-                            { value with
-                                Kind =
-                                    MirPass(
-                                        index,
-                                        Take,
-                                        true,
-                                        cleanup,
-                                        { Kind = MirLoadLocal local
-                                          Type = passed.Type }
-                                    ) }
-                        | _ -> value
+                    let value = containerOperand valueOrigin block value
 
                     let successBlock, operationFailureBlock = createBlock (), createBlock ()
                     let predecessor = block.Id
@@ -3093,6 +3095,7 @@ module internal MirLowering =
                     { Kind = MirUnitConstant
                       Type = expression.Type }
             | HirSmallListSet(receiver, index, value, rejectedType, valueField, errorField, failure) ->
+                let valueOrigin = value.Origin
                 let block, values = lowerPlaceOperands block receiver [ index; value ]
 
                 if block.Terminator.IsSome then
@@ -3100,9 +3103,11 @@ module internal MirLowering =
                     { values.Head with
                         Type = expression.Type }
                 else
+                    let block, value = sequenceValue valueOrigin block values[2]
+                    let value = containerOperand valueOrigin block value
                     let successBlock, operationFailureBlock = createBlock (), createBlock ()
                     let predecessor = block.Id
-                    let receiver, index, value = values[0], values[1], values[2]
+                    let receiver, index = values[0], values[1]
 
                     block.Terminator <-
                         Some(MirSmallListSet(receiver, index, value, successBlock.Id, operationFailureBlock.Id))
