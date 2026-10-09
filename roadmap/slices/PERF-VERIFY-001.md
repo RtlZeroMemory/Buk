@@ -1,0 +1,302 @@
+# PERF-VERIFY-001: Sprint 3, verify once at the fact-complete phase; dense analysis state
+
+| Field | Value |
+| --- | --- |
+| Lane | C |
+| Sprint | 3 of 5 in the [compiler performance plan](../compiler-performance-plan.md) |
+| Minimum review tier | C (verification policy, borrow, MIR) |
+| Pre-review | required after M1 and after M2 (adversarial, soundness lens) |
+| Depends on | PERF-PRODUCTS-001 landed and measured |
+| Unblocks | PERF-IDENTITY-001 |
+| Decisions | VC1, VC1-R, CORPUS1, FP1 (decided; plan §7 and §10.4) |
+| Profile | stdlib-core |
+| Status | queued (sprint of the accepted [compiler performance plan](../compiler-performance-plan.md); read its §10 rulings first) |
+| Supersedes | [VERIFY-CONSOLIDATE-001](VERIFY-CONSOLIDATE-001.md) (all items); [COMPILE-SCALE-003](COMPILE-SCALE-003.md) item 3 |
+
+Line numbers are those of `8c1767cb`; re-anchor by function name.
+
+## Goal
+
+Production verifies MIR once, at the phase where every borrow, cleanup and
+suspension fact of the source program exists, and the compiler's later
+transforms are verified in Paranoid mode only. The remaining analyses run on
+dense per-function state. No program's acceptance, diagnostics or outputs
+change.
+
+## Why the order inside this sprint is fixed
+
+At the baseline, 21 fail-corpus programs are rejected only after
+SemanticGeneric: 3 await-result loan writes, 9 defer cases, 8 storage-reclaim and
+scratch cases (Primitive) and one case at Instantiated. Defers are expanded,
+storage reclaims inserted and awaits lowered only in the Primitive transform, so
+their facts do not exist at SemanticGeneric. Gating the later verifiers first
+would accept those programs. The facts move first (M2), a shadow run proves
+nothing is left behind (M1 tooling, rerun at M3), and only then does the policy
+change (M3).
+
+## Milestones
+
+- **M1 (shadow classification):** T3.1. Landable alone (test-only tooling).
+- **M2 (fact producers):** T3.2–T3.4. Adversarial pre-review after M2.
+- **M3 (policy):** T3.5–T3.6.
+- **M4 (dense analyses and checked contracts):** T3.7–T3.9.
+
+## Tasks
+
+### T3.1 Shadow verification: classify every later-phase rejection
+
+- **WHERE.** `src/Buk.Mir/MirAdmission.fs` (`verifyWithReuse` ~134-171,
+  `specializeWithWork` ~322-365, `primitiveWithWork` ~369-434 with the rejection
+  relocation ~378-413, `codegenReadyWithWork` ~438-471); test helpers
+  `tests/Buk.Tests/TestHelpers.fs` ~59-68, ~197-215; corpus runner; borrow-matrix
+  engine.
+- **WHAT.** A test-only verification policy `Shadow` (a value of the
+  `VerificationPolicy` introduced in T3.5, built here first): every one of the
+  five verifiers runs on its phase input; a rejection by a verifier after
+  SemanticGeneric is recorded (phase, rule, rendered diagnostic ID and location
+  after the existing relocation) and the pipeline continues with the unverified
+  output **only** while the program had no SemanticGeneric rejection; the
+  outcome reported to the test is the program's ordinary outcome. A harness
+  command `pwsh ./tools/buk.ps1 test -Filter <f> -VerifyShadow <out.json>` runs
+  the corpus and the borrow-matrix sample under it and writes the list of
+  programs with any later-only rejection, with each later phase that rejects.
+- **WHY.** The baseline log (first rejection only) cannot say whether Primitive
+  would also catch the Instantiated-only case or whether a later phase reports a
+  different ID or location. VC1 needs the full matrix.
+- **INVARIANTS.** Production and test behavior unchanged when the policy is not
+  `Shadow`.
+- **TESTS.** The command itself on the corpus; expected first result: the 21
+  programs of the baseline assessment §5 plus any matrix cases.
+- **ACCEPTANCE.** The list exists for corpus + borrow-matrix sample + the MIR
+  verifier, hostile and native suites, and is attached to the sprint report.
+- **KILL.** If a later transform crashes on an input that only a later verifier
+  rejects, record it as its own later-only case and stop continuing that input.
+- **DEPENDS / TIER / SURFACES.** Sprint 2 / C / verification.
+
+### T3.2 One defer-exit plan, read by SemanticGeneric and by `expandDefers`
+
+- **WHERE.** `src/Buk.Mir/MirTransforms.fs` `expandDefers` (~2116, first point
+  where a deferred thunk's accesses appear on exit edges); the SemanticGeneric
+  borrow model (`BorrowIssue`, `BorrowForms`, `BorrowAccesses`).
+- **WHAT.** Extract the decision "which deferred thunk runs on which exit edge,
+  with which captured places" into one producer computed from the
+  SemanticGeneric body (`MirDeferPlan`, new file in Buk.Mir after `MirFacts.fs`;
+  fsproj and architecture ledger). `expandDefers` consumes the plan instead of
+  deriving it. The SemanticGeneric borrow solver models each planned thunk
+  execution as the accesses of the thunk's captured places at that exit edge.
+- **WHY.** 9 defer programs are rejected only at Primitive today.
+- **INVARIANTS.** Primitive MIR after `expandDefers` is identical to today's
+  (fingerprint parity over the corpus); the 9 programs keep their diagnostic IDs
+  and positions (now produced at SemanticGeneric); no accepted program becomes
+  rejected (run the whole corpus, the matrix sample and the dogfood builds).
+- **TESTS.** The 9 corpus cases (unchanged expectations); new fail cases for a
+  defer that writes through an alias on a loop back edge and on a `fail` exit;
+  run cases proving no new false positive (`run/defer/*`).
+- **ACCEPTANCE.** Shadow list loses all defer cases.
+- **KILL.** If any accepted program becomes rejected, stop and report.
+- **DEPENDS / TIER / SURFACES.** T3.1 / C / borrow, defers.
+
+### T3.3 One reclaim-liveness producer, read by SemanticGeneric and by `addReclaims`
+
+- **WHERE.** `MirTransforms.addReclaims` (~3146; after T1.4 it runs on cached
+  read sets and a backward liveness table); storage-owner reaching
+  (`MirStorageOwners.reachingWithWork`).
+- **WHAT.** Lift the availability and liveness computation that decides where
+  storage is reclaimed into `MirReclaimPlan` (new file next to `MirDeferPlan`),
+  computed from the SemanticGeneric body; `addReclaims` inserts reclaims from the
+  plan; the SemanticGeneric solver treats each planned reclaim as a kill/write
+  event of the reclaimed storage.
+- **WHY.** 8 reclaim/scratch programs (g10, g10b, g10b2b,
+  `scratch-exit-panicking-store`) are rejected only at Primitive.
+- **INVARIANTS.** As T3.2.
+- **TESTS.** The 8 corpus cases; matrix sample; the storage-reclaim suites.
+- **ACCEPTANCE.** Shadow list loses all reclaim cases.
+- **KILL.** As T3.2.
+- **DEPENDS / TIER / SURFACES.** T3.1, T1.4 / C / borrow, storage.
+
+### T3.4 Await facts and generic coverage at SemanticGeneric
+
+- **WHERE.** `BorrowIssue.fs` ~2107 and `BorrowForms.fs` ~83-85 (`MirAwait` forms
+  no loans and has no call form at SemanticGeneric); `BorrowAccesses.fs`
+  ~1347-1400 (suspension demands read `Frame.AwaitPoints`, set only by
+  `MirAsync.prepareSpecialization` ~1885; lowering sets `Frame = None`,
+  `MirLowering.fs` ~5112); `MirTransforms.fs` ~2978-3061 (AwaitCancellation
+  snapshots at Primitive); `MirVerification.fs` ~190-246 (SemanticGeneric
+  materializes reachable applications) against `MirTransforms.fs` ~976
+  (instantiation materializes all applications).
+- **WHAT.** (a) `MirAwait` carries the awaited call's result relation and the
+  SemanticGeneric solver forms the same loans the Primitive form produces.
+  (b) Await points are planned at lowering (the set of points is a property of
+  the body; the frame layout stays in specialization), so suspension demands
+  exist at SemanticGeneric. (c) Instantiation materializes no application that
+  SemanticGeneric did not verify: it prunes unreachable applications with the
+  same reachability SemanticGeneric uses. (d) Explain the Instantiated-only case
+  (`runtime-spawn-direct-change-parent-write`, SEM125 inside generic `Serve[C]`)
+  from the shadow data and move its fact the same way.
+- **WHY.** 3 await cases and 1 Instantiated case.
+- **INVARIANTS.** As T3.2; SEM349 and transform-produced suspension conflicts
+  keep their IDs and positions.
+- **TESTS.** The 4 corpus cases; async suites (`MirAsyncTests`,
+  `RuntimeCancellationTests`); a generic await test through a capsule.
+- **ACCEPTANCE.** Shadow list is empty for corpus, matrix and suites.
+- **KILL.** As T3.2. If (c) changes which applications are emitted, stop.
+- **DEPENDS / TIER / SURFACES.** T3.1 / C / async, borrow, generics.
+
+### T3.5 The verification policy owner (VC1, VC1-R, CORPUS1)
+
+- **WHERE.** `MirAdmission.fs` (all five verifications; `verifyDerivation`
+  ~114-124; phase-keyed `MirReuseFacts` ~27-97; physical CodegenReady proof
+  branch ~442-446; Primitive relocation ~378-413); `LlvmModule.fs` ~104-114
+  (`BUK_LLVM_VERIFY_EACH`) and its three other readers in
+  `LibraryCompilationMemo.fs` (~192, ~288, ~491); `TestHelpers.fs`; `tools/buk.ps1`
+  `validate`.
+- **WHAT.**
+  1. `VerificationPolicy = Production | Paranoid | Shadow` in `Buk.Base` (one
+     owner), read once from `BUK_VERIFY` (absent = Production; `paranoid`;
+     `shadow` test-only) by the request entry and carried in `CompilationWork`;
+     `BUK_LLVM_VERIFY_EACH` is absorbed (Paranoid implies per-pass LLVM
+     verification) and its four readers deleted.
+  2. Production: verify SemanticGeneric (structure, authority, refinement P6,
+     borrow, flow, cleanup); imported `.bki` always fully verified; the four later
+     verifications and P6 re-derivation (VC1-R) do not run. Paranoid: today's five
+     verifications, fresh, without certificates, plus re-derivation and LLVM
+     per-pass verification. Shadow: T3.1.
+  3. The policy is part of every memo and store key; Paranoid bypasses process
+     and persistent reuse.
+  4. Work charged by verifications that only Paranoid runs goes to a separate
+     counter `verify-work` with no cap, so a program's capacity outcome is the
+     same in both modes; numeric policy measures Production.
+  5. Tests default to Paranoid (TestHelpers); the inner-loop corpus and
+     `test -Affected` run Production; `validate`'s `tests` step sets
+     `BUK_VERIFY=paranoid` for the corpus and borrow-matrix classes (CORPUS1);
+     MIR verifier and hostile tests always Paranoid.
+  6. Delete: phase-keyed reuse facts beyond SemanticGeneric, the later-phase
+     borrow certificates and their counters, the Primitive rejection relocation
+     (its cases are now rejected at SemanticGeneric), the physical CodegenReady
+     proof branch, and the tests that pinned those counters
+     (`QueryTests.fs` ~85-110 and ~181-191, `BorrowRelationTests.fs` ~556-610,
+     `CompilerCliTests.fs` ~1515-1565 as listed by R2).
+  7. Add forged-input entries for Specialized and Primitive
+     (`tryAdmitSpecializedUnchecked`, `tryAdmitPrimitiveUnchecked`) so hostile
+     tests cover every phase's verifier.
+- **WHY.** Later verifications are ≈11.5% of mirWork and a large share of MIR
+  time (they re-run borrow and flow verification per function four more times);
+  re-derivation is 6.2%.
+- **INVARIANTS.** Every program accepted or rejected in Paranoid is accepted or
+  rejected identically, with the same diagnostics, in Production (T3.6 proves it);
+  outputs identical; capacity outcomes identical.
+- **TESTS.** Mode parity (T3.6); forged-input tests for all five phases; a
+  capacity-limit program yields the same capacity diagnostic in both modes.
+- **ACCEPTANCE.** 50k private edit (host) ≤30 s with T3.6; mirWork ≤6.0M before
+  M4.
+- **KILL.** Any mode-parity difference: Production keeps the verifier that
+  differs, and the case is reported.
+- **DEPENDS / TIER / SURFACES.** VC1, VC1-R, CORPUS1, T3.2–T3.4 / C / verification policy.
+
+### T3.6 Mode parity proof
+
+- **WHAT.** Run the corpus, the borrow-matrix sample, bsum, Rift, Weave, the 50k
+  program and every Std package in Production and in Paranoid; compare outcomes,
+  diagnostics (IDs, positions, order), `.bki` bytes and objects. Pin the
+  comparison as a test over 50 representative corpus cases (`run/`, `fail/`,
+  async, defer, generics) and the dogfood programs.
+- **ACCEPTANCE.** Zero differences.
+- **KILL.** As T3.5.
+- **DEPENDS / TIER / SURFACES.** T3.5 / C / evidence.
+
+### T3.7 Dense per-function state in flow, cleanup and relation analyses
+
+- **WHERE.** `src/Buk.Mir/MirFlowVerification.fs` (block → three persistent sets,
+  facts keyed by whole MIR values ~19-25; FIFO without "already queued" ~364-391;
+  a second full pass ~3561-3570); `MirCleanupVerification.fs` (structural
+  comparison of whole cleanup stacks at joins ~196); `Relations.fs` live sets.
+- **WHAT.** Inside one function's analysis lifetime: blocks indexed by dense
+  position (array), locals as bitsets, facts interned to integers per function,
+  cleanup stacks interned (hash-consed) so joins compare integers, a worklist
+  with an in-queue bitset. Publish results as today's immutable values.
+  Preserve the order-sensitive choices recorded by R7 (first problem by queue
+  and block order, MIR055 edge choice, `Relations` error sort): keep the same
+  visiting order, or compute the canonical choice explicitly when the order
+  changes. Respect FactProducerGate ceilings (small top-level helpers).
+- **WHY.** Flow verification is the largest managed owner at 50k (26.7% of
+  sampled time; 30.9 GB of allocation in the 5 October trace); allocation is the
+  cause of 14 s of GC pauses.
+- **INVARIANTS.** Identical verification results, first problems, witnesses,
+  work counters and diagnostics.
+- **TESTS.** Old-versus-new verifier comparison over every corpus function's MIR
+  (local experiment, then 100 pinned functions); MirVerifierTests.
+- **ACCEPTANCE.** 50k allocation ≤20 GB; 50k private edit (host) ≤25 s.
+- **KILL.** A first-problem difference that cannot be resolved by an explicit
+  canonical choice: keep the old structure for that analysis.
+- **DEPENDS / TIER / SURFACES.** T3.5 / C / MIR analyses.
+
+### T3.8 Relation inference without repeated point reads
+
+- **WHERE.** `src/Buk.Mir/MirRelationInference.fs` ~1985-2075 (recovery-backed
+  point reads, unmemoized; `reading` is only a cycle guard); fact families
+  iterated per store up to `passLimit` (~1637, ~2459, ~2505).
+- **WHAT.** Memoize point reads that completed without hitting the cycle guard,
+  per inference run, replaying their work charges; keep the pass-counted loops
+  exactly (their pass count decides `inferenceDiverged`).
+- **WHY.** Contract inference passes are 12.3% of mirWork; relation inference
+  outweighs lowering in the 50k trace; the likely owner of ERA1's 1.8M
+  interaction.
+- **INVARIANTS.** Identical contracts, divergence outcomes and work charges.
+- **TESTS.** `SummaryProductionTests`; relation suites; `.bki` parity of Std.
+- **ACCEPTANCE.** mirWork ≤5.5M with T3.5.
+- **KILL.** Any contract difference.
+- **DEPENDS / TIER / SURFACES.** T3.5 / C / summaries.
+
+### T3.9 HIR call contracts: check published claims instead of re-solving
+
+- **WHERE.** `src/Buk.Semantics/Hir/HirCallContracts.fs` `analyzeCalls` (~1524)
+  re-solves infallible, exit-safe, non-blocking and effect-safe summaries that
+  mirror `FunctionSummaries` (~235-828); `effectiveBody` substitutes application
+  bodies without memoization, including to test whether a call target exists
+  (~1678); the two Panic-edge classifications (`FunctionSummaries.bodyExitSafe`
+  and `HirCallContracts.bodyExitSafeWithFacts`) are VERIFY-CONSOLIDATE-001 item 4.
+- **WHAT.** The binder's published claims are checked in one pass per body: each
+  claim must cover the body's own facts plus its callees' claims (a claim that
+  passes can only over-approximate, so acceptance is sound). Effects are already
+  checked this way (~998-1183, ~2467); extend the same scheme to the other three
+  summaries and to the Panic-edge classification, with one classification
+  shared by binder facts and HIR046. Paranoid mode re-solves and compares. Add
+  the forged-HIR test for a MustDrop Take parameter across a Panic edge that
+  VERIFY-CONSOLIDATE-001 item 4 asks for. Delete the re-solving routes.
+- **WHY.** Re-solving is an estimated 10–20% of HIR verification (1.5 s at 50k
+  after Sprint 1's prologue hoist reduced the rest).
+- **INVARIANTS.** Same acceptance, diagnostics (HIR046 included) and outputs;
+  hostile HIR still rejected in both modes.
+- **TESTS.** HIR verifier and hostile suites in both modes; the new forged-HIR
+  test.
+- **ACCEPTANCE.** `sf-hir-verify` at 50k falls ≥10% against Sprint 2.
+- **KILL.** A claim that cannot be checked without re-solving stays re-solved in
+  Production; report it.
+- **DEPENDS / TIER / SURFACES.** T3.5 / C / HIR verification.
+
+## Acceptance (sprint gate)
+
+1. Shadow list empty; mode parity zero differences.
+2. Host: 50k private edit ≤25 s; bsum private edit ≤0.8 s.
+3. mirWork ≤5.5M (current metric; Production mode).
+4. 50k allocation ≤20 GB.
+5. S3 ≤18 min (S3 runs the corpus and matrix in Paranoid).
+
+## Review surfaces
+
+1. Soundness of the fact producers (defer, reclaim, await, coverage) with an
+   adversarial reviewer writing new probes.
+2. Verification policy, modes, keys and capacity accounting.
+3. Dense analyses: first-problem and witness equivalence.
+
+## Greenfield
+
+Deleted: later-phase certificates and counters, the relocation, the
+`BUK_LLVM_VERIFY_EACH` readers, the derivations inside `expandDefers` and
+`addReclaims` that the plans now own. VERIFY-CONSOLIDATE-001 and
+COMPILE-SCALE-003 item 3 are closed by this sprint.
+
+## Exit and stop conditions
+
+M1 and M2 may land without M3 if M3's parity cannot be shown; Production then
+keeps all five verifications and the sprint reports the remaining shadow cases.

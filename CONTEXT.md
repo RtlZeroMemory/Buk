@@ -18,8 +18,10 @@
 > `4972dbcc` through the strict harness. The
 > [ERA1 integration](roadmap/slices/ERA1-INTEGRATION-001.md) lands PR69, PR67,
 > PR68, PR70, RECURSIVE-STORAGE-001 and CALLABLE-ENV-DROP-001 as one candidate
-> (owner instruction of 8 October). Current work is the reconciled
-> MEMORY-SAFETY-003 remainder; the [roadmap](roadmap/roadmap.md) owns the full order.
+> (owner instruction of 8 October). ERA1 landed at `8c1767cb`.
+> **Current work is the compiler performance pass** ([plan](roadmap/compiler-performance-plan.md),
+> sprints PERF-REDUNDANT-001 → PERF-PRODUCTS-001 → PERF-VERIFY-001 → PERF-IDENTITY-001 →
+> PERF-PARALLEL-001); language and Std work wait for it. The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.

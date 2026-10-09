@@ -6,7 +6,7 @@
 | Minimum review tier | C |
 | Depends on | COMPILE-SCALE-002 (landed) |
 | Profile | stdlib-core |
-| Status | queued (deferred by the owner on 5 October 2026 until after the borrow fix round) |
+| Status | superseded by the [compiler performance plan](../compiler-performance-plan.md) (COMPILER-PERF-PLAN-001, proposed 9 October 2026): items 1 and 6a → PERF-REDUNDANT-001 and PERF-PRODUCTS-001; 3 → PERF-VERIFY-001; 4 and 7 → PERF-PRODUCTS-001; 5 → PERF-PARALLEL-001; 8 → PERF-IDENTITY-001. Item 2 (Linux ReadyToRun qualification) and item 6's publisher self-test stay queued in lane H |
 
 ## Goal
 
