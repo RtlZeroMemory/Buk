@@ -49,9 +49,9 @@ T4's 277 rows:
 | --- | --- | --- | --- | --- | --- |
 | H1 | Recheck the three post-275 repairs | done | NumericPolicyTests, Buk.sln, compiler-primitives.json | T1/T4: NumericPolicyTests 135/135, `semantic identity minting` and CompilerPrimitiveInventoryTests 18/18, `bsum summarizes` and statistics passed | |
 | H2 | Complete `check` checkpoint | done (per candidate; rerun on each) | harness gates | First takeover check (gate tests 33/33, TRX `443f0f3059704efbb1027b5a28312ee1`) stopped at stale locks after the Kernel edit; relocked in `2348d11c`. | Final `check` runs on the final candidate after the predecessor merges. |
-| H3 | Whole-lib strict numeric policy and SB15 delta | done (pre-predecessor candidate) | NumericPolicyService, lib, MIR owners | N1 | See "Numeric-policy capacity" below. Rerun on the final candidate. |
+| H3 | Whole-lib strict numeric policy and SB15 delta | done (pre-predecessor candidate; final ERA1 tree rerun) | NumericPolicyService, lib, MIR owners | N1; ERA1 final tree: compliant, 40/40, mirWork 9,648,558, ImportedBytes 14,041,611 (integration record row NUMERIC) | See "Numeric-policy capacity" below. |
 | H4 | Integrated PR66 capture/backing behavior | done | MirLowering `materializeOwnedTemporary` (MirInitializeLocal, statement scope) | T4: interpolation corpus 28/28, `interpolation evaluates…`, `owned interpolation…`, source-deleted generic capture, MIR/HIR shared capture | The shared-capture MIR forge was stale after PR66, because `let` now lowers to MirInitializeLocal. The forge was updated, not weakened. |
-| H5 | Linux ABI/link/runtime | open | AbiPlan, LinkPlan, LLVM | | The `linux-test` run is scheduled near-final. The two allocation shims were made portable for it (`ef8af88b`, T5). |
+| H5 | Linux ABI/link/runtime | done (ERA1 Linux lane, run `f0b3b2bb` 90/90: the float C bridge test, the floats and interpolation corpus; outside the S3 profile) | AbiPlan, LinkPlan, LLVM | | The `linux-test` run is scheduled near-final. The two allocation shims were made portable for it (`ef8af88b`, T5). |
 | H6 | Source-free real typed writer failure and owner cleanup | done (Windows) | NativeCollectionTests | T2/T4: `generic interpolation report surfaces typed sink failure and releases owners with sources deleted` | Covers nested generic Report/Inner, typed `SinkError.Full(at)`, an exact written prefix, padded signed zero, `.2` precision and one owner release on both routes. Runs from source and with the library and Kernel sources deleted. |
 | H7 | Final independent review, attestation, S3 | dependency(coordinator) | coordinator | | |
 | H8 | Docs and ledgers reconciled to executed evidence | done (pre-merge candidate) | language/types.md, language/c-abi.md, std/formatting.md, language/syntax.md, status ledgers | | Specs `Status: landed`; CONTEXT.md and project-state gaps removed; roadmap lane rows; ledger rows stay `implemented` (no S3 receipt yet), pending-review blockers removed, Linux not claimed. Merge deltas rechecked after PR69/PR67. |
@@ -79,7 +79,7 @@ T4's 277 rows:
 | F3 | Overflow to infinity without panic | done (Windows) | T4 `ieee-arithmetic` | |
 | F4 | TryFrom boundaries (NaN, inf, fractional, out of range) | done (Windows) | T4 `checked-conversion-matrix`, `conversions-and-order` | |
 | F5 | Rounding directions (D14) | done (Windows) | T4 `named-math`, `conversions-and-order`, `literal-const-bits` | |
-| F6 | FFI round trip of float and double | done (Windows); Linux open | T4 `float C bridges retain width signed zero and NaN bits through host ABI` | Linux under H5. |
+| F6 | FFI round trip of float and double | done (Windows; Linux in the ERA1 Linux lane, run `f0b3b2bb`) | T4 `float C bridges retain width signed zero and NaN bits through host ABI` | Linux under H5. |
 | F7 | Constants under FB2 | done | T4 `literal-const-bits`, `fail/floats/const-arithmetic`, `projected f32 constants…` | |
 | F8 | Literal spelling, inference, located negatives | done | T4 `contextual-inference`, `decimal-text`, `fail/floats/malformed-exponent`, `fail/floats/eq-conformance` | |
 | F9 | Numeric policy recognizes float tokens | done | T4 NumericPolicyTests 135/135; N1 | |
@@ -196,6 +196,10 @@ ImportedBytes 13,370,157 (PR66 12,845,495; +4.1%). Further owner-level headroom
 would come from the binder's eager per-implementation requests for
 method-generic interface calls. That is pre-existing behavior and is not changed
 here.
+
+Final ERA1 tree (the four PRs, RECURSIVE-STORAGE-001 and CALLABLE-ENV-DROP-001
+combined): mirWork 9,648,558 (96.5% of the unchanged 10M limit) and ImportedBytes
+14,041,611, compliant with 40/40 qualifications (integration record row NUMERIC).
 
 ## Integration log
 
