@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// FR1 C9 sibling (c9c/c9h, pre-existing on main): a field alias over a payload that holds a write token,
+// used while the holder lives, was a false SEM202 at the function header ('m' is changed here while 'o'
+// borrows from it): the alias's exclusive loan, expanded through the stored token, now acts under the
+// token's own loan (BorrowRecovery source expansion).
+module Main;
+struct Cell { N: i32; }
+func Peek(o: Option[MutView[Cell]]): i32 { return 41; }
+struct O2 { V: Option[Option[MutView[Cell]]]; }
+export func Main(): i32
+{
+    var arr: [Cell; 1] = [Cell { N: 1 }];
+    var k = 0;
+    {
+        var m = arr.AsMutableSpan();
+        let v = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+        var o = O2 { V: .Some(.Some(v)) };
+        if o.V is .Some(i) { k = Peek(i); }
+    }
+    return arr[0].N + k;
+}

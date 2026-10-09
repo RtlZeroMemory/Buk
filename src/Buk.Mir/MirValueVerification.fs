@@ -969,6 +969,13 @@ module internal MirValueVerification =
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirView payload } when value.Type = payload -> verify operand
                     | Some { Kind = MirMutView payload } when value.Type = payload && isCopy payload -> verify operand
+                    // A write token held behind an exclusive view (a token bound through a
+                    // nested pattern over a field, FR1 C9) is read in place as a reborrow, as
+                    // one held in a field is (OD2b); the borrow walk follows it to what it views.
+                    | Some { Kind = MirMutView payload } when
+                        value.Type = payload && MirParameterPassing.writeToken typeDefinitions payload
+                        ->
+                        verify operand
                     | _ -> Error "MIR070 invalid Copy read through View"
                 | MirUnary(MirPointerRead, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with

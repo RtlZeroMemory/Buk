@@ -358,7 +358,26 @@ module internal BorrowRecovery =
                 else
                     []
 
+            // An exclusive loan of a view carrier that reborrows an exclusive loan the carrier
+            // holds (a BA10 alias of a field payload that stores a write token, FR1 C9) acts
+            // under that loan's authority: both are the one exclusive borrow reached through
+            // the stored token, so they never conflict with each other, and each still
+            // conflicts with every other loan and access.
+            let parentsOf source =
+                if issue.Kind = ExclusiveLoan && source <> issue.Place then
+                    imported
+                    |> List.filter (fun (parent: LoanIssue, _) ->
+                        parent.Kind = ExclusiveLoan
+                        && parent.Loan <> issue.Loan
+                        && Set.contains parent.Loan dependencies
+                        && (carries parent.Place source || carries source parent.Place))
+                    |> List.map (fun (parent, _) -> parent.Loan)
+                else
+                    []
+
             for index, source in sources |> List.indexed do
+                let parents = parentsOf source
+
                 let issue =
                     if index = 0 then
                         { issue with Place = source }
@@ -388,7 +407,7 @@ module internal BorrowRecovery =
                             Origin = OriginId.create (LoanId.value loan)
                             Place = source }
 
-                for guard in guardOf source do
+                for guard in guardOf source @ parents do
                     sameAuthority.Add(guard, issue.Loan)
 
                 issues.Add(issue, ResizeArray carriers)

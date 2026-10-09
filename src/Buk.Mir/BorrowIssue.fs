@@ -418,7 +418,8 @@ module internal BorrowIssue =
             // token forms no view (a struct or tuple is its own storage).
             | MirLoadLocal _
             | MirField _
-            | MirCasePayload _ when (place typeDefinitions projections value).IsSome ->
+            | MirCasePayload _
+            | MirUnary(MirViewRead, _) when (place typeDefinitions projections value).IsSome ->
                 if projections.IsEmpty && not token then
                     []
                 else

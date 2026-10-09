@@ -3028,8 +3028,10 @@ module internal HirExpressionVerification =
                                 dispositionCopy
                                 payload))
                     ->
-                    verifyExpression locals left
-                    |> Result.bind (fun () -> verifyPassed Take payload passed)
+                    // A token held behind the MutView of a BA10 exclusive alias (a token
+                    // bound through a nested pattern over a field) is written in place: the
+                    // update reads no token value out of the view (FR1 C9).
+                    verifyObserved left |> Result.bind (fun () -> verifyPassed Take payload passed)
                 | _ -> Error "HIR060 invalid authenticated view update"
             | HirBinary(left, HirPointerWrite, right) ->
                 match Map.tryFind left.Type typeDefinitions with
