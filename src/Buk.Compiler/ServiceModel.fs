@@ -146,6 +146,13 @@ type MeasureSampleV1 =
       WorkingSetBytes: int64
       PrivateMemoryBytes: int64
       GcAllocatedBytesLimitation: string
+      // Absolute process values when the sample is written (JIT and GC since process start).
+      JitCompiledMethods: int64
+      JitMilliseconds: float
+      GcGen0Collections: int
+      GcGen1Collections: int
+      GcGen2Collections: int
+      GcPauseMilliseconds: float
       MeasurementEnabled: bool
       Phases: MeasurePhaseV1 array
       Queries: MeasureQueryV1 array
@@ -204,6 +211,15 @@ type NumericPolicyQualificationV1 =
       Diagnostics: SemanticDiagnosticV1 list
       Failure: string option }
 
+// One (package, target) row of the report's mir-work: the work of compiling it once (own),
+// the work replayed for it into later qualifications, and how many times it was charged.
+type NumericPolicyPackageV1 =
+    { Package: string
+      Target: string
+      OwnMirWork: int64
+      ReplayedMirWork: int64
+      Charges: int64 }
+
 type NumericPolicyReportV1 =
     { SchemaVersion: string
       Root: string
@@ -212,7 +228,11 @@ type NumericPolicyReportV1 =
       Compliant: bool
       Violations: int
       MirWork: int64
+      // Sum of own work over Packages: each (package, target) compiled once per run unless the
+      // run's library memo evicts it (more than 64 rows) and compiles it again.
+      DistinctMirWork: int64
       ImportedBytes: int64
+      Packages: NumericPolicyPackageV1 list
       Inputs: NumericPolicyInputV1 list
       Files: NumericPolicyFileV1 list
       Qualifications: NumericPolicyQualificationV1 list

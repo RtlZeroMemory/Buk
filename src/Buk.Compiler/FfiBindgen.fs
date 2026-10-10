@@ -10,8 +10,9 @@
 // failed authentication supplies no authority to the binder. A package that owns canonical
 // identities, declares trusted primitives or requests RawFfi may fail to bind without it; PRJ032
 // then replaces the resulting cascade with the grant command instead of misleading diagnostics.
-// Parse-derived authority facts are derived once per immutable loaded snapshot, not once per query;
-// grant rows, authentication and the PRJ032 explanation all read those facts.
+// Parse-derived authority facts are derived once per package content (manifest bytes and ordered
+// member sources) in a bounded process LRU, not once per load or query; grant rows,
+// authentication and the PRJ032 explanation all read those facts.
 namespace Buk.Compiler
 
 open System
@@ -251,32 +252,96 @@ module FfiBindgen =
 
     // OwnedSemantics is the subset of RequestedSemantics that binding depends on (see
     // ownedCanonicalSemantics); only it, never a builtin protocol request, can explain PRJ032.
-    type private AuthorityFacts =
+    type internal AuthorityFacts =
         { DeclaredModules: string list
           RequestedPrimitives: ResolvedTrustedPrimitive list
           OwnedSemantics: string list
           RequestedSemantics: string list }
 
-    // Authority checks repeatedly need a package's module name and the declarations it
-    // requests authority for. A loaded snapshot is immutable, so these facts are derived
-    // from one parse per snapshot object and die with it; each new load re-derives them
-    // from its own source. Grant validation over a whole graph otherwise reparses every
-    // package for every authority query.
-    let private authorityFactsBySnapshot =
-        Runtime.CompilerServices.ConditionalWeakTable<WorkspaceSnapshot, AuthorityFacts>()
+    let private deriveAuthorityFacts cancellation (snapshot: WorkspaceSnapshot) =
+        let tree = Parser.parsePackageWithCancellation cancellation snapshot.Sources
+        let owned = ownedCanonicalSemantics snapshot tree
+
+        { DeclaredModules = tree.Modules |> List.map PackageModules.name
+          RequestedPrimitives = trustedPrimitives snapshot tree
+          OwnedSemantics = owned
+          RequestedSemantics = canonicalSemantics tree owned }
+
+    /// The content key of a package's authority facts: its manifest bytes (which fix its
+    /// name and entry) and its ordered member (relative path, content hash) list.
+    let internal authorityFactKey (snapshot: WorkspaceSnapshot) =
+        ContentHash.value snapshot.Manifest.Hash
+        + ":"
+        + ContentHash.value (PackageSources.identity snapshot.Sources)
+
+    /// A bounded least-recently-used table of authority facts by package content. Facts are
+    /// a pure function of the key's inputs, so every load of unchanged package content (a
+    /// grant and the build after it, every corpus case over the same Std) shares one parse,
+    /// and any edited source misses. A cancelled derivation stores nothing; two concurrent
+    /// misses derive equal facts and the first stored one wins.
+    [<Sealed>]
+    type internal AuthorityFactCache(capacity: int) =
+        let gate = obj ()
+
+        let entries =
+            Collections.Generic.Dictionary<string, AuthorityFacts>(StringComparer.Ordinal)
+
+        let recency = Collections.Generic.LinkedList<string>()
+
+        let positions =
+            Collections.Generic.Dictionary<string, Collections.Generic.LinkedListNode<string>>()
+
+        let mutable derivations = 0L
+
+        member _.Facts(cancellation, snapshot: WorkspaceSnapshot) =
+            let key = authorityFactKey snapshot
+
+            let cached =
+                lock gate (fun () ->
+                    match entries.TryGetValue key with
+                    | true, facts ->
+                        recency.Remove positions[key]
+                        positions[key] <- recency.AddFirst key
+                        Some facts
+                    | false, _ -> None)
+
+            match cached with
+            | Some facts -> facts
+            | None ->
+                let facts = deriveAuthorityFacts cancellation snapshot
+
+                lock gate (fun () ->
+                    derivations <- derivations + 1L
+
+                    match entries.TryGetValue key with
+                    | true, existing -> existing
+                    | false, _ ->
+                        entries[key] <- facts
+                        positions[key] <- recency.AddFirst key
+
+                        while entries.Count > capacity do
+                            let oldest = recency.Last.Value
+                            recency.RemoveLast()
+                            positions.Remove oldest |> ignore
+                            entries.Remove oldest |> ignore
+
+                        facts)
+
+        /// How many times this cache parsed a package (misses, including concurrent ones).
+        member _.Derivations = lock gate (fun () -> derivations)
+
+        member _.Contains(snapshot: WorkspaceSnapshot) =
+            lock gate (fun () -> entries.ContainsKey(authorityFactKey snapshot))
+
+    // Authority checks repeatedly need a package's module names and the declarations it
+    // requests authority for. They depend only on the package's manifest and member
+    // sources, so the process shares them by content: a new load of unchanged content
+    // (the corpus build after its grant, every corpus case over the same Std) reuses one
+    // parse instead of reparsing every package.
+    let private authorityFactCache = AuthorityFactCache(64)
 
     let private authorityFactsWithCancellation cancellation (snapshot: WorkspaceSnapshot) =
-        authorityFactsBySnapshot.GetValue(
-            snapshot,
-            fun snapshot ->
-                let tree = Parser.parsePackageWithCancellation cancellation snapshot.Sources
-                let owned = ownedCanonicalSemantics snapshot tree
-
-                { DeclaredModules = tree.Modules |> List.map PackageModules.name
-                  RequestedPrimitives = trustedPrimitives snapshot tree
-                  OwnedSemantics = owned
-                  RequestedSemantics = canonicalSemantics tree owned }
-        )
+        authorityFactCache.Facts(cancellation, snapshot)
 
     let private authorityFacts snapshot =
         authorityFactsWithCancellation System.Threading.CancellationToken.None snapshot

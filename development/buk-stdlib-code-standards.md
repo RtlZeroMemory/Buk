@@ -228,5 +228,5 @@ by its value like every other token valued 0, 1 or 2, so the policy no longer
 depends on a typed `Range[usize]`/`RangeInclusive[usize]` Start and the binder
 records no structural zero facts. There is still no rule that an identifier
 near a mask makes a larger literal meaningful. Report identity is
-`buk.numeric-policy.v2`. Historical S08 compliance and receipts retain their
+`buk.numeric-policy.v3`. Historical S08 compliance and receipts retain their
 exact original policy scope; a policy amendment never retroactively clears debt.

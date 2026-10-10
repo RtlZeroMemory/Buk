@@ -44,7 +44,7 @@
   the corpus runs in sixteen parallel shards, the borrow-matrix sample in four)
   and S3 about 16–18 min. Run them in the background without
   `DOTNET_PROCESSOR_COUNT=1` and continue other work. Don't poll. S3 order:
-  `build -Full`, then `grants`, then `validate`.
+  `grants`, then `validate` (which performs the one locked full rebuild).
 - **Commits.** End commit messages with the attribution line required by the
   session. Never force-push `main` or anyone else's branch; after rebasing your
   own `slice/<id>` branch, update its remote copy with

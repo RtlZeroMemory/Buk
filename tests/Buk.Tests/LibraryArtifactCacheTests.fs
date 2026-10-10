@@ -1969,6 +1969,7 @@ name = "{sdkName}"
                     LibraryCompilationMemo.obtain
                         memo
                         work
+                        ("fixture", "fixture")
                         (LibraryCompilationMemo.key
                             app
                             work
@@ -2020,6 +2021,7 @@ name = "{sdkName}"
                     LibraryCompilationMemo.obtain
                         fresh
                         work
+                        ("fixture", "fixture")
                         (LibraryCompilationMemo.key
                             app
                             work
@@ -2053,6 +2055,7 @@ name = "{sdkName}"
                 LibraryCompilationMemo.obtain
                     refusing
                     measured
+                    ("fixture", "fixture")
                     (LibraryCompilationMemo.key
                         app
                         measured

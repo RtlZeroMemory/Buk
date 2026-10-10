@@ -569,6 +569,7 @@ type LibraryCompilationMemoTests() =
                 LibraryCompilationMemo.obtain
                     memo
                     request
+                    ("fixture", "fixture")
                     (LibraryCompilationMemo.key
                         root
                         work
@@ -643,10 +644,16 @@ type LibraryCompilationMemoTests() =
                 let work = LibraryMemoFixture.work QueryLimits.defaults
 
                 LibraryMemoFixture.inQuery work (fun () ->
-                    LibraryCompilationMemo.obtain memo work key LibraryMemoFixture.noStore (fun () ->
-                        compiling.Set()
-                        Assert.True(finish.Wait timeout)
-                        Ok LibraryMemoFixture.product)))
+                    LibraryCompilationMemo.obtain
+                        memo
+                        work
+                        ("fixture", "fixture")
+                        key
+                        LibraryMemoFixture.noStore
+                        (fun () ->
+                            compiling.Set()
+                            Assert.True(finish.Wait timeout)
+                            Ok LibraryMemoFixture.product)))
 
         Assert.True(compiling.Wait timeout)
 
@@ -658,8 +665,13 @@ type LibraryCompilationMemoTests() =
                 LibraryMemoFixture.inQuery waiterWork (fun () ->
                     waiting.Set()
 
-                    LibraryCompilationMemo.obtain memo waiterWork key LibraryMemoFixture.noStore (fun () ->
-                        failwith "a cancelled waiter must not compile")))
+                    LibraryCompilationMemo.obtain
+                        memo
+                        waiterWork
+                        ("fixture", "fixture")
+                        key
+                        LibraryMemoFixture.noStore
+                        (fun () -> failwith "a cancelled waiter must not compile")))
 
         // Past the evaluation's own cancellation check, the waiter's only cancellation point
         // is the gate the first request holds.
@@ -679,7 +691,7 @@ type LibraryCompilationMemoTests() =
         let later = LibraryMemoFixture.work QueryLimits.defaults
 
         LibraryMemoFixture.inQuery later (fun () ->
-            LibraryCompilationMemo.obtain memo later key LibraryMemoFixture.noStore (fun () ->
+            LibraryCompilationMemo.obtain memo later ("fixture", "fixture") key LibraryMemoFixture.noStore (fun () ->
                 failwith "a retained key must hit"))
         |> Helpers.get
         |> ignore
@@ -721,10 +733,16 @@ type LibraryCompilationMemoTests() =
                 LibraryMemoFixture.inQuery work (fun () ->
                     charge work prior
 
-                    LibraryCompilationMemo.obtain memo work key LibraryMemoFixture.noStore (fun () ->
-                        compilations <- compilations + 1
-                        charge work 10
-                        Ok LibraryMemoFixture.product))
+                    LibraryCompilationMemo.obtain
+                        memo
+                        work
+                        ("fixture", "fixture")
+                        key
+                        LibraryMemoFixture.noStore
+                        (fun () ->
+                            compilations <- compilations + 1
+                            charge work 10
+                            Ok LibraryMemoFixture.product))
 
             result |> Result.map ignore, work.Queries.Statistics().RequestWork
 

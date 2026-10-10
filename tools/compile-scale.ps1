@@ -3,6 +3,14 @@
 # What it does: generates the Buk and Rust scaling programs with
 # tools/generate-scale.ps1, retains bsum/Rift/Weave and their edit variants, then
 # measures cold, dependency-warm, unchanged, private and public edits and facts.
+# The std workload builds bsum, edits a private Std.Kernel body (PlanPadding),
+# re-issues the program's authority grant as timed setup and times the one
+# rebuild. The pathology workload builds the `[42; 4096]` repeat program and, per
+# -PathologyStatements value N, one function of N chained and one of N independent
+# `let` statements; it reports each outcome (ok, compile-error, crash, timeout,
+# wrong-exit), wall time and exclusive phase spans without failing the run, and,
+# over two or more counts (-PathologyGrowth runs 1000/2000/4000/8000), the
+# least-squares growth exponent of wall time and of each phase per shape.
 # Generated programs carry cold/warm/edit cells, plus
 # `cargo build` (cold, no-op, one-module edit) and `cargo check` for Rust. Every
 # built program runs and its exit code and stdout are checked against the
@@ -29,7 +37,10 @@ param(
     [string] $BaselineCompiler,
     [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $Optimization = 'baseline',
     [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $BaselineOptimization = 'baseline',
-    [ValidateSet('scale', 'bsum', 'rift', 'weave')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateRange(1, 1000000)] [int[]] $PathologyStatements = @(8000),
+    [switch] $PathologyGrowth,
+    [ValidateRange(1, 86400)] [int] $PathologyTimeoutSeconds = 900,
     [string] $RepositoryRoot,
     [object] $CandidateIdentity,
     [string] $OutputDirectory,
@@ -55,7 +66,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 # code, wall time and output. Both pipes drain concurrently. Standard input is an
 # empty pipe, so a measured program that reads it (bsum without arguments) sees
 # end of input instead of waiting on the console.
-function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory, [hashtable] $Environment, [byte[]] $InputBytes = @()) {
+function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory, [hashtable] $Environment, [byte[]] $InputBytes = @(), [int] $TimeoutSeconds = 0) {
     $start = [Diagnostics.ProcessStartInfo]::new($File)
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
     $start.WorkingDirectory = $Directory
@@ -72,9 +83,15 @@ function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory
         $stderr = $process.StandardError.ReadToEndAsync()
         if ($InputBytes.Length) { $process.StandardInput.BaseStream.Write($InputBytes, 0, $InputBytes.Length) }
         $process.StandardInput.Close()
+        # A bounded child (pathology fixtures) is killed with its tree at the limit.
+        $timedOut = $false
+        if ($TimeoutSeconds -gt 0 -and -not $process.WaitForExit($TimeoutSeconds * 1000)) {
+            $timedOut = $true
+            $process.Kill($true)
+        }
         $process.WaitForExit()
         $timer.Stop()
-        return [pscustomobject]@{ startedUtc = $startedUtc; completedUtc = [DateTimeOffset]::UtcNow.ToString('O'); exitCode = $process.ExitCode; milliseconds = $timer.Elapsed.TotalMilliseconds; processCpuMilliseconds = $process.TotalProcessorTime.TotalMilliseconds; peakWorkingSetBytes = $process.PeakWorkingSet64; stdout = $stdout.GetAwaiter().GetResult(); stderr = $stderr.GetAwaiter().GetResult() }
+        return [pscustomobject]@{ startedUtc = $startedUtc; completedUtc = [DateTimeOffset]::UtcNow.ToString('O'); exitCode = $process.ExitCode; timedOut = $timedOut; milliseconds = $timer.Elapsed.TotalMilliseconds; processCpuMilliseconds = $process.TotalProcessorTime.TotalMilliseconds; peakWorkingSetBytes = $process.PeakWorkingSet64; stdout = $stdout.GetAwaiter().GetResult(); stderr = $stderr.GetAwaiter().GetResult() }
     }
     finally { $process.Dispose() }
 }
@@ -225,7 +242,9 @@ function Get-SourceLines([string] $Directory, [string] $Pattern) {
     return $total
 }
 
-# The Buk packages a manifest depends on, transitively, by path dependency.
+# The Buk packages a manifest depends on, transitively, by path dependency. A
+# dependency path is relative to its manifest's directory or absolute (the
+# generated programs name lib/ absolutely).
 function Get-DependencyClosure([string] $Manifest) {
     $seen = [Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $pending = [Collections.Generic.Queue[string]]::new()
@@ -233,7 +252,7 @@ function Get-DependencyClosure([string] $Manifest) {
     while ($pending.Count) {
         $current = $pending.Dequeue()
         foreach ($match in [regex]::Matches([IO.File]::ReadAllText($current), 'path\s*=\s*"(?<path>[^"]+)"')) {
-            $dependency = [IO.Path]::GetFullPath((Join-Path (Join-Path (Split-Path -Parent $current) $match.Groups['path'].Value) 'buk.toml'))
+            $dependency = [IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path -Parent $current), $match.Groups['path'].Value, 'buk.toml'))
             if ($seen.Add($dependency)) { $pending.Enqueue($dependency) }
         }
     }
@@ -243,7 +262,10 @@ function Get-DependencyClosure([string] $Manifest) {
 function New-GeneratedProgram([string] $Language, [int] $Lines) {
     $directory = Join-Path $runDirectory "programs/$Language-$Lines"
     $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $root 'tools/generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-OutputDirectory', $directory)
-    if ($Language -ceq 'buk') { $arguments += @('-StdRoot', (Join-Path $root 'lib')) }
+    # The run's own copy of lib/: the manifest names it relatively (a run directory on
+    # another drive than the checkout could not), and repository edits during the run
+    # cannot reach the measured program.
+    if ($Language -ceq 'buk') { $arguments += @('-StdRoot', (Join-Path $runDirectory 'programs/lib')) }
     $run = Invoke-Child (Get-Process -Id $PID).Path $arguments $root $null
     if ($run.exitCode -ne 0) { throw "generate-scale.ps1 failed for $Language $Lines`: $($run.stderr.Trim())" }
     $description = Get-Content -LiteralPath (Join-Path $directory 'scale.json') -Raw | ConvertFrom-Json
@@ -266,7 +288,7 @@ function Write-ScaleJson([string] $Path, $Value) {
 }
 
 function Write-ScalePartialResults {
-    Write-ScaleJson (Join-Path $runDirectory 'results.partial.json') ([ordered]@{ schemaVersion = 'buk.compile-scale.v1'; seed = $Seed; repeat = $Repeat; completedRounds = $completedRounds; currentRound = $round; sizes = @($Sizes); workloads = $Workloads; toolchain = $toolchain; setups = @($setups); samples = @($samples); sessionSamples = @($sessionSamples) })
+    Write-ScaleJson (Join-Path $runDirectory 'results.partial.json') ([ordered]@{ schemaVersion = 'buk.compile-scale.v2'; seed = $Seed; repeat = $Repeat; completedRounds = $completedRounds; currentRound = $round; sizes = @($Sizes); workloads = $Workloads; toolchain = $toolchain; setups = @($setups); samples = @($samples); sessionSamples = @($sessionSamples); pathologySamples = @($pathologySamples) })
 }
 
 function Replace-Exactly([string] $Text, [string] $Before, [string] $After, [int] $Expected) {
@@ -275,9 +297,14 @@ function Replace-Exactly([string] $Text, [string] $Before, [string] $After, [int
     return $Text.Replace($Before, $After)
 }
 
+# A dogfood program and its frozen edit variants. `std` is bsum (in its own
+# directory) with a private Std.Kernel body edit instead of a program edit: the
+# PlanPadding comparison is flipped to its mirror (same behavior) and a comment is
+# appended, so the edit changes Kernel's source but not its interface or output.
 function New-DogfoodProgram([string] $Name) {
-    $package = switch ($Name) { 'bsum' { 'bsum' }; 'rift' { 'Rift' }; 'weave' { 'Weave' } }
-    $directory = Join-Path $runDirectory "programs/dogfood/$package"
+    $source = if ($Name -ceq 'std') { 'bsum' } else { $Name }
+    $package = switch ($source) { 'bsum' { 'bsum' }; 'rift' { 'Rift' }; 'weave' { 'Weave' } }
+    $directory = Join-Path $runDirectory "programs/dogfood/$(if ($Name -ceq 'std') { 'bsum-std' } else { $package })"
     $null = New-Item -ItemType Directory -Force -Path $directory
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root "dogfood/$package/src") -File) {
         $destination = Join-Path $directory "src/$($file.Name)"
@@ -288,32 +315,50 @@ function New-DogfoodProgram([string] $Name) {
     $base = [ordered]@{}
     $private = [ordered]@{}
     $public = [ordered]@{}
-    $bodyPath = Join-Path $directory $(if ($Name -ceq 'bsum') { 'src/output.buk' } else { 'src/main.buk' })
-    $base[$bodyPath] = [IO.File]::ReadAllText($bodyPath)
-    $private[$bodyPath] = switch ($Name) {
-        'bsum' { Replace-Exactly $base[$bodyPath] '.Bytes => "bytes"' '.Bytes => "octet"' 1 }
-        'rift' { Replace-Exactly $base[$bodyPath] '\"equal\"' '\"same\"' 2 }
-        'weave' { Replace-Exactly $base[$bodyPath] 'if not first { output.Write(" "); }' 'if not first { output.Write(", "); }' 1 }
+    $kernelManifest = [IO.Path]::GetFullPath((Join-Path $runDirectory 'programs/lib/Std.Kernel/buk.toml'))
+    $kernelFormat = Join-Path (Split-Path -Parent $kernelManifest) 'src/format.buk'
+    if ($Name -ceq 'std') {
+        $base[$kernelFormat] = [IO.File]::ReadAllText($kernelFormat)
+        $private[$kernelFormat] = (Replace-Exactly $base[$kernelFormat] 'if width > length { padding = width - length; }' 'if length < width { padding = width - length; }' 1) + "`n// scale std workload: private Std.Kernel edit`n"
+        $editManifest = $kernelManifest
     }
-    $publicManifest = [IO.Path]::GetFullPath((Join-Path $runDirectory $(if ($Name -ceq 'rift') { 'programs/lib/Std.IO/buk.toml' } else { 'programs/lib/Std.Kernel/buk.toml' })))
-    $publicPath = Join-Path (Split-Path -Parent $publicManifest) $(if ($Name -ceq 'rift') { 'src/io.buk' } else { 'src/format.buk' })
-    $oldName = if ($Name -ceq 'rift') { 'ReadUpTo' } else { 'WriteRune' }
-    $newName = if ($Name -ceq 'rift') { 'ReadAtMost' } else { 'WriteCodePoint' }
-    $base[$publicPath] = [IO.File]::ReadAllText($publicPath)
-    $public[$publicPath] = Replace-Exactly $base[$publicPath] $oldName $newName 2
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File) {
-        $text = [IO.File]::ReadAllText($file.FullName)
-        $occurrences = [regex]::Matches($text, [regex]::Escape($oldName)).Count
-        if ($occurrences) {
-            $base[$file.FullName] = $text
-            $public[$file.FullName] = Replace-Exactly $text $oldName $newName $occurrences
+    else {
+        $bodyPath = Join-Path $directory $(if ($Name -ceq 'bsum') { 'src/output.buk' } else { 'src/main.buk' })
+        $base[$bodyPath] = [IO.File]::ReadAllText($bodyPath)
+        $private[$bodyPath] = switch ($Name) {
+            'bsum' { Replace-Exactly $base[$bodyPath] 'const BytesHeading: StringView = "bytes";' 'const BytesHeading: StringView = "octet";' 1 }
+            'rift' { Replace-Exactly $base[$bodyPath] '\"equal\"' '\"same\"' 2 }
+            'weave' { Replace-Exactly $base[$bodyPath] 'if not first { try output.WriteFormat($" "); }' 'if not first { try output.WriteFormat($", "); }' 1 }
+        }
+        # Public edits: Rift renames a Std.IO export it calls (the consumer is
+        # rewritten too); bsum and Weave append a new Std.Kernel export, which changes
+        # Kernel's public interface without touching the program's own source.
+        $editManifest = if ($Name -ceq 'rift') { [IO.Path]::GetFullPath((Join-Path $runDirectory 'programs/lib/Std.IO/buk.toml')) } else { $kernelManifest }
+        $publicPath = if ($Name -ceq 'rift') { Join-Path (Split-Path -Parent $editManifest) 'src/io.buk' } else { $kernelFormat }
+        $base[$publicPath] = [IO.File]::ReadAllText($publicPath)
+        if ($Name -ceq 'rift') {
+            $public[$publicPath] = Replace-Exactly $base[$publicPath] 'ReadUpTo' 'ReadAtMost' 2
+            foreach ($file in Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File) {
+                $text = [IO.File]::ReadAllText($file.FullName)
+                $occurrences = [regex]::Matches($text, [regex]::Escape('ReadUpTo')).Count
+                if ($occurrences) {
+                    $base[$file.FullName] = $text
+                    $public[$file.FullName] = Replace-Exactly $text 'ReadUpTo' 'ReadAtMost' $occurrences
+                }
+            }
+            if ($public.Count -lt 2) { throw "$Name public edit did not update a consumer" }
+        }
+        else {
+            if ($base[$publicPath].Contains('PerfPublicProbe')) { throw "$Name public edit probe already exists" }
+            $public[$publicPath] = $base[$publicPath] + "`nexport func PerfPublicProbe(): i32 { return 0; }`n"
         }
     }
-    if ($public.Count -lt 2) { throw "$Name public edit did not update a consumer" }
     $std = @(Get-DependencyClosure (Join-Path $directory 'buk.toml'))
-    $affected = @($std | Where-Object { $_ -ceq $publicManifest -or $publicManifest -cin @(Get-DependencyClosure $_) })
+    # The packages the dependency edit invalidates: the edited one and its dependents
+    # (public-dependent misses for bsum/Rift/Weave, std-private-edit misses for std).
+    $affected = @($std | Where-Object { $_ -ceq $editManifest -or $editManifest -cin @(Get-DependencyClosure $_) })
     $program = [pscustomobject]@{
-        name = $Name; language = 'buk'; size = 0; directory = $directory; real = $true; state = 'base'; grantScopes = @{}
+        name = $Name; source = $source; language = 'buk'; size = 0; directory = $directory; real = $true; state = 'base'; grantScopes = @{}
         lines = Get-SourceLines (Join-Path $directory 'src') '*.buk'; modules = @(Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File).Count
         baseFiles = $base; privateFiles = $private; publicFiles = $public; publicAffected = $affected
         stdPackages = $std.Count; stdLines = (@($std | ForEach-Object { Get-SourceLines (Join-Path (Split-Path -Parent $_) 'src') '*.buk' }) | Measure-Object -Sum).Sum
@@ -381,7 +426,7 @@ function New-DogfoodCases($Program) {
     function Add-Case($Name, [string[]] $Arguments, [int] $Exit, [string] $Stdout, [string] $Stderr = '', [byte[]] $InputBytes = @()) {
         $cases.Add([pscustomobject]@{ name = $Name; arguments = $Arguments; expectedExit = $Exit; expectedStdout = $Stdout; expectedStderr = $Stderr; inputBytes = $InputBytes })
     }
-    if ($Program.name -ceq 'bsum') {
+    if ($Program.source -ceq 'bsum') {
         [IO.File]::WriteAllText((Join-Path $directory 'sales.csv'), "region,item,units`nnorth,`"widget, large`",4`n`nsouth,gadget,7`neast,gizmo", $utf8)
         [IO.File]::WriteAllText((Join-Path $directory 'crlf.csv'), "a,b`r`nc,d`r`n`r`ne`r`n", $utf8)
         [IO.File]::WriteAllText((Join-Path $directory 'chunked.csv'), "p`n" + ("a,b`r`n" * 1000), $utf8)
@@ -391,7 +436,7 @@ function New-DogfoodCases($Program) {
         Add-Case 'stdin-tsv' @('--tsv') 0 "$heading`n    4     15      1    1    1  -`n" '' ([IO.File]::ReadAllBytes((Join-Path $directory 'crlf.csv')))
         Add-Case 'missing-then-valid' @('missing.csv', 'sales.csv') 1 "$heading`n    5     68      1    2    3  sales.csv`n" "bsum: cannot read 'missing.csv': native error 2`n"
     }
-    elseif ($Program.name -ceq 'rift') {
+    elseif ($Program.source -ceq 'rift') {
         foreach ($name in @('left', 'right', 'different')) { [IO.File]::WriteAllBytes((Join-Path $directory "$name.bin"), [byte[]]@(0, 1, 2, $(if ($name -ceq 'different') { 4 } else { 3 }), 255)) }
         foreach ($side in @('left', 'right', 'changed')) {
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory "$side/nested")
@@ -417,7 +462,8 @@ function New-DogfoodCases($Program) {
 function Assert-DogfoodOutput($Program, $Sample) {
     foreach ($case in $Program.cases) {
         $stdout = $case.expectedStdout
-        if ($Program.state -ceq 'private') {
+        # The std workload's Kernel edit keeps the program's behavior.
+        if ($Program.state -ceq 'private' -and $Program.name -cne 'std') {
             $stdout = switch ($Program.name) { 'bsum' { $stdout.Replace('bytes', 'octet') }; 'rift' { $stdout.Replace('"equal"', '"same"') }; 'weave' { $stdout.Replace(' ', ', ') } }
         }
         $actual = Invoke-Child $Sample.executable $case.arguments $Program.inputDirectory $null $case.inputBytes
@@ -656,7 +702,7 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     $compile = $run.milliseconds - $runtime
     $cacheHits = if ($phases.Contains('library-store-hit')) { $phases['library-store-hit'].calls } else { 0 }
     foreach ($field in ([ordered]@{ wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; hostProcessCpuMilliseconds = $run.processCpuMilliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds; processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes; runtimeWallMilliseconds = $runtime; phases = $phases; cacheHits = $cacheHits; rootMilliseconds = $root }).GetEnumerator()) { $Sample[$field.Key] = $field.Value }
-    $misses = if ($Scenario -ceq 'public-dependent') { $Program.publicAffected.Count } else { -1 }
+    $misses = if ($Scenario -cin @('public-dependent', 'std-private-edit')) { $Program.publicAffected.Count } else { -1 }
     Assert-CacheSplit $id $Scenario (@(Get-DependencyClosure (Join-Path $Program.directory 'buk.toml')).Count) $phases $misses
     foreach ($counter in $compiler.counters) {
         if ($counter.value -gt 0 -and $counter.name -match '^(library|executable)-store-(publish-failed|rejected|disabled)') { throw "$id invalid cache outcome: $($counter.name)" }
@@ -705,6 +751,8 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
         processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes
         estimatedManagedLiveBytes = Get-OptionalTelemetry $compiler 'estimatedManagedLiveBytes'; workingSetBytes = Get-OptionalTelemetry $compiler 'workingSetBytes'; privateMemoryBytes = Get-OptionalTelemetry $compiler 'privateMemoryBytes'
         operation = if ($OrdinaryBuilds) { 'ordinary-build' } else { 'diagnostic-native' }; operationId = Get-OptionalTelemetry $compiler 'operationId'
+        jitCompiledMethods = Get-OptionalTelemetry $compiler 'jitCompiledMethods'; jitMilliseconds = Get-OptionalTelemetry $compiler 'jitMilliseconds'
+        gcGen0Collections = Get-OptionalTelemetry $compiler 'gcGen0Collections'; gcGen1Collections = Get-OptionalTelemetry $compiler 'gcGen1Collections'; gcGen2Collections = Get-OptionalTelemetry $compiler 'gcGen2Collections'; gcPauseMilliseconds = Get-OptionalTelemetry $compiler 'gcPauseMilliseconds'
         rootMilliseconds = $root; exitCode = if ($check) { $check.exitCode } else { $null }; stdout = if ($check) { $check.stdout } else { $null }; stderr = if ($check) { $check.stderr } else { $null }
         phaseSplitExact = $false; groups = $groups; phases = $phases; cacheHits = $cacheHits
     }
@@ -806,6 +854,131 @@ function Assert-Output($Program, $Sample, [switch] $Edited) {
     if ($null -ne $exit -and $Sample.exitCode -ne $exit) { throw "$($Program.name) $($Sample.scenario) exited $($Sample.exitCode), expected $exit" }
 }
 
+# ---- Pathology fixtures ----
+
+# The source of one function of $Count `let` statements; it returns 42. The
+# chained shape makes every local read the previous one (`v{i} = v{i-1} + 1`); the
+# independent shape binds each local to a small literal (`v{i} = i % 100`).
+function Get-StatementsProgram([int] $Count, [string] $Shape) {
+    $builder = [Text.StringBuilder]::new()
+    $null = $builder.Append("module Main;`n`nexport func Main(): i32`n{`n")
+    $last = $Count - 1
+    switch -CaseSensitive ($Shape) {
+        'chained' {
+            $null = $builder.Append("    let v0: i32 = 0;`n")
+            for ($index = 1; $index -lt $Count; $index++) { $null = $builder.Append("    let v$($index): i32 = v$($index - 1) + 1;`n") }
+            $null = $builder.Append("    return v$last - $last + 42;`n}`n")
+        }
+        'independent' {
+            for ($index = 0; $index -lt $Count; $index++) { $null = $builder.Append("    let v$($index): i32 = $($index % 100);`n") }
+            $null = $builder.Append("    return v$last - $($last % 100) + 42;`n}`n")
+        }
+        default { throw "unknown statement shape '$Shape'" }
+    }
+    return $builder.ToString()
+}
+
+# The plan's M5 fixtures: the one-line `[42; 4096]` program of BackendTests'
+# repeat test (length 4096, item 42) and, per statement count, one chained and one
+# independent function. None depends on Std, so none needs a grant.
+function New-PathologyPrograms {
+    $sources = [ordered]@{
+        'repeat-4096' = 'module Main; struct Cell { Value: i32; } export func Main(): i32 { let bytes: [u8; 4096] = [42; 4096]; let integers: [i32; 4096] = [42; 4096]; let nested: [[i32; 2]; 3] = [[42; 2]; 3]; let cells: [Cell; 3] = [Cell { Value: 42 }; 3]; if bytes[4095] != 42 { return 1; } if integers[4095] != 42 { return 2; } if nested[2][1] != 42 { return 3; } if cells[2].Value != 42 { return 4; } return 42; }'
+    }
+    $shapes = @{ 'repeat-4096' = $null }; $counts = @{ 'repeat-4096' = $null }
+    foreach ($shape in @('chained', 'independent')) {
+        foreach ($count in @($PathologyStatements | Sort-Object -Unique)) {
+            $name = "$shape-$count"
+            $sources[$name] = Get-StatementsProgram $count $shape
+            $shapes[$name] = $shape; $counts[$name] = $count
+        }
+    }
+    foreach ($name in $sources.Keys) {
+        $directory = Join-Path $runDirectory "programs/pathology/$name"
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'src')
+        [IO.File]::WriteAllText((Join-Path $directory 'buk.toml'), "[package]`nname = `"pathology`"`nkind = `"executable`"`nroot = `"src`"`nentry = `"src/main.buk`"`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $directory 'src/main.buk'), $sources[$name], $utf8)
+        [pscustomobject]@{
+            name = $name; directory = $directory; shape = $shapes[$name]; statements = $counts[$name]
+            sourceSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sources[$name]))).ToLowerInvariant()
+        }
+    }
+}
+
+# The least-squares slope of log(y) over log(x): the growth exponent of y in x. Null
+# without two distinct positive x values; points with a non-positive y are skipped.
+function Get-GrowthExponent([double[]] $X, [double[]] $Y) {
+    $points = @(for ($index = 0; $index -lt $X.Count; $index++) { if ($X[$index] -gt 0 -and $Y[$index] -gt 0) { , @([Math]::Log($X[$index]), [Math]::Log($Y[$index])) } })
+    if (@($points | ForEach-Object { $_[0] } | Sort-Object -Unique).Count -lt 2) { return $null }
+    $meanX = ($points | ForEach-Object { $_[0] } | Measure-Object -Average).Average
+    $meanY = ($points | ForEach-Object { $_[1] } | Measure-Object -Average).Average
+    $covariance = 0.0; $variance = 0.0
+    foreach ($point in $points) { $covariance += ($point[0] - $meanX) * ($point[1] - $meanY); $variance += ($point[0] - $meanX) * ($point[0] - $meanX) }
+    return $covariance / $variance
+}
+
+# Classifies one pathology build: a timeout, a compiler crash (any exit other than
+# 0 or 1), a compile error (exit 1), or a built program that must exit 42.
+function Get-PathologyOutcome($Build, $Run) {
+    if ($Build.timedOut) { return 'timeout' }
+    if ($Build.exitCode -eq 1) { return 'compile-error' }
+    if ($Build.exitCode -ne 0) { return 'crash' }
+    if (-not $Run) { return 'no-executable' }
+    if ($Run.timedOut) { return 'run-timeout' }
+    if ($Run.exitCode -ne 42) { return 'wrong-exit' }
+    return 'ok'
+}
+
+# One cold ordinary build of a fixture (private cache) and, when it builds, one run.
+# The outcome is reported, never thrown: the fixtures exist to expose failures.
+function Measure-Pathology($Fixture, [int] $Round) {
+    $id = "pathology-$($Fixture.name)-$compilerLabel-r$Round"
+    $directory = Join-Path $runDirectory 'measurements'
+    $null = New-Item -ItemType Directory -Force -Path $directory
+    $json = Join-Path $directory "$id.json"
+    $out = Join-Path $directory "$id-out"
+    $cache = Join-Path $scratch "$id-cache"
+    $sample = [ordered]@{ id = $id; fixture = $Fixture.name; shape = $Fixture.shape; statements = $Fixture.statements; sourceSha256 = $Fixture.sourceSha256; tool = "bukc-$compilerLabel"; profile = $compilerProfile; round = $Round; validity = 'running'; failure = $null; outcome = $null }
+    try {
+        $arguments = @('build', (Join-Path $Fixture.directory 'buk.toml'), '--out', $out, '--report', $json, '--profile', $compilerProfile)
+        $build = Invoke-Child $Bukc $arguments $Fixture.directory (Get-BukEnvironment $cache) @() $PathologyTimeoutSeconds
+        $sample.arguments = $arguments
+        $sample.wallMilliseconds = $build.milliseconds
+        $sample.processCpuMilliseconds = $build.processCpuMilliseconds
+        $sample.peakWorkingSetBytes = $build.peakWorkingSetBytes
+        $sample.compileExitCode = $build.exitCode
+        $sample.timedOut = $build.timedOut
+        $sample.stderr = if ($build.stderr.Length -gt 4000) { $build.stderr.Substring(0, 4000) } else { $build.stderr }
+        $sample.report = $null
+        if (-not $build.timedOut -and (Test-Path -LiteralPath $json -PathType Leaf)) {
+            $report = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
+            $phases = [ordered]@{}
+            foreach ($phase in $report.phases) { $phases[$phase.name] = [ordered]@{ inclusive = $phase.inclusiveMilliseconds; exclusive = $phase.exclusiveMilliseconds; calls = $phase.callCount } }
+            $sample.report = [ordered]@{
+                outcome = $report.outcome; compilerWallMilliseconds = $report.wallMilliseconds; gcAllocatedBytes = $report.gcAllocatedBytes
+                jitCompiledMethods = Get-OptionalTelemetry $report 'jitCompiledMethods'; jitMilliseconds = Get-OptionalTelemetry $report 'jitMilliseconds'
+                gcGen0Collections = Get-OptionalTelemetry $report 'gcGen0Collections'; gcGen1Collections = Get-OptionalTelemetry $report 'gcGen1Collections'; gcGen2Collections = Get-OptionalTelemetry $report 'gcGen2Collections'; gcPauseMilliseconds = Get-OptionalTelemetry $report 'gcPauseMilliseconds'
+                phases = $phases
+            }
+        }
+        $run = $null
+        if ($build.exitCode -eq 0 -and -not $build.timedOut -and (Test-Path -LiteralPath $out)) {
+            $executable = @(Get-ChildItem -LiteralPath $out -File | Where-Object { $_.Extension -ceq '.exe' -or -not $_.Extension } | Select-Object -First 1)
+            if ($executable.Count) { $run = Invoke-Child $executable[0].FullName @() $Fixture.directory $null @() 60 }
+        }
+        $sample.runExitCode = if ($run) { $run.exitCode } else { $null }
+        $sample.outcome = Get-PathologyOutcome $build $run
+        $sample.validity = 'valid'
+    }
+    catch { $sample.validity = 'invalid'; $sample.failure = $_.Exception.Message; throw }
+    finally {
+        $pathologySamples.Add($sample)
+        Write-ScaleJson (Join-Path $directory "$id.invocation.json") $sample
+        Write-ScalePartialResults
+        Remove-ScaleScratch $cache
+    }
+}
+
 # ---- Run ----
 
 function Get-Median([double[]] $Values) {
@@ -835,7 +1008,7 @@ function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
     }
 }
 
-function Get-Scenarios { @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'missing-output', 'private-edit', 'public-dependent', 'inspection', 'check-cold', 'check-edit') }
+function Get-Scenarios { @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'missing-output', 'private-edit', 'public-dependent', 'std-private-edit', 'inspection', 'check-cold', 'check-edit') }
 
 function Invoke-SelfTest {
     if ($Optimization -cne $Optimization.ToLowerInvariant() -or $BaselineOptimization -cne $BaselineOptimization.ToLowerInvariant()) { throw 'admitted profiles were not canonicalized' }
@@ -848,6 +1021,18 @@ function Invoke-SelfTest {
         try { $null = ConvertTo-AdmittedGrant $hostile $manifest } catch { $refused = $_.Exception.Message -like 'refused grant command*' }
         if (-not $refused) { throw "grant admission accepted: $hostile" }
     }
+    # Dependency closure over relative and absolute path dependencies.
+    $closureRoot = New-GeneratedDirectory 'buk-scale-closure-'
+    try {
+        foreach ($name in @('app', 'a', 'b')) { $null = New-Item -ItemType Directory -Force -Path (Join-Path $closureRoot $name) }
+        $absolute = (Join-Path $closureRoot 'b').Replace('\', '/')
+        [IO.File]::WriteAllText((Join-Path $closureRoot 'app/buk.toml'), "[dependencies]`na = { path = `"../a`" }`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $closureRoot 'a/buk.toml'), "[dependencies]`nb = { path = `"$absolute`" }`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $closureRoot 'b/buk.toml'), "[package]`n", $utf8)
+        $closure = @(Get-DependencyClosure (Join-Path $closureRoot 'app/buk.toml') | ForEach-Object { [IO.Path]::GetRelativePath($closureRoot, $_).Replace('\', '/') })
+        if (($closure -join ',') -cne 'a/buk.toml,b/buk.toml') { throw "dependency closure $($closure -join ',')" }
+    }
+    finally { Remove-GeneratedDirectory $closureRoot 'buk-scale-closure-*' }
     foreach ($case in @(@{ values = @(3.0); median = 3.0 }, @{ values = @(4.0, 1.0); median = 2.5 }, @{ values = @(5.0, 1.0, 3.0); median = 3.0 }, @{ values = @(8.0, 2.0, 6.0, 4.0); median = 5.0 })) {
         if ((Get-Median $case.values) -ne $case.median) { throw "median of $($case.values -join ',') is not $($case.median)" }
     }
@@ -885,7 +1070,7 @@ function Invoke-SelfTest {
     $runDirectory = New-GeneratedDirectory 'buk-scale-self-test-'
     $scratch = Join-Path $runDirectory 'scratch'
     $null = New-Item -ItemType Directory -Path $scratch
-    $samples = [Collections.Generic.List[object]]::new(); $setups = [Collections.Generic.List[object]]::new(); $sessionSamples = [Collections.Generic.List[object]]::new()
+    $samples = [Collections.Generic.List[object]]::new(); $setups = [Collections.Generic.List[object]]::new(); $sessionSamples = [Collections.Generic.List[object]]::new(); $pathologySamples = [Collections.Generic.List[object]]::new()
     $round = 1; $completedRounds = 0; $toolchain = @{}; $compilerLabel = 'candidate'; $compilerProfile = 'baseline'
     try {
         function Get-ProgramInputHashes($Program) { throw 'self-test source admission failure' }
@@ -977,6 +1162,55 @@ function Invoke-SelfTest {
         try { $null = Get-BkiContent $bytes } catch { $refused = $true }
         if (-not $refused) { throw 'malformed BKI image accepted' }
     }
+    # Pathology classification: timeouts and crashes are outcomes, never failures.
+    foreach ($case in @(
+        @(@{ timedOut = $true; exitCode = -1 }, $null, 'timeout'), @(@{ timedOut = $false; exitCode = 1 }, $null, 'compile-error'),
+        @(@{ timedOut = $false; exitCode = -1073741571 }, $null, 'crash'), @(@{ timedOut = $false; exitCode = 0 }, $null, 'no-executable'),
+        @(@{ timedOut = $false; exitCode = 0 }, @{ timedOut = $true; exitCode = -1 }, 'run-timeout'), @(@{ timedOut = $false; exitCode = 0 }, @{ timedOut = $false; exitCode = 7 }, 'wrong-exit'),
+        @(@{ timedOut = $false; exitCode = 0 }, @{ timedOut = $false; exitCode = 42 }, 'ok'))) {
+        $outcome = Get-PathologyOutcome ([pscustomobject]$case[0]) $(if ($case[1]) { [pscustomobject]$case[1] } else { $null })
+        if ($outcome -cne $case[2]) { throw "pathology outcome $outcome, expected $($case[2])" }
+    }
+    if ((Get-StatementsProgram 3 'chained') -cne "module Main;`n`nexport func Main(): i32`n{`n    let v0: i32 = 0;`n    let v1: i32 = v0 + 1;`n    let v2: i32 = v1 + 1;`n    return v2 - 2 + 42;`n}`n") { throw 'chained statement fixture changed shape' }
+    $independent = Get-StatementsProgram 102 'independent'
+    foreach ($line in @('    let v0: i32 = 0;', '    let v99: i32 = 99;', '    let v100: i32 = 0;', '    let v101: i32 = 1;', '    return v101 - 1 + 42;')) {
+        if (-not $independent.Contains("`n$line`n")) { throw "independent statement fixture lost '$line'" }
+    }
+    if (-not $independent.StartsWith("module Main;`n`nexport func Main(): i32`n{`n    let v0: i32 = 0;`n") -or ($independent.Split("`n").Count -ne 109)) { throw 'independent statement fixture changed shape' }
+    $refused = $false
+    try { $null = Get-StatementsProgram 3 'nested' } catch { $refused = $true }
+    if (-not $refused) { throw 'unknown statement shape accepted' }
+    # Growth exponents: linear and quadratic series, a skipped zero point, one count.
+    foreach ($case in @(@(@(1000, 2000, 4000, 8000), @(3, 6, 12, 24), 1.0), @(@(1000, 2000, 4000), @(1, 4, 16), 2.0), @(@(1000, 2000, 4000), @(0, 5, 10), 1.0))) {
+        $exponent = Get-GrowthExponent $case[0] $case[1]
+        if ($null -eq $exponent -or [Math]::Abs($exponent - $case[2]) -gt 1e-9) { throw "growth exponent $exponent, expected $($case[2])" }
+    }
+    if ($null -ne (Get-GrowthExponent @(8000, 8000) @(1, 2))) { throw 'growth exponent from one count' }
+    # The edit recipes and fixtures against this checkout: every anchor matches exactly
+    # and every variant differs from its base where it must.
+    if ($RepositoryRoot) {
+        $root = [IO.Path]::GetFullPath($RepositoryRoot)
+        $runDirectory = New-GeneratedDirectory 'buk-scale-recipes-'
+        try {
+            foreach ($relative in (& git -C $root ls-files -- lib)) {
+                if ($relative.EndsWith('/buk.lock')) { continue }
+                $destination = Join-Path $runDirectory "programs/$relative"
+                $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
+                Copy-Item -LiteralPath (Join-Path $root $relative) -Destination $destination
+            }
+            foreach ($name in @('bsum', 'rift', 'weave', 'std')) {
+                $program = New-DogfoodProgram $name
+                if (-not $program.privateFiles.Count -or @($program.privateFiles.Keys | Where-Object { $program.privateFiles[$_] -ceq $program.baseFiles[$_] }).Count) { throw "$name private recipe changed nothing" }
+                if (($name -ceq 'std') -ne (-not $program.publicFiles.Count)) { throw "$name public recipe presence" }
+                if ($program.publicAffected.Count -lt 1) { throw "$name edit invalidates no package" }
+            }
+            $PathologyStatements = @(5, 2, 2)
+            $fixtures = @(New-PathologyPrograms)
+            if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
+            if (-not [IO.File]::ReadAllText((Join-Path $fixtures[0].directory 'src/main.buk')).Contains('[42; 4096]')) { throw 'repeat fixture lost its repeat' }
+        }
+        finally { Remove-GeneratedDirectory $runDirectory 'buk-scale-recipes-*' }
+    }
     Write-Host 'PASS compile-scale self-test'
 }
 
@@ -987,6 +1221,10 @@ $requestedWorkloads = @($Workloads)
 $Workloads = @($Workloads | ForEach-Object { $_.ToLowerInvariant() } | Where-Object { -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
 if (-not $Workloads.Count) { throw 'no effective workloads selected' }
 if ($SessionEdits -and $Optimization -cne 'baseline') { throw 'supplemental session measurements currently support only baseline' }
+if ($PathologyGrowth) {
+    if ($PSBoundParameters.ContainsKey('PathologyStatements')) { throw '-PathologyGrowth fixes the statement counts; omit -PathologyStatements' }
+    $PathologyStatements = @(1000, 2000, 4000, 8000)
+}
 if ($BaselineCompiler -and $Optimization -cne $BaselineOptimization -and -not $OrdinaryBuilds) { throw 'cross-profile pricing requires -OrdinaryBuilds' }
 $hasRust = 'scale' -cin $Workloads -and -not $SkipRust
 $runDirectory = [IO.Path]::GetFullPath($OutputDirectory)
@@ -1007,7 +1245,8 @@ $keyDirectory = Join-Path $scratch 'key'
 try {
     $rust = if ($hasRust) { Get-RustEnvironment } else { [pscustomobject]@{ environment = @{}; toolset = $null } }
     $programs = [Collections.Generic.List[object]]::new()
-    if (@($Workloads | Where-Object { $_ -cne 'scale' -and -not ($_ -ceq 'bsum' -and $SkipBsum) }).Count) {
+    $dogfood = @($Workloads | Where-Object { $_ -cnotin @('scale', 'pathology') -and -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
+    if ($dogfood.Count -or 'scale' -cin $Workloads) {
         $files = (Invoke-Child 'git' @('-C', $root, 'ls-files', '--', 'lib') $root $null).stdout.Split("`n", [StringSplitOptions]::RemoveEmptyEntries)
         foreach ($relative in $files) {
             if ($relative.Trim().EndsWith('/buk.lock')) { continue }
@@ -1015,7 +1254,9 @@ try {
             $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
             Copy-Item -LiteralPath (Join-Path $root $relative.Trim()) -Destination $destination
         }
-        foreach ($name in $Workloads | Where-Object { $_ -cne 'scale' -and -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique) {
+    }
+    if ($dogfood.Count) {
+        foreach ($name in $dogfood) {
             $program = New-DogfoodProgram $name
             New-DogfoodCases $program
             $programs.Add($program)
@@ -1025,7 +1266,8 @@ try {
         $programs.Add((New-GeneratedProgram 'buk' $size))
         if ($hasRust) { $programs.Add((New-GeneratedProgram 'rust' $size)) }
     }
-    if (-not $programs.Count) { throw 'no programs selected' }
+    $pathologies = @(if ('pathology' -cin $Workloads) { New-PathologyPrograms })
+    if (-not $programs.Count -and -not $pathologies.Count) { throw 'no programs selected' }
     foreach ($program in $programs) { Freeze-ProgramInputs $program }
     $toolchain = [ordered]@{
         bukc = $Bukc
@@ -1054,6 +1296,7 @@ try {
     $samples = [Collections.Generic.List[object]]::new()
     $setups = [Collections.Generic.List[object]]::new()
     $sessionSamples = [Collections.Generic.List[object]]::new()
+    $pathologySamples = [Collections.Generic.List[object]]::new()
     $completedRounds = 0
     # Interleaved: every round visits every program and scenario once, so
     # machine drift spreads over all cells instead of biasing one.
@@ -1070,6 +1313,23 @@ try {
                 Write-Host "  $compilerLabel"
                 $cache = Join-Path $scratch "cache-$($program.name)-$compilerLabel-r$round"
                 $keyDirectory = Join-Path $scratch "key-$($program.name)-$compilerLabel-r$round"
+                if ($program.name -ceq 'std') {
+                    # Cold bsum, then the private Kernel edit: the grant is re-issued as
+                    # timed setup (bare `bukc authority grant`, no build) before the one
+                    # measured rebuild, whose cache split proves Kernel and its dependents
+                    # recompiled and which fails if PRJ032 remains.
+                    try {
+                        Set-ProgramSource $program
+                        Grant-Program $program
+                        $null = Measure-Buk $program 'cold' $cache $round
+                        Set-ProgramSource $program -State 'private'
+                        Grant-Program $program
+                        $null = Measure-Buk $program 'std-private-edit' $cache $round
+                    }
+                    finally { Set-ProgramSource $program }
+                    Remove-ScaleScratch $cache
+                    continue
+                }
                 if ($program.PSObject.Properties['real']) {
                     try {
                         Set-ProgramSource $program
@@ -1122,12 +1382,21 @@ try {
                 foreach ($directory in @($target, $checkTarget)) { Remove-ScaleScratch $directory }
             }
         }
+        foreach ($fixture in $pathologies) {
+            Write-Host "round $round/$Repeat pathology $($fixture.name)"
+            $order = @($compilers)
+            if ($round % 2 -eq 0) { [array]::Reverse($order) }
+            foreach ($compiler in $order) {
+                $Bukc = $compiler.path; $compilerLabel = $compiler.label; $compilerProfile = $compiler.profile
+                Measure-Pathology $fixture $round
+            }
+        }
         # A run that fails later still leaves every completed round.
         $completedRounds = $round
         Write-ScalePartialResults
     }
 
-    if (@($samples | Where-Object { $_.validity -cne 'valid' }).Count -or @($setups | Where-Object { $_.validity -cne 'valid' }).Count -or @($sessionSamples | Where-Object { $_.validity -cne 'valid' }).Count) { throw 'invalid evidence cannot produce a scorecard' }
+    if (@($samples | Where-Object { $_.validity -cne 'valid' }).Count -or @($setups | Where-Object { $_.validity -cne 'valid' }).Count -or @($sessionSamples | Where-Object { $_.validity -cne 'valid' }).Count -or @($pathologySamples | Where-Object { $_.validity -cne 'valid' }).Count) { throw 'invalid evidence cannot produce a scorecard' }
     foreach ($compiler in $toolchain.compilers) {
         if (($compiler.binaryHashes | ConvertTo-Json -Compress) -cne ((Get-CompilerHashes $compiler.path) | ConvertTo-Json -Compress)) { throw "compiler changed during benchmark: $($compiler.label)" }
     }
@@ -1164,7 +1433,7 @@ try {
             }
             if ($program.language -ceq 'buk' -and $scenario -cne 'inspection') {
                 $cell.medianAllocatedBytes = Get-Median @($group | ForEach-Object { $_.gcAllocatedBytes })
-                foreach ($field in @('estimatedManagedLiveBytes', 'workingSetBytes', 'privateMemoryBytes')) {
+                foreach ($field in @('estimatedManagedLiveBytes', 'workingSetBytes', 'privateMemoryBytes', 'jitCompiledMethods', 'jitMilliseconds', 'gcGen0Collections', 'gcGen1Collections', 'gcGen2Collections', 'gcPauseMilliseconds')) {
                     $observations = @($group | ForEach-Object { Get-OptionalTelemetry $_ $field } | Where-Object { $null -ne $_ })
                     $cell["median$field"] = Get-Median $observations
                 }
@@ -1179,7 +1448,7 @@ try {
       }
     }
     $workflowScenarios = @('cold', 'unchanged', 'private-edit', 'public-dependent', 'inspection')
-    $workflows = @(foreach ($program in $programs | Where-Object { $_.PSObject.Properties['real'] }) {
+    $workflows = @(foreach ($program in $programs | Where-Object { $_.PSObject.Properties['real'] -and $_.name -cne 'std' }) {
         foreach ($compiler in $compilers) {
             for ($round = 1; $round -le $Repeat; $round++) {
                 $parts = @($samples | Where-Object { $_.program -ceq $program.name -and $_.tool -ceq "bukc-$($compiler.label)" -and $_.round -eq $round -and $_.scenario -cin $workflowScenarios })
@@ -1195,8 +1464,37 @@ try {
         $baseline = @($workflows | Where-Object { $_.compiler -ceq 'baseline' -and $_.program -ceq $candidate.program -and $_.round -eq $candidate.round })
         if (-not $Trace -and $baseline.Count -eq 1 -and $Optimization -ceq $BaselineOptimization) { [ordered]@{ program = $candidate.program; round = $candidate.round; wallSpeedup = $baseline[0].wallMilliseconds / $candidate.wallMilliseconds } }
     })
+    $pathologyCells = @(foreach ($fixture in $pathologies) {
+        foreach ($tool in @($pathologySamples | Where-Object { $_.fixture -ceq $fixture.name } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
+            $group = @($pathologySamples | Where-Object { $_.fixture -ceq $fixture.name -and $_.tool -ceq $tool })
+            $walls = @($group | ForEach-Object { $_.wallMilliseconds })
+            # Exclusive phase spans of the builds that produced a report (medians by phase name).
+            $reported = @($group | Where-Object { $_.report })
+            $phases = [ordered]@{}
+            foreach ($name in @($reported | ForEach-Object { $_.report.phases.Keys } | Sort-Object -Unique)) {
+                $phases[$name] = Get-Median @($reported | ForEach-Object { if ($_.report.phases.Contains($name)) { $_.report.phases[$name].exclusive } else { 0 } })
+            }
+            [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; medianExclusivePhaseMilliseconds = $phases }
+        }
+    })
+    # Growth per statement shape and compiler over the counts whose every sample built
+    # and ran (`ok`): wall time and each exclusive phase span against the count.
+    $growthFits = @(foreach ($shape in @('chained', 'independent')) {
+        foreach ($tool in @($pathologyCells | Where-Object { $_.shape -ceq $shape } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
+            $series = @($pathologyCells | Where-Object { $_.shape -ceq $shape -and $_.tool -ceq $tool -and -not @($_.outcomes | Where-Object { $_ -cne 'ok' }).Count } | Sort-Object { $_.statements })
+            if (@($series | ForEach-Object { $_.statements } | Sort-Object -Unique).Count -lt 2) { continue }
+            $counts = @($series | ForEach-Object { [double]$_.statements })
+            $phases = [ordered]@{}; $largest = [ordered]@{}
+            foreach ($name in @($series | ForEach-Object { $_.medianExclusivePhaseMilliseconds.Keys } | Sort-Object -Unique)) {
+                $spans = @($series | ForEach-Object { if ($_.medianExclusivePhaseMilliseconds.Contains($name)) { [double]$_.medianExclusivePhaseMilliseconds[$name] } else { 0.0 } })
+                $phases[$name] = Get-GrowthExponent $counts $spans
+                $largest[$name] = ($spans | Measure-Object -Maximum).Maximum
+            }
+            [ordered]@{ shape = $shape; tool = $tool; statements = @($series | ForEach-Object { $_.statements }); wallExponent = Get-GrowthExponent $counts @($series | ForEach-Object { [double]$_.medianMilliseconds }); phaseExponents = $phases; phaseLargestMilliseconds = $largest }
+        }
+    })
     $result = [ordered]@{
-        schemaVersion = 'buk.compile-scale.v1'
+        schemaVersion = 'buk.compile-scale.v2'
         seed = $Seed; repeat = $Repeat; sizes = if ('scale' -cin $Workloads) { @($Sizes) } else { @() }; requestedWorkloads = $requestedWorkloads; workloads = $Workloads
         toolchain = $toolchain
         noisePolicy = "interleaved rounds (every program, compiler and scenario once per round; alternate compiler order), medians of $Repeat; wall time of the compiler process minus the program run; Buk process CPU time recorded; cold cells carry no phase split; shared machine"
@@ -1210,12 +1508,23 @@ try {
         setups = @($setups)
         sessionPolicy = 'supplemental candidate-only retained edits; independent caches; fixed fresh-before-reused order; current snapshot/work equality and object-byte parity; no runtime execution or historical workflow ratio'
         sessionSamples = @($sessionSamples)
+        pathologyPolicy = 'one cold ordinary build per fixture, compiler and round (private cache), then one run that must exit 42; outcomes are reported, never thrown; compiler timeout ' + $PathologyTimeoutSeconds + ' s'
+        pathologyCells = @($pathologyCells)
+        pathologyGrowthPolicy = 'least-squares slope of log(median ms) over log(statement count), per shape and compiler, over counts whose every sample is ok; phases use median exclusive spans; points with a zero span are skipped; summary.txt lists phases reaching 50 ms'
+        pathologyGrowth = @($growthFits)
+        pathologySamples = @($pathologySamples)
     }
     Write-ScaleJson (Join-Path $runDirectory 'results.json') $result
 
     $table = [Text.StringBuilder]::new()
-    $format = '{0,-12} {1,7} {2,-10} {3,9} {4,8} {5,8} {6,8} {7,7} {8,7} {9,8} {10,7} {11,7} {12,7} {13,8} {14,6} {15,6}'
-    $null = $table.AppendLine(($format -f 'program', 'lines', 'scenario', 'median s', 'lines/s', 'alloc GB', 'peak MB', 'deps', 'root', 'imports', 'bind', 'hir', 'mir', 'codegen', 'link', 'other'))
+    $format = '{0,-12} {1,7} {2,-10} {3,9} {4,8} {5,8} {6,8} {7,7} {8,7} {9,8} {10,7} {11,7} {12,7} {13,8} {14,6} {15,6} {16,7} {17,6} {18,12} {19,7}'
+    $null = $table.AppendLine(($format -f 'program', 'lines', 'scenario', 'median s', 'lines/s', 'alloc GB', 'peak MB', 'deps', 'root', 'imports', 'bind', 'hir', 'mir', 'codegen', 'link', 'other', 'jit n', 'jit s', 'gc 0/1/2', 'pause s'))
+    # Absolute process JIT and GC counters (medians); historical compilers report none.
+    $runtime = {
+        param($cell)
+        if (-not $cell.Contains('medianjitCompiledMethods') -or $null -eq $cell.medianjitCompiledMethods) { return @('-', '-', '-', '-') }
+        return @(('{0:0}' -f $cell.medianjitCompiledMethods), ('{0:0.00}' -f ($cell.medianjitMilliseconds / 1000)), ('{0:0}/{1:0}/{2:0}' -f $cell.mediangcGen0Collections, $cell.mediangcGen1Collections, $cell.mediangcGen2Collections), ('{0:0.00}' -f ($cell.mediangcPauseMilliseconds / 1000)))
+    }
     foreach ($cell in $cells) {
         $seconds = $cell.medianMilliseconds / 1000
         $label = if ($cell.language -ceq 'buk') { "$($cell.program)/$($cell.tool.Replace('bukc-', ''))" } else { $cell.program }
@@ -1229,7 +1538,26 @@ try {
             else { $row += @($g.imports, ($g.parse + $g.bind), $g.hir, $g.mir, ($g.codegen + $g.projection), $g.link) | ForEach-Object { '{0:0.0}' -f ($_ / 1000) }; $row += '-' }
         }
         else { $row += @('-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-') }
+        $row += & $runtime $cell
         $null = $table.AppendLine(($format -f $row))
+    }
+    if ($pathologyCells.Count) {
+        $null = $table.AppendLine()
+        $null = $table.AppendLine(('{0,-22} {1,-10} {2,9} {3,9} {4,9}  {5}' -f 'pathology', 'tool', 'median s', 'min s', 'max s', 'outcomes'))
+        foreach ($cell in $pathologyCells) {
+            $null = $table.AppendLine(('{0,-22} {1,-10} {2,9:0.00} {3,9:0.00} {4,9:0.00}  {5}' -f $cell.fixture, $cell.tool.Replace('bukc-', ''), ($cell.medianMilliseconds / 1000), ($cell.minMilliseconds / 1000), ($cell.maxMilliseconds / 1000), ($cell.outcomes -join ',')))
+            # The five largest exclusive phases of the cell (median ms).
+            $top = @($cell.medianExclusivePhaseMilliseconds.GetEnumerator() | Sort-Object { -$_.Value } | Select-Object -First 5 | ForEach-Object { '{0}={1:0}' -f $_.Key, $_.Value })
+            if ($top.Count) { $null = $table.AppendLine(('{0,-22} exclusive ms: {1}' -f '', ($top -join ' '))) }
+        }
+    }
+    foreach ($growth in $growthFits) {
+        $null = $table.AppendLine()
+        $null = $table.AppendLine(('growth {0} {1} over {2}: wall exponent {3:0.00}' -f $growth.shape, $growth.tool.Replace('bukc-', ''), ($growth.statements -join '/'), $growth.wallExponent))
+        # Phases that reach 50 ms at some count; results.json keeps every exponent.
+        foreach ($phase in $growth.phaseExponents.GetEnumerator() | Where-Object { $null -ne $_.Value -and $growth.phaseLargestMilliseconds[$_.Key] -ge 50 } | Sort-Object { -$_.Value }) {
+            $null = $table.AppendLine(('  {0,-40} {1,6:0.00}  (max {2:0} ms)' -f $phase.Key, $phase.Value, $growth.phaseLargestMilliseconds[$phase.Key]))
+        }
     }
     [IO.File]::WriteAllText((Join-Path $runDirectory 'summary.txt'), $table.ToString().Replace("`r`n", "`n"), $utf8)
     Write-Host $table.ToString()

@@ -21,7 +21,9 @@ harness (`pwsh ./tools/buk.ps1 help`) implements every rule marked as checked.
 - **S3, terminal.** `validate` runs exactly one selected root profile once
   known findings are repaired, the tiered review is admitted and truth is
   reconciled. It is the only stage that forces a locked restore and full
-  Release rebuild (`build -Full` does the same by hand). Its checks that neither
+  Release rebuild (`build -Full` does the same by hand), so S3 is `grants`, then
+  `validate`, with no separate rebuild before it (deterministic builds keep the
+  grants valid, HS3). Its checks that neither
   build nor read test evidence (truth, architecture, numeric policy, diff check)
   run concurrently with the full suite and may only verify, never rebuild, the
   build. The receipt follows that run. A slice branch then lands with `land`
@@ -95,6 +97,10 @@ Std-dependent graphs need:
 - S3 requires deterministic builds. A grant binds the compiler assemblies'
   identity, so the S3 rebuild must reproduce the granted build byte for byte.
   For this reason F# parallel compilation is off (decision HS3).
+  Compiler builds query no source control, so the assemblies embed neither
+  the revision nor SourceLink: equal compiler sources reproduce the granted
+  build at any commit, and grants issued before `validate` survive its
+  rebuild (decisions HS4, HS5).
 
 Profiles live in `development/agent-workflow-profiles.json`: `docs` for a
 candidate whose every changed path is docs-eligible ([docs profile](#docs-profile));

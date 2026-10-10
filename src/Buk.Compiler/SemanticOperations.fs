@@ -1057,9 +1057,11 @@ module internal SemanticOperations =
                     measureCounters (executor.Counters())
                 | None -> [||], [||], [||]
 
+            let runtime = processRuntimeCounters ()
+
             writeMeasureSample
                 jsonPath
-                { SchemaVersion = "buk.measure.v1"
+                { SchemaVersion = "buk.measure.v2"
                   OperationId = operationId
                   StartedUtc = startedUtc
                   CompletedUtc = DateTimeOffset.UtcNow.ToString("O")
@@ -1095,6 +1097,12 @@ module internal SemanticOperations =
                   WorkingSetBytes = proc.WorkingSet64
                   PrivateMemoryBytes = proc.PrivateMemorySize64
                   GcAllocatedBytesLimitation = "Managed allocations only; LLVM and linker native memory are excluded."
+                  JitCompiledMethods = runtime.JitCompiledMethods
+                  JitMilliseconds = runtime.JitMilliseconds
+                  GcGen0Collections = runtime.GcGen0Collections
+                  GcGen1Collections = runtime.GcGen1Collections
+                  GcGen2Collections = runtime.GcGen2Collections
+                  GcPauseMilliseconds = runtime.GcPauseMilliseconds
                   MeasurementEnabled = true
                   Phases = phases
                   Queries = records

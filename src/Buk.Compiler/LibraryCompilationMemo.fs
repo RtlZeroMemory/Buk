@@ -53,8 +53,12 @@ module internal LibraryCompilationMemo =
     /// A retained compilation. Product arrays are private copies that never leave this module.
     type LibraryArtifact =
         private
-            { Product: PackageProduct
-              Work: WorkCharge list }
+            {
+                Product: PackageProduct
+                Work: WorkCharge list
+                /// Aggregate mir-work of Work by compiled (package, target), re-entered on replay.
+                Shares: WorkAttributionShare list
+            }
 
     // One key's compilation gate and retained artifact. Users counts callers between
     // enter and leave; an unfilled slot is removed from the table by its last user, and
@@ -206,7 +210,7 @@ module internal LibraryCompilationMemo =
 
         IO.File.WriteAllBytes(objectPath, artifact.Product.Object)
 
-    let private retain (product: PackageProduct) work =
+    let private retain (product: PackageProduct) work shares =
         { Product =
             { Receipt =
                 match product.Receipt with
@@ -215,7 +219,8 @@ module internal LibraryCompilationMemo =
                 | LibraryArtifactStore.ExecutableCompilation receipt ->
                     LibraryArtifactStore.ExecutableCompilation receipt
               Object = Array.copy product.Object }
-          Work = work }
+          Work = work
+          Shares = shares }
 
     let private enter memo key =
         lock memo.Lock (fun () ->
@@ -306,9 +311,14 @@ module internal LibraryCompilationMemo =
 
     // Compiles under a work capture and publishes the verified product to the store, if any.
     // A publication failure is recorded and never fails the build that produced the product.
+    // The aggregate mir-work counter that work attribution observes.
+    let private mirWorkTotal (work: CompilationWork) () =
+        work.Queries.RequestWorkTotal "mir-work"
+
     let private compileAndPublish
         (work: CompilationWork)
         role
+        owner
         key
         store
         runQuery
@@ -317,14 +327,21 @@ module internal LibraryCompilationMemo =
         =
         // Preparation retains its diagnostic priority over product-query capacity.
         // The one capture includes preparation and ordinary compilation on a miss.
-        let product, charges =
+        let capture () =
             work.Queries.CaptureWork(fun () ->
                 prepare ()
                 |> Result.bind (fun prepared -> runQuery (fun () -> compile prepared)))
 
+        // An aggregate session attributes the captured mir-work to the compiled owner.
+        let (product, charges), shares =
+            match owner with
+            | Some(package, target) when work.BoundAggregateWork ->
+                work.Attribution.Compile(package, target, mirWorkTotal work, capture)
+            | _ -> capture (), []
+
         product
         |> Result.map (fun product ->
-            let artifact = retain product charges
+            let artifact = retain product charges shares
 
             match store with
             | Some store when not (diagnosticVerification ()) ->
@@ -351,21 +368,27 @@ module internal LibraryCompilationMemo =
     // Spans library-store-hit/-miss/-rejected/-disabled and counters naming the rejection or
     // disabling reason record the disposition.
     let private serve (work: CompilationWork) runQuery (artifact: LibraryArtifact) =
-        runQuery (fun () ->
-            work.Queries.ReplayWork(work.Cancellation, artifact.Work)
-            |> CompilerFailure.ofQueryResult
-            |> Result.map (fun () -> artifact.Product))
-        |> Result.map (fun _ -> artifact)
+        let replay () =
+            runQuery (fun () ->
+                work.Queries.ReplayWork(work.Cancellation, artifact.Work)
+                |> CompilerFailure.ofQueryResult
+                |> Result.map (fun () -> artifact.Product))
+            |> Result.map (fun _ -> artifact)
 
-    let private produce memo (work: CompilationWork) role key admitStored runQuery prepare compile =
+        if work.BoundAggregateWork then
+            work.Attribution.Replay(artifact.Shares, mirWorkTotal work, replay)
+        else
+            replay ()
+
+    let private produce memo (work: CompilationWork) role owner key admitStored runQuery prepare compile =
         match storeFor memo work with
-        | None -> compileAndPublish work role key None runQuery prepare compile
+        | None -> compileAndPublish work role owner key None runQuery prepare compile
         | Some(LibraryArtifactStore.Disabled problem) ->
             work.Queries.Count((telemetry role "store-disabled:") + problem.Reason)
 
             work.Queries.Measure(
                 (telemetry role "store-disabled"),
-                fun () -> compileAndPublish work role key None runQuery prepare compile
+                fun () -> compileAndPublish work role owner key None runQuery prepare compile
             )
         | Some(LibraryArtifactStore.Enabled store) ->
             let rejected reason =
@@ -373,7 +396,7 @@ module internal LibraryCompilationMemo =
 
                 work.Queries.Measure(
                     (telemetry role "store-rejected"),
-                    fun () -> compileAndPublish work role key (Some store) runQuery prepare compile
+                    fun () -> compileAndPublish work role owner key (Some store) runQuery prepare compile
                 )
 
             match
@@ -385,7 +408,7 @@ module internal LibraryCompilationMemo =
             | LibraryArtifactStore.Miss ->
                 work.Queries.Measure(
                     (telemetry role "store-miss"),
-                    fun () -> compileAndPublish work role key (Some store) runQuery prepare compile
+                    fun () -> compileAndPublish work role owner key (Some store) runQuery prepare compile
                 )
             | LibraryArtifactStore.Rejected reason -> rejected reason
             | LibraryArtifactStore.Hit entry ->
@@ -399,6 +422,7 @@ module internal LibraryCompilationMemo =
                                 { Receipt = receipt
                                   Object = entry.Object }
                                 entry.Work
+                                []
                             |> serve work runQuery
                     )
 
@@ -416,6 +440,7 @@ module internal LibraryCompilationMemo =
         memo
         (work: CompilationWork)
         role
+        owner
         (LibraryKey key)
         (admitStored: LibraryArtifactStore.Receipt -> Result<LibraryArtifactStore.Receipt, string>)
         runQuery
@@ -425,12 +450,12 @@ module internal LibraryCompilationMemo =
         if diagnosticVerification () then
             work.Queries.Measure(
                 (telemetry role "cache-disabled"),
-                fun () -> compileAndPublish work role key None runQuery prepare compile
+                fun () -> compileAndPublish work role owner key None runQuery prepare compile
             )
         elif memo.Capacity = 0 then
             work.Queries.Measure(
                 (telemetry role "cache-disabled"),
-                fun () -> produce memo work role key admitStored runQuery prepare compile
+                fun () -> produce memo work role owner key admitStored runQuery prepare compile
             )
         else
             let slot = enter memo key
@@ -446,7 +471,7 @@ module internal LibraryCompilationMemo =
                         work.Queries.Measure(
                             (telemetry role "cache-miss"),
                             fun () ->
-                                produce memo work role key admitStored runQuery prepare compile
+                                produce memo work role owner key admitStored runQuery prepare compile
                                 |> Result.map (fun artifact ->
                                     publish memo slot artifact
                                     artifact)
@@ -456,12 +481,14 @@ module internal LibraryCompilationMemo =
             finally
                 leave memo slot
 
-    /// Library admission remains the ordinary reseal/verify route.
-    let obtain memo work key admitStored (compile: unit -> Result<LibraryProduct, CompilerFailure>) =
+    /// Library admission remains the ordinary reseal/verify route. Owner is the compiled
+    /// (package, target) that an aggregate session's work attribution charges.
+    let obtain memo work owner key admitStored (compile: unit -> Result<LibraryProduct, CompilerFailure>) =
         obtainProduct
             memo
             work
             LibraryArtifactStore.Library
+            (Some owner)
             key
             (function
             | LibraryArtifactStore.LibraryInterface bytes ->
@@ -517,6 +544,7 @@ module internal LibraryCompilationMemo =
             memo
             work
             LibraryArtifactStore.Executable
+            None
             key
             (function
             | LibraryArtifactStore.ExecutableCompilation receipt as value when receipt.CodegenIdentity = codegenIdentity ->

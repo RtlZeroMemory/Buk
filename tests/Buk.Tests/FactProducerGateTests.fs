@@ -248,49 +248,71 @@ module internal FactProducerScan =
             @"^(\s*)(?:static\s+)?(?:let|and|member|override|default)\s+(?:(?:rec|inline|private|internal|public|mutable)\s+)*([\w.']+)"
         )
 
-    /// The nesting path of the definitions around a line (`outer/inner`), keyed by names, not
-    /// line numbers, so an unrelated edit does not move it. A definition on the line itself
-    /// encloses the line's mid-line arms. A definition encloses the line only when no code line
-    /// between them is as shallow as it (an earlier sibling binding has ended by then).
-    let path (lines: string array) (index: int) =
-        let own = definition.Match lines[index]
+    // A code line: neither blank nor a line comment.
+    let private significant (line: string) =
+        let text = line.Trim()
+        text <> "" && not (text.StartsWith "//")
 
-        let rec walk at limit found =
-            if at < 0 || limit = 0 then
-                found
-            else
-                let text = lines[at].Trim()
-                let outer = definition.Match lines[at]
+    /// The nesting path of the definitions around every line (`outer/inner`), keyed by names,
+    /// not line numbers, so an unrelated edit does not move it. A definition on the line itself
+    /// encloses the line's mid-line arms. A definition encloses a later line only when no code
+    /// line between them is as shallow as it (an earlier sibling binding has ended by then).
+    /// One forward pass keeps the open definitions on a stack of strictly increasing
+    /// indentation, so a file is indexed in time linear in its lines.
+    let paths (lines: string array) =
+        let enclosing = Collections.Generic.List<int * string>()
 
-                if text = "" || text.StartsWith "//" then
-                    walk (at - 1) limit found
-                elif outer.Success && outer.Groups[1].Length < limit then
-                    walk (at - 1) outer.Groups[1].Length (outer.Groups[2].Value :: found)
+        lines
+        |> Array.map (fun line ->
+            let own = definition.Match line
+
+            let depth =
+                if own.Success then
+                    own.Groups[1].Length
                 else
-                    walk (at - 1) (min limit (indentation lines[at])) found
+                    indentation line
 
-        if own.Success then
-            walk (index - 1) own.Groups[1].Length [ own.Groups[2].Value ]
-        else
-            walk (index - 1) (indentation lines[index]) []
-        |> String.concat "/"
+            let outer =
+                enclosing
+                |> Seq.takeWhile (fun (level, _) -> level < depth)
+                |> Seq.map snd
+                |> Seq.toList
+
+            if significant line then
+                while enclosing.Count > 0 && fst enclosing[enclosing.Count - 1] >= depth do
+                    enclosing.RemoveAt(enclosing.Count - 1)
+
+                if own.Success then
+                    enclosing.Add((depth, own.Groups[2].Value))
+
+            (if own.Success then
+                 outer @ [ own.Groups[2].Value ]
+             else
+                 outer)
+            |> String.concat "/")
 
     /// Every catch-all arm over a guarded union, at the start of a line or mid-line:
     /// (line number, nesting path).
     let catchAlls (guarded: Set<string>) (lines: string array) =
+        let paths = paths lines
+
         lines
         |> Array.indexed
         |> Array.collect (fun (index, line) ->
             arms (code line)
             |> List.filter (fun (column, pattern) -> overGuarded guarded (shape pattern) (siblings lines index column))
-            |> List.map (fun _ -> index + 1, path lines index)
+            |> List.map (fun _ -> index + 1, paths[index])
             |> List.toArray)
         |> Array.toList
 
     /// Every function whose span (nested functions, comments and closing brackets included)
     /// exceeds 150 lines at the file's top definition level or 60 lines when nested:
-    /// (nesting path, line, length, limit).
+    /// (nesting path, line, length, limit). A span ends at the last code line before the first
+    /// later code line that is as shallow as its definition and starts with no closing bracket
+    /// or arm; one forward pass over the stack of open definitions finds every end.
     let oversized (lines: string array) =
+        let paths = paths lines
+
         let definitions =
             lines
             |> Array.indexed
@@ -298,7 +320,7 @@ module internal FactProducerScan =
                 let found = definition.Match line
 
                 if found.Success then
-                    Some(index, found.Groups[1].Length, path lines index)
+                    Some(index, found.Groups[1].Length, paths[index])
                 else
                     None)
 
@@ -308,23 +330,40 @@ module internal FactProducerScan =
             else
                 definitions |> Array.map (fun (_, depth, _) -> depth) |> Array.min
 
-        let spanEnd index depth =
-            let closes (text: string) =
-                text.StartsWith "|"
-                || text.StartsWith ")"
-                || text.StartsWith "]"
-                || text.StartsWith "}"
+        let closes (text: string) =
+            text.StartsWith "|"
+            || text.StartsWith ")"
+            || text.StartsWith "]"
+            || text.StartsWith "}"
 
-            seq { index + 1 .. lines.Length - 1 }
-            |> Seq.filter (fun at ->
-                let text = lines[at].Trim()
-                text <> "" && not (text.StartsWith "//"))
-            |> Seq.takeWhile (fun at -> indentation lines[at] > depth || closes (lines[at].Trim()))
-            |> Seq.fold (fun _ at -> at) index
+        let ends = Array.create lines.Length -1
+        let depths = Array.create lines.Length -1
+
+        for index, depth, _ in definitions do
+            depths[index] <- depth
+
+        let opened = Collections.Generic.List<int * int>()
+        let mutable last = -1
+
+        lines
+        |> Array.iteri (fun at line ->
+            if significant line then
+                if not (closes (line.Trim())) then
+                    while opened.Count > 0 && snd opened[opened.Count - 1] >= indentation line do
+                        ends[fst opened[opened.Count - 1]] <- last
+                        opened.RemoveAt(opened.Count - 1)
+
+                if depths[at] >= 0 then
+                    opened.Add((at, depths[at]))
+
+                last <- at)
+
+        for index, _ in opened do
+            ends[index] <- last
 
         definitions
         |> Array.choose (fun (index, depth, name) ->
-            let length = spanEnd index depth - index + 1
+            let length = ends[index] - index + 1
             let limit = if depth = top then 150 else 60
 
             if length > limit then
