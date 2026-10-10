@@ -216,7 +216,11 @@ is serialized and never unlinks older images that may still serve running
 commands; `clean` removes images older than its retention except the one
 `ready-to-run.json` names. The image manifest is separate from the Release
 build stamp; publishing fails if either build inputs or publisher facts change.
-`test` supplies the selected absolute apphost through `BUK_COMPILER_PATH`.
+`test` supplies the selected image's absolute `bukc-host` apphost through
+`BUK_COMPILER_PATH`. The image also carries the NativeAOT client `bukc` (the
+user command, decision HOST1) and a byte-identical copy of the
+`ready-to-run.json` pointer, whose bytes name the image's compile-host pipe;
+harness-internal invocations run `bukc-host` directly.
 
 **One root per invocation.** A harness process works only on the worktree
 that contains its own `tools/buk.ps1`, and runs only from inside that

@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>bukc</AssemblyName>
+    <!-- The compiler image; the user command `bukc` is the NativeAOT client src/Buk.Client
+         beside it (decision HOST1). -->
+    <AssemblyName>bukc-host</AssemblyName>
     <!-- A compiler run is short and cold: tiered PGO's instrumented tier costs more than its
          profile repays (decision WB2, measured in WARM-BUILD-001). -->
     <TieredPGO>false</TieredPGO>

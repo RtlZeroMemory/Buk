@@ -1,0 +1,471 @@
+namespace Buk.Tests
+
+// What this file is:
+// Tests of `bukc`, the NativeAOT compile client (PERF-PRODUCTS-001 T2.7(c), HOST1).
+// What it does:
+// Pins the pipe identity formula on the fixtures of ruling R31, the route rule (BUK_HOST, IL
+// images, `host`, drive-relative arguments), the 2 s connect window, the wire protocol against a
+// fake host speaking ruling R30's framing (buffered output, exit code, request contents, a
+// broken connection) and, through the published client, exit-code, output and environment
+// passthrough and BUK_HOST=0 parity with running bukc-host directly.
+// Why and how:
+// The client references no Buk assembly and no test starts a real host: in-process tests drive
+// ClientRoute with their own streams, host start and one-shot runner; process tests run the
+// image's bukc with BUK_HOST=0, or a copy of it beside a fixture manifest whose pipe only the
+// test's fake host serves. Client and real host end to end are integration tests.
+
+open System
+open System.Buffers.Binary
+open System.Collections
+open System.Diagnostics
+open System.IO
+open System.IO.Pipes
+open System.Text
+open System.Text.Json
+open System.Threading
+open System.Threading.Tasks
+open Buk.Client
+open Xunit
+
+module private ClientFixture =
+    let write (directory: string) (name: string) (text: string) =
+        let path = Path.Combine(directory, name)
+        Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+        File.WriteAllBytes(path, Encoding.UTF8.GetBytes text)
+
+    /// Ruling R31's ReadyToRun fixture, or a unique one when `fixture` differs.
+    let readyToRunImage (fixture: string) =
+        let directory = Helpers.testArtifactRoot "client-r2r"
+        write directory "ready-to-run.json" ("{\"schemaVersion\":1,\"fixture\":\"" + fixture + "\"}")
+        write directory "bukc-host.exe" "H"
+        directory
+
+    /// Ruling R31's IL fixture.
+    let ilImage () =
+        let directory = Helpers.testArtifactRoot "client-il"
+
+        for name, text in
+            [ "a.dll", "A"
+              "B.dll", "B"
+              "c.json", "{}"
+              "bukc-host.exe", "H"
+              "notes.txt", "X"
+              Path.Combine("sub", "d.dll"), "D" ] do
+            write directory name text
+
+        directory
+
+    let writeFrame (stream: Stream) (payload: byte[]) =
+        let header = Array.zeroCreate<byte> 4
+        BinaryPrimitives.WriteUInt32LittleEndian(Span header, uint32 payload.Length)
+        stream.Write(header, 0, 4)
+        stream.Write(payload, 0, payload.Length)
+        stream.Flush()
+
+    let readFrame (stream: Stream) =
+        let read (buffer: byte[]) =
+            let mutable offset = 0
+
+            while offset < buffer.Length do
+                let count = stream.Read(buffer, offset, buffer.Length - offset)
+
+                if count = 0 then
+                    failwith "client closed the connection inside a frame"
+
+                offset <- offset + count
+
+        let header = Array.zeroCreate<byte> 4
+        read header
+        let payload = Array.zeroCreate<byte> (int (BinaryPrimitives.ReadUInt32LittleEndian(ReadOnlySpan header)))
+        read payload
+        payload
+
+    let outputFrame (stream: string) (text: string) =
+        use buffer = new MemoryStream()
+
+        do
+            use writer = new Utf8JsonWriter(buffer)
+            writer.WriteStartObject()
+            writer.WriteString("stream", stream)
+            writer.WriteString("data", text)
+            writer.WriteEndObject()
+
+        buffer.ToArray()
+
+    let exitFrame (code: int) =
+        Encoding.UTF8.GetBytes("{\"exit\":" + string code + "}")
+
+    /// A fake host on `pipe`: accepts one connection, hands the request payload to `answer`,
+    /// writes the frames it returns and closes. The task yields the request payload.
+    let fakeHost (pipe: string) (answer: byte[] -> byte[] list) =
+        let server =
+            new NamedPipeServerStream(
+                pipe,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.CurrentUserOnly ||| PipeOptions.Asynchronous
+            )
+
+        Task.Run(fun () ->
+            use server = server
+            server.WaitForConnectionAsync().Wait(TimeSpan.FromSeconds 60.0) |> ignore
+
+            if not server.IsConnected then
+                failwith "the client never connected"
+
+            let request = readFrame server
+
+            for frame in answer request do
+                writeFrame server frame
+
+            request)
+
+    let runtimeWith
+        (image: string)
+        (setting: string option)
+        (output: TextWriter)
+        (startHost: unit -> HostLaunch.StartedHost option)
+        (oneShot: string[] -> int)
+        =
+        let environment = Hashtable()
+        environment["BUK_CLIENT_ONLY"] <- "client value é"
+        ClientRoute.ClientRuntime(image, setting, environment, image, output, output, startHost, TimeSpan.FromSeconds 2.0, oneShot)
+
+    let runtime (image: string) (setting: string option) (output: TextWriter) (oneShot: string[] -> int) =
+        runtimeWith image setting output (fun () -> None) oneShot
+
+    let noOneShot (_: string[]) : int = failwith "the client ran one-shot"
+
+    /// The published client of the harness's compiler image.
+    let publishedClient () =
+        let host = Helpers.compilerPath ()
+
+        let client =
+            Path.Combine(Path.GetDirectoryName host, (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc"))
+
+        if not (File.Exists client) then
+            invalidOp $"the compiler image has no client beside {host}; run tests through the harness"
+
+        host, client
+
+    type ProcessResult =
+        { ExitCode: int
+          Stdout: byte[]
+          Stderr: byte[] }
+
+    let runProcess (file: string) (directory: string) (arguments: string list) (settings: (string * string) list) =
+        let start =
+            ProcessStartInfo(
+                file,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = directory,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        arguments |> List.iter start.ArgumentList.Add
+
+        for name, value in settings do
+            start.Environment[name] <- value
+
+        use child = Process.Start start
+        use output = new MemoryStream()
+        use error = new MemoryStream()
+        let copyOutput = child.StandardOutput.BaseStream.CopyToAsync output
+        let copyError = child.StandardError.BaseStream.CopyToAsync error
+        child.WaitForExit()
+        copyOutput.Wait()
+        copyError.Wait()
+
+        { ExitCode = child.ExitCode
+          Stdout = output.ToArray()
+          Stderr = error.ToArray() }
+
+    /// A temporary image: a copy of the published client beside `host` (copied as bukc-host).
+    let clientBeside (hostSource: string) =
+        let _, client = publishedClient ()
+        let directory = Helpers.testArtifactRoot "client-image"
+        File.Copy(client, Path.Combine(directory, Path.GetFileName client))
+        File.Copy(hostSource, PipeIdentity.hostExecutable directory)
+        directory, Path.Combine(directory, Path.GetFileName client)
+
+    /// A shell that exits with, or prints, what its arguments say: cmd.exe or /bin/sh.
+    let shell () =
+        if OperatingSystem.IsWindows() then
+            Path.Combine(Environment.SystemDirectory, "cmd.exe")
+        else
+            "/bin/sh"
+
+open ClientFixture
+
+[<Trait("Slice", "client"); Trait("Category", "CompilerClient")>]
+type CompilerClientTests() =
+
+    // Ruling R31: both sides pin the names they compute for the same fixtures.
+    [<Fact>]
+    member _.``pipe identity of the ReadyToRun fixture``() =
+        let image = readyToRunImage "r2r"
+        Assert.True(PipeIdentity.isReadyToRunImage image)
+        Assert.Equal("47041f529ec5b874", PipeIdentity.imageIdentity image)
+        Assert.Equal("buk-" + PipeIdentity.currentUser () + "-47041f529ec5b874", PipeIdentity.pipeName image)
+
+    [<Fact>]
+    member _.``pipe identity of the IL fixture binds every dll, json and host file``() =
+        let image = ilImage ()
+        Assert.False(PipeIdentity.isReadyToRunImage image)
+
+        let expectedText =
+            [ "B.dll", "B"; "a.dll", "A"; "bukc-host.exe", "H"; "c.json", "{}" ]
+            |> List.map (fun (name, text) ->
+                name
+                + ":"
+                + Convert.ToHexString(Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes text)).ToLowerInvariant()
+                + "\n")
+            |> String.concat ""
+
+        Assert.Equal(expectedText, PipeIdentity.ilIdentityText image)
+        Assert.Equal("70c8e2005999ef28", PipeIdentity.imageIdentity image)
+        // A changed dependency changes the pipe; an excluded file does not.
+        write image "notes.txt" "Y"
+        write image (Path.Combine("sub", "d.dll")) "E"
+        Assert.Equal("70c8e2005999ef28", PipeIdentity.imageIdentity image)
+        write image "B.dll" "C"
+        Assert.NotEqual<string>("70c8e2005999ef28", PipeIdentity.imageIdentity image)
+
+    [<Fact>]
+    member _.``route: BUK_HOST, IL images, the host command and drive-relative arguments``() =
+        let r2r = readyToRunImage "route"
+        let il = ilImage ()
+        let viaHost image = Some(PipeIdentity.pipeName image)
+        let build = [| "build"; "buk.toml" |]
+        Assert.Equal<string option>(viaHost r2r, ClientRoute.route None r2r build)
+        Assert.Equal<string option>(viaHost r2r, ClientRoute.route (Some "") r2r build)
+        Assert.Equal<string option>(viaHost r2r, ClientRoute.route (Some "1") r2r build)
+        Assert.Equal<string option>(None, ClientRoute.route (Some "0") r2r build)
+        // An IL development build uses the host only when asked (ruling R5).
+        Assert.Equal<string option>(None, ClientRoute.route None il build)
+        Assert.Equal<string option>(None, ClientRoute.route (Some "yes") il build)
+        Assert.Equal<string option>(viaHost il, ClientRoute.route (Some "1") il build)
+        // `host` itself, and drive-relative paths a host cannot resolve (ruling R27), run one-shot.
+        Assert.Equal<string option>(None, ClientRoute.route None r2r [| "host" |])
+
+        for argument in [ "C:buk.toml"; "c:"; "Z:src\\buk.toml" ] do
+            Assert.True(ClientRoute.isDriveRelative argument, argument)
+            Assert.Equal<string option>(None, ClientRoute.route None r2r [| "build"; argument |])
+
+        for argument in [ "C:\\buk.toml"; "c:/buk.toml"; "buk.toml"; "1:x"; ":"; "" ] do
+            Assert.False(ClientRoute.isDriveRelative argument, argument)
+
+    [<Fact>]
+    member _.``no host answers within the connect window: the client runs one-shot``() =
+        let image = readyToRunImage (Guid.NewGuid().ToString "N")
+        use output = new StringWriter()
+        let mutable started = 0
+        let mutable oneShot = [||]
+
+        let silent = HostLaunch.StartedHost((fun () -> None), ignore)
+
+        let runtime =
+            runtimeWith
+                image
+                None
+                output
+                (fun () ->
+                    started <- started + 1
+                    Some silent)
+                (fun argv ->
+                    oneShot <- argv
+                    17)
+
+        let watch = Stopwatch.StartNew()
+        Assert.Equal(17, ClientRoute.run runtime [| "build"; "buk.toml" |])
+        watch.Stop()
+        Assert.Equal(1, started)
+        Assert.Equal<string[]>([| "build"; "buk.toml" |], oneShot)
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds 1.9, TimeSpan.FromSeconds 10.0)
+        Assert.Equal("", output.ToString())
+
+    [<Fact>]
+    member _.``a host that exits without serving ends the wait at once``() =
+        let image = readyToRunImage (Guid.NewGuid().ToString "N")
+        use output = new StringWriter()
+
+        let failed = HostLaunch.StartedHost((fun () -> Some 64), ignore)
+        let runtime = runtimeWith image None output (fun () -> Some failed) (fun _ -> 5)
+
+        let watch = Stopwatch.StartNew()
+        Assert.Equal(5, ClientRoute.run runtime [| "build" |])
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds 1.5)
+
+    [<Fact>]
+    member _.``host frames are buffered and written in order when the exit frame arrives``() =
+        let image = readyToRunImage (Guid.NewGuid().ToString "N")
+        let pipe = PipeIdentity.pipeName image
+        let large = String('x', 1048576) + "tail"
+        let text = "é € 😀 \u0000 \r\n"
+
+        let host =
+            fakeHost pipe (fun _ ->
+                [ outputFrame "stdout" text
+                  outputFrame "stderr" "error line\n"
+                  outputFrame "stdout" (large.Substring(0, 1048576))
+                  outputFrame "stdout" (large.Substring 1048576)
+                  exitFrame 3 ])
+
+        use output = new StringWriter()
+        Assert.Equal(3, ClientRoute.run (runtime image None output noOneShot) [| "build"; "a b"; "é" |])
+        Assert.Equal(text + "error line\n" + large, output.ToString())
+
+        // The request carries argv without the program name, the cwd and the whole environment.
+        use request = JsonDocument.Parse(host.Result)
+        let root = request.RootElement
+
+        Assert.Equal<string list>(
+            [ "build"; "a b"; "é" ],
+            [ for argument in root.GetProperty("argv").EnumerateArray() -> argument.GetString() ]
+        )
+
+        Assert.Equal(image, root.GetProperty("cwd").GetString())
+        Assert.Equal("client value é", root.GetProperty("env").GetProperty("BUK_CLIENT_ONLY").GetString())
+
+    [<Fact>]
+    member _.``a connection that ends before the exit frame discards the output and runs one-shot``() =
+        for frames in
+            [ [ outputFrame "stdout" "partial\n" ]
+              [ outputFrame "stdout" "partial\n"; Encoding.UTF8.GetBytes "{\"stream\":\"other\",\"data\":\"x\"}" ]
+              [ Encoding.UTF8.GetBytes "not json" ] ] do
+            let image = readyToRunImage (Guid.NewGuid().ToString "N")
+            let host = fakeHost (PipeIdentity.pipeName image) (fun _ -> frames)
+            use output = new StringWriter()
+            let mutable ranOneShot = false
+
+            let code =
+                ClientRoute.run
+                    (runtime image None output (fun _ ->
+                        ranOneShot <- true
+                        9))
+                    [| "build" |]
+
+            host.Wait()
+            Assert.Equal(9, code)
+            Assert.True ranOneShot
+            Assert.Equal("", output.ToString())
+
+    // The published NativeAOT client in a temporary image whose pipe only this test serves:
+    // output reaches the real standard streams and the exit code is the host's.
+    [<Fact>]
+    member _.``the published client passes host output and exit code through its process``() =
+        let directory, client = clientBeside (shell ())
+        File.WriteAllText(Path.Combine(directory, "ready-to-run.json"), "{\"fixture\":\"" + Guid.NewGuid().ToString "N" + "\"}")
+        let large = String.replicate 40000 "line of ascii output\n"
+
+        let host =
+            fakeHost (PipeIdentity.pipeName directory) (fun _ ->
+                [ outputFrame "stdout" large
+                  outputFrame "stderr" "diagnostic\n"
+                  exitFrame 64 ])
+
+        let result = runProcess client directory [ "build"; "buk.toml" ] [ "BUK_CLIENT_ONLY", "forwarded" ]
+        use request = JsonDocument.Parse(host.Result)
+        Assert.Equal(64, result.ExitCode)
+        Assert.Equal<byte[]>(Encoding.ASCII.GetBytes large, result.Stdout)
+        Assert.Equal<byte[]>(Encoding.ASCII.GetBytes "diagnostic\n", result.Stderr)
+
+        Assert.Equal(
+            "forwarded",
+            request.RootElement.GetProperty("env").GetProperty("BUK_CLIENT_ONLY").GetString()
+        )
+
+    // BUK_HOST=0: the published client runs the image's bukc-host once and passes its exit code
+    // through, including a crash code, and its environment reaches the child.
+    [<Fact>]
+    member _.``BUK_HOST=0 passes exit codes and the environment through to the one-shot child``() =
+        let host, client = publishedClient ()
+        let package = Helpers.tempPackage 42
+        let manifest = Path.Combine(package, "buk.toml")
+        let off = [ "BUK_HOST", "0" ]
+
+        let same arguments =
+            let direct = runProcess host package arguments []
+            let routed = runProcess client package arguments off
+            Assert.Equal(direct.ExitCode, routed.ExitCode)
+            Assert.Equal<byte[]>(direct.Stderr, routed.Stderr)
+            direct.ExitCode
+
+        Assert.Equal(0, same [ "help" ])
+        Assert.Equal(64, same [ "build" ])
+
+        File.WriteAllText(Path.Combine(package, "src", "main.buk"), "module Main; export func Main(): i32 { return missing; }")
+        Assert.Equal(1, same [ "build"; manifest; "--out"; Path.Combine(package, "out") ])
+
+        let directory, copied = clientBeside (shell ())
+
+        let crash, printed, crashArguments, printArguments =
+            if OperatingSystem.IsWindows() then
+                -1073741819, "client-only\r\n", [ "/c"; "exit"; "-1073741819" ], [ "/c"; "echo"; "%BUK_CLIENT_ONLY%" ]
+            else
+                139, "client-only", [ "-c"; "kill -SEGV $$" ], [ "-c"; "printf %s \"$BUK_CLIENT_ONLY\"" ]
+
+        Assert.Equal(crash, (runProcess copied directory crashArguments off).ExitCode)
+        let echoed = runProcess copied directory printArguments (("BUK_CLIENT_ONLY", "client-only") :: off)
+        Assert.Equal(0, echoed.ExitCode)
+        Assert.Equal(printed, Encoding.UTF8.GetString echoed.Stdout)
+
+    // BUK_HOST=0 equals running bukc-host directly: stdout, stderr, exit code and output bytes,
+    // over a run case, a fail case and a check case of the corpus and the bsum dogfood program.
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("run/basic-exit.buk")>]
+    [<InlineData("fail/borrow-structure-array-overlap.buk")>]
+    [<InlineData("dogfood/bsum")>]
+    member _.``BUK_HOST=0 output equals running bukc-host directly``(case: string) =
+        let host, client = publishedClient ()
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let manifest =
+            if case.StartsWith("dogfood/", StringComparison.Ordinal) then
+                let manifest = TrackedPackages.copy repository case
+
+                Buk.Compiler.Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+                |> Helpers.get
+                |> ignore
+
+                manifest
+            else
+                let source = File.ReadAllText(Path.Combine(repository, "tests", "corpus", case))
+                Path.Combine(Helpers.tempNamedSourcePackage "test" source, "buk.toml")
+
+        let package = Path.GetDirectoryName manifest
+
+        let build (compiler: string) (label: string) settings =
+            let out = Path.Combine(package, "out-" + label)
+            let cache = Path.Combine(package, "cache-" + label)
+
+            let result =
+                runProcess
+                    compiler
+                    package
+                    [ "build"; manifest; "--out"; out ]
+                    (settings @ [ "BUK_CACHE_DIR", cache; "BUK_CACHE_KEY_DIR", Path.Combine(cache, "key") ])
+
+            let outputs =
+                if Directory.Exists out then
+                    Directory.GetFiles out
+                    |> Array.sort
+                    |> Array.map (fun path -> Path.GetFileName path, File.ReadAllBytes path)
+                else
+                    [||]
+
+            result, outputs
+
+        let direct, directOutputs = build host "direct" []
+        let routed, routedOutputs = build client "client" [ "BUK_HOST", "0" ]
+        Assert.Equal(direct.ExitCode, routed.ExitCode)
+        Assert.Equal<byte[]>(direct.Stdout, routed.Stdout)
+        Assert.Equal<byte[]>(direct.Stderr, routed.Stderr)
+        Assert.Equal(directOutputs.Length, routedOutputs.Length)
+
+        for (leftName, leftBytes), (rightName, rightBytes) in Array.zip directOutputs routedOutputs do
+            Assert.Equal(leftName, rightName)
+            Assert.Equal<byte[]>(leftBytes, rightBytes)

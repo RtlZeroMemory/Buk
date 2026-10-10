@@ -57,7 +57,7 @@ code unit (control characters, non-ASCII) as `?` until native names can be displ
 
 ```powershell
 pwsh ./tools/buk.ps1 build
-$bukc = "src/Buk.Compiler/bin/Release/net10.0/win-x64/bukc.exe"
+$bukc = "src/Buk.Compiler/bin/Release/net10.0/win-x64/bukc-host.exe"
 & $bukc authority grant dogfood/bsum/buk.toml Buk.Std.Kernel Buk.Std.Sys.Arguments Buk.Std.Sys.Console Buk.Std.Sys.Environment Buk.Std.Sys.Files Buk.Std.Sys.Process Buk.Std.Sys.Time
 & $bukc build dogfood/bsum/buk.toml --out <directory>
 ```

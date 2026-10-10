@@ -64,7 +64,7 @@
 # case format, the plan, the case limit, the oracle and the classes.
 # Usage (coordinator): `run -Path tests/borrow-matrix` (the store) and
 # `snapshot -Path <scope> -Output <dir>` build in-process from the checkout's
-# build (`pwsh ./tools/buk.ps1 build` first); `snapshot -Bukc <base>\bukc.exe`
+# build (`pwsh ./tools/buk.ps1 build` first); `snapshot -Bukc <base>\bukc-host.exe`
 # snapshots new cases with a copied base compiler; `compare -Baseline <a>
 # -Output <b>` lists the differences.
 [CmdletBinding()]
@@ -468,7 +468,7 @@ function Invoke-CaseCompiler([string[]] $Arguments, [string] $Directory, [hashta
 function Invoke-ArtifactCompiler([string] $Directory, [string] $Manifest, [string] $Out, [hashtable] $Environment, [Diagnostics.Stopwatch] $Compile) {
     $compilerDirectory = Split-Path -Parent $Bukc
     $literal = { param([string] $Text) '@"' + $Text.Replace('"', '""') + '"' }
-    $references = @(Get-ChildItem -LiteralPath $compilerDirectory -File | Where-Object { $_.Name -match '^(Buk\..*|bukc|LLVMSharp|LLVMSharp.Interop)\.dll$' } | Sort-Object Name -CaseSensitive | ForEach-Object { '#r ' + (& $literal $_.FullName) })
+    $references = @(Get-ChildItem -LiteralPath $compilerDirectory -File | Where-Object { $_.Name -match '^(Buk\..*|bukc-host|LLVMSharp|LLVMSharp.Interop)\.dll$' } | Sort-Object Name -CaseSensitive | ForEach-Object { '#r ' + (& $literal $_.FullName) })
     $driver = Join-Path $RepositoryRoot 'tests/Buk.Tests/BorrowMatrixArtifact.fs'
     $text = ($references + @(('#load ' + (& $literal $driver)), ('let code, output, errors = Buk.Tests.BorrowMatrixArtifact.build {0} {1} {2}' -f (& $literal $Directory), (& $literal $Manifest), (& $literal $Out)), 'System.Console.Out.Write output', 'System.Console.Error.Write errors', 'exit code')) -join "`n"
     $script = Join-Path $Directory 'artifact.fsx'
@@ -637,13 +637,21 @@ function Resolve-Engine {
     return Get-CompilerIdentity 'bukc' (Split-Path -Parent $script:Bukc)
 }
 
-# The compiler a run used: the directory of its assemblies (bukc's for the
+# The assembly of every compiler project under src/, in ordinal project order:
+# Buk.Compiler is bukc-host.dll; the NativeAOT client Buk.Client is no compiler
+# assembly (it references none and never compiles).
+function Get-CompilerAssemblyNames {
+    return @(Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory | Sort-Object Name -CaseSensitive | Where-Object { $_.Name -cne 'Buk.Client' } | ForEach-Object {
+        if ($_.Name -ceq 'Buk.Compiler') { 'bukc-host.dll' } else { "$($_.Name).dll" }
+    })
+}
+
+# The compiler a run used: the directory of its assemblies (bukc-host's for the
 # command-line route, the test assembly's for the in-process engine) and one
-# digest over the assembly of every src/ project (Buk.Compiler is bukc.dll), so
-# a change in any compiler project changes the identity.
+# digest over the assembly of every compiler project, so a change in any
+# compiler project changes the identity.
 function Get-CompilerIdentity([string] $Engine, [string] $Directory) {
-    $lines = foreach ($project in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory | Sort-Object Name -CaseSensitive) {
-        $assembly = if ($project.Name -ceq 'Buk.Compiler') { 'bukc.dll' } else { "$($project.Name).dll" }
+    $lines = foreach ($assembly in Get-CompilerAssemblyNames) {
         $path = Join-Path $Directory $assembly
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "the compiler directory $Directory has no $assembly" }
         "$assembly $((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant())"
@@ -1223,8 +1231,8 @@ function Read-ComparisonSnapshot([string] $File) {
     if (-not $snapshot.engineBinary.path -or $snapshot.engineBinary.sha256 -cnotmatch '\A[0-9a-f]{64}\z') { throw "$File has incomplete engine binary identity" }
     foreach ($name in @('tests/Buk.Tests/BorrowMatrixArtifact.fs', 'tests/Buk.Tests/BorrowMatrixToolTests.fs')) { if ($snapshot.driverSources.$name -cnotmatch '\A[0-9a-f]{64}\z') { throw "$File has incomplete driver identity: $name" } }
     $lines = @($snapshot.compiler.assemblies)
-    if (@($lines | Where-Object { $_ -cnotmatch '\A(?:Buk\.[A-Za-z.]+|bukc)\.dll [0-9a-f]{64}\z' }).Count -or @($lines | Select-Object -Unique).Count -ne $lines.Count) { throw "$File has invalid compiler assemblies" }
-    $required = @(Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory | Sort-Object Name -CaseSensitive | ForEach-Object { if ($_.Name -ceq 'Buk.Compiler') { 'bukc.dll' } else { "$($_.Name).dll" } })
+    if (@($lines | Where-Object { $_ -cnotmatch '\A(?:Buk\.[A-Za-z.]+|bukc-host)\.dll [0-9a-f]{64}\z' }).Count -or @($lines | Select-Object -Unique).Count -ne $lines.Count) { throw "$File has invalid compiler assemblies" }
+    $required = @(Get-CompilerAssemblyNames)
     if ((@($lines | ForEach-Object { ($_ -split ' ')[0] }) -join ',') -cne ($required -join ',')) { throw "$File has an incomplete compiler assembly set" }
     $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
     if ($digest -cne $snapshot.compiler.compilerSha256) { throw "$File compiler digest does not match its assemblies" }
@@ -1423,7 +1431,7 @@ function Test-ClassifySelf([scriptblock] $Check) {
         & $Check 'classify: a run without engine.json is refused' $threw
         $compiler = Join-Path $run 'compiler'
         New-Item -ItemType Directory -Force -Path $compiler | Out-Null
-        foreach ($project in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory) { [IO.File]::WriteAllText((Join-Path $compiler $(if ($project.Name -ceq 'Buk.Compiler') { 'bukc.dll' } else { "$($project.Name).dll" })), $project.Name, $utf8) }
+        foreach ($assembly in Get-CompilerAssemblyNames) { [IO.File]::WriteAllText((Join-Path $compiler $assembly), $assembly, $utf8) }
         [IO.File]::WriteAllText((Join-Path $compiler 'engine.dll'), 'synthetic engine', $utf8)
         Save-ExecutionIdentity $run (Get-CompilerIdentity 'selftest' $compiler)
         [IO.File]::WriteAllText((Join-Path $run 'engine.json'), ([ordered]@{ engine = 'selftest'; compiler = $compiler } | ConvertTo-Json), $utf8)
@@ -1517,7 +1525,7 @@ function Test-ComparisonSelf([scriptblock] $Check) {
     $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-compare-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $run | Out-Null
     try {
-        $assemblies = @(Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory | Sort-Object Name -CaseSensitive | ForEach-Object { $(if ($_.Name -ceq 'Buk.Compiler') { 'bukc.dll' } else { "$($_.Name).dll" }) + ' ' + ('a' * 64) })
+        $assemblies = @(Get-CompilerAssemblyNames | ForEach-Object { $_ + ' ' + ('a' * 64) })
         $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($assemblies -join "`n") + "`n"))).ToLowerInvariant()
         $compiler = [ordered]@{ engine = 'selftest'; compiler = 'synthetic'; commit = ('0' * 40); sourceChanges = $false; compilerSha256 = $digest; assemblies = $assemblies }
         $base = Join-Path $run 'before.json'

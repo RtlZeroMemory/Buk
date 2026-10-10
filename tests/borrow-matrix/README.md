@@ -69,7 +69,7 @@ pwsh ./tools/borrow-matrix.ps1 run -Selection pairs -Twins       # the generated
 pwsh ./tools/borrow-matrix.ps1 run -Selection triples -Twins     # the broad run: C x K x W with every twin (about 5,900 cases)
 pwsh ./tools/borrow-matrix.ps1 run -Selection slice:C=split,U=after   # a fix's acceptance slice
 pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/memory-safety -Output .buk/snap-before
-pwsh ./tools/borrow-matrix.ps1 snapshot -Path <new cases> -Bukc <base>\bukc.exe -Output .buk/snap-base  # a copied base compiler
+pwsh ./tools/borrow-matrix.ps1 snapshot -Path <new cases> -Bukc <base>\bukc-host.exe -Output .buk/snap-base  # a copied base compiler
 pwsh ./tools/borrow-matrix.ps1 compare -Baseline .buk/snap-before/snapshot.json -Output .buk/snap-after/snapshot.json
 pwsh ./tools/borrow-matrix.ps1 selftest                         # no compiler needed
 pwsh ./tools/buk.ps1 test -Filter "Category=BorrowMatrixSample" # the S3 sample, in-process

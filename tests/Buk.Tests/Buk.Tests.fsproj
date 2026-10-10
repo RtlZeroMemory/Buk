@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Buk.Compiler/Buk.Compiler.fsproj" />
+    <ProjectReference Include="../../src/Buk.Client/Buk.Client.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
@@ -141,5 +142,6 @@
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />
     <Compile Include="BorrowMatrixToolTests.fs" />
+    <Compile Include="CompilerClientTests.fs" />
   </ItemGroup>
 </Project>

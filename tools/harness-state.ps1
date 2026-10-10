@@ -2069,7 +2069,7 @@ function Test-TestEvidenceFixture {
     # and Test-CompilerFixture runs a real suite under -WithCompiler).
     $runStorage = $assembly; $duringRun = $null
     function Ensure-ReleaseBuild { }
-    $userCompiler = Join-Path $script:RepositoryRoot '.buk/compiler/fixture/bukc'
+    $userCompiler = Join-Path $script:RepositoryRoot '.buk/compiler/fixture/bukc-host'
     function Get-BukCompilerPath { return $userCompiler }
     function Get-TestRunIdentity { return [ordered]@{ tracked = 'tracked'; build = 'build'; testOutput = 'output' } }
     function Invoke-Dotnet([string[]] $Arguments, [string] $Reason) {

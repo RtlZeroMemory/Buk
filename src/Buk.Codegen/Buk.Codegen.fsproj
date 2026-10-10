@@ -3,7 +3,7 @@
     <ProjectReference Include="..\Buk.Mir\Buk.Mir.fsproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="bukc" />
+    <InternalsVisibleTo Include="bukc-host" />
     <InternalsVisibleTo Include="Buk.Tests" />
   </ItemGroup>
   <ItemGroup>

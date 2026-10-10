@@ -169,22 +169,22 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`,
 
 | # | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| H.1 | `PathMap` in `Directory.Build.props` for every compiler assembly | open | | |
-| H.2 | Nothing reads source paths at run time | open | | |
-| H.3 | Two checkouts of different path lengths: identical MVIDs of all 8 assemblies | open | | |
-| H.4 | Equal `CompilerBuildIdentity` value | open | | |
-| H.5 | Equal IL image bytes | open | | |
-| H.6 | Equal R2R image bytes (or report why not) | open | | |
-| H.7 | HS5 tests still hold (`compiler assemblies embed no source revision`, harness) | open | | |
-| H.8 | Regression that fails before: no checkout path in CodeView/PDB documents | open | | |
-| H.9 | Decision-log row HS6; HS3/HS5 and validation-policy path wording updated | open | | |
+| H.1 | `PathMap` in `Directory.Build.props` for every compiler assembly | done | `ccc54f30`; CodeView paths read `/_//src/<project>/obj/...pdb` in both checkouts | maps the root to `/_/` |
+| H.2 | Nothing reads source paths at run time | done | `git grep "__SOURCE_DIRECTORY__\|__SOURCE_FILE__\|CallerFilePath" -- src`: no match | fsc match-failure nodes did embed paths: see H.8 |
+| H.3 | Two checkouts of different path lengths: identical MVIDs of all 8 assemblies | done | checkouts of `1018e9cd` at 35 and 76 characters (`perf-s2-client-exp`, `perf-s2-client-exp-with-a-much-longer-checkout-path-for-hs6`), `build -UserCompiler` each: all 8 MVIDs equal | at `ccc54f30` Buk.Semantics/Buk.Mir differed (match-failure strings, fixed by R32) |
+| H.4 | Equal `CompilerBuildIdentity` value | done | same run: identity sha256 `6f34c44d785ec188...` in both | MVIDs + deps.json hash |
+| H.5 | Equal IL image bytes | skipped-ruling(R35) | same run: IL `.dll` bytes differ only by 80 bytes of CodeView zero padding plus shifted debug offsets; fsc sizes the CodeView record by the unmapped PDB path; probe: `DebugType=embedded` still differs, only `DebugType=none` is equal | consequence: IL development builds do not share store entries across checkouts; recorded in decision row HS6 |
+| H.6 | Equal R2R image bytes (or report why not) | done | same run: every file of the published image equal | the image without the client (proof ran before the client landed) |
+| H.7 | HS5 tests still hold (`compiler assemblies embed no source revision`, harness) | implemented-unverified | `CompilerCliTests` HS5 test passed in TRX `3aceb6ce` (2/2) and `6c40a587` | harness-test and the corpus run for the R32 rewrites still to run |
+| H.8 | Regression that fails before: no checkout path in CodeView/PDB documents or IL user strings | done | `CompilerCliTests.compiler assemblies embed no checkout path`: failed at parent props (TRX `01fae072`), failed before R32 rewrites on the IL user string (TRX `2cf480dc`), passed after (TRX `3aceb6ce`; focused HIR/borrow/parity set 1111/1111, TRX `6c40a587`) | R32 rewrites: `1018e9cd` (equivalence in the commit message) |
+| H.9 | Decision-log row HS6; HS3/HS5 and validation-policy path wording updated | done | `ccc54f30`, `06c7b70f` (R35 residual) | |
 | H.10 | Experiment worktrees removed | open | | |
 
 ## T2.7(c) Client
 
 | # | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| C.P | Price: NativeAOT console in the pinned SDK, nuget.org only, locked restore; linker; reported to `main` | open | | KILL: managed `bukc` acts as both |
+| C.P | Price: NativeAOT console in the pinned SDK, nuget.org only, locked restore; linker; reported to `main` | done | experiment in `perf-s2-client-exp`: implicit ILCompiler 10.0.11 (both host RIDs in one lock), publish 9.4 s, 0 warnings, 3.25 MB, MSVC 14.51; client+child +45 ms over the child (median 86.7 vs 41.3 ms, N=20, indicative); crash code passes through | KILL not hit; vcvarsall fails under the 18,395-character PATH (publish uses a fixed PATH); F# unions/records root FSharp.Core printf under AOT, so the client uses classes and options only |
 | C.1 | `src/Buk.Client` (no `Buk.*` reference), solution, architecture ledger, lock file | open | | |
 | C.2 | Published as `bukc.exe` beside the compiler image; compiler assembly `bukc-host` | open | | |
 | C.3 | Every reference to the compiler image file name updated; `git grep` proof before/after | open | | |
