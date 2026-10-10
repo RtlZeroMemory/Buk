@@ -232,7 +232,7 @@ type MirVerifierTests() =
             functions
 
         let every = materialize AllApplications
-        let reachable = materialize (ReachableApplications(roots, targets))
+        let reachable = materialize (ReachableApplications(lazy roots, targets))
 
         let byId =
             every

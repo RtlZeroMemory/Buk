@@ -164,22 +164,10 @@ module internal MirVerification =
 
             let generatedBodies = HashSet<FunctionId * BodyId>()
 
-            let cleanupTargets =
-                body.ImportedFunctions
-                |> List.choose (fun function' ->
-                    if function'.IsCleanup then
-                        function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
-                    else
-                        None)
-                |> List.groupBy fst
-                |> List.map (fun (owner, values) -> owner, List.map snd values)
-                |> Map.ofList
-
             // A body's targets are a pure function of that body; verification asks for
             // the same caller repeatedly (once per generated application's evidence).
             let functionTargets =
-                let targetsOf =
-                    MirFacts.functionFunctionTargets checkWork effectiveTypeDefinitions cleanupTargets
+                let targetsOf = reachabilityTargets checkWork effectiveTypeDefinitions body
 
                 let known = Dictionary<MirFunction, FunctionId list>(HashIdentity.Reference)
 
@@ -199,39 +187,8 @@ module internal MirVerification =
                     // short-circuited away. Retain its metadata, but materialize and
                     // verify a symbolic body only when an executable/metadata edge
                     // needs it.
-                    let originals = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
                     let targets = functionTargets
-
-                    let concreteIds =
-                        body.FunctionApplications
-                        |> List.filter _.Concrete
-                        |> List.map _.FunctionId
-                        |> Set.ofList
-
-                    let roots =
-                        [ yield! originals |> List.collect targets
-                          yield! concreteIds
-                          yield! body.MainFunctionId |> Option.toList
-                          yield!
-                              body.EntryFailureReports
-                              |> Map.toList
-                              |> List.collect (fun (_, plan) ->
-                                  Option.toList plan.Reporter @ Option.toList plan.Cleanup)
-                          yield! body.CExports |> List.map fst
-                          yield!
-                              body.Conformances
-                              |> List.collect _.MethodBindings
-                              |> List.collect (fun { Slot = slot; Target = target } -> [ slot; target ])
-                          yield! body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId
-                          yield!
-                              body.ImportedFunctions
-                              |> List.collect (fun function' ->
-                                  function'.TakeFailureDispositions
-                                  |> List.collect snd
-                                  |> List.choose (function
-                                      | Discharged target
-                                      | Committed target -> Some target
-                                      | _ -> None)) ]
+                    let roots = lazy (reachabilityRoots targets body)
 
                     let applications, internedApplications, _, _ =
                         materializeFunctionsWithWork

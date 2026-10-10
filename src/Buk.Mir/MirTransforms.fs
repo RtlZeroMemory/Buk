@@ -1197,13 +1197,24 @@ module internal MirTransforms =
         let materialized =
             materializedApplicationsWithWork checkWork builtins constantFailures true generic
 
+        // Instantiation materializes only the applications SemanticGeneric verification
+        // reaches (MirVerification): the same roots, read over the body's own and
+        // materialized type definitions (T3.4(c)).
+        let targets =
+            reachabilityTargets
+                checkWork
+                (generic.Types @ materialized.Types
+                 |> List.map (fun definition -> definition.TypeId, definition)
+                 |> Map.ofList)
+                generic
+
         let functions, internedTypeApplications, internedStructuralTypes, context =
             materializeExtendedFunctionsWithWork
                 checkWork
                 builtins
                 constantFailures
                 true
-                AllApplications
+                (ReachableApplications(lazy (reachabilityRoots targets generic), targets))
                 materialized
                 generic
 
