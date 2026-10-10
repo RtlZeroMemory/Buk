@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// PERF-VERIFY-001 T3.3: a deferred thunk is the last reader of a scratch List (`notes`). The reclaim plan keeps the
+// storage live until the thunk runs at the exit (return in Work, the unwinding fail in Fails), so the
+// storage is reclaimed after the deferred read on both exits and the program is accepted.
+module Main;
+union E { Bad }
+func Hd(s: Span[u32]): i32 { return match s.GetChecked(0) { .Some(v) if v == 7 => 21, _ => 1, }; }
+func Work(change seen: i32, in storage: Allocator) { var notes = List[u32].Create(4) catch { _ => panic, }; notes.AddReserved(7); defer { seen = Hd(notes.AsSpan()); } }
+func Fails(change seen: i32, in storage: Allocator): i32 fails E { var notes = List[u32].Create(4) catch { _ => panic, }; notes.AddReserved(7); defer { seen = Hd(notes.AsSpan()); } fail E.Bad; }
+export func Main(in storage: Allocator): i32 { var a: i32 = 0; Work(change a); var b: i32 = 0; let r = Fails(change b) catch { _ => 0, }; return a + b + r; }

@@ -2497,6 +2497,66 @@ module internal BorrowAccesses =
                 else
                     Map.empty
 
+    // PERF-VERIFY-001 R23, R29: the locals the planned cleanup executions and storage reclaims
+    // of a body before Primitive read, in the coordinates of that body, for MirAsync.plan's
+    // await liveness. `exitUses[(b, Some s)]`: read on the edge b -> s (a goto edge's end
+    // reclaims, a branch edge's reclaims); `exitUses[(b, None)]`: read when the function exits
+    // through b's terminator (the unwinding executions before a fail or panic, the end
+    // reclaims of a return, fail or panic). `pointUses[(b, i)]`: read immediately before
+    // position i (the executions of the `MirRunCleanups` at i, the reclaims before
+    // instruction i). An execution reads the locals its Primitive call form loads; a reclaim
+    // reads its place's root. A body with no planned event gives two empty maps.
+    let internal plannedUses
+        (program: BoundaryLoanProgram)
+        (facts: PlannedEventFacts)
+        : MirFunction -> Map<BlockId * BlockId option, Set<LocalId>> * Map<BlockId * int, Set<LocalId>> =
+        fun function' ->
+            let executions, reclaims = plannedEvents program facts function'
+
+            let add key locals uses =
+                if Set.isEmpty locals then
+                    uses
+                else
+                    uses
+                    |> Map.change key (function
+                        | Some known -> Some(Set.union known locals)
+                        | None -> Some locals)
+
+            let roots (places: MirRollbackPlace list) = places |> List.map _.Root |> Set.ofList
+
+            let blocks =
+                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+            let exitUses, pointUses =
+                executions
+                |> Map.fold
+                    (fun (exitUses, pointUses) (blockId, index) values ->
+                        let read =
+                            values |> List.map (MirReclaimPlan.valueReads facts.CheckWork) |> Set.unionMany
+
+                        if index = blocks[blockId].Instructions.Length then
+                            add (blockId, None) read exitUses, pointUses
+                        else
+                            exitUses, add (blockId, index) read pointUses)
+                    (Map.empty, Map.empty)
+
+            reclaims
+            |> Map.fold
+                (fun (exitUses, pointUses) (blockId, site) places ->
+                    let read = roots places
+
+                    // End reclaims are planned at exits (no successor) and goto edges (one); edge
+                    // reclaims at branches, whose successors are the yes and the no target.
+                    let successors = MirTerminator.blockSuccessors blocks[blockId].Terminator
+
+                    match site with
+                    | MirReclaimPlan.ReclaimSite.Before index -> exitUses, add (blockId, index) read pointUses
+                    | MirReclaimPlan.ReclaimSite.AtEnd ->
+                        add (blockId, List.tryExactlyOne successors) read exitUses, pointUses
+                    | MirReclaimPlan.ReclaimSite.OnBranch taken ->
+                        add (blockId, Some successors[if taken then 0 else 1]) read exitUses, pointUses)
+                (exitUses, pointUses)
+
     // PERF-VERIFY-001 T3.2, T3.3 (rulings R29, R31, R32, R39): a body before Primitive still
     // registers its cleanups and has no storage reclaims, so every borrow stage sees each
     // execution MirDeferPlan plans, in the form Primitive MIR evaluates it (MirDeferPlan.callForm,

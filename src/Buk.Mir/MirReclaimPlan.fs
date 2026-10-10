@@ -182,13 +182,16 @@ module internal MirReclaimPlan =
     // successor's live-in changed (one charge per block visit). The transfer is monotone and
     // every live-in starts empty, so any such fair iteration reaches the one least fixpoint. One
     // backward sweep per block then records the live set after every scope end.
-    let private scopeEndLiveness checkWork (planned: BlockId -> int -> MirValue list) (function': MirFunction) =
-        let rec reads (value: MirValue) =
-            checkWork ()
+    /// The locals a value reads (every `MirLoadLocal` in it).
+    let rec valueReads checkWork (value: MirValue) =
+        checkWork ()
 
-            match value.Kind with
-            | MirLoadLocal local -> Set.singleton local
-            | _ -> MirValue.children value |> List.map reads |> Set.unionMany
+        match value.Kind with
+        | MirLoadLocal local -> Set.singleton local
+        | _ -> MirValue.children value |> List.map (valueReads checkWork) |> Set.unionMany
+
+    let private scopeEndLiveness checkWork (planned: BlockId -> int -> MirValue list) (function': MirFunction) =
+        let reads = valueReads checkWork
 
         let readBefore live (declared: LocalId option, read: Set<LocalId>) =
             let live =

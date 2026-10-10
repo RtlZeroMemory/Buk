@@ -287,7 +287,7 @@ module internal FactProducerGateAllowlist =
               "borrowedLocals/localTypes", 1, selects
               "borrowedLocals/stores", 1, selects
               "retirements/visit", 1, delegates
-              "scopeEndLiveness/reads", 1, delegates
+              "valueReads", 1, delegates
               "terminatorEdges", 1, absent
               "instructionReclaims", 1, absent
               "terminatorReclaims", 1, absent

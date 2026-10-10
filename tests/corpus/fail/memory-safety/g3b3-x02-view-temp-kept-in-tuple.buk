@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM354
+// expect-error: SEM202 @ 10:48
 // Twin of tests/borrow-matrix/g3b3/x02-view-temp-kept-in-tuple.buk.
 // G3b-3 boundary: a view of a temporary stored in a tuple that a let keeps outlives the statement.
 module Main;

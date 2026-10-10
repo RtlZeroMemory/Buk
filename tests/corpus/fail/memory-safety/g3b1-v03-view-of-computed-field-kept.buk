@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM354
+// expect-error: SEM202 @ 12:48
 // Twin of tests/borrow-matrix/g3b1/v03-view-of-computed-field-kept.buk.
 // G3b-1 boundary: a view of a field of a computed aggregate kept past its statement is SEM354.
 module Main;

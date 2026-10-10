@@ -5,8 +5,9 @@
 // What it does:
 // Checks that SemanticGeneric admission alone rejects each defer and reclaim program that only a
 // later verifier rejected at the base (ruling R16), with the IDs and positions of its corpus
-// header, and that each plan is the same on the SemanticGeneric and Specialized bodies of every
-// emitted unit (ruling R10, R29).
+// header, that each plan is the same on the SemanticGeneric and Specialized bodies of every
+// emitted unit (ruling R10, R29), and that the planned uses await liveness reads name the locals
+// the planned executions and reclaims read at their sites (ruling R23).
 // Why and how:
 // Production verifies MIR once, at SemanticGeneric (VC1), only after these facts exist there. A
 // case is compiled as the corpus runner compiles it; its lowered SemanticGeneric body is admitted
@@ -438,6 +439,8 @@ module internal PlanEquality =
 type PlanEqualityTests() =
     static member Cases: obj array seq =
         Seq.append (PrimitiveParity.golden "t3-2" |> Map.keys) (PrimitiveParity.golden "t3-3" |> Map.keys)
+        // New with T3.3: a deferred thunk is the last reader of a scratch owner.
+        |> Seq.append [ "run/memory-safety/defer-reads-scratch-until-exit.buk" ]
         |> Seq.distinct
         |> Seq.map (fun path -> [| box path |])
 
@@ -454,3 +457,200 @@ type PlanEqualityTests() =
         match PlanEquality.primitiveDifferences path with
         | [] -> ()
         | differences -> failwithf "%s: %A" path differences
+
+// PlannedUses checks the R23 producer (BorrowAccesses.plannedUses): the locals the planned
+// cleanup executions and storage reclaims of a SemanticGeneric body read, in the coordinates
+// MirAsync.plan's await liveness takes.
+module internal PlannedUses =
+    // The boundary-loan program of a SemanticGeneric body (BorrowModel.boundaryLoanProgram) over
+    // the catalog of `catalog` (the Instantiated body: applied types, as SemanticGeneric
+    // verification's effective catalog holds them).
+    let private program builtins (catalog: UncheckedMir) states =
+        let definitions =
+            catalog.Types |> List.map (fun row -> row.TypeId, row) |> Map.ofList
+
+        let arrays =
+            catalog.FixedArrays |> List.map (fun row -> row.TypeId, row) |> Map.ofList
+
+        BorrowModel.boundaryLoanProgram
+            SemanticGeneric
+            ignore
+            (MirFacts.functionStructures ())
+            builtins
+            (catalog.TypeConstructors |> List.map (fun row -> row.TypeId, row) |> Map.ofList)
+            (catalog.TypeApplications |> List.map (fun row -> row.TypeId, row) |> Map.ofList)
+            definitions
+            arrays
+            (MirFacts.createCrossingFacts builtins definitions arrays)
+            (catalog.Functions |> List.map (fun row -> row.FunctionId, row) |> Map.ofList)
+            (MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) catalog catalog.Functions)
+            (catalog.ImportedFunctions
+             |> List.map (fun row -> row.FunctionId, row)
+             |> Map.ofList)
+            (catalog.Interfaces
+             |> List.collect (fun row ->
+                 row.Methods
+                 |> List.map (fun method' -> method'.FunctionId, (row.InterfaceId, row, method')))
+             |> Map.ofList)
+            (MirFacts.conformanceIndex catalog.Conformances)
+            states
+            (Set.ofList catalog.SourceLocals)
+            (Set.ofList catalog.SourcePatternLocals)
+            catalog.FunctionApplications
+            (catalog.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+            (MirFacts.genericParameterTypes catalog)
+            (MirFacts.copyBoundTypes catalog)
+            Map.empty
+
+    /// Every non-generic SemanticGeneric function of corpus case `path` by its source name,
+    /// with its planned uses (exit uses, point uses) and its reclaim plan.
+    let ofCase path =
+        PrimitiveParity.caseSession "plans-uses" path (fun session ->
+            let builtins = Helpers.builtins (Helpers.semanticContext ())
+            let hir = session.Hir() |> Helpers.get
+
+            let produced =
+                MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)
+
+            let instantiated =
+                MirTransforms.instantiateWithWork ignore builtins produced.Body
+                |> function
+                    | Ok body -> body
+                    | Error problem -> failwithf "%s: %s" path problem
+
+            let program = program builtins instantiated produced.States
+
+            let facts =
+                program.PlannedEvents
+                |> Option.defaultWith (fun () -> failwith "a SemanticGeneric program plans events")
+
+            let uses = BorrowAccesses.plannedUses program facts
+
+            let names =
+                (Buk.Semantics.Hir.value hir).Bodies
+                |> List.map (fun (row: Buk.Semantics.HirBody) -> row.FunctionId, row.Name)
+                |> Map.ofList
+
+            produced.Body.Functions
+            |> List.choose (fun function' ->
+                Map.tryFind function'.FunctionId names
+                |> Option.map (fun name ->
+                    name, (function', uses function', PlanEquality.reclaimPlan builtins instantiated function')))
+            |> Map.ofList)
+
+    /// The blocks of `function'` whose terminator satisfies `exits`.
+    let blocksEnding exits (function': MirFunction) =
+        function'.Blocks
+        |> List.filter (fun block -> block.Terminator |> Option.exists exits)
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "MirPlans")>]
+type PlannedUsesTests() =
+    [<Fact>]
+    member _.``a deferred read keeps its storage live to the exit and both are planned uses``() =
+        let cases =
+            PlannedUses.ofCase "run/memory-safety/defer-reads-scratch-until-exit.buk"
+
+        let exits =
+            function
+            | MirReturn _
+            | MirFail _ -> true
+            | _ -> false
+
+        for name in [ "Work"; "Fails" ] do
+            let function', (exitUses, pointUses), reclaims = cases[name]
+
+            // The scratch List is the one owner reclaimed, and only where the function exits
+            // (after the deferred read), never before an instruction.
+            let roots = reclaims |> Map.values |> Seq.concat |> Seq.map _.Root |> Set.ofSeq
+
+            Assert.True(roots.Count = 1, $"{name}: reclaimed owners {roots}")
+            let scratch = Seq.exactlyOne roots
+
+            for KeyValue((_, site), _) in reclaims do
+                Assert.Equal(MirReclaimPlan.ReclaimSite.AtEnd, site)
+
+            // The exit reclaim reads the owner when the function leaves through its exit.
+            Assert.True(
+                PlannedUses.blocksEnding exits function'
+                |> List.exists (fun block ->
+                    Map.tryFind (block.Id, None) exitUses
+                    |> Option.exists (fun read -> read.Contains scratch)),
+                $"{name}: no exit use of the reclaimed owner: {exitUses}"
+            )
+
+            for KeyValue((blockId, index), read) in pointUses do
+                let block = function'.Blocks |> List.find (fun block -> block.Id = blockId)
+                Assert.InRange(index, 0, block.Instructions.Length)
+                Assert.False(read.IsEmpty)
+
+            match name with
+            | "Work" ->
+                // The defer runs at the return's `MirRunCleanups`: the thunk's call reads the
+                // scratch List immediately before that instruction.
+                let runSites =
+                    [ for block in function'.Blocks do
+                          for index, instruction in List.indexed block.Instructions do
+                              match instruction with
+                              | MirRunCleanups(_ :: _) -> yield block.Id, index
+                              | _ -> () ]
+
+                Assert.True(
+                    runSites
+                    |> List.exists (fun site ->
+                        Map.tryFind site pointUses |> Option.exists (fun read -> read.Contains scratch)),
+                    $"Work: no point use of the deferred read at {runSites}: {pointUses}"
+                )
+            | _ ->
+                // The defer runs while unwinding at the fail: an exit use of that block.
+                let failing =
+                    PlannedUses.blocksEnding
+                        (function
+                        | MirFail _ -> true
+                        | _ -> false)
+                        function'
+
+                Assert.NotEmpty(failing)
+
+                for block in failing do
+                    Assert.True(
+                        Map.tryFind (block.Id, None) exitUses
+                        |> Option.exists (fun read -> read.Contains scratch),
+                        $"Fails: no exit use at the unwinding fail: {exitUses}"
+                    )
+
+    [<Fact>]
+    member _.``every planned reclaim is the use its site names``() =
+        // Exit, goto-edge and branch-edge reclaims (edge-reclaim run cases).
+        let directory = Path.Combine(Corpus.directory (), "run", "edge-reclaim")
+        let mutable edges = 0
+
+        for file in Directory.GetFiles(directory, "*.buk") |> Array.sort do
+            let path = "run/edge-reclaim/" + Path.GetFileName file
+
+            for KeyValue(name, (function': MirFunction, (exitUses, pointUses), reclaims)) in PlannedUses.ofCase path do
+                let blocks =
+                    function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+                for KeyValue((blockId, site), places) in reclaims do
+                    let read =
+                        match site, blocks[blockId].Terminator with
+                        | MirReclaimPlan.ReclaimSite.Before index, _ -> Map.tryFind (blockId, index) pointUses
+                        | MirReclaimPlan.ReclaimSite.AtEnd, Some(MirGoto target) ->
+                            edges <- edges + 1
+                            Map.tryFind (blockId, Some target) exitUses
+                        | MirReclaimPlan.ReclaimSite.AtEnd, _ -> Map.tryFind (blockId, None) exitUses
+                        | MirReclaimPlan.ReclaimSite.OnBranch taken, Some(MirBranch(_, yes, no)) ->
+                            edges <- edges + 1
+                            Map.tryFind (blockId, Some(if taken then yes else no)) exitUses
+                        | MirReclaimPlan.ReclaimSite.OnBranch _, _ ->
+                            failwithf "%s %s: a branch-edge reclaim off a branch" path name
+                        |> Option.defaultValue Set.empty
+
+                    for place in places do
+                        Assert.True(
+                            read.Contains place.Root,
+                            $"{path} {name}: the reclaim of {place.Root} at {site} is no use"
+                        )
+
+        Assert.True(edges > 0, "no edge reclaim in run/edge-reclaim")
