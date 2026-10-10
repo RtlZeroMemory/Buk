@@ -14,12 +14,42 @@ namespace Buk.Tests
 open System
 open System.Diagnostics
 open System.IO
+open System.Runtime.InteropServices
 open System.Threading
+open Microsoft.Win32.SafeHandles
 open Buk.Base
 open Buk.Codegen
 open Buk.Compiler
 open Buk.Project
 open Xunit
+
+// The hostile writer's tool: user mode restores every FILE_BASIC_INFO time of a file it can write.
+module private BasicTimes =
+    [<Struct; StructLayout(LayoutKind.Sequential)>]
+    type Info =
+        { Creation: int64
+          LastAccess: int64
+          LastWrite: int64
+          Change: int64
+          Attributes: uint32
+          Padding: uint32 }
+
+    [<DllImport("kernel32.dll", SetLastError = true)>]
+    extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int informationClass, Info& information, uint32 size)
+
+    [<DllImport("kernel32.dll", SetLastError = true)>]
+    extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, Info& information, uint32 size)
+
+    let private basicClass = 0
+
+    let read (stream: FileStream) =
+        let mutable info = Unchecked.defaultof<Info>
+        Assert.True(GetFileInformationByHandleEx(stream.SafeFileHandle, basicClass, &info, 40u))
+        info
+
+    let write (stream: FileStream) (times: Info) =
+        let mutable info = times
+        Assert.True(SetFileInformationByHandle(stream.SafeFileHandle, basicClass, &info, 40u))
 
 [<Trait("Slice", "native")>]
 type ToolchainFileLeaseTests() =
@@ -102,6 +132,101 @@ type ToolchainFileLeaseTests() =
         Assert.NotEqual(original, ToolchainFileLease.identity path)
         Assert.Equal(ContentHash.ofBytes [| 7uy; 7uy |], ToolchainFileLease.identity path)
         Assert.Equal(2, ToolchainFileLease.hashCount path)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an in-place write that restores every timestamp still rehashes``() =
+        // Windows user mode can restore the change time too (SetFileInformationByHandle), so only
+        // the file's update sequence number records this write (decision LK1a).
+        if OperatingSystem.IsWindows() then
+            let path = file "restored.exe" [| 1uy; 1uy; 1uy; 1uy |]
+            let old = DateTime.UtcNow.AddHours(-1.0).ToFileTimeUtc()
+
+            let times =
+                do
+                    use stream =
+                        new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+
+                    BasicTimes.write
+                        stream
+                        { BasicTimes.read stream with
+                            LastWrite = old
+                            Change = old }
+
+                use stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+                BasicTimes.read stream
+
+            settle ()
+            Assert.Equal(ContentHash.ofBytes [| 1uy; 1uy; 1uy; 1uy |], ToolchainFileLease.identity path)
+
+            do
+                use writer =
+                    new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+
+                writer.Write([| 9uy; 9uy; 9uy; 9uy |], 0, 4)
+                writer.Flush()
+                BasicTimes.write writer times
+
+            do
+                use reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+                let after = BasicTimes.read reader
+                // Size, file ID, last-write and change time are all as they were.
+                Assert.Equal(times.LastWrite, after.LastWrite)
+                Assert.Equal(times.Change, after.Change)
+                Assert.Equal(4L, reader.Length)
+
+            Assert.Equal(ContentHash.ofBytes [| 9uy; 9uy; 9uy; 9uy |], ToolchainFileLease.identity path)
+            Assert.Equal(2, ToolchainFileLease.hashCount path)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a Windows volume without a change journal gives no tuple``() =
+        let facts sequence =
+            ToolchainFileLease.windowsTupleOf 7UL 11UL 0UL 4L 100L 200L sequence
+
+        // No USN (FSCTL_READ_FILE_USN_DATA failed) or USN 0 (journal inactive): hash every use.
+        Assert.True((facts None).IsNone)
+        Assert.True((facts (Some 0L)).IsNone)
+        Assert.True((ToolchainFileLease.windowsTupleOf 7UL 0UL 0UL 4L 100L 200L (Some 5L)).IsNone)
+        Assert.True((facts (Some 5L)).IsSome)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``every Windows tuple component alone distinguishes a file``() =
+        let tuple volume low high size lastWrite change sequence =
+            ToolchainFileLease.windowsTupleOf volume low high size lastWrite change (Some sequence)
+            |> Option.get
+
+        let baseline = tuple 7UL 11UL 13UL 4L 100L 200L 300L
+        Assert.Equal(baseline, tuple 7UL 11UL 13UL 4L 100L 200L 300L)
+        // A replacement with equal size, times and sequence differs by its file ID alone.
+        Assert.NotEqual(baseline, tuple 7UL 12UL 13UL 4L 100L 200L 300L)
+        Assert.NotEqual(baseline, tuple 7UL 11UL 14UL 4L 100L 200L 300L)
+        Assert.NotEqual(baseline, tuple 8UL 11UL 13UL 4L 100L 200L 300L)
+        Assert.NotEqual(baseline, tuple 7UL 11UL 13UL 5L 100L 200L 300L)
+        Assert.NotEqual(baseline, tuple 7UL 11UL 13UL 4L 101L 200L 300L)
+        Assert.NotEqual(baseline, tuple 7UL 11UL 13UL 4L 100L 201L 300L)
+        // An in-place write with every timestamp restored differs by its sequence number alone.
+        Assert.NotEqual(baseline, tuple 7UL 11UL 13UL 4L 100L 200L 301L)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a failed linker lookup is retried and a found one is reused``() =
+        let cache =
+            Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal)
+
+        let mutable lookups = 0
+
+        let locate result () =
+            lookups <- lookups + 1
+            result
+
+        Assert.Equal(None, CompilationHost.memoizedLinker cache "/usr/bin" (locate None))
+
+        Assert.Equal(
+            Some "/usr/bin/clang",
+            CompilationHost.memoizedLinker cache "/usr/bin" (locate (Some "/usr/bin/clang"))
+        )
+
+        Assert.Equal(Some "/usr/bin/clang", CompilationHost.memoizedLinker cache "/usr/bin" (locate None))
+        Assert.Equal(None, CompilationHost.memoizedLinker cache "/opt/bin" (locate None))
+        Assert.Equal(3, lookups)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``a write inside the racy window of its hashing is never trusted``() =

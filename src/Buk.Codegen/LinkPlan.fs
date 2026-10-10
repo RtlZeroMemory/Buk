@@ -243,8 +243,8 @@ module LinkPlan =
             order
             runtime
 
-    // Native compilation already captured these bytes for its snapshot. Reuse
-    // that observation; verify still reads the selected file before launch.
+    // Native compilation already captured the toolchain observation for its snapshot. Reuse
+    // it; verify still revalidates the selected file's identity through the lease before launch.
     let internal createManyWithNativeForToolchain
         observation
         resolved

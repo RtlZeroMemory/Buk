@@ -148,9 +148,20 @@ module internal CompilationHost =
             | :? NotSupportedException
             | :? PathTooLongException -> None)
 
-    // `which` runs once per PATH value in a process; Windows resolves the fixed name directly.
+    // `which` runs once per PATH value in a process once it finds clang; Windows resolves the fixed
+    // name directly. A failed lookup is not remembered, so clang installed later is found.
     let private linuxLinkers =
-        Collections.Concurrent.ConcurrentDictionary<string, string option>(StringComparer.Ordinal)
+        Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal)
+
+    /// The linker found for `searchPath`: the cached one, else `locate ()`, cached only when found.
+    let internal memoizedLinker
+        (cache: Collections.Concurrent.ConcurrentDictionary<string, string>)
+        (searchPath: string)
+        (locate: unit -> string option)
+        =
+        match cache.TryGetValue searchPath with
+        | true, linker -> Some linker
+        | false, _ -> locate () |> Option.map (fun linker -> cache.GetOrAdd(searchPath, linker))
 
     let private discoverLinker () =
         if OperatingSystem.IsWindows() then
@@ -161,17 +172,14 @@ module internal CompilationHost =
                 |> Option.ofObj
                 |> Option.defaultValue ""
 
-            linuxLinkers.GetOrAdd(
-                searchPath,
-                fun _ ->
-                    let located = ChildProcess.run (ProcessStartInfo("which", "clang"))
+            memoizedLinker linuxLinkers searchPath (fun () ->
+                let located = ChildProcess.run (ProcessStartInfo("which", "clang"))
 
-                    if located.ExitCode = 0 then
-                        located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
-                        |> Array.tryHead
-                    else
-                        None
-            )
+                if located.ExitCode = 0 then
+                    located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+                    |> Array.tryHead
+                else
+                    None)
 
     let findLinker () = discoverLinker ()
 

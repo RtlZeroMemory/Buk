@@ -1,20 +1,25 @@
 // What this file is:
-// ToolchainFileLease, the one owner of toolchain and native link file identities (decision LK1).
+// ToolchainFileLease, the one owner of toolchain and native link file identities (decisions LK1,
+// LK1a).
 // What it does:
 // Hashes a file (SHA-256) once and returns that recorded hash while the file's identity tuple is
-// unchanged: volume serial, 128-bit file ID (Linux: device and inode), size, last-write and change
-// time, read from the open handle. Any difference rehashes. A link scope keeps a read-share handle
-// on every file it observed until it is disposed, so none of them can be written, renamed or
-// deleted while the linker runs; no handle outlives its scope. Concurrent observations of one
-// path are serialized, so concurrent first uses hash a file once.
+// unchanged, read from the open handle. Windows: volume serial, 128-bit file ID, size, last-write
+// and change time, and the file's update sequence number (USN). Linux: device, inode, size, mtime
+// and ctime. Any difference rehashes. A link scope keeps a read-share handle on every file it
+// observed until it is disposed; on Windows sharing rules then deny writing, renaming and deleting
+// it while the linker runs (Linux locks are advisory, so there the tuple check before launch is the
+// guard). No handle outlives its scope. Concurrent observations of one path are serialized, so
+// concurrent first uses hash a file once.
 // Why and how:
-// A native build hashed the 69 MB linker and the system import libraries twice per build. LK1
-// trusts timestamps only to revalidate an already hashed file: the tuple comes from the same open
-// handle that is hashed or held, so a replaced file shows a new file ID and an in-place write a new
-// change time. A file whose timestamps fall within RacyWindow of its own hashing is hashed again on
-// its next use, because a coarse file-system clock could hide a same-size write in the same tick.
-// Alternate-stream paths, remote or unknown volumes and other hosts have no tuple and are hashed on
-// every use. Records live for the process; the table holds one small entry per observed path.
+// A native build hashed the 69 MB linker and the system import libraries twice per build. The
+// tuple must change on any write an unprivileged writer can make: a replaced file shows a new file
+// ID; an in-place write shows a new change time on Linux (ctime needs root to set) and a new USN on
+// Windows, where user mode can restore every timestamp but not the USN. A Windows volume without an
+// active change journal yields no USN, so its files have no tuple and are hashed on every use. A
+// file whose timestamps fall within RacyWindow of its own hashing is hashed again on its next use,
+// because a coarse file-system clock could hide a same-size write in the same tick. Alternate-stream
+// paths, remote or unknown volumes and other hosts have no tuple either. Records live for the
+// process; the table holds one small entry per observed path.
 namespace Buk.Compiler
 
 open System
@@ -36,7 +41,10 @@ module internal ToolchainFileLease =
           Size: int64
           // UTC DateTime ticks on every host.
           LastWrite: int64
-          Change: int64 }
+          Change: int64
+          // Windows: the file's update sequence number, which only the file system advances (on
+          // every journaled change, including a timestamp restore). Linux: 0; ctime needs root.
+          Sequence: int64 }
 
     // FILE_ID_INFO: the volume serial followed by a 128-bit file ID.
     [<Struct; StructLayout(LayoutKind.Sequential)>]
@@ -66,6 +74,18 @@ module internal ToolchainFileLease =
         uint32 size
     )
 
+    [<DllImport("kernel32.dll", SetLastError = true)>]
+    extern bool private DeviceIoControl(
+        SafeFileHandle handle,
+        uint32 controlCode,
+        byte[] input,
+        int inputSize,
+        byte[] output,
+        int outputSize,
+        int& returned,
+        nativeint overlapped
+    )
+
     [<DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)>]
     extern uint32 private GetFinalPathNameByHandleW(SafeFileHandle handle, StringBuilder path, uint32 size, uint32 flags)
 
@@ -77,6 +97,58 @@ module internal ToolchainFileLease =
     let private fileIdInfoClass = 18
     let private fileBasicInfoClass = 0
     let private statSize = 144
+    let private readFileUsnData = 0x000900ebu
+    // READ_FILE_USN_DATA: accept USN_RECORD_V2 (64-bit file references) and V3 (128-bit, ReFS).
+    let private usnVersions = [| 2uy; 0uy; 3uy; 0uy |]
+    let private usnRecordBytes = 1024
+    let private usnV2Offset = 24
+    let private usnV3Offset = 40
+
+    // The update sequence number of the file behind `stream`, read with FSCTL_READ_FILE_USN_DATA.
+    // None when the volume cannot answer (no NTFS/ReFS, or the record does not fit).
+    let private readSequence (stream: FileStream) =
+        let output = Array.zeroCreate<byte> usnRecordBytes
+        let mutable returned = 0
+
+        if
+            DeviceIoControl(
+                stream.SafeFileHandle,
+                readFileUsnData,
+                usnVersions,
+                usnVersions.Length,
+                output,
+                output.Length,
+                &returned,
+                0n
+            )
+        then
+            let offset =
+                match BitConverter.ToUInt16(output, 4) with
+                | 2us -> Some usnV2Offset
+                | 3us -> Some usnV3Offset
+                | _ -> None
+
+            offset
+            |> Option.filter (fun offset -> returned >= offset + 8)
+            |> Option.map (fun offset -> BitConverter.ToInt64(output, offset))
+        else
+            None
+
+    /// The Windows tuple of one file's facts (decision LK1a). A file without a file ID, or whose
+    /// volume keeps no change journal (no sequence number, or 0), has no tuple and is hashed on
+    /// every use: timestamps alone never revalidate a file an unprivileged writer could restore.
+    let windowsTupleOf volume low high size lastWrite change (sequence: int64 option) =
+        match sequence with
+        | Some sequence when sequence <> 0L && (low <> 0UL || high <> 0UL) ->
+            Some
+                { Volume = volume
+                  FileLow = low
+                  FileHigh = high
+                  Size = size
+                  LastWrite = lastWrite
+                  Change = change
+                  Sequence = sequence }
+        | _ -> None
 
     /// A tuple whose newer timestamp is this close to the start of its own hashing is not trusted.
     let RacyWindow = TimeSpan.FromSeconds 2.0
@@ -121,7 +193,6 @@ module internal ToolchainFileLease =
 
             if
                 fileIdInfo (stream.SafeFileHandle, fileIdInfoClass, &identity, uint32 (Marshal.SizeOf<FileIdInfo>()))
-                && (identity.Low <> 0UL || identity.High <> 0UL)
                 && fileBasicInfo (
                     stream.SafeFileHandle,
                     fileBasicInfoClass,
@@ -129,13 +200,14 @@ module internal ToolchainFileLease =
                     uint32 (Marshal.SizeOf<FileBasicInfo>())
                 )
             then
-                Some
-                    { Volume = identity.Volume
-                      FileLow = identity.Low
-                      FileHigh = identity.High
-                      Size = stream.Length
-                      LastWrite = DateTime.FromFileTimeUtc(basic.LastWrite).Ticks
-                      Change = DateTime.FromFileTimeUtc(basic.Change).Ticks }
+                windowsTupleOf
+                    identity.Volume
+                    identity.Low
+                    identity.High
+                    stream.Length
+                    (DateTime.FromFileTimeUtc(basic.LastWrite).Ticks)
+                    (DateTime.FromFileTimeUtc(basic.Change).Ticks)
+                    (readSequence stream)
             else
                 None
 
@@ -163,7 +235,8 @@ module internal ToolchainFileLease =
                       FileHigh = 0UL
                       Size = word 48
                       LastWrite = time 88 96
-                      Change = time 104 112 }
+                      Change = time 104 112
+                      Sequence = 0L }
         finally
             if added then
                 handle.DangerousRelease()

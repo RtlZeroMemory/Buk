@@ -133,18 +133,25 @@ filesystem deletion can never fail.
 
 The host observes the current Windows working directory, PATH order and files
 directly when selecting the linker, avoiding a child `where.exe` for each
-request; Linux runs `which clang` once per PATH value in a process.
-`ToolchainFileLease` (decision LK1) owns every toolchain and link-input file
-identity: the linker, system and SDK import libraries, native inputs and runtime
-payloads. It hashes a file once per process and records the hash with the
-identity tuple read from the open handle (Windows
+request; Linux runs `which clang` once per PATH value in a process once it
+finds clang (a failed lookup is retried on the next request).
+`ToolchainFileLease` (decisions LK1 and LK1a) owns every toolchain and
+link-input file identity: the linker, system and SDK import libraries, native
+inputs and runtime payloads. It hashes a file once per process and records the
+hash with the identity tuple read from the open handle (Windows
 [FILE_ID_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info)
-volume serial and 128-bit file ID plus `FILE_BASIC_INFO` last-write and change
-times; Linux `fstat` device, inode, size, modification and change times). A use
-whose tuple equals the record returns the recorded hash; any difference
+volume serial and 128-bit file ID, `FILE_BASIC_INFO` last-write and change
+times, and the file's update sequence number from
+[FSCTL_READ_FILE_USN_DATA](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_read_file_usn_data);
+Linux `fstat` device, inode, size, modification and change times). The tuple
+changes on every write an unprivileged writer can make: Windows user mode can
+restore every timestamp but not the USN, and Linux ctime needs root to set. A
+use whose tuple equals the record returns the recorded hash; any difference
 rehashes, and so does a file whose timestamps fall within two seconds of its own
 hashing, because a coarse clock could hide a same-size write. Named streams,
-remote or unqualified volumes have no tuple and hash on every use. A native
+remote or unqualified volumes, and Windows volumes without an active change
+journal (no USN, or USN 0) have no tuple and hash on every use. Concurrent
+observations of one file are serialized, so it is hashed once. A native
 build holds one link scope from link-plan creation through linking and payload
 copies: every file the plan observes stays open with a read-share handle, so
 Windows [sharing rules](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
