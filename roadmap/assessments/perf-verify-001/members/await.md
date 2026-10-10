@@ -16,25 +16,25 @@ interleaved, N >= 5, medians and ranges. mirWork is exact.
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| T3.4a | The SemanticGeneric solver forms the loans of an awaited call's result that the Primitive form forms | open | | Design D-a; QUESTION Q1 (carried relation vs look-through) |
-| T3.4b | `MirFunction.AwaitPlan` set at lowering; `Frame.AwaitPoints` deleted; every reader moves; suspension demands exist at SemanticGeneric | open | | Design D-b; QUESTION Q2 (Selectable execution) |
-| T3.4c | Instantiation materializes only applications SemanticGeneric verified, through one shared reachability function | open | | Design D-c; priced first (KILL: emitted applications change) |
-| T3.4d | Explain the Instantiated-only case and move its fact to SemanticGeneric | open | | Design D-d; waits for POLICY's shadow data (R16) and own phase dumps |
-| T3.4-inv1 | The 3 await cases keep SEM202 @ 23:5, 26:5, 25:5, produced at SemanticGeneric | open | | |
-| T3.4-inv2 | `runtime-spawn-direct-change-parent-write` keeps SEM125 at today's position, produced at SemanticGeneric | open | | Position recorded at the parent before any change |
-| T3.4-inv3 | SEM349 and transform-produced suspension conflicts (MIR052) keep IDs and positions | open | | `fail/closure-environment/*`, `fail/callable-env-drop/async-*`, `fail/diagnostics/*-across-await` |
-| T3.4-inv4 | No accepted program rejected; no rejected program accepted | open | | Whole corpus, `Category=BorrowMatrixSample`, dogfood builds |
-| T3.4-inv5 | Objects, executables and `.bki` bytes unchanged | open | | `NativeOutputParity`, `InterfaceRequest` goldens |
-| T3.4-kill1 | Accepted program rejected, or a single-error case's ID/position changes: stop with the program | open | | |
-| T3.4-kill2 | (c) changes which applications are emitted: stop | open | | Price-first experiment decides |
-| T3.4-t1 | The 4 corpus cases, unchanged expectations | open | | |
-| T3.4-t2 | Direct acceptance test: each of the 4 is rejected by SemanticGeneric admission alone (R16) | open | | Through `MirAdmission.verifiedContracts` (or the SemanticGeneric step of `instantiateWithWork`) |
-| T3.4-t3 | Async suites `MirAsyncTests`, `RuntimeCancellationTests`; cancellation snapshot tests | open | | |
-| T3.4-t4 | Generic await test through a capsule (source-free instantiation) | open | | |
-| T3.4-t5 | New probes: forged AwaitPlan rejected at every phase; NoSuspend/view local across an await in a generic body; awaited result loan in a template and in its application | open | | |
-| T3.4-fp1 | FP1 (R9): test-only structural comparison over every golden case; only the decided shape change differs | open | | Moved goldens listed as `integration-only(FP1)` |
-| T3.4-mw | mirWork at parent (6,983,797) and head | open | | QUESTION Q3 |
-| READY-ev | Focused selections, `Slice=architecture`, FactProducerGate, primitive inventory, `PerfParity`, whole corpus, matrix sample, dogfood, `check` | open | | |
+| T3.4a | The SemanticGeneric solver forms the loans of an awaited call's result that the Primitive form forms | implemented-unverified | `2035c110`: `MirAsync.awaitStripped` (one shared function; same reference without an await) used by `prepareSpecialization` (Direct), `MirAsync.primitive` and `MirBorrow.deriveBoundaryLoans` (R20, R28); no stored relation on `MirAwait`. The 3 await cases are rejected by SemanticGeneric alone: `AwaitFactTests` theory 4/4 (TRX `66eace94`) | Open: R20's evidence test (SG loans of every await equal Primitive's after the strip, corpus + matrix). Dead `MirAwait` arms: BorrowForms/BorrowIssue/BorrowAccesses (my regions) to collapse; BorrowRecovery 1747/1818 `integration-only(DENSE cleanup)` |
+| T3.4b | `MirFunction.AwaitPlan` set at lowering; `Frame` deleted; every reader moves; suspension demands at SemanticGeneric | implemented-unverified | `2035c110`: `MirFramePlan`/`Frame` deleted; `AwaitPlan: MirAwaitPoint list` planned by `MirAsync.plan` at lowering (`withSemanticPlans`), for SG-materialized applications (`MirVerification`), after instantiation, re-planned at Specialized/Primitive; `frameValid` checks `semanticPlan` before specialization; readers moved (BorrowAccesses, MirAsync, MirFacts, RuntimePlan, LlvmFunctions, tests). Selectable planned as Suspending (R21); templates take no demands (R35) | R23 contract in `MirAsync.plan` (exitUses, pointUses; empty here). R21 measurement over Std/dogfood still open |
+| T3.4c | Instantiation materializes only SG-verified applications, one shared reachability | open | | Pricing plan in the handoff (g2) |
+| T3.4d | Explain the Instantiated-only case and move its fact | open | SG alone still admits it at `2035c110` (SEM125 at Instantiated, 22:34) | Hypothesis in the handoff (g2) |
+| T3.4-inv1 | The 3 await cases keep SEM202 @ 23:5, 26:5, 25:5, produced at SemanticGeneric | done | `AwaitFactTests` theory (SG-only diagnostics equal headers); whole corpus run below | |
+| T3.4-inv2 | `runtime-spawn-direct-change-parent-write` keeps SEM125 @ 22:34 | open | Parent and head: SEM125 @ 22:34 (scratch `bukc build`) | Produced at Instantiated still (T3.4d) |
+| T3.4-inv3 | SEM349 and MIR052 keep IDs and positions | done (one R18 case) | `generic-guard-across-await`: before SEM349 @20:5 + @27:5 (specialization's crossing list), after SEM349 @27:5 only (SG rejects caller `Use` first). Accepted under R18/R35; header updated, line numbering kept; instance rejection pinned by `AwaitFactTests` (caller removed; no source split exists: every caller holds the taken guard across its own await) | Other `*-across-await`, closure-environment, callable-env-drop cases unchanged (corpus run) |
+| T3.4-inv4 | No accepted program rejected; no rejected program accepted | done (corpus, matrix) / open (dogfood) | Corpus + `BorrowMatrixSample` at `2035c110` (pre-commit tree): 4749/4750, only `generic-guard-across-await` (R35), TRX `b6e68d04`. First attempt (template demands) rejected 3 run cases (`await-checked-operand-span-snapshot`, `g3b3-a10-await-in-statement`, `await-checked-result-frame-value`: SEM349 on unused `SumLater[C]`); fixed by R35 (2) | Dogfood builds and Std (R21) open |
+| T3.4-inv5 | Objects, executables, `.bki` unchanged | open | | `NativeOutputParity`, `InterfaceRequest` |
+| T3.4-kill1 | KILL: accepted program rejected / single-error change | not triggered | See inv4 | |
+| T3.4-kill2 | KILL (c): emitted applications change | open | | |
+| T3.4-t1 | The 4 corpus cases | done (3) / open (d) | Corpus run above | |
+| T3.4-t2 | SG-only acceptance test (R16) | done (3 + R35 pair) | `AwaitFactTests` 8/8 rows, TRX `66eace94` | runtime-spawn case waits for (d) |
+| T3.4-t3 | Async suites | done | `MirAsyncTests`, `AsyncExecutionTests` (migrated to AwaitPlan): TRX `66eace94` 68/68 with AwaitFacts; `RuntimeCancellationTests` in the earlier focused run 343/344 (only the R35 case) | |
+| T3.4-t4 | Generic await through a capsule | open | | |
+| T3.4-t5 | Probes: forged plan; template pair; planned uses | done | `AwaitFactTests`: forged plan (dropped plan, dropped live local, moved point) rejected; template pair (corpus `run`/`fail memory-safety/await-*-generic-span-template`, SEM349 @10:60); R23 contract (after/before/exit/edge) | Applied-template fail case: parent outcome not yet captured (expected the same SEM349 from the Primitive verifier) |
+| T3.4-fp1 | FP1 structural comparison | open | | Every sealed-MIR golden moves (`Frame` -> `AwaitPlan`) |
+| T3.4-mw | mirWork parent/head | open | | R22 |
+| READY-ev | Evidence set and `check` | open | | |
 
 ## Design note (Phase A, from reading at `efbff990`)
 
