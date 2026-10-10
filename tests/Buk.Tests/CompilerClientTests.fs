@@ -28,6 +28,47 @@ open Buk.Client
 open Xunit
 
 module private ClientFixture =
+    /// A `.bki` archive without its signing fields. Every compiler process signs with its own
+    /// ephemeral key, which changes only the manifest's `authority` and `signature` lines (and
+    /// with them the manifest's index hash), so route parity compares the other manifest lines
+    /// and every other section's name and bytes.
+    let unsignedBundle (bytes: byte array) =
+        let count = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8, 4))
+
+        let signing (line: string) =
+            line.StartsWith("authority\t", StringComparison.Ordinal)
+            || line.StartsWith("signature\t", StringComparison.Ordinal)
+
+        let rec sections index cursor =
+            if index = count then
+                []
+            else
+                let nameLength =
+                    int (BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor, 2)))
+
+                let name = Encoding.UTF8.GetString(bytes, cursor + 2, nameLength)
+                let entry = cursor + 2 + nameLength
+                let offset = int (BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(entry, 8)))
+                let length = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(entry + 8, 4))
+                let content = bytes[offset .. offset + length - 1]
+
+                let kept =
+                    if name = "manifest" then
+                        (Encoding.UTF8.GetString content).Split('\n')
+                        |> Array.filter (signing >> not)
+                        |> fun lines -> Encoding.UTF8.GetBytes(String.Join("\n", lines))
+                    else
+                        content
+
+                (name, kept) :: sections (index + 1) (entry + 12 + 64)
+
+        Array.append
+            bytes[..11]
+            (sections 0 12
+             |> List.toArray
+             |> Array.collect (fun (name, kept) ->
+                 Array.concat [ Encoding.UTF8.GetBytes(name + "\n"); BitConverter.GetBytes kept.Length; kept ]))
+
     let write (directory: string) (name: string) (text: string) =
         let path = Path.Combine(directory, name)
         Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
@@ -76,7 +117,10 @@ module private ClientFixture =
 
         let header = Array.zeroCreate<byte> 4
         read header
-        let payload = Array.zeroCreate<byte> (int (BinaryPrimitives.ReadUInt32LittleEndian(ReadOnlySpan header)))
+
+        let payload =
+            Array.zeroCreate<byte> (int (BinaryPrimitives.ReadUInt32LittleEndian(ReadOnlySpan header)))
+
         read payload
         payload
 
@@ -130,7 +174,18 @@ module private ClientFixture =
         =
         let environment = Hashtable()
         environment["BUK_CLIENT_ONLY"] <- "client value é"
-        ClientRoute.ClientRuntime(image, setting, environment, image, output, output, startHost, TimeSpan.FromSeconds 2.0, oneShot)
+
+        ClientRoute.ClientRuntime(
+            image,
+            setting,
+            environment,
+            image,
+            output,
+            output,
+            startHost,
+            TimeSpan.FromSeconds 2.0,
+            oneShot
+        )
 
     let runtime (image: string) (setting: string option) (output: TextWriter) (oneShot: string[] -> int) =
         runtimeWith image setting output (fun () -> None) oneShot
@@ -221,7 +276,9 @@ type CompilerClientTests() =
             |> List.map (fun (name, text) ->
                 name
                 + ":"
-                + Convert.ToHexString(Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes text)).ToLowerInvariant()
+                + Convert
+                    .ToHexString(Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes text))
+                    .ToLowerInvariant()
                 + "\n")
             |> String.concat ""
 
@@ -334,7 +391,8 @@ type CompilerClientTests() =
     member _.``a connection that ends before the exit frame discards the output and runs one-shot``() =
         for frames in
             [ [ outputFrame "stdout" "partial\n" ]
-              [ outputFrame "stdout" "partial\n"; Encoding.UTF8.GetBytes "{\"stream\":\"other\",\"data\":\"x\"}" ]
+              [ outputFrame "stdout" "partial\n"
+                Encoding.UTF8.GetBytes "{\"stream\":\"other\",\"data\":\"x\"}" ]
               [ Encoding.UTF8.GetBytes "not json" ] ] do
             let image = readyToRunImage (Guid.NewGuid().ToString "N")
             let host = fakeHost (PipeIdentity.pipeName image) (fun _ -> frames)
@@ -358,7 +416,12 @@ type CompilerClientTests() =
     [<Fact>]
     member _.``the published client passes host output and exit code through its process``() =
         let directory, client = clientBeside (shell ())
-        File.WriteAllText(Path.Combine(directory, "ready-to-run.json"), "{\"fixture\":\"" + Guid.NewGuid().ToString "N" + "\"}")
+
+        File.WriteAllText(
+            Path.Combine(directory, "ready-to-run.json"),
+            "{\"fixture\":\"" + Guid.NewGuid().ToString "N" + "\"}"
+        )
+
         let large = String.replicate 40000 "line of ascii output\n"
 
         let host =
@@ -367,16 +430,15 @@ type CompilerClientTests() =
                   outputFrame "stderr" "diagnostic\n"
                   exitFrame 64 ])
 
-        let result = runProcess client directory [ "build"; "buk.toml" ] [ "BUK_CLIENT_ONLY", "forwarded" ]
+        let result =
+            runProcess client directory [ "build"; "buk.toml" ] [ "BUK_CLIENT_ONLY", "forwarded" ]
+
         use request = JsonDocument.Parse(host.Result)
         Assert.Equal(64, result.ExitCode)
         Assert.Equal<byte[]>(Encoding.ASCII.GetBytes large, result.Stdout)
         Assert.Equal<byte[]>(Encoding.ASCII.GetBytes "diagnostic\n", result.Stderr)
 
-        Assert.Equal(
-            "forwarded",
-            request.RootElement.GetProperty("env").GetProperty("BUK_CLIENT_ONLY").GetString()
-        )
+        Assert.Equal("forwarded", request.RootElement.GetProperty("env").GetProperty("BUK_CLIENT_ONLY").GetString())
 
     // BUK_HOST=0: the published client runs the image's bukc-host once and passes its exit code
     // through, including a crash code, and its environment reaches the child.
@@ -397,7 +459,11 @@ type CompilerClientTests() =
         Assert.Equal(0, same [ "help" ])
         Assert.Equal(64, same [ "build" ])
 
-        File.WriteAllText(Path.Combine(package, "src", "main.buk"), "module Main; export func Main(): i32 { return missing; }")
+        File.WriteAllText(
+            Path.Combine(package, "src", "main.buk"),
+            "module Main; export func Main(): i32 { return missing; }"
+        )
+
         Assert.Equal(1, same [ "build"; manifest; "--out"; Path.Combine(package, "out") ])
 
         let directory, copied = clientBeside (shell ())
@@ -409,12 +475,16 @@ type CompilerClientTests() =
                 139, "client-only", [ "-c"; "kill -SEGV $$" ], [ "-c"; "printf %s \"$BUK_CLIENT_ONLY\"" ]
 
         Assert.Equal(crash, (runProcess copied directory crashArguments off).ExitCode)
-        let echoed = runProcess copied directory printArguments (("BUK_CLIENT_ONLY", "client-only") :: off)
+
+        let echoed =
+            runProcess copied directory printArguments (("BUK_CLIENT_ONLY", "client-only") :: off)
+
         Assert.Equal(0, echoed.ExitCode)
         Assert.Equal(printed, Encoding.UTF8.GetString echoed.Stdout)
 
-    // BUK_HOST=0 equals running bukc-host directly: stdout, stderr, exit code and output bytes,
-    // over a run case, a fail case and a check case of the corpus and the bsum dogfood program.
+    // BUK_HOST=0 equals running bukc-host directly: stdout, stderr, exit code and outputs (objects
+    // and executables by bytes, `.bki` archives without their per-process signing fields), over a
+    // run case and a fail case of the corpus and the bsum dogfood program.
     [<Theory; Trait("Category", "Native")>]
     [<InlineData("run/basic-exit.buk")>]
     [<InlineData("fail/borrow-structure-array-overlap.buk")>]
@@ -438,8 +508,10 @@ type CompilerClientTests() =
 
         let package = Path.GetDirectoryName manifest
 
+        // Both routes write the same output directory (the compiler prints it); the first
+        // route's outputs are read and removed before the second runs. Caches stay private.
         let build (compiler: string) (label: string) settings =
-            let out = Path.Combine(package, "out-" + label)
+            let out = Path.Combine(package, "out")
             let cache = Path.Combine(package, "cache-" + label)
 
             let result =
@@ -447,15 +519,26 @@ type CompilerClientTests() =
                     compiler
                     package
                     [ "build"; manifest; "--out"; out ]
-                    (settings @ [ "BUK_CACHE_DIR", cache; "BUK_CACHE_KEY_DIR", Path.Combine(cache, "key") ])
+                    (settings
+                     @ [ "BUK_CACHE_DIR", cache; "BUK_CACHE_KEY_DIR", Path.Combine(cache, "key") ])
 
             let outputs =
                 if Directory.Exists out then
                     Directory.GetFiles out
                     |> Array.sort
-                    |> Array.map (fun path -> Path.GetFileName path, File.ReadAllBytes path)
+                    |> Array.map (fun path ->
+                        let bytes = File.ReadAllBytes path
+
+                        Path.GetFileName path,
+                        (if Path.GetExtension path = ".bki" then
+                             unsignedBundle bytes
+                         else
+                             bytes))
                 else
                     [||]
+
+            if Directory.Exists out then
+                Directory.Delete(out, true)
 
             result, outputs
 

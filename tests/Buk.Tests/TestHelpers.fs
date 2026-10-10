@@ -283,7 +283,10 @@ module internal Helpers =
                      "win-x64"
                  else
                      "linux-x64"),
-                (if OperatingSystem.IsWindows() then "bukc-host.exe" else "bukc-host")
+                (if OperatingSystem.IsWindows() then
+                     "bukc-host.exe"
+                 else
+                     "bukc-host")
             )
 
     // Best-effort recursive deletion for test-owned trees. A reparse point (symlink or

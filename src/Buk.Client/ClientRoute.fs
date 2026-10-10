@@ -59,9 +59,12 @@ let isDriveRelative (argument: string) =
 
 /// The route of one invocation: Some pipe for the compile host, None for one bukc-host process.
 let route (hostSetting: string option) (imageDirectory: string) (argv: string[]) =
-    if hostSetting = Some "0" then None
-    elif argv.Length > 0 && argv[0] = "host" then None
-    elif Array.exists isDriveRelative argv then None
+    if hostSetting = Some "0" then
+        None
+    elif argv.Length > 0 && argv[0] = "host" then
+        None
+    elif Array.exists isDriveRelative argv then
+        None
     elif PipeIdentity.isReadyToRunImage imageDirectory || hostSetting = Some "1" then
         Some(PipeIdentity.pipeName imageDirectory)
     else

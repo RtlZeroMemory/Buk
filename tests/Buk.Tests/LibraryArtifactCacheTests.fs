@@ -282,7 +282,10 @@ type LibraryArtifactCacheTests() =
                      "win-x64"
                  else
                      "linux-x64"),
-                (if OperatingSystem.IsWindows() then "bukc-host.exe" else "bukc-host")
+                (if OperatingSystem.IsWindows() then
+                     "bukc-host.exe"
+                 else
+                     "bukc-host")
             )
 
         let mvid assembly =

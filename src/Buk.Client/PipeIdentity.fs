@@ -25,11 +25,19 @@ let private hostNames = [| "bukc-host"; "bukc-host.exe" |]
 
 /// The compiler executable beside the client in the image directory.
 let hostExecutable (imageDirectory: string) =
-    Path.Combine(imageDirectory, (if OperatingSystem.IsWindows() then "bukc-host.exe" else "bukc-host"))
+    Path.Combine(
+        imageDirectory,
+        (if OperatingSystem.IsWindows() then
+             "bukc-host.exe"
+         else
+             "bukc-host")
+    )
 
-let private lowerHex (bytes: byte[]) = Convert.ToHexString(bytes).ToLowerInvariant()
+let private lowerHex (bytes: byte[]) =
+    Convert.ToHexString(bytes).ToLowerInvariant()
 
-let private identityOf (bytes: byte[]) = (lowerHex (SHA256.HashData bytes)).Substring(0, 16)
+let private identityOf (bytes: byte[]) =
+    (lowerHex (SHA256.HashData bytes)).Substring(0, 16)
 
 /// True when the directory is a published ReadyToRun image (it holds ready-to-run.json).
 let isReadyToRunImage (imageDirectory: string) =

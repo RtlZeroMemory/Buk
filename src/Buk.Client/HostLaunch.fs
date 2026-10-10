@@ -104,7 +104,8 @@ extern int private createProcess(
     nativeint environment,
     nativeint currentDirectory,
     StartupInfo& startupInfo,
-    ProcessInformation& processInformation)
+    ProcessInformation& processInformation
+)
 
 [<DllImport("kernel32.dll", EntryPoint = "GetExitCodeProcess", SetLastError = true)>]
 extern int private getExitCodeProcess(nativeint processHandle, uint32& exitCode)
@@ -202,10 +203,7 @@ let private startUnix (hostPath: string) (imageDirectory: string) =
         child.StandardError.Close()
 
         Some(
-            StartedHost(
-                (fun () -> if child.HasExited then Some child.ExitCode else None),
-                (fun () -> child.Dispose())
-            )
+            StartedHost((fun () -> if child.HasExited then Some child.ExitCode else None), (fun () -> child.Dispose()))
         )
 
 /// Starts `bukc-host host` detached; None when the process could not be created.

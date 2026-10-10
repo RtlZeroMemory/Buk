@@ -575,7 +575,10 @@ function Publish-UserClient([string] $Image, [string] $Parent) {
             $dotnet = Split-Path -Parent (Get-Command dotnet -ErrorAction Stop).Source
             $env:PATH = (@([Environment]::SystemDirectory, $env:SystemRoot, $dotnet, (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer')) -join [IO.Path]::PathSeparator)
         }
-        $arguments = @('publish', (Join-Path $script:RepositoryRoot 'src/Buk.Client/Buk.Client.fsproj'), '--configuration', 'Release', '--no-build', '--no-restore', '--output', $stage)
+        $arguments = @('publish', (Join-Path $script:RepositoryRoot 'src/Buk.Client/Buk.Client.fsproj'), '--configuration', 'Release', '--no-build', '--no-restore', '--output', $stage,
+            # ILC's native intermediates default to bin/; keeping them in the stage leaves the
+            # stamped Release outputs and the client facts unchanged.
+            "-p:NativeOutputPath=$(Join-Path $stage 'native')$([IO.Path]::DirectorySeparatorChar)")
         if ((Invoke-Dotnet $arguments 'NativeAOT client publish') -ne 0) { throw 'NativeAOT client publish failed; no user compiler was selected' }
     } finally { $env:PATH = $savedPath }
     try { Copy-Item -LiteralPath (Join-Path $stage (Get-CompilerClientName)) -Destination (Join-Path $Image (Get-CompilerClientName)) }
