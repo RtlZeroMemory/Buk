@@ -184,25 +184,46 @@ its instrumentation are kept as an untracked patch, `.buk/t38/memo-with-price.pa
 
 ## T3.13 rows
 
+Pricing (uncommitted instrumentation, full corpus, summed per-call seconds under the
+16 shards, `DOTNET_PROCESSOR_COUNT=2`; raw `.buk/perf/t313-price-parent.tsv`,
+`.buk/perf/t313-price-task.tsv`, patch `.buk/perf/t313-price-instrumentation.patch`):
+
+| Region | Parent (`efbff990` source) | Task (`84fdeb67` source) |
+| --- | ---: | ---: |
+| wire closures `compileSourceFreeClosureCore` (4,781 / 4,772) | 268.9 s | 106.6 s (final, `84fdeb67`; 126.7 s before the capsule memo) |
+| `selectSourceFree` (24,604 / 24,663 calls) | 250.9 s | 106.6 s (before the capsule memo; not timed in the final run) |
+| `invalidConformance` (1,066,075 / about 1.06M verifications) | 117.9 s | 25.6 s |
+| per-call context work inside verification: `associatedTypeSlots` 28.0, scalar budget 19.9, `constantParameterTypes` 18.6, `constantTerms` 8.8 | 75.3 s | 2.8 s (28,252 contexts) |
+| `aggregateOccupiedIdentities` | 22.9 s | 2.1 s |
+| symbolic owner groups | 12.7 s | 0.1 s |
+| `genericPublicKeys` | 10.0 s | 5.3 s (per-capsule memo) |
+| `availableDeclarationsByKey` | 7.5 s | 0.2 s |
+| type closure (materialization, unchanged) | 6.1 s | 5.3 s |
+| remaining instrumented selection: conformance filter 8.7, `closeInterfaces` 4.6, conformance index filter 3.2 | not timed | 16.5 s |
+
+The parent run's per-call timers inside verification (four per call, about 1.07M calls)
+inflate its verification row a little; the task run times verification per call once.
+
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| 13.0 | Prove or refute: verification/admission outcome independent of later rounds | done (refuted for conformance verification) | Phase A code analysis, counterexamples in the design note | identity checks: pairwise/set-based, exact over delta |
-| 13.K1 | KILL: cross-round carry of conformance verification | killed | design note counterexamples (budget, prerequisite chain, `graphValid`, keyed misses) | replacement Q2 |
-| 13.P | Price per region over the corpus (verification context vs per-conformance work; tail regions) | open | | |
-| 13.1 | Staged verification context per round (R27 Q2) | open | | REPEAT owns `ProjectionConformanceVerify.fs` and the three call lines |
-| 13.2 | Bundle-invariant tail inputs in `BundleSelectionIndex` | open | | R27 Q4: functions of the admitted bundle bytes only |
-| 13.3 | Delta checks for canonical/symbolic/domain/closure admissions (if priced material) | open | | R27 Q4: each proven by the per-round comparison over every corpus closure, else full check kept (KILL) |
-| 13.I | Same selections, conformances, capsules in the same order; identical rejections, first problems, diagnostics; each conformance verified before use; `.bki` import fully verified | open | | |
-| 13.T1 | `ImportFactsTests`, `ImportAdmissionTests`, `Slice=projection`, hostile suites | open | | |
-| 13.T2 | Goldens `t2-1.json` and new `t3-13.json` | open | | |
-| 13.T3 | Corpus; per-round comparison over every corpus closure (local) | open | | |
-| 13.A | Corpus wire-closure time −200 test-s (trx-summary parent vs task) | open | | |
-| 13.R12 | One route in every verification mode | open | | no policy parameter in the closure |
+| 13.0 | Prove or refute: verification/admission outcome independent of later rounds | done (refuted for conformance verification) | Phase A code analysis, counterexamples in the design note | identity checks are pairwise or set-based |
+| 13.K1 | KILL: cross-round carry of conformance verification | killed | design note counterexamples (scalar budget, prerequisite chain, `graphValid`, keyed misses) | R27 Q2: replaced by the staged context; every round still verifies every selected conformance |
+| 13.P | Price per region over the corpus | done | table above | |
+| 13.1 | Staged verification context per round (R27 Q2) | done | `84fdeb67`: `ConformanceVerificationContext`, `conformanceVerificationContext`/`verifyConformanceInContext`; `verifyConformanceSemanticsIndexed` deleted; the three callers build one context (the capsule verifier only for a non-empty conformance list); `verifyConformanceSemantics` (tests' one-conformance entry) builds a context | budget, application/array maps, constant parameters (the conformance's own added last, as `Map.ofList` did), constant terms, associated slots |
+| 13.2 | Bundle-invariant tail inputs in `BundleSelectionIndex` | done | `84fdeb67`: `AdmittedByKey` (replaces `findDeclaration` scans), `DeclarationsByKey`, `CapsuleDeclarations` (replaces the member-binding prefix scan), `SymbolicClaims`/`SymbolicConflicts`, `OccupiedIdentities`, `GenericParameterKeys` | R27 Q4: functions of the admitted bundle only (declarations, representations, applications, arrays, conformances); first-wins and claim order reproduced |
+| 13.3 | Delta checks for canonical/symbolic/domain/closure admissions | done (symbolic owners and capsule keys); not needed elsewhere | symbolic owners: the bundle's claims plus the round's private claims, first conflict by claim position; capsule public keys memoized per capsule hash per closure (set union). Canonical, domain and closure checks unchanged (priced under 1 s each or materialization) | exactness: 13.T3 |
+| 13.I | Same selections, conformances, capsules in the same order; identical rejections, first problems, diagnostics; each conformance verified before use; `.bki` import fully verified | done | 13.T2, 13.T3; admission code untouched | |
+| 13.T1 | `ImportFactsTests`, `ImportAdmissionTests`, `Slice=projection`, hostile suites | done | TRX `7131bda9` 281/281 (CallableIdentity 7, ImportAdmission 26, ImportFacts 42, InterfaceRequest 4, ProjectionExecution 24, ProjectionFormat 83, ProjectionHostile 62, WireClosureParity 33) | |
+| 13.T2 | Goldens `t2-1.json` and new `t3-13.json` | done | `t3-13.json` captured at the parent (`efbff990` plus the new test, experiment worktree `perf-s3-repeat-exp`), 129 hashes over 33 cases (closure selection, published files or diagnostics); task: 33/33 in TRX `7131bda9`; `t2-1` in ImportFactsTests 42/42 | |
+| 13.T3 | Corpus; per-round comparison over every corpus closure | done | corpus 4,746/4,746 at the task (TRX `b00486ee`, `38b9b633`); per-round comparison (uncommitted recorder keyed by package, public contract, demand, required keys and reached set; output = every selected contract's key, name, kind, capsule and relations, type applications, arrays, conformances, relations, capsules, authorities, public contract, or the error): parent 24,691 rounds, task 24,699 rounds, 9,285 distinct round inputs on both sides, 0 inputs with different outputs, 0 nondeterministic inputs (`.buk/perf/rounds-parent2`, `rounds-task2`) | round counts differ only through wire-receipt reuse across tests in a shard |
+| 13.A | Corpus wire-closure time −200 test-s | measured-short | instrumented attribution: closure time 268.9 s → 106.6 s (−162 s). TRX A/B interleaved (uninstrumented, `DOTNET_PROCESSOR_COUNT=2`, shared machine): parent corpus-s 2,484 and 2,833, task 2,469 and 2,384 (medians 2,658 vs 2,427, −232; ranges overlap; `.buk/perf/ab-*.json`) | owner of the rest (106.6 s): per-conformance verification 25.6 s (not carryable, 13.K1), selection filters 16.5 s, materialization and relation loads; per-root closure work belongs to PERF-IDENTITY-001's per-root rows |
+| 13.R12 | One route in every verification mode | done | no policy parameter in the closure or the verifier | |
+| 13.M | mirWork unchanged | done | 6,983,797 at the parent and at `84fdeb67` (`.buk/perf/np-t313.json`) | |
 
 ## Cross-member rows
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| X.1 | `Slice=architecture`, FactProducerGate, primitive inventory, `PerfParity` | open | | |
-| X.2 | `pwsh ./tools/buk.ps1 check` | open | | |
-| X.3 | Docs: `compiler/*.md` sections of the two mechanisms, `status/compiler-architecture.json` rows | open | | |
+| X.1 | `Slice=architecture`, FactProducerGate, primitive inventory, `PerfParity` | done | TRX `b01ff8f5` 349/349 | |
+| X.2 | `pwsh ./tools/buk.ps1 check` | done | PASS at the matrix commit (truth, links, format, build, architecture gate, locks, scalars, diff-check) | |
+| X.3 | Docs | done | `compiler/incremental-compilation.md` (selection-index paragraph), `status/compiler-architecture.json` (selection-index lifetime), file headers of `SourceFreeDependencies.fs` and `ProjectionConformanceVerify.fs` | no new file |
