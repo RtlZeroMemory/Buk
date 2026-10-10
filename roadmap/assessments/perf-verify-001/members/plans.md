@@ -148,19 +148,34 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 
 ## T3.2 One defer-exit plan
 
+Rulings: R22, R29 (shape: every registered action, sites `RunAt idx | Unwind`), R31 (phase-aware
+program fields), R32 (entry through `BorrowAccesses.withPlannedExecutions` in
+`MirBorrow.deriveBoundaryLoans`), R33 (relocation, VC1-L). Commits: `0633b876` (goldens and
+tests at the parent), `ff94879d` (T3.2).
+
 | # | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| 2.1 | `MirDeferPlan.fs` producer (shape §10.4, fsproj, architecture ledger) | open | | |
-| 2.2 | Solver models each planned execution as the thunk call at its site (own helper, one call in `generateAccesses`) | open | | |
-| 2.3 | `expandDefers` consumes the plan; its derivation deleted | open | | |
-| 2.4 | `containsAwait` re-walk folded into the plan (mirWork at parent and head) | open | | ceiling ~1.4% |
-| 2.5 | R10 plan equality SemanticGeneric vs Specialized (corpus test) | open | | |
-| 2.6 | Primitive fingerprint parity, goldens `t3-2.json` captured at parent; `t1-4` passes | open | | |
-| 2.7 | The 8 defer cases keep ID and position, now rejected by SemanticGeneric alone (R16 test) | open | | R18 list if any multi-error case changes |
+| 2.1 | `MirDeferPlan.fs` producer (fsproj after MirAsync, architecture ledger) | implemented-unverified | `ff94879d`; plan exercised by parity 2.6 and the defer cases 2.7 | Not yet in the FactProducerGate scan scope (`otherProducers`); `plan` is one 250-line function: split into top-level helpers and add the file to the scan (K10) - open for g2 |
+| 2.2 | Solver models each planned execution in Primitive's call form at its site | killed (first approach) | corpus at `ff94879d`: 4739/4746, TRX `.buk/test-results/0d1677e2a5c341ee8b58d43cea6c2e8b/*.trx` | Appending call forms to the roots of the site's existing point rejects 5 accepted programs (see Failed hypotheses). Second approach proposed: synthetic per-execution flow points in the MirFacts graph (ruling pending) |
+| 2.3 | `expandDefers` consumes the plan; derivation deleted | done | parity 2.6 (340/340) at `ff94879d` | worklist, merge, disarm, stack threading and the local `containsAwait` deleted; positions without transfers, cleanup-bearing passes or closures not rebuilt |
+| 2.4 | `containsAwait` re-walk folded into the plan | done | `MirDeferPlan.plan` uses `MirAsync.containsAwait` (made internal, R23) | mirWork: parent 6,983,797 (`.buk/perf/np-parent.json`), `ff94879d` 7,005,552 (`.buk/perf/np-t32.json`): +21,755 (+0.31%), the SG plan walks plus the Primitive plan walk minus the fold (R22: member delta) |
+| 2.5 | R10 plan equality SemanticGeneric vs Specialized per emitted unit | open | | R29 Q3; test not written yet |
+| 2.6 | Primitive fingerprint parity (`t1-4`, `t3-2`, `t3-3`) | done | `ff94879d`: PrimitiveParityTests 50/50, DeferPlanParityTests 122/122, ReclaimPlanParityTests 168/168 | goldens captured at `efbff990` |
+| 2.7 | The 8 defer cases rejected by SG admission alone with header diagnostics | done | FactPlanTests defer theory 8/8 at `ff94879d`; 0/8 at the parent (all admitted) | one VC1-L correction, row 2.12 |
 | 2.8 | New fail cases: alias write on a loop back edge; on a `fail` exit | open | | |
-| 2.9 | Run cases: no new false positive (defer run cases, probes) | open | | |
-| 2.10 | No accepted program rejected: whole corpus, BorrowMatrixSample, dogfood | open | | KILL |
+| 2.9 | Run cases: no new false positive | killed (first approach) | 5 run cases rejected, see Failed hypotheses | |
+| 2.10 | Whole corpus, BorrowMatrixSample, dogfood | open | corpus 4739/4746 at `ff94879d`; matrix sample not run (stopped at rotation) | |
 | 2.11 | Shadow list loses the defer cases | integration-only(shadow run on the combined tree) | | member evidence: 2.7 |
+| 2.12 | R33 relocation repaired (expandDefers, reclaim insertion and MirAsync origins composed in `MirTransforms.primitiveWithWork`) | done | PrimitiveOriginTests 2/2 at `ff94879d` | |
+| 2.13 | R31 lazy facts: charged or not | done | `PlannedEventFacts.CheckWork` charges every plan walk over a body; `StorageOwnerTypes` is catalog-level (type definitions), uncharged like `relationCatalog` | |
+| 2.14 | R23 producer `plannedUses` | open | | to expose from both plans (T3.3 adds reclaims) |
+
+### Diagnostic corrections (VC1-L)
+
+| Case | Before | After | Cause |
+| --- | --- | --- | --- |
+| `fail/borrow-aliases/write-before-pending-defer` | SEM202 @ 10:7 | SEM202 @ 10:74 | the base located the conflict through Primitive indices shifted by `expandDefers` (deleted `MirRegisterCleanup`), unrelocated; SG names the conflicting write `W(h.S)` (R33) |
+| `fail/memory-safety/g10b-ownedarray-set-outer` | SEM329 @ 18:5 | SEM329 @ 13:5 (Primitive, with the repaired relocation) | same class; pending ruling (QUESTION sent); header not changed yet |
 
 ## T3.3 One reclaim-liveness plan
 
@@ -180,7 +195,14 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 
 ## Failed hypotheses
 
-(none yet)
+- T3.2 solver, approach 1 (`ff94879d`): planned executions appended to the roots of their
+  site's existing point. Several executions at one `MirRunCleanups` (LIFO of `use` cleanups)
+  share one point, so the earlier cleanup's use of a borrow and the later cleanup's move of the
+  borrowed owner coincide; Primitive evaluates them at separate points. Rejected accepted
+  programs: `run/use-construction/{whole-match-transfer, nested-use-construction,
+  explicit-arm-take}`, `run/borrow-fix-g6c/retain-param-returned-under-use`,
+  `run/relations/exclusive-after-lock-relock-while-live`; `fail/borrow-fix-g4a/rr24-copy-view-cannot-outlive-use-owner`
+  gains a second SEM202 (13:9, the modeled `use` cleanup's move) beside its base SEM202 (11:5).
 
 ## Multi-error first-error changes (R18)
 
