@@ -5,6 +5,7 @@
 // Why and how:
 // The host resolves observations and schedules normalization; raw plans gain launch
 // authority only after canonical policy and current file identities are checked here.
+// File identities come from the host's identity reader (its toolchain file lease, LK1).
 namespace Buk.Codegen
 
 open Buk.Base
@@ -33,6 +34,7 @@ module LinkPlan =
     val nativeInput: Map<string, NativeLinkInput> -> string -> Result<NativeLinkInput, string>
 
     val createManyWithNative:
+        (string -> ContentHash) ->
         ResolvedLinkInputs ->
         TargetIdentity ->
         string ->
@@ -43,7 +45,7 @@ module LinkPlan =
         RuntimePackagePlan ->
             Result<LinkPlan, string>
 
-    val verify: ResolvedLinkInputs -> LinkPlan -> Result<VerifiedLinkPlan, string>
+    val verify: (string -> ContentHash) -> ResolvedLinkInputs -> LinkPlan -> Result<VerifiedLinkPlan, string>
 
     val internal createManyWithNativeForToolchain:
         ToolchainObservation ->

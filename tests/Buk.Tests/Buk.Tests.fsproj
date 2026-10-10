@@ -134,6 +134,8 @@
     <Compile Include="ModuleNamespaceTests.fs" />
     <Compile Include="MemberResolutionTests.fs" />
     <Compile Include="CorpusTests.fs" />
+    <Compile Include="NativeOutputParityTests.fs" />
+    <Compile Include="ToolchainFileLeaseTests.fs" />
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />
     <Compile Include="BorrowMatrixToolTests.fs" />

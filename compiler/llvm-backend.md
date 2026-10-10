@@ -110,12 +110,16 @@ folds away. `LayoutPlan`'s cleanup children skip a zero-length fixed array, as
 the shared storage-owner reaching set does.
 
 `LlvmModule` creates and disposes the context and module in nested scopes.
-Object emission additionally scopes its temporary directory and target machine;
-LLVM's target registry entry is borrowed. The owner verifies and reads output
-while the module and machine are live, returning copied object bytes. Ordinary
-object production makes zero LLVM text renders. Explicit inspected emission
-returns raw and post-emission text in the same scope, and ordinary rendering
-prints its requested final module only once. Native handles never escape. Function/helper builders and
+Object emission additionally scopes its target machine and an LLVM memory
+buffer (`TargetMachineEmitToMemoryBuffer`); LLVM's target registry entry is
+borrowed. The owner verifies the module once before any pass pipeline and again
+only after a pipeline that ran, then copies the object bytes out of the buffer
+while the module and machine are live (no temporary file). Ordinary object
+production makes zero LLVM text renders. Explicit inspected emission returns raw
+and post-emission text from that same emission: a build asks for it up front
+(`BuildOptions.Inspect`, `Service.buildInspected`), and there is no later
+re-emission for inspection. Ordinary rendering prints its requested final module
+only once. Native handles never escape. Function/helper builders and
 temporary target-data handles remain with their local emission owners.
 
 Cleanup is attempted after each successful acquisition. An existing error or
@@ -129,18 +133,33 @@ filesystem deletion can never fail.
 
 The host observes the current Windows working directory, PATH order and files
 directly when selecting the linker, avoiding a child `where.exe` for each
-request. Explicit linker paths are resolved once and hashed freshly. A normal
-host observation may reuse a digest while a read-only handle pins the same local
-file identity: Windows [sharing rules](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
-deny writing, replacement and deletion while that handle is open, and
+request; Linux runs `which clang` once per PATH value in a process once it
+finds clang (a failed lookup is retried on the next request).
+`ToolchainFileLease` (decisions LK1 and LK1a) owns every toolchain and
+link-input file identity: the linker, system and SDK import libraries, native
+inputs and runtime payloads. It hashes a file once per process and records the
+hash with the identity tuple read from the open handle (Windows
 [FILE_ID_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info)
-compares volume and file identity for the newly opened selected path. The host
-retains at most one handle for an absolute, nonrenewing one-second lease,
-including idle expiry; a miss releases it before hashing another file. Named
-streams, remote or unqualified files use fresh hashing. A link plan consumes
-the captured typed toolchain observation, then independently hashes its current
-inputs immediately before process launch. The lease is a host discovery
-optimization and never replaces final link-plan verification.
+volume serial and 128-bit file ID, `FILE_BASIC_INFO` last-write and change
+times, and the file's update sequence number from
+[FSCTL_READ_FILE_USN_DATA](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_read_file_usn_data);
+Linux `fstat` device, inode, size, modification and change times). The tuple
+changes on every write an unprivileged writer can make: Windows user mode can
+restore every timestamp but not the USN, and Linux ctime needs root to set. A
+use whose tuple equals the record returns the recorded hash; any difference
+rehashes, and so does a file whose timestamps fall within two seconds of its own
+hashing, because a coarse clock could hide a same-size write. Named streams,
+remote or unqualified volumes, and Windows volumes without an active change
+journal (no USN, or USN 0) have no tuple and hash on every use. Concurrent
+observations of one file are serialized, so it is hashed once. A native
+build holds one link scope from link-plan creation through linking and payload
+copies: every file the plan observes stays open with a read-share handle, so
+Windows [sharing rules](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
+deny writing, replacement and deletion until the link ends; no handle outlives
+the scope. A link plan consumes the captured typed toolchain observation and
+receives every identity from the lease; `LinkPlan` itself never reads file
+bytes, and final link-plan verification still checks each identity before
+launch.
 
 The backend retains LLVM TargetData checks against admitted sizes, offsets and
 alignments. C scalar widths, foreign integer lanes, Atomic Bool byte storage,

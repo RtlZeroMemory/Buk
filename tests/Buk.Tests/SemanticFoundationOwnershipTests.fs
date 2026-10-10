@@ -280,7 +280,7 @@ type SemanticFoundationOwnershipTests() =
         let root = Helpers.tempSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -331,7 +331,7 @@ type SemanticFoundationOwnershipTests() =
         let root = Helpers.tempSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)

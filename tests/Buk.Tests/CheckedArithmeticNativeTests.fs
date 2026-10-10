@@ -22,6 +22,13 @@ type CheckedArithmeticNativeTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    // A build that also captures both LLVM texts from its one emission.
+    let buildInspected source =
+        let root = Helpers.tempSourcePackage source
+
+        Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+        |> Helpers.get
+
     [<Fact; Trait("Category", "Native")>]
     member _.``concrete associated values retain distinct native selections``() =
         let artifact =
@@ -445,7 +452,7 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
                 "module Main; func Probe(values: List[i32]): i32 [noalloc, no_panic, no_trap] { if values.Capacity() == 0 { return 42; } return 1; } func Ignore(failure: Rejected[i32,AllocError]) { return; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[i32].Create(0); values.Add(Probe(values)) catch { failure => Ignore(failure), }; return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -455,7 +462,7 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
         let source =
             "module Main; func Ops(left: i32, right: i32): i32 { let added = left + right; let restored = added - right; let multiplied = restored * 2; let divided = multiplied / 2; let remainder = divided % 5; if remainder != 2 { return 0; } return divided; } func I64(left: i64, right: i64): i64 { return left + right; } func U8(left: u8, right: u8): u8 { return left + right; } func U16(left: u16, right: u16): u16 { return left + right; } func U32(left: u32, right: u32): u32 { return left + right; } func USize(left: usize, right: usize): usize { return left + right; } export func Main(): i32 { if I64(20, 22) != 42 { return 0; } if U8(20, 22) != 42 { return 0; } if U16(20, 22) != 42 { return 0; } if U32(20, 22) != 42 { return 0; } if USize(20, 22) != 42 { return 0; } return Ops(42, 2); }"
 
-        let artifact = build source
+        let artifact = buildInspected source
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         for intrinsic in

@@ -28,7 +28,7 @@ type PrimitiveMemoryTests() =
         let root = Helpers.tempSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -267,7 +267,7 @@ type PrimitiveMemoryTests() =
                 "module Main; struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { var box = try Box[Cell].Create(Cell { Value: 1 }); let shared = box.Get(); let before = shared.Value; var exclusive = box.GetMut(); exclusive.Value = 41; return before + exclusive.Value; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)

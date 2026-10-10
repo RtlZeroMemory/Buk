@@ -1065,6 +1065,7 @@ type CapsuleDispatchTests() =
                     "release"
                     (CompilationHost.toolchainObservation linker)
                     true
+                    false
                     None
                     target
                     sources

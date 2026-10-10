@@ -300,7 +300,7 @@ type BackendTests() =
                 "module Main; func Empty() { return; } func Value(value: Unit): i32 { return 42; } export func Main(): i32 { return Value(Empty()); }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -379,15 +379,36 @@ type BackendTests() =
                 $"module Main; struct Cell {{ Value: i32; }} export func Main(): i32 {{ let bytes: [u8; {length}] = [{item}; {length}]; let integers: [i32; {length}] = [{item}; {length}]; let nested: [[i32; 2]; {compositeLength}] = [[{item}; 2]; {compositeLength}]; let cells: [Cell; {compositeLength}] = [Cell {{ Value: {item} }}; {compositeLength}]; {access} return 42; }}"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains($"[{length} x i8]", (artifact.RawLlvmText.Value |> Helpers.get))
-        Assert.Contains($"[{length} x i32]", (artifact.RawLlvmText.Value |> Helpers.get))
+        let raw = artifact.RawLlvmText.Value |> Helpers.get
+        Assert.Contains($"[{length} x i8]", raw)
+        Assert.Contains($"[{length} x i32]", raw)
 
         if length = 0 then
-            Assert.Contains("undef", (artifact.RawLlvmText.Value |> Helpers.get))
+            Assert.Contains("undef", raw)
+
+        // RA1: more than 64 elements lower to memory, never to a whole-array constant value.
+        // Equal bytes (any u8 item, a zero i32) are a memset; a 42 i32 is copied from one
+        // private constant; at most 64 elements keep the aggregate value.
+        if length > 64 then
+            Assert.Contains("@llvm.memset", raw)
+
+            Assert.False(
+                Text.RegularExpressions.Regex.IsMatch(raw, $@"(store|insertvalue) [^\n]*\[{length} x "),
+                "a large repeat was built or stored as an aggregate value"
+            )
+
+            if item = 0 then
+                Assert.DoesNotContain("@llvm.memcpy", raw)
+            else
+                Assert.Contains($"private unnamed_addr constant [{length} x i32]", raw)
+                Assert.Contains("@llvm.memcpy", raw)
+        else
+            Assert.DoesNotContain("@llvm.memset", raw)
+            Assert.DoesNotContain("@llvm.memcpy", raw)
 
         // Retain the ordinary artifacts for before/after emitter byte comparisons.
         File.WriteAllText(Path.Combine(root, "raw.ll"), (artifact.RawLlvmText.Value |> Helpers.get))
@@ -401,7 +422,7 @@ type BackendTests() =
                 $"module Main; export func Main(): i32 {{ let values: [[i32; 0]; {length}] = [[]; {length}]; if values.Count() != {length} {{ return 1; }} return 42; }}"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -617,7 +638,7 @@ type BackendTests() =
                 "module Main; type Work = func take(): i32; export func Main(): i32 { let w: Work = || 41; return 42; }"
 
         let artifact =
-            Service.buildWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "o2"))
+            Service.buildInspectedWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "o2"))
             |> Helpers.get
 
         let raw = artifact.RawLlvmText.Value |> Helpers.get
@@ -950,6 +971,7 @@ type BackendTests() =
 
             let plan =
                 LinkPlan.createManyWithNative
+                    ToolchainFileLease.identity
                     resolved
                     target
                     linker
@@ -961,13 +983,16 @@ type BackendTests() =
                 |> Helpers.get
 
             Assert.Equal<string list>([ library; library; "/wholearchive:" + library ], plan.Arguments |> List.skip 8)
-            Assert.True(LinkPlan.verify resolved plan |> Result.isOk)
+            Assert.True(LinkPlan.verify ToolchainFileLease.identity resolved plan |> Result.isOk)
             let linkerHash = plan.LinkerIdentity |> Option.get |> ContentHash.value
 
             Assert.True(LinkPlan.matchesToolchainIdentity (Abi.toolchainIdentity linkerHash) plan)
             Assert.False(LinkPlan.matchesToolchainIdentity (Abi.toolchainIdentity (String.replicate 64 "0")) plan)
 
-            Assert.True(LinkPlan.verify resolved { plan with SdkLibraries = [] } |> Result.isError)
+            Assert.True(
+                LinkPlan.verify ToolchainFileLease.identity resolved { plan with SdkLibraries = [] }
+                |> Result.isError
+            )
 
             let wrong =
                 { occurrence with
@@ -975,6 +1000,7 @@ type BackendTests() =
 
             Assert.True(
                 LinkPlan.verify
+                    ToolchainFileLease.identity
                     resolved
                     { plan with
                         SdkLibraries = [ wrong; occurrence; occurrence ] }
@@ -982,10 +1008,10 @@ type BackendTests() =
             )
 
             File.WriteAllBytes(library, [| 3uy |])
-            Assert.True(LinkPlan.verify resolved plan |> Result.isError)
+            Assert.True(LinkPlan.verify ToolchainFileLease.identity resolved plan |> Result.isError)
 
             File.WriteAllBytes(linker, [| 2uy |])
-            Assert.True(LinkPlan.verify resolved plan |> Result.isError)
+            Assert.True(LinkPlan.verify ToolchainFileLease.identity resolved plan |> Result.isError)
         finally
             Directory.Delete(root, true)
 
@@ -1010,6 +1036,7 @@ type BackendTests() =
 
         let plan =
             LinkPlan.createManyWithNative
+                ToolchainFileLease.identity
                 resolved
                 target
                 (Path.Combine(root, "clang"))

@@ -611,7 +611,7 @@ type CompilerPrimitiveInventoryTests() =
                 | "LinkPlan" ->
                     Path.Combine(repository, "src", "Buk.Codegen", "LinkPlan"),
                     [ "let access (value: VerifiedLinkPlan) : LinkPlan = LinkPlan.value value"
-                      "let admit (inputs: ResolvedLinkInputs) (value: LinkPlan) : Result<VerifiedLinkPlan, string> = LinkPlan.verify inputs value" ],
+                      "let admit (identity: string -> Buk.Base.ContentHash) (inputs: ResolvedLinkInputs) (value: LinkPlan) : Result<VerifiedLinkPlan, string> = LinkPlan.verify identity inputs value" ],
                     [ "let forge : VerifiedLinkPlan = VerifiedLinkPlan(Unchecked.defaultof<LinkPlan>)" ]
                 | _ -> failwith $"unknown admission probe owner {owner}"
 

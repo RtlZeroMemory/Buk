@@ -1246,7 +1246,7 @@ export func Main(in storage: Allocator): i32
             let root = Helpers.tempSourcePackage source
 
             let artifact =
-                match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+                match Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
                 | Ok artifact -> artifact
                 | Error error -> failwith $"source {index}: {error}"
 

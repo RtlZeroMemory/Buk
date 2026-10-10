@@ -82,6 +82,9 @@ module internal LlvmState =
 
     type AddressOf = FunctionState -> MirValue -> LLVMValueRef
     type EmitValue = FunctionState -> MirValue -> LLVMValueRef
+    // Stores one MIR value into a place of its type (a local slot or a field address); the
+    // place's address is computed when the store needs it.
+    type StoreValue = FunctionState -> MirValue -> (unit -> LLVMValueRef) -> unit
     // Emits one MirPass argument with the callee's planned physical passing.
     type PassArgument = FunctionState -> MirParameterPassing -> MirValue -> LLVMValueRef
 

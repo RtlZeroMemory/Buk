@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// A [42; 4096] i32 repeat is copied from one private constant (RA1: bytes differ within an
+// element); every element reads 42 and the sum is exact.
+module Main;
+
+export func Main(): i32
+{
+    let integers: [i32; 4096] = [42; 4096];
+    var index: usize = 0;
+    var total: i64 = 0;
+
+    while index < 4096
+    {
+        if integers[index] != 42 { return 1; }
+        total = total + 42;
+        index = index + 1;
+    }
+
+    if total != 172032 { return 2; }
+    return integers[4095];
+}

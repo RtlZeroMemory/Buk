@@ -253,7 +253,7 @@ export func Main(in storage: Allocator): i32 {
         let root = Helpers.tempKernelSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -828,7 +828,7 @@ export func Main(in storage: Allocator): i32 {
         let root = Helpers.tempKernelSourcePackage source
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -849,7 +849,7 @@ export func Main(in storage: Allocator): i32 {
                 "module Main; func Run(in storage: Allocator): i32 fails AllocError { let values = try List[i32].Create(4); if values.Count() == 0 { if values.Capacity() == 4 { if values.IsEmpty() { return 42; } } } return 1; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -870,7 +870,7 @@ export func Main(in storage: Allocator): i32 {
                 "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); let selected = span.GetChecked(1); return match selected { .None => 0, .Some(value) => value.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -884,7 +884,7 @@ export func Main(in storage: Allocator): i32 {
                 "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.AddReserved(Cell { Value: 20 }); try values.Reserve(2); values.AddReserved(Cell { Value: 22 }); let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -904,7 +904,7 @@ export func Main(in storage: Allocator): i32 {
                 "module Main; union Option[T] { None, Some(T) } struct Rejected[T,E] { Value: T; Error: E; } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; }  func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => {}, }; values.Add(Cell { Value: 22 }) catch { _ => {}, }; let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -951,7 +951,7 @@ export func Main(in storage: Allocator): i32 {
                 "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell]): i32 { item.Value = 42; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(1); values.AddReserved(Cell { Value: 1 }); var span = values.AsMutableSpan(); let selected = span.GetMutChecked(0); let changed = match selected { .None => 0, .Some(borrowed) => Write(borrowed), }; let shared = values.GetChecked(0); return match shared { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -976,7 +976,7 @@ export func Main(in storage: Allocator): i32 {
                 "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { var values = try List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(62, Helpers.run artifact.ExecutablePath)
@@ -1045,7 +1045,7 @@ export func Main(in storage: Allocator): i32 {
         let root = Helpers.tempKernelSourcePackage accepted
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)

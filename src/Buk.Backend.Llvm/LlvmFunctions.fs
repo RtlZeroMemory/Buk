@@ -80,6 +80,7 @@ module internal LlvmFunctions =
         (asyncRelease: LLVMValueRef)
         (addressOf: AddressOf)
         (emitValue: EmitValue)
+        (storeValue: StoreValue)
         (passArgument: PassArgument)
         (passChildArgument: PassArgument)
         =
@@ -534,20 +535,16 @@ module internal LlvmFunctions =
                     | MirDeclareLocal _ -> ()
                     | MirSnapshotLocal(local, value)
                     | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
-                        let stored = emitValue functionState value
-                        builder.BuildStore(stored, locals[local]) |> ignore
+                        storeValue functionState value (fun () -> locals[local])
                     | MirStoreField(local, path, value) ->
-                        let stored = emitValue functionState value
                         // An empty path is verified as the payload of a MutView.
                         // Other paths walk the same local/field addresses, including
                         // nested view boundaries, without copying the root aggregate.
-                        let destination =
+                        storeValue functionState value (fun () ->
                             if path.IsEmpty then
                                 builder.BuildLoad2(pointerType, locals[local], "mut_view_payload")
                             else
-                                fieldAddress local path
-
-                        builder.BuildStore(stored, destination) |> ignore
+                                fieldAddress local path)
                     | MirEvaluate value -> emitValue functionState value |> ignore
                     | MirRegisterCleanup _
                     | MirRunCleanups _

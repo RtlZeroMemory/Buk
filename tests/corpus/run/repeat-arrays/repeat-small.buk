@@ -1,0 +1,25 @@
+// corpus: run
+// expect-exit: 42
+// Repeats of at most 64 flattened elements keep their aggregate-value lowering; their object
+// bytes are pinned by the T1.10 parity golden.
+module Main;
+
+struct Cell
+{
+    Value: i32;
+    Tag: u8;
+}
+
+export func Main(): i32
+{
+    let bytes: [u8; 64] = [7; 64];
+    let square: [[i32; 8]; 8] = [[1; 8]; 8];
+    let cells: [Cell; 3] = [Cell { Value: 42, Tag: 7 }; 3];
+    let zeros: [i64; 10] = [0; 10];
+
+    if bytes[63] != 7 { return 1; }
+    if square[7][7] != 1 { return 2; }
+    if cells[2].Tag != 7 { return 3; }
+    if zeros[9] != 0 { return 4; }
+    return cells[2].Value;
+}

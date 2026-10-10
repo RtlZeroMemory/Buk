@@ -407,7 +407,7 @@ module internal LlvmLowering =
         let dischargeCallableEnvironment =
             LlvmCleanup.dischargeCallableEnvironment context pointerType
 
-        let addressOf, emitValue, passArgument, passChildArgument =
+        let addressOf, emitValue, storeValue, passArgument, passChildArgument =
             LlvmValues.operations
                 context
                 llvmModule
@@ -562,6 +562,7 @@ module internal LlvmLowering =
             asyncRelease
             addressOf
             emitValue
+            storeValue
             passArgument
             passChildArgument
 

@@ -788,7 +788,7 @@ type AsyncExecutionTests() =
         let root = Helpers.tempSourcePackage source
 
         let artifact =
-            Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Buk.Compiler.Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.DoesNotContain("SwitchToThread", (artifact.LlvmText.Value |> Helpers.get))
@@ -1356,7 +1356,7 @@ type AsyncExecutionTests() =
             |> Helpers.get
             |> ignore
 
-            Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) output
+            Buk.Compiler.Service.buildInspected (Path.Combine(root, "buk.toml")) output
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
