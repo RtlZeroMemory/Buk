@@ -415,6 +415,92 @@ module internal AwaitFacts =
     let suspendingSource =
         "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Suspend(waiter: erased Waiter): i32 { let before = 41; let resumed = await waiter.Wait(); return before + resumed; } export func Main(): i32 { return 42; }"
 
+// AwaitShape owns the FP1 (R9) comparison form of a sealed MIR body: the StructuralFingerprint of
+// its authority and body with each function's await field left out (AwaitPlan since T3.4, Frame
+// before it). Read by reflection, so the same code hashes a parent body and a head body, and the
+// two are equal exactly when they differ only by the decided shape change.
+module internal AwaitShape =
+    let private functionFields =
+        Microsoft.FSharp.Reflection.FSharpType.GetRecordFields(
+            typeof<MirFunction>,
+            System.Reflection.BindingFlags.Public
+            ||| System.Reflection.BindingFlags.NonPublic
+        )
+
+    let private awaitField (name: string) = name = "AwaitPlan" || name = "Frame"
+
+    let private withoutAwait (function': MirFunction) : obj array =
+        Array.zip
+            functionFields
+            (Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(
+                function',
+                System.Reflection.BindingFlags.Public
+                ||| System.Reflection.BindingFlags.NonPublic
+            ))
+        |> Array.filter (fun (field, _) -> not (awaitField field.Name))
+        |> Array.map snd
+
+    let private templateWithoutAwait (template: MirFunctionTemplate) : obj array =
+        Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(
+            template,
+            System.Reflection.BindingFlags.Public
+            ||| System.Reflection.BindingFlags.NonPublic
+        )
+        |> Array.map (function
+            | :? MirFunction as function' -> box (withoutAwait function')
+            | other -> other)
+
+    /// The await-shape-free fingerprint of a sealed body (any phase).
+    let fingerprint (admitted: obj) =
+        let _, fields =
+            Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(
+                admitted,
+                admitted.GetType(),
+                System.Reflection.BindingFlags.Public
+                ||| System.Reflection.BindingFlags.NonPublic
+            )
+
+        let body = fields[2] :?> UncheckedMir
+
+        StructuralFingerprint.ofValue (
+            fields[1],
+            { body with
+                Functions = []
+                FunctionTemplates = [] },
+            body.Functions |> List.map withoutAwait,
+            body.FunctionTemplates |> List.map templateWithoutAwait
+        )
+        |> ContentHash.value
+
+    /// Every sealed-MIR golden row of the parity fixtures (t1-4 Primitive, t1-6 Specialized,
+    /// t1-5 SemanticGeneric and Instantiated) with its await-shape-free fingerprint.
+    let rows (materializationSources: (string * string) list) =
+        let corpus task (admitted: CompilerSession -> obj) =
+            PrimitiveParity.golden task
+            |> Map.toList
+            |> List.map (fun (path, _) ->
+                $"{task}/{path}", PrimitiveParity.caseSession ("fp1-" + task) path (admitted >> fingerprint))
+
+        let sources =
+            materializationSources
+            |> List.collect (fun (name, source) ->
+                // A source the pinned test cannot compile has no row (as in t1-5).
+                try
+                    let bound = Helpers.bind source |> Helpers.get
+                    let builtins = Helpers.builtins bound.Module.Context
+                    let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+                    let generic = Pipeline.lower builtins hir
+                    let instantiated = Pipeline.instantiate generic |> Helpers.get
+
+                    [ $"t1-5/{name}/generic", fingerprint (box generic)
+                      $"t1-5/{name}/instantiated", fingerprint (box instantiated) ]
+                with _ ->
+                    [])
+
+        corpus "t1-4" (fun session -> session.PrimitiveMir() |> Helpers.get |> box)
+        @ corpus "t1-6" (fun session -> session.SpecializedMir() |> Helpers.get |> box)
+        @ sources
+
 // InstantiationScope owns the R52 observation: a corpus case's SemanticGeneric body, its
 // Instantiated body and the functions instantiation reports as rewritten.
 module internal InstantiationScope =
@@ -780,3 +866,75 @@ type InstantiationScopeTests() =
         )
 
         Assert.True(verify (Some others) builtins forged |> Result.isOk)
+
+// FP1 (R9): the sealed-MIR parity goldens (t1-4, t1-5, t1-6) move only by T3.4's decided shape
+// change. Their await-shape-free fingerprints equal those captured at the parent commit
+// (tests/fixtures/perf-parity/t3-4.json, captured with this comparison form at efbff990).
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "PerfParity")>]
+type AwaitShapeParityTests() =
+    [<Fact>]
+    member _.``sealed MIR parity goldens differ from the parent only by the await shape``() =
+        let parent = PrimitiveParity.golden "t3-4"
+        let actual = AwaitShape.rows MaterializationParityTests.Sources |> Map.ofList
+        Assert.Equal<Set<string>>(parent.Keys |> Set.ofSeq, actual.Keys |> Set.ofSeq)
+
+        for KeyValue(row, hash) in parent do
+            Assert.True((actual[row] = hash), $"{row}: {actual[row]} differs from the parent {hash}")
+
+// T3.4 through a capsule: a consumer instantiates an imported generic body that awaits, on the
+// source path and source-free; a consumer that applies the imported template with a Span kept
+// across its await is rejected with SEM349 on both paths (R35: the consumer's own applications
+// carry the template's suspension demands).
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "AwaitFacts")>]
+type AwaitCapsuleTests() =
+    static let library =
+        CapsuleChains.library
+            "aw-later"
+            [ "Std.Kernel"; "Std.Runtime" ]
+            "module AwLater; import Std.Runtime.{Runtime}; export func Later[C](runtime: Runtime[C], n: i32): i32 { await runtime.Yield(); return n; } export func SumLater[C](runtime: Runtime[C], s: Span[u32]): i32 { await runtime.Yield(); if s.Count() == 1 { return 21; } return 0; }"
+
+    static let host (import: string) =
+        $"module Main; import Std.Runtime.{{Runtime, RuntimeConfig, RuntimeHost}}; import AwLater.{{{import}}}; func Config(): RuntimeConfig {{ return RuntimeConfig.Create(1, 8, 8, 4096) catch {{ _ => trap, }}; }} "
+
+    static let accepted =
+        host "Later"
+        + "func Serve[C](runtime: Runtime[C]): i32 fails i32 { return await Later(runtime, 42); } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { _ => 0, }; }"
+
+    static let crossing =
+        host "SumLater"
+        + "func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; } func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32 { let l = Mk(); return (await SumLater(runtime, l.AsSpan())) * 2; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Serve(runtime, in: storage), in: storage) catch { _ => 0, }; }"
+
+    static let rejectsWithSem349 (result: Result<'T, CompilerFailure>) =
+        match result with
+        | Error(UserDiagnostics diagnostics)
+        | Error(PackageDiagnostics(_, diagnostics)) -> Assert.Contains("SEM349", diagnostics |> List.map _.Id)
+        | Error failure -> failwithf "expected SEM349, got %A" failure
+        | Ok _ -> failwith "a Span kept across an imported generic's await was accepted"
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an imported generic body that awaits instantiates on both paths and keeps its demands``() =
+        let dependencies = [ "aw-later"; "Std.Kernel"; "Std.Runtime" ]
+        let grants = Corpus.grantedPackages [ "Std.Kernel"; "Std.Runtime" ]
+
+        let _, output =
+            CapsuleChains.assertBothPathsWith
+                [ library ]
+                accepted
+                dependencies
+                grants
+                [ "Buk.Std.Kernel", false; "Buk.Std.Runtime", true; "aw-later", true ]
+
+        match
+            CapsuleChains.sourceFree
+                output
+                [ "Buk.Std.Kernel", false; "Buk.Std.Runtime", true; "aw-later", true ]
+                crossing
+        with
+        | Error(ConsumerDiagnostics diagnostics) -> Assert.Contains("SEM349", diagnostics |> List.map _.Id)
+        | Error failure -> failwithf "expected SEM349 source-free, got %A" failure
+        | Ok _ -> failwith "a Span kept across an imported generic's await was accepted source-free"
+
+        let _, _, built = CapsuleChains.build [ library ] crossing dependencies grants
+        rejectsWithSem349 built
