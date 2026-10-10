@@ -536,9 +536,7 @@ module internal MirRelationInference =
 
               yield! flows |> List.map (fun (local, value) -> point, local, value) ]
 
-    let private partialRetentionFlows builtins typeDefinitions canHold resolveCall function' =
-        let graph = (MirFacts.functionStructures () function').Cfg.Graph.Value
-
+    let private partialRetentionFlows graph builtins typeDefinitions canHold resolveCall function' =
         partialRetentionFlowsAt false graph builtins typeDefinitions canHold resolveCall function'
         |> List.map (fun (_, local, value) -> local, value)
 
@@ -809,6 +807,10 @@ module internal MirRelationInference =
                       | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) -> yield local, value
                       | _ -> () ]
 
+        // One graph for both partial-flow walks (PERF-VERIFY-001 R46): each
+        // `functionStructures ()` is a fresh cache, so a second call built it again.
+        let graph = (MirFacts.functionStructures () function').Cfg.Graph.Value
+
         let inputs =
             flowInsensitiveRetentionInputs
                 builtins
@@ -817,9 +819,7 @@ module internal MirRelationInference =
                 parameters
                 blocks
                 (wholeStores
-                 @ partialRetentionFlows builtins typeDefinitions canHold resolveCall function')
-
-        let graph = (MirFacts.functionStructures () function').Cfg.Graph.Value
+                 @ partialRetentionFlows graph builtins typeDefinitions canHold resolveCall function')
 
         let partial =
             partialRetentionFlowsAt false graph builtins typeDefinitions canHold resolveCall function'
@@ -1381,8 +1381,11 @@ module internal MirRelationInference =
         // join it unprojected.
         let wholeStores = instructions |> List.choose MirInstruction.wholeDefinition
 
+        // One graph for both partial-flow walks of this body (R46, as above).
+        let graph = (MirFacts.functionStructures () function').Cfg.Graph.Value
+
         let partialFlows =
-            partialRetentionFlows builtins typeDefinitions (mayCarryRelation Set.empty) resolveCall function'
+            partialRetentionFlows graph builtins typeDefinitions (mayCarryRelation Set.empty) resolveCall function'
 
         // A place whose type carries no relation has no part that a Change write could
         // rearrange a borrow into (`change self.Value.Poisoned`).
@@ -1447,7 +1450,7 @@ module internal MirRelationInference =
         let hiddenFlows =
             partialRetentionFlowsAt
                 true
-                (MirFacts.functionStructures () function').Cfg.Graph.Value
+                graph
                 builtins
                 typeDefinitions
                 (mayCarryRelation Set.empty)
