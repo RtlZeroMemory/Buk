@@ -240,15 +240,17 @@ module internal PlanEquality =
             |> Set.ofList
 
         let borrowedOf body =
-            MirCleanupVerification.borrowedLocalsForRetirement
-                Primitive
-                Set.empty
+            MirReclaimPlan.reclaimBorrowed
                 (MirFacts.copyQueries builtins definitions fixedArrays copyBound).Bound
-                { Builtins = builtins
-                  Definitions = definitions
-                  FixedArrays = fixedArrays
-                  ExactCleanupOwners = cleanupOwners
-                  CopyBound = copyBound }
+                definitions
+                (MirCleanupVerification.aggregateProjectionStoreLocations
+                    MirReclaimPlan.reclaimPhase
+                    { Builtins = builtins
+                      Definitions = definitions
+                      FixedArrays = fixedArrays
+                      ExactCleanupOwners = cleanupOwners
+                      CopyBound = copyBound }
+                    body)
                 body
 
         let deferPlan = MirDeferPlan.plan ignore function'
@@ -458,53 +460,48 @@ type PlanEqualityTests() =
         | [] -> ()
         | differences -> failwithf "%s: %A" path differences
 
-// PlannedUses checks the R23 producer (BorrowAccesses.plannedUses): the locals the planned
+// PlannedUses checks the R23 producer (MirReclaimPlan.plannedUses): the locals the planned
 // cleanup executions and storage reclaims of a SemanticGeneric body read, in the coordinates
 // MirAsync.plan's await liveness takes.
 module internal PlannedUses =
-    // The boundary-loan program of a SemanticGeneric body (BorrowModel.boundaryLoanProgram) over
-    // the catalog of `catalog` (the Instantiated body: applied types, as SemanticGeneric
-    // verification's effective catalog holds them).
-    let private program builtins (catalog: UncheckedMir) states =
+    // The planned-event facts of SemanticGeneric verification over the catalog of `catalog` (the
+    // Instantiated body: applied types, as SemanticGeneric verification's effective catalog
+    // holds them), with each function's aggregate projection stores.
+    let private facts builtins (catalog: UncheckedMir) =
         let definitions =
             catalog.Types |> List.map (fun row -> row.TypeId, row) |> Map.ofList
 
         let arrays =
             catalog.FixedArrays |> List.map (fun row -> row.TypeId, row) |> Map.ofList
 
-        BorrowModel.boundaryLoanProgram
-            SemanticGeneric
+        let copyBound = MirFacts.copyBoundTypes catalog
+
+        let retirementFacts: MirRetirementFacts =
+            { Builtins = builtins
+              Definitions = definitions
+              FixedArrays = arrays
+              ExactCleanupOwners = Set.empty
+              CopyBound = copyBound }
+
+        let functions =
+            catalog.Functions |> List.map (fun row -> row.FunctionId, row) |> Map.ofList
+
+        MirReclaimPlan.plannedEventFacts
             ignore
-            (MirFacts.functionStructures ())
             builtins
-            (catalog.TypeConstructors |> List.map (fun row -> row.TypeId, row) |> Map.ofList)
-            (catalog.TypeApplications |> List.map (fun row -> row.TypeId, row) |> Map.ofList)
             definitions
             arrays
-            (MirFacts.createCrossingFacts builtins definitions arrays)
-            (catalog.Functions |> List.map (fun row -> row.FunctionId, row) |> Map.ofList)
-            (MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) catalog catalog.Functions)
-            (catalog.ImportedFunctions
-             |> List.map (fun row -> row.FunctionId, row)
-             |> Map.ofList)
-            (catalog.Interfaces
-             |> List.collect (fun row ->
-                 row.Methods
-                 |> List.map (fun method' -> method'.FunctionId, (row.InterfaceId, row, method')))
-             |> Map.ofList)
-            (MirFacts.conformanceIndex catalog.Conformances)
-            states
-            (Set.ofList catalog.SourceLocals)
-            (Set.ofList catalog.SourcePatternLocals)
-            catalog.FunctionApplications
-            (catalog.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
-            (MirFacts.genericParameterTypes catalog)
-            (MirFacts.copyBoundTypes catalog)
-            Map.empty
+            (MirFacts.copyQueries builtins definitions arrays copyBound).Bound
+            (fun functionId ->
+                Map.tryFind functionId functions
+                |> Option.map (
+                    MirCleanupVerification.aggregateProjectionStoreLocations SemanticGeneric retirementFacts
+                )
+                |> Option.defaultValue Set.empty)
 
-    /// Every non-generic SemanticGeneric function of corpus case `path` by its source name,
-    /// with its planned uses (exit uses, point uses) and its reclaim plan.
-    let ofCase path =
+    /// Every non-generic SemanticGeneric function of corpus case `path` by its source name, with
+    /// `project builtins instantiated facts function'` over its planned-event facts.
+    let ofCaseWith path project =
         PrimitiveParity.caseSession "plans-uses" path (fun session ->
             let builtins = Helpers.builtins (Helpers.semanticContext ())
             let hir = session.Hir() |> Helpers.get
@@ -518,13 +515,7 @@ module internal PlannedUses =
                     | Ok body -> body
                     | Error problem -> failwithf "%s: %s" path problem
 
-            let program = program builtins instantiated produced.States
-
-            let facts =
-                program.PlannedEvents
-                |> Option.defaultWith (fun () -> failwith "a SemanticGeneric program plans events")
-
-            let uses = BorrowAccesses.plannedUses program facts
+            let facts = facts builtins instantiated
 
             let names =
                 (Buk.Semantics.Hir.value hir).Bodies
@@ -534,9 +525,15 @@ module internal PlannedUses =
             produced.Body.Functions
             |> List.choose (fun function' ->
                 Map.tryFind function'.FunctionId names
-                |> Option.map (fun name ->
-                    name, (function', uses function', PlanEquality.reclaimPlan builtins instantiated function')))
+                |> Option.map (fun name -> name, project builtins instantiated facts function'))
             |> Map.ofList)
+
+    /// The same functions with their planned uses (exit uses, point uses) and reclaim plan.
+    let ofCase path =
+        ofCaseWith path (fun builtins instantiated facts function' ->
+            function',
+            MirReclaimPlan.plannedUses facts function',
+            PlanEquality.reclaimPlan builtins instantiated function')
 
     /// The blocks of `function'` whose terminator satisfies `exits`.
     let blocksEnding exits (function': MirFunction) =
@@ -623,7 +620,8 @@ type PlannedUsesTests() =
     member _.``every planned reclaim is the use its site names``() =
         // Exit, goto-edge and branch-edge reclaims (edge-reclaim run cases).
         let directory = Path.Combine(Corpus.directory (), "run", "edge-reclaim")
-        let mutable edges = 0
+        let mutable gotoEdges = 0
+        let mutable branchEdges = 0
 
         for file in Directory.GetFiles(directory, "*.buk") |> Array.sort do
             let path = "run/edge-reclaim/" + Path.GetFileName file
@@ -637,11 +635,11 @@ type PlannedUsesTests() =
                         match site, blocks[blockId].Terminator with
                         | MirReclaimPlan.ReclaimSite.Before index, _ -> Map.tryFind (blockId, index) pointUses
                         | MirReclaimPlan.ReclaimSite.AtEnd, Some(MirGoto target) ->
-                            edges <- edges + 1
+                            gotoEdges <- gotoEdges + 1
                             Map.tryFind (blockId, Some target) exitUses
                         | MirReclaimPlan.ReclaimSite.AtEnd, _ -> Map.tryFind (blockId, None) exitUses
                         | MirReclaimPlan.ReclaimSite.OnBranch taken, Some(MirBranch(_, yes, no)) ->
-                            edges <- edges + 1
+                            branchEdges <- branchEdges + 1
                             Map.tryFind (blockId, Some(if taken then yes else no)) exitUses
                         | MirReclaimPlan.ReclaimSite.OnBranch _, _ ->
                             failwithf "%s %s: a branch-edge reclaim off a branch" path name
@@ -653,4 +651,409 @@ type PlannedUsesTests() =
                             $"{path} {name}: the reclaim of {place.Root} at {site} is no use"
                         )
 
-        Assert.True(edges > 0, "no edge reclaim in run/edge-reclaim")
+        Assert.True(
+            gotoEdges > 0 && branchEdges > 0,
+            $"edge reclaims in run/edge-reclaim: goto {gotoEdges}, branch {branchEdges}"
+        )
+
+    [<Fact>]
+    member _.``the planned instructions place every execution and reclaim at its site, edge reclaims on their edge``() =
+        let directory = Path.Combine(Corpus.directory (), "run", "edge-reclaim")
+        let mutable branchEdges = 0
+
+        for file in Directory.GetFiles(directory, "*.buk") |> Array.sort do
+            let path = "run/edge-reclaim/" + Path.GetFileName file
+
+            let cases =
+                PlannedUses.ofCaseWith path (fun _ _ facts function' ->
+                    let executions, reclaims = MirReclaimPlan.plannedEvents facts function'
+                    function', executions, reclaims, MirReclaimPlan.plannedInstructions executions reclaims function')
+
+            for KeyValue(_, (function', executions, reclaims, (planned, edges))) in cases do
+                let plannedAt = Map.ofList planned
+
+                let edgeAt =
+                    edges
+                    |> List.map (fun (site, ordinal, instructions) -> (site, ordinal), instructions)
+                    |> Map.ofList
+
+                let reclaimed places = places |> List.map MirStorageReclaim
+
+                for block in function'.Blocks do
+                    let terminator = block.Id, block.Instructions.Length
+
+                    let executionsAt position =
+                        Map.tryFind position executions
+                        |> Option.defaultValue []
+                        |> List.map MirEvaluate
+
+                    let reclaimsAt site =
+                        Map.tryFind (block.Id, site) reclaims |> Option.defaultValue [] |> reclaimed
+
+                    for index in 0 .. block.Instructions.Length - 1 do
+                        Assert.Equal<MirInstruction list>(
+                            executionsAt (block.Id, index)
+                            @ reclaimsAt (MirReclaimPlan.ReclaimSite.Before index),
+                            plannedAt[(block.Id, index)]
+                        )
+
+                    Assert.Equal<MirInstruction list>(
+                        executionsAt terminator @ reclaimsAt MirReclaimPlan.ReclaimSite.AtEnd,
+                        plannedAt[terminator]
+                    )
+
+                    match block.Terminator with
+                    | Some(MirBranch _) ->
+                        for taken, ordinal in [ true, 0; false, 1 ] do
+                            let expected = reclaimsAt (MirReclaimPlan.ReclaimSite.OnBranch taken)
+
+                            if not expected.IsEmpty then
+                                branchEdges <- branchEdges + 1
+
+                            Assert.Equal<MirInstruction list>(expected, edgeAt[(terminator, ordinal)])
+                    | _ -> ()
+
+
+        Assert.True(branchEdges > 0, "no branch-edge reclaim in run/edge-reclaim")
+
+// HandBodies lowers small Std-free programs to SemanticGeneric MIR for hand-built plan and graph
+// tests, and edits their bodies.
+module internal HandBodies =
+    /// The SemanticGeneric body of function `name` of `source`.
+    let lowered (source: string) name =
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let hir =
+            Buk.Semantics.Hir.lower bound
+            |> Buk.Semantics.Hir.verify builtins
+            |> Helpers.get
+
+        let produced =
+            MirLowering.lower builtins hir
+            |> MirSummaryScheduler.produceWithWork ignore builtins
+
+        let id =
+            (Buk.Semantics.Hir.value hir).Bodies
+            |> List.find (fun (row: Buk.Semantics.HirBody) -> row.Name = name)
+            |> _.FunctionId
+
+        produced.Body.Functions |> List.find (fun row -> row.FunctionId = id)
+
+    /// `function'` with the first block that satisfies `selects` changed by `change`.
+    let editBlock (selects: MirBlock -> bool) (change: MirBlock -> MirBlock) (function': MirFunction) =
+        let target = function'.Blocks |> List.find selects
+
+        { function' with
+            Blocks =
+                function'.Blocks
+                |> List.map (fun block -> if block.Id = target.Id then change block else block) }
+
+    let runs (block: MirBlock) =
+        block.Instructions
+        |> List.choose (function
+            | MirRunCleanups ids -> Some ids
+            | _ -> None)
+
+    let endsWith (selects: MirTerminator -> bool) (block: MirBlock) =
+        block.Terminator |> Option.exists selects
+
+    /// A value of the body to wrap in malformed forms: the first returned value.
+    let returnedValue (function': MirFunction) =
+        function'.Blocks
+        |> List.pick (fun block ->
+            match block.Terminator with
+            | Some(MirReturn value) -> Some value
+            | _ -> None)
+
+    let problem (function': MirFunction) =
+        (MirDeferPlan.plan ignore function').Problem
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "MirPlans")>]
+type PlannedPointsTests() =
+    static let source =
+        "module Main; func F(c: bool): i32 { if c { return 1; } return 2; } export func Main(): i32 { return F(true) + 40; }"
+
+    static let graphOf (function': MirFunction) =
+        (MirFacts.functionStructures () function').Cfg.Graph.Value
+
+    static let marker n =
+        MirStorageDead(LocalId.create (90000 + n))
+
+    static let branch (function': MirFunction) =
+        function'.Blocks
+        |> List.pick (fun block ->
+            match block.Terminator with
+            | Some(MirBranch(_, yes, no)) -> Some(block, yes, no)
+            | _ -> None)
+
+    // The planned point that evaluates `instruction`.
+    static let pointOf (graph: MirFunctionGraph) instruction =
+        graph.Entries |> Map.findKey (fun _ (planned, _) -> planned = Some instruction)
+
+    [<Fact>]
+    member _.``a site's planned points run in order before it and take every edge into it``() =
+        let function' = HandBodies.lowered source "F"
+        let graph = graphOf function'
+        let branchBlock, yes, _ = branch function'
+        let entrySite = function'.Blocks.Head.Id, 0
+        let yesSite = yes, 0
+        let terminator = graph.PointIds[(branchBlock.Id, branchBlock.Instructions.Length)]
+
+        let extended, locations =
+            MirFacts.withPlannedPoints graph [ entrySite, [ marker 1; marker 2 ]; yesSite, [ marker 3 ] ] []
+
+        let first, second, third =
+            pointOf extended (marker 1), pointOf extended (marker 2), pointOf extended (marker 3)
+
+        // The function's entry is the first planned point of its entry site.
+        Assert.Equal(first, extended.Entry)
+        Assert.Contains((first, second), extended.FlowEdges)
+        Assert.Contains((second, graph.PointIds[entrySite]), extended.FlowEdges)
+        // The branch's yes edge enters the yes site's chain, not the site itself.
+        Assert.Contains((terminator, third), extended.FlowEdges)
+        Assert.Contains((third, graph.PointIds[yesSite]), extended.FlowEdges)
+        Assert.DoesNotContain((terminator, graph.PointIds[yesSite]), extended.FlowEdges)
+        Assert.Contains((first, Some second, Some(marker 1), MirInstruction.values (marker 1)), extended.FlowEntries)
+        // Planned points are keyed (block, -1 - ordinal) and located at their site.
+        Assert.Equal(first, extended.PointIds[(fst entrySite, -1)])
+        Assert.Equal(second, extended.PointIds[(fst entrySite, -2)])
+        Assert.Equal(entrySite, locations[(fst entrySite, -1)])
+        Assert.Equal(entrySite, locations[(fst entrySite, -2)])
+        Assert.Equal(yesSite, locations[(yes, -1)])
+        // The base graph every other consumer reads is unchanged.
+        Assert.Equal(graph.PointIds[entrySite], graph.Entry)
+        Assert.Contains((terminator, graph.PointIds[yesSite]), graph.FlowEdges)
+
+    [<Fact>]
+    member _.``a branch edge's planned points run on that edge only, into the target's chain``() =
+        let function' = HandBodies.lowered source "F"
+        let graph = graphOf function'
+        let branchBlock, yes, no = branch function'
+        let site = branchBlock.Id, branchBlock.Instructions.Length
+        let terminator = graph.PointIds[site]
+        let yesSite, noSite = (yes, 0), (no, 0)
+
+        let extended, locations =
+            MirFacts.withPlannedPoints
+                graph
+                [ yesSite, [ marker 3 ] ]
+                [ site, MirReclaimPlan.branchEdgeOrdinal true, [ marker 4 ]
+                  site, MirReclaimPlan.branchEdgeOrdinal false, [ marker 5 ] ]
+
+        let yesChain, yesEdge, noEdge =
+            pointOf extended (marker 3), pointOf extended (marker 4), pointOf extended (marker 5)
+
+        // The yes edge's point flows into the yes site's chain (retargeted), the no edge's
+        // point into the no target.
+        Assert.Contains((terminator, yesEdge), extended.FlowEdges)
+        Assert.Contains((yesEdge, yesChain), extended.FlowEdges)
+        Assert.Contains((terminator, noEdge), extended.FlowEdges)
+        Assert.Contains((noEdge, graph.PointIds[noSite]), extended.FlowEdges)
+        Assert.DoesNotContain((terminator, graph.PointIds[noSite]), extended.FlowEdges)
+        Assert.DoesNotContain((terminator, yesChain), extended.FlowEdges)
+        Assert.DoesNotContain((yesEdge, graph.PointIds[noSite]), extended.FlowEdges)
+        Assert.Equal<PointId list>([ yesEdge; noEdge ], extended.FlowSuccessors[terminator])
+
+        Assert.Contains(
+            (yesEdge, Some yesChain, Some(marker 4), MirInstruction.values (marker 4)),
+            extended.FlowEntries
+        )
+        // An edge's points are located at the branch terminator.
+        let keyOf point =
+            (extended.PointIds |> Seq.find (fun pair -> pair.Value = point)).Key
+
+        Assert.Equal(site, locations[keyOf yesEdge])
+        Assert.Equal(site, locations[keyOf noEdge])
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "MirPlans")>]
+type DeferPlanTests() =
+    static let twoDefers =
+        "module Main; func Nop() { return; } func F(c: bool): i32 { defer { Nop(); } defer { Nop(); } if c { return 1; } return 2; } export func Main(): i32 { return F(true) + 40; }"
+
+    static let loop =
+        "module Main; func Nop() { return; } func L(n: i32): i32 { var i: i32 = 0; while i < n { defer { Nop(); } i = i + 1; } return i; } export func Main(): i32 { return L(2) + 40; }"
+
+    static let exits =
+        "module Main; union E { Bad } func Nop() { return; } func G(c: bool): i32 fails E { defer { Nop(); } if c { fail E.Bad; } return 0; } func P(c: bool): i32 { defer { Nop(); } if c { panic; } return 0; } export func Main(): i32 { let g = G(false) catch { _ => 1, }; return g + P(false) + 42; }"
+
+    static let isRun (block: MirBlock) = not (HandBodies.runs block).IsEmpty
+
+    [<Fact>]
+    member _.``each run executes its cleanups in exact LIFO order at its own site``() =
+        let function' = HandBodies.lowered twoDefers "F"
+        let plan = MirDeferPlan.plan ignore function'
+        Assert.Equal(None, plan.Problem)
+        let mutable sites = 0
+
+        for block in function'.Blocks do
+            for index, instruction in List.indexed block.Instructions do
+                match instruction with
+                | MirRunCleanups ids when not ids.IsEmpty ->
+                    sites <- sites + 1
+                    let planned = plan.Executions[(block.Id, MirDeferPlan.DeferSite.RunAt index)]
+                    Assert.Equal<CleanupId list>(ids, planned |> List.map _.Cleanup)
+                    Assert.Equal<int list>([ 0 .. ids.Length - 1 ], planned |> List.map _.Order)
+                | _ -> ()
+
+        Assert.True(sites >= 2, $"runs planned: {sites}")
+
+    [<Fact>]
+    member _.``a run out of LIFO order is MIR049``() =
+        let function' = HandBodies.lowered twoDefers "F"
+
+        let reversed =
+            function'
+            |> HandBodies.editBlock
+                (fun block -> HandBodies.runs block |> List.exists (fun ids -> ids.Length >= 2))
+                (fun block ->
+                    // A panic exit unwinds what the run left without a check of its own, so the
+                    // run's problem is the plan's (a return would report its bypass last).
+                    { block with
+                        Instructions =
+                            block.Instructions
+                            |> List.map (function
+                                | MirRunCleanups ids -> MirRunCleanups(List.rev ids)
+                                | instruction -> instruction)
+                        Terminator = Some MirPanic })
+
+        Assert.Equal(Some "MIR049 defer run is not exact LIFO", HandBodies.problem reversed)
+
+    [<Fact>]
+    member _.``a run of more cleanups than are active is MIR049``() =
+        let function' = HandBodies.lowered twoDefers "F"
+        let runBlock = function'.Blocks |> List.find isRun
+
+        let longer =
+            function'
+            |> HandBodies.editBlock isRun (fun block ->
+                { block with
+                    Instructions =
+                        block.Instructions
+                        |> List.map (function
+                            | MirRunCleanups ids ->
+                                MirRunCleanups(ids @ [ CleanupId.create 999; CleanupId.create 998 ])
+                            | instruction -> instruction)
+                    Terminator = Some MirPanic })
+
+        let active = (HandBodies.runs runBlock).Head.Length
+
+        Assert.Equal(
+            Some
+                $"MIR049 cleanup run exceeds active stack in bb{BlockId.value runBlock.Id}: requested {active + 2}, active {active}",
+            HandBodies.problem longer
+        )
+
+    [<Fact>]
+    member _.``a return with active cleanups is MIR049``() =
+        let function' = HandBodies.lowered twoDefers "F"
+
+        let bypassed =
+            function'
+            |> HandBodies.editBlock
+                (fun block ->
+                    isRun block
+                    && HandBodies.endsWith
+                        (function
+                        | MirReturn _ -> true
+                        | _ -> false)
+                        block)
+                (fun block ->
+                    { block with
+                        Instructions =
+                            block.Instructions
+                            |> List.filter (fun instruction -> not instruction.IsMirRunCleanups) })
+
+        Assert.Equal(Some "MIR049 return bypasses active defer", HandBodies.problem bypassed)
+
+    [<Fact>]
+    member _.``a disarm of a cleanup that is not active is MIR052``() =
+        let function' = HandBodies.lowered twoDefers "F"
+        let value = HandBodies.returnedValue function'
+
+        let disarmed =
+            function'
+            |> HandBodies.editBlock isRun (fun block ->
+                { block with
+                    Instructions =
+                        MirEvaluate
+                            { value with
+                                Kind = MirTransfer(true, Some(CleanupId.create 999), value) }
+                        :: block.Instructions })
+
+        Assert.Equal(Some "MIR052 invalid cleanup disarm", HandBodies.problem disarmed)
+
+    [<Fact>]
+    member _.``a call argument without a passing form is MIR019``() =
+        let function' = HandBodies.lowered twoDefers "F"
+        let value = HandBodies.returnedValue function'
+
+        let unpassed =
+            function'
+            |> HandBodies.editBlock isRun (fun block ->
+                { block with
+                    Instructions =
+                        MirEvaluate
+                            { value with
+                                Kind = MirCall(function'.FunctionId, [ value ]) }
+                        :: block.Instructions })
+
+        Assert.Equal(Some "MIR019 defer-expansion call argument has no passing form", HandBodies.problem unpassed)
+
+    [<Fact>]
+    member _.``a loop body's run executes on the back edge; a back edge with an active cleanup is MIR049``() =
+        let function' = HandBodies.lowered loop "L"
+        let plan = MirDeferPlan.plan ignore function'
+        Assert.Equal(None, plan.Problem)
+
+        let backEdge (block: MirBlock) =
+            isRun block
+            && HandBodies.endsWith
+                (function
+                | MirGoto _ -> true
+                | _ -> false)
+                block
+
+        let body = function'.Blocks |> List.find backEdge
+
+        let index =
+            body.Instructions
+            |> List.findIndex (fun instruction -> instruction.IsMirRunCleanups)
+
+        Assert.Equal(1, plan.Executions[(body.Id, MirDeferPlan.DeferSite.RunAt index)].Length)
+
+        let leaked =
+            function'
+            |> HandBodies.editBlock backEdge (fun block ->
+                { block with
+                    Instructions =
+                        block.Instructions
+                        |> List.filter (fun instruction -> not instruction.IsMirRunCleanups) })
+
+        Assert.Equal(Some "MIR049 defer stack mismatch", HandBodies.problem leaked)
+
+    [<Theory>]
+    [<InlineData("G")>]
+    [<InlineData("P")>]
+    member _.``a fail or panic exit unwinds the active cleanups at its terminator``(name: string) =
+        let function' = HandBodies.lowered exits name
+        let plan = MirDeferPlan.plan ignore function'
+        Assert.Equal(None, plan.Problem)
+
+        let unwinding =
+            function'.Blocks
+            |> List.filter (
+                HandBodies.endsWith (function
+                    | MirFail _
+                    | MirPanic -> true
+                    | _ -> false)
+            )
+
+        Assert.NotEmpty(unwinding)
+
+        for block in unwinding do
+            match Map.tryFind (block.Id, MirDeferPlan.DeferSite.Unwind) plan.Executions with
+            | Some [ execution ] -> Assert.Equal(0, execution.Order)
+            | planned -> failwithf "%s: bb%d unwinds %A" name (BlockId.value block.Id) planned

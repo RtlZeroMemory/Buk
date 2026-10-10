@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM202
+// expect-error: SEM202 @ 11:152
 // PERF-VERIFY-001 T3.2: the holder field is reassigned before a `continue` while the deferred alias
 // write is pending; the defer runs on the loop's back edge, at the continue.
 module Main;

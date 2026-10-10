@@ -755,7 +755,7 @@ module internal MirDeferPlan =
         else
             state.Problem <-
                 Some(
-                    $"MIR049 cleanup run exceeds active stack in bb{BlockId.value block.Current.Id}: requested {cleanupIds}, active {block.Stack}, terminator {block.Current.Terminator}"
+                    $"MIR049 cleanup run exceeds active stack in bb{BlockId.value block.Current.Id}: requested {cleanupIds.Length}, active {block.Stack.Length}"
                 )
 
     let private walkInstruction (state: PlanState) (block: BlockWalk) index instruction =

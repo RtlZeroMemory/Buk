@@ -2135,6 +2135,8 @@ module internal MirTransforms =
 
         reclaims
 
+    // The borrowed locals reclaim insertion reads (MirReclaimPlan.reclaimBorrowed, the one builder
+    // the SemanticGeneric solve also reads), with the body's aggregate projection stores.
     let private borrowedReclaimLocals builtins (definitions, fixedArrays) exactCleanupOwners copyBound function' =
         let retirementFacts: MirRetirementFacts =
             { Builtins = builtins
@@ -2143,11 +2145,13 @@ module internal MirTransforms =
               ExactCleanupOwners = exactCleanupOwners
               CopyBound = copyBound }
 
-        MirCleanupVerification.borrowedLocalsForRetirement
-            Primitive
-            Set.empty
+        MirReclaimPlan.reclaimBorrowed
             (copyQueries builtins definitions fixedArrays copyBound).Bound
-            retirementFacts
+            definitions
+            (MirCleanupVerification.aggregateProjectionStoreLocations
+                MirReclaimPlan.reclaimPhase
+                retirementFacts
+                function')
             function'
 
     // The Specialized position of each instruction of one block after reclaim insertion, which

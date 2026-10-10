@@ -676,6 +676,10 @@ module internal MirFacts =
             routed
             |> List.choose (fun (source, _, chain) -> chain |> Option.map (fun chain -> source, chain))
 
+        // The edge chains leaving each source point, in edge order.
+        let edgeExitsFrom =
+            edgeExits |> List.groupBy fst |> Map.ofList |> Map.map (fun _ -> List.map snd)
+
         let flowEntries =
             [ for at, after, instruction, values in graph.FlowEntries do
                   match Map.tryFind at chains with
@@ -684,9 +688,8 @@ module internal MirFacts =
 
                   yield at, Option.map retarget after, instruction, values
 
-                  for source, (chain, exit) in edgeExits do
-                      if source = at then
-                          yield! chainEntries chain exit ]
+                  for chain, exit in Map.tryFind at edgeExitsFrom |> Option.defaultValue [] do
+                      yield! chainEntries chain exit ]
 
         let flowEdges =
             (routed |> List.map (fun (source, target, _) -> source, target))

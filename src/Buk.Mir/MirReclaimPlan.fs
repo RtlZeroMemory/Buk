@@ -9,6 +9,8 @@
 // join without an owner. A body before defer expansion supplies the values of its planned
 // cleanup executions per position (MirDeferPlan): they read and retire what Primitive's calls
 // read and retire at the same point, so storage a deferred thunk reads stays live to its exit.
+// It also owns the joint planned events of a body before Primitive (the planned executions and
+// reclaims), their instructions in Primitive's order, and the locals they read (R23).
 // Why and how:
 // One producer serves both readers (ruling R10, R29): the SemanticGeneric borrow solve models
 // each planned reclaim at its own point (BorrowAccesses.withPlannedPoints), and
@@ -28,6 +30,10 @@ module internal MirReclaimPlan =
         | Before of int
         | AtEnd
         | OnBranch of bool
+
+    /// The ordinal of a branch's yes or no edge among its terminator's edges
+    /// (MirTerminator.successors: the yes target, then the no target).
+    let branchEdgeOrdinal taken = if taken then 0 else 1
 
     type ReclaimPlan =
         {
@@ -50,6 +56,20 @@ module internal MirReclaimPlan =
             /// order; none after expansion, where they are ordinary instructions.
             Planned: BlockId -> int -> MirValue list
         }
+
+    /// What the planned events of a body before Primitive read (PERF-VERIFY-001 T3.2, T3.3,
+    /// rulings R23, R31): the verification's work callback, which charges every plan walk over a
+    /// body, and catalog-level facts: the storage-owner types and the cleanup query (products
+    /// over the type definitions, uncharged like the relation catalog), the Copy predicate, the
+    /// type definitions and each function's aggregate projection stores.
+    type PlannedEventFacts =
+        { CheckWork: unit -> unit
+          Unit: TypeId
+          StorageOwnerTypes: Lazy<Set<TypeId>>
+          RequiresCleanup: Lazy<TypeId -> bool>
+          IsCopy: TypeId -> bool
+          Definitions: Map<TypeId, MirTypeDefinition>
+          MovingStores: FunctionId -> Set<BlockId * int> }
 
     let rec private borrowedProjectionRoot (value: MirValue) =
         match value.Kind with
@@ -678,3 +698,178 @@ module internal MirReclaimPlan =
               Borrowed = borrowedOf expanded
               Planned = fun blockId index -> Map.tryFind (blockId, index) executions |> Option.defaultValue [] }
             expanded
+
+    /// The phase whose borrowed set reclaims read: reclaims are inserted into the Specialized body
+    /// on its way to Primitive, where no type parameter remains, so no Change root of a
+    /// type-parameter type is exempt (borrowedLocals' SemanticGeneric rule); the SemanticGeneric
+    /// solve plans the same reclaims (ruling R10).
+    let reclaimPhase = Primitive
+
+    /// The locals a body's reclaims treat as borrowed, not owned: the one builder reclaim
+    /// insertion and the SemanticGeneric solve read (`movingStores`: the body's aggregate
+    /// projection stores, which move their descriptor).
+    let reclaimBorrowed isCopy definitions movingStores (function': MirFunction) =
+        borrowedLocals reclaimPhase Set.empty isCopy definitions movingStores function'
+
+    /// The planned-event facts over one type catalog.
+    let plannedEventFacts
+        checkWork
+        (builtins: BuiltinTypes)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        isCopy
+        movingStores
+        : PlannedEventFacts =
+        { CheckWork = checkWork
+          Unit = builtins.Unit
+          StorageOwnerTypes =
+            lazy
+                (MirStorageOwners.reachingWithWork
+                    ignore
+                    (definitions |> Map.values |> List.ofSeq)
+                    (fixedArrays |> Map.values |> List.ofSeq))
+          // A MustDrop value's only admitted field store owns nothing to reclaim
+          // (MirTransforms.primitiveWithWork's query over the same definitions).
+          RequiresCleanup =
+            lazy
+                (MirFacts.cleanupQuery
+                    builtins
+                    { Definitions = definitions
+                      TypeApplications = Map.empty
+                      ApplicationTemplates = Map.empty
+                      ConstructorTemplates = Map.empty
+                      Templates = Map.empty
+                      FixedArrays = fixedArrays })
+          IsCopy = isCopy
+          Definitions = definitions
+          MovingStores = movingStores }
+
+    /// The planned cleanup executions (Primitive call forms, by site position: an instruction
+    /// index, or the instruction count for the unwinding terminator) and storage reclaims of a
+    /// body before Primitive. A body that registers no cleanup and has no storage owner has
+    /// none; a body whose defer plan has a problem gets none (defer expansion rejects it in every
+    /// mode).
+    let plannedEvents (facts: PlannedEventFacts) (function': MirFunction) =
+        let storageOwnerTypes = facts.StorageOwnerTypes.Value
+        let owners = hasStorageOwners storageOwnerTypes function'
+
+        if not owners && not (MirDeferPlan.registersCleanups function') then
+            Map.empty, Map.empty
+        else
+            let plan = MirDeferPlan.plan facts.CheckWork function'
+
+            if plan.Problem.IsSome then
+                Map.empty, Map.empty
+            else
+                let executions =
+                    MirDeferPlan.executionValues facts.CheckWork facts.Unit storageOwnerTypes.Contains plan function'
+
+                let borrowedOf (body: MirFunction) =
+                    reclaimBorrowed facts.IsCopy facts.Definitions (facts.MovingStores body.FunctionId) body
+
+                executions,
+                if owners then
+                    (beforeExpansion
+                        facts.CheckWork
+                        facts.Unit
+                        storageOwnerTypes
+                        facts.RequiresCleanup.Value
+                        borrowedOf
+                        plan
+                        executions
+                        function')
+                        .Reclaims
+                else
+                    Map.empty
+
+    /// The planned instructions of a body before Primitive, in Primitive's order, as
+    /// MirFacts.withPlannedPoints places them: at each position (an instruction index, or the
+    /// instruction count for the terminator) the planned executions' call forms, then the
+    /// reclaims before that instruction (at the terminator: the end reclaims, after the
+    /// unwinding executions); on each branch edge, by its ordinal, that edge's reclaims.
+    let plannedInstructions
+        (executions: Map<BlockId * int, MirValue list>)
+        (reclaims: Map<BlockId * ReclaimSite, MirRollbackPlace list>)
+        (function': MirFunction)
+        =
+        let reclaimsAt site =
+            Map.tryFind site reclaims
+            |> Option.defaultValue []
+            |> List.map MirStorageReclaim
+
+        let executionsAt position =
+            Map.tryFind position executions
+            |> Option.defaultValue []
+            |> List.map MirEvaluate
+
+        [ for block in function'.Blocks do
+              for index in 0 .. block.Instructions.Length - 1 do
+                  yield
+                      (block.Id, index),
+                      executionsAt (block.Id, index) @ reclaimsAt (block.Id, ReclaimSite.Before index)
+
+              let terminator = block.Id, block.Instructions.Length
+              yield terminator, executionsAt terminator @ reclaimsAt (block.Id, ReclaimSite.AtEnd) ],
+        [ for block in function'.Blocks do
+              for taken in [ true; false ] do
+                  yield
+                      (block.Id, block.Instructions.Length),
+                      branchEdgeOrdinal taken,
+                      reclaimsAt (block.Id, ReclaimSite.OnBranch taken) ]
+
+    // PERF-VERIFY-001 R23, R29: the locals the planned cleanup executions and storage reclaims
+    // of a body before Primitive read, in the coordinates of that body, for MirAsync.plan's
+    // await liveness. `exitUses[(b, Some s)]`: read on the edge b -> s (a goto edge's end
+    // reclaims, a branch edge's reclaims); `exitUses[(b, None)]`: read when the function exits
+    // through b's terminator (the unwinding executions before a fail or panic, the end
+    // reclaims of a return, fail or panic). `pointUses[(b, i)]`: read immediately before
+    // position i (the executions of the `MirRunCleanups` at i, the reclaims before
+    // instruction i). An execution reads the locals its Primitive call form loads; a reclaim
+    // reads its place's root. A body with no planned event gives two empty maps.
+    let plannedUses
+        (facts: PlannedEventFacts)
+        : MirFunction -> Map<BlockId * BlockId option, Set<LocalId>> * Map<BlockId * int, Set<LocalId>> =
+        fun function' ->
+            let executions, reclaims = plannedEvents facts function'
+
+            let add key locals uses =
+                if Set.isEmpty locals then
+                    uses
+                else
+                    uses
+                    |> Map.change key (function
+                        | Some known -> Some(Set.union known locals)
+                        | None -> Some locals)
+
+            let roots (places: MirRollbackPlace list) = places |> List.map _.Root |> Set.ofList
+
+            let blocks =
+                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+            let exitUses, pointUses =
+                executions
+                |> Map.fold
+                    (fun (exitUses, pointUses) (blockId, index) values ->
+                        let read = values |> List.map (valueReads facts.CheckWork) |> Set.unionMany
+
+                        if index = blocks[blockId].Instructions.Length then
+                            add (blockId, None) read exitUses, pointUses
+                        else
+                            exitUses, add (blockId, index) read pointUses)
+                    (Map.empty, Map.empty)
+
+            reclaims
+            |> Map.fold
+                (fun (exitUses, pointUses) (blockId, site) places ->
+                    let read = roots places
+
+                    // End reclaims are planned at exits (no successor) and goto edges (one); edge
+                    // reclaims at branches, whose successors are the yes and the no target.
+                    let successors = MirTerminator.blockSuccessors blocks[blockId].Terminator
+
+                    match site with
+                    | ReclaimSite.Before index -> exitUses, add (blockId, index) read pointUses
+                    | ReclaimSite.AtEnd -> add (blockId, List.tryExactlyOne successors) read exitUses, pointUses
+                    | ReclaimSite.OnBranch taken ->
+                        add (blockId, Some successors[branchEdgeOrdinal taken]) read exitUses, pointUses)
+                (exitUses, pointUses)

@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM329 @ 12:5
+// PERF-VERIFY-001 VC1-T: g10b-ownedarray-set-outer inside a never-applied generic template; the scratch
+// region's storage reclaim is a type-independent fact, so the template is rejected at the template.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Measure[T](take x: T, in storage: Allocator): i32
+{
+    var outer = OwnedArray[List[u32]].Create(2, |index| List[u32].Create(1) catch { _ => panic, }) catch { _ => panic, };
+    scratch 128 as temp
+    {
+        let values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        let old = outer.Set(0, take values) catch { _ => panic, };
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return 42; }
