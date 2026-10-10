@@ -5,10 +5,12 @@
 # measures cold, dependency-warm, unchanged, private and public edits and facts.
 # The std workload builds bsum, edits a private Std.Kernel body (PlanPadding),
 # re-issues the program's authority grant as timed setup and times the one
-# rebuild. The pathology workload builds the `[42; 4096]` repeat program and one
-# function of N `let` statements per -PathologyStatements value and reports each
-# outcome (ok, compile-error, crash, timeout, wrong-exit) and wall time without
-# failing the run.
+# rebuild. The pathology workload builds the `[42; 4096]` repeat program and, per
+# -PathologyStatements value N, one function of N chained and one of N independent
+# `let` statements; it reports each outcome (ok, compile-error, crash, timeout,
+# wrong-exit), wall time and exclusive phase spans without failing the run, and,
+# over two or more counts (-PathologyGrowth runs 1000/2000/4000/8000), the
+# least-squares growth exponent of wall time and of each phase per shape.
 # Generated programs carry cold/warm/edit cells, plus
 # `cargo build` (cold, no-op, one-module edit) and `cargo check` for Rust. Every
 # built program runs and its exit code and stdout are checked against the
@@ -37,6 +39,7 @@ param(
     [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $BaselineOptimization = 'baseline',
     [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
     [ValidateRange(1, 1000000)] [int[]] $PathologyStatements = @(8000),
+    [switch] $PathologyGrowth,
     [ValidateRange(1, 86400)] [int] $PathologyTimeoutSeconds = 900,
     [string] $RepositoryRoot,
     [object] $CandidateIdentity,
@@ -848,33 +851,65 @@ function Assert-Output($Program, $Sample, [switch] $Edited) {
 
 # ---- Pathology fixtures ----
 
-# The source of one function of $Count chained `let` statements; it returns 42.
-function Get-StatementsProgram([int] $Count) {
+# The source of one function of $Count `let` statements; it returns 42. The
+# chained shape makes every local read the previous one (`v{i} = v{i-1} + 1`); the
+# independent shape binds each local to a small literal (`v{i} = i % 100`).
+function Get-StatementsProgram([int] $Count, [string] $Shape) {
     $builder = [Text.StringBuilder]::new()
-    $null = $builder.Append("module Main;`n`nexport func Main(): i32`n{`n    let s0: i32 = 0;`n")
-    for ($index = 1; $index -lt $Count; $index++) { $null = $builder.Append("    let s$($index): i32 = s$($index - 1) + 1;`n") }
-    $null = $builder.Append("    return s$($Count - 1) - $($Count - 1) + 42;`n}`n")
+    $null = $builder.Append("module Main;`n`nexport func Main(): i32`n{`n")
+    $last = $Count - 1
+    switch -CaseSensitive ($Shape) {
+        'chained' {
+            $null = $builder.Append("    let v0: i32 = 0;`n")
+            for ($index = 1; $index -lt $Count; $index++) { $null = $builder.Append("    let v$($index): i32 = v$($index - 1) + 1;`n") }
+            $null = $builder.Append("    return v$last - $last + 42;`n}`n")
+        }
+        'independent' {
+            for ($index = 0; $index -lt $Count; $index++) { $null = $builder.Append("    let v$($index): i32 = $($index % 100);`n") }
+            $null = $builder.Append("    return v$last - $($last % 100) + 42;`n}`n")
+        }
+        default { throw "unknown statement shape '$Shape'" }
+    }
     return $builder.ToString()
 }
 
 # The plan's M5 fixtures: the one-line `[42; 4096]` program of BackendTests'
-# repeat test (length 4096, item 42) and one function per statement count. Neither
-# depends on Std, so neither needs a grant.
+# repeat test (length 4096, item 42) and, per statement count, one chained and one
+# independent function. None depends on Std, so none needs a grant.
 function New-PathologyPrograms {
     $sources = [ordered]@{
         'repeat-4096' = 'module Main; struct Cell { Value: i32; } export func Main(): i32 { let bytes: [u8; 4096] = [42; 4096]; let integers: [i32; 4096] = [42; 4096]; let nested: [[i32; 2]; 3] = [[42; 2]; 3]; let cells: [Cell; 3] = [Cell { Value: 42 }; 3]; if bytes[4095] != 42 { return 1; } if integers[4095] != 42 { return 2; } if nested[2][1] != 42 { return 3; } if cells[2].Value != 42 { return 4; } return 42; }'
     }
-    foreach ($count in @($PathologyStatements | Sort-Object -Unique)) { $sources["statements-$count"] = Get-StatementsProgram $count }
+    $shapes = @{ 'repeat-4096' = $null }; $counts = @{ 'repeat-4096' = $null }
+    foreach ($shape in @('chained', 'independent')) {
+        foreach ($count in @($PathologyStatements | Sort-Object -Unique)) {
+            $name = "$shape-$count"
+            $sources[$name] = Get-StatementsProgram $count $shape
+            $shapes[$name] = $shape; $counts[$name] = $count
+        }
+    }
     foreach ($name in $sources.Keys) {
         $directory = Join-Path $runDirectory "programs/pathology/$name"
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'src')
         [IO.File]::WriteAllText((Join-Path $directory 'buk.toml'), "[package]`nname = `"pathology`"`nkind = `"executable`"`nroot = `"src`"`nentry = `"src/main.buk`"`n", $utf8)
         [IO.File]::WriteAllText((Join-Path $directory 'src/main.buk'), $sources[$name], $utf8)
         [pscustomobject]@{
-            name = $name; directory = $directory; statements = if ($name.StartsWith('statements-')) { [int]$name.Substring(11) } else { $null }
+            name = $name; directory = $directory; shape = $shapes[$name]; statements = $counts[$name]
             sourceSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sources[$name]))).ToLowerInvariant()
         }
     }
+}
+
+# The least-squares slope of log(y) over log(x): the growth exponent of y in x. Null
+# without two distinct positive x values; points with a non-positive y are skipped.
+function Get-GrowthExponent([double[]] $X, [double[]] $Y) {
+    $points = @(for ($index = 0; $index -lt $X.Count; $index++) { if ($X[$index] -gt 0 -and $Y[$index] -gt 0) { , @([Math]::Log($X[$index]), [Math]::Log($Y[$index])) } })
+    if (@($points | ForEach-Object { $_[0] } | Sort-Object -Unique).Count -lt 2) { return $null }
+    $meanX = ($points | ForEach-Object { $_[0] } | Measure-Object -Average).Average
+    $meanY = ($points | ForEach-Object { $_[1] } | Measure-Object -Average).Average
+    $covariance = 0.0; $variance = 0.0
+    foreach ($point in $points) { $covariance += ($point[0] - $meanX) * ($point[1] - $meanY); $variance += ($point[0] - $meanX) * ($point[0] - $meanX) }
+    return $covariance / $variance
 }
 
 # Classifies one pathology build: a timeout, a compiler crash (any exit other than
@@ -898,7 +933,7 @@ function Measure-Pathology($Fixture, [int] $Round) {
     $json = Join-Path $directory "$id.json"
     $out = Join-Path $directory "$id-out"
     $cache = Join-Path $scratch "$id-cache"
-    $sample = [ordered]@{ id = $id; fixture = $Fixture.name; statements = $Fixture.statements; sourceSha256 = $Fixture.sourceSha256; tool = "bukc-$compilerLabel"; profile = $compilerProfile; round = $Round; validity = 'running'; failure = $null; outcome = $null }
+    $sample = [ordered]@{ id = $id; fixture = $Fixture.name; shape = $Fixture.shape; statements = $Fixture.statements; sourceSha256 = $Fixture.sourceSha256; tool = "bukc-$compilerLabel"; profile = $compilerProfile; round = $Round; validity = 'running'; failure = $null; outcome = $null }
     try {
         $arguments = @('build', (Join-Path $Fixture.directory 'buk.toml'), '--out', $out, '--report', $json, '--profile', $compilerProfile)
         $build = Invoke-Child $Bukc $arguments $Fixture.directory (Get-BukEnvironment $cache) @() $PathologyTimeoutSeconds
@@ -1119,8 +1154,21 @@ function Invoke-SelfTest {
         $outcome = Get-PathologyOutcome ([pscustomobject]$case[0]) $(if ($case[1]) { [pscustomobject]$case[1] } else { $null })
         if ($outcome -cne $case[2]) { throw "pathology outcome $outcome, expected $($case[2])" }
     }
-    $statements = Get-StatementsProgram 3
-    if ($statements -cne "module Main;`n`nexport func Main(): i32`n{`n    let s0: i32 = 0;`n    let s1: i32 = s0 + 1;`n    let s2: i32 = s1 + 1;`n    return s2 - 2 + 42;`n}`n") { throw 'statement fixture changed shape' }
+    if ((Get-StatementsProgram 3 'chained') -cne "module Main;`n`nexport func Main(): i32`n{`n    let v0: i32 = 0;`n    let v1: i32 = v0 + 1;`n    let v2: i32 = v1 + 1;`n    return v2 - 2 + 42;`n}`n") { throw 'chained statement fixture changed shape' }
+    $independent = Get-StatementsProgram 102 'independent'
+    foreach ($line in @('    let v0: i32 = 0;', '    let v99: i32 = 99;', '    let v100: i32 = 0;', '    let v101: i32 = 1;', '    return v101 - 1 + 42;')) {
+        if (-not $independent.Contains("`n$line`n")) { throw "independent statement fixture lost '$line'" }
+    }
+    if (-not $independent.StartsWith("module Main;`n`nexport func Main(): i32`n{`n    let v0: i32 = 0;`n") -or ($independent.Split("`n").Count -ne 109)) { throw 'independent statement fixture changed shape' }
+    $refused = $false
+    try { $null = Get-StatementsProgram 3 'nested' } catch { $refused = $true }
+    if (-not $refused) { throw 'unknown statement shape accepted' }
+    # Growth exponents: linear and quadratic series, a skipped zero point, one count.
+    foreach ($case in @(@(@(1000, 2000, 4000, 8000), @(3, 6, 12, 24), 1.0), @(@(1000, 2000, 4000), @(1, 4, 16), 2.0), @(@(1000, 2000, 4000), @(0, 5, 10), 1.0))) {
+        $exponent = Get-GrowthExponent $case[0] $case[1]
+        if ($null -eq $exponent -or [Math]::Abs($exponent - $case[2]) -gt 1e-9) { throw "growth exponent $exponent, expected $($case[2])" }
+    }
+    if ($null -ne (Get-GrowthExponent @(8000, 8000) @(1, 2))) { throw 'growth exponent from one count' }
     # The edit recipes and fixtures against this checkout: every anchor matches exactly
     # and every variant differs from its base where it must.
     if ($RepositoryRoot) {
@@ -1139,9 +1187,9 @@ function Invoke-SelfTest {
                 if (($name -ceq 'std') -ne (-not $program.publicFiles.Count)) { throw "$name public recipe presence" }
                 if ($program.publicAffected.Count -lt 1) { throw "$name edit invalidates no package" }
             }
-            $PathologyStatements = @(2, 2, 5)
+            $PathologyStatements = @(5, 2, 2)
             $fixtures = @(New-PathologyPrograms)
-            if (($fixtures.name -join ',') -cne 'repeat-4096,statements-2,statements-5' -or $fixtures[2].statements -ne 5) { throw 'pathology fixtures' }
+            if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
             if (-not [IO.File]::ReadAllText((Join-Path $fixtures[0].directory 'src/main.buk')).Contains('[42; 4096]')) { throw 'repeat fixture lost its repeat' }
         }
         finally { Remove-GeneratedDirectory $runDirectory 'buk-scale-recipes-*' }
@@ -1156,6 +1204,10 @@ $requestedWorkloads = @($Workloads)
 $Workloads = @($Workloads | ForEach-Object { $_.ToLowerInvariant() } | Where-Object { -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
 if (-not $Workloads.Count) { throw 'no effective workloads selected' }
 if ($SessionEdits -and $Optimization -cne 'baseline') { throw 'supplemental session measurements currently support only baseline' }
+if ($PathologyGrowth) {
+    if ($PSBoundParameters.ContainsKey('PathologyStatements')) { throw '-PathologyGrowth fixes the statement counts; omit -PathologyStatements' }
+    $PathologyStatements = @(1000, 2000, 4000, 8000)
+}
 if ($BaselineCompiler -and $Optimization -cne $BaselineOptimization -and -not $OrdinaryBuilds) { throw 'cross-profile pricing requires -OrdinaryBuilds' }
 $hasRust = 'scale' -cin $Workloads -and -not $SkipRust
 $runDirectory = [IO.Path]::GetFullPath($OutputDirectory)
@@ -1397,7 +1449,27 @@ try {
         foreach ($tool in @($pathologySamples | Where-Object { $_.fixture -ceq $fixture.name } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
             $group = @($pathologySamples | Where-Object { $_.fixture -ceq $fixture.name -and $_.tool -ceq $tool })
             $walls = @($group | ForEach-Object { $_.wallMilliseconds })
-            [ordered]@{ fixture = $fixture.name; statements = $fixture.statements; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum }
+            # Exclusive phase spans of the builds that produced a report (medians by phase name).
+            $reported = @($group | Where-Object { $_.report })
+            $phases = [ordered]@{}
+            foreach ($name in @($reported | ForEach-Object { $_.report.phases.Keys } | Sort-Object -Unique)) {
+                $phases[$name] = Get-Median @($reported | ForEach-Object { if ($_.report.phases.Contains($name)) { $_.report.phases[$name].exclusive } else { 0 } })
+            }
+            [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; medianExclusivePhaseMilliseconds = $phases }
+        }
+    })
+    # Growth per statement shape and compiler over the counts whose every sample built
+    # and ran (`ok`): wall time and each exclusive phase span against the count.
+    $pathologyGrowth = @(foreach ($shape in @('chained', 'independent')) {
+        foreach ($tool in @($pathologyCells | Where-Object { $_.shape -ceq $shape } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
+            $series = @($pathologyCells | Where-Object { $_.shape -ceq $shape -and $_.tool -ceq $tool -and -not @($_.outcomes | Where-Object { $_ -cne 'ok' }).Count } | Sort-Object { $_.statements })
+            if (@($series | ForEach-Object { $_.statements } | Sort-Object -Unique).Count -lt 2) { continue }
+            $counts = @($series | ForEach-Object { [double]$_.statements })
+            $phases = [ordered]@{}
+            foreach ($name in @($series | ForEach-Object { $_.medianExclusivePhaseMilliseconds.Keys } | Sort-Object -Unique)) {
+                $phases[$name] = Get-GrowthExponent $counts @($series | ForEach-Object { if ($_.medianExclusivePhaseMilliseconds.Contains($name)) { [double]$_.medianExclusivePhaseMilliseconds[$name] } else { 0.0 } })
+            }
+            [ordered]@{ shape = $shape; tool = $tool; statements = @($series | ForEach-Object { $_.statements }); wallExponent = Get-GrowthExponent $counts @($series | ForEach-Object { [double]$_.medianMilliseconds }); phaseExponents = $phases }
         }
     })
     $result = [ordered]@{
@@ -1417,6 +1489,8 @@ try {
         sessionSamples = @($sessionSamples)
         pathologyPolicy = 'one cold ordinary build per fixture, compiler and round (private cache), then one run that must exit 42; outcomes are reported, never thrown; compiler timeout ' + $PathologyTimeoutSeconds + ' s'
         pathologyCells = @($pathologyCells)
+        pathologyGrowthPolicy = 'least-squares slope of log(median ms) over log(statement count), per shape and compiler, over counts whose every sample is ok; phases use median exclusive spans; points with a zero span are skipped'
+        pathologyGrowth = @($pathologyGrowth)
         pathologySamples = @($pathologySamples)
     }
     Write-ScaleJson (Join-Path $runDirectory 'results.json') $result
@@ -1451,6 +1525,16 @@ try {
         $null = $table.AppendLine(('{0,-22} {1,-10} {2,9} {3,9} {4,9}  {5}' -f 'pathology', 'tool', 'median s', 'min s', 'max s', 'outcomes'))
         foreach ($cell in $pathologyCells) {
             $null = $table.AppendLine(('{0,-22} {1,-10} {2,9:0.00} {3,9:0.00} {4,9:0.00}  {5}' -f $cell.fixture, $cell.tool.Replace('bukc-', ''), ($cell.medianMilliseconds / 1000), ($cell.minMilliseconds / 1000), ($cell.maxMilliseconds / 1000), ($cell.outcomes -join ',')))
+            # The five largest exclusive phases of the cell (median ms).
+            $top = @($cell.medianExclusivePhaseMilliseconds.GetEnumerator() | Sort-Object { -$_.Value } | Select-Object -First 5 | ForEach-Object { '{0}={1:0}' -f $_.Key, $_.Value })
+            if ($top.Count) { $null = $table.AppendLine(('{0,-22} exclusive ms: {1}' -f '', ($top -join ' '))) }
+        }
+    }
+    foreach ($growth in $pathologyGrowth) {
+        $null = $table.AppendLine()
+        $null = $table.AppendLine(('growth {0} {1} over {2}: wall exponent {3:0.00}' -f $growth.shape, $growth.tool.Replace('bukc-', ''), ($growth.statements -join '/'), $growth.wallExponent))
+        foreach ($phase in $growth.phaseExponents.GetEnumerator() | Where-Object { $null -ne $_.Value } | Sort-Object { -$_.Value }) {
+            $null = $table.AppendLine(('  {0,-40} {1,6:0.00}' -f $phase.Key, $phase.Value))
         }
     }
     [IO.File]::WriteAllText((Join-Path $runDirectory 'summary.txt'), $table.ToString().Replace("`r`n", "`n"), $utf8)

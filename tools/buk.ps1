@@ -46,7 +46,8 @@ param(
     [switch] $Trace,            # measure/scale: diagnostic profiles only, never speed ratios
     [string] $BaselineCompiler, # scale: historical compiler, interleaved with the verified candidate
     [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
-    [ValidateRange(1, 1000000)] [int[]] $PathologyStatements,   # scale pathology: let statements per function (default 8000)
+    [ValidateRange(1, 1000000)] [int[]] $PathologyStatements,   # scale pathology: let statements per function and shape (default 8000)
+    [switch] $PathologyGrowth,  # scale pathology: counts 1000/2000/4000/8000 and growth exponents
     [string] $Trx,              # trx-summary: the xUnit TRX to summarize
     [string] $Step,             # profile-step (internal)
     [string] $Profile,          # validate/profile-step: a profile of development/agent-workflow-profiles.json
@@ -105,7 +106,7 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>' }
-    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum (std); pathology fixtures (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-Sizes 1000,5000] [-PathologyStatements 1000,8000] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum (std); pathology fixtures: repeat-4096 plus chained and independent let-statement functions, with growth exponents (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
     @{ group = 'tools'; command = 'trx-summary'; text = 'Summarize an xUnit TRX: wall, test-seconds, concurrency per minute, classes, corpus by mode (plan §6 M4).'; example = 'trx-summary -Trx <run.trx> -Output <summary.json>' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
@@ -1233,6 +1234,7 @@ function Invoke-Scale {
     $directory = if ($Output) { [IO.Path]::GetFullPath($Output, $script:RepositoryRoot) } else { Join-Path $script:RepositoryRoot ('.buk/scale/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')) }
     $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds }
     if ($PathologyStatements) { $parameters.PathologyStatements = $PathologyStatements }
+    if ($PathologyGrowth) { $parameters.PathologyGrowth = $true }
     if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
     if ($Optimization) { $parameters.Optimization = $Optimization }
     $parameters.BaselineOptimization = $BaselineOptimization
