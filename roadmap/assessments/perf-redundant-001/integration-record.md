@@ -69,4 +69,19 @@ lives in the [member matrices](members/).
     3,117 borrow/memory-safety rows of BORROW's member run plus
     `straight-line-8000`).
 - Chained long functions on the FRONT+BORROW tree (R18; MIRA's flow fix not yet
-  merged, times informative): PENDING.
+  merged; times informative, shared machine, `DOTNET_PROCESSOR_COUNT=2`). Sources
+  generated exactly as BORROW's matrix specifies (chain) and FRONT's pricing
+  input (independent), built in a scratch directory with this tree's
+  `bukc build <buk.toml> --out <dir> --report <json>` (default CLI, 1.5 MB
+  command stack), then executed:
+
+  | Case | Build | Exit | Wall | Managed alloc | Top exclusive phases (ms) |
+  | --- | --- | ---: | ---: | ---: | --- |
+  | chain 4,000 | ok | 42 | 85.0 s | 56.6 GB | instantiate 29,065; codegen-ready 22,493; primitive 22,464; specialize 6,952; mir-lower 1,453 |
+  | independent 4,000 | ok | 42 | 3.7 s | 1.5 GB | instantiate 1,027; mir-lower 448; bind 306; primitive 237 |
+  | chain 8,000 | ok | 42 | 354.7 s | 231.7 GB | instantiate 110,427; primitive 106,717; codegen-ready 101,608; specialize 29,668; mir-lower 2,564 |
+
+  No stack overflow in either shape (base: chained 4,000 overflows in
+  HirOwnershipVerification / MirLowering / BorrowPlaces). The chained shape is
+  still quadratic in the MIR verification phases (4,000 -> 8,000: ~4x), which
+  MIRA's flow fix addresses; the cases are not committed until MIRA is merged.
