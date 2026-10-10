@@ -2240,14 +2240,25 @@ module internal MirFacts =
             && not cleanup.MayTrap)
 
 
-    let internal closureCaptureParameters checkWork (body: UncheckedMir) (functions: MirFunction list) =
+    /// The parameters each closure body receives its captures in (a target reached only as
+    /// a closure, never as an ordinary call, address, thunk or entry), from one walk of
+    /// every value of `functions`. The walk is also the owner of per-value checks:
+    /// `visitFunction` is called once at the start of each function, in list order, and
+    /// the callback it returns sees each of that function's values once, in the walk's
+    /// order (block values pushed in order, popped depth first). One unit of work is
+    /// charged per value.
+    let internal closureCaptureParameters
+        checkWork
+        (visitFunction: MirFunction -> MirValue -> unit)
+        (body: UncheckedMir)
+        (functions: MirFunction list)
+        =
         let parameters =
             functions
             |> List.map (fun body -> body.FunctionId, body.Parameters)
             |> Map.ofList
 
         let captures = Dictionary<FunctionId, Set<LocalId>>()
-        let pending = Stack<MirValue>()
 
         let ordinary =
             HashSet<FunctionId>(body.Conformances |> List.collect _.MethodBindings |> List.map _.Target)
@@ -2269,8 +2280,11 @@ module internal MirFacts =
         let cancellationTargets (plan: MirCancellationPlan) =
             (List.map snd plan.Origins @ plan.Actions) |> List.iter cleanupTarget
 
-        for body in functions do
-            for block in body.Blocks do
+        for function' in functions do
+            let visit = visitFunction function'
+            let pending = Stack<MirValue>()
+
+            for block in function'.Blocks do
                 block.Instructions
                 |> List.collect MirInstruction.values
                 |> List.iter pending.Push
@@ -2294,34 +2308,35 @@ module internal MirFacts =
                         invocation |> Option.iter cancellationTargets
                     | _ -> ()
 
-        while pending.Count > 0 do
-            checkWork ()
-            let value = pending.Pop()
+            while pending.Count > 0 do
+                checkWork ()
+                let value = pending.Pop()
+                visit value
 
-            match value.Kind with
-            | MirCall(target, _)
-            | MirFunctionAddress target
-            | MirStructuredCallbackScope(target, _) -> ordinary.Add target |> ignore
-            | MirClosedThunk(target, fields, _, _, cleanup) ->
-                (List.map snd cleanup.Origins @ cleanup.Actions)
-                |> List.iter (function
-                    | MirClosureDeferredThunk(target, _)
-                    | MirClosureStaticCleanup(_, _, target) -> ordinary.Add target |> ignore
-                    | _ -> ())
+                match value.Kind with
+                | MirCall(target, _)
+                | MirFunctionAddress target
+                | MirStructuredCallbackScope(target, _) -> ordinary.Add target |> ignore
+                | MirClosedThunk(target, fields, _, _, cleanup) ->
+                    (List.map snd cleanup.Origins @ cleanup.Actions)
+                    |> List.iter (function
+                        | MirClosureDeferredThunk(target, _)
+                        | MirClosureStaticCleanup(_, _, target) -> ordinary.Add target |> ignore
+                        | _ -> ())
 
-                match Map.tryFind target parameters with
-                | Some parameters when fields.Length <= parameters.Length ->
-                    let locals =
-                        parameters |> List.take fields.Length |> List.map _.LocalId |> Set.ofList
+                    match Map.tryFind target parameters with
+                    | Some parameters when fields.Length <= parameters.Length ->
+                        let locals =
+                            parameters |> List.take fields.Length |> List.map _.LocalId |> Set.ofList
 
-                    captures[target] <-
-                        match captures.TryGetValue target with
-                        | true, previous -> Set.intersect previous locals
-                        | _ -> locals
+                        captures[target] <-
+                            match captures.TryGetValue target with
+                            | true, previous -> Set.intersect previous locals
+                            | _ -> locals
+                    | _ -> ()
                 | _ -> ()
-            | _ -> ()
 
-            MirValue.children value |> List.iter pending.Push
+                MirValue.children value |> List.iter pending.Push
 
         captures
         |> Seq.filter (fun entry -> not (ordinary.Contains entry.Key))

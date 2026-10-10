@@ -127,7 +127,7 @@ type BorrowRelationTests() =
             arrays
             (MirFacts.createCrossingFacts builtins definitions arrays)
             functions
-            (MirFacts.closureCaptureParameters ignore body body.Functions)
+            (MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) body body.Functions)
             (body.ImportedFunctions
              |> List.map (fun row -> row.FunctionId, row)
              |> Map.ofList)
@@ -5048,7 +5048,7 @@ export func Main(): i32 {{
                 fixedArrays
                 (MirFacts.createCrossingFacts builtins typeDefinitions fixedArrays)
                 (functions |> List.map (fun value -> value.FunctionId, value) |> Map.ofList)
-                (MirFacts.closureCaptureParameters ignore body functions)
+                (MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) body functions)
                 (body.ImportedFunctions
                  |> List.map (fun imported -> imported.FunctionId, imported)
                  |> Map.ofList)

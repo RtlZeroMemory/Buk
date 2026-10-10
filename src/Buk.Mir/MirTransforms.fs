@@ -961,19 +961,21 @@ module internal MirTransforms =
         let generic, internedConformanceIds =
             internConcreteConformanceMethods checkWork builtins constantFailures generic
 
-        let materializedTypes, internedApps, appContext =
-            materializeApplicationsWithWork checkWork builtins constantFailures true generic
-
-        let generic =
-            { generic with
-                Context = appContext
-                TypeApplications = generic.TypeApplications @ internedApps
-                Types = generic.Types @ materializedTypes }
-
-        let types = generic.Types
+        let materialized =
+            materializedApplicationsWithWork checkWork builtins constantFailures true generic
 
         let functions, internedTypeApplications, internedStructuralTypes, context =
-            materializeFunctionsWithWork checkWork builtins constantFailures true AllApplications generic
+            materializeExtendedFunctionsWithWork
+                checkWork
+                builtins
+                constantFailures
+                true
+                AllApplications
+                materialized
+                generic
+
+        let generic = withMaterializedApplications materialized generic
+        let types = generic.Types
 
         let generic =
             { generic with

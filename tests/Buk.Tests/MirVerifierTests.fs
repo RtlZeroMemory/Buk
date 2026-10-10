@@ -222,7 +222,7 @@ type MirVerifierTests() =
             let failures = ResizeArray<Diagnostic>()
 
             let functions, _, _, _ =
-                MirMaterialization.materializeFunctionsWithWork ignore builtins failures false selection body
+                MirMaterialization.materializeFunctionsWithWork ignore builtins failures false selection None body
 
             Assert.Empty failures
             functions
@@ -4339,6 +4339,200 @@ type MirVerifierTests() =
             Assert.StartsWith("MIR042", message)
         | Ok _ -> failwith $"an unreclaimed callable storage owner ({shape}) was admitted"
 
+    // PERF-REDUNDANT-001 (R15, T1.10c): transfer placement rejects a local store that precedes
+    // a declaration of that local in its block. The check reads each block's last declaration
+    // index instead of rescanning the rest of the block per store; a moved declaration and a
+    // duplicate declaration after the store keep the verdicts the rescan gave (pinned from the
+    // compiler before the change), and the unforged body is accepted. With the later-declaration
+    // test disabled both forgeries surface other problems (MIR006, MIR009), so the pinned MIR056
+    // verdicts come from that test.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``a store before a later declaration of its local keeps its placement verdict``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Run(): i32 { let first: i32 = 40; let second: i32 = first; return second; } export func Main(): i32 { return Run(); }"
+
+        // Rewrites the block holding the store of the last declared local of Run.
+        let forge duplicate (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    let declarations =
+                                        block.Instructions
+                                        |> List.choose (function
+                                            | MirDeclareLocal(local, _, _) as declaration -> Some(local, declaration)
+                                            | _ -> None)
+
+                                    let stored local =
+                                        block.Instructions
+                                        |> List.exists (function
+                                            | MirInitializeLocal(target, _) -> target = local
+                                            | _ -> false)
+
+                                    match declarations |> List.filter (fst >> stored) |> List.tryLast with
+                                    | Some(_, declaration) when declarations.Length >= 2 ->
+                                        let kept =
+                                            if duplicate then
+                                                block.Instructions
+                                            else
+                                                block.Instructions |> List.filter ((<>) declaration)
+
+                                        { block with
+                                            Instructions = kept @ [ declaration ] }
+                                    | _ -> block) }) }
+
+        let verdict duplicate =
+            match Pipeline.tryAdmitCodegenReadyUnchecked (forge duplicate) ready with
+            | Ok _ -> "admitted"
+            | Error message -> message
+
+        Assert.Equal(
+            "admitted",
+            match Pipeline.tryAdmitCodegenReadyUnchecked id ready with
+            | Ok _ -> "admitted"
+            | Error message -> message
+        )
+
+        let rejection =
+            "MIR056 invalid storage transfer placement in Main, function#1, source offset Some(13)"
+
+        Assert.Equal(rejection, verdict false)
+        Assert.Equal(rejection, verdict true)
+
+    // PERF-REDUNDANT-001 (R15, T1.10c): an edge that carries several MustDrop owners its target
+    // does not join reports the owner with the lowest LocalId, as the former scan of
+    // `available - joined` in set order did. Forging away the consuming call on one branch
+    // leaves both Take parameters available on that branch's edge into the join. The text was
+    // observed identically with the verifier before the change; scanning the candidates from
+    // the back reports owner 5 and fails this test. (A Take parameter protected at a failure
+    // or panic exit is pinned by "consuming defer requires execution on each controlled exit":
+    // without the protected-owner exclusion its unforged program is rejected with MIR057 or
+    // MIR055.)
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``an edge escape of two MustDrop owners reports the lower local``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Consume(take first: Resource, take second: Resource) { first.Close(); second.Close(); return; } func Run(take a: Resource, take b: Resource, flag: bool): i32 { if flag { Consume(take a, take b); } else { Consume(take b, take a); } return 42; } export func Main(): i32 { return Run(Resource { Value: 1 }, Resource { Value: 2 }, true); }"
+
+        let consumes (instruction: MirInstruction) =
+            match instruction with
+            | MirEvaluate { Kind = MirCall(_, arguments) } ->
+                arguments
+                |> List.filter (fun value ->
+                    match value.Kind with
+                    | MirPass(_, Take, _, _, _) -> true
+                    | _ -> false)
+                |> List.length = 2
+            | _ -> false
+
+        let mutable owners = []
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        match
+                            function'.Blocks
+                            |> List.tryFind (fun block -> block.Instructions |> List.exists consumes)
+                        with
+                        | Some first when
+                            function'.Blocks
+                            |> List.filter (fun block -> block.Instructions |> List.exists consumes)
+                            |> List.length = 2
+                            ->
+                            owners <-
+                                function'.Parameters
+                                |> List.filter (fun parameter -> parameter.Mode = Take)
+                                |> List.map (fun parameter -> LocalId.value parameter.LocalId)
+
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        if block.Id = first.Id then
+                                            { block with
+                                                Instructions = block.Instructions |> List.filter (consumes >> not) }
+                                        else
+                                            block) }
+                        | _ -> function') }
+
+        let verdict =
+            match Pipeline.tryAdmitCodegenReadyUnchecked forge ready with
+            | Ok _ -> "admitted"
+            | Error message -> message
+
+        Assert.Equal<int list>([ 4; 5 ], owners)
+        Assert.Equal("MIR055 MustDrop owner 4 in function 2 escapes edge 1->3", verdict)
+
+    // PERF-REDUNDANT-001 (R15, T1.10c): flow verification checks each controlled exit against
+    // per-function owner candidates instead of scanning the exit's available set. A chain of
+    // checked additions gives one panic exit per statement while a storage owner and a
+    // MustDrop owner stay available. The program is accepted, and the forged rejections keep
+    // the exact text, block and owner the former available-set scans reported (pinned from
+    // the compiler before the change).
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``chained checked statements keep their exit verdicts and first rejections``() =
+        let statements = 200
+
+        let chain =
+            [ yield "let v0: i32 = 0;"
+              for index in 1 .. statements - 1 do
+                  yield $"let v{index}: i32 = v{index - 1} + 1;" ]
+            |> String.concat " "
+
+        let source =
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Run(in storage: Allocator): i32 {{ use owner = Resource {{ Value: 1 }}; let items = Box[i32].Create(5) catch {{ _ => trap, }}; {chain} return v{statements - 1} - {statements - 1} + 42; }} export func Main(in storage: Allocator): i32 {{ return Run(); }}"
+
+        let ready = Helpers.codegenReadySource source
+
+        let forge (keep: MirInstruction -> bool) (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.Blocks.Length < statements then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions = block.Instructions |> List.filter keep }) }) }
+
+        let verdict keep =
+            match Pipeline.tryAdmitCodegenReadyUnchecked (forge keep) ready with
+            | Ok _ -> "admitted"
+            | Error message -> message
+
+        Assert.Equal("admitted", verdict (fun _ -> true))
+
+        let reclaim =
+            verdict (function
+                | MirStorageReclaim _ -> false
+                | _ -> true)
+
+        let close =
+            verdict (function
+                | MirEvaluate { Kind = MirCall(_, arguments) } ->
+                    not (
+                        arguments
+                        |> List.exists (fun value ->
+                            match value.Kind with
+                            | MirPass(_, Take, _, _, _) -> true
+                            | _ -> false)
+                    )
+                | _ -> true)
+
+        Assert.Equal("MIR042 final storage owner was not reclaimed in function 1 block 10", reclaim)
+        Assert.Equal("MIR055 MustDrop owner escapes panic in function 1 block 10: local#2:Resource", close)
+
     // CALLABLE-ENV-DROP-001 (CE8, spec "Verifier tripwires"): a closure typed as an unmarked
     // callable holds an obligation-free environment, so its cleanup plan may not run a static
     // `@cleanup` action. Forging the `must_drop` permission (and its root) off the type of a
@@ -7058,6 +7252,141 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         match forged with
         | Error error -> Assert.StartsWith("MIR015 initialization requires fresh local storage", error)
         | Ok _ -> failwith "an overwrite marked as an initializer was admitted"
+
+    // PERF-REDUNDANT-001 T1.3: the closure-capture walk is MIR verification's one value
+    // walk. Its callback order is the former recipe walk's: each function in list order,
+    // its block values pushed in order and popped depth first, one charge per value.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``the closure-capture walk visits each value once in the former recipe-walk order``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Apply(f: func(i32): i32, value: i32): i32 { return f(value); } func Twice(value: i32): i32 { let offset = value; return Apply(|x| x + offset, value); } export func Main(): i32 { return Twice(21); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let body =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> MirLowering.lower builtins
+
+        let functions = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+
+        let expected =
+            [ for function' in functions do
+                  yield Choice1Of2 function'.FunctionId
+                  let pending = System.Collections.Generic.Stack<MirValue>()
+
+                  for block in function'.Blocks do
+                      block.Instructions
+                      |> List.collect MirInstruction.values
+                      |> List.iter pending.Push
+
+                      MirTerminator.blockValues block.Terminator |> List.iter pending.Push
+
+                  while pending.Count > 0 do
+                      let value = pending.Pop()
+                      yield Choice2Of2 value
+                      MirValue.children value |> List.iter pending.Push ]
+
+        let visited = ResizeArray<Choice<FunctionId, MirValue>>()
+        let mutable charges = 0
+
+        let captures =
+            MirFacts.closureCaptureParameters
+                (fun () -> charges <- charges + 1)
+                (fun function' ->
+                    visited.Add(Choice1Of2 function'.FunctionId)
+                    fun value -> visited.Add(Choice2Of2 value))
+                body
+                functions
+
+        Assert.True((expected = List.ofSeq visited), "the walk order differs from the former recipe walk")
+        Assert.Equal(expected.Length - functions.Length, charges)
+
+        // The capture map does not depend on the callback: each closure body receives the
+        // captured fields in its leading parameters.
+        Assert.Equal<Map<FunctionId, Set<LocalId>>>(
+            captures,
+            MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) body functions
+        )
+
+        let closures =
+            expected
+            |> List.choose (function
+                | Choice2Of2 { Kind = MirClosedThunk(target, fields, _, _, _) } -> Some(target, fields.Length)
+                | _ -> None)
+
+        Assert.NotEmpty closures
+
+        let pinned =
+            closures
+            |> List.map (fun (target, count) ->
+                let closure =
+                    functions |> List.find (fun function' -> function'.FunctionId = target)
+
+                target, closure.Parameters |> List.take count |> List.map _.LocalId |> Set.ofList)
+            |> Map.ofList
+
+        Assert.Equal<Map<FunctionId, Set<LocalId>>>(pinned, captures)
+
+    // PERF-REDUNDANT-001 T1.3: recipe failures are reported in walk order and only when
+    // no function problem is reported first. The expected texts were observed before the
+    // two value walks were fused.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR recipe failures keep their order behind a function problem``() =
+        let bound =
+            Helpers.bind
+                "module Main; func A(): i32 { var value: i32 = 1; value = 2; return value; } func B(): i32 { return 3; } export func Main(): i32 { return A() + B(); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let recipe (value: MirValue) =
+            { value with
+                Kind =
+                    MirScalarConstantRecipe
+                        { ValueType = value.Type
+                          Expression = ScalarParameter(TypeId.create 99999) } }
+
+        let forge initializer (raw: UncheckedMir) =
+            { raw with
+                Functions =
+                    raw.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) when initializer ->
+                                                    MirInitializeLocal(local, value)
+                                                | instruction -> instruction)
+                                        Terminator =
+                                            block.Terminator
+                                            |> Option.map (function
+                                                | MirReturn value when value.Type = builtins.I32 ->
+                                                    MirReturn(recipe value)
+                                                | terminator -> terminator) }) }) }
+
+        let outcome initializer =
+            match Pipeline.tryAdmitSemanticGenericUnchecked (forge initializer) generic with
+            | Error error -> error
+            | Ok _ -> failwith "a forged recipe was admitted"
+
+        // One failure per forged return (A, B, Main), each value visited once.
+        let missing =
+            "MIR015 scalar recipe lacks its owning parameter or associated constraint evidence"
+
+        Assert.Equal(String.concat "\n" [ missing; missing; missing ], outcome false)
+        Assert.Equal("MIR015 initialization requires fresh local storage", outcome true)
 
     [<Fact; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
     member _.``MIR initializer rejects storage initialized on one incoming path``() =

@@ -486,10 +486,10 @@ module internal MirAdmission =
     let private boundaryConflicts checkWork select builtins contractStates (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
-        let materializedTypes, _, _ =
-            MirMaterialization.materializeApplicationsWithWork checkWork builtins constantFailures false body
+        let materializedApplications =
+            MirMaterialization.materializedApplicationsWithWork checkWork builtins constantFailures false body
 
-        let effectiveTypes = body.Types @ materializedTypes
+        let effectiveTypes = body.Types @ materializedApplications.Types
 
         let typeDefinitions =
             effectiveTypes
@@ -503,6 +503,7 @@ module internal MirAdmission =
                 constantFailures
                 false
                 AllApplications
+                (Some materializedApplications)
                 body
 
         let functions =

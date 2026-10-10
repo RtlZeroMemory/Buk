@@ -495,7 +495,6 @@ module internal FactProducerGateAllowlist =
               "rawOwnerConstituent/freshWriteTokenProjection/root", 1, fallsBack
               "rawOwnerConstituent/hasRawOwnerConstituent", 1, leaves
               "invalidTransferPlacement/invalidTransferPlacement/containsRetiringTransfer", 1, leaves
-              "invalidTransferPlacement/invalidTransferPlacement/invalid/declaredLater", 1, absent
               "invalidTransferPlacement/invalidTransferPlacement/invalid", 2, accepts ]
         @ inFile
             (mir "MirValueVerification")

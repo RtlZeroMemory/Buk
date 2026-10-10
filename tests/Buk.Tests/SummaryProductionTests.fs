@@ -750,6 +750,50 @@ type SummaryProductionTests() =
         |> Helpers.get
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a component classifies an Unavailable member from its final pass``() =
+        let builtins, hir =
+            verified
+                "module Main; func Pick(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { if n > 0 { let skipped = Other(left, right, n - 1); } return left.AsSpan(); } func Other(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { let next = Pick(left, right, n - 1); if n <= 0 { return right.AsSpan(); } return next; } export func Main(): i32 { return 42; }"
+
+        let seed = MirLowering.lower builtins hir
+        let pick = functionId hir "Pick"
+        let other = functionId hir "Other"
+
+        // Other keeps its call of Pick but returns the result of a function the program
+        // does not have, so inference cannot describe its result in any pass
+        // (Unavailable), while Pick, in the same component, returns only its own
+        // parameter's view and is Verified. The states are those the former confirming
+        // pass produced (PERF-REDUNDANT-001 T1.2).
+        let unknown = FunctionId.create 987654
+
+        let body =
+            { seed with
+                Functions =
+                    seed.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = other then
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        match block.Terminator with
+                                        | Some(MirReturn value) ->
+                                            { block with
+                                                Terminator =
+                                                    Some(
+                                                        MirReturn
+                                                            { value with
+                                                                Kind = MirCall(unknown, []) }
+                                                    ) }
+                                        | _ -> block) }
+                        else
+                            function') }
+
+        let produced = MirSummaryScheduler.produceWithWork ignore builtins body
+        Assert.Equal(Verified, produced.States[pick].RelationState)
+        Assert.Equal(Unavailable, produced.States[other].RelationState)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``constant-sensitive applications retain visits after nonforwarding components``() =
         let builtins, hir =
             verified

@@ -1494,6 +1494,20 @@ module internal MirCleanupVerification =
                         && not (hasRawOwnerConstituent value)
                         && validTransferValue true value
 
+                    // The index of each local's last declaration in this block, built once
+                    // per block on first use: a store at `index` precedes a declaration of
+                    // its local exactly when that local's last declaration lies after it.
+                    let lastDeclarations =
+                        lazy
+                            (let indexes = Dictionary<LocalId, int>(HashIdentity.Structural)
+
+                             block.Instructions
+                             |> List.iteri (fun index instruction ->
+                                 MirInstruction.declaration instruction
+                                 |> Option.iter (fun (declared, _, _) -> indexes[declared] <- index))
+
+                             indexes)
+
                     let invalid =
                         (block.Instructions
                          |> List.indexed
@@ -1502,11 +1516,9 @@ module internal MirCleanupVerification =
                              | MirSnapshotLocal(_, value) -> not (validTransferValue false value)
                              | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                  let declaredLater =
-                                     block.Instructions
-                                     |> List.skip (index + 1)
-                                     |> List.exists (function
-                                         | MirDeclareLocal(declared, _, _) when declared = local -> true
-                                         | _ -> false)
+                                     match lastDeclarations.Value.TryGetValue local with
+                                     | true, last -> last > index
+                                     | false, _ -> false
 
                                  declaredLater
                                  || not (

@@ -57,6 +57,16 @@ type internal MaterializationSelection =
     | AllApplications
     | ReachableApplications of roots: FunctionId list * targets: (MirFunction -> FunctionId list)
 
+/// A body's materialized type applications (definitions, interned applications, the
+/// context after interning) and the constant failures that materialization added. One
+/// phase computes it once; function materialization extends the body with it and
+/// replays its failures, as its former recomputation added them.
+type internal MaterializedApplications =
+    { Types: MirTypeDefinition list
+      Applications: MirTypeApplication list
+      Context: SemanticContext
+      ConstantFailures: Diagnostic list }
+
 module internal MirMaterialization =
     open MirFacts
 
@@ -1621,6 +1631,34 @@ module internal MirMaterialization =
         else
             Error(failures |> Seq.map _.Message |> String.concat "\n")
 
+    /// One phase's materialization of a body's type applications, with the constant
+    /// failures it added, for a caller that also materializes the body's functions: it
+    /// passes this to materializeFunctionsWithWork instead of having it recompute them.
+    let internal materializedApplicationsWithWork
+        checkWork
+        builtins
+        (constantFailures: ResizeArray<Diagnostic>)
+        concreteOnly
+        (body: UncheckedMir)
+        : MaterializedApplications =
+        let reported = constantFailures.Count
+
+        let types, applications, context =
+            materializeApplicationsWithWork checkWork builtins constantFailures concreteOnly body
+
+        { Types = types
+          Applications = applications
+          Context = context
+          ConstantFailures = constantFailures |> Seq.skip reported |> List.ofSeq }
+
+    /// The body with its materialized applications: their context, interned applications
+    /// and definitions appended.
+    let internal withMaterializedApplications (materialized: MaterializedApplications) (body: UncheckedMir) =
+        { body with
+            Context = materialized.Context
+            TypeApplications = body.TypeApplications @ materialized.Applications
+            Types = body.Types @ materialized.Types }
+
     // These applications are discovered by materialization. Their lowered call sites
     // already use the template contract; discovery has no additional source origin.
     let private concreteFunctionApplication
@@ -1976,19 +2014,26 @@ module internal MirMaterialization =
     let internal materializeFunctionsWithWork
         (checkWork: unit -> unit)
         builtins
-        constantFailures
+        (constantFailures: ResizeArray<Diagnostic>)
         concreteOnly
         (selection: MaterializationSelection)
+        (precomputed: MaterializedApplications option)
         (body: UncheckedMir)
         =
-        let materializedTypes, internedApps, appContext =
-            materializeApplicationsWithWork checkWork builtins constantFailures concreteOnly body
+        // A caller that already materialized this body's applications hands them over.
+        // Their failures are replayed here, at the point where the former recomputation
+        // added its own. For the verification and admission callers that recomputation
+        // read the same body, builtins and `concreteOnly` with a fresh catalog and budget,
+        // so it produced the same values and failures. The instantiation route is narrower
+        // (see materializeExtendedFunctionsWithWork).
+        let materialized =
+            match precomputed with
+            | Some materialized ->
+                constantFailures.AddRange materialized.ConstantFailures
+                materialized
+            | None -> materializedApplicationsWithWork checkWork builtins constantFailures concreteOnly body
 
-        let body =
-            { body with
-                Context = appContext
-                TypeApplications = body.TypeApplications @ internedApps
-                Types = body.Types @ materializedTypes }
+        let body = withMaterializedApplications materialized body
 
         let typeApplications =
             body.TypeApplications
@@ -3642,11 +3687,65 @@ module internal MirMaterialization =
             List.ofSeq substitutionCatalog.InternedStructuralTypes,
             substitutionCatalog.Context
 
+    /// Function materialization of a body extended by its own `materialized` applications
+    /// (instantiation). When `materialized` interned no application, `materialized` is
+    /// handed over instead of re-materializing the extended body. The binder closes the
+    /// applications of compiled source, so this is the route compiled programs take.
+    ///
+    /// What the hand-over relies on: the re-materialization and `materialized` agree as
+    /// TypeId-keyed definitions, as context and as failures. They need not agree as lists.
+    /// A structural type (tuple, callable, failure set) that `materialized` interned is
+    /// found by shape when the extended body is materialized again, and is not
+    /// re-interned. The former route then carried duplicate definitions, which every
+    /// consumer here collapses, because each one is keyed by TypeId (`concreteTypes`,
+    /// `fieldOwners`, `callables`, `tuples`, the catalog definitions). Only the charged
+    /// work differed.
+    ///
+    /// Not proven here: the re-materialization's substitution catalog also sees the
+    /// application definitions that `materialized` added. That includes their Copy proofs
+    /// (registerCopyProof, copyQueries) and borrow views (registerBorrowType). This code
+    /// does not show that this larger definition set cannot change a substituted
+    /// definition. That equality rests on evidence: ruling R20's instrumentation found
+    /// 0 differences over 5,993 probes (all Std packages and the full corpus; no probe
+    /// interned an application), and the T1.5 review's Copy-gated associated-selection
+    /// probe found none either.
+    ///
+    /// An interned application brings definitions, and possibly further applications,
+    /// that only a materialization of the extended body produces. In that case the body
+    /// is re-materialized as before.
+    let internal materializeExtendedFunctionsWithWork
+        checkWork
+        builtins
+        constantFailures
+        concreteOnly
+        selection
+        (materialized: MaterializedApplications)
+        (body: UncheckedMir)
+        =
+        if materialized.Applications.IsEmpty then
+            materializeFunctionsWithWork
+                checkWork
+                builtins
+                constantFailures
+                concreteOnly
+                selection
+                (Some materialized)
+                body
+        else
+            materializeFunctionsWithWork
+                checkWork
+                builtins
+                constantFailures
+                concreteOnly
+                selection
+                None
+                (withMaterializedApplications materialized body)
+
     let internal materializeFunctions builtins concreteOnly body =
         let failures = ResizeArray<Diagnostic>()
 
         let values, _, _, _ =
-            materializeFunctionsWithWork ignore builtins failures concreteOnly AllApplications body
+            materializeFunctionsWithWork ignore builtins failures concreteOnly AllApplications None body
 
         if failures.Count = 0 then
             Ok values
