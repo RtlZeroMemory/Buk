@@ -2,8 +2,10 @@
 # (COMPILE-SCALE-001): equivalent Buk and Rust programs of a requested size.
 # What it does: writes one program (a Buk package or a Cargo crate) into
 # -OutputDirectory, plus `scale.json`, which names the edit target of the
-# one-module rebuild and the exit code and stdout the program must produce
-# before and after that edit.
+# one-module rebuild, its -Edits variants (edit/<n>/, each raising the edited
+# leaf constant by a distinct delta, so a measurement can apply an edit no earlier
+# round applied: PERF-VERIFY-001 T3.16) and the exit code and stdout the program
+# must produce before and after each edit.
 # Why and how: it is a pure function of its parameters (the size, the seed and
 # the language; no clock, no environment, LF line endings), so a measurement
 # can be repeated and compared across machines and nights. Every module is built
@@ -11,8 +13,8 @@
 # emitter, a Rust emitter and a model evaluator, and the model computes the
 # program's expected total, so a build that runs but computes the wrong answer
 # fails the exit-code check. A size and seed whose one-module edit cannot change
-# the output (no module calls another module's leaf) is refused before anything
-# is written. The Buk programs use only syntax that compiles
+# the output (no module calls another module's leaf), or that yields fewer than
+# -Edits distinct outputs, is refused before anything is written. The Buk programs use only syntax that compiles
 # today: modules with imports, enums, structs, unions, `match` on enum, union and
 # integer literal patterns, an interface with conformances in other modules,
 # generics with interface bounds, `change` borrows, spans over List storage,
@@ -24,6 +26,8 @@ param(
     [Parameter(Mandatory)] [ValidateSet('buk', 'rust')] [string] $Language,
     [Parameter(Mandatory)] [string] $OutputDirectory,
     [ValidateRange(0, 2147483647)] [int] $Seed = 1,
+    # The number of distinct one-module edit variants (one per measured round).
+    [ValidateRange(1, 64)] [int] $Edits = 1,
     # Buk only: the lib/ directory whose Std.Kernel and Std.Platform the package depends on.
     [string] $StdRoot
 )
@@ -128,7 +132,7 @@ function Get-Checked($Module, [long] $X) {
     return $X + $Module.CheckAdd
 }
 
-function Invoke-Step($Module, $Step, [long] $X, [int] $EditIndex) {
+function Invoke-Step($Module, $Step, [long] $X, $Edit) {
     switch ($Step.Kind) {
         'shape' {
             $checked = Get-Checked $Module (Get-Rem $X $Modulus)
@@ -147,8 +151,8 @@ function Invoke-Step($Module, $Step, [long] $X, [int] $EditIndex) {
             }
         }
         'cross' {
-            $first = Invoke-Leaf $modules[$Step.Targets[0] - 1] ($X + $Step.A) $EditIndex
-            $second = Invoke-Leaf $modules[$Step.Targets[1] - 1] ((Get-Rem $X 100) + $Step.B) $EditIndex
+            $first = Invoke-Leaf $modules[$Step.Targets[0] - 1] ($X + $Step.A) $Edit
+            $second = Invoke-Leaf $modules[$Step.Targets[1] - 1] ((Get-Rem $X 100) + $Step.B) $Edit
             return Get-Rem ($first + $second) $Modulus
         }
         'list' {
@@ -180,25 +184,25 @@ function Invoke-Step($Module, $Step, [long] $X, [int] $EditIndex) {
     throw "unknown step kind $($Step.Kind)"
 }
 
-function Get-LeafAdd($Module, [int] $EditIndex) { if ($Module.Index -eq $EditIndex) { return $Module.LeafAdd + 1 } else { return $Module.LeafAdd } }
-function Invoke-Leaf($Module, [long] $X, [int] $EditIndex) {
-    return Get-Rem ((Invoke-Step $Module $Module.Steps[0] $X $EditIndex) + (Get-LeafAdd $Module $EditIndex)) $Modulus
+function Get-LeafAdd($Module, $Edit) { if ($Module.Index -eq $Edit.Index) { return $Module.LeafAdd + $Edit.Delta } else { return $Module.LeafAdd } }
+function Invoke-Leaf($Module, [long] $X, $Edit) {
+    return Get-Rem ((Invoke-Step $Module $Module.Steps[0] $X $Edit) + (Get-LeafAdd $Module $Edit)) $Modulus
 }
-function Invoke-Run($Module, [long] $X, [int] $EditIndex) {
+function Invoke-Run($Module, [long] $X, $Edit) {
     $count = 0L; $sum = 0L
-    foreach ($step in $Module.Steps) { $count++; $sum = Get-Rem ($sum + (Invoke-Step $Module $step ($X + $step.Number) $EditIndex)) $Modulus }
+    foreach ($step in $Module.Steps) { $count++; $sum = Get-Rem ($sum + (Invoke-Step $Module $step ($X + $step.Number) $Edit)) $Modulus }
     return Get-Rem ($sum + $count) $Modulus
 }
 function Get-RunInput($Module) { return [long](Get-Rem ($Module.Index * 7) $Modulus) + 1 }
-function Get-Total([int] $EditIndex) {
+function Get-Total($Edit) {
     $total = 0L
-    foreach ($module in $modules) { $total = Get-Rem ($total + (Invoke-Run $module (Get-RunInput $module) $EditIndex)) $TotalModulus }
+    foreach ($module in $modules) { $total = Get-Rem ($total + (Invoke-Run $module (Get-RunInput $module) $Edit)) $TotalModulus }
     return $total
 }
 
 # ---- Buk emitter ----
 
-function Get-BukStep($Module, $Step, [int] $EditIndex) {
+function Get-BukStep($Module, $Step, $Edit) {
     $t = $Module.Tag
     $name = "Step${t}_$($Step.Number)"
     switch ($Step.Kind) {
@@ -319,7 +323,7 @@ func $name(x: i64): i64
     }
 }
 
-function Get-BukModule($Module, [int] $EditIndex) {
+function Get-BukModule($Module, $Edit) {
     $t = $Module.Tag
     $builder = [Text.StringBuilder]::new()
     $null = $builder.Append(@"
@@ -430,11 +434,11 @@ func Sum$t(values: Span[i64]): i64
 }
 
 "@)
-    foreach ($step in $Module.Steps) { $null = $builder.Append((Get-BukStep $Module $step $EditIndex)).Append("`n`n") }
+    foreach ($step in $Module.Steps) { $null = $builder.Append((Get-BukStep $Module $step $Edit)).Append("`n`n") }
     $null = $builder.Append(@"
 internal func Leaf$t(x: i64): i64
 {
-    return (Step${t}_1(x) + $(Get-LeafAdd $Module $EditIndex)) % $Modulus;
+    return (Step${t}_1(x) + $(Get-LeafAdd $Module $Edit)) % $Modulus;
 }
 
 internal func Run$t(x: i64, in storage: Allocator): i64 fails AllocError
@@ -627,7 +631,7 @@ fn $name(x: i64) -> i64 {
     }
 }
 
-function Get-RustModule($Module, [int] $EditIndex) {
+function Get-RustModule($Module, $Edit) {
     $t = $Module.Tag
     $builder = [Text.StringBuilder]::new()
     $null = $builder.Append(@"
@@ -735,7 +739,7 @@ fn sum_$t(values: &[i64]) -> i64 {
     foreach ($step in $Module.Steps) { $null = $builder.Append((Get-RustStep $Module $step)).Append("`n`n") }
     $null = $builder.Append(@"
 pub(crate) fn leaf_$t(x: i64) -> i64 {
-    (step_${t}_1(x) + $(Get-LeafAdd $Module $EditIndex)) % $Modulus
+    (step_${t}_1(x) + $(Get-LeafAdd $Module $Edit)) % $Modulus
 }
 
 pub(crate) fn run_$t(x: i64) -> i64 {
@@ -797,10 +801,22 @@ function Write-Text([string] $Path, [string] $Text) {
     [IO.File]::WriteAllText($Path, $Text.Replace("`r`n", "`n").TrimEnd("`n") + "`n", [Text.UTF8Encoding]::new($false))
 }
 
-$expected = Get-Total 0
-$expectedEdit = Get-Total $editIndex
-# The after-edit output check proves a rebuild only when the edit changes the output.
-if ($expectedEdit -eq $expected) { throw "seed $Seed at $Lines lines: the one-module edit does not change the program's output; choose another seed" }
+$noEdit = [pscustomobject]@{ Index = 0; Delta = 0 }
+$expected = Get-Total $noEdit
+# The -Edits variants raise the edited leaf constant by the first deltas (1, 2, ...)
+# whose totals differ from the base and from each other: the after-edit output check
+# proves a rebuild only when the edit changes the output, and distinct outputs prove
+# which variant's executable ran (PERF-VERIFY-001 T3.16). The leaf is taken modulo
+# $Modulus, so deltas stay below it.
+$variants = [Collections.Generic.List[object]]::new()
+$totals = [Collections.Generic.HashSet[long]]::new()
+$null = $totals.Add($expected)
+for ($delta = 1; $variants.Count -lt $Edits -and $delta -lt $Modulus; $delta++) {
+    $candidate = [pscustomobject]@{ Index = $editIndex; Delta = $delta }
+    $total = Get-Total $candidate
+    if ($totals.Add($total)) { $variants.Add([pscustomobject]@{ Edit = $candidate; Total = $total }) }
+}
+if ($variants.Count -lt $Edits) { throw "seed $Seed at $Lines lines: the one-module edit does not yield $Edits distinct outputs; choose another seed" }
 
 $root = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $root) {
@@ -826,10 +842,10 @@ kernel = { path = "$std/Std.Kernel", version = "0.1.0" }
 platform = { path = "$std/Std.Platform", version = "0.1.0" }
 "@
     $sources['src/core.buk'] = Get-BukCore
-    foreach ($module in $modules) { $sources["src/m$($module.Tag).buk"] = Get-BukModule $module 0 }
+    foreach ($module in $modules) { $sources["src/m$($module.Tag).buk"] = Get-BukModule $module $noEdit }
     $sources['src/main.buk'] = Get-BukMain $expected
     $editPath = "src/m$($editModule.Tag).buk"
-    $editText = Get-BukModule $editModule $editIndex
+    $editTexts = @($variants | ForEach-Object { Get-BukModule $editModule $_.Edit })
 }
 else {
     Write-Text (Join-Path $root 'Cargo.toml') @"
@@ -844,21 +860,22 @@ edition = "2021"
 incremental = true
 "@
     $sources['src/scale_core.rs'] = Get-RustCore
-    foreach ($module in $modules) { $sources["src/m$($module.Tag).rs"] = Get-RustModule $module 0 }
+    foreach ($module in $modules) { $sources["src/m$($module.Tag).rs"] = Get-RustModule $module $noEdit }
     $sources['src/main.rs'] = Get-RustMain $expected
     $editPath = "src/m$($editModule.Tag).rs"
-    $editText = Get-RustModule $editModule $editIndex
+    $editTexts = @($variants | ForEach-Object { Get-RustModule $editModule $_.Edit })
 }
 $lineCount = 0
 foreach ($entry in $sources.GetEnumerator()) {
     Write-Text (Join-Path $root $entry.Key) $entry.Value
     $lineCount += ($entry.Value.TrimEnd("`n") -split "`n").Count
 }
-# The edited module lives outside the source root; the measurement copies it over.
-Write-Text (Join-Path $root "edit/$editPath") $editText
+# The edited module variants live outside the source root (edit/<n>/, n from 1); the
+# measurement copies one over.
+for ($index = 0; $index -lt $variants.Count; $index++) { Write-Text (Join-Path $root "edit/$($index + 1)/$editPath") $editTexts[$index] }
 
 $description = [ordered]@{
-    schemaVersion = 'buk.compile-scale-program.v1'
+    schemaVersion = 'buk.compile-scale-program.v2'
     language = $Language
     seed = $Seed
     requestedLines = $Lines
@@ -868,11 +885,9 @@ $description = [ordered]@{
     functions = [int](@($modules | ForEach-Object { $_.Steps.Count + 2 } | Measure-Object -Sum).Sum)
     expectedExit = 42
     expectedStdout = "$expected`n"
-    edit = [ordered]@{
-        path = $editPath
-        replacement = "edit/$editPath"
-        expectedExit = 1
-        expectedStdout = "$expectedEdit`n"
-    }
+    editPath = $editPath
+    edits = @(for ($index = 0; $index -lt $variants.Count; $index++) {
+        [ordered]@{ replacement = "edit/$($index + 1)/$editPath"; leafDelta = $variants[$index].Edit.Delta; expectedExit = 1; expectedStdout = "$($variants[$index].Total)`n" }
+    })
 }
 Write-Text (Join-Path $root 'scale.json') ($description | ConvertTo-Json -Depth 4)
