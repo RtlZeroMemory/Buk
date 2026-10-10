@@ -4,10 +4,15 @@
 // What it does:
 // Builds bsum, Rift, Weave and a fixed corpus sample with inspection and compares the SHA-256 of
 // every published output file and of both LLVM texts with goldens captured at the parent commit.
+// Rebuilds into the same directory and checks that unchanged outputs are not rewritten (T1.13)
+// while a corrupted or missing one is.
 // Why and how:
 // Performance work must not change a byte (plan section 5). Goldens are committed per task under
 // tests/fixtures/perf-parity/; BUK_PARITY_CAPTURE=<directory> writes one JSON per case there
-// instead of comparing, which is how a parent commit's goldens are produced and merged. The
+// instead of comparing, which is how a parent commit's goldens are produced and merged. A `.bki`
+// is compared by its projection payload: the archive with the manifest's `Authority` and
+// `Signature` fields excluded (Projection.physicalContentIdentity after admission under this
+// process's trust), because every process signs with its own ephemeral key (ruling R17). The
 // goldens bind the Windows host toolchain; the Linux lane does not select Slice=backend.
 namespace Buk.Tests
 
@@ -17,8 +22,10 @@ open System.IO
 open System.Security.Cryptography
 open System.Text
 open System.Text.Json
+open System.Threading
 open Buk.Base
 open Buk.Compiler
+open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
@@ -28,15 +35,33 @@ module internal NativeOutputParity =
 
     let private textHash (text: string) = sha256 (Encoding.UTF8.GetBytes text)
 
-    /// Every object and executable the build published into `output` and both LLVM texts, keyed
-    /// `<case>/<name>`. Published `.bki` files carry the per-process ephemeral projection
-    /// signature, so their bytes differ between processes by design and are not compared here.
+    // The signature-free projection payload of a `.bki` this process signed: the manifest without
+    // its `Authority` and `Signature` fields, plus every section's actual bytes.
+    let private payloadHash (path: string) =
+        let package =
+            StableKey.create (Path.GetFileNameWithoutExtension path) |> Helpers.get
+
+        Projection.readImage path
+        |> Result.bind (fun image ->
+            Projection.admissionInputs CompilationHost.localProjectionTrust package ProjectionCohort.current image
+            |> Projection.admit)
+        |> Helpers.get
+        |> Projection.consume
+        |> Projection.physicalContentIdentity CancellationToken.None
+        |> ContentHash.value
+
+    /// Every file the build published into `output` and both LLVM texts, keyed `<case>/<name>`:
+    /// objects and executables by their bytes, `.bki` files by their projection payload.
     let hashes case (output: string) (artifact: BuildArtifact) =
         let files =
             Directory.GetFiles(output, "*", SearchOption.AllDirectories)
-            |> Array.filter (fun path -> Path.GetExtension path <> ".bki")
             |> Array.map (fun path ->
-                $"{case}/{Path.GetRelativePath(output, path).Replace('\\', '/')}", sha256 (File.ReadAllBytes path))
+                let name = Path.GetRelativePath(output, path).Replace('\\', '/')
+
+                if Path.GetExtension path = ".bki" then
+                    $"{case}/{name}#payload", payloadHash path
+                else
+                    $"{case}/{name}", sha256 (File.ReadAllBytes path))
 
         let texts =
             [| $"{case}/raw.ll", textHash (artifact.RawLlvmText.Value |> Helpers.get)
@@ -105,7 +130,9 @@ type NativeOutputParityTests() =
           "recursive-storage/array-of-option-box.buk"
           "scalars/atomic-new-widths.buk"
           "io-lines/capacity-plus-one-grows.buk"
-          "modules-three" ]
+          "modules-three"
+          // Repeats of at most 64 elements: RA1 must leave these bytes unchanged.
+          "repeat-arrays/repeat-small.buk" ]
         |> Seq.map (fun case -> [| box case |])
 
     [<Theory; MemberData(nameof NativeOutputParityTests.Dogfood); Trait("Category", "Native")>]
@@ -119,6 +146,73 @@ type NativeOutputParityTests() =
         let output = Path.Combine(Path.GetDirectoryName manifest, "out")
         let artifact = Service.buildInspected manifest output |> Helpers.get
         NativeOutputParity.check (repository ()) "t1-11" package (NativeOutputParity.hashes package output artifact)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``T1.13 a rebuild keeps unchanged outputs and rewrites corrupted and missing ones``() =
+        let casePath = Path.Combine(Corpus.directory (), "run", "fixed-array-sum.buk")
+
+        let source =
+            Text.admit (SourceFileId.create 1) (File.ReadAllBytes casePath) |> Helpers.get
+
+        let case = Corpus.parse (Text.content source) |> Helpers.get
+
+        Helpers.withArtifactRoot "unchanged-outputs" (fun root ->
+            let manifest = Corpus.writePackage root casePath case
+            let output = Path.Combine(root, "out")
+            let first = Service.build manifest output |> Helpers.get
+
+            // The executable is linked on every build; every other output is written only on change.
+            let outputs =
+                Directory.GetFiles(output, "*", SearchOption.AllDirectories)
+                |> Array.filter (fun path -> path <> first.ExecutablePath)
+                |> Array.sort
+
+            let interfaces =
+                outputs |> Array.filter (fun path -> Path.GetExtension path = ".bki")
+
+            Assert.NotEmpty interfaces
+            Assert.Contains(first.ObjectPath, outputs)
+            let expected = outputs |> Array.map File.ReadAllBytes
+            let aged = DateTime.UtcNow.AddHours -1.0
+
+            let age () =
+                for path in outputs do
+                    if File.Exists path then
+                        File.SetLastWriteTimeUtc(path, aged)
+
+            let assertContents () =
+                Array.iter2
+                    (fun path (bytes: byte array) -> Assert.Equal<byte array>(bytes, File.ReadAllBytes path))
+                    outputs
+                    expected
+
+            age ()
+            let second = Service.build manifest output |> Helpers.get
+            Assert.Equal(case.ExitCode, Helpers.run second.ExecutablePath)
+            assertContents ()
+
+            for path in outputs do
+                Assert.Equal(aged, File.GetLastWriteTimeUtc path)
+
+            // Same length, different bytes; a truncated object; a deleted dependency object.
+            let corrupted = interfaces[0]
+            let bytes = File.ReadAllBytes corrupted
+            bytes[bytes.Length / 2] <- bytes[bytes.Length / 2] ^^^ 0xFFuy
+            File.WriteAllBytes(corrupted, bytes)
+            File.WriteAllBytes(first.ObjectPath, [| 0uy |])
+
+            let missing =
+                outputs
+                |> Array.find (fun path -> Path.GetExtension path = ".obj" && path <> first.ObjectPath)
+
+            File.Delete missing
+            age ()
+            Service.build manifest output |> Helpers.get |> ignore
+            assertContents ()
+
+            for path in outputs do
+                let rewritten = path = corrupted || path = first.ObjectPath || path = missing
+                Assert.Equal(not rewritten, File.GetLastWriteTimeUtc path = aged))
 
     [<Theory; MemberData(nameof NativeOutputParityTests.CorpusSample); Trait("Category", "Native")>]
     member _.``T1.11 corpus sample objects, executables and LLVM texts equal the parent goldens``(path: string) =

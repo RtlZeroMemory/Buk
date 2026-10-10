@@ -8,6 +8,8 @@
 // completed preparation/physical work; authority brackets and linking remain ordinary, and semantic inspections share a captured lazy compilation.
 // BuildOptions.Inspect asks for both LLVM texts up front: the build's one emission renders them (on an
 // executable-store hit the captured inspection compile is that emission); without it no text is rendered.
+// Published objects, interfaces and runtime payloads are written only when their bytes change (length,
+// then SHA-256 of the existing file); the link itself always runs.
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess.
 // Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
@@ -19,6 +21,7 @@ open System.Collections.Generic
 open System.Diagnostics
 open System.IO
 open System.IO.Compression
+open System.Security.Cryptography
 open System.Text
 open System.Text.Json
 open Buk.Backend.Llvm
@@ -51,6 +54,26 @@ module internal NativeBuild =
 
         let architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture
         $"{Environment.OSVersion.VersionString};arch={architecture};processor={processor}"
+
+    let private fileHash (path: string) =
+        use stream = File.OpenRead path
+        SHA256.HashData stream
+
+    // True when `destination` already holds `length` bytes whose SHA-256 is `hash ()`.
+    let private holds (destination: string) (length: int64) (hash: unit -> byte array) =
+        let existing = FileInfo destination
+
+        existing.Exists && existing.Length = length && fileHash destination = hash ()
+
+    // An unchanged output keeps its file (and last-write time); a missing or different one is
+    // written in full, exactly as before.
+    let private writeOutput (destination: string) (bytes: byte array) =
+        if not (holds destination bytes.LongLength (fun () -> SHA256.HashData bytes)) then
+            File.WriteAllBytes(destination, bytes)
+
+    let private copyOutput (source: string) (destination: string) =
+        if not (holds destination (FileInfo source).Length (fun () -> fileHash source)) then
+            File.Copy(source, destination, true)
 
     // libraries is the library compilation memo: production routes pass the process-wide
     // LibraryCompilationMemo.shared; an isolated memo changes reuse, never the build result.
@@ -276,19 +299,17 @@ module internal NativeBuild =
                         let executablePath =
                             Path.Combine(outputRoot, stem + (if OperatingSystem.IsWindows() then ".exe" else ""))
 
-                        File.WriteAllBytes(objectPath, artifact.ObjectBytes)
+                        writeOutput objectPath artifact.ObjectBytes
 
                         let publishedObjects =
                             dependencyObjects
                             |> List.map (fun source ->
                                 let target = Path.Combine(outputRoot, Path.GetFileName source)
-                                File.Copy(source, target, true)
+                                copyOutput source target
 
-                                File.Copy(
-                                    Path.ChangeExtension(source, ".bki"),
-                                    Path.ChangeExtension(target, ".bki"),
-                                    true
-                                )
+                                copyOutput
+                                    (Path.ChangeExtension(source, ".bki"))
+                                    (Path.ChangeExtension(target, ".bki"))
 
                                 target)
 
@@ -348,7 +369,7 @@ module internal NativeBuild =
                                         if not (String.IsNullOrEmpty directory) then
                                             Directory.CreateDirectory directory |> ignore
 
-                                        File.Copy(payload.SourcePath, destination, true)
+                                        copyOutput payload.SourcePath destination
 
                                     let hirText =
                                         lazy
