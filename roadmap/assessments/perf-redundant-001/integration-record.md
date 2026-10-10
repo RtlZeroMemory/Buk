@@ -14,6 +14,7 @@ lives in the [member matrices](members/).
 | # | Member | Member head (CLEARED tree) | Merge commit | Conflicts | Post-merge selections |
 | --- | --- | --- | --- | --- | --- |
 | 1 | FRONT (T1.7, T1.9, T1.10(a)(c)) | `af7db346` (tree `46a463f0`) | `4cf46a02` | none (first merge onto the base; merge tree equals the cleared tree `46a463f0`) | see [FRONT merge](#1-front) |
+| 2 | BORROW (T1.8(a)-(e), T1.10a-BORROW, T1.10c-BORROW, R28 fixes) | `1cd7f8d9` (tree `23d07d52`) | `f15488b8` | none (no file shared with FRONT) | see [BORROW merge](#2-borrow) |
 
 ## 1. FRONT
 
@@ -44,3 +45,28 @@ lives in the [member matrices](members/).
     2/2 passed (TRX `.buk/test-results/24cd5d621c654f4183ad818154a17770`:
     `run/statements/straight-line-8000.buk`,
     `run/interfaces/method-generic-slot-post-pass-selection.buk`).
+
+## 2. BORROW
+
+- Merge `f15488b8` = `ad298fd9` + `1cd7f8d9`; textual conflicts: none.
+  FRONT and BORROW change disjoint files (FRONT: binder, HIR verifiers,
+  `MirLowering`, lexer; BORROW: `Borrow*`, `Provenance`, `Relations`, one call
+  site each in `MirFlowVerification`, `MirRelationInference`,
+  `MirSummaryScheduler`). No fsproj, architecture ledger, affinity or
+  FactProducerGate allowlist edits by BORROW.
+- Mechanism interaction: FRONT makes HIR verification and MIR lowering
+  constant-stack; BORROW makes affine evaluation (`BorrowPlaces`) constant-stack.
+  Both are needed for chained long functions (R18), checked below.
+- Build: changed projects (`Buk.Tests.fsproj` and references), exit 0.
+  `grants`: PASS (numeric policy compliant, 0 violations).
+- Focused selections:
+  - `FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~MirBorrowTests|FullyQualifiedName~BorrowStructureTests|FullyQualifiedName~FactProducerGateTests|FullyQualifiedName~HirVerifierTests`:
+    242/242 (TRX `.buk/test-results/0cef2425c8a14e7c90dd53c78931cad8`).
+  - `Category=BorrowMatrixSample`: 4/4 shards (TRX
+    `.buk/test-results/be58e48ed757462587582d953e6a5930`, 7 min 36 s).
+  - `Category=Corpus&(DisplayName~/borrow-|DisplayName~/memory-safety|DisplayName~straight-line)`:
+    3118/3118 (TRX `.buk/test-results/c4d0c6febc42469597102c07a9ebe737`; the
+    3,117 borrow/memory-safety rows of BORROW's member run plus
+    `straight-line-8000`).
+- Chained long functions on the FRONT+BORROW tree (R18; MIRA's flow fix not yet
+  merged, times informative): PENDING.
