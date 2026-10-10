@@ -1566,6 +1566,426 @@ type BorrowRelationTests() =
 
         Assert.Equal(None, directBacking |> Option.bind (fun usage -> usage.Classification.Loan))
 
+    // A chain of single-store locals (`let v{i} = v{i-1} + 1;`) resolves without one
+    // stack frame per local (R15: 4,000 statements overflowed the CLI's stack), and so do
+    // a chain into a cycle and a long cycle (R28 F2); each keeps the values the base
+    // recursive walk gives, and a cycle still cuts at the load in progress.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``affine evaluation resolves long initializer chains without recursion per local``() =
+        // On a thread with bukc's command stack (Program.CommandStackBytes), the production limit.
+        let mutable failure = None
+
+        let thread =
+            Threading.Thread(
+                (fun () ->
+                    try
+                        BorrowRelationTests.AffineChains()
+                    with error ->
+                        failure <- Some error),
+                Program.CommandStackBytes
+            )
+
+        thread.Start()
+        thread.Join()
+
+        failure
+        |> Option.iter (fun error -> Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw())
+
+    static member private AffineChains() =
+        let indexType = TypeId.create 7
+        let local index = LocalId.create index
+
+        let load index : MirValue =
+            { Kind = MirLoadLocal(local index)
+              Type = indexType }
+
+        let constant value : MirValue =
+            { Kind = MirUnsignedConstant value
+              Type = indexType }
+
+        let sum left right : MirValue =
+            { Kind = MirBinary(left, MirAdd, right)
+              Type = indexType }
+
+        let length = 100000
+
+        let chain step =
+            [ 0, constant 0UL ]
+            @ [ for index in 1..length -> index, sum (load (index - 1)) step ]
+            |> List.map (fun (index, value) -> local index, value)
+            |> Map.ofList
+
+        let evaluate initializers ineligible value =
+            BorrowPlaces.affineValueWith (BorrowPlaces.affineResolution Map.empty initializers ineligible) value
+
+        let counted = chain (constant 1UL)
+        Assert.Equal(Some(AffineConstant(uint64 length)), evaluate counted (fun _ -> false) (load length))
+        // A non-affine step (an i32 constant) still walks the chain and names the local.
+        let opaque =
+            chain
+                { Kind = MirInt32Constant 1
+                  Type = indexType }
+
+        Assert.Equal(Some(AffineLocal(local length)), evaluate opaque (fun _ -> false) (load length))
+        // An ineligible link stops the chain there.
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local 11, 4L)),
+            evaluate counted (fun candidate -> candidate = local 10) (load 15)
+        )
+
+        // Shared resolution: a later query, and a local's own initializer (the settle
+        // walk), read the resolved chain.
+        let resolution = BorrowPlaces.affineResolution Map.empty counted (fun _ -> false)
+        Assert.Equal(Some(AffineConstant(uint64 length)), BorrowPlaces.affineValueWith resolution (load length))
+        Assert.Equal(Some(AffineConstant 7UL), BorrowPlaces.affineInitializerValue resolution (local 7))
+        Assert.Equal(Some(AffineConstant 8UL), BorrowPlaces.affineValueWith resolution (sum (load 7) (constant 1UL)))
+
+        // A chain into a self-cycle (v0 = v0 + 1): the cycle cuts at v0 and the chain
+        // above it names v0 (R28 F2; the base walk overflowed here).
+        let intoCycle = counted |> Map.add (local 0) (sum (load 0) (constant 1UL))
+
+        let cycleResolution =
+            BorrowPlaces.affineResolution Map.empty intoCycle (fun _ -> false)
+
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local 0, int64 length)),
+            BorrowPlaces.affineValueWith cycleResolution (load length)
+        )
+
+        Assert.Equal(None, BorrowPlaces.affineInitializerValue cycleResolution (local 0))
+
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local 0, int64 length)),
+            BorrowPlaces.affineInitializerValue cycleResolution (local length)
+        )
+
+        // One long cycle (v{i} = v{i+1} + 1, the last reading v0): every load inside it
+        // depends on the loads in progress, and the walk still keeps no frame per local.
+        let ring =
+            [ for index in 0 .. length - 1 -> local index, sum (load ((index + 1) % length)) (constant 1UL) ]
+            |> Map.ofList
+
+        let ringResolution = BorrowPlaces.affineResolution Map.empty ring (fun _ -> false)
+
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local (length - 1), int64 (length - 1))),
+            BorrowPlaces.affineValueWith ringResolution (load 0)
+        )
+
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local 0, int64 (length - 1))),
+            BorrowPlaces.affineInitializerValue ringResolution (local 1)
+        )
+
+        // A cycle (a = b + 1, b = a + 1, c = a + 2) cuts at the load in progress. After
+        // `c` keeps a's value, b's own initializer still reads a with b in progress
+        // (R28 F1: a kept value serves only a load from outside its cycle).
+        let cyclic =
+            Map.ofList
+                [ local 1, sum (load 2) (constant 1UL)
+                  local 2, sum (load 1) (constant 1UL)
+                  local 3, sum (load 1) (constant 2UL) ]
+
+        let cyclicResolution =
+            BorrowPlaces.affineResolution Map.empty cyclic (fun _ -> false)
+
+        Assert.Equal(Some(AffineLocalPlusConstant(local 2, 3L)), BorrowPlaces.affineValueWith cyclicResolution (load 3))
+        Assert.Equal(Some(AffineLocalPlusConstant(local 2, 1L)), BorrowPlaces.affineValueWith cyclicResolution (load 1))
+
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local 1, 1L)),
+            BorrowPlaces.affineInitializerValue cyclicResolution (local 2)
+        )
+
+        Assert.Equal(Some(AffineLocalPlusConstant(local 1, 1L)), BorrowPlaces.affineValueWith cyclicResolution (load 2))
+
+    // Shared resolutions answer every query as the base recursive walk does (R28 F1):
+    // random small load graphs (chains, diamonds, cycles, ineligible and uninitialized
+    // locals, opaque steps), each queried in a random order for values and for each
+    // local's own initializer with the local in progress, against a copy of the base walk.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``shared affine resolutions match the base walk on random load graphs``() =
+        let indexType = TypeId.create 7
+        let local index = LocalId.create index
+
+        let value kind : MirValue = { Kind = kind; Type = indexType }
+
+        let rec baseValue initializers ineligible visiting (evaluated: MirValue) =
+            match evaluated.Kind with
+            | MirUnsignedConstant constant -> Some(AffineConstant constant)
+            | MirLoadLocal loaded when not (Set.contains loaded visiting) && not (ineligible loaded) ->
+                Map.tryFind loaded initializers
+                |> Option.bind (baseValue initializers ineligible (Set.add loaded visiting))
+                |> Option.orElse (Some(AffineLocal loaded))
+            | MirBinary(left, MirAdd, right) ->
+                match
+                    baseValue initializers ineligible visiting left, baseValue initializers ineligible visiting right
+                with
+                | Some(AffineLocal loaded), Some(AffineConstant offset)
+                | Some(AffineConstant offset), Some(AffineLocal loaded) when offset <= uint64 Int64.MaxValue ->
+                    Some(AffineLocalPlusConstant(loaded, int64 offset))
+                | Some(AffineLocalPlusConstant(loaded, current)), Some(AffineConstant offset)
+                | Some(AffineConstant offset), Some(AffineLocalPlusConstant(loaded, current)) when
+                    offset <= uint64 Int64.MaxValue && current <= Int64.MaxValue - int64 offset
+                    ->
+                    Some(AffineLocalPlusConstant(loaded, current + int64 offset))
+                | Some(AffineConstant left), Some(AffineConstant right) when left <= UInt64.MaxValue - right ->
+                    Some(AffineConstant(left + right))
+                | _ -> None
+            | _ -> None
+
+        let random = Random 2810
+        let locals = 7
+
+        let rec form depth =
+            match random.Next 10 with
+            | 0
+            | 1
+            | 2 -> value (MirUnsignedConstant(uint64 (random.Next 4)))
+            | 7
+            | 8 when depth > 0 -> value (MirBinary(form (depth - 1), MirAdd, form (depth - 1)))
+            | 9 -> value (MirInt32Constant 1)
+            | _ -> value (MirLoadLocal(local (1 + random.Next(locals + 1))))
+
+        let mutable checks = 0
+
+        for _ in 1..3000 do
+            let initializers =
+                [ for index in 1..locals do
+                      if random.Next 7 > 0 then
+                          local index, form 2 ]
+                |> Map.ofList
+
+            let ineligibleLocals =
+                [ for index in 1..locals do
+                      if random.Next 7 = 0 then
+                          local index ]
+                |> Set.ofList
+
+            let ineligible candidate = ineligibleLocals.Contains candidate
+
+            let resolution = BorrowPlaces.affineResolution Map.empty initializers ineligible
+
+            for _ in 1..12 do
+                if random.Next 2 = 0 then
+                    let queried = form 2
+
+                    Assert.Equal(
+                        baseValue initializers ineligible Set.empty queried,
+                        BorrowPlaces.affineValueWith resolution queried
+                    )
+                else
+                    let own = local (1 + random.Next locals)
+
+                    Assert.Equal(
+                        Map.tryFind own initializers
+                        |> Option.bind (baseValue initializers ineligible (Set.singleton own)),
+                        BorrowPlaces.affineInitializerValue resolution own
+                    )
+
+                checks <- checks + 1
+
+        Assert.Equal(36000, checks)
+
+    // The one reaching-definition memo keeps each variant apart (R28 F5): at the same
+    // point, local and selection, a walk that follows moves and one that does not, and a
+    // walk with a carrier's supplemental mutation points and one without, give different
+    // results, whichever is asked first.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``reaching store memo separates followed moves and supplemental points``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { return 0; }" |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let original = (MirLowering.lower builtins hir).Functions |> List.exactlyOne
+        let a = LocalId.create 100
+
+        let number value =
+            { Kind = MirInt32Constant value
+              Type = builtins.I32 }
+
+        let moved =
+            { Kind =
+                MirTransfer(
+                    true,
+                    None,
+                    { Kind = MirLoadLocal a
+                      Type = builtins.I32 }
+                )
+              Type = builtins.I32 }
+
+        // p0 declares a, p1 stores 1, p2 evaluates a constant, p3 moves a out, p4 follows.
+        let body =
+            { original with
+                Blocks =
+                    [ { original.Blocks.Head with
+                          Id = BlockId.create 20
+                          Instructions =
+                              [ MirDeclareLocal(a, true, builtins.I32)
+                                MirStoreLocal(a, number 1)
+                                MirEvaluate(number 5)
+                                MirEvaluate moved
+                                MirEvaluate(number 6) ]
+                          Terminator = Some(MirReturn(number 0)) } ] }
+
+        let boundary: BorrowModel.BorrowBoundaryFacts =
+            { Calls =
+                { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+                  Imports = Map.empty
+                  InterfaceMethods = Map.empty
+                  Definitions = Map.empty
+                  CallableRelations = fun _ -> RelationDescriptor.independent }
+              StructureFor = MirFacts.functionStructures ()
+              Constructors = Map.empty
+              TypeApplications = Map.empty
+              FixedArrays = Map.empty
+              Conformances = MirFacts.conformanceIndex []
+              CallReadings = BorrowModel.callReadings () }
+
+        let graphs = Dictionary<FunctionId, BorrowModel.BorrowStoreGraph>()
+        let graph = BorrowRecovery.graphFor boundary graphs body
+
+        let point index =
+            graph.PointIds[(BlockId.create 20, index)]
+
+        let recovery () : BorrowModel.BorrowRecoveryFacts =
+            { Builtins = builtins
+              TypeParameters = Set.empty
+              CopyBound = Unchecked.defaultof<_>
+              Copy = Unchecked.defaultof<_>
+              CanonicalDisjointFunctionId = None
+              Boundary = boundary
+              Function = body
+              Graphs = graphs
+              ReachingStores = Dictionary()
+              BorrowTypes = Set.empty
+              AllocationBackedTypes = Set.empty
+              CallableTypes = Set.empty
+              CanHoldCallable = fun _ _ -> false
+              Blocks = graph.BlocksById
+              StoreCounts = graph.StoreCounts
+              MutableLocals = Set.empty
+              ScopeBodyCaptures = None
+              PointIds = graph.PointIds
+              Problem = ({ Problem = None; Rule = None }: BorrowRecoveryProblem) }
+
+        let stored = [ point 1, number 1, [] ]
+        // After the move: the plain walk ends at the retiring transfer, the walk through
+        // moves reaches the store.
+        let retired = [], true, false, [], true
+        let throughMove = stored, false, false, [], true
+        // Before the move: the constant at p2 is a supplemental mutation point.
+        let plain = stored, false, false, [], true
+        let supplemented = stored, true, false, [ point 2, point 3, true ], false
+
+        let queries: (string * (BorrowModel.BorrowRecoveryFacts -> _) * _) list =
+            [ "plain after the move", (fun facts -> BorrowRecovery.storesReaching facts graph (point 4) a []), retired
+              "through moves",
+              (fun facts -> BorrowRecovery.storesReachingThroughMoves facts graph (point 4) a []),
+              throughMove
+              "plain before the move", (fun facts -> BorrowRecovery.storesReaching facts graph (point 3) a []), plain
+              "with supplemental points",
+              (fun facts -> BorrowRecovery.storesReachingWithEntries facts graph [ point 2 ] (point 3) a []),
+              supplemented ]
+
+        for order in [ queries; List.rev queries ] do
+            let facts = recovery ()
+
+            for name, query, expected in order do
+                Assert.True((expected = query facts), name)
+                // A repeated query is a memo hit with the same result.
+                Assert.True((expected = query facts), name)
+
+            Assert.Equal(4, facts.ReachingStores.Count)
+
+    // The view walks' memo keeps followed repoints apart and belongs to one origin facts
+    // value (R28 F3, F5): a token place a Change pass may replace views what a closure
+    // stores into it only when repoints are followed, whichever is asked first, and a copy
+    // of the origin facts with other affine facts gets its own memo.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``view alias memo separates repoints and follows its origin facts``() =
+        let mutView = TypeId.create 12
+        let target = LocalId.create 1
+        let token = LocalId.create 2
+
+        let definition: MirTypeDefinition =
+            { TypeId = mutView
+              Name = "TestType"
+              Kind = MirMutView(TypeId.create 13)
+              Representation = None
+              Sealed = true
+              InlineOpaque = false
+              ModuleOwned = false
+              MoveOnlyRoot = false
+              MustDropRoot = false
+              NoSendRoot = false
+              NoSuspendRoot = false
+              EmptyCaseUpdateEligible = false
+              Fields = []
+              Cases = []
+              FiniteScalar = None }
+
+        let place local : Place = { Root = local; Projections = [] }
+
+        let boundary: BorrowModel.BorrowBoundaryFacts =
+            { Calls =
+                { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+                  Imports = Map.empty
+                  InterfaceMethods = Map.empty
+                  Definitions = Map.ofList [ mutView, definition ]
+                  CallableRelations = fun _ -> RelationDescriptor.independent }
+              StructureFor = MirFacts.functionStructures ()
+              Constructors = Map.empty
+              TypeApplications = Map.empty
+              FixedArrays = Map.empty
+              Conformances = MirFacts.conformanceIndex []
+              CallReadings = BorrowModel.callReadings () }
+
+        let affine ineligible : BorrowModel.AffineScope =
+            { Initializers = Map.empty
+              Ineligible = ineligible
+              Stores = Map.empty
+              Resolution = BorrowPlaces.affineResolution Map.empty Map.empty ineligible.Contains }
+
+        let origins () : BorrowModel.BorrowOriginFacts =
+            { Boundary = boundary
+              Blocks = Map.empty
+              Initializers = Map.empty
+              Affine = affine (Set.singleton target)
+              Snapshots = Map.empty
+              SnapshotPoints = Map.empty
+              ArgumentTemporaries = Map.empty
+              Views =
+                { Definitions = Map.empty
+                  LocalTypes = Map.ofList [ target, mutView; token, mutView ]
+                  ClosureStores =
+                    lazy
+                        [ place target,
+                          { Kind = MirLoadLocal token
+                            Type = mutView } ] } }
+
+        let repointed = [ place target; place token ]
+        let unrepointed = [ place target ]
+
+        for repointsFirst in [ true; false ] do
+            let facts = origins ()
+
+            let ask repoints =
+                let expected = if repoints then repointed else unrepointed
+                Assert.Equal<Place list>(expected, BorrowIssue.viewedAliasesWith repoints facts (place target))
+
+            ask repointsFirst
+            ask (not repointsFirst)
+            ask repointsFirst
+
+            // A copy whose target may not be replaced follows no repoint, although the
+            // original's memo holds the repointed aliases.
+            let copy = { facts with Affine = affine Set.empty }
+
+            Assert.Equal<Place list>(unrepointed, BorrowIssue.viewedAliasesWith true copy (place target))
+            Assert.Equal<Place list>(repointed, BorrowIssue.viewedAliasesWith true facts (place target))
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``unknown fixed-array read records a whole-array read fact``() =
         let root = LocalId.create 31
@@ -1613,12 +2033,10 @@ type BorrowRelationTests() =
         let affine: BorrowModel.AffineScope =
             { Initializers = Map.empty
               Ineligible = Set.empty
-              Stores = Map.empty }
+              Stores = Map.empty
+              Resolution = BorrowPlaces.affineResolution Map.empty Map.empty (fun _ -> false) }
 
-        Assert.True(
-            BorrowAffine.affineValueFor Map.empty affine Set.empty indexValue
-            |> Option.isNone
-        )
+        Assert.True(BorrowAffine.affineValueFor Map.empty affine indexValue |> Option.isNone)
 
         let origins: BorrowModel.BorrowOriginFacts =
             { Boundary = boundary
@@ -1831,8 +2249,8 @@ type BorrowRelationTests() =
             |> Relations.solve
 
         Assert.Empty solved.Errors
-        Assert.Contains((borrowed, point 1), solved.LiveLoans)
-        Assert.DoesNotContain((borrowed, point 3), solved.LiveLoans)
+        Assert.Contains((borrowed, point 1), solved.LoanStates.Value.LiveLoans)
+        Assert.DoesNotContain((borrowed, point 3), solved.LoanStates.Value.LiveLoans)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``mutually exclusive branch loans remain exclusive at their join``() =
@@ -2725,8 +3143,8 @@ type BorrowRelationTests() =
                 []
             |> Relations.solve
 
-        Assert.Contains((change, point 1), solved.ReservedChanges)
-        Assert.Contains((change, point 2), solved.ActiveChanges)
+        Assert.Contains((change, point 1), solved.LoanStates.Value.ReservedChanges)
+        Assert.Contains((change, point 2), solved.LoanStates.Value.ActiveChanges)
         Assert.True(solved.Errors = [ ConflictingAccess(point 2, change, ReadAccess) ])
 
     [<Fact; Trait("Category", "BorrowCore")>]
@@ -4157,7 +4575,11 @@ type BorrowRelationTests() =
         let multiBacking = solveMultiBacking [ root, first; root, second ]
         let reversedBacking = solveMultiBacking [ root, second; root, first ]
         Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, second), multiBacking.Errors)
-        Assert.Equal(multiBacking, reversedBacking)
+        // The whole solution, its on-demand loan states forced.
+        let solution (solved: RelationSolution) =
+            solved.LoanStates.Value, solved.ConflictWitnesses, solved.Errors, solved.Telemetry
+
+        Assert.Equal(solution multiBacking, solution reversedBacking)
 
         let duplicateFacts =
             [ { Backing = first
@@ -4173,7 +4595,7 @@ type BorrowRelationTests() =
         let forward = solveDuplicate duplicateFacts
         let reverse = solveDuplicate (List.rev duplicateFacts)
         Assert.Contains(DuplicateBacking first, forward.Errors)
-        Assert.Equal(forward, reverse)
+        Assert.Equal(solution forward, solution reverse)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``arena reset and rewind invalidate descendant generation backing``() =
@@ -5120,7 +5542,8 @@ export func Main(): i32 {{
         let affine: BorrowModel.AffineScope =
             { Initializers = Map.empty
               Ineligible = Set.empty
-              Stores = Map.empty }
+              Stores = Map.empty
+              Resolution = BorrowPlaces.affineResolution Map.empty Map.empty (fun _ -> false) }
 
         let origins: BorrowModel.BorrowOriginFacts =
             { Boundary = boundary

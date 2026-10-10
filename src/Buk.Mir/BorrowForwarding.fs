@@ -29,7 +29,12 @@ module internal BorrowForwarding =
           RepeatedAllocations: Dictionary<PointId, bool>
           Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
           Retentions: CallRetention list
-          InvokedEnvironments: Map<PointId, (FunctionId * MirValue list) list> }
+          InvokedEnvironments: Map<PointId, (FunctionId * MirValue list) list>
+          // recursionCut's result per carrier place: a pure function of the context's local
+          // types (State.LocalTypes) and boundary type facts (Origins.Boundary.Calls
+          // .Definitions, Origins.Boundary.FixedArrays); a context is built once per body
+          // (forwardLoans) and never copied.
+          RecursionCuts: Dictionary<Place, Place> }
 
     /// The carrier-propagation records one fixpoint shares: the (point, place, kind,
     /// carrier) of every loan issued before it, where carrier locals received each
@@ -135,7 +140,7 @@ module internal BorrowForwarding =
     // carrier one node deeper on every turn, so propagation would not end). It is cut at
     // the first such return (the walker rule of RS1 Step 5; FR1 B2): the shorter place
     // holds every deeper node, so the loan stays on all of them.
-    let private recursionCut (context: ForwardingContext) (carrier: Place) =
+    let private recursionCutOf (context: ForwardingContext) (carrier: Place) =
         match Map.tryFind carrier.Root context.State.LocalTypes with
         | None -> carrier
         | Some rootType ->
@@ -160,6 +165,14 @@ module internal BorrowForwarding =
                 { carrier with
                     Projections = List.take earlier carrier.Projections }
             | None -> carrier
+
+    let private recursionCut (context: ForwardingContext) (carrier: Place) =
+        match context.RecursionCuts.TryGetValue carrier with
+        | true, cut -> cut
+        | _ ->
+            let cut = recursionCutOf context carrier
+            context.RecursionCuts[carrier] <- cut
+            cut
 
     let private needsCarrierGuard (context: ForwardingContext) local =
         BorrowPlaces.needsCarrierGuard
@@ -1972,7 +1985,8 @@ module internal BorrowForwarding =
               RepeatedAllocations = repeatedAllocations
               Entries = entries
               Retentions = retentions
-              InvokedEnvironments = invokedEnvironments }
+              InvokedEnvironments = invokedEnvironments
+              RecursionCuts = Dictionary() }
 
         propagateCarriers context
         expandForwardedSources context

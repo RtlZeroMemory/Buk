@@ -210,7 +210,9 @@ module internal BorrowModel =
           Ineligible: Set<LocalId>
           // The points that store each local (whole or field stores): an eligible
           // local's only changes.
-          Stores: Map<LocalId, PointId list> }
+          Stores: Map<LocalId, PointId list>
+          // The body's affine evaluation over these initializers (BorrowPlaces).
+          Resolution: BorrowPlaces.AffineResolution }
 
     type BorrowStoreGraph =
         { FunctionBody: MirFunction
@@ -252,9 +254,11 @@ module internal BorrowModel =
           Boundary: BorrowBoundaryFacts
           Function: MirFunction
           Graphs: Dictionary<FunctionId, BorrowStoreGraph>
+          // Reaching definitions per (function, point, local, selection, whether moves
+          // are followed, the supplemental mutation points of a carrier's entries).
           ReachingStores:
               Dictionary<
-                  FunctionId * PointId * LocalId * PlaceProjection list,
+                  FunctionId * PointId * LocalId * PlaceProjection list * bool * Set<PointId>,
                   (PointId * MirValue * PlaceProjection list) list *
                   bool *
                   bool *

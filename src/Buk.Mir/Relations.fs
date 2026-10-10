@@ -239,10 +239,16 @@ type RelationError =
     | UnsatisfiedSuspensionContext of PointId * Place * CrossingFact
     | InvalidatedLiveBacking of PointId * LoanId * BackingId
 
-type RelationSolution =
+// The (loan, point) pairs where each loan is live, and where each change reservation
+// is reserved or active, sorted by loan and point. No verdict reads them; they are an
+// inspection of the solve, flattened only when forced.
+type RelationLoanStates =
     { LiveLoans: (LoanId * PointId) list
       ReservedChanges: (LoanId * PointId) list
-      ActiveChanges: (LoanId * PointId) list
+      ActiveChanges: (LoanId * PointId) list }
+
+type RelationSolution =
+    { LoanStates: Lazy<RelationLoanStates>
       ConflictWitnesses: (RelationError * LoanId * PointId option) list
       Errors: RelationError list
       Telemetry: RelationTelemetry }
@@ -702,7 +708,7 @@ module Relations =
 
             reserved', active'
 
-        let orderedLoans = allLoanIds |> Set.toList |> List.sortBy LoanId.value
+        let orderedLoans = allLoanIds |> Set.toArray |> Array.sortBy LoanId.value
 
         let issuePoints =
             (validLoans |> List.map (fun loan -> loan.Loan, loan.Point))
@@ -943,7 +949,7 @@ module Relations =
                 | RetainedSharedBackingRequirement ->
                     let retained =
                         orderedLoans
-                        |> List.exists (fun loan ->
+                        |> Array.exists (fun loan ->
                             match kinds.TryGetValue loan, live.TryGetValue loan with
                             | (true, (BackingLoan, _)), (true, livePoints) when livePoints.Contains demand.Point ->
                                 let carriesDemand =
@@ -1072,7 +1078,7 @@ module Relations =
                 errors.Add(InvalidPoint access.Point)
 
             orderedLoans
-            |> List.iter (fun loan ->
+            |> Array.iter (fun loan ->
                 charge 1
 
                 let kind, place = kinds[loan]
@@ -1258,7 +1264,7 @@ module Relations =
 
         let invalidate point invalidatedBackings =
             orderedLoans
-            |> List.iter (fun loan ->
+            |> Array.iter (fun loan ->
                 charge 1
 
                 if live.ContainsKey loan && live[loan].Contains point then
@@ -1401,9 +1407,11 @@ module Relations =
                 | InvalidatedLiveBacking(point, loan, _) -> [ error, loan, nearestUse loan point ]
                 | _ -> [])
 
-        { LiveLoans = pairs live
-          ReservedChanges = pairs reserved
-          ActiveChanges = pairs active
+        { LoanStates =
+            lazy
+                { LiveLoans = pairs live
+                  ReservedChanges = pairs reserved
+                  ActiveChanges = pairs active }
           ConflictWitnesses = conflictWitnesses
           Errors = finalErrors
           Telemetry =

@@ -14,8 +14,15 @@ module internal BorrowAffine =
     open MirFacts
     open BorrowModel
 
-    let internal affineValueFor blocks (scope: AffineScope) visiting value =
-        BorrowPlaces.affineValueFor blocks scope.Initializers scope.Ineligible.Contains visiting value
+    // The scope's resolution serves the blocks it was built over; other blocks get their own.
+    let internal affineValueFor blocks (scope: AffineScope) value =
+        let resolution =
+            if obj.ReferenceEquals(blocks, scope.Resolution.Blocks) then
+                scope.Resolution
+            else
+                BorrowPlaces.affineResolution blocks scope.Initializers scope.Ineligible.Contains
+
+        BorrowPlaces.affineValueWith resolution value
 
 
     let rec private passedLocalRoot (value: MirValue) =
@@ -312,14 +319,17 @@ module internal BorrowAffine =
         // local can expose another's leaf, so the filter runs to a fixed point.
         let rec settle (initializers: Map<LocalId, PointId * MirValue>) =
             let scope =
-                { Initializers = initializers |> Map.map (fun _ -> snd)
+                let initializers = initializers |> Map.map (fun _ -> snd)
+
+                { Initializers = initializers
                   Ineligible = ineligible
-                  Stores = storePoints }
+                  Stores = storePoints
+                  Resolution = BorrowPlaces.affineResolution blocks initializers ineligible.Contains }
 
             let stale =
                 initializers
-                |> Map.filter (fun local (storePoint, value) ->
-                    match affineValueFor blocks scope (Set.singleton local) value with
+                |> Map.filter (fun local (storePoint, _) ->
+                    match BorrowPlaces.affineInitializerValue scope.Resolution local with
                     | Some(AffineLocal leaf)
                     | Some(AffineLocalPlusConstant(leaf, _)) ->
                         let between = reachableAfter [ storePoint ] storePoint
@@ -359,13 +369,7 @@ module internal BorrowAffine =
         let branchFacts (block: MirBlock) target =
             match block.Terminator with
             | Some(MirBranch({ Kind = MirBinary(left, operation, right) }, success, failure)) ->
-                match
-                    affineValue Set.empty left,
-                    affineValue Set.empty right,
-                    operation,
-                    target = success,
-                    target = failure
-                with
+                match affineValue left, affineValue right, operation, target = success, target = failure with
                 | Some left, Some right, MirNotEqual, true, _
                 | Some left, Some right, MirEqual, _, true -> [ AffineNotEqual(left, right) ]
                 | Some left, Some right, MirEqual, true, _ -> [ AffineEqual(left, right) ]
@@ -566,7 +570,7 @@ module internal BorrowAffine =
     // The place a call argument names. BorrowPlaces owns the fixed-array
     // projection; this wrapper supplies the function's affine facts.
     let internal argumentPlace typeDefinitions blocks scope projections (value: MirValue) =
-        BorrowPlaces.argumentPlace typeDefinitions blocks (affineValueFor blocks scope Set.empty) projections value
+        BorrowPlaces.argumentPlace typeDefinitions blocks (affineValueFor blocks scope) projections value
 
     // Whether a passed value names the caller's place: a local, a field path or an
     // element of a fixed array, not a view constructed from a place.

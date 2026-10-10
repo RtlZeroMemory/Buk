@@ -445,17 +445,17 @@ module internal BorrowAccesses =
 
         storeKills
 
-    // The places one point uses for a loan: its values' places and its instruction's
-    // implicit use. Reclaim reads the captured allocator, not borrowed payload elements:
-    // only allocation backing stays live through cleanup. A place rooted in `moved` (a
-    // self guard's carrier moved out whole here, selfGuard) is not a use.
+    // The places one point uses for a loan: its values' places (`rootPlaces`, the same
+    // for every loan) and its instruction's implicit use. Reclaim reads the captured
+    // allocator, not borrowed payload elements: only allocation backing stays live
+    // through cleanup. A place rooted in `moved` (a self guard's carrier moved out whole
+    // here, selfGuard) is not a use.
     let private pointUses
         (accessPass: AccessPass)
-        valuePlaces
         (issue: LoanIssue)
         (moved: Set<LocalId>)
         instruction
-        (roots: MirValue list)
+        (rootPlaces: Place list)
         =
         let implicitUse =
             match instruction with
@@ -479,7 +479,7 @@ module internal BorrowAccesses =
             | Some(MirSuspendPoint _)
             | None -> None
 
-        (roots |> List.collect valuePlaces) @ (implicitUse |> Option.toList)
+        rootPlaces @ (implicitUse |> Option.toList)
         |> List.filter (fun place -> not (moved.Contains place.Root))
 
     let private loanUses (accessPass: AccessPass) (storeKills: Map<LoanId, Set<PointId>>) =
@@ -490,6 +490,13 @@ module internal BorrowAccesses =
         let useCarriers = useCarriers accessPass
         let reachable = reachableIn accessPass "loan use recovery"
         let movedWholeLocals = movedWholeLocals accessPass
+
+        // Each entry's value places, computed once for every loan and only when a loan
+        // reaches the entry.
+        let entries =
+            accessPass.Entries
+            |> List.map (fun (pointId, _, instruction, roots) ->
+                pointId, instruction, lazy (roots |> List.collect valuePlaces))
 
         let uses =
             [ for issue, carriers in issues do
@@ -509,19 +516,21 @@ module internal BorrowAccesses =
                       else
                           None
 
-                  for pointId, _, instruction, roots in accessPass.Entries do
-                      let moved =
-                          if movedCarrierEndsGuard then
-                              Map.tryFind pointId movedWholeLocals |> Option.defaultValue Set.empty
-                          else
-                              Set.empty
-
-                      let used = pointUses accessPass valuePlaces issue moved instruction roots
-
+                  for pointId, instruction, rootPlaces in entries do
                       if
                           reachableUses.Contains pointId
                           && (guardReachable |> Option.forall (Set.contains pointId))
-                          && (carriers
+                      then
+                          let moved =
+                              if movedCarrierEndsGuard then
+                                  Map.tryFind pointId movedWholeLocals |> Option.defaultValue Set.empty
+                              else
+                                  Set.empty
+
+                          let used = pointUses accessPass issue moved instruction rootPlaces.Value
+
+                          if
+                              carriers
                               |> Seq.exists (fun (supportingIssue, carrier) ->
                                   used |> List.exists (Relations.placeOverlaps carrier)
                                   && carrierReaches
@@ -529,9 +538,9 @@ module internal BorrowAccesses =
                                       accessPass.State.CarrierOrigins
                                       supportingIssue
                                       carrier
-                                      pointId))
-                      then
-                          yield issue.Loan, pointId ]
+                                      pointId)
+                          then
+                              yield issue.Loan, pointId ]
 
         uses
 

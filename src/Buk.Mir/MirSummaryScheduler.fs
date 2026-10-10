@@ -219,13 +219,17 @@ module internal MirSummaryScheduler =
     // P3 reads ordinary callable contracts and initialized-owner backing through
     // separate facts: the initializer and constructor have different argument roots.
     let private callOrigins (program: RelationProgram) functions conformances (function': MirFunction) =
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
         { Boundary = program.Boundary functions conformances
-          Blocks = function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+          Blocks = blocks
           Initializers = Map.empty
           Affine =
             { Initializers = Map.empty
               Ineligible = Set.empty
-              Stores = Map.empty }
+              Stores = Map.empty
+              Resolution = BorrowPlaces.affineResolution blocks Map.empty (fun _ -> false) }
           Snapshots = Map.empty
           SnapshotPoints = Map.empty
           ArgumentTemporaries = Map.empty

@@ -949,12 +949,13 @@ module internal MirFlowVerification =
                     |> List.forall (fun (index, instruction) -> validProvenanceInstruction block index instruction)))
 
         let rawProvenance =
-            Provenance.verifyFunction
+            Provenance.verify
                 builtins
                 typeDefinitions
                 context.ProvenanceTypeApplications
                 importedFunctionsById
                 context.ExactConversionFunctions
+                (fst (context.StructureFor function').SourceObservations.Value)
                 function'
 
         if not validAsyncPhase then
