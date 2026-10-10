@@ -935,13 +935,17 @@ module Lexer =
 
         // A number directly after a member dot is a positional member (`t.0.1`), never a
         // float literal; its digits end at the next dot.
+        // The scan walks back over trailing trivia only, so lexing stays linear in the source.
         let afterMemberDot () =
-            items
-            |> Seq.rev
-            |> Seq.tryPick (function
-                | Token token -> Some token.Kind
-                | Trivia _ -> None)
-            |> (=) (Some Dot)
+            let mutable position = items.Count - 1
+            let mutable last = None
+
+            while last.IsNone && position >= 0 do
+                match items[position] with
+                | Token token -> last <- Some token.Kind
+                | Trivia _ -> position <- position - 1
+
+            last = Some Dot
 
         // A character literal runs from `'` to the next unescaped `'` on the same line;
         // the binder decodes its escapes, as it does for string literals. An unterminated
