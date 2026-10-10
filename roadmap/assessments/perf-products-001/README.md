@@ -19,7 +19,7 @@ into `slice/perf-products-001`.
 
 ## Sprint gate (plan §6)
 
-Measured on the landed commit `f5ba5310` on 10 October 2026 in a detached worktree on a quiet machine (before the run: S3 slot free, CPU 9%, 18.9 GB free commit; the measurement script aborted at M3 before writing its environment record; N = 5; raw data in the coordination directory `perf-s2/gate-s2/`); M1 mirWork 6,983,797 in all three runs. Under decision GT2 (ruling R56, on the owner's instructions), the timing gates
+Measured on the landed commit `f5ba5310` on 10 October 2026 in a detached worktree on a quiet machine (observed by the coordinator before the run, not saved by the script: S3 slot free, CPU 9%, 18.9 GB free commit; the measurement script aborted at M3 before writing its environment record; N = 5; raw data in the coordination directory `perf-s2/gate-s2/`); M1 mirWork 6,983,797 in all three runs. Under decision GT2 (ruling R56, on the owner's instructions), the timing gates
 M1, M2, M3 and M5 are measured on the landed commit in the first quiet-machine
 window at the plan's N (≥ 5), as Sprint 1's were under GT1, and M4 comes from
 this sprint's S3 TRX; a missed gate goes through plan §5.9. On the owner's

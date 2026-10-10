@@ -494,7 +494,7 @@ change (M3).
   the revert is the default; only an interleaved A/B within the rule re-adopts.
   PERF-PRODUCTS-001's gate was measured under GT2 except rows 1a–1d, which this
   task completes; the sprint's non-timing work may start before it (plan §5.1
-  entry, coordinator ruling recorded in the sprint record).
+  entry, PERF-PRODUCTS-001 coordinator ruling R57).
 - **WHY.** The post-landing gate found that `-ViaHost` measures memory hits as
   edits (50k edit 0.60 s) and fails its own oracles on bsum; the non-interleaved
   SGC1 re-check showed unchanged +2.4% and missing-output +4.3%.
