@@ -1,0 +1,236 @@
+# PERF-VERIFY-001 member DENSE: completion matrix
+
+Member DENSE of [PERF-VERIFY-001](../../../slices/PERF-VERIFY-001.md): T3.7
+(dense per-function state in flow, cleanup and relation analyses) and T3.12
+(chained-statement pathology in `MirBorrow.deriveBoundaryLoans`). Branch
+`slice/perf-verify-001-dense`, base `efbff990`. Tier C; review surface: dense
+analyses, first-problem and witness equivalence. Binding: the spec's T3.7 and
+T3.12, plan §10.1, §10.4, coordinator rulings R0-R18 (R3, R17 in particular).
+mirWork base 6,983,797 (`numeric-policy -Strict`).
+
+Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`,
+`killed`, `skipped-ruling`, `dependency(<member>)`, `integration-only(<what>)`,
+`out-of-scope(<reason>, <owner>)`.
+
+## Design note (Phase A, before pricing)
+
+### Facts read at `efbff990`
+
+- `MirFlowVerification.verifyFunction` (~554-3623). State: `MirFlowState`
+  (`Incoming: Dictionary<BlockId, Set<LocalId> * Set<LocalId> * Set<MirValue * CaseId>>`,
+  `Outgoing: Dictionary<BlockId * BlockId, ...>`, `Queue<BlockId>`, `Reached`),
+  per visit `MirBlockState` of persistent sets. `mergeIncoming` (~364-391)
+  intersects the triple and compares it structurally; it enqueues on every change
+  even when the block is already queued (FIFO with duplicates). Main loop
+  ~3582-3586 (`simulate true false`), MIR055 edge scan over `outgoing` in
+  insertion order ~3588-3597, the second pass `simulate false true` over reached
+  blocks in `function'.Blocks` order ~3599-3603, unreached blocks with all locals
+  assigned ~3607-3609. Problems: `setProblem` first-writer-wins unless a rule is
+  set; the loop stops at the first problem.
+- Work: a visit charges `checkWork` through `verifyValue`'s substitution
+  (`MirMaterialization.substituteWithCatalog`, one charge per popped type and per
+  resolved read) and `invalidConcreteInterfaceTarget`. So every visit, including a
+  duplicate queue entry and the second pass, can charge work. The visit sequence
+  therefore fixes both the first problem (R7) and the work counters (spec
+  invariant "identical work counters").
+- `MirValueVerification.verifyValue` reads the flow state only by
+  `assigned.Contains` (~473) and `caseFacts.Contains` (~2503).
+- `MirCleanupVerification` (~171-205, drain ~581): `incoming` keyed by BlockId,
+  `knownStack <> stack` structural list comparison at every join, `Set.union` of
+  cleaned locals, FIFO with duplicates; no work charges.
+- `Relations.solve`: per-loan `Set<PointId>` live/reserved/active built from
+  `reachable` (BFS charging 1 per dequeue, `HashSet` then `Set.ofSeq`),
+  `Set.intersect`/`Set.difference`; charges `livePoints.Count` and
+  `coexistence.Count`; `coexistence |> Set.iter` in ascending PointId order decides
+  `placeOverlapsAt` order and error order. `orderedLoans` is already an array
+  (Sprint 1).
+- T3.12 owners (integration-record trace, chained 8,000): `BorrowRecovery.valueCompletions`
+  (~525) scans every `graph.Exits` entry and its predecessor list for each point
+  without flow successors: one scan per terminal point, so the panic exits of a
+  chained checked-add body give O(N^2) (66.6% inclusive). `BorrowForwarding.propagateCarriers`
+  (~616) is a round-robin while-changed loop over four full sweeps; carrier order
+  (ResizeArray append) feeds LoanId allocation and diagnostics. `BorrowAffine.affineScope`
+  `settle` (~320) runs `reachableAfter [storePoint]` (full forward DFS) for every
+  single-store initializer with a local leaf, even when no store of the leaf can
+  follow it: O(N^2) for a chain.
+
+### Dense-state toolkit (one copy, reused by T3.7 and T3.12)
+
+New file `src/Buk.Mir/DenseAnalysis.fs` (first in `Buk.Mir.fsproj`, before
+`MirDisjointness.fs`; row in `status/compiler-architecture.json`), module
+`DenseAnalysis`, no dependency beyond the BCL:
+- `DenseIndex<'K>`: keys array plus `Dictionary<'K, int>`, built from a sequence
+  in a caller-given order (ascending key order where the consumer iterated an F#
+  `Set`, so ascending bit order equals the old iteration order).
+- `DenseBits`: `uint64[]` bitset with `Contains`, `Add`, `Remove`, `IntersectWith`
+  (returns changed), `UnionWith`, `SetEquals`, `Count`, ascending iteration, copy.
+- `Interner<'T>`: per-analysis `Dictionary<'T, int>` plus values array
+  (structural equality, hashed once per distinct value).
+- `IntQueue`: ring buffer of ints; FIFO with duplicates (exact replay of today's
+  `Queue<BlockId>` sequence), with an optional in-queue bitset used only where
+  dedup is proven order-neutral or no-op (see W1).
+- Publishing: results leave an analysis as today's immutable values (`Set`, `Map`,
+  lists) built once at the end, never per step.
+FactProducerGate: only small top-level helpers; the toolkit has no IR matches.
+
+### T3.7 plan, in order (each step exact; old-vs-new comparison before commit)
+
+1. Relations (`Relations.solve`): live/reserved/active as `DenseBits` over a
+   `DenseIndex<PointId>` in ascending PointId order; `reachable` keeps its BFS and
+   charges, returns bits; intersections/differences on bits; `Count` charges
+   unchanged; iteration ascending (same `placeOverlapsAt` and error order).
+   `pairs` publishes the same sorted lists.
+2. Cleanup (`MirCleanupVerification`): blocks by dense position; cleanup stacks
+   hash-consed (`Interner` of the stack list per function: equal stacks get one
+   id, joins compare ints); cleaned locals as bits; skip a dequeued duplicate whose
+   incoming did not change since its last visit (no work charges and no external
+   effect in this analysis, so the skip is exact).
+3. Flow (`MirFlowVerification`): blocks by dense position (array instead of
+   `Map<BlockId, MirBlock>` and the two dictionaries); `Incoming` as arrays of
+   (assigned bits, available bits, interned fact set); join = bit intersections
+   with a changed flag (no tuple structural compare); MIR043's `storageOwner`
+   filter becomes a precomputed owner mask (bit AND, compare); facts interned per
+   function (`Interner<MirValue * CaseId>`), fact sets as `DenseBits`; iteration
+   over facts that the old code did in `Set` order is done in the old structural
+   order explicitly (sort the interned members by the old comparer on the rare
+   iterating paths: `resolvedByCopyOnlyCase`, `validAggregateRetirement`).
+   `verifyValue` receives `LocalId -> bool` and `MirValue * CaseId -> bool`
+   (QUESTION Q3). The per-visit `MirBlockState` keeps persistent sets only where a
+   priced allocation share does not justify the rewrite (decided by pricing).
+   Outgoing keeps insertion order (MIR055 edge choice) in a dense list of
+   (source, target) slots in first-insertion order.
+4. Worklist W1: the visit sequence stays exactly today's FIFO with duplicates. A
+   dequeued entry is skipped only when it is a provable no-op: the block's incoming
+   version is unchanged since its last visit, that visit set no problem, charged no
+   work and changed no shared counter (substitution, normalization, crossing).
+   Then the repeat is a function of unchanged inputs with only warm caches, so it
+   charges nothing and changes nothing. Real in-queue dedup (a different visit
+   order) is not adopted: it changes which state a later duplicate sees, hence first
+   problems and charges (QUESTION Q1). Priced first; dropped if the no-op share is
+   small.
+5. The second pass and the unreached-block pass stay (they charge work and decide
+   problems); they reuse the dense state.
+
+### T3.12 plan (after T3.7's toolkit; exact, identical facts and charges)
+
+1. `valueCompletions`: precomputed per graph, once, an exits-by-predecessor index
+   (for each exit in `graph.Exits` order, for each distinct predecessor, append the
+   exit), so a terminal point reads its list by index: same list, same order,
+   duplicates of `Exits` kept (QUESTION Q2 on where the index lives).
+2. `affineScope.settle`: prune with a precomputed order. Tarjan SCCs of the point
+   successor graph once per scope; a store point q can be reached from p only if
+   `topo(scc q) >= topo(scc p)`; candidates outside that are dropped before any
+   DFS, and the DFS runs only when a candidate remains (exact: pruning removes only
+   unreachable candidates; the remaining DFS is unchanged). Same for the second
+   `reachableAfter changes` call (skipped when `changes` is empty, as today).
+3. Carrier propagation (`propagateCarriers`, `invokedCaptureStores`,
+   `collectLoans`/`issueCallbackStoredViews`): first re-price after steps 1-2 (the
+   trace shares overlap: `invokedCaptureStores` itself calls `valueCompletions`).
+   A worklist with an in-queue bitset replaces the round-robin only if it keeps the
+   exact carrier append order (LoanId allocation and diagnostics); otherwise the
+   remaining cost is cut inside a sweep (hoisted round-invariant sources, a
+   `HashSet` beside the carrier `ResizeArray` for `recordCarrier`'s `Contains`) and
+   the order-changing worklist is recorded `killed` with its counterexample.
+4. Generic chained shape: add `chained-generic` to the pathology generator of
+   `tools/compile-scale.ps1` (`Get-StatementsProgram`/`New-PathologyPrograms`
+   region only): generic `Run[T](s: T)` with `use r = Res {...}`, `var a: [i32; 4]`,
+   N chained `let`s, every 100th calling a panicking interface method, a
+   `defer { Note(v); }` every 250, a scoped closure at the end (final review
+   ADV-1 F1's probe), with a self-test shape check like the other two.
+
+### Tests
+
+- Old-versus-new comparison (local experiment, never committed): both analyses
+  side by side over every corpus function's MIR at every phase (flow results,
+  first problems, rules, witnesses, per-function work count and shared counters;
+  cleanup results; `Relations.solve` full result and telemetry;
+  `deriveBoundaryLoans` program and charges). All equal before commit.
+- Pinned: `DenseAnalysisTests` (new file, `Slice=mir`, `Category=Unit`; affinity
+  rule) for the toolkit; a pinned comparison of 100 corpus functions (results,
+  first problems, witnesses, work) as committed goldens
+  `tests/fixtures/perf-parity/t3-7.json`, captured at the parent; regressions for
+  each exactness edge: duplicate-queue visit with changed state (order), MIR055
+  edge choice with two offending edges, facts iteration order, Relations error sort,
+  `valueCompletions` with duplicate exits and shared predecessors, settle with a
+  reachable later store through a loop (same SCC).
+- Suites: `MirVerifierTests`, `BorrowRelationTests` (100,000-local affine chain and
+  ring), `MirBorrowTests`, `BorrowStructureTests`, `BorrowDiagnosticTests`,
+  `FactProducerGateTests`, `PerfParity`, `Slice=architecture`; the whole corpus;
+  `Category=BorrowMatrixSample`; dogfood builds.
+
+### Pricing plan (after GO)
+
+- Build, grants. Uncommitted instrumentation, reverted before commits: per phase
+  counts of flow visits, duplicate entries, no-op repeats, joins, second-pass
+  visits; per-analysis time and allocation (`GC.GetAllocatedBytesForCurrentThread`
+  deltas) for flow simulate vs joins, cleanup, Relations, deriveBoundaryLoans
+  sub-analyses; on the corpus, bsum and the 50k scale program (one-shot,
+  `BUK_HOST=0`).
+- Deltas per task commit: mirWork (`numeric-policy -Strict`, must be 6,983,797);
+  50k `scale -Workloads scale -Sizes 50000 -Repeat 5 -OrdinaryBuilds -SkipRust`
+  allocation and time A/B (indicative); pathology `-PathologyGrowth` 1,000-8,000
+  for chained, independent, chained-generic.
+
+### Risks
+
+- K1 / R7: first-problem order. Mitigation: the visit sequence is never changed;
+  every skipped visit is a proven no-op; explicit canonical iteration where a Set
+  order was observable.
+- Work invariant vs the spec's "in-queue bitset": resolved by W1 (Q1).
+- After VC1 (POLICY) Production verifies only SemanticGeneric, so T3.7's
+  Production share shrinks; its value stays in Paranoid/Shadow (tests, S3) and in
+  the SemanticGeneric pass, which also runs `deriveBoundaryLoans` (T3.12's
+  pathology is measured on this branch with all phases, and on the combined tree
+  by the integration).
+- Region edges: `verifyValue` parameters (POLICY's file), the graph index
+  (`MirFacts.fs`/`BorrowModel.fs`, unlisted): QUESTIONs Q2, Q3.
+
+## Tasks
+
+| Row | Obligation | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| T3.7-TK | One dense-state toolkit (dense block index, bitsets, per-function interner, worklist), reused by T3.12 | open | | `DenseAnalysis.fs` |
+| T3.7-REL | `Relations.fs` live sets dense | open | | |
+| T3.7-CLN | Cleanup stacks hash-consed, joins compare ints, dense blocks | open | | |
+| T3.7-FLOW | Flow: dense blocks, local bitsets, interned facts, dense joins | open | | |
+| T3.7-WL | Worklist with in-queue bitset | open | | W1; Q1 |
+| T3.7-2P | Second full pass on dense state | open | | kept (charges, problems) |
+| T3.7-INV | Identical results, first problems, witnesses, work counters, diagnostics | open | | |
+| T3.7-R7 | Order-sensitive choices: queue/block order first problem, MIR055 edge choice, `Relations` error sort | open | | |
+| T3.7-CMP | Old-vs-new comparison over every corpus function's MIR (local experiment), all equal | open | | |
+| T3.7-PIN | Pinned test of 100 functions (results, first problems, witnesses, work) | open | | `t3-7.json` |
+| T3.7-MVT | `MirVerifierTests` | open | | |
+| T3.7-GATE | FactProducerGate ceilings; ratchet in the same change | open | | |
+| T3.7-ACC | 50k allocation <= 20 GB, 50k private edit (host) <= 25 s: indicative one-shot deltas reported | open | | gate rows measured after landing |
+| T3.7-WORK | mirWork unchanged | open | | |
+| T3.7-KILL | First-problem difference without explicit canonical choice: keep old structure for that analysis | open | | |
+| T3.12-VC | `valueCompletions` computed once per point, indexed reads | open | | Q2 |
+| T3.12-FWD | `propagateCarriers`/`invokedCaptureStores` worklist with in-queue bitset | open | | exact carrier order or killed |
+| T3.12-AFF | `affineScope` (`settle`, `stale`, `reachableAfter`) by precomputed order | open | | |
+| T3.12-INV | Identical borrow facts, results, first problems, diagnostics, work counters | open | | |
+| T3.12-CMP | Old-vs-new `deriveBoundaryLoans` over every corpus function (local experiment) | open | | |
+| T3.12-SUITE | Borrow suites, borrow-matrix sample, 100,000-local affine regressions | open | | |
+| T3.12-SHAPE | Chained generic shape (`use`, defers, panicking interface calls) added to the pathology generator | open | | |
+| T3.12-ACC | Chained 8,000 <= 3 s, independent 8,000 <= 3 s, exponent <= 1.2 per phase in all three shapes (indicative, one-shot) | open | | start: chained 41.62 s, independent 3.57 s (Sprint 2 gate) |
+| T3.12-KILL | Any fact or diagnostic difference: keep the old structure for that analysis | open | | |
+
+## Member evidence
+
+| Row | Obligation | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| EV-FOCUS | Focused suites (above) | open | | |
+| EV-ARCH | `Slice=architecture`, FactProducerGate, primitive inventory, `PerfParity` | open | | |
+| EV-COR | Whole corpus (fact producers) | open | | |
+| EV-BMS | `Category=BorrowMatrixSample` | open | | |
+| EV-DOG | Dogfood builds | open | | |
+| EV-NP | mirWork per task commit | open | | |
+| EV-CHECK | `pwsh ./tools/buk.ps1 check` | open | | |
+
+## Questions and rulings
+
+| Id | Question | Recommendation | Ruling |
+| --- | --- | --- | --- |
+| Q1 | Spec "worklist with an in-queue bitset" vs "identical work counters/first problems": a flow visit charges work and duplicate entries see newer states | W1: keep the exact FIFO-with-duplicates sequence; skip only proven no-op repeats; true dedup not adopted for flow; exact skip in cleanup | pending |
+| Q2 | Where the `valueCompletions` exits-by-predecessor index lives (`MirFacts.MirFunctionGraph` or `BorrowModel.BorrowStoreGraph`, both unlisted in the region table) | a lazy field on `MirFunctionGraph`, computed in `MirFacts.createGraph` beside `Predecessors` | pending |
+| Q3 | `MirValueVerification.verifyValue` takes `assigned: Set<LocalId>` and `caseFacts: Set<MirValue * CaseId>` (only `.Contains`); POLICY's file | DENSE changes the two parameter types to membership functions and their two reads, nothing else | pending |
+| Q4 | Order: T3.12 step 1 (`valueCompletions` index) needs no toolkit | do it first (largest pathology share, independent of T3.7) | pending |
