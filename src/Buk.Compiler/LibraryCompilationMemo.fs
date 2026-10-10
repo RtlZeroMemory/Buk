@@ -17,7 +17,8 @@
 // statistics match a recompilation. A CLI or compile-host request (BuildRequest.UserStore) uses
 // the persistent LibraryArtifactStore its environment selects (decision OD4): an in-memory miss then
 // consults it before compiling, a stored entry is re-admitted by the caller's admitStored under this
-// process's trust before it is served, and a fresh compilation is published to it. Enabled stores
+// process's trust before it is served, and a fresh compilation is published to it; an in-memory hit
+// is published to a request store that lacks it (PERF-PRODUCTS-001 R53). Enabled stores
 // are remembered by their configuration key, never by the first request. Aggregate-work sessions
 // never use it, because their traces name admission identities that depend on the producing
 // process's trust. Diagnostic verification and the store are read from each work's request.
@@ -122,7 +123,7 @@ module internal LibraryCompilationMemo =
             | false, _ -> 0
 
     /// The process-wide memo used by every production build route. Its capacity is a process
-    /// input (ruling R28): a compile host keeps the value of the environment it started with.
+    /// input (PERF-PRODUCTS-001 R28): a compile host keeps the value of the environment it started with.
     let shared =
         create (configuredCapacity (BuildRequest.variable "BUK_LIBRARY_CACHE_ENTRIES" (BuildRequest.ofProcess ())))
 
@@ -311,6 +312,24 @@ module internal LibraryCompilationMemo =
     let private mirWorkTotal (work: CompilationWork) () =
         work.Queries.RequestWorkTotal "mir-work"
 
+    // Publishes a retained artifact (its receipt, object and recorded trace) to `store`; a
+    // failure is counted and never fails the request.
+    let private publish (work: CompilationWork) role key store (artifact: LibraryArtifact) =
+        match
+            work.Queries.Measure(
+                (telemetry role "store-publish"),
+                fun () ->
+                    LibraryArtifactStore.publish
+                        store
+                        key
+                        { LibraryArtifactStore.Receipt = artifact.Product.Receipt
+                          LibraryArtifactStore.Object = artifact.Product.Object
+                          LibraryArtifactStore.Work = artifact.Work }
+            )
+        with
+        | Ok() -> ()
+        | Error reason -> work.Queries.Count((telemetry role "store-publish-failed:") + reason)
+
     let private compileAndPublish
         (work: CompilationWork)
         role
@@ -340,21 +359,7 @@ module internal LibraryCompilationMemo =
             let artifact = retain product charges shares
 
             match store with
-            | Some store when not (diagnosticVerification work.Request) ->
-                match
-                    work.Queries.Measure(
-                        (telemetry role "store-publish"),
-                        fun () ->
-                            LibraryArtifactStore.publish
-                                store
-                                key
-                                { LibraryArtifactStore.Receipt = artifact.Product.Receipt
-                                  LibraryArtifactStore.Object = artifact.Product.Object
-                                  LibraryArtifactStore.Work = charges }
-                    )
-                with
-                | Ok() -> ()
-                | Error reason -> work.Queries.Count((telemetry role "store-publish-failed:") + reason)
+            | Some store when not (diagnosticVerification work.Request) -> publish work role key store artifact
             | _ -> ()
 
             artifact)
@@ -422,6 +427,16 @@ module internal LibraryCompilationMemo =
                             |> serve work runQuery
                     )
 
+    // An in-memory hit serves a request whose enabled store may lack the entry (a host request
+    // with another store than the producer's): the retained artifact is published there, so the
+    // host leaves the same store contents as a one-shot build and `prepare` through the host
+    // fills the request's store (PERF-PRODUCTS-001 R53).
+    let private publishServed memo (work: CompilationWork) role key (artifact: LibraryArtifact) =
+        match storeFor memo work with
+        | Some(LibraryArtifactStore.Enabled store) when not (LibraryArtifactStore.contains store role key) ->
+            publish work role key store artifact
+        | _ -> ()
+
     /// Returns the retained compilation for key or produces it once.
     ///
     /// Callers of one key serialize on its gate: the first produces while later callers
@@ -430,8 +445,9 @@ module internal LibraryCompilationMemo =
     /// rejection reason), and otherwise runs compile. Only a successful product is retained
     /// and published, so a failure, cancellation or capacity outcome belongs to its own
     /// request and the next caller compiles again. A hit replays the producer's request-work
-    /// trace before it is served. Spans library-cache-hit/miss/wait/disabled record the
-    /// in-memory disposition.
+    /// trace before it is served, and is published to the request's enabled store when that
+    /// store lacks it. Spans library-cache-hit/miss/wait/disabled record the in-memory
+    /// disposition.
     let private obtainProduct
         memo
         (work: CompilationWork)
@@ -460,7 +476,14 @@ module internal LibraryCompilationMemo =
                 (fun wait -> work.Queries.Measure((telemetry role "cache-wait"), wait))
                 key
                 (fun artifact ->
-                    work.Queries.Measure((telemetry role "cache-hit"), fun () -> serve work runQuery artifact))
+                    work.Queries.Measure(
+                        (telemetry role "cache-hit"),
+                        fun () ->
+                            serve work runQuery artifact
+                            |> Result.map (fun served ->
+                                publishServed memo work role key served
+                                served)
+                    ))
                 (fun () ->
                     work.Queries.Measure(
                         (telemetry role "cache-miss"),

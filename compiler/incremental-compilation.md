@@ -299,7 +299,9 @@ package's own in one load, and grant scopes name only a package and its granted
 rows. `bukc prepare [--profile <p>] <buk.toml>...` compiles each named library
 package and its dependency closure through the ordinary dependency route, in one
 process and memo, and writes no output; the attached store publishes every
-compiled library. It reads authority fresh and reports ordinary diagnostics
+compiled library, and a library a compile host serves from its memory is
+published to a request store that lacks its entry, so host and one-shot leave
+the same store contents (PERF-PRODUCTS-001 R53). It reads authority fresh and reports ordinary diagnostics
 (PRJ032 without the package's own grant; PRP001 for a non-library manifest).
 `pwsh ./tools/buk.ps1 grants`, after the lib grants pass, runs it over every
 `lib/*` manifest for the host target and the `baseline` profile, so a new
@@ -398,12 +400,23 @@ SHA-256 and each payload destination with its SHA-256, authenticated like every
 entry; it certifies outputs only and never makes a bundle or object trusted. On
 a hit whose executable and payloads still hash equal, the build returns the
 same result the full route returns; a miss, a rejected entry or a changed or
-missing output links, copies payloads and then publishes the receipt. One
-per-output lock (`locks/<SHA-256 of the canonical output path>.lock` under the
-store, exclusive; ruling R39) spans the object writes, the receipt check, the
-link, the payload copies and the publication, so a concurrent build of the same
-output waits, without a bound but cancellable (ruling R44; the OS releases a
-dead holder's lock), and a receipt records only its own link. Only a lock file
+missing output links, copies payloads and then publishes the receipt. The
+linker runs the verified plan relocated to the build's private staging
+directory: it reads build-private copies of the linked objects and writes a
+build-private executable, which is then copied into place (written only when
+its bytes change). The receipt records that staged executable's SHA-256 and,
+for each payload, the identity of the leased source the build copied, so a
+receipt records only the build's own link whatever any other writer does to
+the outputs (a store-disabled build, a build with another store, another
+compiler or any other process); a later overwrite shows as
+`link-store-outputs-changed` (PERF-PRODUCTS-001 R53). The linked bytes do not
+depend on the output or object paths (the msvc plan links `/Brepro` without
+debug information; the parity goldens, captured from direct links, still hold).
+One per-output lock (`locks/<SHA-256 of the canonical output path>.lock` under
+the store, exclusive; ruling R39) spans the object writes, the receipt check,
+the link, the payload copies and the publication, so a concurrent build of the
+same output sharing the store waits, without a bound but cancellable (ruling
+R44; the OS releases a dead holder's lock). Only a lock file
 that cannot be created at all leaves the build linking without a receipt
 (`link-store-output-lock-unavailable`). Every lock attempt opens the file under
 the store's index lock, under which sweeps (lock files unheld for a sweep

@@ -396,4 +396,31 @@ module LinkPlan =
     // plan whose recorded closedness differs from its head's).
     let closed (plan: LinkPlan) = plan.Closed
 
+    /// The admitted plan linking `objectPaths` (one for each of the plan's objects, in order, holding
+    /// the same bytes) into `outputPath`: only the canonical head changes, so a build links
+    /// build-private copies of its published objects into a build-private executable with exactly
+    /// the inputs and options verification admitted (PERF-PRODUCTS-001 R53).
+    let relocate (VerifiedLinkPlan plan) (outputPath: string) (objectPaths: string list) =
+        let head, _ = canonicalHead plan.Target plan.OutputPath plan.ObjectPaths
+
+        if
+            objectPaths.Length <> plan.ObjectPaths.Length
+            || List.truncate head.Length plan.Arguments <> head
+            || not (Path.IsPathFullyQualified outputPath)
+            || objectPaths |> List.exists (Path.IsPathFullyQualified >> not)
+        then
+            Error "LNK006 link plan differs from the canonical plan"
+        elif objectPaths |> List.exists (File.Exists >> not) then
+            Error "LNK005 object file does not exist"
+        else
+            let relocated, _ = canonicalHead plan.Target outputPath objectPaths
+
+            Ok(
+                VerifiedLinkPlan
+                    { plan with
+                        OutputPath = AbsolutePath.normalize outputPath
+                        ObjectPaths = objectPaths |> List.map AbsolutePath.normalize
+                        Arguments = relocated @ List.skip head.Length plan.Arguments }
+            )
+
     let value (VerifiedLinkPlan plan) = plan

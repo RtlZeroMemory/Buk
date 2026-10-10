@@ -605,6 +605,68 @@ type CompileHostTests() =
         Assert.NotEqual(Some 0, substituted.Exit)
         Assert.Equal(Some 0, (HostClient.assertParity host "restored" arguments directory variables output).Exit)
 
+    // PERF-PRODUCTS-001 R53: a product the host serves from its memory is published to a request
+    // store that lacks it, so requests with different stores end with the entries one-shot builds
+    // leave, and `prepare` through the host fills its request's store.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``each request's store receives what the host serves from memory``() =
+        let root = Helpers.testArtifactRoot "host-stores"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+        let library = Path.Combine(root, "lib")
+        let app = Path.Combine(root, "app")
+        file library "buk.toml" (ascii "[package]\nname = \"host-lib\"\nkind = \"library\"\nroot = \"src\"\n")
+        file library "src/lib.buk" (ascii "module Host.Lib; export func Value(): i32 { return 40; }")
+
+        file
+            app
+            "buk.toml"
+            (ascii
+                "[package]\nname = \"host-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"../lib\" }\n")
+
+        file
+            app
+            "src/main.buk"
+            (ascii "module Main; import Host.Lib.{Value}; export func Main(): i32 { return Value() + 2; }")
+
+        let storeOf label = Path.Combine(root, "store-" + label)
+
+        let inStore label =
+            HostClient.withVariable "BUK_CACHE_DIR" (storeOf label) variables
+
+        let entries label =
+            let directory = LibraryArtifactStore.entriesDirectory (storeOf label)
+
+            if Directory.Exists directory then
+                Directory.GetFiles(directory, "*.entry")
+                |> Array.map Path.GetFileName
+                |> Array.sort
+            else
+                [||]
+
+        // Link receipts are keyed by the linker's environment, which names the store.
+        let products label =
+            entries label
+            |> Array.filter (fun name -> not (name.StartsWith("link-", StringComparison.Ordinal)))
+
+        let libraries label =
+            entries label
+            |> Array.filter (fun name -> Path.GetFileNameWithoutExtension(name).Length = 64)
+
+        let build = [ "build"; "buk.toml"; "--out"; "out" ]
+        Assert.Equal(Some 0, (HostClient.oneShot build app (inStore "one-shot")).Exit)
+        Assert.Equal(Some 0, (HostClient.hosted host build app (inStore "first")).Exit)
+        Assert.Equal(Some 0, (HostClient.hosted host build app (inStore "second")).Exit)
+        Assert.NotEmpty(libraries "one-shot")
+        Assert.Equal<string array>(products "one-shot", products "first")
+        Assert.Equal<string array>(products "one-shot", products "second")
+
+        let prepared =
+            HostClient.hosted host [ "prepare"; Path.Combine(library, "buk.toml") ] root (inStore "prepared")
+
+        Assert.Equal(Some 0, prepared.Exit)
+        Assert.Equal<string array>(libraries "one-shot", libraries "prepared")
+
     [<Fact; Trait("Category", "Native")>]
     member _.``the host exits after a request above its heap ceiling``() =
         let root = Helpers.testArtifactRoot "host-ceiling"

@@ -15,9 +15,12 @@
 // enabled store is keyed by every file the plan and its leases bind and everything the linker is
 // told; when its completed-link receipt (decision XR1) matches and the existing executable and
 // payloads hash equal to it, verification, the linker and the payload copies are skipped; any
-// other build links and publishes the receipt. One per-output store lock spans the object writes,
-// the receipt check, the link and the publication (ruling R39). Admission, authority brackets and
-// the physical compile always precede the receipt check.
+// other build links build-private copies of its objects into a build-private executable, copies
+// it into place and publishes a receipt of the bytes its own linker wrote and the leased payload
+// sources it copied, so no other writer of the outputs can make a receipt match its files
+// (PERF-PRODUCTS-001 R53). One per-output store lock spans the object writes, the receipt check,
+// the link and the publication (R39). Admission, authority brackets and the physical compile
+// always precede the receipt check.
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess
 // and receive exactly the request's environment. Each entry has a request-taking `...For` form (Program,
@@ -115,7 +118,7 @@ module internal NativeBuild =
 
     // The one linker launch of a plan for a linker request: its path, canonical arguments and
     // exactly that request's environment, the block ChildProcess.run gives the linker. The receipt
-    // key hashes this same start's environment (ruling R16).
+    // key hashes this same start's environment (PERF-PRODUCTS-001 R16).
     let internal linkerStart (request: BuildRequest) (plan: LinkPlan) =
         let start = ProcessStartInfo(plan.LinkerPath)
 
@@ -232,15 +235,18 @@ module internal NativeBuild =
 
         ContentHash.ofString (text.ToString())
 
+    // A receipt identity: the file's SHA-256, as the toolchain lease records file identities.
+    let private fileIdentity (path: string) =
+        use stream = File.OpenRead path
+        ContentHash.ofStream stream
+
     // True when `path` is a plain file whose SHA-256 is `expected`.
     let private fileHolds (path: string) (expected: ContentHash) =
         try
-            File.Exists path && ContentHash.ofBytes (fileHash path) = expected
+            File.Exists path && fileIdentity path = expected
         with
         | :? IOException
         | :? UnauthorizedAccessException -> false
-
-    let private fileIdentity (path: string) = ContentHash.ofBytes (fileHash path)
 
     // The outputs a completed link left: the executable and each payload destination.
     let private payloadDestinations outputRoot (plan: LinkPlan) =
@@ -287,27 +293,26 @@ module internal NativeBuild =
             work.Queries.Count("link-store-" + reason)
             false
 
-    /// Publishes the receipt of a link that just completed on the ordinary route. A
+    /// Publishes the receipt of a link that just completed on the ordinary route: `executable` is
+    /// the identity of the executable this build's linker wrote (its build-private staged file)
+    /// and each payload's is the identity of the leased source this build copied, so no other
+    /// writer of the outputs can make a receipt match its files (PERF-PRODUCTS-001 R53). A
     /// publication failure is counted and never fails the build.
-    let private publishLinkReceipt (work: CompilationWork) store key outputRoot (plan: LinkPlan) =
+    let private publishLinkReceipt (work: CompilationWork) store key executable (plan: LinkPlan) =
         work.Queries.Measure(
             "link-store-publish",
             fun () ->
-                try
-                    LibraryArtifactStore.publish
-                        store
-                        key
-                        { Receipt =
-                            LibraryArtifactStore.LinkCompletion
-                                { Executable = fileIdentity plan.OutputPath
-                                  Payloads =
-                                    payloadDestinations outputRoot plan
-                                    |> List.map (fun (destination, path) -> destination, fileIdentity path) }
-                          Object = [||]
-                          Work = [] }
-                with
-                | :? IOException
-                | :? UnauthorizedAccessException -> Error "unreadable-output"
+                LibraryArtifactStore.publish
+                    store
+                    key
+                    { Receipt =
+                        LibraryArtifactStore.LinkCompletion
+                            { Executable = executable
+                              Payloads =
+                                plan.Runtime.Payloads
+                                |> List.map (fun payload -> payload.Destination, payload.Identity) }
+                      Object = [||]
+                      Work = [] }
         )
         |> function
             | Ok() -> ()
@@ -544,12 +549,13 @@ module internal NativeBuild =
                         let executablePath =
                             Path.Combine(outputRoot, stem + (if OperatingSystem.IsWindows() then ".exe" else ""))
 
-                        // Ruling R39: with a receipt store, one per-output lock spans the object
-                        // writes, the receipt check, the link, the payload copies and the receipt
-                        // publication, so a concurrent build of the same output can neither change
-                        // what this link reads nor what this receipt records. A held lock is waited
-                        // for (cancellable, ruling R44); only a lock file that cannot be created at
-                        // all leaves the build linking without a receipt.
+                        // PERF-PRODUCTS-001 R39: with a receipt store, one per-output lock spans the
+                        // object writes, the receipt check, the link, the payload copies and the
+                        // receipt publication, so concurrent builds sharing the store take turns on
+                        // the output (what a receipt records is the build's own link whatever other
+                        // writers do, R53). A held lock is waited for (cancellable, R44); only a lock
+                        // file that cannot be created at all leaves the build linking without a
+                        // receipt.
                         let receiptStore =
                             match LibraryCompilationMemo.linkStore libraries work, executableKey with
                             | Some store, Some executableKey ->
@@ -628,7 +634,14 @@ module internal NativeBuild =
                         // The linker runs with the request's environment less LINK and _LINK_ (LK1b).
                         let linkRequest = linkerRequest work.Request
 
-                        // The ordinary route: verification, the linker and the payload copies.
+                        // The ordinary route: verification, the linker and the payload copies. The
+                        // verified plan names the published outputs; the linker runs it relocated
+                        // to build-private copies of the objects and a build-private executable,
+                        // which is then copied into place (written only when its bytes change).
+                        // The linked bytes do not depend on those paths (the msvc plan links
+                        // /Brepro without debug information; the parity goldens were captured from
+                        // direct links). Returns the staged executable's identity, the one file no
+                        // other writer can touch (PERF-PRODUCTS-001 R53).
                         let link (plan: LinkPlan) =
                             work.Queries.Measure(
                                 "link-verify",
@@ -640,8 +653,19 @@ module internal NativeBuild =
                                     |> Result.mapError InfrastructureFailure
                             )
                             |> Result.bind (fun verifiedPlan ->
-                                let plan = LinkPlan.value verifiedPlan
-                                let start = linkerStart linkRequest plan
+                                let stagedLink = Path.Combine(staging, "link")
+                                Directory.CreateDirectory stagedLink |> ignore
+                                let stagedObject = Path.Combine(stagedLink, Path.GetFileName objectPath)
+                                File.WriteAllBytes(stagedObject, artifact.ObjectBytes)
+
+                                LinkPlan.relocate
+                                    verifiedPlan
+                                    (Path.Combine(stagedLink, Path.GetFileName executablePath))
+                                    (stagedObject :: dependencyObjects)
+                                |> Result.mapError InfrastructureFailure)
+                            |> Result.bind (fun stagedPlan ->
+                                let staged = LinkPlan.value stagedPlan
+                                let start = linkerStart linkRequest staged
 
                                 work.Queries.Measure(
                                     "link-execute",
@@ -657,14 +681,23 @@ module internal NativeBuild =
                                             Ok()
                                 )
                                 |> Result.map (fun () ->
-                                    for payload in plan.Runtime.Payloads do
+                                    let linked = fileIdentity staged.OutputPath
+
+                                    copyHashedOutput
+                                        staged.OutputPath
+                                        (fun () -> Convert.FromHexString(ContentHash.value linked))
+                                        executablePath
+
+                                    for payload in staged.Runtime.Payloads do
                                         let destination = Path.GetFullPath(payload.Destination, outputRoot)
                                         let directory = Path.GetDirectoryName destination
 
                                         if not (String.IsNullOrEmpty directory) then
                                             Directory.CreateDirectory directory |> ignore
 
-                                        copyOutput payload.SourcePath destination))
+                                        copyOutput payload.SourcePath destination
+
+                                    linked))
 
                         let linked =
                             resolveNativePlan session.Snapshot
@@ -688,7 +721,7 @@ module internal NativeBuild =
                                 ))
                             |> Result.bind (fun plan ->
                                 // Toolchain and SDK records outlive the link; objects', native
-                                // inputs' and payloads' end with it (ruling R46).
+                                // inputs' and payloads' end with it (PERF-PRODUCTS-001 R46).
                                 linkScope.Retain(
                                     plan.LinkerPath :: plan.SystemLibraryPaths
                                     @ (plan.SdkLibraries |> List.choose _.Path)
@@ -726,11 +759,11 @@ module internal NativeBuild =
                                 | Some(store, key) when completedLink work store key outputRoot plan -> Ok()
                                 | _ ->
                                     link plan
-                                    |> Result.map (fun () ->
+                                    |> Result.map (fun executable ->
                                         receipt
                                         |> Option.iter (fun (store, key) ->
                                             linkHook "linked" executablePath
-                                            publishLinkReceipt work store key outputRoot plan)))
+                                            publishLinkReceipt work store key executable plan)))
                             |> Result.map (fun () -> result ())
 
                         linked))

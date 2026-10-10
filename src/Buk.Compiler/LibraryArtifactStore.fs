@@ -23,7 +23,7 @@
 // an entry valid, a damaged index is rebuilt from one enumeration and every sweep accounts entry
 // files the journal does not know, so no index state can serve or retain a wrong entry or escape
 // the size cap. The directory is versioned (package-v4) whenever this protocol changes, so a
-// compiler of another protocol never shares it (ruling R39). A hit is only a trust source: the
+// compiler of another protocol never shares it (PERF-PRODUCTS-001 R39). A hit is only a trust source: the
 // caller still admits library bundles through the ordinary route and checks current executable
 // consumer inputs before physical reuse (LibraryCompilationMemo, PackageCompilation, NativeBuild).
 // Store settings come from the request's environment: BUK_CACHE_DIR (location), BUK_CACHE_MAX_BYTES
@@ -495,7 +495,7 @@ module internal LibraryArtifactStore =
 
     /// What selects the store of `request`: its root, size cap, key directory and the current
     /// content of its key file. Requests with equal values use the same store; a key that another
-    /// process rotated or replaced selects a new one (ruling R46).
+    /// process rotated or replaced selects a new one (PERF-PRODUCTS-001 R46).
     let configurationKey request =
         let key =
             match LibraryCacheKey.directory request with
@@ -615,7 +615,7 @@ module internal LibraryArtifactStore =
 
     let private lockWait = TimeSpan.FromSeconds 10.0
 
-    // A journal older than this is swept on the next publish or hit (ruling R40): stale
+    // A journal older than this is swept on the next publish or hit (PERF-PRODUCTS-001 R40): stale
     // temporaries are removed and the journal is reconciled with the directory listing.
     let private sweepInterval = TimeSpan.FromHours 1.0
 
@@ -871,7 +871,7 @@ module internal LibraryArtifactStore =
 
             match record.Operation with
             | Operation.Removed -> live.Remove name |> ignore
-            // A touch only refreshes a live entry; it never revives a removed one (ruling R40).
+            // A touch only refreshes a live entry; it never revives a removed one (PERF-PRODUCTS-001 R40).
             | Operation.Touched when not (live.ContainsKey name) -> ()
             | _ -> live[name] <- record
 
@@ -947,13 +947,13 @@ module internal LibraryArtifactStore =
         | :? IOException -> None
 
     // Output locks: one zero-byte file per canonical output path under the store, never in the
-    // user's output directory (ruling R39). They are not entries; sweeps and `cache clean`
+    // user's output directory (PERF-PRODUCTS-001 R39). They are not entries; sweeps and `cache clean`
     // delete the unheld ones.
     let private outputLocksName = "locks"
 
     // Deletes the lock files under `directory`/locks that no build holds (opened exclusively with
     // DeleteOnClose) and, with `before`, that were created before it; failures are skipped. Runs
-    // under the store's index lock, which every output-lock attempt takes too (ruling R44).
+    // under the store's index lock, which every output-lock attempt takes too (PERF-PRODUCTS-001 R44).
     let private removeUnheldLocks (directory: string) (before: DateTime option) =
         let locks = DirectoryInfo(Path.Combine(directory, outputLocksName))
 
@@ -970,7 +970,7 @@ module internal LibraryArtifactStore =
                     | :? IOException
                     | :? UnauthorizedAccessException -> ()
 
-    // The one store-wide pass (ruling R40): one enumeration removes the stale temporaries of
+    // The one store-wide pass (PERF-PRODUCTS-001 R40): one enumeration removes the stale temporaries of
     // interrupted writers and reconciles the journal's live entries (`known`) with the listing.
     // Listed entries the journal knows keep their recency; listed entries it does not know (a
     // lost or invalid journal, an interrupted writer, a foreign copy) enter as least recent, by
@@ -1126,8 +1126,8 @@ module internal LibraryArtifactStore =
 
     /// Holds the exclusive per-output lock of `outputPath` in this store: a completed-link
     /// receipt is checked, the link and payload copies run and the receipt is published under
-    /// it, so a receipt records only the outputs its own link left (ruling R39). A held lock is
-    /// waited for without a bound (ruling R44: the OS releases a dead holder's lock, so the wait
+    /// it, so builds sharing this store take turns on the output (PERF-PRODUCTS-001 R39). A held lock is
+    /// waited for without a bound (PERF-PRODUCTS-001 R44: the OS releases a dead holder's lock, so the wait
     /// cannot deadlock); `cancellation` ends the wait with OperationCanceledException, before
     /// anything is written. Each attempt opens the lock file under the store's index lock, the
     /// lock under which sweeps and `cache clean` delete unheld lock files, so no attempt can
@@ -1235,6 +1235,10 @@ module internal LibraryArtifactStore =
 
     let private entryPath store role (key: ContentHash) =
         Path.Combine(store.Directory, rolePrefix role + libraryKeyText key + entryExtension)
+
+    /// True when the store has an entry file for `key` in `role` (a cheap existence check; the
+    /// entry is authenticated only when it is looked up).
+    let contains store role (key: ContentHash) = File.Exists(entryPath store role key)
 
     let private keyBytes (key: ContentHash) =
         Convert.FromHexString(libraryKeyText key)

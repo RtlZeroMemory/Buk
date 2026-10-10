@@ -12,22 +12,24 @@ open Buk.Base
 open Buk.Project
 
 type LinkPlan =
-    { Target: TargetIdentity
-      LinkerPath: string
-      LinkerIdentity: ContentHash option
-      ObjectPaths: string list
-      OutputPath: string
-      EntrySymbol: string
-      NativeInputs: NativeLinkInput list
-      NativeOrder: NativeLinkItem list
-      Runtime: RuntimePackagePlan
-      SystemLibraryPaths: string list
-      SystemLibraryHashes: ContentHash list
-      SdkLibraries: ResolvedSdkLibrary list
-      Arguments: string list
-      /// True when every file the linker reads is an explicit, identified plan input (the msvc
-      /// plan's /nodefaultlib head); recorded by the plan's builder with its arguments.
-      Closed: bool }
+    {
+        Target: TargetIdentity
+        LinkerPath: string
+        LinkerIdentity: ContentHash option
+        ObjectPaths: string list
+        OutputPath: string
+        EntrySymbol: string
+        NativeInputs: NativeLinkInput list
+        NativeOrder: NativeLinkItem list
+        Runtime: RuntimePackagePlan
+        SystemLibraryPaths: string list
+        SystemLibraryHashes: ContentHash list
+        SdkLibraries: ResolvedSdkLibrary list
+        Arguments: string list
+        /// True when every file the linker reads is an explicit, identified plan input (the msvc
+        /// plan's /nodefaultlib head); recorded by the plan's builder with its arguments.
+        Closed: bool
+    }
 
 type VerifiedLinkPlan
 
@@ -66,4 +68,7 @@ module LinkPlan =
     /// The plan's recorded closedness; only a closed plan's completed link may be reused
     /// (decision XR1, PERF-PRODUCTS-001 R17 and R54).
     val closed: LinkPlan -> bool
+    /// The admitted plan relinked from `objectPaths` (one per plan object, in order, holding the
+    /// same bytes) into `outputPath`; every other input and option is unchanged.
+    val relocate: VerifiedLinkPlan -> string -> string list -> Result<VerifiedLinkPlan, string>
     val value: VerifiedLinkPlan -> LinkPlan

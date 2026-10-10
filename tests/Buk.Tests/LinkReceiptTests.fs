@@ -718,6 +718,86 @@ type LinkReceiptTests() =
             finally
                 NativeBuild.linkHook <- fun _ _ -> ()
 
+    // PERF-PRODUCTS-001 R53: a writer that holds no store lock (a store-disabled build, a build
+    // with another store, any other process) replaces the output between this build's link and
+    // its receipt publication. The receipt records the executable this build's linker wrote, so
+    // the foreign executable never matches it: the next build relinks instead of keeping it.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a foreign writer of the output between link and publication never matches the receipt``() =
+        if OperatingSystem.IsWindows() then
+            let first = create ()
+            let second = create ()
+            write second "base/src/base.buk" (baseSource 50)
+            let output = Path.Combine(first, "shared")
+            let executable = Path.Combine(output, "receipt-app.exe")
+            let storeEnvironment = environment first
+
+            let buildIn (request: BuildRequest) root output =
+                NativeBuild.buildWithSessionMeasured
+                    (LibraryCompilationMemo.create 8)
+                    { Inspect = false }
+                    (PackageCompilation.createSessionWithPolicyMeasured
+                        request
+                        QueryLimits.defaults
+                        (manifest root)
+                        true)
+                    true
+                    output
+                    true
+                |> Helpers.get
+                |> snd
+
+            let calls name (queries: QueryExecutor) =
+                queries.PhaseRecords()
+                |> List.filter (fun phase -> phase.Name = name)
+                |> List.sumBy _.CallCount
+
+            let counted name (queries: QueryExecutor) =
+                queries.Counters()
+                |> List.filter (fun (counter, _) -> counter = name)
+                |> List.sumBy snd
+
+            // The foreign executable: the second program, built without any store.
+            let foreignOutput = Path.Combine(second, "foreign")
+            buildIn (BuildRequest.ofProcess ()) second foreignOutput |> ignore
+            let foreign = File.ReadAllBytes(Path.Combine(foreignOutput, "receipt-app.exe"))
+            Assert.Equal(52, run (Path.Combine(foreignOutput, "receipt-app.exe")))
+
+            NativeBuild.linkHook <-
+                fun event path ->
+                    if
+                        event = "linked"
+                        && String.Equals(path, executable, StringComparison.OrdinalIgnoreCase)
+                    then
+                        File.WriteAllBytes(executable, foreign)
+
+            try
+                let cold =
+                    buildIn (storeRequest storeEnvironment CancellationToken.None) first output
+
+                Assert.Equal(1L, calls "link-execute" cold)
+                Assert.Equal(1L, calls "link-store-publish" cold)
+            finally
+                NativeBuild.linkHook <- fun _ _ -> ()
+
+            Assert.Equal<byte>(foreign, File.ReadAllBytes executable)
+
+            // The receipt never certifies the foreign executable: the rebuild relinks.
+            let again =
+                buildIn (storeRequest storeEnvironment CancellationToken.None) first output
+
+            Assert.Equal(0L, counted "link-store-hit" again)
+            Assert.Equal(1L, counted "link-store-outputs-changed" again)
+            Assert.Equal(1L, calls "link-execute" again)
+            Assert.Equal(42, run executable)
+
+            // The receipt is the first build's own link: the next unchanged build reuses it.
+            let reusedBuild =
+                buildIn (storeRequest storeEnvironment CancellationToken.None) first output
+
+            Assert.Equal(1L, counted "link-store-hit" reusedBuild)
+            Assert.Equal(42, run executable)
+
     [<Fact; Trait("Category", "Native")>]
     member _.``a held output lock makes the build wait; cancelling it ends cleanly without writing``() =
         if OperatingSystem.IsWindows() then
