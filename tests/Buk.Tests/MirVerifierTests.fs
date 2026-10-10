@@ -180,13 +180,17 @@ type MirVerifierTests() =
     // Semantic-generic verification materializes only the applications a root or a
     // materialized body targets (FB4). The reachable selection is exactly the needed
     // subset of materializing every application, in the same order, and it leaves out
-    // the method-generic candidate requests that no body targets. Verification returns
-    // its input body, so no materialized application reaches an emitted artifact.
+    // the applications no body targets: here the interface default `G1.Get` at the
+    // generic-head conformance's own `Crate[T]`, which only the concrete `Crate[i32]`
+    // call reaches. (The binder's eager method-generic candidate requests that this test
+    // used before were removed by PERF-REDUNDANT-001 T1.7, decision FB4-OBJ.)
+    // Verification returns its input body, so no materialized application reaches an
+    // emitted artifact.
     [<Fact; Trait("Category", "MIR")>]
     member _.``reachable materialization is the needed subset of every application``() =
         let bound =
             Helpers.bind
-                "module Main; interface Show { func Put[W](self, value: W): i32 requires W: Copy; } struct A { V: i32; } conform A to Show { func Put[W](self, value: W): i32 requires W: Copy { return self.V; } } struct B { V: i32; } conform B to Show { func Put[W](self, value: W): i32 requires W: Copy { return self.V + 1; } } func Use[T, W](item: T, value: W): i32 requires T: Show, W: Copy { return item.Put(value); } export func Main(): i32 { return Use(A { V: 42 }, 1); }"
+                "module Main; struct Crate[T] { item: T; } interface G1 { func Get(self): i32 { return 42; } } conform[T] Crate[T] to G1; export func Main(): i32 { let c = Crate[i32] { item: 1 }; return c.Get(); }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -252,8 +256,20 @@ type MirVerifierTests() =
 
         Assert.Equal<int list>(expected |> List.map _.Blocks.Length, reachable |> List.map _.Blocks.Length)
 
-        // The candidate requests for A.Put and B.Put at Use's own W are not targeted.
+        // The default member's application at the conformance's own parameter is not
+        // targeted: the selection is strict, and it leaves out only non-concrete applications.
         Assert.True(every.Length > reachable.Length)
+
+        let concrete =
+            body.FunctionApplications
+            |> List.map (fun application -> application.FunctionId, application.Concrete)
+            |> Map.ofList
+
+        let reached = reachable |> List.map _.FunctionId |> Set.ofList
+
+        every
+        |> List.filter (fun function' -> not (reached.Contains function'.FunctionId))
+        |> List.iter (fun function' -> Assert.Equal(Some false, Map.tryFind function'.FunctionId concrete))
 
     // Each mutation breaks exactly one shared-capture rule: the valid control admits; an
     // untracked constant operand is not a compiler-known view source (MIR061); a
