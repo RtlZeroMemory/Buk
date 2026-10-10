@@ -146,7 +146,7 @@ delta review.
 
 ### Phase 6: one S3, one landing
 
-1. Run `build -Full`, then `grants`, then `validate` (§6).
+1. Run `grants`, then `validate` (§6).
 2. If `origin/main` has moved, merge it first.
 3. `land` fast-forwards `main`. The members' PRs show as merged.
 4. Update each PR's description to what it delivered, and record the merge
@@ -276,11 +276,12 @@ parent plus one member. Bisect with focused selections, not the full suite.
 - **S3 and full pre-checks run without `DOTNET_PROCESSOR_COUNT=1`.** Keep the
   stack-size variables.
 - **S3 order:**
-  1. `build -Full`;
-  2. `grants`;
-  3. `validate`.
+  1. `grants`;
+  2. `validate`, whose locked restore and full Release rebuild is the one
+     rebuild of S3 (no `build -Full` before it).
 
-  Grants bind the compiler's identity, and builds are deterministic (HS3). One S3
+  Grants bind the compiler's identity, and builds are deterministic (HS3), so
+  grants issued on the incremental build stay valid across that rebuild. One S3
   per settled candidate, never on a stale base.
 
 ## 7. Context rotation
@@ -315,7 +316,7 @@ parent plus one member. Bisect with focused selections, not the full suite.
    lane where needed; numeric policy; `check`.
 6. **Final review.** Unreviewed members get dedicated surfaces; one attestation;
    one evidence-claims file.
-7. **S3 and landing.** `build -Full`, `grants`, `validate`, `land`; PR
+7. **S3 and landing.** `grants`, `validate`, `land`; PR
    descriptions updated; journal records the merge commit; ejected members
    handed to the next wave.
 

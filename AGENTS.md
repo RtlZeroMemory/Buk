@@ -102,5 +102,5 @@ When one coordinator runs several writers at once, follow
   the next wave.
 - **Final evidence is `test -Affected`**, or one authorized full pre-check when
   it cannot narrow, never a hand-picked filter.
-- **S3:** run `build -Full`, then `grants`, then `validate`, without a
-  processor-count cap.
+- **S3:** run `grants`, then `validate` (which performs the one locked full
+  rebuild), without a processor-count cap.
