@@ -871,7 +871,13 @@ module internal SemanticOperations =
                     let header =
                         Loader.nativeResources snapshot dependency.Name NativeHeader |> List.exactlyOne
 
-                    FfiBindgen.generateConfiguredFor request configuration header.Path moduleName dependencyName outputPath
+                    FfiBindgen.generateConfiguredFor
+                        request
+                        configuration
+                        header.Path
+                        moduleName
+                        dependencyName
+                        outputPath
                     |> Result.mapError InfrastructureFailure
                 | [ dependency ] when dependency.Language <> "c" ->
                     Error(InfrastructureFailure $"native dependency '{dependencyName}' is not C")
@@ -905,7 +911,10 @@ module internal SemanticOperations =
     let emitLlvmSingle request manifestPath =
         createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.VerifiedCodegenUnit())
-        |> Result.bind (Backend.renderVerified (BuildRequest.verifyEachPass request) >> Result.mapError InfrastructureFailure)
+        |> Result.bind (
+            Backend.renderVerified (BuildRequest.verifyEachPass request)
+            >> Result.mapError InfrastructureFailure
+        )
 
     let emitLlvmWithOptimization request (profile: string) raw manifestPath =
         let loaderProfile =
@@ -1253,11 +1262,7 @@ module internal SemanticOperations =
                             QueryExecutor(session.Queries.Limits, measure = true)
 
                         let control =
-                            sessionFromSnapshot
-                                LibraryCompilationMemo.shared
-                                session.Request
-                                (queries ())
-                                snapshot
+                            sessionFromSnapshot LibraryCompilationMemo.shared session.Request (queries ()) snapshot
 
                         let seeded = session.Candidate(snapshot, queries ())
                         let mutable freshBytes = None

@@ -16,6 +16,7 @@ namespace Buk.Tests
 
 open System
 open System.Diagnostics
+open System.Collections.Generic
 open System.IO
 open System.Reflection.Metadata
 open System.Reflection.PortableExecutable
@@ -79,11 +80,29 @@ module private CacheFixture =
         write root "app/src/main.buk" source
         root
 
-    let buildWith memo cancellation limits root output =
+    /// A CLI request whose persistent store and key directory lie under `root` (memo-cache,
+    /// memo-keys): the store a memo-level test's builds use.
+    let storeRequest root =
+        let request = BuildRequest.ofProcess ()
+
+        let variables =
+            Dictionary<string, string>(request.Environment, BuildRequest.environmentComparer)
+
+        variables["BUK_CACHE_DIR"] <- Path.Combine(root, "memo-cache")
+        variables["BUK_CACHE_KEY_DIR"] <- Path.Combine(root, "memo-keys")
+        variables.Remove "BUK_CACHE_MAX_BYTES" |> ignore
+
+        { request with
+            Environment =
+                BuildRequest.environment (variables |> Seq.map (fun pair -> pair.Key, pair.Value))
+                |> Helpers.get
+            UserStore = true }
+
+    let buildWith memo (request: BuildRequest) limits root output =
         NativeBuild.buildWithSessionMeasured
             memo
             { Inspect = false }
-            (PackageCompilation.createSessionWithPolicyMeasured cancellation limits (manifest root) true)
+            (PackageCompilation.createSessionWithPolicyMeasured request limits (manifest root) true)
             true
             (Path.Combine(root, output))
             true
@@ -1261,7 +1280,7 @@ type LibraryArtifactCacheTests() =
         File.Copy(other, bundle, true)
 
         let work =
-            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         let retained =
             work.Queries.Evaluate(
@@ -1281,20 +1300,11 @@ type LibraryArtifactCacheTests() =
 
         Assert.Equal<byte>(verified, retained)
 
-    // Memo-level cases drive LibraryCompilationMemo with an attached store directly, so the
-    // authority bracket's failure path is deterministic.
+    // Memo-level cases drive LibraryCompilationMemo directly with the store of `storeRequest
+    // root`, so the authority bracket's failure path is deterministic. The result is a fresh memo
+    // (a fresh process's view) and the store's entries directory.
     member private _.MemoWithStore(root: string) =
-        let key =
-            LibraryCacheKey.obtainIn (Path.Combine(root, "memo-keys"))
-            |> Result.mapError _.Message
-            |> Helpers.get
-
-        let store =
-            LibraryArtifactStore.open' (Path.Combine(root, "memo-store")) key LibraryArtifactStore.defaultMaxBytes
-
-        let memo = LibraryCompilationMemo.create 8
-        LibraryCompilationMemo.attachStore memo (lazy (LibraryArtifactStore.Enabled store))
-        memo, Path.Combine(root, "memo-store")
+        LibraryCompilationMemo.create 8, LibraryArtifactStore.entriesDirectory (Path.Combine(root, "memo-cache"))
 
     [<Theory; Trait("Category", "Native"); Trait("Category", "Projection")>]
     [<InlineData("generic", "BKI229"); InlineData("target", "BKI305")>]
@@ -1318,7 +1328,7 @@ type LibraryArtifactCacheTests() =
         let memo, directory = this.MemoWithStore root
 
         let cold, _ =
-            buildWith memo CancellationToken.None QueryLimits.defaults root "cold"
+            buildWith memo (storeRequest root) QueryLimits.defaults root "cold"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run cold.ExecutablePath)
@@ -1476,7 +1486,7 @@ type LibraryArtifactCacheTests() =
         let failure output =
             let fresh, _ = this.MemoWithStore root
 
-            match buildWith fresh CancellationToken.None QueryLimits.defaults root output with
+            match buildWith fresh (storeRequest root) QueryLimits.defaults root output with
             | Error(InfrastructureFailure problem) as result ->
                 Assert.Contains(expected, problem)
                 result
@@ -1513,7 +1523,7 @@ type LibraryArtifactCacheTests() =
 
         let session, linker =
             PackageCompilation.createSessionWithPolicyMeasured
-                CancellationToken.None
+                (BuildRequest.ofProcess ())
                 QueryLimits.defaults
                 (manifest root)
                 true
@@ -1550,18 +1560,14 @@ type LibraryArtifactCacheTests() =
                     MaxRetainedQueries = 2 }
             | _ -> QueryLimits.defaults
 
-        let build memo name =
-            let request =
-                PackageCompilation.sessionFromSnapshot
-                    memo
-                    CancellationToken.None
-                    (QueryExecutor(limits, measure = true))
-                    snapshot
+        let build memo request name =
+            let session =
+                PackageCompilation.sessionFromSnapshot memo request (QueryExecutor(limits, measure = true)) snapshot
 
             NativeBuild.buildWithSessionMeasured
                 memo
                 { Inspect = false }
-                (Ok(request, linker))
+                (Ok(session, linker))
                 false
                 (Path.Combine(root, name))
                 true
@@ -1571,9 +1577,11 @@ type LibraryArtifactCacheTests() =
                     problem
                 | other -> failwithf "root preparation lost diagnostic priority at %s: %A" boundary other
 
-        let expected = build (LibraryCompilationMemo.create 0) "disabled"
+        let expected =
+            build (LibraryCompilationMemo.create 0) (BuildRequest.ofProcess ()) "disabled"
+
         let fresh, directory = this.MemoWithStore root
-        Assert.Equal(expected, build fresh "enabled")
+        Assert.Equal(expected, build fresh (storeRequest root) "enabled")
         Assert.Empty(Directory.GetFiles(directory, "executable-*.entry"))
 
     [<Fact; Trait("Category", "Native")>]
@@ -1581,19 +1589,21 @@ type LibraryArtifactCacheTests() =
         let root = rootOnly "module Main; export func Main(): i32 { return 42; }"
         let warm, directory = this.MemoWithStore root
 
-        buildWith warm CancellationToken.None QueryLimits.defaults root "seed"
+        buildWith warm (storeRequest root) QueryLimits.defaults root "seed"
         |> Helpers.get
         |> ignore
 
         let entriesBefore =
             Directory.GetFiles(directory, "*.entry") |> Array.map File.ReadAllBytes
 
-        for memo in [ LibraryCompilationMemo.create 0; warm ] do
+        for memo, request in
+            [ LibraryCompilationMemo.create 0, BuildRequest.ofProcess ()
+              warm, storeRequest root ] do
             use cancellation = new CancellationTokenSource()
 
             let session =
                 PackageCompilation.createSessionWithPolicyMeasured
-                    cancellation.Token
+                    (BuildRequest.withCancellation cancellation.Token request)
                     QueryLimits.defaults
                     (manifest root)
                     true
@@ -1628,13 +1638,13 @@ type LibraryArtifactCacheTests() =
         let memo, directory = this.MemoWithStore root
 
         let cold, coldQueries =
-            buildWith memo CancellationToken.None QueryLimits.defaults root "cold"
+            buildWith memo (storeRequest root) QueryLimits.defaults root "cold"
             |> Helpers.get
 
         let fresh, _ = this.MemoWithStore root
 
         let warm, warmQueries =
-            buildWith fresh CancellationToken.None QueryLimits.defaults root "warm"
+            buildWith fresh (storeRequest root) QueryLimits.defaults root "warm"
             |> Helpers.get
 
         Assert.Equal(1L, calls "executable-store-hit" warmQueries)
@@ -1652,9 +1662,7 @@ type LibraryArtifactCacheTests() =
 
         let exact, _ = this.MemoWithStore root
 
-        buildWith exact CancellationToken.None limits root "exact"
-        |> Helpers.get
-        |> ignore
+        buildWith exact (storeRequest root) limits root "exact" |> Helpers.get |> ignore
 
         let entryCount = Directory.GetFiles(directory, "*.entry").Length
         let insufficient, _ = this.MemoWithStore root
@@ -1662,7 +1670,7 @@ type LibraryArtifactCacheTests() =
         match
             buildWith
                 insufficient
-                CancellationToken.None
+                (storeRequest root)
                 { limits with
                     MaxInferenceWork = inference - 1 }
                 root
@@ -1688,7 +1696,7 @@ type LibraryArtifactCacheTests() =
 
         let session, _ =
             PackageCompilation.createSessionWithPolicyMeasured
-                CancellationToken.None
+                (BuildRequest.ofProcess ())
                 QueryLimits.defaults
                 (manifest root)
                 true
@@ -1697,10 +1705,10 @@ type LibraryArtifactCacheTests() =
         let snapshot = session.Snapshot
 
         let work =
-            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         let captured =
-            FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits snapshot
+            FfiBindgen.captureAuthorities work.Request work.Queries.Limits snapshot
             |> Helpers.get
 
         let key authorities =
@@ -1715,7 +1723,7 @@ type LibraryArtifactCacheTests() =
         Assert.Equal(grantedKey, key captured)
 
         let absent =
-            FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits snapshot
+            FfiBindgen.captureAuthorities work.Request work.Queries.Limits snapshot
             |> Helpers.get
 
         Assert.NotEqual(grantedKey, key absent)
@@ -1726,21 +1734,21 @@ type LibraryArtifactCacheTests() =
         File.WriteAllBytes(grant, bytes)
 
         let withBom =
-            FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits snapshot
+            FfiBindgen.captureAuthorities work.Request work.Queries.Limits snapshot
             |> Helpers.get
 
         let _, trustedWithBom, _ = FfiBindgen.authoritiesFor withBom snapshot
         Assert.True(trustedWithBom.IsSome)
         let memo, directory = this.MemoWithStore root
 
-        buildWith memo CancellationToken.None QueryLimits.defaults root "granted"
+        buildWith memo (storeRequest root) QueryLimits.defaults root "granted"
         |> Helpers.get
         |> ignore
 
         let fresh, _ = this.MemoWithStore root
 
         let _, queries =
-            buildWith fresh CancellationToken.None QueryLimits.defaults root "warm"
+            buildWith fresh (storeRequest root) QueryLimits.defaults root "warm"
             |> Helpers.get
 
         Assert.Equal(1L, calls "executable-store-hit" queries)
@@ -1748,12 +1756,12 @@ type LibraryArtifactCacheTests() =
 
         let missing output =
             let fresh, _ = this.MemoWithStore root
-            let result = buildWith fresh CancellationToken.None QueryLimits.defaults root output
+            let result = buildWith fresh (storeRequest root) QueryLimits.defaults root output
 
             let uncached =
                 buildWith
                     (LibraryCompilationMemo.create 0)
-                    CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     QueryLimits.defaults
                     root
                     (output + "-uncached")
@@ -1820,14 +1828,14 @@ name = "{sdkName}"
         File.WriteAllText(receipt, File.ReadAllText receipt, UTF8Encoding(true))
         let memo, directory = this.MemoWithStore root
 
-        buildWith memo CancellationToken.None QueryLimits.defaults root "receipt-cold"
+        buildWith memo (storeRequest root) QueryLimits.defaults root "receipt-cold"
         |> Helpers.get
         |> ignore
 
         let fresh, _ = this.MemoWithStore root
 
         let warm, queries =
-            buildWith fresh CancellationToken.None QueryLimits.defaults root "receipt-warm"
+            buildWith fresh (storeRequest root) QueryLimits.defaults root "receipt-warm"
             |> Helpers.get
 
         Assert.Equal(2L, calls "library-store-hit" queries)
@@ -1837,12 +1845,12 @@ name = "{sdkName}"
 
         let reject output =
             let fresh, _ = this.MemoWithStore root
-            let actual = buildWith fresh CancellationToken.None QueryLimits.defaults root output
+            let actual = buildWith fresh (storeRequest root) QueryLimits.defaults root output
 
             let expected =
                 buildWith
                     (LibraryCompilationMemo.create 0)
-                    CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     QueryLimits.defaults
                     root
                     (output + "-uncached")
@@ -1871,7 +1879,7 @@ name = "{sdkName}"
                 memo
                 { Inspect = inspect }
                 (PackageCompilation.createSessionWithPolicyMeasured
-                    CancellationToken.None
+                    (storeRequest root)
                     QueryLimits.defaults
                     (manifest root)
                     true)
@@ -1955,7 +1963,7 @@ name = "{sdkName}"
         let memo, storeDirectory = this.MemoWithStore root
 
         let request () =
-            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+            CompilationHost.compilationWork (storeRequest root) QueryLimits.defaults
 
         let product: LibraryCompilationMemo.LibraryProduct =
             { Bundle = [| 1uy; 2uy |]
@@ -1974,7 +1982,7 @@ name = "{sdkName}"
                             app
                             work
                             library
-                            (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits app
+                            (FfiBindgen.captureAuthorities work.Request work.Queries.Limits app
                              |> Helpers.get)
                             [])
                         (fun bytes -> Ok bytes)
@@ -2026,7 +2034,7 @@ name = "{sdkName}"
                             app
                             work
                             library
-                            (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits app
+                            (FfiBindgen.captureAuthorities work.Request work.Queries.Limits app
                              |> Helpers.get)
                             [])
                         (fun bytes -> Ok bytes)
@@ -2046,7 +2054,7 @@ name = "{sdkName}"
         let written = File.GetLastWriteTimeUtc entry
 
         let measured =
-            CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+            CompilationHost.compilationWorkMeasured (storeRequest root) QueryLimits.defaults true
 
         measured.Queries.Evaluate(
             QueryKey.create "Library:cache-test-refused",
@@ -2060,7 +2068,7 @@ name = "{sdkName}"
                         app
                         measured
                         library
-                        (FfiBindgen.captureAuthorities measured.Cancellation measured.Queries.Limits app
+                        (FfiBindgen.captureAuthorities measured.Request measured.Queries.Limits app
                          |> Helpers.get)
                         [])
                     (fun _ -> Error "admission")

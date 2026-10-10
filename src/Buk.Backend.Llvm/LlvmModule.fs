@@ -254,7 +254,8 @@ module internal LlvmModule =
                 action)
 
     let render verifyEachPass (unit: VerifiedCodegenUnit) =
-        withModule verifyEachPass (Abi.value unit).CExports true None [] false false unit (fun _ _ _ renderText _ -> Ok(renderText ()))
+        withModule verifyEachPass (Abi.value unit).CExports true None [] false false unit (fun _ _ _ renderText _ ->
+            Ok(renderText ()))
 
     let renderLibrary verifyEachPass functionSymbols unit =
         withModule
@@ -269,8 +270,16 @@ module internal LlvmModule =
             (fun _ _ _ renderText _ -> Ok(renderText ()))
 
     let renderWithAsyncAbiAnchors verifyEachPass required unit =
-        withModule verifyEachPass (Abi.value unit).CExports true None required false false unit (fun _ _ _ renderText _ ->
-            Ok(renderText ()))
+        withModule
+            verifyEachPass
+            (Abi.value unit).CExports
+            true
+            None
+            required
+            false
+            false
+            unit
+            (fun _ _ _ renderText _ -> Ok(renderText ()))
 
     // Emits the object into an LLVM memory buffer, copies it into managed bytes and disposes
     // the buffer; no native handle or temporary file escapes.

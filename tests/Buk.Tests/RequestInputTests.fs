@@ -1,0 +1,298 @@
+namespace Buk.Tests
+
+open System
+open System.ComponentModel
+open System.Diagnostics
+open System.IO
+open System.Text.RegularExpressions
+open Buk.Compiler
+open Xunit
+
+// Request inputs (PERF-PRODUCTS-001 T2.7(a)): the compiler reads its environment, directory,
+// console and temporary path only through a BuildRequest; child processes receive exactly the
+// request's environment and directory; path arguments resolve against the request directory.
+[<Trait("Slice", "cli"); Trait("Category", "RequestInputs")>]
+type RequestInputTests() =
+
+    // A process read that only BuildRequest.fs may make. `src/Buk.Client` (the NativeAOT client)
+    // is a separate process whose job is to read them and send them to the host.
+    static let ambientReads =
+        [ @"\bEnvironment\.GetEnvironmentVariables?\b"
+          @"\bEnvironment\.CurrentDirectory\b"
+          @"\bDirectory\.GetCurrentDirectory\b"
+          @"\bConsole\."
+          @"\bPath\.GetTempPath\b"
+          @"\be?printfn?\b" ]
+        |> List.map (fun pattern -> Regex(pattern, RegexOptions.CultureInvariant))
+
+    static let violations (text: string) =
+        text.Split('\n')
+        |> Array.indexed
+        |> Array.choose (fun (index, line) ->
+            ambientReads
+            |> List.tryFind _.IsMatch(line)
+            |> Option.map (fun pattern -> index + 1, pattern.ToString()))
+        |> List.ofArray
+
+    static let request directory variables =
+        { BuildRequest.ofProcess () with
+            WorkingDirectory = directory
+            Environment = BuildRequest.environment variables |> Helpers.get }
+
+    [<Fact>]
+    member _.``only BuildRequest reads the process environment, directory, console or temporary path``() =
+        Assert.NotEmpty(violations "let x = Environment.GetEnvironmentVariable \"A\"")
+        Assert.NotEmpty(violations "    Console.Out.Write value")
+        Assert.Empty(violations "let directory = request.WorkingDirectory")
+
+        let root = Helpers.repositoryRoot AppContext.BaseDirectory
+        let source = Path.Combine(root, "src")
+        let owner = Path.Combine(source, "Buk.Compiler", "BuildRequest.fs")
+        let client = Path.Combine(source, "Buk.Client") + string Path.DirectorySeparatorChar
+
+        let found =
+            Directory.EnumerateFiles(source, "*.fs", SearchOption.AllDirectories)
+            |> Seq.filter (fun path ->
+                not (String.Equals(path, owner, StringComparison.OrdinalIgnoreCase))
+                && not (path.StartsWith(client, StringComparison.OrdinalIgnoreCase))
+                && not (path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")))
+            |> Seq.collect (fun path ->
+                violations (File.ReadAllText path)
+                |> List.map (fun (line, pattern) -> $"{Path.GetRelativePath(root, path)}:{line}: {pattern}"))
+            |> List.ofSeq
+
+        Assert.True(found.IsEmpty, String.concat Environment.NewLine found)
+        Assert.NotEmpty(violations (File.ReadAllText owner))
+
+    [<Fact>]
+    member _.``the request temporary directory follows the platform rule over the request``() =
+        Assert.Equal(Path.GetTempPath(), BuildRequest.temporaryDirectory (BuildRequest.ofProcess ()))
+
+        if OperatingSystem.IsWindows() then
+            let directory = @"C:\work\client"
+            Assert.Equal(@"C:\work\client\t\", BuildRequest.temporaryDirectory (request directory [ "TMP", "t" ]))
+
+            Assert.Equal(
+                @"D:\temp\",
+                BuildRequest.temporaryDirectory (request directory [ "TMP", ""; "TEMP", @"D:\temp" ])
+            )
+
+            Assert.Equal(@"E:\home\", BuildRequest.temporaryDirectory (request directory [ "USERPROFILE", @"E:\home" ]))
+
+            Assert.Equal(
+                Environment.GetFolderPath Environment.SpecialFolder.Windows + @"\",
+                BuildRequest.temporaryDirectory (request directory [])
+            )
+        else
+            Assert.Equal("/tmp/", BuildRequest.temporaryDirectory (request "/work" []))
+            Assert.Equal("/scratch/", BuildRequest.temporaryDirectory (request "/work" [ "TMPDIR", "/scratch" ]))
+
+    [<Fact>]
+    member _.``an environment snapshot rejects a name that repeats under the platform comparer``() =
+        Assert.True(Result.isError (BuildRequest.environment [ "A", "1"; "A", "2" ]))
+        Assert.True(Result.isError (BuildRequest.environment [ "", "1" ]))
+
+        let variables = BuildRequest.environment [ "Path", "x" ] |> Helpers.get
+
+        Assert.Equal(OperatingSystem.IsWindows(), variables.ContainsKey "PATH")
+
+    [<Fact>]
+    member _.``path arguments join the request directory without normalization``() =
+        if OperatingSystem.IsWindows() then
+            let client = request @"C:\work\client" []
+            let resolve = BuildRequest.resolvePath client
+            Assert.Equal(@"C:\work\client\app\buk.toml", resolve @"app\buk.toml")
+            Assert.Equal(@"C:\work\client\..\other\b.", resolve @"..\other\b.")
+            Assert.Equal(@"C:\root\buk.toml", resolve @"\root\buk.toml")
+            Assert.Equal(@"D:\abs\buk.toml", resolve @"D:\abs\buk.toml")
+            Assert.Equal(@"\\server\share\buk.toml", resolve @"\\server\share\buk.toml")
+            // A drive-relative path depends on a per-drive directory no request carries (R27).
+            Assert.True(BuildRequest.isDriveRelative "D:buk.toml")
+            Assert.True(BuildRequest.isDriveRelative "D:")
+            Assert.False(BuildRequest.isDriveRelative @"D:\buk.toml")
+            Assert.Equal("D:buk.toml", resolve "D:buk.toml")
+            Assert.Equal("", resolve "")
+            Assert.Equal("  ", resolve "  ")
+        else
+            let resolve = BuildRequest.resolvePath (request "/work/client" [])
+            Assert.Equal("/work/client/app/buk.toml", resolve "app/buk.toml")
+            Assert.Equal("/abs/buk.toml", resolve "/abs/buk.toml")
+            Assert.False(BuildRequest.isDriveRelative "D:buk.toml")
+
+    [<Fact>]
+    member _.``only path-valued arguments are resolved``() =
+        let resolved arguments =
+            match CommandLine.parse arguments with
+            | CommandLine.Run invocation ->
+                let mapped = CommandLine.resolvePaths (fun value -> "R/" + value) invocation
+                mapped.Positionals, mapped.Options |> Map.toList
+            | other -> failwithf "unexpected parse %A" other
+
+        Assert.Equal(
+            ([ "R/app.toml" ], [ "--out", "R/out"; "--profile", "o2"; "--report", "R/r.json" ]),
+            resolved
+                [| "build"
+                   "app.toml"
+                   "--out"
+                   "out"
+                   "--profile"
+                   "o2"
+                   "--report"
+                   "r.json" |]
+        )
+
+        Assert.Equal(
+            ([ "R/m.toml" ], [ "--edit-member", "Main.f"; "--edit-source", "R/e.buk"; "--out", "R/o.json" ]),
+            resolved
+                [| "measure"
+                   "session"
+                   "m.toml"
+                   "--out"
+                   "o.json"
+                   "--requests"
+                   "--edit-member"
+                   "Main.f"
+                   "--edit-source"
+                   "e.buk" |]
+        )
+
+        Assert.Equal(([ "api"; "R/a.toml"; "R/b.toml" ], []), resolved [| "explain"; "api"; "a.toml"; "b.toml" |])
+        Assert.Equal(([ "ownership"; "R/m.toml" ], []), resolved [| "explain"; "ownership"; "m.toml" |])
+        Assert.Equal(([ "check"; "R/m.toml" ], []), resolved [| "facts"; "check"; "m.toml" |])
+
+        Assert.Equal(
+            ([ "R/m.toml"; "Buk.Std.Kernel" ], [ "--target", "x86_64-pc-windows-msvc" ]),
+            resolved
+                [| "authority"
+                   "grant"
+                   "m.toml"
+                   "Buk.Std.Kernel"
+                   "--target"
+                   "x86_64-pc-windows-msvc" |]
+        )
+
+        Assert.Equal(
+            ([ "R/root"; "report.json" ], []),
+            resolved [| "numeric-policy"; "verify-inputs"; "root"; "report.json" |]
+        )
+
+        Assert.Equal(
+            ([ "R/h.h" ], [ "--link", "native"; "--module", "M"; "--out", "R/m.buk" ]),
+            resolved
+                [| "ffi"
+                   "bindgen"
+                   "h.h"
+                   "--module"
+                   "M"
+                   "--link"
+                   "native"
+                   "--out"
+                   "m.buk" |]
+        )
+
+    [<Fact>]
+    member _.``a command runs in the request directory and writes to the request writers``() =
+        let root = Helpers.tempSourcePackage Helpers.canonical
+        use output = new StringWriter()
+        use error = new StringWriter()
+
+        let command arguments =
+            { BuildRequest.ofProcess () with
+                Arguments = arguments
+                WorkingDirectory = root
+                Output = output
+                Error = error
+                Warnings = RequestWarnings error }
+
+        Assert.Equal(Ok 0, Program.execute (command [ "resolve"; "buk.toml" ]) |> Result.mapError string)
+        let printed = output.ToString().TrimEnd()
+        Assert.StartsWith(root, printed)
+        Assert.True(File.Exists printed)
+        Assert.Equal("", error.ToString())
+
+        output.GetStringBuilder().Clear() |> ignore
+
+        Assert.Equal(Ok 0, Program.execute (command [ "--help" ]) |> Result.mapError string)
+        Assert.Equal(CommandLine.usage + Environment.NewLine, output.ToString())
+
+        Assert.Equal(
+            Ok Program.UsageExitCode,
+            Program.execute (command [ "build"; "buk.toml" ]) |> Result.mapError string
+        )
+
+        Assert.StartsWith("bukc: 'build' requires '--out'", error.ToString())
+
+    [<Fact>]
+    member _.``a child process receives exactly the request environment and directory``() =
+        let directory = Helpers.testArtifactRoot "request-child"
+        let probe = "probe-" + Guid.NewGuid().ToString("N")
+
+        let variables =
+            if OperatingSystem.IsWindows() then
+                [ "SystemRoot", Environment.GetEnvironmentVariable "SystemRoot"
+                  "PATH", Environment.SystemDirectory
+                  "BUK_REQUEST_PROBE", probe ]
+            else
+                [ "PATH", "/usr/bin:/bin"; "BUK_REQUEST_PROBE", probe ]
+
+        let client = request directory variables
+
+        let start =
+            if OperatingSystem.IsWindows() then
+                ProcessStartInfo("cmd.exe", "/d /c set & cd")
+            else
+                ProcessStartInfo("/bin/sh", "-c \"env; pwd\"")
+
+        let captured = ChildProcess.run client start
+        Assert.Equal(0, captured.ExitCode)
+
+        let lines =
+            captured.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+            |> List.ofArray
+
+        Assert.Contains($"BUK_REQUEST_PROBE={probe}", lines)
+        Assert.Equal(directory, List.last lines)
+
+        let names =
+            lines
+            |> List.filter (fun line -> line.IndexOf '=' > 0)
+            |> List.map (fun line -> line.Substring(0, line.IndexOf '='))
+
+        // The shell may define its own variables (PROMPT, PWD, SHLVL, _); none of the
+        // compiler process's own variables reach the child.
+        for name in [ "USERNAME"; "USER"; "HOME"; "USERPROFILE"; "TEMP"; "TMP" ] do
+            if not (List.exists (fun (variable, _) -> variable = name) variables) then
+                Assert.DoesNotContain(name, names)
+
+    [<Fact>]
+    member _.``a bare program name is searched in the request PATH``() =
+        let directory = Helpers.testArtifactRoot "request-path"
+        let tools = Path.Combine(directory, "tools")
+        Directory.CreateDirectory tools |> ignore
+        let name = "buk-request-tool-" + Guid.NewGuid().ToString("N")
+        let file = if OperatingSystem.IsWindows() then name + ".exe" else name
+        File.WriteAllText(Path.Combine(tools, file), "")
+
+        if not (OperatingSystem.IsWindows()) then
+            File.SetUnixFileMode(
+                Path.Combine(tools, file),
+                UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute
+            )
+
+        let client = request directory [ "PATH", tools ]
+        Assert.Equal(Some(Path.Combine(tools, file)), ChildProcess.resolve client name)
+        Assert.Equal(None, ChildProcess.resolve (request directory [ "PATH", directory ]) name)
+
+        // Not found: the message Process.Start itself gives for the same name and directory.
+        let missing = "buk-no-such-tool-" + Guid.NewGuid().ToString("N")
+
+        let expected =
+            Assert.Throws<Win32Exception>(fun () ->
+                Process.Start(ProcessStartInfo(missing, UseShellExecute = false, WorkingDirectory = directory))
+                |> ignore)
+
+        let actual =
+            Assert.Throws<Win32Exception>(fun () -> ChildProcess.run client (ProcessStartInfo missing) |> ignore)
+
+        Assert.Equal(expected.Message, actual.Message)
+        Assert.Equal(expected.NativeErrorCode, actual.NativeErrorCode)

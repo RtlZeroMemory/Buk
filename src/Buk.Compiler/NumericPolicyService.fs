@@ -594,7 +594,11 @@ module internal NumericPolicyService =
             | :? IOException as problem -> Error(InfrastructureFailure problem.Message))
 
     let numericPolicyWithPolicy cancellation limits directory strict =
-        numericPolicyFor (BuildRequest.withCancellation cancellation (BuildRequest.ofProcess ())) limits directory strict
+        numericPolicyFor
+            (BuildRequest.withCancellation cancellation (BuildRequest.ofProcess ()))
+            limits
+            directory
+            strict
 
     let numericPolicy directory strict =
         numericPolicyFor (BuildRequest.ofProcess ()) QueryLimits.defaults directory strict

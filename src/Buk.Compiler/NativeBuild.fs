@@ -11,7 +11,9 @@
 // Published objects, interfaces and runtime payloads are written only when their bytes change (length,
 // then SHA-256 of the existing file); the link itself always runs.
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
-// Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess.
+// Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess
+// and receive exactly the request's environment. Each entry has a request-taking `...For` form (Program,
+// the compile host); the plain forms run as this process's request (BuildRequest.ofProcess).
 // Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
 // buk.lock is written only by `resolve` and the build-routed `build` and `package`; the `--locked` modes verify it and measurement ignores it, never rewriting it.
 namespace Buk.Compiler
@@ -109,8 +111,7 @@ module internal NativeBuild =
                             with _ ->
                                 () }
 
-                let work =
-                    compilationWorkMeasured session.Request session.Queries.Limits measure
+                let work = compilationWorkMeasured session.Request session.Queries.Limits measure
 
                 let compiled, loadDependencyClosure, compileDependency, authorities =
                     libraryCompiler libraries work session.Snapshot staging
@@ -144,12 +145,12 @@ module internal NativeBuild =
 
                     let explainAuthority = FfiBindgen.explainWithCaptured authority session.Snapshot
 
-                    let prepare inspectionWork =
+                    let prepare (inspectionWork: CompilationWork) =
                         inspectionWork.Queries.Measure(
                             "sf-import-prepare",
                             fun () ->
                                 prepareConsumerImports
-                                    (LibraryCompilationMemo.wireMemo libraries)
+                                    (LibraryCompilationMemo.wireMemo libraries inspectionWork.Request)
                                     inspectionWork.Queries
                                     session.Snapshot.Target
                                     imports
@@ -509,7 +510,10 @@ module internal NativeBuild =
                 Error(InfrastructureFailure "PKG001 only executable products can be packaged")
             else
                 let staging =
-                    Path.Combine(BuildRequest.temporaryDirectory request, "buk-package-" + Guid.NewGuid().ToString("N"))
+                    Path.Combine(
+                        BuildRequest.temporaryDirectory request,
+                        "buk-package-" + Guid.NewGuid().ToString("N")
+                    )
 
                 try
                     try
@@ -616,12 +620,7 @@ module internal NativeBuild =
             |> Result.bind (fun selected ->
                 profileName <- if selected = "release" then "baseline" else selected
 
-                createSessionWithLoaderProfileMeasured
-                    request
-                    QueryLimits.defaults
-                    manifestPath
-                    selected
-                    true)
+                createSessionWithLoaderProfileMeasured request QueryLimits.defaults manifestPath selected true)
             |> Result.bind (fun ((session, _) as resolved) ->
                 if locked then
                     Loader.verifyLock session.Snapshot

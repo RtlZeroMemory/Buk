@@ -1051,9 +1051,9 @@ type CapsuleDispatchTests() =
 
         let compile imports =
             let work =
-                CompilationHost.compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
+                CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
-            let linker = CompilationHost.findLinker () |> Option.get
+            let linker = CompilationHost.findLinker (BuildRequest.ofProcess ()) |> Option.get
 
             SourceFreeCompilationHost.querySourceFree work (fun () ->
                 SourceFreeCompilationHost.compilePreparedSourceFreeModules

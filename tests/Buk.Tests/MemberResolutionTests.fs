@@ -539,7 +539,7 @@ func Use[U](boxed: Boxed[U]): i32
             let prepared =
                 PackageCompilation.consumerImports
                     LibraryCompilationMemo.shared
-                    System.Threading.CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     session.Queries.Limits
                     session.Queries
                     session.Snapshot

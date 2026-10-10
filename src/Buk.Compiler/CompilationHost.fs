@@ -320,9 +320,7 @@ module internal CompilationHost =
             findWindowsLinker request.WorkingDirectory (BuildRequest.variable "PATH" request)
         else
             let searchPath =
-                BuildRequest.variable "PATH" request
-                |> Option.ofObj
-                |> Option.defaultValue ""
+                BuildRequest.variable "PATH" request |> Option.ofObj |> Option.defaultValue ""
 
             memoizedLinker linuxLinkers (request.WorkingDirectory + "\n" + searchPath) (fun () ->
                 let located = ChildProcess.run request (ProcessStartInfo("which", "clang"))
@@ -352,7 +350,15 @@ module internal CompilationHost =
                 else
                     Ok overlay)
 
-    let private loadWorkspaceForLinker (request: BuildRequest) limits manifestPath loaderProfile target linker toolchain =
+    let private loadWorkspaceForLinker
+        (request: BuildRequest)
+        limits
+        manifestPath
+        loaderProfile
+        target
+        linker
+        toolchain
+        =
         match Loader.loadWithPolicy request.Cancellation limits manifestPath target loaderProfile toolchain with
         | Ok snapshot -> Ok(snapshot, linker)
         | Error problems -> Error(projectFailure problems)
@@ -366,28 +372,14 @@ module internal CompilationHost =
         | Ok target ->
             let linker = Path.GetFullPath(linker, request.WorkingDirectory)
 
-            loadWorkspaceForLinker
-                request
-                limits
-                manifestPath
-                loaderProfile
-                target
-                linker
-                (toolchainIdentity linker)
+            loadWorkspaceForLinker request limits manifestPath loaderProfile target linker (toolchainIdentity linker)
 
     let loadWorkspace (request: BuildRequest) limits manifestPath loaderProfile =
         match Target.admittedHost (), findLinker request with
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
         | Ok target, Some linker ->
-            loadWorkspaceForLinker
-                request
-                limits
-                manifestPath
-                loaderProfile
-                target
-                linker
-                (toolchainIdentity linker)
+            loadWorkspaceForLinker request limits manifestPath loaderProfile target linker (toolchainIdentity linker)
 
     // UserDiagnostics carry file ids, not text, and a request root's file ids name its member
     // files. Presentation re-resolves them through the same host loader route; an empty list

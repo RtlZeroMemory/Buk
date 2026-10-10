@@ -36,6 +36,7 @@
     <Compile Include="SourceSyntaxTests.fs" />
     <Compile Include="PackageTests.fs" />
     <Compile Include="CompilerCliTests.fs" />
+    <Compile Include="RequestInputTests.fs" />
     <Compile Include="BlockClosureTests.fs" />
     <Compile Include="GenericCallbackContextTests.fs" />
     <Compile Include="ClosureContextTests.fs" />

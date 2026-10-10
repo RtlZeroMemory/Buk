@@ -383,8 +383,9 @@ module internal SourceFreeCompilationHost =
                             (if inspect then
                                  Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
                              else
-                                 Backend.emitVerifiedObjectWithAsyncAbiAnchors)
-                                (BuildRequest.verifyEachPass work.Request)
+                                 Backend.emitVerifiedObjectWithAsyncAbiAnchors) (
+                                BuildRequest.verifyEachPass work.Request
+                            )
 
                         work.Queries.Measure("llvm-emit", fun () -> emit targetOverlay.AsyncAbiAnchors verified)
                         |> Result.map (fun artifact ->
@@ -425,8 +426,9 @@ module internal SourceFreeCompilationHost =
                                     (if inspect then
                                          Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
                                      else
-                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors)
-                                        (BuildRequest.verifyEachPass work.Request)
+                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors) (
+                                        BuildRequest.verifyEachPass work.Request
+                                    )
 
                                 work.Queries.Measure(
                                     "llvm-emit",
@@ -559,8 +561,7 @@ module internal SourceFreeCompilationHost =
             selection.Names)
 
     let compileSourceFreeModule requireExecutable package target fileId source dependency =
-        let work =
-            compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+        let work = compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         match findLinker work.Request, singleSource fileId source with
         | None, _ -> Error(ConsumerVerification "TOOL001 native linker was not found")
@@ -591,8 +592,7 @@ module internal SourceFreeCompilationHost =
     // package is (identity, bundle path, direct): a direct bundle is a declared dependency whose
     // exported modules the consumer's imports may name.
     let compilePublishedPackageSourceFreeWithOptimization profile target (sources: PackageSources) packages =
-        let work =
-            compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+        let work = compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         match Abi.loaderProfile profile, findLinker work.Request with
         | Error message, _ -> Error(ConsumerVerification message)

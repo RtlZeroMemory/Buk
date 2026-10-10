@@ -167,8 +167,9 @@ own staged files, and consumers identify their exact bytes through the ordinary
 admission owner. Only successes are retained, so a failed library
 compiles again on every request and carries its own package source, with PRJ032
 replacing a cascade caused by a missing grant. Successes live in a bounded LRU
-(`BUK_LIBRARY_CACHE_ENTRIES`, default 64; `0` or an invalid value disables it)
-where concurrent requests for one key compile it once. `bukc measure native`
+(`BUK_LIBRARY_CACHE_ENTRIES`, default 64; `0` or an invalid value disables it;
+a process input read once at startup, so a compile host keeps the value of the
+environment it started in and ignores later requests' values) where concurrent requests for one key compile it once. `bukc measure native`
 reports `library-cache-key`, `-hit`, `-miss`, `-wait` and `-disabled` spans.
 Within one compilation session (one `CompilationWork`), `ImportAdmission`
 admits each imported bundle once. The session keys admissions by admission
@@ -250,7 +251,10 @@ The current store is `%LOCALAPPDATA%\Buk\cache\package-v3` (Linux:
 overrides the key directory. `BUK_CACHE_MAX_BYTES` caps its size (default
 2 GiB, least recently used whole entries evicted; `0` turns it off).
 `bukc cache clean [--rotate-key]` removes every entry and optionally the key.
-Only the bukc host attaches the store. In-process hosts and aggregate sessions
+Only bukc command-line requests use the store, one-shot or served by the compile
+host. Each request selects it from its own environment (`BUK_CACHE_DIR`,
+`BUK_CACHE_KEY_DIR`, `BUK_CACHE_MAX_BYTES` and the platform locations), and a
+disabled store's reason is printed once per request in human mode. In-process hosts and aggregate sessions
 (the numeric policy, PC4) do not use it. `bukc measure native` reports
 `library-store-lookup`, `-hit`, `-miss`, `-rejected`, `-disabled`, `-admit` and
 `-publish` spans and reason counters; executable receipts use the corresponding
@@ -261,8 +265,8 @@ retained or serialized in ordinary compilation receipts.
 
 Executable reuse is physical reuse under exact compiler, package, source,
 dependency-key and complete admitted dependency contents, target, profile, toolchain, grant-scope, work-limit and
-CodegenIdentity inputs. It is enabled only when the CLI has attached an enabled
-persistent store and the request is not aggregate work. Every build still
+CodegenIdentity inputs. It is enabled only when the request's persistent store is enabled (a
+command-line request) and the request is not aggregate work. Every build still
 loads and admits dependencies and brackets compilation or reuse with authority-input
 checks. An unchanged physical hit replaces import preparation only when every
 direct and transitive admitted manifest and section's expected hash and actual
@@ -283,7 +287,7 @@ source file or extends the original request's work trace. LLVM inspection then
 re-emits the captured sealed Codegen plan, symbol map and async anchors through
 the same native owner. Only managed strings escape that scope; lazy values
 retain no native context, module, target machine or temporary path. `BUK_LLVM_VERIFY_EACH=1`
-bypasses both in-memory and persistent compilation reuse, so diagnostic
+in the request's environment bypasses both in-memory and persistent compilation reuse, so diagnostic
 verification always executes. Corrupt receipts, role/key substitutions, failed
 compilations, cancellation and capacity outcomes are never accepted as hits.
 
@@ -330,6 +334,39 @@ contract, lock summary, and parallel plan. A public crossing, resolver,
 deadline-domain, atomic requirement, channel transfer, or reduction-policy
 change invalidates dependents and is API-diff relevant; a private topology or
 lock-representation edit that preserves projected facts cuts off normally.
+
+## Request inputs
+
+Every command runs as one `BuildRequest`: its arguments, absolute working
+directory, complete environment snapshot, output and error writers, warning sink,
+cancellation token and whether the user's persistent store applies. The one-shot
+CLI builds it from its own process at entry; the compile host builds it from the
+client's request. `BuildRequest.fs` is the only compiler code that reads the
+process environment, current directory, console or temporary path (an
+architecture test pins this). Below the entry the request is passed explicitly:
+`CompilationWork.Request`, `CompilerSession.Request`, request-first driver entries
+and explicit parameters derived from it (for example the backend's verify-each
+flag). No build reads ambient process state, so a cache sees every input it reads.
+
+- Path arguments (each command's manifest, root or input, both `explain api`
+  manifests, `--out`, `--build-out`, `--report`, `--edit-source`) are joined to the
+  request directory at entry without normalization; member, module, dependency,
+  target, profile and package names stay as written, and so does
+  `numeric-policy verify-inputs`' report path (its text is the report's capacity
+  key; its reader opens it against the request directory). A Windows
+  drive-relative argument (`D:x`) depends on a per-drive directory no environment
+  block carries: the one-shot CLI resolves it as before, and the compile host
+  refuses a request that contains one (the client runs such a command one-shot).
+- The temporary directory is the platform rule `Path.GetTempPath` applies
+  (Windows `TMP`, `TEMP`, `USERPROFILE`, then the Windows directory; Linux
+  `TMPDIR`, else `/tmp/`) over the request's environment and directory.
+- Child processes (the linker, Clang, `which`, a measured executable) receive
+  exactly the request's environment and, unless the caller names another, its
+  directory. A bare program name is searched as the platform searches it with
+  the request's directory and `PATH`; a name found nowhere fails with
+  `Process.Start`'s own message.
+- Linker discovery reads the request's directory and `PATH`; the Linux `which
+  clang` memo is keyed by both and retains no failure.
 
 ## Meta request dependencies
 

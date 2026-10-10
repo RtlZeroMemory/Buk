@@ -126,7 +126,8 @@ module BuildRequest =
         | false, _ -> null
 
     /// BUK_LLVM_VERIFY_EACH=1: per-pass LLVM verification while diagnosing a pass bug.
-    let verifyEachPass request = variable "BUK_LLVM_VERIFY_EACH" request = "1"
+    let verifyEachPass request =
+        variable "BUK_LLVM_VERIFY_EACH" request = "1"
 
     /// The request's PATH entries in order (empty entries kept; callers decide their meaning).
     let searchPath request =

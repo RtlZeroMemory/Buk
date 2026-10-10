@@ -69,7 +69,7 @@ type BackendTests() =
             |> List.exactlyOne
 
         let planned = Abi.planVerified Helpers.target ready |> Helpers.get
-        let expected = Backend.emitVerifiedInspectedObject planned |> Helpers.get
+        let expected = Backend.emitVerifiedInspectedObject false planned |> Helpers.get
         let boundIdentity = StructuralFingerprint.ofValue bound
         let hirIdentity = Hir.value hir |> Hir.fingerprint
         let hirText = Hir.dump hir
@@ -87,7 +87,7 @@ type BackendTests() =
         Assert.Equal(mirText, Pipeline.dump ready)
         Assert.Equal(mirIdentity, Pipeline.verifiedFingerprint ready)
         Assert.Equal(mirIdentity, finish () |> Pipeline.verifiedFingerprint)
-        let actual = Backend.emitVerifiedInspectedObject planned |> Helpers.get
+        let actual = Backend.emitVerifiedInspectedObject false planned |> Helpers.get
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
         Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
@@ -97,7 +97,7 @@ type BackendTests() =
             finish ()
             |> Abi.planVerified Helpers.target
             |> Helpers.get
-            |> Backend.emitVerifiedInspectedObject
+            |> Backend.emitVerifiedInspectedObject false
             |> Helpers.get
 
         Assert.Equal(expected.Inspection.Value.RawLlvmText, repeated.Inspection.Value.RawLlvmText)
@@ -213,9 +213,9 @@ type BackendTests() =
 
         Assert.Equal(raw, Abi.value verified)
         Assert.True(Abi.verify raw)
-        Assert.Equal(Backend.render raw |> Helpers.get, Backend.renderVerified verified |> Helpers.get)
+        Assert.Equal(Backend.render raw |> Helpers.get, Backend.renderVerified false verified |> Helpers.get)
         let expected = Backend.emitInspectedObject raw |> Helpers.get
-        let actual = Backend.emitVerifiedInspectedObject verified |> Helpers.get
+        let actual = Backend.emitVerifiedInspectedObject false verified |> Helpers.get
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
         Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
         Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
@@ -239,7 +239,7 @@ type BackendTests() =
             Backend.emitInspectedObjectWithAsyncAbiAnchors required raw |> Helpers.get
 
         let actual =
-            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors required verified
+            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors false required verified
             |> Helpers.get
 
         Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
@@ -251,7 +251,7 @@ type BackendTests() =
             |> Helpers.get
 
         let actualLibrary =
-            Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors Map.empty provided required verified
+            Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors false Map.empty provided required verified
             |> Helpers.get
 
         Assert.Equal(expectedLibrary.Inspection.Value.RawLlvmText, actualLibrary.Inspection.Value.RawLlvmText)
@@ -260,7 +260,7 @@ type BackendTests() =
         let expectedMismatch = Backend.emitInspectedObjectWithAsyncAbiAnchors mismatch raw
 
         let actualMismatch =
-            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors mismatch verified
+            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors false mismatch verified
 
         Assert.Equal(expectedMismatch, actualMismatch)
 

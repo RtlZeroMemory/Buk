@@ -10,7 +10,8 @@
 // Every flag has one arity across all commands, so tokens are classified before the command
 // is known. The command is then the longest table path that prefixes the positionals (so
 // `numeric-policy verify-inputs` wins over `numeric-policy <root>`). Parsing performs no IO
-// and names no compiler operation; Program owns dispatch and exit codes.
+// and names no compiler operation; Program owns dispatch and exit codes. resolvePaths names
+// the path-valued arguments, which Program makes absolute against the request directory.
 namespace Buk.Compiler
 
 open Microsoft.FSharp.Reflection
@@ -285,6 +286,43 @@ module CommandLine =
                       Switches = switches }
                     : Invocation
                 )
+
+    // Path-valued options; every other option names a member, module, dependency, triple,
+    // profile or format and is never a path.
+    let private pathOptions =
+        [ Flag.Out; Flag.BuildOut; Flag.Report; Flag.EditSource ]
+        |> List.map spelling
+        |> set
+
+    // The positionals of `invocation` that are paths: each command's manifest, root or input;
+    // both manifests of `explain api`; never `authority grant`'s package names, `facts`' or
+    // `explain`'s subject, nor `numeric-policy verify-inputs`' report, whose text as written is
+    // the report's capacity key (its reader resolves it).
+    let private pathPositionals (invocation: Invocation) =
+        let count = List.length invocation.Positionals
+
+        match invocation.Path, invocation.Positionals with
+        | [ "explain" ], [ "api"; _; _ ] -> set [ 1; 2 ]
+        | [ "explain" ], _
+        | [ "facts" ], _ -> set [ count - 1 ]
+        | [ "authority"; "grant" ], _
+        | [ "numeric-policy"; "verify-inputs" ], _ -> set [ 0 ]
+        | [ "cache"; "clean" ], _
+        | [ "help" ], _ -> Set.empty
+        | _ -> set [ 0 .. count - 1 ]
+
+    /// The invocation with its path arguments passed through `resolve` (the request's
+    /// directory join, BuildRequest.resolvePath); every other argument is unchanged.
+    let resolvePaths (resolve: string -> string) (invocation: Invocation) =
+        let paths = pathPositionals invocation
+
+        { invocation with
+            Positionals =
+                invocation.Positionals
+                |> List.mapi (fun index value -> if paths.Contains index then resolve value else value)
+            Options =
+                invocation.Options
+                |> Map.map (fun flag value -> if pathOptions.Contains flag then resolve value else value) }
 
     /// Parses `arguments` against the command table.
     let parse (arguments: string array) =

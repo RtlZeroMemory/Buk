@@ -307,7 +307,7 @@ type ToolchainFileLeaseTests() =
                 for argument in [ "/c"; "mklink"; "/J"; junction; directory ] do
                     start.ArgumentList.Add argument
 
-                Assert.Equal(0, (ChildProcess.run start).ExitCode)
+                Assert.Equal(0, (ChildProcess.run (BuildRequest.ofProcess ()) start).ExitCode)
 
             settle ()
             pointTo first

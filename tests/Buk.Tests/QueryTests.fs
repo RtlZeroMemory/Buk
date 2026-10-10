@@ -124,7 +124,7 @@ type QueryTests() =
             let fresh =
                 PackageCompilation.sessionFromSnapshot
                     LibraryCompilationMemo.shared
-                    CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     (QueryExecutor(limits))
                     snapshot
 
@@ -162,7 +162,7 @@ type QueryTests() =
         let rejectedFresh =
             PackageCompilation.sessionFromSnapshot
                 LibraryCompilationMemo.shared
-                CancellationToken.None
+                (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 rejectedSnapshot
 
@@ -235,7 +235,7 @@ type QueryTests() =
         let fresh =
             PackageCompilation.sessionFromSnapshot
                 LibraryCompilationMemo.shared
-                CancellationToken.None
+                (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 edited
 

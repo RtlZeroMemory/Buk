@@ -325,7 +325,8 @@ module internal LibraryCacheKey =
                     create directory path encode |> Result.bind (fun () -> read path))
 
     /// The key in the configured directory.
-    let obtain request = directory request |> Result.bind obtainIn
+    let obtain request =
+        directory request |> Result.bind obtainIn
 
     /// Deletes the key in directory, if any. The next build generates a new key.
     let rotateIn directory =

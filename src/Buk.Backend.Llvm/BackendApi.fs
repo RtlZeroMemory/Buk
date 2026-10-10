@@ -15,7 +15,9 @@ module Backend =
     // (BUK_LLVM_VERIFY_EACH=1) from its request. Raw supplied plans are test inputs and run
     // without per-pass verification.
     let renderVerified verifyEachPass unit = LlvmModule.render verifyEachPass unit
-    let emitVerifiedObject verifyEachPass unit = LlvmModule.emitObject verifyEachPass unit
+
+    let emitVerifiedObject verifyEachPass unit =
+        LlvmModule.emitObject verifyEachPass unit
 
     let emitVerifiedInspectedObject verifyEachPass unit =
         LlvmModule.emitInspectedObject verifyEachPass unit

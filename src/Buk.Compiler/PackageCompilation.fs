@@ -1110,7 +1110,7 @@ module internal PackageCompilation =
                                 loadDependencyClosure dependencies
                                 |> Result.bind (
                                     compileDependentLibrary
-                                        (LibraryCompilationMemo.wireMemo memo)
+                                        (LibraryCompilationMemo.wireMemo memo work.Request)
                                         work
                                         root
                                         authorities
@@ -1191,7 +1191,13 @@ module internal PackageCompilation =
     /// libraries compile (or replay from `libraries`), load with their closure, the package's
     /// imports select their declarations, and the result is prepared for binding. A session given
     /// this provider (the semantic services) binds exactly as a build does.
-    let consumerImports libraries (request: BuildRequest) limits (queries: QueryExecutor) (snapshot: WorkspaceSnapshot) =
+    let consumerImports
+        libraries
+        (request: BuildRequest)
+        limits
+        (queries: QueryExecutor)
+        (snapshot: WorkspaceSnapshot)
+        =
         let work = compilationWork request limits
 
         let staging =

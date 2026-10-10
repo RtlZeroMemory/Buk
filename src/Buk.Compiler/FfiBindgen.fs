@@ -430,8 +430,7 @@ module FfiBindgen =
                 File.Delete temporary
 
     let grantResolvedAuthorityFor (request: BuildRequest) (selected: Set<string>) (root: WorkspaceSnapshot) =
-        let scope, requested =
-            requestedScope request.Cancellation root (graphPackages root)
+        let scope, requested = requestedScope request.Cancellation root (graphPackages root)
 
         let available = requested |> List.map _.Package |> Set.ofList
         let unknown = Set.difference selected available
@@ -627,14 +626,13 @@ module FfiBindgen =
             |> List.tryFind (fun package ->
                 package.Package = snapshot.Manifest.Name && package.Identity = row.Identity))
 
-    let private authenticateResolvedGrant request root snapshot =
+    let private authenticateResolvedGrant (request: BuildRequest) root snapshot =
         let packages = graphPackages root
         // Live callers must supply a member of this exact immutable loaded graph. Captured
         // callers below already iterate those members; a foreign/stale snapshot cannot borrow
         // a current row merely because its path and package name match.
         if packages |> List.exists (fun current -> obj.ReferenceEquals(current, snapshot)) then
-            let scope, requested =
-                requestedScope System.Threading.CancellationToken.None root packages
+            let scope, requested = requestedScope request.Cancellation root packages
 
             validGrant request root scope requested
             |> Result.toOption
@@ -890,11 +888,10 @@ module FfiBindgen =
 
         requests, granted, grantPath root, grantExists, grantFailure
 
-    let private authorityRequests request root =
+    let private authorityRequests (request: BuildRequest) root =
         let packages = graphPackages root
 
-        let scope, requested =
-            requestedScope System.Threading.CancellationToken.None root packages
+        let scope, requested = requestedScope request.Cancellation root packages
 
         let result = validGrant request root scope requested
         let grant = Result.toOption result
@@ -903,7 +900,7 @@ module FfiBindgen =
             root
             packages
             grant
-            (resolvedAuthorities System.Threading.CancellationToken.None packages grant (receiptAuthorizes request))
+            (resolvedAuthorities request.Cancellation packages grant (receiptAuthorizes request))
             (File.Exists(grantPath root))
             (match result with
              | Error reason -> Some reason
@@ -1440,7 +1437,13 @@ module FfiBindgen =
                         Error $"bindgen rejected Clang facts: {problem.Message}"))
 
     let generateConfigured configuration headerPath moduleName nativeDependency outputPath =
-        generateConfiguredFor (BuildRequest.ofProcess ()) configuration headerPath moduleName nativeDependency outputPath
+        generateConfiguredFor
+            (BuildRequest.ofProcess ())
+            configuration
+            headerPath
+            moduleName
+            nativeDependency
+            outputPath
 
     let generateFor request headerPath moduleName nativeDependency outputPath =
         let configuration: BindgenConfiguration =

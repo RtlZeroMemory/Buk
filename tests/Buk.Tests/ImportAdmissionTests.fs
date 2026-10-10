@@ -425,7 +425,7 @@ type ImportAdmissionTests() =
             Assert.Equal(1L, run required |> snd)
 
             Assert.True(
-                LibraryCompilationMemo.wireMemo (LibraryCompilationMemo.create 0)
+                LibraryCompilationMemo.wireMemo (LibraryCompilationMemo.create 0) (BuildRequest.ofProcess ())
                 |> Option.isNone
             )
 
@@ -439,7 +439,7 @@ type ImportAdmissionTests() =
 
             let request () =
                 let work =
-                    CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+                    CompilationHost.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
 
                 LibraryCompilationMemo.attachAdmissions memo work
 
@@ -555,7 +555,7 @@ type ImportAdmissionTests() =
             File.Delete path
 
             let missing =
-                CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+                CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
             LibraryCompilationMemo.attachAdmissions memo missing
 
@@ -572,7 +572,7 @@ type ImportAdmissionTests() =
 
                 let request () =
                     let work =
-                        CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+                        CompilationHost.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
 
                     LibraryCompilationMemo.attachAdmissions memo work
 
@@ -597,7 +597,7 @@ type ImportAdmissionTests() =
 
             let request () =
                 let work =
-                    CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+                    CompilationHost.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
 
                 LibraryCompilationMemo.attachAdmissions memo work
 
@@ -610,12 +610,20 @@ type ImportAdmissionTests() =
             let second, queries = request ()
 
             if Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1" then
-                Assert.True(LibraryCompilationMemo.wireMemo memo |> Option.isNone)
+                Assert.True(
+                    LibraryCompilationMemo.wireMemo memo (BuildRequest.ofProcess ())
+                    |> Option.isNone
+                )
+
                 Assert.NotSame(Projection.admission first, Projection.admission second)
                 Assert.Equal(1L, ImportAdmissionFixture.misses queries)
                 Assert.Equal(0L, ImportAdmissionFixture.sharedHits queries)
             else
-                Assert.True(LibraryCompilationMemo.wireMemo memo |> Option.isSome)
+                Assert.True(
+                    LibraryCompilationMemo.wireMemo memo (BuildRequest.ofProcess ())
+                    |> Option.isSome
+                )
+
                 Assert.Same(Projection.admission first, Projection.admission second)
                 Assert.Equal(0L, ImportAdmissionFixture.misses queries)
                 Assert.Equal(1L, ImportAdmissionFixture.sharedHits queries))
@@ -1651,7 +1659,7 @@ type ImportAdmissionTests() =
         |> ignore
 
         // Independent sizes of every distinct (package, target) bundle the session admits.
-        let linker = CompilationHost.findLinker () |> Option.get
+        let linker = CompilationHost.findLinker (BuildRequest.ofProcess ()) |> Option.get
         let toolchain = CompilationHost.toolchainIdentity linker
         let staging = Path.Combine(root, "expected")
 
@@ -1674,7 +1682,7 @@ type ImportAdmissionTests() =
                       Directory.CreateDirectory output |> ignore
 
                       let work =
-                          CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+                          CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
                       let _, _, compile, _ =
                           PackageCompilation.libraryCompiler (LibraryCompilationMemo.create 0) work snapshot output
@@ -1714,7 +1722,7 @@ type ImportAdmissionTests() =
                 |> Helpers.get
 
             let work =
-                { CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true with
+                { CompilationHost.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true with
                     BoundAggregateWork = aggregate }
 
             let output = Path.Combine(root, "replay", Guid.NewGuid().ToString("N"))
@@ -1754,12 +1762,14 @@ type ImportAdmissionTests() =
         let target = Target.admittedHost () |> Helpers.get
 
         let toolchain =
-            CompilationHost.findLinker () |> Option.get |> CompilationHost.toolchainIdentity
+            CompilationHost.findLinker (BuildRequest.ofProcess ())
+            |> Option.get
+            |> CompilationHost.toolchainIdentity
 
         let memo = LibraryCompilationMemo.create 8
 
         let work =
-            { CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults with
+            { CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults with
                 BoundAggregateWork = true }
 
         let compileTrusted work manifest output =
@@ -1785,7 +1795,7 @@ type ImportAdmissionTests() =
         Assert.Equal(admitted, ImportAdmission.count work.Imports)
 
         let fresh =
-            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         match compileTrusted fresh ungranted "ungranted-fresh-out" with
         | Error(PackageDiagnostics([ source ], [ diagnostic ])) ->

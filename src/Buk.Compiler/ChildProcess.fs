@@ -44,7 +44,10 @@ module internal ChildProcess =
         else
             File.Exists path
             && (File.GetUnixFileMode path
-                &&& (UnixFileMode.UserExecute ||| UnixFileMode.GroupExecute ||| UnixFileMode.OtherExecute)) <> UnixFileMode.None
+                &&& (UnixFileMode.UserExecute
+                     ||| UnixFileMode.GroupExecute
+                     ||| UnixFileMode.OtherExecute))
+               <> UnixFileMode.None
 
     let private candidates (request: BuildRequest) (name: string) =
         let entries =
