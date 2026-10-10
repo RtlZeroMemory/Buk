@@ -950,6 +950,7 @@ type BackendTests() =
 
             let plan =
                 LinkPlan.createManyWithNative
+                    ToolchainFileLease.identity
                     resolved
                     target
                     linker
@@ -961,13 +962,16 @@ type BackendTests() =
                 |> Helpers.get
 
             Assert.Equal<string list>([ library; library; "/wholearchive:" + library ], plan.Arguments |> List.skip 8)
-            Assert.True(LinkPlan.verify resolved plan |> Result.isOk)
+            Assert.True(LinkPlan.verify ToolchainFileLease.identity resolved plan |> Result.isOk)
             let linkerHash = plan.LinkerIdentity |> Option.get |> ContentHash.value
 
             Assert.True(LinkPlan.matchesToolchainIdentity (Abi.toolchainIdentity linkerHash) plan)
             Assert.False(LinkPlan.matchesToolchainIdentity (Abi.toolchainIdentity (String.replicate 64 "0")) plan)
 
-            Assert.True(LinkPlan.verify resolved { plan with SdkLibraries = [] } |> Result.isError)
+            Assert.True(
+                LinkPlan.verify ToolchainFileLease.identity resolved { plan with SdkLibraries = [] }
+                |> Result.isError
+            )
 
             let wrong =
                 { occurrence with
@@ -975,6 +979,7 @@ type BackendTests() =
 
             Assert.True(
                 LinkPlan.verify
+                    ToolchainFileLease.identity
                     resolved
                     { plan with
                         SdkLibraries = [ wrong; occurrence; occurrence ] }
@@ -982,10 +987,10 @@ type BackendTests() =
             )
 
             File.WriteAllBytes(library, [| 3uy |])
-            Assert.True(LinkPlan.verify resolved plan |> Result.isError)
+            Assert.True(LinkPlan.verify ToolchainFileLease.identity resolved plan |> Result.isError)
 
             File.WriteAllBytes(linker, [| 2uy |])
-            Assert.True(LinkPlan.verify resolved plan |> Result.isError)
+            Assert.True(LinkPlan.verify ToolchainFileLease.identity resolved plan |> Result.isError)
         finally
             Directory.Delete(root, true)
 
@@ -1010,6 +1015,7 @@ type BackendTests() =
 
         let plan =
             LinkPlan.createManyWithNative
+                ToolchainFileLease.identity
                 resolved
                 target
                 (Path.Combine(root, "clang"))

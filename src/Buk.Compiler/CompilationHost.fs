@@ -6,7 +6,8 @@
 // Why and how:
 // Keeps fresh QueryExecutor work and process-scoped signer/trust lifetimes separate; maps domain failures at host boundaries.
 // Opt-in measurement reuses that work executor so native/package spans share one accounting owner.
-// Native discovery observes current paths; one bounded live-file lease amortizes linker hashing without weakening prelaunch checks.
+// Native discovery observes current paths (Linux `which` once per PATH value); every toolchain and link-input
+// identity comes from ToolchainFileLease (LK1), and a link holds its files' read-share handles until it ends.
 namespace Buk.Compiler
 
 open System
@@ -16,8 +17,6 @@ open System.IO
 open System.IO.Compression
 open System.Text
 open System.Text.Json
-open System.Runtime.InteropServices
-open Microsoft.Win32.SafeHandles
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
@@ -149,163 +148,39 @@ module internal CompilationHost =
             | :? NotSupportedException
             | :? PathTooLongException -> None)
 
+    // `which` runs once per PATH value in a process; Windows resolves the fixed name directly.
+    let private linuxLinkers =
+        Collections.Concurrent.ConcurrentDictionary<string, string option>(StringComparer.Ordinal)
+
     let private discoverLinker () =
         if OperatingSystem.IsWindows() then
             findWindowsLinker (Directory.GetCurrentDirectory()) (Environment.GetEnvironmentVariable "PATH")
         else
-            let located = ChildProcess.run (ProcessStartInfo("which", "clang"))
+            let searchPath =
+                Environment.GetEnvironmentVariable "PATH"
+                |> Option.ofObj
+                |> Option.defaultValue ""
 
-            if located.ExitCode = 0 then
-                located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
-                |> Array.tryHead
-            else
-                None
+            linuxLinkers.GetOrAdd(
+                searchPath,
+                fun _ ->
+                    let located = ChildProcess.run (ProcessStartInfo("which", "clang"))
+
+                    if located.ExitCode = 0 then
+                        located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+                        |> Array.tryHead
+                    else
+                        None
+            )
 
     let findLinker () = discoverLinker ()
 
+    // The one toolchain identity route: the linker's leased SHA-256 (LK1).
     let toolchainIdentity linker =
-        // Native requests repeatedly fingerprint the linker. Stream its bytes so
-        // each request does not allocate a linker-sized object on the managed heap.
-        use linkerStream = File.OpenRead linker
-
-        let linkerHash = ContentHash.ofStream linkerStream |> ContentHash.value
-
-        Abi.toolchainIdentity linkerHash
+        ToolchainFileLease.identity linker |> ContentHash.value |> Abi.toolchainIdentity
 
     let toolchainObservation linker =
         ToolchainObservation.create (toolchainIdentity linker)
-
-    [<Struct; StructLayout(LayoutKind.Sequential)>]
-    type private FileIdentity =
-        { Volume: uint64
-          Low: uint64
-          High: uint64 }
-
-    [<DllImport("kernel32.dll", SetLastError = true)>]
-    extern bool private GetFileInformationByHandleEx(
-        SafeFileHandle handle,
-        int informationClass,
-        FileIdentity& information,
-        uint32 size
-    )
-
-    [<DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)>]
-    extern uint32 private GetFinalPathNameByHandleW(SafeFileHandle handle, StringBuilder path, uint32 size, uint32 flags)
-
-    let private localFileIdentity linker (stream: FileStream) =
-        if not (OperatingSystem.IsWindows()) then
-            None
-        else
-            let supplied = Path.GetFullPath linker
-
-            let supplied =
-                if supplied.StartsWith("\\\\?\\", StringComparison.Ordinal) then
-                    supplied.Substring 4
-                else
-                    supplied
-
-            let path = StringBuilder(512)
-
-            let length =
-                GetFinalPathNameByHandleW(stream.SafeFileHandle, path, uint32 path.Capacity, 0u)
-
-            let name = path.ToString()
-            // Qualify local fixed drives only; unknown/remote providers hash freshly.
-            // File ids identify the file, not its alternate data streams.
-            if
-                supplied.IndexOf(':', 2) >= 0
-                || length = 0u
-                || length >= uint32 path.Capacity
-                || not (name.StartsWith("\\\\?\\", StringComparison.Ordinal))
-                || name.Length < 7
-                || name[5] <> ':'
-                || name.IndexOf(':', 6) >= 0
-            then
-                None
-            elif DriveInfo(Path.GetPathRoot(name.Substring 4)).DriveType <> DriveType.Fixed then
-                None
-            else
-                let mutable identity = Unchecked.defaultof<FileIdentity>
-                // FILE_ID_INFO: volume serial followed by a 128-bit file id.
-                if
-                    GetFileInformationByHandleEx(stream.SafeFileHandle, 18, &identity, 24u)
-                    && (identity.Low <> 0UL || identity.High <> 0UL)
-                then
-                    Some identity
-                else
-                    None
-
-    // A one-second absolute lease amortizes concurrent host requests. FileShare.Read
-    // prevents byte mutation while the retained handle lives. A fresh handle/file-id
-    // comparison observes PATH and junction changes; timestamps are never evidence.
-    // Idle pins expire too, so a long-lived host does not prevent toolchain upgrades.
-    type PinnedToolchainFingerprints() =
-        let gate = obj ()
-        let mutable retained: (FileIdentity * FileStream * string * int64) option = None
-        let mutable disposed = false
-        let mutable computations = 0
-
-        let release () =
-            retained |> Option.iter (fun (_, stream, _, _) -> stream.Dispose())
-            retained <- None
-
-        let expire () =
-            match retained with
-            | Some(_, _, _, started) when Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds 1.0 -> release ()
-            | _ -> ()
-
-        let timer = new Threading.Timer((fun _ -> lock gate expire), null, 100, 100)
-
-        member _.Identity linker =
-            let stream = File.OpenRead linker
-            let mutable transferred = false
-
-            try
-                // Probe this private live handle outside the gate: a slow provider
-                // must not prevent the timer from releasing an unrelated idle pin.
-                let identity = localFileIdentity linker stream
-
-                lock gate (fun () ->
-                    if disposed then
-                        raise (ObjectDisposedException "PinnedToolchainFingerprints")
-
-                    expire ()
-
-                    match identity, retained with
-                    | Some current, Some(previous, _, value, _) when current = previous -> value
-                    | _ ->
-                        release ()
-
-                        let value =
-                            ContentHash.ofStream stream |> ContentHash.value |> Abi.toolchainIdentity
-
-                        computations <- computations + 1
-
-                        match identity with
-                        | Some current ->
-                            retained <- Some(current, stream, value, Stopwatch.GetTimestamp())
-                            transferred <- true
-                        | None -> ()
-
-                        value)
-            finally
-                if not transferred then
-                    stream.Dispose()
-
-        member _.DigestComputations = lock gate (fun () -> computations)
-        member _.Release() = lock gate release
-
-        interface IDisposable with
-            member _.Dispose() =
-                timer.Dispose()
-
-                lock gate (fun () ->
-                    disposed <- true
-                    release ())
-
-    let private hostFingerprints = new PinnedToolchainFingerprints()
-
-    let hostToolchainIdentity linker = hostFingerprints.Identity linker
 
     let dependencyTarget target hash dependency =
         if not (Target.isAdmitted target) then
@@ -353,7 +228,7 @@ module internal CompilationHost =
                 loaderProfile
                 target
                 linker
-                (hostToolchainIdentity linker)
+                (toolchainIdentity linker)
 
     // UserDiagnostics carry file ids, not text, and a request root's file ids name its member
     // files. Presentation re-resolves them through the same host loader route; an empty list
@@ -361,7 +236,7 @@ module internal CompilationHost =
     let rootDiagnosticSource manifestPath : DiagnosticSource list =
         match Target.admittedHost (), findLinker () with
         | Ok target, Some linker ->
-            Loader.load manifestPath target "release" (hostToolchainIdentity linker)
+            Loader.load manifestPath target "release" (toolchainIdentity linker)
             |> Result.map (fun snapshot -> Diagnostics.packageSources snapshot.Sources)
             |> Result.defaultValue []
         | _ -> []
@@ -493,7 +368,8 @@ module internal CompilationHost =
         else
             []
 
-    let private resolvedSdkLibraries captureHashes (target: TargetIdentity) inputs order =
+    // `identity` is the lease reader when hashes are captured (plan creation), None at verification.
+    let private resolvedSdkLibraries (identity: (string -> ContentHash) option) (target: TargetIdentity) inputs order =
         let byId =
             inputs
             |> List.map (fun (input: NativeLinkInput) -> input.Id, input)
@@ -521,11 +397,7 @@ module internal CompilationHost =
                         | SystemLibrary, None, Some name when target.Triple <> "x86_64-unknown-linux-gnu" ->
                             let path = sdkLibraryPath name
 
-                            let identity =
-                                if captureHashes then
-                                    path |> Option.map (File.ReadAllBytes >> ContentHash.ofBytes)
-                                else
-                                    None
+                            let identity = identity |> Option.bind (fun identity -> path |> Option.map identity)
 
                             libraries.Add
                                 { InputId = id
@@ -538,7 +410,9 @@ module internal CompilationHost =
 
         List.ofSeq libraries
 
+    // `identity` is the ToolchainFileLease reader of this link: a held scope's in a build.
     let createLinkPlanManyWithNativeAccounted
+        (identity: string -> ContentHash)
         (queries: QueryExecutor option)
         (observation: ToolchainObservation option)
         target
@@ -560,19 +434,18 @@ module internal CompilationHost =
         let system =
             run "link-system-discover" (fun () -> resolvedSystemLibraries target linker)
 
-        let hashes =
-            run "link-system-hash" (fun () -> system |> List.map (File.ReadAllBytes >> ContentHash.ofBytes))
+        let hashes = run "link-system-hash" (fun () -> system |> List.map identity)
 
         LinkPlan.canonicalRuntimePlan runtime
         |> Result.bind (fun runtime ->
             let sdk =
-                run "link-sdk-discover" (fun () -> resolvedSdkLibraries true target inputs order)
+                run "link-sdk-discover" (fun () -> resolvedSdkLibraries (Some identity) target inputs order)
 
             run "link-plan-create" (fun () ->
                 let create =
                     match observation with
                     | Some observed -> LinkPlan.createManyWithNativeForToolchain observed
-                    | None -> LinkPlan.createManyWithNative
+                    | None -> LinkPlan.createManyWithNative identity
 
                 create
                     { SystemLibraryPaths = system
@@ -587,7 +460,17 @@ module internal CompilationHost =
                     runtime))
 
     let createLinkPlanManyWithNative target linker objects output inputs order runtime =
-        createLinkPlanManyWithNativeAccounted None None target linker objects output inputs order runtime
+        createLinkPlanManyWithNativeAccounted
+            ToolchainFileLease.identity
+            None
+            None
+            target
+            linker
+            objects
+            output
+            inputs
+            order
+            runtime
 
     let createLinkPlanMany target linker objects output =
         createLinkPlanManyWithNative target linker objects output [] [] { Payloads = [] }
@@ -596,20 +479,24 @@ module internal CompilationHost =
     let createLinkPlan target linker objectPath output =
         createLinkPlanMany target linker [ objectPath ] output
 
-    let verifyLinkPlan (plan: LinkPlan) =
+    let private verifyLinkPlanWith identity (plan: LinkPlan) =
         // Rediscover selected paths at verification, but do not hash eagerly: the
         // lower admission checks bytes at their original first-error position.
         let system = resolvedSystemLibraries plan.Target plan.LinkerPath
-        let sdk = resolvedSdkLibraries false plan.Target plan.NativeInputs plan.NativeOrder
+        let sdk = resolvedSdkLibraries None plan.Target plan.NativeInputs plan.NativeOrder
 
         LinkPlan.verify
+            identity
             { SystemLibraryPaths = system
               SystemLibraryHashes = plan.SystemLibraryHashes
               SdkLibraries = sdk }
             plan
 
-    let verifyLinkPlanForToolchain expectedToolchainIdentity plan =
-        verifyLinkPlan plan
+    let verifyLinkPlan plan =
+        verifyLinkPlanWith ToolchainFileLease.identity plan
+
+    let verifyLinkPlanForToolchain identity expectedToolchainIdentity plan =
+        verifyLinkPlanWith identity plan
         |> Result.bind (fun verified ->
             let actual = LinkPlan.value verified
 

@@ -4,7 +4,9 @@
 // Builds arguments from resolved host observations and checks file identities before launch.
 // Why and how:
 // Discovery remains in the host. Verification preserves first-error order and retains
-// file freshness checks; only this signature-hidden owner constructs the token.
+// file freshness checks; only this signature-hidden owner constructs the token. File
+// identities come from the host's `identity` reader (its toolchain file lease, decision LK1);
+// this owner never reads file bytes itself.
 namespace Buk.Codegen
 
 open System
@@ -219,14 +221,19 @@ module LinkPlan =
                   SdkLibraries = resolved.SdkLibraries
                   Arguments = arguments }))
 
-    let createManyWithNative resolved target linkerPath objects output inputs order runtime =
+    let createManyWithNative
+        (identity: string -> ContentHash)
+        resolved
+        target
+        linkerPath
+        objects
+        output
+        inputs
+        order
+        runtime
+        =
         createManyWithNativeCore
-            (fun path ->
-                if File.Exists path then
-                    use linker = File.OpenRead path
-                    Some(ContentHash.ofStream linker)
-                else
-                    None)
+            (fun path -> if File.Exists path then Some(identity path) else None)
             resolved
             target
             linkerPath
@@ -260,7 +267,7 @@ module LinkPlan =
             order
             runtime
 
-    let verify (resolved: ResolvedLinkInputs) (plan: LinkPlan) =
+    let verify (identity: string -> ContentHash) (resolved: ResolvedLinkInputs) (plan: LinkPlan) =
         let linkerName = Path.GetFileName plan.LinkerPath
 
         let systemLibraries = resolved.SystemLibraryPaths
@@ -308,11 +315,7 @@ module LinkPlan =
             Error $"LNK003 target requires {plan.Target.LinkerKind}"
         elif not (File.Exists plan.LinkerPath) || plan.LinkerIdentity.IsNone then
             Error "LNK004 linker does not exist"
-        elif
-            plan.LinkerIdentity
-            <> (use linker = File.OpenRead plan.LinkerPath
-                Some(ContentHash.ofStream linker))
-        then
+        elif plan.LinkerIdentity <> Some(identity plan.LinkerPath) then
             Error "LNK012 linker identity changed"
         elif plan.ObjectPaths.IsEmpty || plan.ObjectPaths |> List.exists (File.Exists >> not) then
             Error "LNK005 object file does not exist"
@@ -322,9 +325,7 @@ module LinkPlan =
             plan.NativeInputs
             |> List.exists (fun input ->
                 match input.Path with
-                | Some path ->
-                    not (File.Exists path)
-                    || (File.ReadAllBytes path |> ContentHash.ofBytes) <> input.Identity
+                | Some path -> not (File.Exists path) || identity path <> input.Identity
                 | None ->
                     input.Kind <> SystemLibrary
                     || input.SdkName |> Option.exists (Loader.isValidSdkName >> not)
@@ -342,9 +343,7 @@ module LinkPlan =
             plan.SdkLibraries
             |> List.exists (fun library ->
                 match library.Path, library.Identity with
-                | Some path, Some expected ->
-                    not (File.Exists path)
-                    || (File.ReadAllBytes path |> ContentHash.ofBytes) <> expected
+                | Some path, Some expected -> not (File.Exists path) || identity path <> expected
                 | _ -> true)
         then
             Error "LNK011 native input identity changed"
@@ -354,8 +353,7 @@ module LinkPlan =
                 Loader.normalizeRuntimeDestination payload.Destination <> Ok payload.Destination
                 || not (Loader.isValidSdkName payload.Loader)
                 || not (File.Exists payload.SourcePath)
-                || (File.ReadAllBytes payload.SourcePath |> ContentHash.ofBytes)
-                   <> payload.Identity)
+                || identity payload.SourcePath <> payload.Identity)
         then
             Error "LNK012 invalid runtime package plan"
         elif runtimeDestinationsAreDisjoint plan then
@@ -374,7 +372,7 @@ module LinkPlan =
             Error "LNK007 System import library does not exist"
         elif
             List.zip plan.SystemLibraryPaths plan.SystemLibraryHashes
-            |> List.exists (fun (path, expected) -> File.ReadAllBytes path |> ContentHash.ofBytes <> expected)
+            |> List.exists (fun (path, expected) -> identity path <> expected)
         then
             Error "LNK008 System import library identity changed"
         else

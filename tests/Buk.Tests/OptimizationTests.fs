@@ -33,130 +33,6 @@ module internal OptimizationProfiles =
 type OptimizationTests() =
 
     [<Fact>]
-    member _.``pinned host digest shares immutable bytes and releases idle locks``() =
-        if OperatingSystem.IsWindows() then
-            let root = Helpers.testArtifactRoot "compiler-pinned-toolchain"
-            let linker = Path.Combine(root, "lld-link.exe")
-            File.WriteAllBytes(linker, [| 1uy |])
-            use fingerprints = new CompilationHost.PinnedToolchainFingerprints()
-            let expected = CompilationHost.toolchainIdentity linker
-            let stamp = File.GetLastWriteTimeUtc linker
-
-            let requests =
-                [| for _ in 1..8 -> Threading.Tasks.Task.Run(fun () -> fingerprints.Identity linker) |]
-
-            for request in requests do
-                Assert.Equal(expected, request.Result)
-
-            Assert.Equal(1, fingerprints.DigestComputations)
-
-            Assert.Throws<IOException>(fun () -> File.WriteAllBytes(linker, [| 2uy |]))
-            |> ignore
-
-            Assert.Throws<IOException>(fun () -> File.Delete linker) |> ignore
-
-            Assert.Throws<IOException>(fun () -> File.Move(linker, linker + ".moved"))
-            |> ignore
-
-            fingerprints.Release()
-            File.WriteAllBytes(linker, [| 2uy |])
-            File.SetLastWriteTimeUtc(linker, stamp)
-            Assert.NotEqual<string>(expected, fingerprints.Identity linker)
-            Assert.Equal(2, fingerprints.DigestComputations)
-            // No lookup renews the lease. Its timer also releases an idle host, one timer
-            // period after the one-second lease ends; a loaded thread pool may run that
-            // period late, so the write is retried within a generous bound.
-            let deadline = Stopwatch.StartNew()
-
-            let rec writeAfterRelease () =
-                try
-                    File.WriteAllBytes(linker, [| 3uy |])
-                with :? IOException when deadline.Elapsed < TimeSpan.FromSeconds 30.0 ->
-                    Threading.Thread.Sleep 50
-                    writeAfterRelease ()
-
-            writeAfterRelease ()
-            Assert.Equal(CompilationHost.toolchainIdentity linker, fingerprints.Identity linker)
-
-    [<Fact>]
-    member _.``pinned host digest observes retargeted directory junction``() =
-        if OperatingSystem.IsWindows() then
-            let root = Helpers.testArtifactRoot "compiler-pinned-junction"
-            let first = Path.Combine(root, "first")
-            let second = Path.Combine(root, "second")
-            let junction = Path.Combine(root, "selected")
-
-            for directory, value in [ first, 1uy; second, 2uy ] do
-                Directory.CreateDirectory directory |> ignore
-                File.WriteAllBytes(Path.Combine(directory, "lld-link.exe"), [| value |])
-
-            let pointTo directory =
-                let start = ProcessStartInfo("cmd.exe")
-
-                for argument in [ "/c"; "mklink"; "/J"; junction; directory ] do
-                    start.ArgumentList.Add argument
-
-                Assert.Equal(0, (ChildProcess.run start).ExitCode)
-
-            use fingerprints = new CompilationHost.PinnedToolchainFingerprints()
-            pointTo first
-
-            try
-                let selected = Path.Combine(junction, "lld-link.exe")
-                let original = fingerprints.Identity selected
-                Directory.Delete junction
-                pointTo second
-                Assert.NotEqual<string>(original, fingerprints.Identity selected)
-                Assert.Equal(2, fingerprints.DigestComputations)
-            finally
-                Directory.Delete junction
-
-    [<Fact>]
-    member _.``pinned file identity never substitutes an alternate data stream``() =
-        if OperatingSystem.IsWindows() then
-            let root = Helpers.testArtifactRoot "compiler-pinned-stream"
-            let linker = Path.Combine(root, "lld-link.exe")
-            let alternate = linker + ":other"
-            File.WriteAllBytes(linker, [| 1uy |])
-            File.WriteAllBytes(alternate, [| 2uy |])
-            let expected = CompilationHost.toolchainIdentity alternate
-            use fingerprints = new CompilationHost.PinnedToolchainFingerprints()
-            let original = fingerprints.Identity linker
-            Assert.NotEqual<string>(original, fingerprints.Identity alternate)
-            Assert.Equal(expected, fingerprints.Identity alternate)
-            Assert.Equal(3, fingerprints.DigestComputations)
-
-    [<Fact>]
-    member _.``failed linker observations and disposal never lend or leak a pin``() =
-        let root = Helpers.testArtifactRoot "compiler-pinned-failure"
-        let first = Path.Combine(root, "first.exe")
-        let second = Path.Combine(root, "second.exe")
-        File.WriteAllBytes(first, [| 1uy |])
-        File.WriteAllBytes(second, [| 2uy |])
-        use fingerprints = new CompilationHost.PinnedToolchainFingerprints()
-        let expected = fingerprints.Identity first
-
-        Assert.Throws<FileNotFoundException>(fun () ->
-            fingerprints.Identity(Path.Combine(root, "missing.exe")) |> ignore)
-        |> ignore
-
-        if OperatingSystem.IsWindows() then
-            use writer = File.Open(second, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)
-
-            Assert.Throws<IOException>(fun () -> fingerprints.Identity second |> ignore)
-            |> ignore
-
-        Assert.Equal(expected, fingerprints.Identity first)
-        (fingerprints :> IDisposable).Dispose()
-        File.WriteAllBytes(first, [| 3uy |])
-
-        Assert.Throws<ObjectDisposedException>(fun () -> fingerprints.Identity first |> ignore)
-        |> ignore
-
-        File.WriteAllBytes(first, [| 4uy |])
-        File.Delete first
-
-    [<Fact>]
     member _.``Windows linker search observes cwd PATH ordering and file changes``() =
         let root = Helpers.testArtifactRoot "compiler-linker-search"
         let first = Path.Combine(root, "first path")
@@ -176,36 +52,6 @@ type OptimizationTests() =
         Assert.Equal(Some(Path.Combine(second, "lld-link.exe")), CompilationHost.findWindowsLinker root search)
         File.Delete(Path.Combine(second, "lld-link.exe"))
         Assert.Equal(None, CompilationHost.findWindowsLinker root search)
-
-    [<Fact>]
-    member _.``link plan reuses captured observation and rejects same length replacement``() =
-        let root = Helpers.testArtifactRoot "compiler-linker-plan-observation"
-        let linker = Path.Combine(root, "clang")
-        let objectPath = Path.Combine(root, "main.o")
-        File.WriteAllBytes(linker, [| 1uy |])
-        File.WriteAllBytes(objectPath, [| 0uy |])
-        let observed = CompilationHost.toolchainObservation linker
-        let stamp = File.GetLastWriteTimeUtc linker
-        File.WriteAllBytes(linker, [| 2uy |])
-        File.SetLastWriteTimeUtc(linker, stamp)
-
-        let plan =
-            CompilationHost.createLinkPlanManyWithNativeAccounted
-                None
-                (Some observed)
-                (Target.resolve "x86_64-unknown-linux-gnu" |> Helpers.get)
-                linker
-                [ objectPath ]
-                (Path.Combine(root, "main"))
-                []
-                []
-                { Payloads = [] }
-            |> Helpers.get
-
-        Assert.Equal(Some(ContentHash.ofBytes [| 1uy |]), plan.LinkerIdentity)
-        Assert.Equal(Error "LNK012 linker identity changed", CompilationHost.verifyLinkPlan plan |> Result.map ignore)
-        File.WriteAllBytes(linker, [| 1uy |])
-        Assert.True(CompilationHost.verifyLinkPlan plan |> Result.isOk)
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``O2 plan verifies and emits with an explicit identity``() =
@@ -662,13 +508,19 @@ type OptimizationTests() =
                     executable
 
             match
-                CompilationHost.verifyLinkPlanForToolchain (Abi.toolchainIdentity (String.replicate 64 "0")) rawPlan
+                CompilationHost.verifyLinkPlanForToolchain
+                    ToolchainFileLease.identity
+                    (Abi.toolchainIdentity (String.replicate 64 "0"))
+                    rawPlan
             with
             | Error message -> Assert.Equal("LNK013 linker identity differs from the admitted toolchain", message)
             | Ok _ -> failwith "mismatched linker identity was admitted"
 
             let plan =
-                CompilationHost.verifyLinkPlanForToolchain sourceFree.Abi.Policy.ToolchainIdentity rawPlan
+                CompilationHost.verifyLinkPlanForToolchain
+                    ToolchainFileLease.identity
+                    sourceFree.Abi.Policy.ToolchainIdentity
+                    rawPlan
                 |> Helpers.get
                 |> LinkPlan.value
 

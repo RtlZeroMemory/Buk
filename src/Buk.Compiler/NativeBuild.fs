@@ -313,6 +313,10 @@ module internal NativeBuild =
 
                                 target)
 
+                        // One link-duration lease: every toolchain file, native input and payload the
+                        // plan observes stays open read-shared until linking and payload copies end.
+                        use linkScope = ToolchainFileLease.hold ()
+
                         let linked =
                             resolveNativePlan session.Snapshot
                             |> Result.mapError InfrastructureFailure
@@ -321,6 +325,7 @@ module internal NativeBuild =
                                     "link-plan",
                                     fun () ->
                                         CompilationHost.createLinkPlanManyWithNativeAccounted
+                                            linkScope.Identity
                                             (Some work.Queries)
                                             (Some(ToolchainObservation.create session.Snapshot.ToolchainIdentity))
                                             session.Snapshot.Target
@@ -337,6 +342,7 @@ module internal NativeBuild =
                                     "link-verify",
                                     fun () ->
                                         CompilationHost.verifyLinkPlanForToolchain
+                                            linkScope.Identity
                                             session.Snapshot.ToolchainIdentity
                                             plan
                                         |> Result.mapError InfrastructureFailure
