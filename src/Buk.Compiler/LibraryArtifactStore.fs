@@ -505,16 +505,29 @@ module internal LibraryArtifactStore =
 
     // ---- Eviction index ----------------------------------------------------------------------
 
-    // Directory enumerations of this process's stores (rebuild, compaction, clean).
-    let private scans = ref 0L
+    // Directory enumerations of this process's stores (rebuild, compaction, clean), counted per
+    // full store directory so one store's count is independent of any other store in the process.
+    let private scans =
+        Collections.Concurrent.ConcurrentDictionary<string, int64>(
+            if OperatingSystem.IsWindows() then
+                StringComparer.OrdinalIgnoreCase
+            else
+                StringComparer.Ordinal
+        )
 
-    /// How many times this process enumerated a store directory: a publish or lookup with a
-    /// valid index enumerates nothing.
-    let directoryScans () =
-        Threading.Interlocked.Read(&scans.contents)
+    let private countScan (directory: string) =
+        scans.AddOrUpdate(Path.GetFullPath directory, 1L, (fun _ count -> count + 1L))
+        |> ignore
+
+    /// How many times this process enumerated the store directory `directory`: a publish or
+    /// lookup with a valid index enumerates nothing.
+    let directoryScans (directory: string) =
+        match scans.TryGetValue(Path.GetFullPath directory) with
+        | true, count -> count
+        | false, _ -> 0L
 
     let private files store pattern =
-        Threading.Interlocked.Increment scans |> ignore
+        countScan store.Directory
 
         try
             DirectoryInfo(store.Directory).GetFiles pattern
@@ -918,7 +931,7 @@ module internal LibraryArtifactStore =
         let locks = DirectoryInfo(Path.Combine(directory, outputLocksName))
 
         if locks.Exists then
-            Threading.Interlocked.Increment scans |> ignore
+            countScan directory
 
             for file in locks.GetFiles "*.lock" do
                 if before |> Option.forall (fun limit -> file.LastWriteTimeUtc < limit) then
@@ -1308,7 +1321,7 @@ module internal LibraryArtifactStore =
             try
                 let cleaned =
                     withLock directory (fun () ->
-                        Threading.Interlocked.Increment scans |> ignore
+                        countScan directory
 
                         for file in info.GetFiles("*" + entryExtension) do
                             let length = file.Length

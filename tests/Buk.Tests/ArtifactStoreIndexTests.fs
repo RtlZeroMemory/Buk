@@ -83,7 +83,7 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
 
         // The first publication builds the index of the new store (one enumeration).
         LibraryArtifactStore.publish store (entryKey 0) (entry 0uy) |> Helpers.get
-        let scans = LibraryArtifactStore.directoryScans ()
+        let scans = LibraryArtifactStore.directoryScans directory
 
         for index in 1..50 do
             LibraryArtifactStore.publish store (entryKey index) (entry (byte index))
@@ -91,8 +91,8 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
 
             hit store (entryKey (index - 1))
 
-        // Other tests may scan their own stores concurrently; this one adds none.
-        Assert.Equal(scans, LibraryArtifactStore.directoryScans ())
+        // Scans are counted per store directory, so parallel tests on other stores cannot add one.
+        Assert.Equal(scans, LibraryArtifactStore.directoryScans directory)
         Assert.Equal(Some(storedBytes directory, 51L), LibraryArtifactStore.indexTotals store)
 
     [<Fact>]
@@ -150,10 +150,10 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
 
         let damaged (damage: unit -> unit) =
             damage ()
-            let scans = LibraryArtifactStore.directoryScans ()
+            let scans = LibraryArtifactStore.directoryScans directory
             publish ()
             // The damaged index was rebuilt from one enumeration of the entries.
-            Assert.True(LibraryArtifactStore.directoryScans () > scans)
+            Assert.True(LibraryArtifactStore.directoryScans directory > scans)
             Assert.True(storedBytes directory <= 4L * size + 1L)
 
             Assert.Equal(
@@ -286,9 +286,9 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
 
         // Once the interval elapsed, the next publication sweeps: the file enters as least recent
         // and is the first one evicted.
-        let scans = LibraryArtifactStore.directoryScans ()
+        let scans = LibraryArtifactStore.directoryScans directory
         LibraryArtifactStore.publish later (entryKey 3) (entry 3uy) |> Helpers.get
-        Assert.True(LibraryArtifactStore.directoryScans () > scans)
+        Assert.True(LibraryArtifactStore.directoryScans directory > scans)
         Assert.False(File.Exists first)
 
         Assert.Equal<string array>(
