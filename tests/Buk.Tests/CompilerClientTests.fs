@@ -131,7 +131,13 @@ module private ClientFixture =
             use writer = new Utf8JsonWriter(buffer)
             writer.WriteStartObject()
             writer.WriteString("stream", stream)
-            writer.WriteString("data", text)
+            // Ruling R46: base64 of the UTF-16LE code units, exact for unpaired surrogates.
+            let units = Array.zeroCreate<byte> (text.Length * 2)
+
+            for index in 0 .. text.Length - 1 do
+                BinaryPrimitives.WriteUInt16LittleEndian(Span(units, index * 2, 2), uint16 text[index])
+
+            writer.WriteString("data", Convert.ToBase64String units)
             writer.WriteEndObject()
 
         buffer.ToArray()
@@ -209,7 +215,14 @@ module private ClientFixture =
           Stdout: byte[]
           Stderr: byte[] }
 
-    let runProcess (file: string) (directory: string) (arguments: string list) (settings: (string * string) list) =
+    /// Runs `file`; `clear` starts it with only `settings` as its environment.
+    let runProcessWith
+        (clear: bool)
+        (file: string)
+        (directory: string)
+        (arguments: string list)
+        (settings: (string * string) list)
+        =
         let start =
             ProcessStartInfo(
                 file,
@@ -221,6 +234,9 @@ module private ClientFixture =
             )
 
         arguments |> List.iter start.ArgumentList.Add
+
+        if clear then
+            start.Environment.Clear()
 
         for name, value in settings do
             start.Environment[name] <- value
@@ -237,6 +253,8 @@ module private ClientFixture =
         { ExitCode = child.ExitCode
           Stdout = output.ToArray()
           Stderr = error.ToArray() }
+
+    let runProcess = runProcessWith false
 
     /// A temporary image: a copy of the published client beside `host` (copied as bukc-host).
     let clientBeside (hostSource: string) =
@@ -293,27 +311,57 @@ type CompilerClientTests() =
 
     [<Fact>]
     member _.``route: BUK_HOST, IL images, the host command and drive-relative arguments``() =
+        let route setting image argv =
+            ClientRoute.route setting image argv image (Hashtable())
+
         let r2r = readyToRunImage "route"
         let il = ilImage ()
         let viaHost image = Some(PipeIdentity.pipeName image)
         let build = [| "build"; "buk.toml" |]
-        Assert.Equal<string option>(viaHost r2r, ClientRoute.route None r2r build)
-        Assert.Equal<string option>(viaHost r2r, ClientRoute.route (Some "") r2r build)
-        Assert.Equal<string option>(viaHost r2r, ClientRoute.route (Some "1") r2r build)
-        Assert.Equal<string option>(None, ClientRoute.route (Some "0") r2r build)
+        Assert.Equal<string option>(viaHost r2r, route None r2r build)
+        Assert.Equal<string option>(viaHost r2r, route (Some "") r2r build)
+        Assert.Equal<string option>(viaHost r2r, route (Some "1") r2r build)
+        Assert.Equal<string option>(None, route (Some "0") r2r build)
         // An IL development build uses the host only when asked (ruling R5).
-        Assert.Equal<string option>(None, ClientRoute.route None il build)
-        Assert.Equal<string option>(None, ClientRoute.route (Some "yes") il build)
-        Assert.Equal<string option>(viaHost il, ClientRoute.route (Some "1") il build)
+        Assert.Equal<string option>(None, route None il build)
+        Assert.Equal<string option>(None, route (Some "yes") il build)
+        Assert.Equal<string option>(viaHost il, route (Some "1") il build)
         // `host` itself, and drive-relative paths a host cannot resolve (ruling R27), run one-shot.
-        Assert.Equal<string option>(None, ClientRoute.route None r2r [| "host" |])
+        Assert.Equal<string option>(None, route None r2r [| "host" |])
 
         for argument in [ "C:buk.toml"; "c:"; "Z:src\\buk.toml" ] do
             Assert.True(ClientRoute.isDriveRelative argument, argument)
-            Assert.Equal<string option>(None, ClientRoute.route None r2r [| "build"; argument |])
+            Assert.Equal<string option>(None, route None r2r [| "build"; argument |])
 
         for argument in [ "C:\\buk.toml"; "c:/buk.toml"; "buk.toml"; "1:x"; ":"; "" ] do
             Assert.False(ClientRoute.isDriveRelative argument, argument)
+
+    [<Fact>]
+    member _.``text with an unpaired surrogate runs one-shot``() =
+        let image = readyToRunImage "surrogate"
+        let pipe = Some(PipeIdentity.pipeName image)
+        // Surrogates are built from code units: a lone surrogate in an F# literal did not survive (a
+        // first run saw no unpaired surrogate in "a\uD800").
+        let unit (code: int) = string (char code)
+        let high, low = unit 0xD83D, unit 0xDE00
+        let clean = Hashtable()
+        clean["BUK_NAME"] <- "pair " + high + low + " ok"
+        let build = [| "build"; "buk.toml" |]
+        Assert.Equal<string option>(pipe, ClientRoute.route None image build image clean)
+
+        for text in [ "a" + high; low + "b"; low + high; high + high ] do
+            Assert.True(ClientRoute.hasUnpairedSurrogate text)
+            Assert.Equal<string option>(None, ClientRoute.route None image [| "build"; text |] image clean)
+            Assert.Equal<string option>(None, ClientRoute.route None image build (image + text) clean)
+            let inValue = Hashtable(clean)
+            inValue["BUK_VALUE"] <- text
+            Assert.Equal<string option>(None, ClientRoute.route None image build image inValue)
+            let inName = Hashtable(clean)
+            inName["BUK_" + text] <- "x"
+            Assert.Equal<string option>(None, ClientRoute.route None image build image inName)
+
+        for text in [ ""; "plain"; high + low; "é €" ] do
+            Assert.False(ClientRoute.hasUnpairedSurrogate text)
 
     [<Fact>]
     member _.``no host answers within the connect window: the client runs one-shot``() =
@@ -361,7 +409,13 @@ type CompilerClientTests() =
         let image = readyToRunImage (Guid.NewGuid().ToString "N")
         let pipe = PipeIdentity.pipeName image
         let large = String('x', 1048576) + "tail"
-        let text = "é € 😀 \u0000 \r\n"
+        // Unpaired surrogates (ruling R46) survive the base64 transport exactly.
+        let text =
+            "é € 😀 \u0000 \r\n lone "
+            + string (char 0xD800)
+            + " and "
+            + string (char 0xDC00)
+            + " end"
 
         let host =
             fakeHost pipe (fun _ ->
@@ -393,7 +447,10 @@ type CompilerClientTests() =
             [ [ outputFrame "stdout" "partial\n" ]
               [ outputFrame "stdout" "partial\n"
                 Encoding.UTF8.GetBytes "{\"stream\":\"other\",\"data\":\"x\"}" ]
-              [ Encoding.UTF8.GetBytes "not json" ] ] do
+              [ Encoding.UTF8.GetBytes "not json" ]
+              // Output data that is not base64 of whole UTF-16 code units (ruling R46).
+              [ Encoding.UTF8.GetBytes "{\"stream\":\"stdout\",\"data\":\"plain text\"}" ]
+              [ Encoding.UTF8.GetBytes "{\"stream\":\"stdout\",\"data\":\"QQ==\"}" ] ] do
             let image = readyToRunImage (Guid.NewGuid().ToString "N")
             let host = fakeHost (PipeIdentity.pipeName image) (fun _ -> frames)
             use output = new StringWriter()
@@ -439,6 +496,77 @@ type CompilerClientTests() =
         Assert.Equal<byte[]>(Encoding.ASCII.GetBytes "diagnostic\n", result.Stderr)
 
         Assert.Equal("forwarded", request.RootElement.GetProperty("env").GetProperty("BUK_CLIENT_ONLY").GetString())
+
+    // Ruling R47: the client fixes one effective environment (its own plus DOTNET_gcServer=1
+    // unless the user set it) and both routes see it: the request `env` the host receives equals
+    // the environment of the one-shot child. The shell copied as bukc-host prints its environment;
+    // the shell's own defaults are preset so it adds nothing on Windows (on Linux its PWD, SHLVL
+    // and `_` are dropped).
+    [<Fact>]
+    member _.``the host request and the one-shot child see the same effective environment``() =
+        let directory, client = clientBeside (shell ())
+
+        File.WriteAllText(
+            Path.Combine(directory, "ready-to-run.json"),
+            "{\"fixture\":\"" + Guid.NewGuid().ToString "N" + "\"}"
+        )
+
+        let printEnvironment =
+            if OperatingSystem.IsWindows() then
+                [ "/c"; "set" ]
+            else
+                [ "-c"; "env" ]
+
+        let baseEnvironment =
+            if OperatingSystem.IsWindows() then
+                [ "SystemRoot", Environment.GetEnvironmentVariable "SystemRoot"
+                  "COMSPEC", Path.Combine(Environment.SystemDirectory, "cmd.exe")
+                  "PATHEXT", ".COM;.EXE;.BAT;.CMD"
+                  "PROMPT", "$P$G" ]
+            else
+                [ "PATH", "/usr/bin:/bin" ]
+
+        let shellOwn = set [ "PWD"; "OLDPWD"; "SHLVL"; "_" ]
+
+        let parse (lines: string seq) =
+            lines
+            |> Seq.filter (fun line -> line.Length > 0)
+            |> Seq.map (fun line ->
+                let split = line.IndexOf '='
+                line.Substring(0, split), line.Substring(split + 1))
+            |> Seq.filter (fun (name, _) ->
+                name <> "BUK_HOST"
+                && (OperatingSystem.IsWindows() || not (shellOwn.Contains name)))
+            |> Map.ofSeq
+
+        for preset in [ None; Some "0" ] do
+            let settings =
+                baseEnvironment
+                @ [ "BUK_PROBE", "probe value" ]
+                @ (preset |> Option.map (fun value -> "DOTNET_gcServer", value) |> Option.toList)
+
+            let host = fakeHost (PipeIdentity.pipeName directory) (fun _ -> [ exitFrame 0 ])
+            let served = runProcessWith true client directory printEnvironment settings
+            Assert.Equal(0, served.ExitCode)
+            use request = JsonDocument.Parse(host.Result)
+
+            let forwarded =
+                request.RootElement.GetProperty("env").EnumerateObject()
+                |> Seq.map (fun property -> property.Name + "=" + property.Value.GetString())
+                |> parse
+
+            let oneShot =
+                runProcessWith true client directory printEnvironment (settings @ [ "BUK_HOST", "0" ])
+
+            Assert.Equal(0, oneShot.ExitCode)
+
+            let child =
+                (Encoding.UTF8.GetString oneShot.Stdout).Split([| "\r\n"; "\n" |], StringSplitOptions.None)
+                |> parse
+
+            Assert.Equal<Map<string, string>>(forwarded, child)
+            Assert.Equal(Some(defaultArg preset "1"), Map.tryFind "DOTNET_gcServer" child)
+            Assert.Equal(Some "probe value", Map.tryFind "BUK_PROBE" child)
 
     // BUK_HOST=0: the published client runs the image's bukc-host once and passes its exit code
     // through, including a crash code, and its environment reaches the child.

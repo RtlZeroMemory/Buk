@@ -1,7 +1,8 @@
 // What this file is:
 // ClientRoute, the route of one `bukc` invocation: the compile host or one bukc-host process.
 // What it does:
-// Decides the route (BUK_HOST, the image kind, the `host` command, drive-relative arguments),
+// Decides the route (BUK_HOST, the image kind, the `host` command, drive-relative arguments,
+// text a JSON request cannot carry),
 // connects to the image's host (starting it when its pipe is absent, for at most the connect
 // window), sends the request, buffers the host's output frames and writes them when the exit
 // frame arrives. Any host failure before the exit frame discards the buffer and runs the same
@@ -45,6 +46,18 @@ type ClientRuntime
     member _.ConnectWindow = connectWindow
     member _.RunOneShot(argv: string[]) = runOneShot argv
 
+[<Literal>]
+let private ServerGcVariable = "DOTNET_gcServer"
+
+/// Makes this process's environment the one effective environment of the invocation: server GC
+/// (`DOTNET_gcServer=1`) unless the user set the variable (decision SGC1, ruling R47). Called
+/// once, before the request snapshot; the host start and the one-shot child inherit the same
+/// block, so both routes see equal inputs (a link receipt keyed by them stays reusable).
+/// bukc-host's runtimeconfig stays workstation: direct runs keep workstation heaps.
+let useServerGcUnlessSet () =
+    if isNull (Environment.GetEnvironmentVariable ServerGcVariable) then
+        Environment.SetEnvironmentVariable(ServerGcVariable, "1")
+
 /// The exit code of a started host that found its pipe already served by another host.
 [<Literal>]
 let PipeAlreadyServed = 2
@@ -57,13 +70,52 @@ let isDriveRelative (argument: string) =
     && argument[1] = ':'
     && (argument.Length = 2 || (argument[2] <> '\\' && argument[2] <> '/'))
 
+/// True when `text` holds a UTF-16 surrogate without its partner: a JSON request string cannot
+/// carry it exactly, so the host refuses it (ruling R46).
+let hasUnpairedSurrogate (text: string) =
+    let rec scan index =
+        if index >= text.Length then
+            false
+        elif
+            Char.IsHighSurrogate text[index]
+            && index + 1 < text.Length
+            && Char.IsLowSurrogate text[index + 1]
+        then
+            scan (index + 2)
+        elif Char.IsSurrogate text[index] then
+            true
+        else
+            scan (index + 1)
+
+    scan 0
+
+/// True when argv, the working directory and every environment name and value are exact
+/// request text (no unpaired surrogate).
+let isTransportable (argv: string[]) (workingDirectory: string) (environment: IDictionary) =
+    not (Array.exists hasUnpairedSurrogate argv)
+    && not (hasUnpairedSurrogate workingDirectory)
+    && Seq.cast<DictionaryEntry> environment
+       |> Seq.forall (fun entry ->
+           not (hasUnpairedSurrogate (entry.Key :?> string))
+           && (match entry.Value with
+               | :? string as value -> not (hasUnpairedSurrogate value)
+               | _ -> true))
+
 /// The route of one invocation: Some pipe for the compile host, None for one bukc-host process.
-let route (hostSetting: string option) (imageDirectory: string) (argv: string[]) =
+let route
+    (hostSetting: string option)
+    (imageDirectory: string)
+    (argv: string[])
+    (workingDirectory: string)
+    (environment: IDictionary)
+    =
     if hostSetting = Some "0" then
         None
     elif argv.Length > 0 && argv[0] = "host" then
         None
     elif Array.exists isDriveRelative argv then
+        None
+    elif not (isTransportable argv workingDirectory environment) then
         None
     elif PipeIdentity.isReadyToRunImage imageDirectory || hostSetting = Some "1" then
         Some(PipeIdentity.pipeName imageDirectory)
@@ -151,7 +203,7 @@ let serve (runtime: ClientRuntime) (connection: Stream) (argv: string[]) =
 /// Runs one invocation and returns its exit code.
 let run (runtime: ClientRuntime) (argv: string[]) =
     let served =
-        match route runtime.HostSetting runtime.ImageDirectory argv with
+        match route runtime.HostSetting runtime.ImageDirectory argv runtime.WorkingDirectory runtime.Environment with
         | None -> None
         | Some pipe ->
             match connect runtime pipe with
@@ -164,8 +216,8 @@ let run (runtime: ClientRuntime) (argv: string[]) =
     | Some code -> code
     | None -> runtime.RunOneShot argv
 
-/// Runs bukc-host once with the same arguments and the inherited standard streams, and
-/// returns its exit code. Ctrl+C reaches the child through the console; the client waits for
+/// Runs bukc-host once with the same arguments, the inherited environment block and the
+/// inherited standard streams, and returns its exit code. Ctrl+C reaches the child through the console; the client waits for
 /// it so the child's exit code is the invocation's.
 let runOneShot (hostPath: string) (argv: string[]) =
     let start = ProcessStartInfo(hostPath)

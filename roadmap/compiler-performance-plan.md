@@ -293,7 +293,7 @@ The owner may revisit any row before the sprint that implements it.
 | FP1 | StructuralFingerprint goldens of sealed MIR phases are re-captured once in each of Sprints 3 and 4, with a diff showing only the decided change. | 3, 4 |
 | CS-NATIVE2 | Private symbols from full SHA-256 stable keys; literals and duplicable helpers content-named with the profile and codegen identity in the name and `comdat exactmatch`; partitions are hash buckets (§10.6); same-policy byte parity replaces historical parity for this change. Extends CS-NATIVE1. | 4, 5 |
 | HOST1 | `bukc build` uses a per-user compile host by default (named pipe, current user only, keyed by the compiler image's content identity, idle exit 10 min, memory ceiling with self-restart, same store; `cache clean` drops its memory); `BUK_HOST=0` disables it; tests use the in-process route. | 2 |
-| SGC1 | The host runs server GC (the client sets `DOTNET_gcServer=1` when it starts the host); the one-shot route keeps workstation GC. | 2 |
+| SGC1 | The host runs server GC (the client sets `DOTNET_gcServer=1` when it starts the host). Amended in Sprint 2 (ruling R47, priced under T2.8's adoption rule): the client's one effective environment carries `DOTNET_gcServer=1` unless the user set it, so its one-shot child runs server GC too; `bukc-host`'s runtimeconfig stays workstation. | 2 |
 
 The owner's question on **Opus versus Astra ordering** is resolved by this plan:
 process-level reuse first (Sprint 2), verify-once after its facts move (Sprint 3),
@@ -474,7 +474,9 @@ decision for the implementer; nothing here is left to guess.
   `{stream: "stdout"|"stderr", data}`, then `{exit}`; stdin is not forwarded.
   (d) Harness: `scale -ViaHost` (`-Host` is a PowerShell automatic variable).
 - **T2.8.** The client starts the host with `DOTNET_gcServer=1`; runtimeconfig
-  stays workstation.
+  stays workstation. Priced under the adoption rule (ruling R47, decision SGC1): the
+  client's one effective environment (its own plus `DOTNET_gcServer=1` unless the
+  user set it) serves the host start, the request `env` and the one-shot child.
 
 ### 10.4 Sprint 3 (PERF-VERIFY-001)
 

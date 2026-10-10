@@ -3,11 +3,14 @@
 // What it does:
 // Writes the one request frame {argv, cwd, env} and reads the host's frames: output text
 // {stream, data} in write order, then exactly one {exit}. A frame is a 4-byte little-endian
-// length N (1..16,777,216) followed by N bytes of a UTF-8 JSON object without BOM.
+// length N (1..16,777,216) followed by N bytes of a UTF-8 JSON object without BOM. `data` is
+// base64 of the UTF-16LE code units the command wrote (ruling R46), at most 1,048,576 of them.
 // Why and how:
 // The framing has one owner on each side; the server's copy lives in the compiler. JSON goes
 // through Utf8JsonWriter/JsonDocument because reflection serialization is unavailable under
-// NativeAOT. Anything that is not a well-formed frame is a host failure, never output.
+// NativeAOT. A JSON string cannot carry an unpaired surrogate (Utf8JsonWriter substitutes
+// U+FFFD), so output text travels as base64 code units and decodes exactly. Anything that is
+// not a well-formed frame is a host failure, never output.
 module Buk.Client.HostProtocol
 
 open System
@@ -19,6 +22,10 @@ open System.Text.Json
 /// The largest frame payload either side accepts.
 [<Literal>]
 let MaxFrameBytes = 16777216
+
+/// The most UTF-16 code units one output frame carries.
+[<Literal>]
+let MaxFrameCodeUnits = 1048576
 
 // F# unions and records carry a generated debugger display that formats through FSharp.Core's
 // reflection printer, which NativeAOT rejects (IL3050), so the client's types are classes.
@@ -81,6 +88,26 @@ let requestPayload (argv: string[]) (cwd: string) (environment: IDictionary) =
 let writeRequest (stream: Stream) (argv: string[]) (cwd: string) (environment: IDictionary) =
     writeFrame stream (requestPayload argv cwd environment)
 
+/// The exact text of an output frame's `data`: base64 of little-endian UTF-16 code units,
+/// decoded unit by unit so an unpaired surrogate survives (an Encoding would replace it).
+let private outputText (data: string) =
+    let bytes =
+        try
+            Convert.FromBase64String data
+        with :? FormatException ->
+            failure "host output data is not base64"
+
+    if bytes.Length % 2 <> 0 then
+        failure "host output data is not whole UTF-16 code units"
+
+    if bytes.Length / 2 > MaxFrameCodeUnits then
+        failure "host output frame exceeds the code-unit limit"
+
+    String(
+        Array.init (bytes.Length / 2) (fun index ->
+            char (BinaryPrimitives.ReadUInt16LittleEndian(ReadOnlySpan(bytes, index * 2, 2))))
+    )
+
 let private readFrom (stream: Stream) (buffer: byte[]) (start: int) =
     let mutable offset = start
 
@@ -123,8 +150,8 @@ let decodeFrame (payload: byte[]) =
         && data.ValueKind = JsonValueKind.String
     then
         match stream.ValueKind, stream.GetString() with
-        | JsonValueKind.String, "stdout" -> HostFrame.Output(false, data.GetString())
-        | JsonValueKind.String, "stderr" -> HostFrame.Output(true, data.GetString())
+        | JsonValueKind.String, "stdout" -> HostFrame.Output(false, outputText (data.GetString()))
+        | JsonValueKind.String, "stderr" -> HostFrame.Output(true, outputText (data.GetString()))
         | _ -> failure "host frame names an unknown stream"
     else
         failure "host frame is neither output nor exit"

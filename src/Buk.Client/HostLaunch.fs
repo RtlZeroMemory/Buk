@@ -1,15 +1,16 @@
 // What this file is:
 // HostLaunch, the start of a detached compile host (`bukc-host host`) by the client (HOST1, SGC1).
 // What it does:
-// Starts the image's bukc-host with the argument `host`, server GC (`DOTNET_gcServer=1`, ruling
-// R8) and the image directory as working directory, and returns a handle the client polls
-// while it waits for the pipe.
+// Starts the image's bukc-host with the argument `host` and the image directory as working
+// directory, in the client's environment (which carries the server GC setting, ruling R47),
+// and returns a handle the client polls while it waits for the pipe.
 // Why and how:
 // The host outlives the client for up to its idle timeout, so it must hold nothing of the
 // caller: on Windows it is created with bInheritHandles=FALSE and DETACHED_PROCESS (a host that
 // inherited the client's stdout would keep the caller's pipe open until it exits, and a host
 // in the user's directory would pin it); on Linux its standard streams are pipes the client
-// closes at once. The runtimeconfig stays workstation GC: only the host gets server GC.
+// closes at once. The host inherits the client's environment block unchanged, so it sees the
+// same environment the request forwards.
 module Buk.Client.HostLaunch
 
 open System
@@ -122,21 +123,6 @@ let private CreateNewProcessGroup = 0x00000200u
 [<Literal>]
 let private StillActive = 259u
 
-[<Literal>]
-let private ServerGcVariable = "DOTNET_gcServer"
-
-// The child inherits this process's environment block (lpEnvironment = null). The variable is
-// set only around process creation; the request snapshot was taken before, and a later
-// one-shot child must not inherit it.
-let private withServerGc (start: unit -> 'T) =
-    let previous = Environment.GetEnvironmentVariable ServerGcVariable
-    Environment.SetEnvironmentVariable(ServerGcVariable, "1")
-
-    try
-        start ()
-    finally
-        Environment.SetEnvironmentVariable(ServerGcVariable, previous)
-
 let private startWindows (hostPath: string) (imageDirectory: string) =
     let commandLine = Marshal.StringToHGlobalUni("\"" + hostPath + "\" host")
     let application = Marshal.StringToHGlobalUni hostPath
@@ -147,20 +133,20 @@ let private startWindows (hostPath: string) (imageDirectory: string) =
         startup.cb <- Marshal.SizeOf<StartupInfo>()
         let mutable information = ProcessInformation()
 
+        // lpEnvironment = null: the host inherits this process's environment block.
         let created =
-            withServerGc (fun () ->
-                createProcess (
-                    application,
-                    commandLine,
-                    0n,
-                    0n,
-                    0,
-                    DetachedProcess ||| CreateNewProcessGroup,
-                    0n,
-                    directory,
-                    &startup,
-                    &information
-                ))
+            createProcess (
+                application,
+                commandLine,
+                0n,
+                0n,
+                0,
+                DetachedProcess ||| CreateNewProcessGroup,
+                0n,
+                directory,
+                &startup,
+                &information
+            )
 
         if created = 0 then
             None
@@ -193,7 +179,6 @@ let private startUnix (hostPath: string) (imageDirectory: string) =
     start.RedirectStandardInput <- true
     start.RedirectStandardOutput <- true
     start.RedirectStandardError <- true
-    start.Environment[ServerGcVariable] <- "1"
 
     match Process.Start start with
     | null -> None
