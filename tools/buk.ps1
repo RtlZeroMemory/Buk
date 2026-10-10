@@ -2179,6 +2179,23 @@ function Test-ScaleGenerator {
     finally { Remove-GeneratedDirectory $root 'buk-harness-scale-*' }
 }
 
+# With the verified compiler: one real `scale` round over the generated 1k
+# program (it must build and exit 42 in every scenario), so a generator or
+# recipe that no longer compiles fails here, not in a gate measurement.
+function Test-ScaleWorkloads {
+    $root = New-GeneratedDirectory 'buk-harness-scale-run-'
+    try {
+        $run = Join-Path $root 'run'
+        & (Join-Path $PSScriptRoot 'compile-scale.ps1') -Bukc (Get-BukCompilerPath) -RepositoryRoot $script:RepositoryRoot -OutputDirectory $run -Workloads scale -Sizes 1000 -Repeat 1 -SkipRust -OrdinaryBuilds | Out-Host
+        $results = Get-Content -LiteralPath (Join-Path $run 'results.json') -Raw | ConvertFrom-Json -Depth 100
+        $built = @($results.samples | Where-Object { $_.program -ceq 'buk-1000' -and $_.scenario -cin @('cold', 'warm', 'missing-output', 'edit') })
+        if ($built.Count -ne 4 -or @($built | Where-Object { $_.validity -cne 'valid' }).Count) { throw 'scale did not measure the generated 1k program in every scenario' }
+        if (@($built | Where-Object { $_.scenario -cne 'edit' -and $_.exitCode -ne 42 }).Count) { throw 'the generated 1k program did not exit 42' }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-scale-run-*' }
+    Write-Host 'PASS scale workloads: generated 1k program builds and exits 42'
+}
+
 # The live affinity map is well formed, names only existing traits, narrows every
 # test file and classifies representative paths; test selection is exclusive.
 function Test-TestAffinity {
@@ -3093,6 +3110,7 @@ function Test-Harness([switch] $WithCompiler) {
     & git -C $script:RepositoryRoot check-ignore -q '.buk/receipts/foundation/test.json'
     if ($LASTEXITCODE -ne 0) { throw '.buk receipt directory is not ignored' }
     Test-HarnessState -WithCompiler:$WithCompiler
+    if ($WithCompiler) { Test-ScaleWorkloads }
     Test-Architecture
     Test-ArchitectureSelfTest
     Write-Host 'PASS harness-self-test'

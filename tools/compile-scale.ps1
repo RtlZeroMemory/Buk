@@ -291,25 +291,32 @@ function New-DogfoodProgram([string] $Name) {
     $bodyPath = Join-Path $directory $(if ($Name -ceq 'bsum') { 'src/output.buk' } else { 'src/main.buk' })
     $base[$bodyPath] = [IO.File]::ReadAllText($bodyPath)
     $private[$bodyPath] = switch ($Name) {
-        'bsum' { Replace-Exactly $base[$bodyPath] '.Bytes => "bytes"' '.Bytes => "octet"' 1 }
+        'bsum' { Replace-Exactly $base[$bodyPath] 'const BytesHeading: StringView = "bytes";' 'const BytesHeading: StringView = "octet";' 1 }
         'rift' { Replace-Exactly $base[$bodyPath] '\"equal\"' '\"same\"' 2 }
-        'weave' { Replace-Exactly $base[$bodyPath] 'if not first { output.Write(" "); }' 'if not first { output.Write(", "); }' 1 }
+        'weave' { Replace-Exactly $base[$bodyPath] 'if not first { try output.WriteFormat($" "); }' 'if not first { try output.WriteFormat($", "); }' 1 }
     }
+    # Public edits: Rift renames a Std.IO export it calls (the consumer is
+    # rewritten too); bsum and Weave append a new Std.Kernel export, which changes
+    # Kernel's public interface without touching the program's own source.
     $publicManifest = [IO.Path]::GetFullPath((Join-Path $runDirectory $(if ($Name -ceq 'rift') { 'programs/lib/Std.IO/buk.toml' } else { 'programs/lib/Std.Kernel/buk.toml' })))
     $publicPath = Join-Path (Split-Path -Parent $publicManifest) $(if ($Name -ceq 'rift') { 'src/io.buk' } else { 'src/format.buk' })
-    $oldName = if ($Name -ceq 'rift') { 'ReadUpTo' } else { 'WriteRune' }
-    $newName = if ($Name -ceq 'rift') { 'ReadAtMost' } else { 'WriteCodePoint' }
     $base[$publicPath] = [IO.File]::ReadAllText($publicPath)
-    $public[$publicPath] = Replace-Exactly $base[$publicPath] $oldName $newName 2
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File) {
-        $text = [IO.File]::ReadAllText($file.FullName)
-        $occurrences = [regex]::Matches($text, [regex]::Escape($oldName)).Count
-        if ($occurrences) {
-            $base[$file.FullName] = $text
-            $public[$file.FullName] = Replace-Exactly $text $oldName $newName $occurrences
+    if ($Name -ceq 'rift') {
+        $public[$publicPath] = Replace-Exactly $base[$publicPath] 'ReadUpTo' 'ReadAtMost' 2
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File) {
+            $text = [IO.File]::ReadAllText($file.FullName)
+            $occurrences = [regex]::Matches($text, [regex]::Escape('ReadUpTo')).Count
+            if ($occurrences) {
+                $base[$file.FullName] = $text
+                $public[$file.FullName] = Replace-Exactly $text 'ReadUpTo' 'ReadAtMost' $occurrences
+            }
         }
+        if ($public.Count -lt 2) { throw "$Name public edit did not update a consumer" }
     }
-    if ($public.Count -lt 2) { throw "$Name public edit did not update a consumer" }
+    else {
+        if ($base[$publicPath].Contains('PerfPublicProbe')) { throw "$Name public edit probe already exists" }
+        $public[$publicPath] = $base[$publicPath] + "`nexport func PerfPublicProbe(): i32 { return 0; }`n"
+    }
     $std = @(Get-DependencyClosure (Join-Path $directory 'buk.toml'))
     $affected = @($std | Where-Object { $_ -ceq $publicManifest -or $publicManifest -cin @(Get-DependencyClosure $_) })
     $program = [pscustomobject]@{

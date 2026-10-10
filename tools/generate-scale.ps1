@@ -260,7 +260,7 @@ func $name(x: i64): i64
             return @"
 func $name(x: i64, in storage: Allocator): i64 fails AllocError
 {
-    var values = List[i64].Create($($Step.N));
+    var values = try List[i64].Create($($Step.N));
     var index: i64 = 0;
     while index < $($Step.N)
     {
@@ -442,7 +442,7 @@ internal func Run$t(x: i64, in storage: Allocator): i64 fails AllocError
     var tally = Tally$t { Count: 0, Sum: 0 };
 
 "@)
-    foreach ($step in $Module.Steps) { $null = $builder.Append("    Record$t(change tally, Step${t}_$($step.Number)(x + $($step.Number)));`n") }
+    foreach ($step in $Module.Steps) { $mark = if ($step.Kind -ceq 'list') { 'try ' } else { '' }; $null = $builder.Append("    Record$t(change tally, ${mark}Step${t}_$($step.Number)(x + $($step.Number)));`n") }
     $null = $builder.Append(@"
     return (tally.Sum + tally.Count) % $Modulus;
 }
@@ -496,7 +496,7 @@ func Total(in storage: Allocator): i64 fails AllocError
     var total: i64 = 0;
 
 "@)
-    foreach ($module in $modules) { $null = $builder.Append("    total = (total + Run$($module.Tag)($(Get-RunInput $module))) % $TotalModulus;`n") }
+    foreach ($module in $modules) { $null = $builder.Append("    total = (total + try Run$($module.Tag)($(Get-RunInput $module))) % $TotalModulus;`n") }
     $null = $builder.Append(@"
     return total;
 }
