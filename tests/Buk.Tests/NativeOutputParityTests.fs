@@ -12,7 +12,7 @@
 // tests/fixtures/perf-parity/; BUK_PARITY_CAPTURE=<directory> writes one JSON per case there
 // instead of comparing, which is how a parent commit's goldens are produced and merged. A `.bki`
 // is compared by its projection payload: the archive with the manifest's `Authority` and
-// `Signature` fields excluded (Projection.physicalContentIdentity after admission under this
+// `Signature` fields excluded (the interface vector's Implementation channel after admission under this
 // process's trust), because every process signs with its own ephemeral key (ruling R17). The
 // goldens bind the Windows host toolchain; the Linux lane does not select Slice=backend.
 // A golden chain is the parent golden followed by task deltas: `t1-11.json` (captured at the
@@ -58,7 +58,8 @@ module internal NativeOutputParity =
             |> Projection.admit)
         |> Helpers.get
         |> Projection.consume
-        |> Projection.physicalContentIdentity CancellationToken.None
+        |> Projection.interfaceVector
+        |> _.Implementation
         |> ContentHash.value
 
     /// Every file the build published into `output`, keyed `<case>/<name>`: objects and

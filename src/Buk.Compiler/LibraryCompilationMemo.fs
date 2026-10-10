@@ -58,7 +58,16 @@ module internal LibraryCompilationMemo =
                 Work: WorkCharge list
                 /// Aggregate mir-work of Work by compiled (package, target), re-entered on replay.
                 Shares: WorkAttributionShare list
+                /// A library receipt's interface vector, a pure function of its retained image.
+                Interface: Lazy<Result<InterfaceVector, BkiError>>
             }
+
+    /// One package of a compilation's transitive dependency closure, in the closure's load
+    /// order, with the interface vector of the image this build admits for it.
+    type ClosureMember =
+        { Alias: string
+          Snapshot: WorkspaceSnapshot
+          Vector: InterfaceVector }
 
     // One key's compilation gate and retained artifact. Users counts callers between
     // enter and leave; an unfilled slot is removed from the table by its last user, and
@@ -156,16 +165,25 @@ module internal LibraryCompilationMemo =
 
     /// Content-addresses one dependency library compilation from every input it reads.
     ///
-    /// snapshot.Identity covers the manifest and entry-source bytes, dependency aliases and
-    /// identities, resolved native inputs/order/payloads/resources, target triple, profile and
-    /// toolchain. The key adds what that identity does not cover: the compiler build and
-    /// projection cohort, the full target (data layout and linker kind), the root profile and
-    /// toolchain that dependent compilation reads, the root-scoped authority grants, the
-    /// request limits and aggregate-work mode that decide the recorded work trace, and each
-    /// direct dependency's own key in declaration order, which carries transitive authority.
+    /// snapshot.OwnIdentity covers the manifest and entry-source bytes, dependency aliases,
+    /// resolved native inputs/order/payloads/resources, target triple, profile and toolchain. The
+    /// key adds the compiler build and projection cohort, the full target (data layout and
+    /// linker kind), the root profile and toolchain that dependent compilation reads, the
+    /// root-scoped authority grants, the request limits and aggregate-work mode that decide the
+    /// recorded work trace, and the transitive dependency closure in load order (which fixes the
+    /// imported catalogs' allocation order): each member's alias, package, admitted interface
+    /// vector and authority scope (decision ECUT1). Dependencies enter by their produced images,
+    /// not their inputs, so an edit that leaves a dependency's image unchanged hits here; their
+    /// sources reach only failure diagnostics, which are never retained.
     /// Filesystem paths are excluded: they select inputs whose bytes are already covered and
     /// reach neither the emitted bundle nor the object, so an identical copy shares the entry.
-    let key (root: WorkspaceSnapshot) (work: CompilationWork) (snapshot: WorkspaceSnapshot) authorities dependencies =
+    let key
+        (root: WorkspaceSnapshot)
+        (work: CompilationWork)
+        (snapshot: WorkspaceSnapshot)
+        authorities
+        (closure: ClosureMember list)
+        =
         let text = StringBuilder()
 
         // Length-prefixed fields keep the text unambiguous for any field content.
@@ -173,12 +191,12 @@ module internal LibraryCompilationMemo =
             text.Append(name).Append('=').Append(value.Length).Append(':').Append(value).Append('\n')
             |> ignore
 
-        field "schema" "buk.library-memo.v3"
+        field "schema" "buk.library-memo.v4"
         field "compiler" CompilerBuildIdentity.value.Value
         field "compiler-image" CompilerBuildIdentity.physicalImage.Value
         field "host-dependencies" CompilerBuildIdentity.hostDependencies.Value
         field "cohort" projectionCohort
-        field "package" (ContentHash.value snapshot.Identity)
+        field "package" (ContentHash.value snapshot.OwnIdentity)
         field "target" $"{snapshot.Target.Triple}|{snapshot.Target.DataLayout}|{snapshot.Target.LinkerKind}"
         field "profile" snapshot.Profile
         field "toolchain" snapshot.ToolchainIdentity
@@ -197,8 +215,18 @@ module internal LibraryCompilationMemo =
              |> Option.ofObj
              |> Option.defaultValue "")
 
-        for alias, dependency in dependencies do
-            field "dependency" (alias + "=" + ContentHash.value (keyValue dependency))
+        for closureMember in closure do
+            let vector = closureMember.Vector
+            field "closure" closureMember.Alias
+            field "closure-package" closureMember.Snapshot.Manifest.Name
+            field "closure-public-contract" (ContentHash.value vector.PublicContract)
+            field "closure-implementation" (ContentHash.value vector.Implementation)
+            field "closure-companion" (ContentHash.value vector.Companion)
+            field "closure-tooling" (ContentHash.value vector.Tooling)
+            field "closure-codegen" (ContentHash.value vector.Codegen)
+
+            for scope in authorityScope authorities closureMember.Snapshot do
+                field "closure-authority" scope
 
         LibraryKey(ContentHash.ofString (text.ToString()))
 
@@ -211,16 +239,25 @@ module internal LibraryCompilationMemo =
         IO.File.WriteAllBytes(objectPath, artifact.Product.Object)
 
     let private retain (product: PackageProduct) work shares =
+        let receipt =
+            match product.Receipt with
+            | LibraryArtifactStore.LibraryInterface bundle -> LibraryArtifactStore.LibraryInterface(Array.copy bundle)
+            | LibraryArtifactStore.ExecutableCompilation receipt -> LibraryArtifactStore.ExecutableCompilation receipt
+
         { Product =
-            { Receipt =
-                match product.Receipt with
-                | LibraryArtifactStore.LibraryInterface bundle ->
-                    LibraryArtifactStore.LibraryInterface(Array.copy bundle)
-                | LibraryArtifactStore.ExecutableCompilation receipt ->
-                    LibraryArtifactStore.ExecutableCompilation receipt
+            { Receipt = receipt
               Object = Array.copy product.Object }
           Work = work
-          Shares = shares }
+          Shares = shares
+          Interface =
+            lazy
+                (match receipt with
+                 | LibraryArtifactStore.LibraryInterface bundle ->
+                     Projection.imageOfBytes bundle |> Result.bind Projection.imageInterfaceVector
+                 | LibraryArtifactStore.ExecutableCompilation _ -> Error(Malformed "executable receipt")) }
+
+    /// The interface vector of a retained library's admitted image, computed once per artifact.
+    let interfaceVector (artifact: LibraryArtifact) = artifact.Interface.Value
 
     let private enter memo key =
         lock memo.Lock (fun () ->
@@ -509,22 +546,22 @@ module internal LibraryCompilationMemo =
         | Some(LibraryArtifactStore.Enabled _) when not (diagnosticVerification ()) -> true
         | _ -> false
 
-    /// An executable object's startup and physical policy differ from a library's.
-    let executableKey root work authorities dependencies importedContents codegenIdentity =
+    /// An executable object's startup and physical policy differ from a library's. The closure's
+    /// vectors are those of the imports this build admitted, so the key binds every direct and
+    /// transitive admitted image whose preparation a receipt replaces.
+    let executableKey root work authorities closure codegenIdentity =
         let complete =
-            key root work root authorities dependencies |> keyValue |> ContentHash.value
+            key root work root authorities closure |> keyValue |> ContentHash.value
 
         let diagnosticVerification =
             Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH"
 
         LibraryKey(
             ContentHash.ofString (
-                "buk.executable-memo.v3\n"
+                "buk.executable-memo.v4\n"
                 + complete
                 + "\n"
                 + codegenIdentity
-                + "\n"
-                + ContentHash.value (StructuralFingerprint.ofValue importedContents)
                 + "\n"
                 + diagnosticVerification
             )

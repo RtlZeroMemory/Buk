@@ -150,12 +150,29 @@ contain durations rather than start timestamps, so whole-session profile totals
 cannot be presented as an edited-request-only attribution.
 
 In-process library reuse is implemented by `LibraryCompilationMemo`. It keys
-one compiled dependency library by its snapshot identity (manifest and source
-bytes, dependency identities, resolved native inputs, target triple, profile
-and toolchain) plus what that identity omits: compiler build and projection
-cohort, full target, the root profile/toolchain read by dependent compilation,
-the root-scoped RawFfi, trusted and canonical-Std grant scopes, request limits
-and aggregate-work mode, and each direct dependency's key. Paths and grant
+one compiled dependency library by its own identity (`OwnIdentity`: manifest and
+source bytes, dependency aliases, resolved native inputs, target triple, profile
+and toolchain, but not its dependencies' identities) plus compiler build and
+projection cohort, full target, the root profile/toolchain read by dependent
+compilation, the root-scoped RawFfi, trusted and canonical-Std grant scopes,
+request limits and aggregate-work mode, and its **transitive dependency
+closure** (decision ECUT1): for each member, in the closure's load order (direct
+dependencies in declaration order, then breadth first, which also fixes the
+imported catalogs' allocation order), its alias, package, authority scope and
+the **interface vector** of the image this build admitted for it. The vector
+(`Projection.interfaceVector`) holds five channel hashes: `PublicContract` (the
+manifest's public contract), `Implementation` (every section's actual bytes and
+the manifest without its `Authority` and `Signature`, so re-signing changes
+nothing), `Companion` (`relations/*`, `native/*`), `Codegen` (`targets/*`) and
+`Tooling` (`tooling/*`). Version 1 binds every channel, so a dependency is bound
+by its whole produced image; a dependency edit that leaves that image unchanged
+(a private, non-generic body edit) recompiles only that dependency, every
+dependent and the root object hit, and the build relinks. An edit that shifts
+source offsets inside a capsule (closure names carry offsets until ID1) changes
+the image and misses. A dependency's sources reach only failure diagnostics,
+which are never retained, and equal content under one projection signer gives
+equal bytes (PKCS#1 v1.5 signatures are deterministic), so a replayed trace
+names the same admission identities a recompilation would. Paths and grant
 evidence receipts are excluded because neither reaches the emitted bundle or
 object; an absent or different grant changes the key, and grant/receipt content
 identities bracket key derivation and compilation so a concurrent authority
@@ -260,8 +277,10 @@ length-prefix sizes are checked before encoding allocates a receipt. The version
 retained or serialized in ordinary compilation receipts.
 
 Executable reuse is physical reuse under exact compiler, package, source,
-dependency-key and complete admitted dependency contents, target, profile, toolchain, grant-scope, work-limit and
-CodegenIdentity inputs. It is enabled only when the CLI has attached an enabled
+transitive closure (interface vectors of the admitted imports and authority
+scopes), target, profile, toolchain, grant-scope, work-limit and CodegenIdentity
+inputs: the executable key is the library key derivation over the root plus
+CodegenIdentity. It is enabled only when the CLI has attached an enabled
 persistent store and the request is not aggregate work. Every build still
 loads and admits dependencies and brackets compilation or reuse with authority-input
 checks. An unchanged physical hit replaces import preparation only when every

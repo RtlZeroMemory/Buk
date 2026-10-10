@@ -355,7 +355,7 @@ function New-DogfoodProgram([string] $Name) {
     }
     $std = @(Get-DependencyClosure (Join-Path $directory 'buk.toml'))
     # The packages the dependency edit invalidates: the edited one and its dependents
-    # (public-dependent misses for bsum/Rift/Weave, std-private-edit misses for std).
+    # (public-dependent misses for bsum/Rift/Weave; a pre-ECUT1 baseline's std-private-edit misses).
     $affected = @($std | Where-Object { $_ -ceq $editManifest -or $editManifest -cin @(Get-DependencyClosure $_) })
     $program = [pscustomobject]@{
         name = $Name; source = $source; language = 'buk'; size = 0; directory = $directory; real = $true; state = 'base'; grantScopes = @{}
@@ -702,7 +702,10 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     $compile = $run.milliseconds - $runtime
     $cacheHits = if ($phases.Contains('library-store-hit')) { $phases['library-store-hit'].calls } else { 0 }
     foreach ($field in ([ordered]@{ wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; hostProcessCpuMilliseconds = $run.processCpuMilliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds; processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes; runtimeWallMilliseconds = $runtime; phases = $phases; cacheHits = $cacheHits; rootMilliseconds = $root }).GetEnumerator()) { $Sample[$field.Key] = $field.Value }
-    $misses = if ($Scenario -cin @('public-dependent', 'std-private-edit')) { $Program.publicAffected.Count } else { -1 }
+    # A private Kernel edit leaves Kernel's image unchanged, so with early cutoff (decision
+    # ECUT1) exactly Kernel misses and the root object hits; a historical baseline compiler
+    # predates ECUT1 and recompiles Kernel and every dependent.
+    $misses = if ($Scenario -ceq 'public-dependent' -or ($Scenario -ceq 'std-private-edit' -and $compilerLabel -cne 'candidate')) { $Program.publicAffected.Count } elseif ($Scenario -ceq 'std-private-edit') { 1 } else { -1 }
     Assert-CacheSplit $id $Scenario (@(Get-DependencyClosure (Join-Path $Program.directory 'buk.toml')).Count) $phases $misses
     foreach ($counter in $compiler.counters) {
         if ($counter.value -gt 0 -and $counter.name -match '^(library|executable)-store-(publish-failed|rejected|disabled)') { throw "$id invalid cache outcome: $($counter.name)" }
@@ -710,7 +713,7 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     if ($compilerLabel -ceq 'candidate') {
         $exeHits = if ($phases.Contains('executable-store-hit')) { $phases['executable-store-hit'].calls } else { 0 }
         $exeMisses = if ($phases.Contains('executable-store-miss')) { $phases['executable-store-miss'].calls } else { 0 }
-        $unchanged = $Scenario -cin @('warm', 'unchanged', 'missing-output')
+        $unchanged = $Scenario -cin @('warm', 'unchanged', 'missing-output', 'std-private-edit')
         if (($unchanged -and ($exeHits -ne 1 -or $exeMisses -ne 0)) -or (-not $unchanged -and ($exeHits -ne 0 -or $exeMisses -ne 1))) { throw "$id has invalid executable cache counts: $exeHits hits, $exeMisses misses" }
     }
     if ($Scenario -ceq 'dependency-warm') {

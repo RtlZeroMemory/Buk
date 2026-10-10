@@ -205,33 +205,36 @@ module internal NativeBuild =
                                     // A speculative lookup must not outrank preparation diagnostics.
                                     compileFresh ()
                                 | Ok identity ->
-                                    let dependencies =
-                                        session.Snapshot.Dependencies
-                                        |> List.map (fun (alias, snapshot) ->
-                                            alias, compiled[snapshot.ManifestPath].Key)
-
+                                    // Bind every direct and transitive image exactly as this build
+                                    // admitted it: the imports follow the closure's load order, one
+                                    // per member. A public contract alone cannot prove private
+                                    // capsules or target companions equal the receipt's inputs.
                                     let key =
-                                        // Bind every direct and transitive immutable image. A library
-                                        // key/public contract alone cannot prove its private capsules
-                                        // or target companions equal the receipt's prepared inputs.
-                                        let importedContents =
-                                            work.Queries.Measure(
-                                                "executable-import-identity",
-                                                fun () ->
-                                                    fst imports
-                                                    |> List.map (fun (_, dependency) ->
-                                                        Projection.physicalContentIdentity
-                                                            work.Cancellation
-                                                            dependency.Bundle)
-                                            )
+                                        work.Queries.Measure(
+                                            "executable-cache-key",
+                                            fun () ->
+                                                List.map2
+                                                    (fun (alias, snapshot: WorkspaceSnapshot) (_, dependency) ->
+                                                        if
+                                                            StableKey.value (Projection.package dependency.Bundle)
+                                                            <> snapshot.Manifest.Name
+                                                        then
+                                                            invalidOp "admitted imports differ from the closure"
 
-                                        LibraryCompilationMemo.executableKey
-                                            session.Snapshot
-                                            work
-                                            authority
-                                            dependencies
-                                            importedContents
-                                            identity
+                                                        { LibraryCompilationMemo.Alias = alias
+                                                          LibraryCompilationMemo.Snapshot = snapshot
+                                                          LibraryCompilationMemo.Vector =
+                                                            Projection.interfaceVector dependency.Bundle })
+                                                    (dependencyClosure session.Snapshot.Dependencies)
+                                                    (fst imports)
+                                                |> fun closure ->
+                                                    LibraryCompilationMemo.executableKey
+                                                        session.Snapshot
+                                                        work
+                                                        authority
+                                                        closure
+                                                        identity
+                                        )
 
                                     LibraryCompilationMemo.obtainExecutable
                                         libraries

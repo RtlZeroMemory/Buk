@@ -413,6 +413,17 @@ type internal BundleManifest =
       Sections: (string * ContentHash) list
       Signature: string }
 
+/// The channel hashes of one produced package image, which dependent library and executable
+/// keys bind (decision ECUT1). Implementation hashes the whole image except the per-process
+/// signature envelope, so version 1, where every consumer binds every channel, binds all physical
+/// content; a consumer that later binds fewer channels changes values, not this schema.
+type InterfaceVector =
+    { PublicContract: ContentHash
+      Implementation: ContentHash
+      Companion: ContentHash
+      Tooling: ContentHash
+      Codegen: ContentHash }
+
 type ProjectionSigner =
     private
         { PrivateKey: byte array

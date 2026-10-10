@@ -258,14 +258,15 @@ type LibraryCompilationMemoTests() =
 
         Assert.Equal(2, LibraryCompilationMemo.count memo)
 
-        // The edit changes memo-base's identity and therefore memo-mid's dependency key.
+        // The edit changes memo-base's own identity, but not its produced image, which is all
+        // memo-mid's key binds of it (decision ECUT1): memo-base recompiles, memo-mid hits.
         File.WriteAllText(source, original.Replace("Keep(40)", "Keep(41)"))
 
         let edited, editedQueries =
             LibraryMemoFixture.build memo manifest (Path.Combine(root, "edited"))
 
-        Assert.Equal(2L, LibraryMemoFixture.misses editedQueries)
-        Assert.Equal(0L, LibraryMemoFixture.hits editedQueries)
+        Assert.Equal(1L, LibraryMemoFixture.misses editedQueries)
+        Assert.Equal(1L, LibraryMemoFixture.hits editedQueries)
         Assert.Equal(43, Helpers.run edited.ExecutablePath)
 
         File.WriteAllText(source, original)

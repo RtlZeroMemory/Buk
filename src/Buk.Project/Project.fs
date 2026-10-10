@@ -140,19 +140,26 @@ type LoadInput =
       Hash: ContentHash option }
 
 type WorkspaceSnapshot =
-    { ManifestPath: string
-      ManifestContent: ReadOnlyMemory<byte>
-      Manifest: PackageManifest
-      Sources: PackageSources
-      Dependencies: (string * WorkspaceSnapshot) list
-      NativeInputs: ResolvedNativeInput list
-      NativeOrder: ResolvedNativeOrder list
-      RuntimePayloads: ResolvedRuntimePayload list
-      NativeResources: ResolvedNativeResource list
-      Target: TargetIdentity
-      Profile: string
-      ToolchainIdentity: string
-      Identity: ContentHash }
+    {
+        ManifestPath: string
+        ManifestContent: ReadOnlyMemory<byte>
+        Manifest: PackageManifest
+        Sources: PackageSources
+        Dependencies: (string * WorkspaceSnapshot) list
+        NativeInputs: ResolvedNativeInput list
+        NativeOrder: ResolvedNativeOrder list
+        RuntimePayloads: ResolvedRuntimePayload list
+        NativeResources: ResolvedNativeResource list
+        Target: TargetIdentity
+        Profile: string
+        ToolchainIdentity: string
+        /// Every input of this package and, through their identities, of its dependency graph.
+        Identity: ContentHash
+        /// This package's own inputs: Identity's fields with each dependency's alias but not its
+        /// identity. Library cache keys bind dependencies by their produced images instead
+        /// (decision ECUT1), so a dependency edit that leaves its image unchanged cuts off here.
+        OwnIdentity: ContentHash
+    }
 
 type SourceInventoryPackage =
     { ManifestPath: string
@@ -1927,15 +1934,14 @@ module Loader =
                                                    |> String.concat "," ]
                                                  |> String.concat "|"
 
-                                             let identityText =
+                                             // One field list for both identities; only the
+                                             // dependency field differs.
+                                             let identityText (dependency: string * WorkspaceSnapshot -> string) =
                                                  String.concat
                                                      "|"
                                                      [ ContentHash.value manifest.Hash
                                                        ContentHash.value (PackageSources.identity sources)
-                                                       dependencies
-                                                       |> List.map (fun (alias, dependency) ->
-                                                           $"{alias}={ContentHash.value dependency.Identity}")
-                                                       |> String.concat ","
+                                                       dependencies |> List.map dependency |> String.concat ","
                                                        nativeIdentity
                                                        target.Triple
                                                        profile
@@ -1954,7 +1960,12 @@ module Loader =
                                                    Target = target
                                                    Profile = profile
                                                    ToolchainIdentity = toolchainIdentity
-                                                   Identity = ContentHash.ofString identityText }
+                                                   Identity =
+                                                     identityText (fun (alias, dependency) ->
+                                                         $"{alias}={ContentHash.value dependency.Identity}")
+                                                     |> ContentHash.ofString
+                                                   OwnIdentity =
+                                                     "buk.package-own.v1|" + identityText fst |> ContentHash.ofString }
 
                                              snapshots.Add(fullManifestPath, snapshot)
                                              snapshot))))
