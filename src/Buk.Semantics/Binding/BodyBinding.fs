@@ -2682,7 +2682,7 @@ module internal BodyBinding =
                     let second = bindPattern subjectType allowBindings right
                     let secondLocals = introduced ()
                     restoreLocals before
-                    firstLocals |> Map.iter (fun name local -> bodyState.Locals.Add(name, local))
+                    firstLocals |> Map.iter (BodyState.insertLocal bodyState)
 
                     match first, second with
                     | Error problem, _
@@ -7360,7 +7360,7 @@ module internal BodyBinding =
                                 |> Result.toOption
                                 |> Option.exists (BoundFlow.expressionDivergesWithFacts isNeverType)
 
-                            bodyState.Locals.Remove internalName |> ignore
+                            BodyState.removeLocal bodyState internalName
 
                             let inconsistentOwner =
                                 not handlerDiverges
@@ -10561,7 +10561,7 @@ module internal BodyBinding =
                                     match valueIfCondition with
                                     | Some(bound, introduced, _, _) when index = 0 ->
                                         for name, binding in introduced do
-                                            bodyState.Locals[name] <- binding
+                                            BodyState.setLocal bodyState name binding
 
                                         Some bound
                                     | Some _ -> None
@@ -11840,7 +11840,7 @@ module internal BodyBinding =
                                     declared
                             ))
                         |> function
-                            | Ok value -> bodyState.LocalConstants.Add(name.Text, value)
+                            | Ok value -> BodyState.addConstant bodyState name.Text value
                             | Error problem -> bodyState.Errors.Add problem
                     | None -> bodyState.Errors.Add(diagnostic "SEM326" bodyTree syntax.Range "constant name is missing")
 
@@ -12515,7 +12515,7 @@ module internal BodyBinding =
 
                         let restoreNegatedBindings () =
                             negatedBindings
-                            |> List.iter (fun (name, local) -> bodyState.Locals[name] <- local)
+                            |> List.iter (fun (name, local) -> BodyState.setLocal bodyState name local)
 
                         if hasElse && not negatedPatternLocals.IsEmpty then
                             restoreLocals before

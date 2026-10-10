@@ -84,9 +84,14 @@ type internal BodyBindingState =
       // Bindings of the frames enclosing the closure body being bound. They stay visible
       // to capture inference, but a suspension inside the closure holds none of them.
       mutable EnclosingFrameLocals: Set<LocalId>
+      // Written only through BodyState, which keeps LexicalScope current with every write.
       Locals: Dictionary<string, LocalBinding>
       LocalConstants: Dictionary<string, BoundExpression>
       InheritedConstants: Map<string, BoundExpression option>
+      // The constant scope a name resolves in: inherited constants, overlaid by this
+      // body's local constants (Some) and its runtime locals (None, they shadow).
+      // Maintained per written name, so reading it never copies the whole scope.
+      mutable LexicalScope: Map<string, BoundExpression option>
       ConstantBudget: ConstantEvaluationBudget
       Errors: ResizeArray<Diagnostic>
       // Names claimed by let/var/use/tuple bindings that were rejected after their
@@ -148,6 +153,7 @@ module internal BodyState =
           Locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
           LocalConstants = Dictionary<string, BoundExpression>(StringComparer.Ordinal)
           InheritedConstants = inheritedConstants
+          LexicalScope = inheritedConstants
           ConstantBudget = Meta.constantBudget ()
           Errors = ResizeArray<Diagnostic>()
           PoisonedLocals = HashSet<string>(StringComparer.Ordinal)
@@ -158,13 +164,39 @@ module internal BodyState =
           ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
           FieldAliases = HashSet<LocalId>() }
 
-    let constantScope (bodyState: BodyBindingState) =
-        let constants =
-            bodyState.LocalConstants
-            |> Seq.fold (fun scope pair -> Map.add pair.Key (Some pair.Value) scope) bodyState.InheritedConstants
+    // Recomputes the lexical-scope entry of one name after a write to Locals or
+    // LocalConstants: a runtime local shadows a local constant, which shadows an
+    // inherited one.
+    let private refreshScope (bodyState: BodyBindingState) name =
+        bodyState.LexicalScope <-
+            if bodyState.Locals.ContainsKey name then
+                Map.add name None bodyState.LexicalScope
+            else
+                match bodyState.LocalConstants.TryGetValue name with
+                | true, value -> Map.add name (Some value) bodyState.LexicalScope
+                | _ ->
+                    match Map.tryFind name bodyState.InheritedConstants with
+                    | Some inherited -> Map.add name inherited bodyState.LexicalScope
+                    | None -> Map.remove name bodyState.LexicalScope
 
-        bodyState.Locals
-        |> Seq.fold (fun scope pair -> Map.add pair.Key None scope) constants
+    // Every write to the local and constant tables goes through these helpers.
+    let insertLocal (bodyState: BodyBindingState) name binding =
+        bodyState.Locals.Add(name, binding)
+        refreshScope bodyState name
+
+    let setLocal (bodyState: BodyBindingState) name binding =
+        bodyState.Locals[name] <- binding
+        refreshScope bodyState name
+
+    let removeLocal (bodyState: BodyBindingState) name =
+        bodyState.Locals.Remove name |> ignore
+        refreshScope bodyState name
+
+    let addConstant (bodyState: BodyBindingState) name value =
+        bodyState.LocalConstants.Add(name, value)
+        refreshScope bodyState name
+
+    let constantScope (bodyState: BodyBindingState) = bodyState.LexicalScope
 
     let unshadowedName (bodyState: BodyBindingState) (name: Token) =
         not (bodyState.Locals.ContainsKey name.Text)
@@ -229,8 +261,9 @@ module internal BodyState =
             bodyState.Context <- next
             bodyState.ScratchRegions[localId] <- bodyState.ActiveScratch
 
-            bodyState.Locals.Add(
-                name,
+            insertLocal
+                bodyState
+                name
                 { Id = localId
                   Type = type'
                   Mutable = mutable'
@@ -240,7 +273,6 @@ module internal BodyState =
                   Transferred = false
                   NoopEvidence = None
                   Origin = Some range }
-            )
 
             Some localId
 
@@ -277,7 +309,7 @@ module internal BodyState =
         bodyState.Locals.Keys
         |> Seq.filter (before.Contains >> not)
         |> Seq.toList
-        |> List.iter (bodyState.Locals.Remove >> ignore)
+        |> List.iter (removeLocal bodyState)
 
     let armedLocals (bodyState: BodyBindingState) locals =
         locals |> List.filter bodyState.ArmedUses.ContainsKey |> Set.ofList
@@ -327,8 +359,9 @@ module internal BodyState =
     let addCatchLocal (state: BodyBindingState) range errorLocal failureType =
         let name = $"$catch{LocalId.value errorLocal}"
 
-        state.Locals.Add(
-            name,
+        insertLocal
+            state
+            name
             { Id = errorLocal
               Type = failureType
               Mutable = false
@@ -338,7 +371,6 @@ module internal BodyState =
               Transferred = false
               NoopEvidence = None
               Origin = Some range }
-        )
 
         name,
         { Kind = Identifier
@@ -429,7 +461,9 @@ module internal BodyState =
     // Their IDs were allocated by the driver; ordinary duplicate admission does
     // not apply, and frame restoration later reinstates the outer bindings.
     let shadowClosureLocal (state: BodyBindingState) name localId typeId mutable' =
-        state.Locals[name] <-
+        setLocal
+            state
+            name
             { Id = localId
               Type = typeId
               Mutable = mutable'
@@ -571,8 +605,11 @@ module internal BodyState =
                 binding.Available <- available
                 binding.Retirements <- retirements)
 
+        let replaced = state.Locals.Keys |> Seq.toList
         state.Locals.Clear()
         outer |> List.iter state.Locals.Add
+        replaced |> List.iter (refreshScope state)
+        outer |> List.iter (fst >> refreshScope state)
 
     // Check every selected capture before changing any restored outer binding.
     // Successful retirement and cleanup disarm retain capture traversal order.
@@ -603,7 +640,9 @@ module internal BodyState =
         state.LocalConstants.Keys
         |> Seq.filter (before.Contains >> not)
         |> Seq.toList
-        |> List.iter (state.LocalConstants.Remove >> ignore)
+        |> List.iter (fun name ->
+            state.LocalConstants.Remove name |> ignore
+            refreshScope state name)
 
     // Nested blocks retain outer cleanup membership, including a disarm that
     // happened inside the block. Restoration filters current uses, never replaces
