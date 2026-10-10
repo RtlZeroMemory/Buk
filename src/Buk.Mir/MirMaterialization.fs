@@ -2020,8 +2020,12 @@ module internal MirMaterialization =
         (precomputed: MaterializedApplications option)
         (body: UncheckedMir)
         =
-        // A caller that already materialized this body's applications hands them over;
-        // their failures are reported again here, exactly as a recomputation would.
+        // A caller that already materialized this body's applications hands them over.
+        // Their failures are replayed here, at the point where the former recomputation
+        // added its own. For the verification and admission callers that recomputation
+        // read the same body, builtins and `concreteOnly` with a fresh catalog and budget,
+        // so it produced the same values and failures. The instantiation route is narrower
+        // (see materializeExtendedFunctionsWithWork).
         let materialized =
             match precomputed with
             | Some materialized ->
@@ -3684,14 +3688,31 @@ module internal MirMaterialization =
             substitutionCatalog.Context
 
     /// Function materialization of a body extended by its own `materialized` applications
-    /// (instantiation), with the result of materializing that extended body. When
-    /// `materialized` interned no application, the extended body materializes to exactly
-    /// `materialized` again: every structural type it interned is found by shape, so the
-    /// context and definitions repeat. It is then handed over. The binder closes the
-    /// applications of compiled source, so this is the route compiled programs take. An
-    /// interned application brings definitions (and possibly further applications) that
-    /// only a materialization of the extended body produces, so that body is
-    /// re-materialized.
+    /// (instantiation). When `materialized` interned no application, `materialized` is
+    /// handed over instead of re-materializing the extended body. The binder closes the
+    /// applications of compiled source, so this is the route compiled programs take.
+    ///
+    /// What the hand-over relies on: the re-materialization and `materialized` agree as
+    /// TypeId-keyed definitions, as context and as failures. They need not agree as lists.
+    /// A structural type (tuple, callable, failure set) that `materialized` interned is
+    /// found by shape when the extended body is materialized again, and is not
+    /// re-interned. The former route then carried duplicate definitions, which every
+    /// consumer here collapses, because each one is keyed by TypeId (`concreteTypes`,
+    /// `fieldOwners`, `callables`, `tuples`, the catalog definitions). Only the charged
+    /// work differed.
+    ///
+    /// Not proven here: the re-materialization's substitution catalog also sees the
+    /// application definitions that `materialized` added. That includes their Copy proofs
+    /// (registerCopyProof, copyQueries) and borrow views (registerBorrowType). This code
+    /// does not show that this larger definition set cannot change a substituted
+    /// definition. That equality rests on evidence: ruling R20's instrumentation found
+    /// 0 differences over 5,993 probes (all Std packages and the full corpus; no probe
+    /// interned an application), and the T1.5 review's Copy-gated associated-selection
+    /// probe found none either.
+    ///
+    /// An interned application brings definitions, and possibly further applications,
+    /// that only a materialization of the extended body produces. In that case the body
+    /// is re-materialized as before.
     let internal materializeExtendedFunctionsWithWork
         checkWork
         builtins

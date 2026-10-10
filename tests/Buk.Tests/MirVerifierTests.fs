@@ -4404,6 +4404,72 @@ type MirVerifierTests() =
         Assert.Equal(rejection, verdict false)
         Assert.Equal(rejection, verdict true)
 
+    // PERF-REDUNDANT-001 (R15, T1.10c): an edge that carries several MustDrop owners its target
+    // does not join reports the owner with the lowest LocalId, as the former scan of
+    // `available - joined` in set order did. Forging away the consuming call on one branch
+    // leaves both Take parameters available on that branch's edge into the join. The text was
+    // observed identically with the verifier before the change; scanning the candidates from
+    // the back reports owner 5 and fails this test. (A Take parameter protected at a failure
+    // or panic exit is pinned by "consuming defer requires execution on each controlled exit":
+    // without the protected-owner exclusion its unforged program is rejected with MIR057 or
+    // MIR055.)
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``an edge escape of two MustDrop owners reports the lower local``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Consume(take first: Resource, take second: Resource) { first.Close(); second.Close(); return; } func Run(take a: Resource, take b: Resource, flag: bool): i32 { if flag { Consume(take a, take b); } else { Consume(take b, take a); } return 42; } export func Main(): i32 { return Run(Resource { Value: 1 }, Resource { Value: 2 }, true); }"
+
+        let consumes (instruction: MirInstruction) =
+            match instruction with
+            | MirEvaluate { Kind = MirCall(_, arguments) } ->
+                arguments
+                |> List.filter (fun value ->
+                    match value.Kind with
+                    | MirPass(_, Take, _, _, _) -> true
+                    | _ -> false)
+                |> List.length = 2
+            | _ -> false
+
+        let mutable owners = []
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        match
+                            function'.Blocks
+                            |> List.tryFind (fun block -> block.Instructions |> List.exists consumes)
+                        with
+                        | Some first when
+                            function'.Blocks
+                            |> List.filter (fun block -> block.Instructions |> List.exists consumes)
+                            |> List.length = 2
+                            ->
+                            owners <-
+                                function'.Parameters
+                                |> List.filter (fun parameter -> parameter.Mode = Take)
+                                |> List.map (fun parameter -> LocalId.value parameter.LocalId)
+
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        if block.Id = first.Id then
+                                            { block with
+                                                Instructions = block.Instructions |> List.filter (consumes >> not) }
+                                        else
+                                            block) }
+                        | _ -> function') }
+
+        let verdict =
+            match Pipeline.tryAdmitCodegenReadyUnchecked forge ready with
+            | Ok _ -> "admitted"
+            | Error message -> message
+
+        Assert.Equal<int list>([ 4; 5 ], owners)
+        Assert.Equal("MIR055 MustDrop owner 4 in function 2 escapes edge 1->3", verdict)
+
     // PERF-REDUNDANT-001 (R15, T1.10c): flow verification checks each controlled exit against
     // per-function owner candidates instead of scanning the exit's available set. A chain of
     // checked additions gives one panic exit per statement while a storage owner and a
