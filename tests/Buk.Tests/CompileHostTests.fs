@@ -724,7 +724,7 @@ type CompileHostTests() =
         let root = Helpers.testArtifactRoot "host-clean"
         let variables = HostClient.environment root
         use host = HostClient.host root [] variables
-        let entries = Path.Combine(root, "cache", "package-v3")
+        let entries = LibraryArtifactStore.entriesDirectory (Path.Combine(root, "cache"))
         Directory.CreateDirectory entries |> ignore
         File.WriteAllText(Path.Combine(entries, "stale.entry"), "x")
         let outcome = HostClient.hosted host [ "cache"; "clean" ] root variables

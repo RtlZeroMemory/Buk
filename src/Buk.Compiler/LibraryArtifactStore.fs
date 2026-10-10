@@ -532,7 +532,8 @@ module internal LibraryArtifactStore =
     // ---- Eviction index ----------------------------------------------------------------------
 
     // Directory enumerations of this process's stores (rebuild, compaction, clean), counted per
-    // full store directory so one store's count is independent of any other store in the process.
+    // normalized store directory (always fully qualified) so one store's count is independent of
+    // any other store in the process.
     let private scans =
         Collections.Concurrent.ConcurrentDictionary<string, int64>(
             if OperatingSystem.IsWindows() then
@@ -542,13 +543,13 @@ module internal LibraryArtifactStore =
         )
 
     let private countScan (directory: string) =
-        scans.AddOrUpdate(Path.GetFullPath directory, 1L, (fun _ count -> count + 1L))
+        scans.AddOrUpdate(AbsolutePath.normalize directory, 1L, (fun _ count -> count + 1L))
         |> ignore
 
     /// How many times this process enumerated the store directory `directory`: a publish or
     /// lookup with a valid index enumerates nothing.
     let directoryScans (directory: string) =
-        match scans.TryGetValue(Path.GetFullPath directory) with
+        match scans.TryGetValue(AbsolutePath.normalize directory) with
         | true, count -> count
         | false, _ -> 0L
 
@@ -1139,7 +1140,7 @@ module internal LibraryArtifactStore =
         (cancellation: Threading.CancellationToken)
         (contended: unit -> unit)
         : IDisposable option =
-        let canonical = Path.GetFullPath outputPath
+        let canonical = AbsolutePath.normalize outputPath
 
         let canonical =
             if OperatingSystem.IsWindows() then
