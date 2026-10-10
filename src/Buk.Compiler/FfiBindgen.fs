@@ -282,9 +282,15 @@ module FfiBindgen =
     [<Sealed>]
     type internal AuthorityFactCache(capacity: int) =
         let gate = obj ()
-        let entries = Collections.Generic.Dictionary<string, AuthorityFacts>(StringComparer.Ordinal)
+
+        let entries =
+            Collections.Generic.Dictionary<string, AuthorityFacts>(StringComparer.Ordinal)
+
         let recency = Collections.Generic.LinkedList<string>()
-        let positions = Collections.Generic.Dictionary<string, Collections.Generic.LinkedListNode<string>>()
+
+        let positions =
+            Collections.Generic.Dictionary<string, Collections.Generic.LinkedListNode<string>>()
+
         let mutable derivations = 0L
 
         member _.Facts(cancellation, snapshot: WorkspaceSnapshot) =

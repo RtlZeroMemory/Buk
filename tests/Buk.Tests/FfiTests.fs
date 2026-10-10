@@ -327,12 +327,27 @@ type FfiTests() =
 
             File.AppendAllText(source, "\n// edited\n")
             let edited = AuthorityScope.packages (load ())
-            let named name = edited |> List.find (fun package -> package.Manifest.Name = name)
+
+            let named name =
+                edited |> List.find (fun package -> package.Manifest.Name = name)
+
             Assert.True(cache.Contains(named "Buk.Std.Kernel"))
             Assert.False(cache.Contains(named "Buk.Std.Memory"))
 
             facts (load ()) |> ignore
             Assert.Equal(3L, cache.Derivations)
+
+            // The table is bounded: with room for one package, the least recently used entry
+            // is evicted and re-derived on its next use.
+            let bounded = FfiBindgen.AuthorityFactCache(1)
+            let packages = AuthorityScope.packages (load ())
+
+            for package in packages @ packages do
+                bounded.Facts(System.Threading.CancellationToken.None, package) |> ignore
+
+            Assert.Equal(4L, bounded.Derivations)
+            Assert.True(bounded.Contains(List.last packages))
+            Assert.False(bounded.Contains(List.head packages))
         finally
             Directory.Delete(root, true)
 
