@@ -181,12 +181,12 @@ attribute. Each cut names the bytes it removes; KILL per cut.
 | 10.6 | Invariant: identical HIR results, first problems, diagnostics; hostile HIR rejected | done | at edbbce8e: corpus 4746/4746 (TRX 4bf30154…/00_27_27); `Slice=semantics\|Category=HIR\|HirVerifier\|HirContracts` + PerfParity/InterfaceRequest/NativeOutputParity/`Slice=architecture`/FactProducerGate/PrimitiveInventory/`~Ffi` 1957/1957 (TRX e494c0ca…/00_24_56); borrow-matrix sample and dogfood: see 10.9 | |
 | 10.7 | Acceptance: allocation at 50k falls ≥ 40% against 1,349 MB (A/B N ≥ 5, within 1 MB) | measured-short | `scale -Workloads scale -Sizes 50000 -Repeat 5 -SkipRust -SkipBsum -BaselineCompiler <efbff990 bukc-host>` (one-shot, interleaved, `.buk/perf/scale-t3-10/results.json`), edbbce8e: sf-hir-verify allocation edit 1,348.4 (1,347.1–1,349.0) → 939.9 MB (939.0–940.2), −30.3% against 1,349 (T3.10 alone vs T3.9 1,192.8: −21.2%); cold 1,442.8 → 986.5 MB (−31.6%); leaf-hir-lower-verify 101.5 → 53.1 MB. Time (indicative): edit 1,996 ms (1,837–3,304) → 1,300 (1,270–2,085), cold 1,401 → 1,278 | remainder owner: `TypeNormalization` prove/matchHead under `HirTypes.prerequisitesSatisfied` (analyzeCalls conformance metadata: a same-interface rule scan per prerequisite, O(rules²), with budget/MatchWork charging) 143.4 MiB ≈ 150 MB, which alone would reach ≈ 790 MB (−41%); left in place and carried to PERF-IDENTITY-001 as a priced task (R47). Smaller owners: `checkApplications` 69, execution dependencies 67 (body walks shared by four walkers ≈ 61), `indexNormalized` 42, `checkTransfers` 42 |
 | 10.8 | KILL check per cut | done | no cut changed an outcome, first problem or diagnostic (10.6); two non-attributing variants removed (10.5) | |
-| 10.9 | Borrow-matrix sample, dogfood builds, mirWork at the T3.10 commit | open | | |
+| 10.9 | Borrow-matrix sample, dogfood builds, mirWork at the T3.10 commit | done | edbbce8e (tree unchanged since, docs only): borrow-matrix sample 4/4 (TRX a6d11798…/01_25_10; rerun with evidence after a matrix edit voided the first run's evidence, which had also passed 4/4); `grants -Manifest` dogfood Rift/Weave/bsum PASS; `numeric-policy -Strict -Output .buk/perf/np-t3-10.json` mirWork 6,983,797, 0 violations (= base) | |
 
 ## READY evidence
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| R.1 | `Slice=architecture`, FactProducerGate, primitive inventory, PerfParity | open | | |
-| R.2 | Whole corpus (`Category=Corpus`) | open | | |
+| R.1 | `Slice=architecture`, FactProducerGate, primitive inventory, PerfParity | done | at edbbce8e within the 1957/1957 selection of 10.6 (also 252/252 at a63efcce) | |
+| R.2 | Whole corpus (`Category=Corpus`) | done | edbbce8e 4746/4746 (TRX 4bf30154…/00_27_27); 48d94284 4746/4746; Paranoid build 4746/4746 (9.13) | |
 | R.3 | `pwsh ./tools/buk.ps1 check` | open | | |

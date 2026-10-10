@@ -205,6 +205,12 @@ queried summary and reports a difference as `HIR088 published call contract
 disagrees with its re-solved summary`; `ResolvedReport` (Shadow) returns the
 differences as data in canonical order and keeps the production outcome.
 
+The ownership verifier derives each body's facts once (`HirOwnershipBody`:
+predicates, borrowed owners, the write-token classifier, the condition verifier)
+and shares them across the body's expressions and statement sequences; Span and
+MutableSpan `Next` read one first-view-by-payload index of the program's
+definitions (PERF-VERIFY-001 T3.10).
+
 Retained Thread.Spawn admits only retiring Take or nonretiring, cleanup-free
 proven Copy captures. Each independently proves Send. Field-owner/order, argument
 index, wrapper/payload type and target signature are authenticated; existing
