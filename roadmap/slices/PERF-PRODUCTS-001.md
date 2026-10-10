@@ -243,6 +243,16 @@ the default way `bukc build` runs, through the same driver.
 - **KILL.** If the NativeAOT client cannot be built in the pinned SDK without new
   package sources, ship the host with the same executable as client (a smaller
   gain: .NET start ~50–90 ms) and report.
+- **CARRIED (PERF-REDUNDANT-001, decision HS5).** Since HS5 the compiler image
+  embeds no commit stamp and no SourceLink, so grant identity and physical image
+  identity are functions of the compiler sources *and the checkout path*: the
+  PDB CodeView path inside each assembly differs per worktree, so two checkouts
+  of the same commit produce different images (measured by MEAS, coordinator
+  rulings R23''). The pipe name `buk-<user SID>-<image identity>` and every
+  store key that includes the image identity inherit that path dependence.
+  Decide here, before keys depend on it, whether builds are path-independent
+  (`PathMap` / deterministic source paths) so that HOST1 and ECUT1 keys depend
+  on sources only; record the decision in the decision log.
 - **DEPENDS / TIER / SURFACES.** HOST1, T2.1 / C / process model, harness.
 
 ### T2.8 Host GC policy (SGC1)

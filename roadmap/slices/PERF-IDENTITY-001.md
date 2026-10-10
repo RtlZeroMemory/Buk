@@ -245,6 +245,15 @@ graph.
 - **ACCEPTANCE.** 50k private edit through the host re-verifies only the edited
   module's functions and their changed-contract callers (counter).
 - **KILL.** As T4.7.
+- **CARRIED (PERF-REDUNDANT-001 T1.14(b), ruling R19).** A borrow explanation
+  (`bukc explain borrow`) still compiles the program a second time: the borrow
+  matrix engine's `snapshot -Explain` route and any user who builds and then
+  explains pay two front-end runs, and source dependencies are not connected
+  to the explanation (SVC007). Sprint 1 dropped a `build --explain-borrow`
+  surface because the S3 sample explains no case. Serve the explanation as a
+  query over this sprint's MIR query products (the `Verified(function)` facts
+  of the last build), with one explanation and rendering owner, so explaining
+  after a build recompiles nothing.
 - **DEPENDS / TIER / SURFACES.** T4.5, T4.7 / C / MIR.
 
 ### T4.9 Host reuse across requests and memory plateau
