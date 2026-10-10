@@ -149,17 +149,17 @@ attribute. Each cut names the bytes it removes; KILL per cut.
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| 9.1 | Binder publishes `Infallible`, `NoPanic`, `NoTrap`; HIR carries them (local, template, capsule bodies) | open | | |
-| 9.2 | One local rule per summary, walkers take a callee predicate; `*WithFacts` wrappers deleted | open | | |
-| 9.3 | Claims checked in one pass per body and contract (region resolution, no substitution) | open | | |
-| 9.4 | Consumers read the checked claims (HIR051, slot ceilings, callable ceilings, cleanup action, drain, conversion, HIR046) | open | | |
-| 9.5 | One Panic-edge classification shared by binder facts and HIR046 (VERIFY-CONSOLIDATE-001 item 4) | open | | |
-| 9.6 | Re-solving routes deleted from Production; solver kept only as the Paranoid/Shadow comparator (R11 DU) | open | | |
-| 9.7 | `effectiveBody` no longer substitutes to read a header or to test that a target exists | open | | |
-| 9.8 | Test: forged MustDrop Take parameter across a Panic edge → HIR046, both parameter values | open | | |
-| 9.9 | Test: forged over-claim rejected (claim does not cover callee facts); exact claim passes; both values | open | | |
-| 9.10 | Test: forged under-claim → Production rejects at the decision, Paranoid HIR088 | open | | |
-| 9.11 | Invariant: same acceptance and diagnostics (IDs, positions, order; HIR046 included): whole corpus | open | | |
+| 9.1 | Binder publishes `Infallible`, `NoPanic`, `NoTrap`; HIR carries them (local, template, capsule bodies) | implemented-unverified | 48d94284: SemanticModel.BoundFunction, FunctionSummaries.finalizeFunction, HirModel.HirBody, HirLowering, ImportedDeclarations (capsule: FailureType.IsNone, not MayPanic, not MayTrap) | under-claims would show as HIR088 in Paranoid; corpus-wide Paranoid run open (handoff) |
+| 9.2 | One local rule per summary, walkers take a callee predicate; `*WithFacts` wrappers deleted | done | 48d94284: `HirCallSummaries.{infallible,exitSafe,nonBlocking,effectSafe}Walk`; infallible/exit/nonblocking/effect `*WithFacts`, drainBodySafe, cleanupActionSafe deleted from HirCallContracts | |
+| 9.3 | Claims checked in one pass per body and contract (region resolution, no substitution) | implemented-unverified | 48d94284: `resolveRegion` (iterative DFS + backward failure propagation), `target` reads template body without substitution | timing not yet measured |
+| 9.4 | Consumers read the checked claims (HIR051, slot ceilings, callable ceilings, cleanup action, drain, conversion, HIR046) | done | 48d94284: all consumers query `HirCallSummaryOracle`; HirCallSummaryTests 7/7 (TRX .buk/test-results/f5ae…/…22_08_14 rerun 7/7 after fixes) | |
+| 9.5 | One Panic-edge classification shared by binder facts and HIR046 (VERIFY-CONSOLIDATE-001 item 4) | done | 48d94284: HIR046 `mayPanic ()` reads the callee's checked published NoPanic (binder bodyExitSafe true false); VERIFY-CONSOLIDATE-001 item 4 note | MirCallContracts still re-solves (out of T3.9) |
+| 9.6 | Re-solving routes deleted from Production; solver kept only as the Paranoid/Shadow comparator (R11 DU) | done | 48d94284: `HirContractCheck` (R11/R30); 5 Buk.Compiler sites pass PublishedClaims; `Hir.verify` facade = ResolvedComparison; architecture fact passes | |
+| 9.7 | `effectiveBody` no longer substitutes to read a header or to test that a target exists | done | 48d94284: summaryDependencies deleted; effect facts read headers via `HirCallSummaries.target` | HIR014 joined-text check open (handoff) |
+| 9.8 | Test: forged MustDrop Take parameter across a Panic edge → HIR046, both parameter values | done | HirCallSummaryTests "a MustDrop Take parameter across a forged Panic edge…" passed | |
+| 9.9 | Test: forged over-claim rejected (claim does not cover callee facts); exact claim passes; both values | done | HirCallSummaryTests: exact claims, over-claim on callee claim, over-claim on own facts, recursive cycle passed | |
+| 9.10 | Test: forged under-claim → Production rejects at the decision, Paranoid HIR088 | done | HirCallSummaryTests "an under-claim…" passed (Shadow returns the same differences as data) | |
+| 9.11 | Invariant: same acceptance and diagnostics (IDs, positions, order; HIR046 included): whole corpus | done | `test -Filter "Category=Corpus"` at 48d94284: 4746/4746 passed (TRX .buk/test-results/080ec37d…/k3nig_NULLPTRXDE_2026-10-10_22_14_42) | Production route |
 | 9.12 | Invariant: HIR verifier and hostile suites pass under both parameter values | open | | |
 | 9.13 | Invariant: claims route equals the solver on every queried decision over the corpus (Paranoid run, zero HIR088) | open | | |
 | 9.14 | Borrow-matrix sample and dogfood builds unchanged | open | | |
