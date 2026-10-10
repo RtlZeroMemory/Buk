@@ -186,6 +186,28 @@ expected drop ~11.5% + 6.2% of the baseline share). Indicative one-shot A/B
 | PRODUCTION-SELECTIONS | QueryTests, BorrowRelationTests, CompilerCliTests, PerfParity, `Slice=architecture`, FactProducerGate, primitive inventory, LibraryArtifactCache, ImportAdmission, ImportFacts, FfiTests, SummaryProduction | done | `5341b9d7`, Production: 870/870 passed (TRX `0d10cd66`) | |
 | READY | `Slice=architecture`, FactProducerGate, `PerfParity`, MIR verifier/hostile in Paranoid, `QueryTests`, `BorrowRelationTests`, `CompilerCliTests`, `harness-test`, `check` | open | | |
 
+
+## Ruling R52 (Production keeps the Instantiated verifier)
+
+Applied after `e1c26ad4`: `MirAdmission.verifyInstantiated` runs the Instantiated verifier in every
+policy, charged to mir-work (the one seam where the integration narrows it to the functions whose
+instantiated form differs; scope here: every function); Shadow records nothing there. Docs say "VC1
+as amended by ruling R52" (`MirAdmission` header and .fsi, `compiler/borrow-solver.md`,
+`development/validation-policy.md`, `status/compiler-architecture.json`). Evidence at the R52 commit:
+- corpus Production 4726 passed / 20 failed (TRX `0bf92891.../...01_19_38`), shadow-assert 4726 / 20
+  (`8966c2e5.../...01_24_22`), the same 20: the shadow list's corpus programs minus the six SEM349
+  and minus `fail/borrow-fix-g1c2/runtime-spawn-direct-change-parent-write` (now rejected in
+  Production, SEM125 at Instantiated); Paranoid unchanged (4746/4746 at `5341b9d7`; R52 changes
+  only Production and Shadow).
+- ModeParity: 5 failures, exactly `defer-alias-read-after-holder-write`, `write-before-pending-defer`,
+  `split-source-defer-read`, `await-result-loan-write-next-statement`, `g10b-add-outer-loop`;
+  focused selection 870/875 (VerificationPolicy, ModeParity, QueryTests, BorrowRelationTests,
+  CompilerCliTests, FactProducerGate, `Slice=architecture`, PerfParity, MirVerifierTests, Hostile).
+- mirWork (`numeric-policy -Strict`, `.buk/perf/np-policy-r52.json`): 5,992,394 vs 6,983,797 at
+  `efbff990`: -991,403 (-14.20%); <= 6.0M still met. Before R52 it was 5,792,905 (-17.05%): the
+  kept Instantiated verification costs 199,489.
+Rows above that cite `5341b9d7` numbers are superseded by these where they differ (T3.5-inv,
+R5-production, T3.6-pinned, M-mirwork, T3.5-acc-mirwork).
 ## Findings
 
 - **SG certificates miss for Kernel/Std importers (ruling R44).** Probe at T3.5 (uncommitted,

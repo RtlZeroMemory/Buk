@@ -9,9 +9,9 @@
 // dogfood program; the full entry, gated by BUK_MODE_PARITY_SCOPE, covers the whole corpus, the
 // dogfood programs, every Std package and any package BUK_MODE_PARITY_PACKAGES names.
 // Why and how:
-// Production verifies SemanticGeneric only and trusts the admitted transforms after it, so it is
-// sound only while no program differs from Paranoid (VC1). Each difference names the program and
-// the first differing component.
+// Production verifies SemanticGeneric and the Instantiated body (ruling R52) and trusts the
+// admitted transforms after it, so it is sound only while no program differs from Paranoid (VC1).
+// Each difference names the program and the first differing component.
 namespace Buk.Tests
 
 open System

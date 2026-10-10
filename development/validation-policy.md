@@ -253,8 +253,9 @@ SemanticGeneric in Production and trusts the admitted transforms after it
 (decision VC1). The `tests` step of every building profile therefore runs the
 full suite with `BUK_VERIFY=shadow-assert` (decision CORPUS1): every in-process
 and subprocess compilation takes Production's route and also runs, fresh, the
-checks Production skips (the Instantiated, Specialized, Primitive and
-CodegenReady verifiers and P6 re-derivation, VC1-R). A rejection only those
+checks Production skips (the Specialized, Primitive and CodegenReady
+verifiers and P6 re-derivation, VC1-R; Production keeps the Instantiated
+verifier, VC1 as amended by ruling R52). A rejection only those
 checks make fails the test that compiled it with `CompilerInvariantFailure`
 `shadow-assert: <records>`, whatever that test expected, so S3 refuses a
 Production-only unsoundness. Inner-loop runs use the process's own setting

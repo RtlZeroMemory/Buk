@@ -41,9 +41,9 @@ module internal MirAdmission =
 
     /// The transitions under an explicit verification policy (decision VC1): the first work
     /// callback charges the checks Production skips (`verify-work`), the second the compilation's
-    /// own work (`mir-work`). Production verifies SemanticGeneric only; Paranoid also runs every
-    /// later phase's verifier and P6 re-derivation, fresh; Shadow runs them and records their
-    /// rejections. The policy-less forms below are for tests and tools: they verify every phase
+    /// own work (`mir-work`). Production verifies SemanticGeneric and the Instantiated body (ruling
+    /// R52); Paranoid also runs the Specialized, Primitive and CodegenReady verifiers and P6
+    /// re-derivation, fresh; Shadow runs them and records their rejections. The policy-less forms below are for tests and tools: they verify every phase
     /// (Paranoid) and charge no work.
     val instantiateWithWork:
         VerificationPolicy ->

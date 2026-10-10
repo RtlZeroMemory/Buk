@@ -7,11 +7,12 @@
 // The signature hides both representations from every later compilation unit.
 // Initial SemanticGeneric is trusted VerifiedHir lowering; instantiation performs
 // its first full MIR check. The verification policy is an explicit parameter of every
-// transition (decision VC1, amending WB3): Production verifies SemanticGeneric (authority,
-// refinement, structure, borrow, flow, cleanup and P6 contract states) and trusts the admitted
-// transforms after it; Paranoid also verifies every later sealed MirBody, fresh, with its exact
-// phase and authority, plus P6 re-derivation (VC1-R); Shadow runs Production's route and those
-// checks, recording their rejections. Verification is a pure predicate, so a transition
+// transition (decision VC1 as amended by ruling R52, amending WB3): Production verifies
+// SemanticGeneric (authority, refinement, structure, borrow, flow, cleanup and P6 contract
+// states) and the Instantiated body, and trusts the admitted transforms after it; Paranoid also
+// verifies the Specialized, Primitive and CodegenReady bodies, fresh, with their exact phase and
+// authority, plus P6 re-derivation (VC1-R); Shadow runs Production's route and those checks,
+// recording their rejections. Verification is a pure predicate, so a transition
 // verifies only the body it produces and never re-verifies its sealed input. Only
 // SemanticGeneric admission reuses the previous candidate's certificates (never under
 // Paranoid). Each transition retains the original sealed authority
@@ -55,8 +56,9 @@ type private MirPhaseFacts =
 type MirBody<'phase> =
     private | MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir * MirPhaseFacts * Lazy<ContentHash>
 
-/// In Production, a VerifiedCodegenReady body was produced by admitted transforms from a verified
-/// SemanticGeneric body (decision VC1); in Paranoid and Shadow every phase's verifier also accepted it.
+/// In Production, a VerifiedCodegenReady body was produced by admitted transforms from verified
+/// SemanticGeneric and Instantiated bodies (decision VC1, ruling R52); in Paranoid and Shadow every
+/// phase's verifier also accepted it.
 type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>
 
 module internal MirAdmission =
@@ -139,7 +141,8 @@ module internal MirAdmission =
         |> Result.map (fun () -> verified)
         |> Result.mapError InvariantViolation
 
-    // A check Production skips (decision VC1): a later phase's verifier or P6 re-derivation.
+    // A check Production skips (decision VC1, ruling R52): the Specialized, Primitive or
+    // CodegenReady verifier, or P6 re-derivation.
     // Paranoid runs it and rejects; Shadow runs it, records its rejection and continues with the
     // unverified body (PERF-VERIFY-001 T3.1). Its work is charged to `verify` (verify-work).
     let private skippedCheck policy check (verify: unit -> Result<UncheckedMir, MirRejection>) unverified =
@@ -205,6 +208,15 @@ module internal MirAdmission =
                 verifyRederivation verifyWork builtins authority verified
             else
                 Ok verified)
+
+    // The Instantiated verifier runs in every policy, as the compilation's own work (ruling R52,
+    // amending VC1): SemanticGeneric's verdict and the Instantiated verdict are unordered for
+    // materialized applications and for interface invokes that instantiation devirtualizes, so
+    // acceptance stays SemanticGeneric AND Instantiated. This is the one seam where the
+    // integration narrows its scope to the functions whose instantiated form differs; its scope
+    // here is every function.
+    let private verifyInstantiated facts checkWork builtins authority instantiated =
+        verifyFresh facts.Structures facts.SourceMetadata checkWork Instantiated builtins authority instantiated
 
     // Facts of a SemanticGeneric body whose re-derivation Shadow recorded: nothing is retained.
     let private uncertified rejections facts =
@@ -338,20 +350,8 @@ module internal MirAdmission =
             |> Result.bind (fun instantiated ->
                 let authority = MirAuthority.afterInstantiation authority instantiated
 
-                skippedCheck
-                    policy
-                    "Instantiated"
-                    (fun () ->
-                        verifyFresh
-                            facts.Structures
-                            facts.SourceMetadata
-                            verifyWork
-                            Instantiated
-                            builtins
-                            authority
-                            instantiated)
-                    instantiated
-                |> Result.map (fun (verified, rejections) ->
+                verifyInstantiated facts checkWork builtins authority instantiated
+                |> Result.map (fun verified ->
                     createBody (
                         builtins,
                         authority,
@@ -360,7 +360,7 @@ module internal MirAdmission =
                             ReuseCounts =
                                 loweringCounts
                                 @ (facts.ReuseCounts |> List.map (fun (name, amount) -> "generic-" + name, amount))
-                            ShadowRejections = derivationRejections @ rejections }
+                            ShadowRejections = derivationRejections }
                     ))))
 
     let instantiate body =

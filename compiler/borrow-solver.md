@@ -734,10 +734,15 @@ admission owner constructs Verified contracts (BA4).
 transition takes the request's `VerificationPolicy` (`BUK_VERIFY`, read only by
 `BuildRequest`) as an explicit parameter, passed by `CompilationDriver`.
 Production verifies SemanticGeneric (authority, refinement, structure, borrow,
-flow, cleanup, P6 contract states) and trusts the admitted transforms after it:
-a Production `VerifiedCodegenReady` was produced by admitted transforms from a
-verified SemanticGeneric body. Paranoid also runs, fresh and without reuse
-facts or certificates, the Instantiated, Specialized, Primitive and
+flow, cleanup, P6 contract states) and the Instantiated body, and trusts the
+admitted transforms after it: a Production `VerifiedCodegenReady` was produced
+by admitted transforms from verified SemanticGeneric and Instantiated bodies.
+The Instantiated verifier stays in every policy (VC1 as amended by ruling R52):
+SemanticGeneric's verdict and the Instantiated verdict are unordered for
+materialized applications and for interface invokes that instantiation
+devirtualizes; `MirAdmission.verifyInstantiated` is the one seam that narrows
+it to the functions whose instantiated form differs. Paranoid also runs, fresh
+and without reuse facts or certificates, the Specialized, Primitive and
 CodegenReady verifiers, P6 re-derivation and per-pass LLVM verification. Shadow
 runs Production's route plus those MIR checks and records their rejections
 (`buk.ps1 test -VerifyShadow`); `shadow-assert`, which the S3 `tests` step uses

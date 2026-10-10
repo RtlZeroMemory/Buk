@@ -218,11 +218,7 @@ type VerificationPolicyTests() =
         for record in records do
             Assert.Contains(
                 record.GetProperty("phase").GetString(),
-                [ "SemanticGeneric-derivation"
-                  "Instantiated"
-                  "Specialized"
-                  "Primitive"
-                  "CodegenReady" ]
+                [ "SemanticGeneric-derivation"; "Specialized"; "Primitive"; "CodegenReady" ]
             )
 
             Assert.Equal(Path.GetFullPath root, Path.GetFullPath(record.GetProperty("case").GetString()))
