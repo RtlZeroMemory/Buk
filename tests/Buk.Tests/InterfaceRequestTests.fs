@@ -107,10 +107,5 @@ type InterfaceRequestTests() =
         let consumer =
             "module Main; import Std.Kernel.Format.{DisplayFormat, TextWriter}; import Std.Kernel.{Never}; struct Sink { Count: usize; } conform Sink to TextWriter { type Error = Never; func Write(change self, text: StringView) fails Never { self.Count = self.Count + text.ByteLength(); } } func Show[T](value: T, change sink: Sink) requires T: DisplayFormat { value.Display(change sink); } export func Main(): i32 { var sink = Sink { Count: 0 }; let number: i32 = 12345; number.Display(change sink); Show(true, change sink); Show(-7, change sink); return match sink.Count { 11 => 42, _ => 1, }; }"
 
-        CapsuleChains.assertBothPathsWith
-            []
-            consumer
-            [ "Std.Kernel" ]
-            [ "Buk.Std.Kernel" ]
-            [ "Buk.Std.Kernel", true ]
+        CapsuleChains.assertBothPathsWith [] consumer [ "Std.Kernel" ] [ "Buk.Std.Kernel" ] [ "Buk.Std.Kernel", true ]
         |> ignore

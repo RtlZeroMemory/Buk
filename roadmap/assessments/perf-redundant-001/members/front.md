@@ -10,7 +10,8 @@ machine (six writers on one host); sprint gates are measured by the
 coordinator.
 
 Dispositions: `open`, `implemented-unverified`, `done`, `killed`,
-`skipped-ruling`, `dependency(<member>)`, `out-of-scope(<reason>, <spec>)`.
+`skipped-ruling`, `dependency(<member>)`, `out-of-scope(<reason>, <spec>)`,
+`measured-short` (R17: acceptance number short, no KILL; kept).
 
 Pricing inputs (local generator, never committed): one function `Main` of N
 `let` statements. Independent: `let v{i}: i32 = {i % 100};`. Chained:
@@ -54,35 +55,35 @@ Phase table at 3970fe8b (exclusive ms; exponent):
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| 9.1 | Hoist body-only bindings of `verifyExpressionWithFacts` into one per-body record | implemented-unverified | `HirExpressionBodyFacts` (41 body-level bindings: the six `HirCallContracts` closures, opaque/sealed access, conversions, conformance selection, pattern verification, ...) built once per body by `HirExpressionVerification.expressionScope`, carried in `HirExpressionScope` { BodyContext; VerifyingBody; LoopDepth; BodyFacts }; `HirOwnershipVerification.verifyBody` builds the one scope and threads it in place of the used-unsafe-call set | `LoopDepth` moved out of the program-wide `HirBodyVerificationContext` into the scope, so no body fact can read it |
-| 9.2 | Same for `verifyStatementsWithFacts` and `verifyConditionWithFacts` | implemented-unverified | the statement verifier takes the scope and makes one `{ scope with LoopDepth }` per sequence (was three 60-field context copies); the condition verifier reads `IsBox`, `DispositionCopy` and `VerifyPattern` from the facts | |
-| 9.3 | Invariant: identical HIR verification results and diagnostics | implemented-unverified | Slice=semantics\|syntax\|mir\|Category=HIR\|FactProducerGate 2136/2136 (TRX ee2573f3); focused HIR 408/408 (TRX e814c8c1) | full corpus at the member gate |
-| 9.4 | Tests: `HirVerifierTests`, HIR suites, corpus | open | | |
+| 9.1 | Hoist body-only bindings of `verifyExpressionWithFacts` into one per-body record | done | 862a132b: `HirExpressionBodyFacts` (41 body-level bindings: the six `HirCallContracts` closures, opaque/sealed access, conversions, conformance selection, pattern verification, ...) built once per body by `HirExpressionVerification.expressionScope`, carried in `HirExpressionScope` { BodyContext; VerifyingBody; LoopDepth; BodyFacts }; `HirOwnershipVerification.verifyBody` builds the one scope and threads it in place of the used-unsafe-call set | `LoopDepth` moved out of the program-wide `HirBodyVerificationContext` into the scope, so no body fact can read it |
+| 9.2 | Same for `verifyStatementsWithFacts` and `verifyConditionWithFacts` | done | the statement verifier takes the scope and makes one `{ scope with LoopDepth }` per sequence (was three 60-field context copies); the condition verifier reads `IsBox`, `DispositionCopy` and `VerifyPattern` from the facts | |
+| 9.3 | Invariant: identical HIR verification results and diagnostics | done | Slice=semantics\|syntax\|mir\|Category=HIR\|FactProducerGate 2136/2136 (TRX ee2573f3); focused HIR 408/408 (TRX e814c8c1) full Category=Corpus 4,709 case rows at 14bba01a (TRX deeeea42) | |
+| 9.4 | Tests: `HirVerifierTests`, HIR suites, corpus | done | HirVerifierTests within Slice=mir (TRX ee2573f3, 2136/2136); corpus TRX deeeea42 | |
 | 9.5 | Acceptance: `sf-hir-verify` at 50k falls >= 30% (indicative, A/B) | measured-short (R24) | 50k scale program (generator from MEAS 5c8bc4cf, seed 1, 49,641 lines), interleaved A/B N=5, fresh program compile per build, DOTNET_PROCESSOR_COUNT=2, shared machine: base median 1,670 ms (1,477-1,962), T1.9 1,694 ms (1,375-1,899) | no measurable change: see 9.6 attribution |
 | 9.6 | Acceptance: its allocation falls >= 40% (indicative, A/B) | measured-short (R24) | same runs: 1,615 -> 1,349 MB (-16.5%, deterministic, every run within 1 MB) | allocation-tick attribution of the 1,349 MB (trace under `HirVerification.`): `HirCallContracts.analyzeCalls` 362 MB (checkExecution 246; invalidInterfaceMetadata -> prerequisitesSatisfied -> Specialization.prove 147), ownership statements 206, conformance matching 132, expression verifier 145 inclusive, ownership per-expression prologue about 50; the spec's estimate ("most of its allocation") does not hold |
 | 9.k | KILL check: closures capturing per-expression state stay per expression | done | the per-body builder has no `locals`, `expression` or loop depth in scope, so a hoisted binding that read them would not compile; `mutablePlace`, `mutablePlaceOrScopedCallable`, `verifyObserved`, `verifyPassed`, `placeRoot` and the recursive `verifyExpression`/`verifyCondition` stay per expression | |
-| 9.L | Loop depth moved from the program-wide context into the scope: every reader sees the same value | implemented-unverified | before: `HirVerification` built the one context with `LoopDepth = 0`; only `verifyStatementsWithFacts` changed it (`{ context with LoopDepth = loopDepth }` for its nested condition/expression/statement calls); the one reader was the value-block arm of `verifyExpressionWithFacts` (passes the depth to `verifyStatementsWithFacts`); the ownership verifier passed the unchanged context (depth 0). After: `expressionScope` starts at 0 in `verifyBody`; `verifyStatementsWithFacts` makes `{ scope with LoopDepth = loopDepth }` for the same nested calls; the value-block arm reads `expressionScope.LoopDepth`; the ownership verifier passes the body's scope unchanged (depth 0). Same producer and consumer edges, so each read returns the same value | no other reader exists (grep `LoopDepth` over `src/`) |
+| 9.L | Loop depth moved from the program-wide context into the scope: every reader sees the same value | done | before: `HirVerification` built the one context with `LoopDepth = 0`; only `verifyStatementsWithFacts` changed it (`{ context with LoopDepth = loopDepth }` for its nested condition/expression/statement calls); the one reader was the value-block arm of `verifyExpressionWithFacts` (passes the depth to `verifyStatementsWithFacts`); the ownership verifier passed the unchanged context (depth 0). After: `expressionScope` starts at 0 in `verifyBody`; `verifyStatementsWithFacts` makes `{ scope with LoopDepth = loopDepth }` for the same nested calls; the value-block arm reads `expressionScope.LoopDepth`; the ownership verifier passes the body's scope unchanged (depth 0). Same producer and consumer edges, so each read returns the same value | no other reader exists (grep `LoopDepth` over `src/`) |
 | 9.F | Carried finding -> PERF-VERIFY-001 allocation gate (R24) | out-of-scope(different mechanisms, PERF-VERIFY-001) | allocation-tick attribution of `sf-hir-verify` at 50k after T1.9 (1,349 MB): `HirCallContracts.analyzeCalls` 362 MB (checkExecution 246; invalidInterfaceMetadata -> prerequisitesSatisfied -> Specialization.prove/TypeNormalization 147), ownership statements 206, conformance matching `HirTypes.matchConformance`/`selectExactConformanceIn` 132, expression verifier 145 inclusive, ownership per-expression prologue about 50 (skipped, R24) | for the integration writer: move into the sprint report's findings for later sprints |
 
 ## T1.7: remove the binder's eager per-implementation requests (FB4)
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| 7.1 | Delete the `applySelected` per-implementation request loop; keep the slot request | open | | |
-| 7.2 | Delete `MemberBinding.interfaceImplementationRequests` | open | | |
-| 7.3 | Invariant: residual applications do not reach projection keys (`ProjectionSourceIndex.fs`) | open | | |
-| 7.4 | Golden `tests/fixtures/perf-parity/t1-7.json` captured at the parent; every Std `.bki` byte-equal (R17: manifest signature envelope excluded and named) | open | | |
-| 7.5 | Diagnostics (IDs, positions) unchanged | open | | |
-| 7.6 | Corpus case: method-generic slot implementation chosen at the post-pass | open | | |
-| 7.7 | Source-free consumer test through a Std generic (`Display.Format`) | open | | |
-| 7.8 | Acceptance: mirWork falls >= 1% (of 9,655,514) | open | | |
-| 7.k | KILL: any `.bki` or diagnostic change | open | | |
+| 7.1 | Delete the `applySelected` per-implementation request loop; keep the slot request | done | 14bba01a: `DeclarationCompletion.resolveInterfaceSlotWith` keeps `requestInterfaceFunctionApplication` for the slot; the loop and its now-unused `errors`/`headers` bindings are gone | the post-pass `completeInterfaceDependencies` requests the selected implementation |
+| 7.2 | Delete `MemberBinding.interfaceImplementationRequests` | done | 14bba01a (only caller was the loop) | |
+| 7.3 | Invariant: residual applications do not reach projection keys (`ProjectionSourceIndex.fs`) | done | removal only; every Std `.bki` payload (which holds the projected application keys) equals the parent golden (7.4) | |
+| 7.4 | Golden `tests/fixtures/perf-parity/t1-7.json` captured at the parent; every Std `.bki` byte-equal (R17: manifest signature envelope excluded and named) | done | aad9a562: 20 Std packages, `Projection.physicalContentIdentity` (manifest `authority` and `signature` rows excluded), captured twice at the parent tree 862a132b, identical; the 17 Std payloads also in NATIVE's t1-11 golden (5ee3fece) are equal; after 14bba01a `InterfaceRequestTests` "T1.7 every Std .bki payload equals the parent golden" passes (TRX 310e1df3) | test helper `payloadHash` duplicates NATIVE's `NativeOutputParity.payloadHash`: integration writer keeps one |
+| 7.5 | Diagnostics (IDs, positions) unchanged | done | after 14bba01a: Category=Corpus\|Slice=semantics\|Slice=projection\|Slice=syntax 6679/6679 (TRX deeeea42; 4,709 corpus case rows, every compile-fail expectation exact) | |
+| 7.6 | Corpus case: method-generic slot implementation chosen at the post-pass | done | `tests/corpus/run/interfaces/method-generic-slot-post-pass-selection.buk` (exit 42) passes before (aad9a562, TRX caa656a7) and after (TRX 310e1df3) | generic `Measure[T, S]` calls `T.Visit[S]`; direct call on `Small` |
+| 7.7 | Source-free consumer test through a Std generic (`Display.Format`) | done | `InterfaceRequestTests` "T1.7 a source-free consumer calls DisplayFormat.Display through Std conformances": i32/bool/i32 through `Display[Sink]`, source path and source-free (published Std bundles only), exit 42 before and after | |
+| 7.8 | Acceptance: mirWork falls >= 1% (of 9,655,514) | measured-short | `numeric-policy -Strict`: parent aad9a562 9,655,514 (= baseline); 14bba01a 9,591,002 twice (-64,512, -0.67%); importedBytes 14,090,827 unchanged | exact, not noise: the eager requests were 0.67% of the whole-lib work |
+| 7.k | KILL: any `.bki` or diagnostic change | done (not triggered) | 7.4, 7.5 | |
 
 ## Member gate
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| G.1 | Corpus directories the changes can affect | open | full corpus passed at the lowering loop; rerun needed at the final commit | |
+| G.1 | Corpus directories the changes can affect | done | full Category=Corpus at 14bba01a (TRX deeeea42, with Slice=semantics\|projection\|syntax: 6679/6679) | covers T1.9 and T1.10 (aea682a0, 3970fe8b) too |
 | G.2 | `pwsh ./tools/buk.ps1 check` | open | | |
 
 ## Failed hypotheses
