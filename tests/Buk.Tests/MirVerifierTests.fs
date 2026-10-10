@@ -4339,6 +4339,71 @@ type MirVerifierTests() =
             Assert.StartsWith("MIR042", message)
         | Ok _ -> failwith $"an unreclaimed callable storage owner ({shape}) was admitted"
 
+    // PERF-REDUNDANT-001 (R15, T1.10c): transfer placement rejects a local store that precedes
+    // a declaration of that local in its block. The check reads each block's last declaration
+    // index instead of rescanning the rest of the block per store; a moved declaration and a
+    // duplicate declaration after the store keep the verdicts the rescan gave (pinned from the
+    // compiler before the change), and the unforged body is accepted. With the later-declaration
+    // test disabled both forgeries surface other problems (MIR006, MIR009), so the pinned MIR056
+    // verdicts come from that test.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``a store before a later declaration of its local keeps its placement verdict``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Run(): i32 { let first: i32 = 40; let second: i32 = first; return second; } export func Main(): i32 { return Run(); }"
+
+        // Rewrites the block holding the store of the last declared local of Run.
+        let forge duplicate (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    let declarations =
+                                        block.Instructions
+                                        |> List.choose (function
+                                            | MirDeclareLocal(local, _, _) as declaration -> Some(local, declaration)
+                                            | _ -> None)
+
+                                    let stored local =
+                                        block.Instructions
+                                        |> List.exists (function
+                                            | MirInitializeLocal(target, _) -> target = local
+                                            | _ -> false)
+
+                                    match declarations |> List.filter (fst >> stored) |> List.tryLast with
+                                    | Some(_, declaration) when declarations.Length >= 2 ->
+                                        let kept =
+                                            if duplicate then
+                                                block.Instructions
+                                            else
+                                                block.Instructions |> List.filter ((<>) declaration)
+
+                                        { block with
+                                            Instructions = kept @ [ declaration ] }
+                                    | _ -> block) }) }
+
+        let verdict duplicate =
+            match Pipeline.tryAdmitCodegenReadyUnchecked (forge duplicate) ready with
+            | Ok _ -> "admitted"
+            | Error message -> message
+
+        Assert.Equal(
+            "admitted",
+            match Pipeline.tryAdmitCodegenReadyUnchecked id ready with
+            | Ok _ -> "admitted"
+            | Error message -> message
+        )
+
+        let rejection =
+            "MIR056 invalid storage transfer placement in Main, function#1, source offset Some(13)"
+
+        Assert.Equal(rejection, verdict false)
+        Assert.Equal(rejection, verdict true)
+
     // PERF-REDUNDANT-001 (R15, T1.10c): flow verification checks each controlled exit against
     // per-function owner candidates instead of scanning the exit's available set. A chain of
     // checked additions gives one panic exit per statement while a storage owner and a
