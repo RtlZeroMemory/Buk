@@ -4,7 +4,9 @@
 // What it does:
 // Checks component order against brute-force reachability, the precomputed exits of a
 // function graph against the per-point exit scan it replaced, and the affine initializers
-// that survive the stale-store filter (pruned by component order) on pinned bodies.
+// that survive the stale-store filter (pruned by component order) on pinned bodies, and
+// that a call's transient argument facts over a long temporary chain fit bukc's command
+// stack (R43).
 // Why and how:
 // Each replacement is exact: it must answer the same question with the same list, order
 // and verdict as the walk it replaced. The pinned verdicts were observed identically with
@@ -214,3 +216,61 @@ type DenseAnalysisTests() =
         Assert.Equal<int list>([], survivors stale)
         Assert.Equal<int list>([ 2 ], survivors earlier)
         Assert.Equal<int list>([], survivors looped)
+
+    // R43: the transient argument facts of a call walk the argument's temporaries on an
+    // explicit stack. In an instantiated generic body the chained `let`s are argument
+    // temporaries, so `s.Next(v{n-1})` nests n deep; the recursive walk overflowed bukc's
+    // command stack (Program.CommandStackBytes) from about 1,800 such statements.
+    [<Fact>]
+    member _.``transient argument facts of a long temporary chain run on the command stack``() =
+        let count = 3000
+
+        let statements =
+            [ 1 .. count - 1 ]
+            |> List.map (fun index -> $"let v{index}: i32 = v{index - 1} + 1;")
+            |> String.concat " "
+
+        let source =
+            "module Main; interface Step { func Next(self, value: i32): i32; } struct Counter { Limit: i32; } "
+            + "conform Counter to Step { func Next(self, value: i32): i32 { return value + 1; } } "
+            + $"func Run[T](s: T): i32 requires T: Step {{ let v0: i32 = 0; {statements} "
+            + $"return s.Next(v{count - 1}) - {count} + 42; }} "
+            + "export func Main(): i32 { return Run(Counter { Limit: 1 }); }"
+
+        let onThread (stackBytes: int) (work: unit -> 'T) : 'T =
+            let mutable result = None
+
+            let thread =
+                Threading.Thread(
+                    (fun () ->
+                        result <-
+                            Some(
+                                try
+                                    Ok(work ())
+                                with error ->
+                                    Error error
+                            )),
+                    stackBytes
+                )
+
+            thread.Start()
+            thread.Join()
+
+            match result with
+            | Some(Ok value) -> value
+            | Some(Error error) ->
+                Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw()
+                failwith "unreachable"
+            | None -> failwith "the command-stack thread ended without a result"
+
+        // Binding, HIR and MIR lowering run on a large stack: the test isolates instantiation,
+        // whose verification derives the borrow facts.
+        let lowered =
+            onThread (256 * 1024 * 1024) (fun () ->
+                let bound = Helpers.bind source |> Helpers.get
+                let builtins = Helpers.builtins bound.Module.Context
+                Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins)
+
+        match onThread Buk.Compiler.Program.CommandStackBytes (fun () -> Pipeline.instantiate lowered) with
+        | Ok _ -> ()
+        | Error problem -> failwith $"a long valid generic chain was rejected: {problem}"

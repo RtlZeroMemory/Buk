@@ -158,42 +158,50 @@ module internal BorrowArguments =
     // read by value here: its sharing matters only against an earlier move. A nested pass
     // of a view formed there (`W(a.AsMutableSpan())`) holds the view's borrow of its
     // source for that nested call (BR-60: an exclusive one writes the source before entry).
+    let private transientPass (context: ArgumentFactContext) (value: MirValue) =
+        match value.Kind with
+        | MirPass(_, mode, retires, _, inner) ->
+            match lentPlace context inner with
+            | Some place -> [ place, lentAuthority context.WriteToken context.IsCopy false mode retires inner ]
+            | None ->
+                match knownViewBorrow context inner with
+                | Some(_, Some borrow) -> [ borrow ]
+                | Some(_, None)
+                | None -> []
+        | _ -> []
+
+    // The values a transient walk descends into from one value, in evaluation order.
+    let private transientChildren (context: ArgumentFactContext) (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal local ->
+            match Map.tryFind local context.Origins.Snapshots with
+            | Some value -> [ value ]
+            | None -> Map.tryFind local context.Origins.ArgumentTemporaries |> Option.toList
+        | MirInvokeSuccess predecessor
+        | MirInvokeFailure predecessor ->
+            Map.tryFind predecessor context.Origins.Blocks
+            |> Option.toList
+            |> List.collect (fun block -> MirTerminator.blockValues block.Terminator)
+        | _ -> MirValue.children value
+
+    // A pre-order walk on an explicit stack (PERF-VERIFY-001 R43): a chain of argument
+    // temporaries nests as deep as the statements that built it, which overflowed the
+    // command stack in a recursive walk. Children are pushed in reverse and a value is
+    // marked visited when it is popped, so facts and their order are the recursive walk's.
     let private transientFacts (context: ArgumentFactContext) index (passed: MirValue) =
         let visited = HashSet<MirValue>(HashIdentity.Reference)
+        let found = ResizeArray()
+        let pending = Stack<MirValue>()
+        pending.Push passed
 
-        let rec nested (value: MirValue) =
-            if not (visited.Add value) then
-                []
-            else
-                let direct =
-                    match value.Kind with
-                    | MirPass(_, mode, retires, _, inner) ->
-                        match lentPlace context inner with
-                        | Some place ->
-                            [ place, lentAuthority context.WriteToken context.IsCopy false mode retires inner ]
-                        | None ->
-                            match knownViewBorrow context inner with
-                            | Some(_, Some borrow) -> [ borrow ]
-                            | Some(_, None)
-                            | None -> []
-                    | _ -> []
+        while pending.Count > 0 do
+            let value = pending.Pop()
 
-                let children =
-                    match value.Kind with
-                    | MirLoadLocal local ->
-                        match Map.tryFind local context.Origins.Snapshots with
-                        | Some value -> [ value ]
-                        | None -> Map.tryFind local context.Origins.ArgumentTemporaries |> Option.toList
-                    | MirInvokeSuccess predecessor
-                    | MirInvokeFailure predecessor ->
-                        Map.tryFind predecessor context.Origins.Blocks
-                        |> Option.toList
-                        |> List.collect (fun block -> MirTerminator.blockValues block.Terminator)
-                    | _ -> MirValue.children value
+            if visited.Add value then
+                found.AddRange(transientPass context value)
+                transientChildren context value |> List.rev |> List.iter pending.Push
 
-                direct @ (children |> List.collect nested)
-
-        nested passed |> List.map (fact index false true)
+        found |> Seq.map (fact index false true) |> List.ofSeq
 
     // The borrows a borrowing call's result holds: the places its lending relation names,
     // exclusively for an ExclusiveBorrow (one result: several facts about one source are
