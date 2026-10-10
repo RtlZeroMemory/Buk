@@ -3,7 +3,8 @@
 // is one xUnit collection in that domain.
 // What it does:
 // Builds bsum, Rift, Weave and a fixed corpus sample with inspection and compares the SHA-256 of
-// every published output file and of both LLVM texts with goldens captured at the parent commit.
+// every published output file and of both LLVM texts with goldens captured at the parent commit;
+// builds bsum at o2 without inspection and compares its published files the same way.
 // Rebuilds into the same directory and checks that unchanged outputs are not rewritten (T1.13)
 // while a corrupted or missing one is.
 // Why and how:
@@ -55,24 +56,26 @@ module internal NativeOutputParity =
         |> Projection.physicalContentIdentity CancellationToken.None
         |> ContentHash.value
 
-    /// Every file the build published into `output` and both LLVM texts, keyed `<case>/<name>`:
-    /// objects and executables by their bytes, `.bki` files by their projection payload.
+    /// Every file the build published into `output`, keyed `<case>/<name>`: objects and
+    /// executables by their bytes, `.bki` files by their projection payload.
+    let fileHashes case (output: string) =
+        Directory.GetFiles(output, "*", SearchOption.AllDirectories)
+        |> Array.map (fun path ->
+            let name = Path.GetRelativePath(output, path).Replace('\\', '/')
+
+            if Path.GetExtension path = ".bki" then
+                $"{case}/{name}#payload", payloadHash path
+            else
+                $"{case}/{name}", sha256 (File.ReadAllBytes path))
+        |> Array.sortWith (fun (left, _) (right, _) -> String.CompareOrdinal(left, right))
+
+    /// The published files and both LLVM texts of an inspected build.
     let hashes case (output: string) (artifact: BuildArtifact) =
-        let files =
-            Directory.GetFiles(output, "*", SearchOption.AllDirectories)
-            |> Array.map (fun path ->
-                let name = Path.GetRelativePath(output, path).Replace('\\', '/')
-
-                if Path.GetExtension path = ".bki" then
-                    $"{case}/{name}#payload", payloadHash path
-                else
-                    $"{case}/{name}", sha256 (File.ReadAllBytes path))
-
         let texts =
             [| $"{case}/raw.ll", textHash (artifact.RawLlvmText.Value |> Helpers.get)
                $"{case}/optimized.ll", textHash (artifact.LlvmText.Value |> Helpers.get) |]
 
-        Array.append files texts
+        Array.append (fileHashes case output) texts
         |> Array.sortWith (fun (left, _) (right, _) -> String.CompareOrdinal(left, right))
 
     let golden (repository: string) (task: string) =
@@ -168,6 +171,22 @@ type NativeOutputParityTests() =
         let output = Path.Combine(Path.GetDirectoryName manifest, "out")
         let artifact = Service.buildInspected manifest output |> Helpers.get
         NativeOutputParity.check (repository ()) package (NativeOutputParity.hashes package output artifact)
+
+    // The o2 pass pipeline and a build without inspection: object emission after the pipeline
+    // writes the same bytes from memory as the parent's file route did.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``T1.11 o2 bsum outputs built without inspection equal the parent goldens``() =
+        let manifest = TrackedPackages.copy (repository ()) "dogfood/bsum"
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(Path.GetDirectoryName manifest, "out-o2")
+        let artifact = Service.buildWithOptimization "o2" manifest output |> Helpers.get
+        Assert.True(artifact.RawLlvmText.IsNone)
+        let case = "o2/dogfood/bsum"
+        NativeOutputParity.check (repository ()) case (NativeOutputParity.fileHashes case output)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``T1.13 a rebuild keeps unchanged outputs and rewrites corrupted and missing ones``() =

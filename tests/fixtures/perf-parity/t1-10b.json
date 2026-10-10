@@ -53,5 +53,8 @@
   "dogfood/bsum/Buk.Std.Sys.Console.obj": "8c13357ccd43ed64fa214b4dc9dd85e15a46fc1b9fafce09a04a35bc9bdbe600",
   "dogfood/bsum/Buk.Std.Sys.Files.obj": "71ca5aa0f93728a75361eaf576e83a6693145814e15a61119484f51f531c7940",
   "dogfood/bsum/optimized.ll": "d1969860ca1cb2d2da259804dcb248441503571dbcf4f27d7920593c66f51b18",
-  "dogfood/bsum/raw.ll": "902eb55f6d131c472f7675477302c8f556adc046023c470500e78ce74fb3cbeb"
+  "dogfood/bsum/raw.ll": "902eb55f6d131c472f7675477302c8f556adc046023c470500e78ce74fb3cbeb",
+  "o2/dogfood/bsum/Buk.Bsum.exe": "6d1128b00e6d131d10112db979dca25339ef1f6772bbf508bd915a54456d0fcd",
+  "o2/dogfood/bsum/Buk.Std.Kernel.obj": "025e83de91fd17496f6dfdb68b30a2bb2b57707027bd8f2749fc08897ad19e30",
+  "o2/dogfood/bsum/Buk.Std.Sys.Console.obj": "66cb956bd3b2a213e7003682d9b2c5ced6d940d2e36eefbbeabf54d8bfe8b60d"
 }
