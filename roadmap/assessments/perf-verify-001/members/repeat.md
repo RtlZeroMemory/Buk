@@ -4,7 +4,7 @@ Member REPEAT of the Sprint 3 integration wave of
 [PERF-VERIFY-001](../../../slices/PERF-VERIFY-001.md): T3.8 (relation inference
 point reads) and T3.13 (incremental wire closure), on branch
 `slice/perf-verify-001-repeat`, base `efbff990`. Rulings: plan §10.1 and §10.4
-and the coordinator journal (R1, R12, R27). R27 (Phase A answers): Q1 T3.8's
+and the coordinator journal (R1, R12, R27, R34). R27 (Phase A answers): Q1 T3.8's
 mirWork delta is exactly 0 by work replay, its gain is wall time; Q2 REPEAT owns
 `ProjectionConformanceVerify.fs` and its three call lines (staged context, unstaged
 entry deleted); Q3 the T3.8 key is a fact-state generation plus a reader tag,
@@ -163,20 +163,24 @@ window, `DOTNET_PROCESSOR_COUNT=2`).
 
 ## T3.8 rows
 
+Priced with the memo implemented as designed (R27) plus uncommitted instrumentation
+and a verify mode that recomputes every hit and compares facts and charges.
+Not committed: ruling R34 (plan §5.2, ceiling below a useful minimum). The memo and
+its instrumentation are kept as an untracked patch, `.buk/t38/memo-with-price.patch`
+(file copy `.buk/t38/MirRelationInference.price.fs`), in this worktree.
+
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| 8.P | Price: point reads, memo-eligible hits over Std; exact per-call comparison | open | | experiment worktree, uncommitted |
-| 8.1 | Memo keyed by (reader, point, value, target, generation); stored only when no guard hit in subtree and no recovery problem | open | | R27 Q3 amends §10.4's key (integration writer amends the text) |
-| 8.2 | Lookups disabled after a guard hit until `reading` empties | open | | design fact 4 |
-| 8.3 | Work charges of a hit replayed exactly; pass-counted loops unchanged | open | | mirWork exactly equal (R27 Q1) |
-| 8.I | Identical contracts, divergence outcomes, work charges | open | | |
-| 8.T1 | `SummaryProductionTests`, `BorrowRelationTests`, `BorrowRelationNativeTests` | open | | |
-| 8.T2 | Regressions: mid-pass update, guard re-entry, pinned work count | open | | fail before the rules (shown on a deliberately broken memo) |
-| 8.T3 | Golden `t3-8.json`: Std `.bki` payloads (and contract tables) at the parent | open | | |
-| 8.T4 | Whole corpus, `Category=BorrowMatrixSample`, dogfood builds | open | | fact producer (brief) |
-| 8.M | mirWork parent/head (`numeric-policy -Strict`); indicative time A/B N ≥ 5 | open | | base 6,983,797 |
-| 8.A | Acceptance contribution mirWork ≤ 5.5M with T3.5 | integration-only(gate with T3.5) | | R27 Q1: T3.8 contributes 0 mirWork by construction; carried by T3.5 on the combined tree |
-| 8.K | KILL: any contract difference | open | | |
+| 8.P | Price: point reads, memo-eligible hits over Std; exact per-call comparison | done | Std (`numeric-policy -Strict`, at `ee9571b3` plus the patch): 1,361 inference runs, 858 ms inside inference of a 31.5 s wall; 1,908 point reads, top-level point-read frames 51 ms; 264 memo hits; verify mode 0 mismatches (facts and charges); mirWork 6,983,797 (= parent `.buk/perf/np-parent.json`). 50k scale cold/edit (`scale -Workloads scale -Sizes 50000 -Repeat 1 -OrdinaryBuilds`): 408 runs, 298 ms of a 44 s mir column; 547 point reads, 18 ms; 84 hits | ceiling under 0.2% of either wall |
+| 8.1 | Memo keyed by (reader, point, value, target, generation) | skipped-ruling(R34) | 8.P | implemented and exact in the experiment; not committed |
+| 8.2 | Replay only while no read of the subtree is in progress | skipped-ruling(R34) | 8.P | the experiment stored each entry's sorted read set (exact; the Phase A "flag" rule was insufficient across readers) |
+| 8.3 | Work charges replayed exactly | skipped-ruling(R34) | 8.P (mirWork equal) | |
+| 8.I | Identical contracts, divergence outcomes, work charges | done (nothing committed) | no source change on the branch | |
+| 8.T1–8.T4 | Tests, golden `t3-8.json`, corpus, borrow matrix | skipped-ruling(R34) | | no change to test |
+| 8.M | mirWork parent/head; indicative time | done | parent 6,983,797; head unchanged (no T3.8 commit) | |
+| 8.A | Acceptance contribution mirWork ≤ 5.5M with T3.5 | skipped-ruling(R34) | | T3.8 contributes 0 mirWork by construction (R27 Q1) |
+| 8.O | Owner of the spec's 12.3% | out-of-scope(charge volume of the summary scheduler's pass structure, PERF-IDENTITY-001) | 8.P | carried as a priced task: contract inference by SCC with dependency recording; INT writes the amendment (R34) |
+| 8.K | KILL: any contract difference | done (not triggered) | verify mode 0 mismatches | |
 
 ## T3.13 rows
 
