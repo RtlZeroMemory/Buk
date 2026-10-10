@@ -1669,7 +1669,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
 
             Projection.openBundle (Path.Combine(output, name + ".bki"))
             |> Result.bind (
-                Projection.authenticate CompilationHost.localProjectionTrust package CompilationHost.projectionCohort
+                Projection.authenticate (CompilationHost.projectionTrust ()) package CompilationHost.projectionCohort
             )
             |> Result.bind Projection.verify
             |> Helpers.get
@@ -1766,7 +1766,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
 
         let emitted =
             Projection.emit
-                CompilationHost.localProjectionSigner
+                (CompilationHost.projectionSigner ())
                 forgedPath
                 { baseline with
                     // The forgery also carries the producer's interfaces and member
@@ -1853,7 +1853,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
             Projection.openBundle (Path.Combine(output, "iface-wide.bki"))
             |> Result.bind (
                 Projection.authenticate
-                    CompilationHost.localProjectionTrust
+                    (CompilationHost.projectionTrust ())
                     (StableKey.create "iface-wide" |> Helpers.get)
                     CompilationHost.projectionCohort
             )

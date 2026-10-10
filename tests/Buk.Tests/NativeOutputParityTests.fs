@@ -57,7 +57,7 @@ module internal NativeOutputParity =
 
         Projection.readImage path
         |> Result.bind (fun image ->
-            Projection.admissionInputs CompilationHost.localProjectionTrust package ProjectionCohort.current image
+            Projection.admissionInputs (CompilationHost.projectionTrust ()) package ProjectionCohort.current image
             |> Projection.admit)
         |> Helpers.get
         |> Projection.consume

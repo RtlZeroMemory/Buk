@@ -383,4 +383,12 @@ module LinkPlan =
         | Some identity -> Abi.toolchainIdentity (ContentHash.value identity) = expected
         | None -> false
 
+    // A closed plan names every file its linker reads as an explicit argument whose identity the
+    // plan holds: the msvc plan links with /nodefaultlib, explicit objects, native inputs, SDK
+    // and system libraries only. A clang driver plan (Linux) also reads the driver's implicit
+    // inputs (its linker, C runtime objects and libc scripts), which no lease observes.
+    let closed (plan: LinkPlan) =
+        plan.Target.Triple = "x86_64-pc-windows-msvc"
+        && plan.Arguments |> List.contains "/nodefaultlib"
+
     let value (VerifiedLinkPlan plan) = plan

@@ -208,7 +208,9 @@ these are retention bounds, not solver budgets or decoded heap-byte estimates.
 `bukc measure native` reports `import-admission-hit`, `-shared-hit` and `-miss` spans.
 Projection trust remains the per-process ephemeral signer, so the memo itself
 cannot outlive its process; cross-process reuse goes through the persistent
-store below.
+store below. The process creates its one signer lazily (PERF-PRODUCTS-001
+T2.2), on the first seal, reseal or admission of a bundle it signs; a process
+whose requests seal nothing never generates the key.
 
 The persistent package store (COMPILER-CACHE-001, decisions OD4 and PC1–PC5,
 extended by CP1) is implemented by the same `LibraryArtifactStore` owner.
@@ -245,18 +247,44 @@ fails admission, is rejected with a recorded reason and rebuilt. The authority
 bracket around a compilation fails closed, so a library compiled while grants
 changed is neither retained nor published.
 
-The current store is `%LOCALAPPDATA%\Buk\cache\package-v3` (Linux:
+The current store is `%LOCALAPPDATA%\Buk\cache\package-v4` (Linux:
 `$XDG_CACHE_HOME/buk`), overridable with `BUK_CACHE_DIR`; `BUK_CACHE_KEY_DIR`
 overrides the key directory. `BUK_CACHE_MAX_BYTES` caps its size (default
 2 GiB, least recently used whole entries evicted; `0` turns it off).
-`bukc cache clean [--rotate-key]` removes every entry and optionally the key.
+`bukc cache clean [--rotate-key]` removes every entry, every unheld per-output
+lock file and optionally the key;
+while another build holds the store's lock file for the whole wait (10 s) it
+removes nothing and fails with "in use by another build".
+An index file beside the entries (PERF-PRODUCTS-001 T2.6) keeps the accounting
+eviction needs: an append-only journal, authenticated by the same key (each
+record's HMAC chains the previous record's), of added, touched (hit) and removed
+entries with the running total bytes and live count. Every publication, hit and
+eviction updates it under the store's exclusive lock file, so a publication
+under the cap reads the last record and appends one, and no publication or hit
+enumerates the store directory. Eviction reads the journal once and retires
+whole entries least recently used first (by journal sequence) until the store
+fits its cap, never the entry just published, appending a removal record for
+each. A hit appends its touch only while the entry is still present, and a
+touch never revives a removed entry. After every publication and hit, a sweep
+runs when the journal holds more than four records per live entry (plus 4,096)
+or its header's sweep time is an hour old (or in the future): one enumeration
+removes stale temporary files of interrupted writers and reconciles the journal
+with the listing (known entries keep their recency, entry files the journal does
+not know enter as least recent, records of missing files drop), and eviction
+then restores the cap. A missing, foreign, malformed or unauthentic index is
+rebuilt by the same sweep (recency from the entries' access times). So an entry
+file published outside the journal escapes the cap for at most one sweep
+interval. The index is accounting only: entries are still authenticated and
+admitted on every hit. The store directory carries the protocol version
+(`package-v4` since the index, PERF-PRODUCTS-001 ruling R39), so compilers of an
+older protocol, which publish without index records, never share it.
 Only the bukc host attaches the store. In-process hosts and aggregate sessions
 (the numeric policy, PC4) do not use it. `bukc measure native` reports
 `library-store-lookup`, `-hit`, `-miss`, `-rejected`, `-disabled`, `-admit` and
 `-publish` spans and reason counters; executable receipts use the corresponding
 `executable-*` names. Library receipts are bounded at 16 MiB, executable receipts
-at 1 KiB, objects at 256 MiB and work traces at 4 MiB. Exact encoded UTF-8 and
-length-prefix sizes are checked before encoding allocates a receipt. The version-3 store reads no prior schema. Historical LLVM texts are not
+at 1 KiB, completed-link receipts at 64 KiB, objects at 256 MiB and work traces at 4 MiB. Exact encoded UTF-8 and
+length-prefix sizes are checked before encoding allocates a receipt. The version-4 store reads no prior schema or directory. Historical LLVM texts are not
 retained or serialized in ordinary compilation receipts.
 
 Executable reuse is physical reuse under exact compiler, package, source,
@@ -272,8 +300,50 @@ Grant and generated-receipt images are captured once with request bounds;
 keys, binding, import admission and diagnostic coverage use that same authenticated
 graph. A grant that disappears and returns during a request cannot mix an
 ungranted key with granted compilation. Only a successful ordinary compilation produces a receipt. A hit replays
-its ordered request-work trace, writes fresh staged object bytes and performs
-fresh link-plan verification, linking and requested executable validation.
+its ordered request-work trace and writes fresh staged object bytes; the link
+then follows the completed-link rule below.
+
+A completed-link receipt (decision XR1, PERF-PRODUCTS-001 T2.5) lets an
+unchanged build skip link-plan verification, the linker process and runtime
+payload copies. It applies only when executable reuse applies (an attached
+enabled store, no aggregate work, no diagnostic verification) and the link plan
+is closed (`LinkPlan.closed`: every file the plan names is an explicit,
+identified plan input, which is the msvc plan with `/nodefaultlib`; a clang
+driver plan on Linux also reads the driver's own implicit inputs, so Linux
+always links). On every route the linker starts without the `LINK` and
+`_LINK_` variables, which would add arguments and `@response` files that no
+plan verification or lease observes (decision LK1b), so the verified canonical
+arguments are everything it is told. Dependency admission, the authority brackets and the physical
+compile or executable-store hit run first, exactly as without it, and the
+objects and interfaces are published by the same write-if-changed step. The
+plan is then created with the link's lease, and its receipt key binds the
+compiler identity, the executable key, the target, the linker path and its
+recorded and current leased identities, every argument, each linked object's
+path and SHA-256, the system and SDK libraries with their identities, every
+native input with its recorded and current identity, the native order, every
+runtime payload with its recorded and current source identity, the output path
+and the complete environment the linker is launched with (ruling R16). The key
+binds what the plan and the link scope's leases bind and what the linker is
+told; it does not observe files the linker might read on its own beyond them,
+which is why only closed plans use it. The store entry
+(role `link`, file prefix `link-`, bounded at 64 KiB) holds the executable's
+SHA-256 and each payload destination with its SHA-256, authenticated like every
+entry; it certifies outputs only and never makes a bundle or object trusted. On
+a hit whose executable and payloads still hash equal, the build returns the
+same result the full route returns; a miss, a rejected entry or a changed or
+missing output links, copies payloads and then publishes the receipt. One
+per-output lock (`locks/<SHA-256 of the canonical output path>.lock` under the
+store, exclusive; ruling R39) spans the object writes, the receipt check, the
+link, the payload copies and the publication, so a concurrent build of the same
+output waits, without a bound but cancellable (ruling R44; the OS releases a
+dead holder's lock), and a receipt records only its own link. Only a lock file
+that cannot be created at all leaves the build linking without a receipt
+(`link-store-output-lock-unavailable`). Every lock attempt opens the file under
+the store's index lock, under which sweeps (lock files unheld for a sweep
+interval) and `cache clean` (every unheld lock file) delete them. Counters
+`link-store-hit`, `-miss`, `-outputs-changed`, `-rejected:<reason>`,
+`-open-plan`, `-output-lock-unavailable` and `-publish-failed:<reason>` and spans `link-store-lookup`,
+`link-receipt-key` and `link-store-publish` record the disposition.
 
 The receipt contains no reusable dense semantic handles. Returned Bound, HIR,
 MIR and LLVM inspection values share one lazy ordinary compilation of captured

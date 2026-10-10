@@ -188,7 +188,7 @@ type GenericCopyBoundTests() =
         let emitted (label: string) forged =
             let path = Path.Combine(root, label + ".bki")
 
-            Projection.emit CompilationHost.localProjectionSigner path forged
+            Projection.emit (CompilationHost.projectionSigner ()) path forged
             |> Result.bind (fun _ ->
                 CapsuleChains.verifyCopy path "gcb-forge"
                 |> Result.bind (fun bundle ->
@@ -312,7 +312,7 @@ type GenericCopyBoundTests() =
         let unboundedRoot = Path.Combine(root, "unbounded")
         Directory.CreateDirectory unboundedRoot |> ignore
 
-        Projection.emit CompilationHost.localProjectionSigner (Path.Combine(unboundedRoot, "gcb-forge.bki")) unbounded
+        Projection.emit (CompilationHost.projectionSigner ()) (Path.Combine(unboundedRoot, "gcb-forge.bki")) unbounded
         |> Helpers.get
         |> ignore
 
@@ -537,7 +537,7 @@ type GenericCopyBoundTests() =
         let root = Helpers.testArtifactRoot "gcb-strip"
         Directory.CreateDirectory root |> ignore
 
-        Projection.emit CompilationHost.localProjectionSigner (Path.Combine(root, "gcb-strip.bki")) stripped
+        Projection.emit (CompilationHost.projectionSigner ()) (Path.Combine(root, "gcb-strip.bki")) stripped
         |> Helpers.get
         |> ignore
 
@@ -675,7 +675,7 @@ type GenericCopyBoundTests() =
         let root = Helpers.testArtifactRoot "gcb-view-forge"
         Directory.CreateDirectory root |> ignore
 
-        Projection.emit CompilationHost.localProjectionSigner (Path.Combine(root, "gcb-view-forge.bki")) unbounded
+        Projection.emit (CompilationHost.projectionSigner ()) (Path.Combine(root, "gcb-view-forge.bki")) unbounded
         |> Helpers.get
         |> ignore
 
@@ -728,7 +728,7 @@ type GenericCopyBoundTests() =
         let loaded (label: string) forged =
             let path = Path.Combine(root, label + ".bki")
 
-            Projection.emit CompilationHost.localProjectionSigner path forged
+            Projection.emit (CompilationHost.projectionSigner ()) path forged
             |> Result.bind (fun _ ->
                 CapsuleChains.verifyCopy path "gcb-rows"
                 |> Result.bind (fun bundle ->

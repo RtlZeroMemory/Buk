@@ -9,7 +9,14 @@
 // BuildOptions.Inspect asks for both LLVM texts up front: the build's one emission renders them (on an
 // executable-store hit the captured inspection compile is that emission); without it no text is rendered.
 // Published objects, interfaces and runtime payloads are written only when their bytes change (length,
-// then SHA-256 of the existing file); the link itself always runs.
+// then SHA-256 of the existing file). The linker starts without LINK and _LINK_ (decision LK1b), so
+// its verified arguments are everything it is told. A closed link plan (LinkPlan.closed) with an
+// enabled store is keyed by every file the plan and its leases bind and everything the linker is
+// told; when its completed-link receipt (decision XR1) matches and the existing executable and
+// payloads hash equal to it, verification, the linker and the payload copies are skipped; any
+// other build links and publishes the receipt. One per-output store lock spans the object writes,
+// the receipt check, the link and the publication (ruling R39). Admission, authority brackets and
+// the physical compile always precede the receipt check.
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess.
 // Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
@@ -67,13 +74,224 @@ module internal NativeBuild =
 
     // An unchanged output keeps its file (and last-write time); a missing or different one is
     // written in full, exactly as before.
-    let private writeOutput (destination: string) (bytes: byte array) =
-        if not (holds destination bytes.LongLength (fun () -> SHA256.HashData bytes)) then
+    let private writeOutput (destination: string) (bytes: byte array) (hash: unit -> byte array) =
+        if not (holds destination bytes.LongLength hash) then
             File.WriteAllBytes(destination, bytes)
 
-    let private copyOutput (source: string) (destination: string) =
-        if not (holds destination (FileInfo source).Length (fun () -> fileHash source)) then
+    // `hash` is the SHA-256 of `source`, computed at most once by its caller.
+    let private copyHashedOutput (source: string) (hash: unit -> byte array) (destination: string) =
+        if not (holds destination (FileInfo source).Length hash) then
             File.Copy(source, destination, true)
+
+    let private copyOutput (source: string) (destination: string) =
+        copyHashedOutput source (fun () -> fileHash source) destination
+
+    // Variables the MSVC-compatible linker (lld-link, link.exe) prepends or appends to its
+    // command line, including `@response` files that no plan verification or lease observes.
+    let private linkerArgumentVariables = [ "LINK"; "_LINK_" ]
+
+    // The one linker launch of a plan: its path and canonical arguments, with the argument
+    // variables removed so the verified arguments (LNK006) are everything the linker is told
+    // (decision LK1b). The receipt key hashes this same start's environment (ruling R16).
+    let internal linkerStart (plan: LinkPlan) =
+        let start = ProcessStartInfo(plan.LinkerPath)
+
+        for argument in plan.Arguments do
+            start.ArgumentList.Add argument
+
+        // The environment's key comparison follows the platform (case-insensitive on Windows).
+        for name in Seq.toArray start.Environment.Keys do
+            if
+                linkerArgumentVariables
+                |> List.exists (fun variable -> String.Equals(name, variable, StringComparison.OrdinalIgnoreCase))
+            then
+                start.Environment.Remove name |> ignore
+
+        start
+
+    /// Test hook: called with an event and the executable path on the receipt route
+    /// ("output-lock-contended" when the per-output lock is found held, "linked" between a link
+    /// and its receipt publication), so a test can interleave two builds deterministically.
+    let mutable internal linkHook: string -> string -> unit = fun _ _ -> ()
+
+    let private nativeKindName =
+        function
+        | SystemLibrary -> "system"
+        | StaticArchive -> "static"
+        | ImportLibrary -> "import"
+        | DynamicLibrary -> "dynamic"
+        | ObjectFile -> "object"
+        | AppleFramework -> "framework"
+
+    /// The completed-link receipt key (decision XR1) of a closed plan: everything the plan and
+    /// the link scope's leases bind (every file a closed plan names) and everything the linker is
+    /// told (its arguments and start environment). `identity` is the link scope's lease reader; the files the plan
+    /// recorded at load (linker, native inputs, payload sources) are bound both by their
+    /// recorded and by their current leased identity, so a file changed since load (which
+    /// verification would refuse) can never match a receipt published after a verified link.
+    let internal linkReceiptKey
+        (identity: string -> ContentHash)
+        (executableKey: ContentHash)
+        (plan: LinkPlan)
+        (objects: (string * byte array) list)
+        (start: ProcessStartInfo)
+        =
+        let text = StringBuilder()
+
+        // Length-prefixed fields keep the text unambiguous for any field content.
+        let field (name: string) (value: string) =
+            let value = if isNull value then "" else value
+
+            text.Append(name).Append('=').Append(value.Length).Append(':').Append(value).Append('\n')
+            |> ignore
+
+        let optional value = value |> Option.defaultValue ""
+        let hash = ContentHash.value
+
+        field "schema" "buk.link-receipt.v1"
+        field "compiler" CompilerBuildIdentity.value.Value
+        field "compiler-image" CompilerBuildIdentity.physicalImage.Value
+        field "executable-key" (hash executableKey)
+        field "target" $"{plan.Target.Triple}|{plan.Target.DataLayout}|{plan.Target.LinkerKind}"
+        field "entry" plan.EntrySymbol
+        field "linker" start.FileName
+        field "linker-recorded" (plan.LinkerIdentity |> Option.map hash |> optional)
+        field "linker-current" (hash (identity plan.LinkerPath))
+
+        for argument in start.ArgumentList do
+            field "argument" argument
+
+        for path, bytes in objects do
+            field "object" path
+            field "object-hash" (Convert.ToHexString(bytes).ToLowerInvariant())
+
+        for path, expected in List.zip plan.SystemLibraryPaths plan.SystemLibraryHashes do
+            field "system-library" path
+            field "system-library-hash" (hash expected)
+
+        for library in plan.SdkLibraries do
+            field "sdk-input" library.InputId
+            field "sdk-name" library.SdkName
+            field "sdk-path" (optional library.Path)
+            field "sdk-hash" (library.Identity |> Option.map hash |> optional)
+
+        for input in plan.NativeInputs do
+            field "native-dependency" input.Dependency
+            field "native-id" input.Id
+            field "native-kind" (nativeKindName input.Kind)
+            field "native-path" (optional input.Path)
+            field "native-sdk" (optional input.SdkName)
+            field "native-recorded" (hash input.Identity)
+            field "native-current" (input.Path |> Option.map (identity >> hash) |> optional)
+
+        for item in plan.NativeOrder do
+            match item with
+            | NativeInput id -> field "order-input" id
+            | NativeWholeArchive id -> field "order-whole-archive" id
+            | NativeGroup ids ->
+                field "order-group" (string ids.Length)
+
+                for id in ids do
+                    field "order-group-member" id
+
+        for payload in plan.Runtime.Payloads do
+            field "payload-id" payload.Id
+            field "payload-source" payload.SourcePath
+            field "payload-destination" payload.Destination
+            field "payload-loader" payload.Loader
+            field "payload-recorded" (hash payload.Identity)
+            field "payload-current" (hash (identity payload.SourcePath))
+
+        field "output" plan.OutputPath
+
+        for name in
+            start.Environment.Keys
+            |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right)) do
+            field "environment" name
+            field "environment-value" start.Environment[name]
+
+        ContentHash.ofString (text.ToString())
+
+    // True when `path` is a plain file whose SHA-256 is `expected`.
+    let private fileHolds (path: string) (expected: ContentHash) =
+        try
+            File.Exists path && ContentHash.ofBytes (fileHash path) = expected
+        with
+        | :? IOException
+        | :? UnauthorizedAccessException -> false
+
+    let private fileIdentity (path: string) = ContentHash.ofBytes (fileHash path)
+
+    // The outputs a completed link left: the executable and each payload destination.
+    let private payloadDestinations outputRoot (plan: LinkPlan) =
+        plan.Runtime.Payloads
+        |> List.map (fun payload -> payload.Destination, Path.GetFullPath(payload.Destination, outputRoot))
+
+    /// True when the receipt for key exists, is authentic and the existing executable and
+    /// payloads hash equal to it: the ordinary route would leave exactly these outputs.
+    let private completedLink (work: CompilationWork) store key outputRoot (plan: LinkPlan) =
+        let outcome =
+            work.Queries.Measure(
+                "link-store-lookup",
+                fun () ->
+                    match LibraryArtifactStore.lookup store LibraryArtifactStore.Link key with
+                    | LibraryArtifactStore.Miss -> Error "miss"
+                    | LibraryArtifactStore.Rejected reason -> Error("rejected:" + reason)
+                    | LibraryArtifactStore.Hit entry ->
+                        match entry.Receipt with
+                        | LibraryArtifactStore.LinkCompletion receipt ->
+                            let destinations = payloadDestinations outputRoot plan
+
+                            if
+                                receipt.Payloads |> List.map fst = (destinations |> List.map fst)
+                                && fileHolds plan.OutputPath receipt.Executable
+                                && List.forall2
+                                    (fun (_, path) (_, expected) -> fileHolds path expected)
+                                    destinations
+                                    receipt.Payloads
+                            then
+                                Ok()
+                            else
+                                Error "outputs-changed"
+                        | _ -> Error "rejected:role"
+            )
+
+        match outcome with
+        | Ok() ->
+            work.Queries.Count "link-store-hit"
+            true
+        | Error "miss" ->
+            work.Queries.Count "link-store-miss"
+            false
+        | Error reason ->
+            work.Queries.Count("link-store-" + reason)
+            false
+
+    /// Publishes the receipt of a link that just completed on the ordinary route. A
+    /// publication failure is counted and never fails the build.
+    let private publishLinkReceipt (work: CompilationWork) store key outputRoot (plan: LinkPlan) =
+        work.Queries.Measure(
+            "link-store-publish",
+            fun () ->
+                try
+                    LibraryArtifactStore.publish
+                        store
+                        key
+                        { Receipt =
+                            LibraryArtifactStore.LinkCompletion
+                                { Executable = fileIdentity plan.OutputPath
+                                  Payloads =
+                                    payloadDestinations outputRoot plan
+                                    |> List.map (fun (destination, path) -> destination, fileIdentity path) }
+                          Object = [||]
+                          Work = [] }
+                with
+                | :? IOException
+                | :? UnauthorizedAccessException -> Error "unreadable-output"
+        )
+        |> function
+            | Ok() -> ()
+            | Error reason -> work.Queries.Count("link-store-publish-failed:" + reason)
 
     // libraries is the library compilation memo: production routes pass the process-wide
     // LibraryCompilationMemo.shared; an isolated memo changes reuse, never the build result.
@@ -203,7 +421,7 @@ module internal NativeBuild =
                             |> function
                                 | Error _ ->
                                     // A speculative lookup must not outrank preparation diagnostics.
-                                    compileFresh ()
+                                    compileFresh () |> Result.map (fun artifact -> artifact, None)
                                 | Ok identity ->
                                     let dependencies =
                                         session.Snapshot.Dependencies
@@ -247,11 +465,12 @@ module internal NativeBuild =
                                                 authorityInputs
                                                 (FfiBindgen.capturedInputs authority)
                                                 (fun () -> compilePhysical consumer)) ())
+                                    |> Result.map (fun artifact -> artifact, Some key)
                         else
-                            compileFresh ()
+                            compileFresh () |> Result.map (fun artifact -> artifact, None)
 
                     authorityBracketed authorityInputs (FfiBindgen.capturedInputs authority) (fun () -> physical) ()
-                    |> Result.bind (fun artifact ->
+                    |> Result.bind (fun (artifact, executableKey) ->
                         let inspection =
                             lazy
                                 (match produced with
@@ -299,60 +518,94 @@ module internal NativeBuild =
                         let executablePath =
                             Path.Combine(outputRoot, stem + (if OperatingSystem.IsWindows() then ".exe" else ""))
 
-                        writeOutput objectPath artifact.ObjectBytes
+                        // Ruling R39: with a receipt store, one per-output lock spans the object
+                        // writes, the receipt check, the link, the payload copies and the receipt
+                        // publication, so a concurrent build of the same output can neither change
+                        // what this link reads nor what this receipt records. A held lock is waited
+                        // for (cancellable, ruling R44); only a lock file that cannot be created at
+                        // all leaves the build linking without a receipt.
+                        let receiptStore =
+                            match LibraryCompilationMemo.linkStore libraries work, executableKey with
+                            | Some store, Some executableKey ->
+                                match
+                                    LibraryArtifactStore.tryHoldOutput
+                                        store
+                                        executablePath
+                                        work.Cancellation
+                                        (fun () -> linkHook "output-lock-contended" executablePath)
+                                with
+                                | Some held -> Some(store, executableKey, held)
+                                | None ->
+                                    work.Queries.Count "link-store-output-lock-unavailable"
+                                    None
+                            | _ -> None
+
+                        use _outputLock =
+                            { new IDisposable with
+                                member _.Dispose() =
+                                    receiptStore |> Option.iter (fun (_, _, held) -> held.Dispose()) }
+
+                        // Every linked object is hashed at most once: for its write-if-changed
+                        // publication and, when a receipt applies, for the receipt key.
+                        let objectHash = lazy (SHA256.HashData artifact.ObjectBytes)
+                        writeOutput objectPath artifact.ObjectBytes objectHash.Force
 
                         let publishedObjects =
                             dependencyObjects
                             |> List.map (fun source ->
                                 let target = Path.Combine(outputRoot, Path.GetFileName source)
-                                copyOutput source target
+                                let hash = lazy (fileHash source)
+                                copyHashedOutput source hash.Force target
 
                                 copyOutput
                                     (Path.ChangeExtension(source, ".bki"))
                                     (Path.ChangeExtension(target, ".bki"))
 
-                                target)
+                                target, hash)
+
+                        let linkedObjects = (objectPath, objectHash) :: publishedObjects
+
+                        let result () =
+                            let hirText =
+                                lazy
+                                    (inspection.Value
+                                     |> Result.map (fun compilation ->
+                                         work.Queries.Measure("render-hir", fun () -> Hir.dump compilation.Hir)))
+
+                            let mirText =
+                                lazy
+                                    (inspection.Value
+                                     |> Result.map (fun compilation ->
+                                         work.Queries.Measure("render-mir", fun () -> Pipeline.dump compilation.Mir)))
+
+                            { ExecutablePath = executablePath
+                              ObjectPath = objectPath
+                              Bound = lazy (inspection.Value |> Result.map _.ProjectionBound)
+                              HirText = hirText
+                              MirText = mirText
+                              RawLlvmText = rawLlvmText
+                              LlvmText = llvmText
+                              CodegenIdentity = artifact.CodegenIdentity },
+                            work.Queries
 
                         // One link-duration lease: every toolchain file, native input and payload the
                         // plan observes stays open read-shared until linking and payload copies end.
                         use linkScope = ToolchainFileLease.hold ()
 
-                        let linked =
-                            resolveNativePlan session.Snapshot
-                            |> Result.mapError InfrastructureFailure
-                            |> Result.bind (fun (nativeInputs, nativeOrder, runtime) ->
-                                work.Queries.Measure(
-                                    "link-plan",
-                                    fun () ->
-                                        CompilationHost.createLinkPlanManyWithNativeAccounted
-                                            linkScope.Identity
-                                            (Some work.Queries)
-                                            (Some(ToolchainObservation.create session.Snapshot.ToolchainIdentity))
-                                            session.Snapshot.Target
-                                            linker
-                                            (objectPath :: publishedObjects)
-                                            executablePath
-                                            nativeInputs
-                                            nativeOrder
-                                            runtime
-                                        |> Result.mapError InfrastructureFailure
-                                ))
-                            |> Result.bind (fun plan ->
-                                work.Queries.Measure(
-                                    "link-verify",
-                                    fun () ->
-                                        CompilationHost.verifyLinkPlanForToolchain
-                                            linkScope.Identity
-                                            session.Snapshot.ToolchainIdentity
-                                            plan
-                                        |> Result.mapError InfrastructureFailure
-                                ))
+                        // The ordinary route: verification, the linker and the payload copies.
+                        let link (plan: LinkPlan) =
+                            work.Queries.Measure(
+                                "link-verify",
+                                fun () ->
+                                    CompilationHost.verifyLinkPlanForToolchain
+                                        linkScope.Identity
+                                        session.Snapshot.ToolchainIdentity
+                                        plan
+                                    |> Result.mapError InfrastructureFailure
+                            )
                             |> Result.bind (fun verifiedPlan ->
                                 let plan = LinkPlan.value verifiedPlan
-                                let start = ProcessStartInfo(plan.LinkerPath)
-
-                                for argument in plan.Arguments do
-                                    start.ArgumentList.Add argument
+                                let start = linkerStart plan
 
                                 work.Queries.Measure(
                                     "link-execute",
@@ -375,35 +628,67 @@ module internal NativeBuild =
                                         if not (String.IsNullOrEmpty directory) then
                                             Directory.CreateDirectory directory |> ignore
 
-                                        copyOutput payload.SourcePath destination
+                                        copyOutput payload.SourcePath destination))
 
-                                    let hirText =
-                                        lazy
-                                            (inspection.Value
-                                             |> Result.map (fun compilation ->
-                                                 work.Queries.Measure(
-                                                     "render-hir",
-                                                     fun () -> Hir.dump compilation.Hir
-                                                 )))
+                        let linked =
+                            resolveNativePlan session.Snapshot
+                            |> Result.mapError InfrastructureFailure
+                            |> Result.bind (fun (nativeInputs, nativeOrder, runtime) ->
+                                work.Queries.Measure(
+                                    "link-plan",
+                                    fun () ->
+                                        CompilationHost.createLinkPlanManyWithNativeAccounted
+                                            linkScope.Identity
+                                            (Some work.Queries)
+                                            (Some(ToolchainObservation.create session.Snapshot.ToolchainIdentity))
+                                            session.Snapshot.Target
+                                            linker
+                                            (linkedObjects |> List.map fst)
+                                            executablePath
+                                            nativeInputs
+                                            nativeOrder
+                                            runtime
+                                        |> Result.mapError InfrastructureFailure
+                                ))
+                            |> Result.bind (fun plan ->
+                                // Decision XR1: after admission, the authority brackets and the
+                                // physical compile above, a completed-link receipt whose outputs
+                                // still hash equal replaces verification, linking and payload
+                                // copies; anything else links and then publishes its receipt.
+                                let receipt =
+                                    match receiptStore with
+                                    | Some(store, executableKey, _) when LinkPlan.closed plan ->
+                                        let objects =
+                                            linkedObjects |> List.map (fun (path, hash) -> path, hash.Value)
 
-                                    let mirText =
-                                        lazy
-                                            (inspection.Value
-                                             |> Result.map (fun compilation ->
-                                                 work.Queries.Measure(
-                                                     "render-mir",
-                                                     fun () -> Pipeline.dump compilation.Mir
-                                                 )))
+                                        let key =
+                                            work.Queries.Measure(
+                                                "link-receipt-key",
+                                                fun () ->
+                                                    linkReceiptKey
+                                                        linkScope.Identity
+                                                        (LibraryCompilationMemo.keyValue executableKey)
+                                                        plan
+                                                        objects
+                                                        (linkerStart plan)
+                                            )
 
-                                    { ExecutablePath = executablePath
-                                      ObjectPath = objectPath
-                                      Bound = lazy (inspection.Value |> Result.map _.ProjectionBound)
-                                      HirText = hirText
-                                      MirText = mirText
-                                      RawLlvmText = rawLlvmText
-                                      LlvmText = llvmText
-                                      CodegenIdentity = artifact.CodegenIdentity },
-                                    work.Queries))
+                                        Some(store, key)
+                                    | Some _ ->
+                                        work.Queries.Count "link-store-open-plan"
+                                        None
+                                    | None -> None
+
+                                match receipt with
+                                | Some(store, key) when completedLink work store key outputRoot plan -> Ok()
+                                | _ ->
+                                    link plan
+                                    |> Result.map (fun () ->
+                                        receipt
+                                        |> Option.iter (fun (store, key) ->
+                                            linkHook "linked" executablePath
+                                            publishLinkReceipt work store key outputRoot plan)))
+                            |> Result.map (fun () -> result ())
 
                         linked))
             with

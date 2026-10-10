@@ -112,7 +112,7 @@ module private CacheFixture =
             Settings = (name, value) :: (environment.Settings |> List.filter (fst >> (<>) name)) }
 
     let entries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "package-v3")
+        let directory = Path.Combine(environment.Cache, "package-v4")
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.entry")
@@ -127,7 +127,7 @@ module private CacheFixture =
         | _ -> failwith "expected a library receipt"
 
     let temporaries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "package-v3")
+        let directory = Path.Combine(environment.Cache, "package-v4")
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.tmp")
@@ -414,6 +414,55 @@ type LibraryArtifactCacheTests() =
         Assert.Equal(42, cold.ExitCode)
         Assert.Equal(42, warm.ExitCode)
 
+    // PERF-PRODUCTS-001 T2.2 (ruling R6): the projection signer is created on the first seal,
+    // reseal or admission, once per process. A fresh process that builds a root without
+    // dependencies seals nothing and creates none; a producing build and a build that reseals
+    // store hits each create exactly one.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a process creates its projection signer only when a request seals and then once``() =
+        let lone = rootOnly "module Main; export func Main(): i32 { return 42; }"
+
+        let loneSample =
+            measure (environment lone) (manifest lone) (Path.Combine(lone, "out"))
+
+        Assert.Equal(42, loneSample.ExitCode)
+        Assert.Equal(0L, counter "projection-signer-created" loneSample)
+
+        let root = create ()
+        let environment = environment root
+        let cold = measure environment (manifest root) (Path.Combine(root, "cold"))
+        Assert.Equal(2L, span "library-store-publish" cold)
+        Assert.Equal(1L, counter "projection-signer-created" cold)
+
+        // Store hits are resealed (CC1a is not adopted), so the warm process creates one too.
+        let warm = measure environment (manifest root) (Path.Combine(root, "warm"))
+        Assert.Equal(2L, span "library-store-hit" warm)
+        Assert.Equal(1L, counter "projection-signer-created" warm)
+        Assert.Equal<byte>(cold.Executable, warm.Executable)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a second build served from the in-memory memo creates no projection signer``() =
+        let root = create ()
+        let memo = LibraryCompilationMemo.create LibraryCompilationMemo.defaultCapacity
+
+        let signers (queries: QueryExecutor) =
+            queries.Counters()
+            |> List.filter (fun (name, _) -> name = "projection-signer-created")
+            |> List.sumBy snd
+
+        let build output =
+            buildWith memo CancellationToken.None QueryLimits.defaults root output
+            |> Helpers.get
+
+        let first, firstQueries = build "first"
+        Assert.True(signers firstQueries <= 1L)
+        let second, secondQueries = build "second"
+        Assert.Equal(2L, calls "library-cache-hit" secondQueries)
+        Assert.Equal(0L, signers secondQueries)
+        Assert.True(CompilationHost.projectionSignerCreated ())
+        Assert.Equal(1, CompilationHost.projectionSignerCreations ())
+        Assert.Equal<byte>(File.ReadAllBytes first.ExecutablePath, File.ReadAllBytes second.ExecutablePath)
+
     [<Fact; Trait("Category", "Native")>]
     member _.``an executable receipt is rejected on corruption and edits invalidate it independently``() =
         let root = create ()
@@ -422,7 +471,7 @@ type LibraryArtifactCacheTests() =
         let cold = measure environment manifest (Path.Combine(root, "cold"))
 
         let entry =
-            Directory.GetFiles(Path.Combine(environment.Cache, "package-v3"), "executable-*.entry")
+            Directory.GetFiles(Path.Combine(environment.Cache, "package-v4"), "executable-*.entry")
             |> Array.exactlyOne
 
         flip entry headerLength
@@ -599,7 +648,9 @@ type LibraryArtifactCacheTests() =
             bukcIn environment [ "cache"; "clean"; "--rotate-key" ]
 
         Assert.True((exitCode = 0), error)
-        Assert.Contains("removed 3 compilation cache entries", output)
+        // Two libraries, the root receipt and the completed-link receipts of the three
+        // output directories (PERF-PRODUCTS-001 T2.5).
+        Assert.Contains("removed 6 compilation cache entries", output)
         Assert.Contains("deleted the cache key", output)
         Assert.Empty(entries environment)
         Assert.False(File.Exists(Path.Combine(environment.Keys, "library-cache.key")))
@@ -895,9 +946,12 @@ type LibraryArtifactCacheTests() =
         let reused = measure environment manifest (Path.Combine(root, "reused"))
         Assert.Equal(2L, span "library-store-hit" reused)
 
-        // A stale orphan is removed by a later publication; a young one may belong to a live writer.
+        // A stale orphan is removed by the next store-wide pass (an index rebuild or compaction,
+        // PERF-PRODUCTS-001 T2.6; publications no longer enumerate the store); a young
+        // one may belong to a live writer. Removing the index forces the rebuild.
         File.SetLastWriteTimeUtc(temporary, DateTime.UtcNow.AddHours -2.0)
         File.Delete entry
+        File.Delete(Path.Combine(environment.Cache, "package-v4", "index"))
         measure environment manifest (Path.Combine(root, "cleanup")) |> ignore
         Assert.False(File.Exists temporary)
         Assert.Equal(2, (entries environment).Length)
@@ -966,13 +1020,14 @@ type LibraryArtifactCacheTests() =
         measure measureEnvironment manifest (Path.Combine(root, "cold")) |> ignore
 
         let allEntries (environment: CacheFixture.Environment) =
-            Directory.GetFiles(Path.Combine(environment.Cache, "package-v3"), "*.entry")
+            Directory.GetFiles(Path.Combine(environment.Cache, "package-v4"), "*.entry")
 
         let sizes =
             allEntries measureEnvironment |> Array.map (fun path -> FileInfo(path).Length)
 
-        // Both roles share the cap. The compact root receipt now fits and is
-        // published last, so it displaces the older library entries.
+        // Every role shares the cap. The compact root receipt and the completed-link
+        // receipt (PERF-PRODUCTS-001 T2.5) fit together and are published last, so they
+        // displace the older library entries.
         let capped =
             { environment root with
                 Cache = Path.Combine(root, "capped") }
@@ -984,13 +1039,18 @@ type LibraryArtifactCacheTests() =
         // Windows may defer the deletion of a retired file another process still has open.
         let settled = Stopwatch.StartNew()
 
-        while (allEntries capped).Length > 1 && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
+        while (allEntries capped).Length > 2 && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
             Thread.Sleep 50
 
-        let kept = allEntries capped
-        Assert.Equal(1, kept.Length)
+        let kept = allEntries capped |> Array.sort
+        Assert.Equal(2, kept.Length)
         Assert.StartsWith("executable-", Path.GetFileName kept[0])
-        Assert.True(FileInfo(kept[0]).Length <= Array.max sizes + 1L)
+        Assert.StartsWith("link-", Path.GetFileName kept[1])
+
+        Assert.True(
+            (kept |> Array.sumBy (fun path -> FileInfo(path).Length))
+            <= Array.max sizes + 1L
+        )
 
         // The exact complete root survives; both displaced libraries rebuild.
         let roomy =
@@ -1107,7 +1167,7 @@ type LibraryArtifactCacheTests() =
         match
             Projection.openBundle bundle
             |> Result.bind (
-                Projection.authenticate CompilationHost.localProjectionTrust package CompilationHost.projectionCohort
+                Projection.authenticate (CompilationHost.projectionTrust ()) package CompilationHost.projectionCohort
             )
         with
         | Error(AuthenticationFailed message) -> Assert.Contains("BKI404", message)
@@ -1225,7 +1285,7 @@ type LibraryArtifactCacheTests() =
             |> Projection.admit
             |> Result.map Projection.consume
 
-        let original = admitted CompilationHost.localProjectionTrust image |> Helpers.get
+        let original = admitted (CompilationHost.projectionTrust ()) image |> Helpers.get
         let resigned = admitted trust resealed |> Helpers.get
         Assert.Equal(Projection.publicContract original, Projection.publicContract resigned)
 
@@ -1234,7 +1294,7 @@ type LibraryArtifactCacheTests() =
             Projection.physicalContentIdentity CancellationToken.None resigned
         )
 
-        match admitted CompilationHost.localProjectionTrust resealed with
+        match admitted (CompilationHost.projectionTrust ()) resealed with
         | Error(AuthenticationFailed message) -> Assert.Contains("BKI404", message)
         | other -> failwithf "a resealed bundle kept its old authority: %A" other
 
@@ -1270,7 +1330,7 @@ type LibraryArtifactCacheTests() =
                 (fun () ->
                     PackageCompilation.verifiedImageBytes
                         work
-                        CompilationHost.localProjectionTrust
+                        (CompilationHost.projectionTrust ())
                         package
                         CompilationHost.projectionCohort
                         image),
@@ -1350,7 +1410,7 @@ type LibraryArtifactCacheTests() =
             Projection.readImage forgedPath
             |> Result.bind (fun image ->
                 Projection.admissionInputs
-                    CompilationHost.localProjectionTrust
+                    (CompilationHost.projectionTrust ())
                     package
                     CompilationHost.projectionCohort
                     image
@@ -1450,7 +1510,7 @@ type LibraryArtifactCacheTests() =
                         name, hash)
 
             ProjectionCodec.encodeManifest
-                CompilationHost.localProjectionSigner
+                (CompilationHost.projectionSigner ())
                 manifest.Package
                 manifest.Cohort
                 manifest.PublicContract
@@ -2224,16 +2284,11 @@ name = "{sdkName}"
         let path (libraryKey: ContentHash) =
             Path.Combine(directory, ContentHash.value libraryKey + ".entry")
 
-        let age libraryKey (hours: float) =
-            File.SetLastAccessTimeUtc(path libraryKey, DateTime.UtcNow.AddHours(-hours))
-
         let present () =
             keys |> Array.filter (path >> File.Exists) |> Array.map ContentHash.value
 
         LibraryArtifactStore.publish store keys[0] (entry 1uy) |> Helpers.get
         LibraryArtifactStore.publish store keys[1] (entry 2uy) |> Helpers.get
-        age keys[0] 3.0
-        age keys[1] 2.0
 
         // A hit on the older entry makes the other one least recently used.
         match LibraryArtifactStore.lookup store LibraryArtifactStore.Library keys[0] with
@@ -2243,9 +2298,7 @@ name = "{sdkName}"
         LibraryArtifactStore.publish store keys[2] (entry 3uy) |> Helpers.get
         Assert.Equal<string array>([| keys[0]; keys[2] |] |> Array.map ContentHash.value, present ())
 
-        // Without a hit, the oldest entry goes.
-        age keys[0] 5.0
-        age keys[2] 1.0
+        // Without a hit, the least recently used entry goes (recency is the store index's).
         LibraryArtifactStore.publish store keys[3] (entry 4uy) |> Helpers.get
         Assert.Equal<string array>([| keys[2]; keys[3] |] |> Array.map ContentHash.value, present ())
 

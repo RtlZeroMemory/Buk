@@ -965,7 +965,7 @@ type ModuleNamespaceTests() =
             Projection.openBundle (Path.Combine(root, "out-uses", "targeted.bki"))
             |> Result.bind (
                 Projection.authenticate
-                    CompilationHost.localProjectionTrust
+                    (CompilationHost.projectionTrust ())
                     (StableKey.create "targeted" |> Helpers.get)
                     CompilationHost.projectionCohort
             )

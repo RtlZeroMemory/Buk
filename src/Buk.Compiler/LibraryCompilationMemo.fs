@@ -206,7 +206,8 @@ module internal LibraryCompilationMemo =
     let materialize artifact bundlePath objectPath =
         match artifact.Product.Receipt with
         | LibraryArtifactStore.LibraryInterface bundle -> IO.File.WriteAllBytes(bundlePath, bundle)
-        | LibraryArtifactStore.ExecutableCompilation _ -> invalidArg (nameof artifact) "expected library receipt"
+        | LibraryArtifactStore.ExecutableCompilation _
+        | LibraryArtifactStore.LinkCompletion _ -> invalidArg (nameof artifact) "expected library receipt"
 
         IO.File.WriteAllBytes(objectPath, artifact.Product.Object)
 
@@ -216,8 +217,8 @@ module internal LibraryCompilationMemo =
                 match product.Receipt with
                 | LibraryArtifactStore.LibraryInterface bundle ->
                     LibraryArtifactStore.LibraryInterface(Array.copy bundle)
-                | LibraryArtifactStore.ExecutableCompilation receipt ->
-                    LibraryArtifactStore.ExecutableCompilation receipt
+                | LibraryArtifactStore.ExecutableCompilation _
+                | LibraryArtifactStore.LinkCompletion _ as receipt -> receipt
               Object = Array.copy product.Object }
           Work = work
           Shares = shares }
@@ -282,10 +283,10 @@ module internal LibraryCompilationMemo =
         | _ -> None
 
     let private telemetry role suffix =
-        (if role = LibraryArtifactStore.Library then
-             "library-"
-         else
-             "executable-")
+        (match role with
+         | LibraryArtifactStore.Library -> "library-"
+         | LibraryArtifactStore.Executable -> "executable-"
+         | LibraryArtifactStore.Link -> "link-")
         + suffix
 
     // Diagnostic pass verification must execute, including on a reused dependency.
@@ -508,6 +509,14 @@ module internal LibraryCompilationMemo =
         match storeFor memo work with
         | Some(LibraryArtifactStore.Enabled _) when not (diagnosticVerification ()) -> true
         | _ -> false
+
+    /// The persistent store that completed-link receipts (decision XR1) use: the same enabled
+    /// store and policy as executable reuse, so in-process hosts, aggregate sessions and
+    /// diagnostic verification always link.
+    let linkStore memo work =
+        match storeFor memo work with
+        | Some(LibraryArtifactStore.Enabled store) when not (diagnosticVerification ()) -> Some store
+        | _ -> None
 
     /// An executable object's startup and physical policy differ from a library's.
     let executableKey root work authorities dependencies importedContents codegenIdentity =

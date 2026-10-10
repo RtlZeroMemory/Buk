@@ -121,7 +121,7 @@ module internal CapsuleChains =
         Projection.openBundle (Path.Combine(output, package + ".bki"))
         |> Result.bind (
             Projection.authenticate
-                CompilationHost.localProjectionTrust
+                (CompilationHost.projectionTrust ())
                 (StableKey.create package |> Helpers.get)
                 CompilationHost.projectionCohort
         )
@@ -181,7 +181,7 @@ module internal CapsuleChains =
 
             unsigned
             + marker
-            + ProjectionCodec.signature CompilationHost.localProjectionSigner unsigned
+            + ProjectionCodec.signature (CompilationHost.projectionSigner ()) unsigned
             + "\n"
             |> Encoding.UTF8.GetBytes)
         |> ignore
@@ -190,7 +190,7 @@ module internal CapsuleChains =
         Projection.openBundle path
         |> Result.bind (
             Projection.authenticate
-                CompilationHost.localProjectionTrust
+                (CompilationHost.projectionTrust ())
                 (StableKey.create package |> Helpers.get)
                 CompilationHost.projectionCohort
         )
@@ -628,7 +628,7 @@ type CapsuleDispatchTests() =
 
         let forged =
             Projection.emit
-                CompilationHost.localProjectionSigner
+                (CompilationHost.projectionSigner ())
                 (Path.Combine(root, "forged-capsule-claim.bki"))
                 { baseline with
                     Declarations =
@@ -1253,7 +1253,7 @@ type CapsuleDispatchTests() =
 
             let outcome =
                 Projection.emit
-                    CompilationHost.localProjectionSigner
+                    (CompilationHost.projectionSigner ())
                     path
                     { input with
                         Generics =
@@ -1322,7 +1322,7 @@ type CapsuleDispatchTests() =
 
         match
             Projection.emit
-                CompilationHost.localProjectionSigner
+                (CompilationHost.projectionSigner ())
                 (Path.Combine(root, "foreign-generic-symbol.bki"))
                 { input with
                     Declarations = input.Declarations @ [ foreignGeneric ] }
