@@ -352,6 +352,18 @@ module internal BorrowIssue =
     // index or another exclusive compiler-known view of a place stands for that place (the
     // whole array, for an element), and a borrowing call's result for each argument place
     // its exclusive result relation names.
+    // The place a value of `viewed` stands for: a local, field, case payload or view read
+    // that `place` resolves. A total match outside `viewed`, not a guarded or-pattern arm in it:
+    // that arm compiled to a match-failure node embedding the checkout path (decision HS6).
+    let private standingPlace typeDefinitions projections (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal _
+        | MirField _
+        | MirCasePayload _
+        | MirUnary(MirViewRead, _) -> place typeDefinitions projections value
+        | (MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirTransfer _ | MirPass _ | MirCall _ | MirCallableCall _ | MirClosedThunk _ | MirInterfaceCall _ | MirOpaquePack _ | MirErasedPack _ | MirUnary _ | MirBinary _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirProduct _ | MirFixedArrayValue _ | MirFixedArrayRepeat _ | MirSumCase _ | MirCaseTest _ | MirInvokeSuccess _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
+            None
+
     let private valueViews (origins: BorrowOriginFacts) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
@@ -431,16 +443,8 @@ module internal BorrowIssue =
             let parts = List.collect (fun (rest, part) -> viewed rest part)
 
             // A place stands for itself below the path; a whole place that is no write
-            // token forms no view (a struct or tuple is its own storage). Decided before the
-            // match (decision HS6): a guarded or-pattern arm compiled to a match-failure node
-            // that embeds the checkout path.
-            let placed =
-                match value.Kind with
-                | MirLoadLocal _
-                | MirField _
-                | MirCasePayload _
-                | MirUnary(MirViewRead, _) -> place typeDefinitions projections value
-                | _ -> None
+            // token forms no view (a struct or tuple is its own storage).
+            let placed = standingPlace typeDefinitions projections value
 
             match placed with
             | Some _ ->

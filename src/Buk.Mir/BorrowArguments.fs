@@ -290,13 +290,9 @@ module internal BorrowArguments =
                 | MirProduct(_, fields) -> fields |> List.collect (snd >> component')
                 | MirFixedArrayValue items
                 | MirSumCase(_, _, items) -> items |> List.collect component'
-                // Guards live inside unguarded arms (decision HS6): a guarded arm over this
-                // exhaustive list compiled to a match-failure node that embeds the checkout path.
                 | MirLoadLocal local ->
                     if isTemporary context local then
-                        temporaryValue context followed local
-                        |> Option.map created
-                        |> Option.defaultValue []
+                        List.collect created (Option.toList (temporaryValue context followed local))
                     else
                         createdByCall value
                 | MirClosedThunk _ -> captured value

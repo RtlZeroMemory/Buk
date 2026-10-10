@@ -1713,18 +1713,17 @@ module internal HirOwnershipVerification =
             | HirReturn(_, value, _) ->
                 // Returning a place without a transfer copies it: a place of a type parameter is
                 // returned that way only under `requires T: Copy` (decision GC4), so a capsule
-                // body whose bound was removed cannot copy its parameter out. A nested match
-                // (decision HS6): the guarded record pattern compiled to a match-failure node.
-                match value.Kind with
-                | HirLocal _
-                | HirField _ when
+                // body whose bound was removed cannot copy its parameter out. A place has a root
+                // (expressionRoot names only locals and fields); an `if`, not a guarded record
+                // pattern, which compiled to a match-failure node (decision HS6).
+                if
                     HirExpressionVerification.expressionRoot value
                     |> Option.exists (fun root ->
                         borrowedNonCopyParameters.Contains root || changeNonCopyParameters.Contains root)
                     && unboundTypeParameter context value.Type
-                    ->
+                then
                     Error "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy"
-                | _ ->
+                else
                     ownershipExpression deferred required locals available value
                     |> Result.bind (fun available ->
                         let mustDropRequired =
