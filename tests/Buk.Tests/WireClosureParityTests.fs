@@ -1,12 +1,15 @@
 // What this file is:
 // PERF-VERIFY-001 T3.13 parity evidence for the source-free wire closure. `WireClosureParityTests`
-// is one xUnit class.
+// and `WireClosureHostileTests` are xUnit classes.
 // What it does:
 // For a pinned corpus sample (every 160th single-file case and three check cases), prepares the
 // root's imports and builds it, and compares the complete closure selection (each contract's key,
 // name, kind, capsule and relations in order; type applications, fixed arrays, conformances,
 // relations, capsules and their authorities; the public contract) and the build's published files
 // or rendered diagnostics with tests/fixtures/perf-parity/t3-13.json, captured at the task's parent.
+// The hostile class pins the branches no corpus closure reaches: the symbolic-ownership conflict
+// (BKI217) of bundle and capsule-private declarations, the capsule owner of a member-binding
+// target, and first-wins on duplicate declaration keys.
 // Why and how:
 // The closure verifies its conformances against one verification context per selection and reads
 // the bundle-invariant identity facts from the per-admission selection index; neither may change a
@@ -180,3 +183,204 @@ type WireClosureParityTests() =
                 (WireClosureParity.selection key manifest)
                 (ImportFactsParity.build WireClosureParity.memo.Value key root manifest (Path.Combine(root, "out")))
             |> WireClosureParity.check key)
+
+module internal WireClosureHostile =
+    let private fixtureDeclaration key =
+        ProjectionFixture.input().Declarations
+        |> List.find (_.DeclarationKey >> (=) key)
+
+    /// A struct like the fixture's `Cell` at `model/core/type/<leaf>`, named `name`, whose generic
+    /// parameters are `parameters`:
+    /// keys without a parameter step, so each claims the declaration as its symbolic owner.
+    let genericType leaf name (parameters: StableKey list) =
+        let cell = fixtureDeclaration ProjectionFixture.cell
+
+        match cell.Shape with
+        | TypeDeclaration type' ->
+            { cell with
+                DeclarationKey = ProjectionFixture.key ("model/core/type/" + leaf)
+                Name = name
+                Shape =
+                    TypeDeclaration
+                        { type' with
+                            GenericParameters = parameters |> List.mapi (fun index key -> $"T{index}", key) } }
+        | _ -> failwith "expected the fixture's struct"
+
+    /// `input` with its public types laid out on the host target like the fixture's `Cell`.
+    let laidOut (input: ProjectionInput) =
+        let host = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let layouts =
+            input.Declarations
+            |> List.choose (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration _ -> Some(declaration.DeclarationKey, { Size = 4; Alignment = 4 })
+                | _ -> None)
+
+        { input with
+            Targets = [ Projection.targetOverlay host.Triple 64 layouts ] }
+
+    /// A copy of the fixture's capsule-bearing `Map` under `key`.
+    let capsuleBearing key =
+        { fixtureDeclaration ProjectionFixture.map with
+            DeclarationKey = ProjectionFixture.key key }
+
+    /// Emits `input`, admits it and selects `required` through the source-free closure.
+    let closure name input required =
+        Helpers.withArtifactRoot ("wire-closure-hostile-" + name) (fun root ->
+            let path = Path.Combine(root, name + ".bki")
+
+            Projection.emit ProjectionFixture.trust path (laidOut input)
+            |> ProjectionFixture.get
+            |> ignore
+
+            Service.loadSourceFreeDependency
+                ProjectionFixture.verifier
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                path
+            |> Result.bind (Service.compileSourceFree required))
+
+    // Two claimed keys whose ordinal order is the reverse of their claim order, so a report by
+    // key order or by the last claim names `alpha`; the first claim names `zeta`.
+    let zeta = ProjectionFixture.key "model/core/zeta"
+    let alpha = ProjectionFixture.key "model/core/alpha"
+
+    let rejectsWith (expected: string) outcome =
+        match outcome with
+        | Error(VerificationFailed message) -> Assert.Equal(expected, message)
+        | other -> failwithf "expected %s, got %A" expected other
+
+    let ownershipConflict (key: StableKey) (owners: string list) =
+        $"BKI217 declarations disagree on symbolic type ownership for '{StableKey.value key}': {owners}"
+
+// PERF-VERIFY-001 T3.13 early review F1: the closure's delta conflict check and its first-wins
+// merges reach branches no corpus closure reaches; these hostile bundles pin each of them.
+[<Trait("Slice", "projection")>]
+[<Trait("Category", "WireClosure")>]
+type WireClosureHostileTests() =
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``bundle declarations that disagree on symbolic ownership report the first claimed key``() =
+        let input = ProjectionFixture.input ()
+
+        let input =
+            { input with
+                Declarations =
+                    input.Declarations
+                    @ [ WireClosureHostile.genericType
+                            "pair.a"
+                            "PairA"
+                            [ WireClosureHostile.zeta; WireClosureHostile.alpha ]
+                        WireClosureHostile.genericType
+                            "pair.b"
+                            "PairB"
+                            [ WireClosureHostile.alpha; WireClosureHostile.zeta ] ] }
+
+        WireClosureHostile.closure "bundle-symbolic-conflict" input [ ProjectionFixture.cell ]
+        |> WireClosureHostile.rejectsWith (
+            WireClosureHostile.ownershipConflict
+                WireClosureHostile.zeta
+                [ "model/core/type/pair.a"; "model/core/type/pair.b" ]
+        )
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a capsule private declaration that disagrees on symbolic ownership reports the first claimed key``() =
+        let input = ProjectionFixture.input ()
+
+        let counterfeit =
+            WireClosureHostile.genericType
+                "private.pair"
+                "PrivatePair"
+                [ WireClosureHostile.alpha; WireClosureHostile.zeta ]
+
+        let capsule =
+            { ProjectionFixture.generic with
+                PrivateDeclarations = [ counterfeit ]
+                PrivateClosure = ProjectionFixture.generic.PrivateClosure @ [ counterfeit.DeclarationKey ] }
+            |> Projection.rehashGenericCapsule
+
+        let input =
+            { input with
+                Declarations =
+                    (input.Declarations
+                     |> List.map (fun declaration ->
+                         if declaration.GenericCapsule = Some ProjectionFixture.generic.Hash then
+                             { declaration with
+                                 GenericCapsule = Some capsule.Hash }
+                         else
+                             declaration))
+                    @ [ WireClosureHostile.genericType
+                            "pair.a"
+                            "PairA"
+                            [ WireClosureHostile.zeta; WireClosureHostile.alpha ] ]
+                Generics = [ capsule ] }
+
+        // A selection without the capsule agrees: only the private declaration disagrees.
+        WireClosureHostile.closure "private-symbolic-agree" input [ ProjectionFixture.cell ]
+        |> Helpers.get
+        |> ignore
+
+        WireClosureHostile.closure "private-symbolic-conflict" input [ ProjectionFixture.map ]
+        |> WireClosureHostile.rejectsWith (
+            WireClosureHostile.ownershipConflict
+                WireClosureHostile.zeta
+                [ "model/core/type/pair.a"; "model/core/type/private.pair" ]
+        )
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a member-binding target prefixed by two capsule keys belongs to the first in bundle order``() =
+        let outer = WireClosureHostile.capsuleBearing "model/core/function/map"
+
+        let inner =
+            WireClosureHostile.capsuleBearing "model/core/function/map/application/inner"
+
+        let target = "model/core/function/map/application/inner/application/leaf"
+
+        let owner declarations =
+            SourceFreeDependencies.capsuleApplicationOwner
+                (SourceFreeDependencies.capsuleDeclarations declarations)
+                target
+
+        Assert.Equal(Some outer.DeclarationKey, owner [ outer; inner ])
+        Assert.Equal(Some inner.DeclarationKey, owner [ inner; outer ])
+        // A declaration without a capsule owns no application.
+        Assert.Equal(Some inner.DeclarationKey, owner [ { outer with GenericCapsule = None }; inner ])
+        Assert.Equal(None, owner [ { outer with GenericCapsule = None } ])
+        // A key that ends inside a step owns nothing.
+        Assert.Equal(None, owner [ WireClosureHostile.capsuleBearing "model/core/function/ma" ])
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``duplicate declaration keys resolve to the first declaration``() =
+        let first = WireClosureHostile.capsuleBearing "model/core/function/map"
+
+        let second =
+            { first with
+                Name = "Second"
+                GenericCapsule = None }
+
+        Assert.Equal(
+            "Map",
+            (SourceFreeDependencies.firstByKey [ first; second ]
+             |> Map.find first.DeclarationKey)
+                .Name
+        )
+
+        Assert.Equal(
+            "Second",
+            (SourceFreeDependencies.firstByKey [ second; first ]
+             |> Map.find first.DeclarationKey)
+                .Name
+        )
+
+        let twice = { first with Name = "Twice" }
+
+        Assert.Equal(
+            (0, first.DeclarationKey),
+            (SourceFreeDependencies.capsuleDeclarations [ first; twice ])[StableKey.value first.DeclarationKey]
+        )
+
+        Assert.Equal(
+            (1, first.DeclarationKey),
+            (SourceFreeDependencies.capsuleDeclarations [ second; first; twice ])[StableKey.value first.DeclarationKey]
+        )

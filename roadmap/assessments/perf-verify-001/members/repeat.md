@@ -166,8 +166,9 @@ window, `DOTNET_PROCESSOR_COUNT=2`).
 Priced with the memo implemented as designed (R27) plus uncommitted instrumentation
 and a verify mode that recomputes every hit and compares facts and charges.
 Not committed: ruling R34 (plan §5.2, ceiling below a useful minimum). The memo and
-its instrumentation are kept as an untracked patch, `.buk/t38/memo-with-price.patch`
-(file copy `.buk/t38/MirRelationInference.price.fs`), in this worktree.
+its instrumentation are kept as an untracked patch, preserved by the coordinator at
+`F:/Buk/.buk/orchestration/2026-10-10/perf-s3/t38/memo-with-price.patch` (file copy
+`MirRelationInference.price.fs` beside it).
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
@@ -227,3 +228,14 @@ inflate its verification row a little; the task run times verification per call 
 | X.1 | `Slice=architecture`, FactProducerGate, primitive inventory, `PerfParity` | done | TRX `b01ff8f5` 349/349 | |
 | X.2 | `pwsh ./tools/buk.ps1 check` | done | PASS at the matrix commit (truth, links, format, build, architecture gate, locks, scalars, diff-check) | |
 | X.3 | Docs | done | `compiler/incremental-compilation.md` (selection-index paragraph), `status/compiler-architecture.json` (selection-index lifetime), file headers of `SourceFreeDependencies.fs` and `ProjectionConformanceVerify.fs` | no new file |
+
+## Early review fixes (generation 2; review `repeat-r1`, verdict clear, one P2, four P3)
+
+| Row | Finding | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| R1.F1 | P2: no regression reaches the symbolic-ownership conflict (BKI217), the capsule owner of a member-binding target or first-wins on duplicate keys | done | `WireClosureHostileTests` (4): (a) two bundle declarations claim `model/core/zeta` and `model/core/alpha` in opposite orders → exact message for `zeta` with owners `[pair.a; pair.b]`; (b) a capsule private declaration claims both keys against one bundle declaration → exact message for `zeta`, owners `[pair.a; private.pair]` (the same bundle selected without the capsule is admitted); (c) `capsuleApplicationOwner` over `capsuleDeclarations`: the first capsule-bearing prefix in bundle order wins in both orders, a capsule-less prefix and a key ending inside a step own nothing; (d) `firstByKey` and `capsuleDeclarations` keep the first of a duplicated key. Head: 4/4 (TRX `d75dd714`). Parent `efbff990` (experiment worktree `perf-s3-repeat-exp`, removed): (a) and (b) 2/2 with the same exact messages (TRX `697025cd`), so the behaviour is unchanged; (c) and (d) call helpers that exist only at the head. Temporary local mutations, never committed: set 1 (conflict `maxBy`, owner `maxBy`, `firstByKey` without `List.rev`) fails all 4; set 2 (owners prepended, `capsuleDeclarations` without `List.rev`) fails (a), (b), (d) | `firstByKey`, `capsuleDeclarations` (extracted from `computeSelectionIndex`) and `capsuleApplicationOwner` (now over the `CapsuleDeclarations` map) are module-internal, not private, for (c) and (d); the hostile bundles lay their public types out on the host target |
+| R1.F2 | P3: `selectSourceFree` doc block detached; stray blank line before `compileSourceFreeClosureCore` | done | the CP1/MR5/MR6/CP2 block sits directly above `selectSourceFree`; the owner helpers precede it; blank line removed | |
+| R1.F3 | P3: round verification context built for an empty conformance list | done | `invalidConformance` returns `None` for an empty `conformances` after the capsule load (load failures still reported as at the parent), as `sourceFreeIdentityAdmission` guards | |
+| R1.F4 | P3: T3.8 patch only in the ignored worktree directory | done | T3.8 section cites `F:/Buk/.buk/orchestration/2026-10-10/perf-s3/t38/` (coordinator copy) | the PERF-IDENTITY-001 carry stays with INT's amendment checklist (R34) |
+| R1.F5 | P3: stale `verifyConformanceSemanticsIndexed` in the audit | done | `roadmap/compiler-modularization/projection-backend-audit.md` row annotated as superseded by the staged context (T3.13) | |
+| R1.E | Fix-pass evidence | done | focused: `Category=WireClosure\|Category=ImportFacts\|~ImportAdmission\|Slice=projection\|~ProjectionConcurrency` 292/292 (TRX `d75dd714`: CallableIdentity 7, ImportAdmission 26, ImportFacts 42, InterfaceRequest 4, ProjectionConcurrency 7, ProjectionExecution 24, ProjectionFormat 83, ProjectionHostile 62, WireClosureHostile 4, WireClosureParity 33); `Slice=architecture\|~FactProducerGate\|~PrimitiveInventory\|Category=PerfParity` 349/349 (TRX `e3ff6b90`); `check` PASS | no production behaviour change: F2 is layout, F3 skips pure work, the helper extraction is a move |

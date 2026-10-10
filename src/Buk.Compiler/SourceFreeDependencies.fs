@@ -693,7 +693,7 @@ module internal SourceFreeDependencies =
         ContentHash.ofString (text.ToString())
 
     // The first declaration of each key, as `List.tryFind` over the list finds it.
-    let private firstByKey (declarations: DeclarationContract list) =
+    let firstByKey (declarations: DeclarationContract list) =
         declarations
         |> List.rev
         |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
@@ -716,6 +716,17 @@ module internal SourceFreeDependencies =
                 | Some(position, owners) -> Map.add key (position, owners @ [ owner ]) claims
                 | None -> Map.add key (claims.Count, [ owner ]) claims)
             claims
+
+    // Each capsule-bearing declaration by its key text, with its position in `declarations`
+    // (the first of a key).
+    let capsuleDeclarations (declarations: DeclarationContract list) =
+        declarations
+        |> List.indexed
+        |> List.filter (fun (_, declaration) -> declaration.GenericCapsule.IsSome)
+        |> List.rev
+        |> List.map (fun (position, declaration) ->
+            StableKey.value declaration.DeclarationKey, (position, declaration.DeclarationKey))
+        |> Map.ofList
 
     // The generic parameter keys a declaration introduces (source-free materialization's roots).
     let private genericParameterKeys (contract: DeclarationContract) =
@@ -805,14 +816,7 @@ module internal SourceFreeDependencies =
             |> Map.ofList
           AdmittedByKey = firstByKey (Projection.declarations bundle)
           DeclarationsByKey = firstByKey declarations
-          CapsuleDeclarations =
-            declarations
-            |> List.indexed
-            |> List.filter (fun (_, declaration) -> declaration.GenericCapsule.IsSome)
-            |> List.rev
-            |> List.map (fun (position, declaration) ->
-                StableKey.value declaration.DeclarationKey, (position, declaration.DeclarationKey))
-            |> Map.ofList
+          CapsuleDeclarations = capsuleDeclarations declarations
           SymbolicClaims = symbolicClaims
           SymbolicConflicts =
             symbolicClaims
@@ -871,17 +875,10 @@ module internal SourceFreeDependencies =
             | Ok index -> index
             | Error() -> invalidOp "selection indexes are total"
 
-    // `reached` holds every identity the consumer's selected closures reach across all
-    // dependencies (decision CP1). A capsule dispatches through the conformances of the
-    // types and interfaces it reaches, and a member call reaches any conformance whose member
-    // it names (decisions MR5, MR6), so this bundle contributes, through its conformance index,
-    // each conformance whose head is reached and whose interface is reached or whose member
-    // the consumer's `demand` names, whether or not the consumer imported them.
-    // A capsule is shared by its owner (decision CP2): a reached generic declaration this
-    // package owns is loaded from this bundle, never from a dependent's copy.
-    // The first capsule-bearing declaration (in the bundle's order) whose key followed by
-    // `/application/` begins `target`: each such key ends where `target` has `/application/`.
-    let private capsuleApplicationOwner (index: BundleSelectionIndex) (target: string) =
+    // The first capsule-bearing declaration of `capsules` (`capsuleDeclarations`, in the bundle's
+    // order) whose key followed by `/application/` begins `target`: each such key ends where
+    // `target` has `/application/`.
+    let capsuleApplicationOwner (capsules: Map<string, int * StableKey>) (target: string) =
         let marker = "/application/"
 
         let rec candidates from found =
@@ -889,7 +886,7 @@ module internal SourceFreeDependencies =
             | -1 -> found
             | at ->
                 let found =
-                    match Map.tryFind (target.Substring(0, at)) index.CapsuleDeclarations with
+                    match Map.tryFind (target.Substring(0, at)) capsules with
                     | Some candidate -> candidate :: found
                     | None -> found
 
@@ -966,6 +963,14 @@ module internal SourceFreeDependencies =
             cache[capsule.Hash] <- keys
             keys
 
+    // `reached` holds every identity the consumer's selected closures reach across all
+    // dependencies (decision CP1). A capsule dispatches through the conformances of the
+    // types and interfaces it reaches, and a member call reaches any conformance whose member
+    // it names (decisions MR5, MR6), so this bundle contributes, through its conformance index,
+    // each conformance whose head is reached and whose interface is reached or whose member
+    // the consumer's `demand` names, whether or not the consumer imported them.
+    // A capsule is shared by its owner (decision CP2): a reached generic declaration this
+    // package owns is loaded from this bundle, never from a dependent's copy.
     let private selectSourceFree
         (capsuleKeys: Dictionary<ContentHash, Set<StableKey>>)
         (index: BundleSelectionIndex)
@@ -1237,7 +1242,8 @@ module internal SourceFreeDependencies =
                 @ (conformance.MemberBindings
                    |> List.map (fun { Target = target } ->
                        Map.tryFind target inheritedTemplates
-                       |> Option.orElseWith (fun () -> capsuleApplicationOwner index (StableKey.value target))
+                       |> Option.orElseWith (fun () ->
+                           capsuleApplicationOwner index.CapsuleDeclarations (StableKey.value target))
                        |> Option.defaultValue target)))
             |> List.distinct
             |> closeInterfaces required
@@ -1290,6 +1296,7 @@ module internal SourceFreeDependencies =
                     let invalidConformance =
                         match loadedGenerics.Value with
                         | Error problem -> Some problem
+                        | Ok _ when conformances.IsEmpty -> None
                         | Ok(_, generics) ->
                             // One verification context serves every selected conformance.
                             let definitions =
@@ -1826,7 +1833,6 @@ module internal SourceFreeDependencies =
     // consumer's imports (decision CP1). Each round selects every dependency's closure for
     // the identities the previous round reached; the reach only grows, so the rounds stop at
     // the first one that reaches nothing new. Results keep the dependencies' order.
-
     let private compileSourceFreeClosureCore
         indexes
         queries
