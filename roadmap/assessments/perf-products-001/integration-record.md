@@ -249,4 +249,29 @@ lives in the [member matrices](members/).
 | mirWork | `d420a084` | 6,983,797, distinct 1,217,271, compliant, 0 violations (`.buk/perf/np-int.json`) |
 | Parity goldens (R7) | — | every `t1-*` and `t2-1` golden passes unchanged in the selections above; none re-captured |
 | Records | this commit | sprint README, coordinator decisions (the coordinator's draft), spec status, PERF-VERIFY-001 T3.13–T3.15, PERF-IDENTITY-001 T4.10, stub [LINK-RECEIPT-LINUX-001](../../slices/LINK-RECEIPT-LINUX-001.md), roadmap and CONTEXT; the status ledgers need no change (`compiler-architecture.json` carries every member's files) |
-| Skipped under R52 | — | the Linux lane (carried: PERF-VERIFY-001 T3.15), the `-ViaHost` smoke run and the 50k host-memory check (post-landing gate) |
+| Skipped under R52 | — | the Linux lane (carried: PERF-VERIFY-001 T3.15), the timed `-ViaHost` rows and the 50k host-memory check (post-landing gate); the `-ViaHost` smoke run joined `harness-test -WithCompiler` in §7 (R56) |
+
+## 7. Final-round fix batch (rulings R53–R56)
+
+The final adversarial round (three reviewers, Tier C) and the authorized full
+pre-check (9,431/9,432, TRX `1f821b02`) found the findings below; the second
+integration writer fixed them on this branch.
+
+| Ruling, finding | Fix | Commit | Regression |
+| --- | --- | --- | --- |
+| R54 (pre-check) | `LinkPlan` records closedness (`Closed`) where the msvc builder builds the canonical `/nodefaultlib` head; `closed` reads it; verification refuses a mismatch. Semantics, Mir, Codegen and Backend.Llvm affinity rules select `Slice=architecture`. | `39440db6` | `LinkReceiptTests` "the plan builder records closedness with its canonical head"; `CompilerPrimitiveInventoryTests` deny-by-default passes |
+| R53 F1 (FINAL-KEYS, P1) | The linker runs the verified plan relocated (`LinkPlan.relocate`) to build-private objects and a build-private executable, copied into place write-if-changed; the receipt holds the staged executable's SHA-256 and the leased payload source identities. Precondition held: the linked bytes are path-independent (every PerfParity executable golden, captured from direct links, passes). | `8627d02a` | `LinkReceiptTests` "a foreign writer of the output between link and publication never matches the receipt" |
+| R53 F2 (P2) | An in-memory hit publishes to the request's enabled store when it lacks the entry. | `8627d02a` | `CompileHostTests` "each request's store receives what the host serves from memory" (two stores, `prepare` through the host) |
+| R55 F1 (FINAL-HOST, P2) | OS-rule process snapshot; repeated names run one-shot in the client; R30 amended: refusals end without an exit frame. | `52da91ae`, `f50e16fd` | `RequestInputTests` snapshot order; `CompilerClientTests` repeated names; `ClientHostEndToEndTests` `Path`+`PATH` block equals `BUK_HOST=0`; `CompileHostTests` refusals |
+| R55 F2 (P2) | `ChildProcess.run` waits cancellably and kills the child's tree; the measure route ends cancelled. | `52da91ae` | `CompileHostTests` "a cancelled request ends its running child and frees the host" |
+| R55 F3–F5 (P3) | Empty closed stdin for every child; Windows kill-on-close job for the one-shot child (Linux unbound, documented); client-route CPU and peak null with a client-only basis, like-basis speedups. | `52da91ae`, `f50e16fd` | `RequestInputTests` empty stdin; `ClientHostEndToEndTests` killing a one-shot client; compile-scale self-test |
+| R56 F1, F2 (FINAL-EVIDENCE, P1) | Client route record (`BUK_CLIENT_ROUTE_FILE`); control variables stripped from the request and the one-shot child; the end-to-end test and `scale -ViaHost` require the host route. The first real `-ViaHost` run also needed: an empty serving-host list under StrictMode, and host-route cache splits that count memory hits and R53 publications. | `f50e16fd` | `ClientHostEndToEndTests`; `CompilerClientTests` route record; real 1k `-ViaHost` smoke in `harness-test -WithCompiler` |
+| R56 F3–F6 (P2, P3) | README T2.7(d)/T2.9 and T2.8 implemented-unverified; compile-host files select `Slice=client`; decision-log GT2; SGC1 evidence note; R46 row and R53–R56 rows in the coordinator decisions; sprint-qualified ruling references in touched code; HS6 scope in `Directory.Build.props`; superseded CLIENT note. | `f50e16fd`, records commit | `truth`, `check` |
+
+Evidence on the fixed tree (Release build, `build -UserCompiler`, `grants`):
+
+- Focused selection `Category=LinkReceipt|StoreIndex|LibraryCache|EarlyCutoff|PreparedStd|ImportFacts|RequestInputs|CompileHost|PerfParity`, `Slice=client` and `CompilerPrimitiveInventoryTests`: 323/323 (TRX `63d28c5e`).
+- `Category=ClientHost` five times green: 6/6 each (the run above and TRX `c4809198`, `68476d18`, `baff8848`, `b014077a`).
+- Corpus: 4,746/4,746 (TRX `e4b666e8`).
+- mirWork 6,983,797, distinct 1,217,271, compliant, 0 violations (`.buk/perf/np-int-g2.json`).
+- `harness-test` and `harness-test -WithCompiler` passed (the latter with the real 1k `-ViaHost` smoke run: every measured sample's route record names the host).

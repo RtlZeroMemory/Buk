@@ -578,7 +578,7 @@ type LinkReceiptTests() =
 
         Assert.Equal(keys.Length, keys |> List.distinct |> List.length)
 
-        // Ruling R16: the complete start environment is bound.
+        // PERF-PRODUCTS-001 R16: the complete start environment is bound.
         let probe = start ()
         probe.Environment["BUK_LINK_RECEIPT_PROBE"] <- "1"
         Assert.NotEqual(original, LinkReceiptUnits.key LinkReceiptUnits.recorded plan probe)
@@ -615,7 +615,7 @@ type LinkReceiptTests() =
             Assert.Equal<byte>(fresh.Bytes, changed.Bytes)
 
     [<Fact; Trait("Category", "Native")>]
-    member _.``a changed linker environment misses the receipt and relinks (ruling R16)``() =
+    member _.``a changed linker environment misses the receipt and relinks (PERF-PRODUCTS-001 R16)``() =
         if OperatingSystem.IsWindows() then
             let root = create ()
             let environment = environment root

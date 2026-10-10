@@ -162,6 +162,8 @@ Planned in Phase A; superseded where rulings changed them: R31 builds the identi
   the same with explicit implicit references).
 - Linux lane: NativeAOT needs clang (present in the image) and zlib development
   files (absent); `Publish-UserCompiler` runs in the Linux lane's `test`.
+  *Superseded* by C.8a and R25: pricing showed NativeAOT publishes in the Linux
+  image without extra packages (no Dockerfile change).
 - Handle inheritance: a host started with inherited handles would keep the
   caller's stdout pipe open for 10 minutes; hence `bInheritHandles=FALSE`.
 - Host working directory must not be the client's cwd (it would pin user

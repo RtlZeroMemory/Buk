@@ -487,7 +487,11 @@ Every command runs as one `BuildRequest`: its arguments, absolute working
 directory, complete environment snapshot, output and error writers, warning sink,
 cancellation token and whether the user's persistent store applies. The one-shot
 CLI builds it from its own process at entry; the compile host builds it from the
-client's request. `BuildRequest.fs` is the only compiler code that reads the
+client's request. A process block can hold one name twice under the platform
+comparer (Windows `Path` and `PATH`, from MSYS, Cygwin or Python); the snapshot
+then keeps, for each distinct name, the value the OS lookup returns (the first
+entry in the block) under the ordinally first spelling, so it never depends on
+enumeration order (PERF-PRODUCTS-001 R55). `BuildRequest.fs` is the only compiler code that reads the
 process environment, current directory, console or temporary path (an
 architecture test pins this). Below the entry the request is passed explicitly:
 `CompilationWork.Request`, `CompilerSession.Request`, request-first driver entries
@@ -510,7 +514,11 @@ flag). No build reads ambient process state, so a cache sees every input it read
   exactly the request's environment and, unless the caller names another, its
   directory. A bare program name is searched as the platform searches it with
   the request's directory and `PATH`; a name found nowhere fails with
-  `Process.Start`'s own message.
+  `Process.Start`'s own message. Every child reads an empty, closed standard
+  input on both routes (a host has none, and a measured program's result must
+  not depend on the route). A cancelled request (its host client disconnected)
+  ends the wait, kills the child's process tree and fails as cancelled, so a
+  program that never ends cannot hold the host (PERF-PRODUCTS-001 R55).
 - Linker discovery reads the request's directory and `PATH`; the Linux `which
   clang` memo is keyed by both and retains no failure. The MSVC static runtime
   pair is looked up on every link (a bounded walk of the Visual Studio layout),
@@ -573,12 +581,14 @@ next request (ruling R46).
   inside a surrogate pair; the client decodes it and writes the text through its
   console writers, so the bytes equal a one-shot process in the same console. A
   malformed request (invalid UTF-8 or JSON, a repeated or unknown member, text
-  that is not valid UTF-16), a request whose `argv` holds a Windows
-  drive-relative path (`D:x`, ruling R27) and a request for `host` itself get one
-  stderr frame
-  `bukc host: malformed request: <reason>\n` and `{"exit":2}`. A connection that
-  ends before its exit frame is a host failure; the client then runs the command
-  one-shot (ruling R22).
+  that is not valid UTF-16, a name repeated under the platform comparer), a
+  request whose `argv` holds a Windows drive-relative path (`D:x`, ruling R27)
+  and a request for `host` itself are refused: the host writes
+  `bukc host: refused request: <reason>` to its own standard error and closes
+  the connection without an exit frame (R30 as amended by PERF-PRODUCTS-001
+  R55). A connection that ends before its exit frame, refused or failed, is a
+  host failure; the client then runs the command one-shot (ruling R22) and never
+  prints a refusal as the command's result.
 - **Scheduling.** The host runs one request at a time in arrival order; requests
   for other workspaces queue. A client that disconnects (or sends anything after
   its request) cancels its request; a cancelled request that is still queued never
@@ -595,6 +605,23 @@ next request (ruling R46).
   host rethrows the exception. `BUK_LIBRARY_CACHE_ENTRIES` is read from the host's
   own start environment (ruling R28). The runtime configuration stays workstation
   GC; the client starts the host with `DOTNET_gcServer=1` (ruling R8).
+- **Client.** `bukc` (NativeAOT) removes its own control variables, `BUK_HOST`
+  and `BUK_CLIENT_ROUTE_FILE`, from its environment before it snapshots the
+  request, so the forwarded request, a host it starts and its one-shot child see
+  the same environment and a link receipt keyed by the linker's environment does
+  not depend on the route (PERF-PRODUCTS-001 R47, R56). It runs one-shot (one
+  `bukc-host` process with its own standard streams) for `BUK_HOST=0`, the `host`
+  command, a drive-relative argument, text a JSON string cannot carry, an
+  environment name repeated under the platform comparer, an IL image without
+  `BUK_HOST=1`, an unreachable host and a host that ends or refuses before the
+  exit frame. On Windows the one-shot child runs in a job object with
+  kill-on-close that the client holds, so killing only the client also ends the
+  compiler and the processes it started; on Linux the child is not bound to the
+  client (R55). When `BUK_CLIENT_ROUTE_FILE` names a file, the client writes the
+  route it took there, `host <pipe>` or `one-shot <reason>` (`BUK_HOST=0`,
+  `host-command`, `drive-relative`, `untransportable-text`,
+  `repeated-environment-name`, `il-image`, `no-host`, `host-ended`): a documented
+  diagnostic for tests and `scale -ViaHost`, which nothing else reads (R56).
 - **Native diagnostics.** Text that native code writes to the process's own
   standard error (LLVM's `errs()`, for example the failure text of
   `BUK_LLVM_VERIFY_EACH=1`) goes to the host's stderr, not to the request's

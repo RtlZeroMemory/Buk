@@ -19,11 +19,14 @@ into `slice/perf-products-001`.
 
 ## Sprint gate (plan §6)
 
-The timing gates are measured on the landed commit in the first quiet-machine
-window at the plan's N (≥ 5), as Sprint 1's were under decision GT1. On the
-owner's instruction (ruling R52), the Linux lane, the `-ViaHost` smoke run and
-the 50k host-memory check (KILL: workstation GC for the host above the ceiling)
-also move after landing. The Linux verification is carried to PERF-VERIFY-001
+Under decision GT2 (ruling R56, on the owner's instructions), the timing gates
+M1, M2, M3 and M5 are measured on the landed commit in the first quiet-machine
+window at the plan's N (≥ 5), as Sprint 1's were under GT1, and M4 comes from
+this sprint's S3 TRX; a missed gate goes through plan §5.9. On the owner's
+instruction (ruling R52), the Linux lane, the timed `-ViaHost` rows and the 50k
+host-memory check (KILL: workstation GC for the host above the ceiling) also
+move after landing; a real `-ViaHost` smoke run of the 1k program is part of
+`harness-test -WithCompiler` before landing (R56). The Linux verification is carried to PERF-VERIFY-001
 T3.15. Member numbers below are indicative: they were measured on a shared
 machine.
 
@@ -37,7 +40,7 @@ machine.
 | 2b | CLI one-shot: bsum private edit | 3.78 s | 3.153 s | ≤ 2.9 s | measured after landing (plan §6) |
 | 2c | CLI one-shot: first build with prepared Std | — (cold, Std from source: 10.17 s) | — (cold: 8.11 s) | ≤ 2.9 s | measured after landing (plan §6) |
 | 2d | CLI one-shot: Std.Kernel private edit → bsum | 9.94 s | 7.89 s | ≤ 4.0 s | measured after landing (plan §6) |
-| 3a | S3 end to end | 31.5 min | not measured (no S3 receipt; quiet full suite 14.9 min, not like for like) | ≤ 22 min | measured after landing (plan §6) |
+| 3a | S3 end to end | 31.5 min | not measured (no S3 receipt; quiet full suite 14.9 min, not like for like) | ≤ 22 min | from this sprint's S3 TRX (M4, GT2) |
 | 3b | mirWork | 9,655,514 | 6,983,797 | unchanged or lower | met: 6,983,797 on the combined tree (`numeric-policy -Strict`, compliant, 0 violations) |
 | 4 | Parity: host = one-shot = clean build (outputs, diagnostics) | — | — | equal | met on the combined tree: every `t1-*`/`t2-1` parity golden passes unchanged (`Category=PerfParity`); host equals one-shot over bsum, Rift, Weave (`CompileHostTests`) and through the real client over bsum and three corpus cases (`ClientHostEndToEndTests`); `BUK_HOST=0` equals `bukc-host` directly (`CompilerClientTests`) |
 
@@ -61,8 +64,8 @@ its estimate; the owner of the remaining cost is named.
 | HOST | T2.7(a) explicit `BuildRequest` (R26) | every environment, directory, console and temporary-path read goes through the request; an architecture test enforces it | done |
 | HOST | T2.7(b) `bukc host` | warmed host against one-shot: bsum unchanged 0.157 vs 0.760 s, private edit 1.043 vs 3.402 s, 50k private edit 59.2 vs 62.2 s | measured-short (bsum unchanged ≤ 60 ms, 50k ≤ 45 s; the 50k remainder is the root's own compile: PERF-IDENTITY-001 T4.10) |
 | CLIENT | T2.7(c) NativeAOT client `bukc`; image renamed `bukc-host` | routes to the image's host or runs one-shot; byte-exact passthrough; 2 s fallback | done |
-| CLIENT | T2.7(d), T2.9 scale routes | gate rows run the user command (`bukc`, `BUK_HOST=0`); `-ViaHost` against a warmed host | done |
-| CLIENT | T2.8 server GC (SGC1 amended, R47) | the adoption rule passed for one-shot as well (worst bsum −0.5%, peak 1.38× at the 50k edit); the client gives host and one-shot one effective environment | done; the quiet gate re-checks the rule |
+| CLIENT | T2.7(d), T2.9 scale routes | gate rows run the user command (`bukc`, `BUK_HOST=0`); `-ViaHost` against a warmed host, each sample proven served by the client's route record (R56); a real 1k `-ViaHost` smoke run in `harness-test -WithCompiler` | implemented-unverified (the timed `-ViaHost` run, M3, is the post-landing gate, R52, GT2) |
+| CLIENT | T2.8 server GC (SGC1 amended, R47) | the adoption rule passed for one-shot as well (worst bsum −0.5%, peak 1.38× at the 50k edit); the client gives host and one-shot one effective environment | implemented-unverified (the 50k host-memory KILL check and the quiet re-check of the rule are the post-landing gate, R52; the pricing's raw data is gone, see SGC1) |
 | CLIENT | HS6 path-independent builds (`PathMap`, R32) | identical MVIDs and R2R images from two checkouts; no checkout path in CodeView, PDB or IL user strings | done |
 
 ## Integration

@@ -14,8 +14,9 @@
          image-keyed caches survive commits that change no compiler source. -->
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <!-- The checkout root maps to a fixed root in every PDB path, CodeView entry and emitted
-         source path, so two checkouts of the same sources at different paths build identical
-         assemblies (decision HS6). -->
+         source path, so two checkouts of the same sources at different paths build equal MVIDs,
+         PDBs, IL user strings and ReadyToRun images (decision HS6). IL .dll bytes still differ
+         by the CodeView record's padding, which is sized by the unmapped PDB path. -->
     <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
     <!-- Authority grants bind the compiler assemblies' MVIDs, so an S3 rebuild must reproduce
          the build the grants were issued against byte for byte (decision HS3). F# parallel

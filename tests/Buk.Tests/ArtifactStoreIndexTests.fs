@@ -193,7 +193,7 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
         LibraryArtifactStore.publish store (entryKey 0) (entry 0uy) |> Helpers.get
         LibraryArtifactStore.publish store (entryKey 1) (entry 1uy) |> Helpers.get
 
-        // Past four records per live entry plus 4,096, the next hit compacts (ruling R40): a
+        // Past four records per live entry plus 4,096, the next hit compacts (PERF-PRODUCTS-001 R40): a
         // read-mostly journal stays bounded without any publication. The last hit makes entry 1
         // the most recently used, so entry 0 is the one evicted afterwards.
         let mutable largest = 0L
@@ -360,7 +360,7 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
     // Plan §10.3 T2.6: the median publish at 10,000 entries is at most 1.2x the median at 100.
     [<Fact; Trait("Category", "Measurement")>]
     member _.``publish cost is independent of store size (100 versus 10,000 entries, 20 runs)``() =
-        // A measurement, not an assertion (ruling R18): it runs its 10,000-entry store only on
+        // A measurement, not an assertion (PERF-PRODUCTS-001 R18): it runs its 10,000-entry store only on
         // request (BUK_MEASURE=1 and an explicit filter) and reports the medians.
         let root = Helpers.testArtifactRoot "store-index-measure"
 
