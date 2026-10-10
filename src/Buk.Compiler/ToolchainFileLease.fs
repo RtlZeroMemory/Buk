@@ -5,7 +5,8 @@
 // unchanged: volume serial, 128-bit file ID (Linux: device and inode), size, last-write and change
 // time, read from the open handle. Any difference rehashes. A link scope keeps a read-share handle
 // on every file it observed until it is disposed, so none of them can be written, renamed or
-// deleted while the linker runs; no handle outlives its scope.
+// deleted while the linker runs; no handle outlives its scope. Concurrent observations of one
+// path are serialized, so concurrent first uses hash a file once.
 // Why and how:
 // A native build hashed the 69 MB linker and the system import libraries twice per build. LK1
 // trusts timestamps only to revalidate an already hashed file: the tuple comes from the same open
@@ -189,33 +190,38 @@ module internal ToolchainFileLease =
 
     let private records = ConcurrentDictionary<string, Record>(comparer)
     let private hashes = ConcurrentDictionary<string, int>(comparer)
+    // One gate per observed path: concurrent first observations of one file hash it once.
+    let private gates = ConcurrentDictionary<string, obj>(comparer)
 
     let private openShared (path: string) =
         new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan)
 
     // Revalidates `path` through `stream`, an open read-share handle of it. The tuple is read
     // before and after hashing; a hash is recorded only for a tuple that held across it.
+    // Observations of one path are serialized, so a concurrent one reuses the recorded hash.
     let private observe (path: string) (stream: FileStream) =
         let canonical = Path.GetFullPath path
-        let before = tuple canonical stream
 
-        match before, records.TryGetValue canonical with
-        | Some current, (true, record) when record.Trusted && record.Tuple = current -> record.Hash
-        | _ ->
-            let started = DateTime.UtcNow.Ticks
-            stream.Position <- 0L
-            let hash = ContentHash.ofStream stream
-            hashes.AddOrUpdate(canonical, 1, (fun _ count -> count + 1)) |> ignore
+        lock (gates.GetOrAdd(canonical, (fun _ -> obj ()))) (fun () ->
+            let before = tuple canonical stream
 
-            match before with
-            | Some current when tuple canonical stream = before ->
-                records[canonical] <-
-                    { Tuple = current
-                      Hash = hash
-                      Trusted = max current.LastWrite current.Change < started - RacyWindow.Ticks }
-            | _ -> records.TryRemove canonical |> ignore
+            match before, records.TryGetValue canonical with
+            | Some current, (true, record) when record.Trusted && record.Tuple = current -> record.Hash
+            | _ ->
+                let started = DateTime.UtcNow.Ticks
+                stream.Position <- 0L
+                let hash = ContentHash.ofStream stream
+                hashes.AddOrUpdate(canonical, 1, (fun _ count -> count + 1)) |> ignore
 
-            hash
+                match before with
+                | Some current when tuple canonical stream = before ->
+                    records[canonical] <-
+                        { Tuple = current
+                          Hash = hash
+                          Trusted = max current.LastWrite current.Change < started - RacyWindow.Ticks }
+                | _ -> records.TryRemove canonical |> ignore
+
+                hash)
 
     /// The SHA-256 of `path`, observed through a transient read-share handle.
     let identity (path: string) =

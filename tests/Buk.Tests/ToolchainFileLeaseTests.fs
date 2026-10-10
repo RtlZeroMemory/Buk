@@ -35,15 +35,30 @@ type ToolchainFileLeaseTests() =
 
     [<Fact; Trait("Category", "Native")>]
     member _.``an unchanged identity tuple returns the recorded hash without rehashing``() =
-        let path = file "unchanged.exe" [| 1uy; 2uy; 3uy |]
+        // Large enough that eight first observations released together overlap one hashing.
+        let bytes = Array.init (32 * 1024 * 1024) byte
+        let path = file "unchanged.exe" bytes
         settle ()
-        let expected = ContentHash.ofBytes [| 1uy; 2uy; 3uy |]
+        let expected = ContentHash.ofBytes bytes
+        use start = new ManualResetEventSlim(false)
+        let results = Array.zeroCreate<ContentHash> 8
 
-        let requests =
-            [| for _ in 1..8 -> Tasks.Task.Run(fun () -> ToolchainFileLease.identity path) |]
+        let observers =
+            [| for index in 0..7 ->
+                   Thread(fun () ->
+                       start.Wait()
+                       results[index] <- ToolchainFileLease.identity path) |]
 
-        for request in requests do
-            Assert.Equal(expected, request.Result)
+        for observer in observers do
+            observer.Start()
+
+        start.Set()
+
+        for observer in observers do
+            observer.Join()
+
+        for result in results do
+            Assert.Equal(expected, result)
 
         Assert.Equal(expected, ToolchainFileLease.identity path)
         Assert.Equal(1, ToolchainFileLease.hashCount path)
@@ -51,9 +66,15 @@ type ToolchainFileLeaseTests() =
     [<Fact; Trait("Category", "Native")>]
     member _.``a replaced file with equal size and timestamps rehashes through its new file ID``() =
         let path = file "replaced.exe" [| 1uy |]
+        // A whole-second stamp survives a coarse file system (the Linux lane's bind mount).
+        let now = DateTime.UtcNow.AddMinutes(-1.0)
+
+        let stamp =
+            DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc)
+
+        File.SetLastWriteTimeUtc(path, stamp)
         settle ()
         let original = ToolchainFileLease.identity path
-        let stamp = File.GetLastWriteTimeUtc path
         let replacement = path + ".new"
         File.WriteAllBytes(replacement, [| 2uy |])
         File.SetLastWriteTimeUtc(replacement, stamp)
