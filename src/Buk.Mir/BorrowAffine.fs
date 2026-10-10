@@ -208,6 +208,34 @@ module internal BorrowAffine =
            | MirReleaseArgument _
            | MirStorageReclaim _ -> [])
 
+    // The points reachable from the successors of `starts` without passing `blocked`.
+    let private reachablePointsAfter
+        (successorPoints: Dictionary<PointId, PointId list>)
+        (starts: PointId seq)
+        blocked
+        =
+        let reached = HashSet<PointId>()
+        let pending = Stack<PointId>()
+
+        for start in starts do
+            for next in successorPoints[start] do
+                pending.Push next
+
+        while pending.Count > 0 do
+            let point = pending.Pop()
+
+            if point <> blocked && reached.Add point then
+                successorPoints[point] |> List.iter pending.Push
+
+        reached
+
+    // A store can follow `point` only when its component index is at most point's
+    // (DenseAnalysis.componentIndex), so the walk runs only for such candidates.
+    let private mayFollow (components: Dictionary<PointId, int>) point candidate =
+        match components.TryGetValue point, components.TryGetValue candidate with
+        | (true, pointIndex), (true, candidateIndex) -> candidateIndex <= pointIndex
+        | _ -> true
+
     // The one owner of affine index eligibility (see AffineScope). Stores are the only
     // changes of an eligible local; each has a point that ends the facts naming it.
     let internal affineScope
@@ -290,31 +318,10 @@ module internal BorrowAffine =
             |> Seq.map (fun (KeyValue(local, entries)) -> local, entries |> Seq.map fst |> Seq.toList)
             |> Map.ofSeq
 
-        let reachableAfter (starts: PointId seq) blocked =
-            let reached = HashSet<PointId>()
-            let pending = Stack<PointId>()
+        let reachableAfter = reachablePointsAfter successorPoints
 
-            for start in starts do
-                for next in successorPoints[start] do
-                    pending.Push next
-
-            while pending.Count > 0 do
-                let point = pending.Pop()
-
-                if point <> blocked && reached.Add point then
-                    successorPoints[point] |> List.iter pending.Push
-
-            reached
-
-        // A store can follow `point` only when its component index is at most point's
-        // (DenseAnalysis.componentIndex), so the walk runs only for such candidates.
         let components =
             lazy (DenseAnalysis.componentIndex successorPoints.Keys (fun point -> successorPoints[point]))
-
-        let mayFollow point candidate =
-            match components.Value.TryGetValue point, components.Value.TryGetValue candidate with
-            | (true, pointIndex), (true, candidateIndex) -> candidateIndex <= pointIndex
-            | _ -> true
 
         let singleStores =
             stores
@@ -346,7 +353,7 @@ module internal BorrowAffine =
                             match
                                 Map.tryFind leaf storePoints
                                 |> Option.defaultValue []
-                                |> List.filter (mayFollow storePoint)
+                                |> List.filter (fun candidate -> mayFollow components.Value storePoint candidate)
                             with
                             | [] -> []
                             | candidates ->
