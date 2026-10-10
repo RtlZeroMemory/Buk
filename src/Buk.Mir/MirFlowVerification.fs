@@ -1339,6 +1339,32 @@ module internal MirFlowVerification =
                     && not (resolvedByCopyOnlyCase facts local)
                     && (Map.tryFind local locals |> Option.exists (isMustDrop))
 
+                // The locals that pass unresolvedLocalOwner's fact-independent conjuncts,
+                // computed once per function. Exit and edge checks visit only these, in
+                // LocalId order, instead of every available local: a function with many
+                // Copy locals and many exits stays linear, and the first owner found is
+                // the one a scan of the available set in LocalId order would find.
+                let ownerCandidates =
+                    if expectedPhase = Primitive || expectedPhase = CodegenReady then
+                        locals
+                        |> Map.toSeq
+                        |> Seq.choose (fun (local, typeId) ->
+                            if not (borrowedStorageParameters.Contains local) && isMustDrop typeId then
+                                Some local
+                            else
+                                None)
+                        |> Set.ofSeq
+                    else
+                        Set.empty
+
+                // The first available local outside `excluded` for which unresolvedLocalOwner holds.
+                let firstUnresolvedOwner facts (available: Set<LocalId>) (excluded: Set<LocalId>) =
+                    ownerCandidates
+                    |> Seq.tryFind (fun local ->
+                        available.Contains local
+                        && not (excluded.Contains local)
+                        && not (resolvedByCopyOnlyCase facts local))
+
                 let mergeIncoming =
                     mergeIncoming
                         flowState
@@ -1559,6 +1585,24 @@ module internal MirFlowVerification =
                       LocalTypes = provenanceTypes
                       BorrowedLocals = borrowedPatternLocals
                       Copy = typeFacts.Copy.Bound }
+
+                // The locals MIR042 requires reclaimed when available at a controlled exit,
+                // computed once per function (on the first exit check that needs them), so
+                // each exit tests these candidates instead of scanning its available set.
+                let storageCandidates =
+                    lazy
+                        (locals
+                         |> Map.toSeq
+                         |> Seq.choose (fun (local, typeId) ->
+                             if
+                                 not (borrowedStorageParameters.Contains local)
+                                 && not (ownershipFacts.BorrowedLocals.Contains local)
+                                 && typeFacts.StorageOwnerTypes.Value.Contains typeId
+                             then
+                                 Some local
+                             else
+                                 None)
+                         |> Set.ofSeq)
 
                 let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
 
@@ -2534,19 +2578,14 @@ module internal MirFlowVerification =
 
                         // MIR042 over the shared storage-owner reaching set: a root or an
                         // aggregate that reaches one is reclaimed on every controlled exit.
-                        let hasUnreclaimedStorage available =
+                        let hasUnreclaimedStorage (available: Set<LocalId>) =
                             validatingExits
                             && (expectedPhase = Primitive || expectedPhase = CodegenReady)
-                            && (available
-                                |> Set.exists (fun local ->
-                                    not (borrowedStorageParameters.Contains local)
-                                    && not (ownershipFacts.BorrowedLocals.Contains local)
-                                    && (Map.tryFind local locals
-                                        |> Option.exists typeFacts.StorageOwnerTypes.Value.Contains)))
+                            && (storageCandidates.Value |> Set.exists available.Contains)
 
-                        let hasUnresolvedOwner facts failureEdge (available: Set<LocalId>) =
-                            let hasLocalOwner = available |> Set.exists (unresolvedLocalOwner facts)
-
+                        // An owner in `available` but outside `excluded` (the block's
+                        // protected owners) escapes the exit.
+                        let hasUnresolvedOwner facts failureEdge (available: Set<LocalId>) (excluded: Set<LocalId>) =
                             validatingExits
                             && not function'.IsCleanup
                             && ((function'.Parameters
@@ -2557,8 +2596,9 @@ module internal MirFlowVerification =
                                              && function'.FailureType.IsSome
                                              && not (contextualCopy parameter.Type)))
                                      && not (resolvedByCopyOnlyCase facts parameter.LocalId)
-                                     && available.Contains parameter.LocalId))
-                                || hasLocalOwner)
+                                     && available.Contains parameter.LocalId
+                                     && not (excluded.Contains parameter.LocalId)))
+                                || (firstUnresolvedOwner facts available excluded).IsSome)
 
                         match block.Terminator with
                         | Some(MirReturn value) when value.Type = function'.ResultType ->
@@ -2571,7 +2611,7 @@ module internal MirFlowVerification =
                                     setProblem flowState
                                     <| Some
                                         $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
-                                elif hasUnresolvedOwner facts false nextAvailable then
+                                elif hasUnresolvedOwner facts false nextAvailable Set.empty then
                                     setProblem flowState <| Some "MIR055 MustDrop owner escapes return"
                             | Error value, _
                             | _, Error value -> setProblem flowState <| Some value
@@ -2585,7 +2625,7 @@ module internal MirFlowVerification =
                                 <| Some
                                     $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
                             | Ok(), Ok nextAvailable when
-                                hasUnresolvedOwner facts true (Set.difference nextAvailable (protectedOwners block.Id))
+                                hasUnresolvedOwner facts true nextAvailable (protectedOwners block.Id)
                                 ->
                                 setRuleProblem
                                     flowState
@@ -2610,9 +2650,7 @@ module internal MirFlowVerification =
                             setProblem flowState
                             <| Some
                                 $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
-                        | Some MirPanic when
-                            hasUnresolvedOwner facts false (Set.difference available (protectedOwners block.Id))
-                            ->
+                        | Some MirPanic when hasUnresolvedOwner facts false available (protectedOwners block.Id) ->
                             let unprotected = Set.difference available (protectedOwners block.Id)
 
                             let owners =
@@ -3550,7 +3588,7 @@ module internal MirFlowVerification =
                     for KeyValue((source, target), (available, facts)) in outgoing do
                         let _, joined, _ = incoming[target]
 
-                        match Set.difference available joined |> Seq.tryFind (unresolvedLocalOwner facts) with
+                        match firstUnresolvedOwner facts available joined with
                         | Some local ->
                             setProblem flowState
                             <| Some

@@ -4339,6 +4339,69 @@ type MirVerifierTests() =
             Assert.StartsWith("MIR042", message)
         | Ok _ -> failwith $"an unreclaimed callable storage owner ({shape}) was admitted"
 
+    // PERF-REDUNDANT-001 (R15, T1.10c): flow verification checks each controlled exit against
+    // per-function owner candidates instead of scanning the exit's available set. A chain of
+    // checked additions gives one panic exit per statement while a storage owner and a
+    // MustDrop owner stay available. The program is accepted, and the forged rejections keep
+    // the exact text, block and owner the former available-set scans reported (pinned from
+    // the compiler before the change).
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``chained checked statements keep their exit verdicts and first rejections``() =
+        let statements = 200
+
+        let chain =
+            [ yield "let v0: i32 = 0;"
+              for index in 1 .. statements - 1 do
+                  yield $"let v{index}: i32 = v{index - 1} + 1;" ]
+            |> String.concat " "
+
+        let source =
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Run(in storage: Allocator): i32 {{ use owner = Resource {{ Value: 1 }}; let items = Box[i32].Create(5) catch {{ _ => trap, }}; {chain} return v{statements - 1} - {statements - 1} + 42; }} export func Main(in storage: Allocator): i32 {{ return Run(); }}"
+
+        let ready = Helpers.codegenReadySource source
+
+        let forge (keep: MirInstruction -> bool) (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.Blocks.Length < statements then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions = block.Instructions |> List.filter keep }) }) }
+
+        let verdict keep =
+            match Pipeline.tryAdmitCodegenReadyUnchecked (forge keep) ready with
+            | Ok _ -> "admitted"
+            | Error message -> message
+
+        Assert.Equal("admitted", verdict (fun _ -> true))
+
+        let reclaim =
+            verdict (function
+                | MirStorageReclaim _ -> false
+                | _ -> true)
+
+        let close =
+            verdict (function
+                | MirEvaluate { Kind = MirCall(_, arguments) } ->
+                    not (
+                        arguments
+                        |> List.exists (fun value ->
+                            match value.Kind with
+                            | MirPass(_, Take, _, _, _) -> true
+                            | _ -> false)
+                    )
+                | _ -> true)
+
+        Assert.Equal("MIR042 final storage owner was not reclaimed in function 1 block 10", reclaim)
+        Assert.Equal("MIR055 MustDrop owner escapes panic in function 1 block 10: local#2:Resource", close)
+
     // CALLABLE-ENV-DROP-001 (CE8, spec "Verifier tripwires"): a closure typed as an unmarked
     // callable holds an obligation-free environment, so its cleanup plan may not run a static
     // `@cleanup` action. Forging the `must_drop` permission (and its root) off the type of a
