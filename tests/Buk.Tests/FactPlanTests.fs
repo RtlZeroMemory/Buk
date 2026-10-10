@@ -199,6 +199,7 @@ type PrimitiveOriginTests() =
         Assert.True(relocated > 0, $"{path}: no relocated position")
         Assert.Empty(mismatches)
 
+
 // PlanEquality checks ruling R10 (R29 Q3): the plan the SemanticGeneric solve reads equals the
 // plan defer expansion reads, for every emitted unit. A non-generic function's Specialized body
 // is compared with its SemanticGeneric body; an application's with its materialized
@@ -213,6 +214,174 @@ module internal PlanEquality =
     let private deferPlan (function': MirFunction) =
         let plan = MirDeferPlan.plan ignore function'
         plan.Executions, plan.Problem
+
+    /// One body's reclaim plan, with the facts reclaim insertion builds from its body
+    /// (MirTransforms.primitiveWithWork) and the values of the body's planned executions.
+    let reclaimPlan builtins (body: UncheckedMir) (function': MirFunction) =
+        let definitions =
+            body.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let fixedArrays =
+            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let storageOwnerTypes =
+            MirStorageOwners.reachingWithWork ignore body.Types body.FixedArrays
+
+        let copyBound = MirFacts.copyBoundTypes body
+
+        let cleanupOwners =
+            (body.Functions
+             |> List.choose (fun candidate -> if candidate.IsCleanup then candidate.OwnerTypeId else None))
+            @ (body.ImportedFunctions
+               |> List.choose (fun candidate -> if candidate.IsCleanup then candidate.OwnerTypeId else None))
+            |> Set.ofList
+
+        let borrowedOf body =
+            MirCleanupVerification.borrowedLocalsForRetirement
+                Primitive
+                Set.empty
+                (MirFacts.copyQueries builtins definitions fixedArrays copyBound).Bound
+                { Builtins = builtins
+                  Definitions = definitions
+                  FixedArrays = fixedArrays
+                  ExactCleanupOwners = cleanupOwners
+                  CopyBound = copyBound }
+                body
+
+        let deferPlan = MirDeferPlan.plan ignore function'
+
+        let executions =
+            MirDeferPlan.executionValues ignore builtins.Unit storageOwnerTypes.Contains deferPlan function'
+
+        (MirReclaimPlan.beforeExpansion
+            ignore
+            builtins.Unit
+            storageOwnerTypes
+            (MirFacts.cleanupQuery
+                builtins
+                { Definitions = definitions
+                  TypeApplications = Map.empty
+                  ApplicationTemplates = Map.empty
+                  ConstructorTemplates = Map.empty
+                  Templates = Map.empty
+                  FixedArrays = fixedArrays })
+            borrowedOf
+            deferPlan
+            executions
+            function')
+            .Reclaims
+
+    // The edge index a branch-edge reclaim is compared at: yes -1, no -2.
+    let private edgeIndex taken = if taken then -1 else -2
+
+    // Primitive's inserted reclaims of one function at their Specialized position: a reclaim
+    // before an instruction at the instruction's index, one appended at a block's end at its
+    // terminator's, one in a branch edge block at that edge; reclaims the Specialized body
+    // already has are not inserted.
+    let private insertedReclaims
+        (specialized: MirFunction)
+        (primitive: MirFunction)
+        (origins: Map<FunctionId * BlockId * int, int>)
+        =
+        let specializedBlocks =
+            specialized.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let existing =
+            [ for block in specialized.Blocks do
+                  for index, instruction in List.indexed block.Instructions do
+                      match instruction with
+                      | MirStorageReclaim place -> yield (block.Id, index), place
+                      | _ -> () ]
+
+        let edges =
+            [ for block in primitive.Blocks do
+                  match block.Terminator with
+                  | Some(MirBranch(_, yes, no)) ->
+                      yield yes, (block.Id, edgeIndex true)
+                      yield no, (block.Id, edgeIndex false)
+                  | _ -> () ]
+            |> List.filter (fun (target, _) -> not (specializedBlocks.ContainsKey target))
+            |> Map.ofList
+
+        let located =
+            [ for block in primitive.Blocks do
+                  for index, instruction in List.indexed block.Instructions do
+                      match instruction with
+                      | MirStorageReclaim place ->
+                          if specializedBlocks.ContainsKey block.Id then
+                              let origin =
+                                  Map.tryFind (primitive.FunctionId, block.Id, index) origins
+                                  |> Option.defaultValue index
+
+                              yield (block.Id, origin), place
+                          else
+                              match Map.tryFind block.Id edges with
+                              | Some site -> yield site, place
+                              | None -> yield (block.Id, Int32.MinValue), place
+                      | _ -> () ]
+
+        located
+        |> List.filter (fun located -> not (List.contains located existing))
+        |> List.sort
+
+    let private plannedReclaims
+        (specialized: MirFunction)
+        (plan: Map<BlockId * MirReclaimPlan.ReclaimSite, MirRollbackPlace list>)
+        =
+        plan
+        |> Map.toList
+        |> List.collect (fun ((blockId, site), places) ->
+            let index =
+                match site with
+                | MirReclaimPlan.ReclaimSite.Before index -> index
+                | MirReclaimPlan.ReclaimSite.AtEnd ->
+                    (specialized.Blocks |> List.find (fun block -> block.Id = blockId)).Instructions.Length
+                | MirReclaimPlan.ReclaimSite.OnBranch taken -> edgeIndex taken
+
+            places |> List.map (fun place -> (blockId, index), place))
+        |> List.sort
+
+    /// The functions of corpus case `path` whose Specialized reclaim plan differs from the
+    /// reclaims Primitive's reclaim insertion made.
+    let primitiveDifferences path =
+        PrimitiveParity.caseSession "plans-r10p" path (fun session ->
+            let builtins = Helpers.builtins (Helpers.semanticContext ())
+            let hir = session.Hir() |> Helpers.get
+
+            let generic =
+                (MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)).Body
+
+            let specialized =
+                MirTransforms.instantiateWithWork ignore builtins generic
+                |> Result.bind (MirTransforms.prepareSpecializationWithWork ignore builtins)
+                |> Result.map fst
+                |> function
+                    | Ok body -> body
+                    | Error problem -> failwithf "%s: %s" path problem
+
+            match MirTransforms.primitiveWithWork ignore builtins specialized with
+            | Error problem -> failwithf "%s: %s" path problem
+            | Ok(primitive, origins) ->
+                let origins =
+                    origins
+                    |> List.map (fun (functionId, blockId, index, origin) -> (functionId, blockId, index), origin)
+                    |> Map.ofList
+
+                let primitiveFunctions = functionsById primitive
+
+                specialized.Functions
+                |> List.choose (fun (function': MirFunction) ->
+                    Map.tryFind function'.FunctionId primitiveFunctions
+                    |> Option.bind (fun final ->
+                        let expected = insertedReclaims function' final origins
+                        let actual = plannedReclaims function' (reclaimPlan builtins specialized function')
+
+                        if expected = actual then
+                            None
+                        else
+                            Some(FunctionId.value function'.FunctionId, expected, actual))))
 
     /// The number of compared units of corpus case `path` and those whose plans differ.
     let differences path =
@@ -238,17 +407,31 @@ module internal PlanEquality =
             let compared =
                 specialized.Functions
                 |> List.choose (fun (function': MirFunction) ->
+                    // A SemanticGeneric body reads the type catalog its verification
+                    // materializes (applied types included), which the Instantiated body holds.
                     Map.tryFind function'.FunctionId genericFunctions
-                    |> Option.orElse (Map.tryFind function'.FunctionId instantiatedFunctions)
+                    |> Option.map (fun source -> instantiated, source)
+                    |> Option.orElse (
+                        Map.tryFind function'.FunctionId instantiatedFunctions
+                        |> Option.map (fun source -> instantiated, source)
+                    )
                     |> Option.map (fun source -> function', source))
 
             compared.Length,
             compared
-            |> List.choose (fun (function': MirFunction, source) ->
-                if deferPlan source = deferPlan function' then
+            |> List.choose (fun (function': MirFunction, (sourceBody, source)) ->
+                if
+                    deferPlan source = deferPlan function'
+                    && reclaimPlan builtins sourceBody source = reclaimPlan builtins specialized function'
+                then
                     None
                 else
-                    Some(FunctionId.value function'.FunctionId)))
+                    Some(
+                        FunctionId.value function'.FunctionId,
+                        deferPlan source = deferPlan function',
+                        reclaimPlan builtins sourceBody source,
+                        reclaimPlan builtins specialized function'
+                    )))
 
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "MirPlans")>]
@@ -262,4 +445,12 @@ type PlanEqualityTests() =
     member _.``the SemanticGeneric plans of every emitted unit equal its Specialized plans``(path: string) =
         let compared, differences = PlanEquality.differences path
         Assert.True(compared > 0, $"{path}: no emitted unit compared")
-        Assert.Empty(differences)
+
+        if not differences.IsEmpty then
+            failwithf "%s: %A" path differences
+
+    [<Theory; MemberData(nameof PlanEqualityTests.Cases)>]
+    member _.``the Specialized reclaim plan is the reclaims Primitive inserts``(path: string) =
+        match PlanEquality.primitiveDifferences path with
+        | [] -> ()
+        | differences -> failwithf "%s: %A" path differences

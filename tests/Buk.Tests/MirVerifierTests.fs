@@ -1950,7 +1950,7 @@ type MirVerifierTests() =
         Assert.True(projectedLocal.IsSome)
 
         let concreteBorrowed =
-            MirCleanupVerification.borrowedLocals
+            MirReclaimPlan.borrowedLocals
                 CodegenReady
                 Set.empty
                 (MirFacts.copyQueries builtins concreteDefinitions concreteArrays CopyBounds.concrete).Bound
@@ -2001,7 +2001,7 @@ type MirVerifierTests() =
                         Assert.True(parameter.Mode = Look || parameter.Mode = Change)
 
                         let borrowedUnder bound =
-                            MirCleanupVerification.borrowedLocals
+                            MirReclaimPlan.borrowedLocals
                                 SemanticGeneric
                                 genericParameterTypes
                                 (MirFacts.copyQueries builtins definitions arrays bound).Bound

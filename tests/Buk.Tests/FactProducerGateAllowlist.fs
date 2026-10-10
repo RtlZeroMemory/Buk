@@ -263,7 +263,15 @@ module internal FactProducerGateAllowlist =
         // (primitiveWithWork/expandDefers/processSeed and its nested arms at efbff990).
         @ inFile
             (mir "MirDeferPlan")
-            [ "successors", 1, successors
+            // T3.3: defer expansion's value and terminator rewrite moved here from
+            // primitiveWithWork/expandDefers (rewriteValue's non-closure arms are rewriteNode).
+            [ "rewritePasses", 1, rejects
+              "rewriteNode", 1, leaves
+              "evaluationKeepsTransfer", 1, absent
+              "rewriteArguments", 1, leaves
+              "rewriteStorageArguments", 1, delegates
+              "rewriteTerminator", 1, leaves
+              "successors", 1, successors
               "walkValue", 1, leaves
               "passArgument", 1, rejects
               "passArgument/nestedCleanup", 1, absent
@@ -271,6 +279,22 @@ module internal FactProducerGateAllowlist =
               "walkTerminator", 2, all [ leaves; delegates ]
               "walkBlockTerminator/next", 1, delegates
               "walkBlockTerminator", 1, absent ]
+        // T3.3: the reclaim plan moved out of primitiveWithWork/addReclaims, scopeEndLiveness and
+        // MirCleanupVerification.borrowedLocals.
+        @ inFile
+            (mir "MirReclaimPlan")
+            [ "borrowedProjectionRoot", 1, absent
+              "borrowedLocals/localTypes", 1, selects
+              "borrowedLocals/stores", 1, selects
+              "retirements/visit", 1, delegates
+              "scopeEndLiveness/reads", 1, delegates
+              "terminatorEdges", 1, absent
+              "instructionReclaims", 1, absent
+              "terminatorReclaims", 1, absent
+              "terminatorReclaims/available", 1, accepts
+              "localTypes", 1, selects
+              "declarationOrder", 1, selects
+              "hasStorageOwners", 1, selects ]
         @ inFile
             (mir "MirFacts")
             [ "validIntrinsicCleanup", 1, rejects
@@ -459,15 +483,12 @@ module internal FactProducerGateAllowlist =
     let private mirCatchAlls =
         inFile
             (mir "MirCleanupVerification")
-            [ "borrowedLocals/localTypes", 1, selects
-              // ERROR-COMPOSE-001 (MIR086): the narrowing cast is picked out of the values,
+            [ // ERROR-COMPOSE-001 (MIR086): the narrowing cast is picked out of the values,
               // an unlisted predecessor terminator is no selecting test (rejected), and
               // strip removes only the top transfer; the root is the canonical place root.
               "invalidFailureSetNarrowing/narrowing", 1, selects
               "invalidFailureSetNarrowing/selectedAt", 1, rejects
               "invalidFailureSetNarrowing/strip", 1, keeps
-              "borrowedProjectionRoot", 1, absent
-              "borrowedLocals/stores", 1, selects
               "verifyCleanupFlow", 1, selects
               "verifyCleanupFlow/valueLocals", 1, leaves
               "verifyCleanupFlow/heldPlaces", 1, fallsBack
@@ -545,7 +566,6 @@ module internal FactProducerGateAllowlist =
               "instantiateWithWork/instantiated/concreteInstruction", 1, accepts
               "instantiateWithWork/instantiated/concreteTerminator", 1, accepts
               "instantiateWithWork/instantiated/valueUsesNativeThread", 1, delegates
-              "primitiveWithWork/retirements/visit", 1, delegates
               "primitiveWithWork/transferredPlace", 1, absent
               "primitiveWithWork/invokeOperands", 1, absent
               "primitiveWithWork/takenPlaces", 1, absent
@@ -555,7 +575,6 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/linkedInvokeBlocks", 1, absent
               "primitiveWithWork/expandDefers/canonicalRollbackOrigins/candidate", 2, all [ rejects; absent ]
               "primitiveWithWork/expandDefers/canonicalRollbackOrigins/candidates", 1, absent
-              "primitiveWithWork/expandDefers/rewriteValue/rewriteArguments", 1, rejects
               "primitiveWithWork/expandDefers/rewriteValue/capturedFieldEntries", 1, rejects
               "primitiveWithWork/expandDefers/rewriteValue/takenCapturedLocals", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue/cleanupIds", 1, absent
@@ -563,21 +582,13 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/rewriteValue/canonicalOrigins", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue/cleanup", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue", 1, leaves
-              "primitiveWithWork/expandDefers/rewriteArguments", 1, leaves
-              "primitiveWithWork/expandDefers/rewriteStorageArguments", 1, delegates
-              "primitiveWithWork/expandDefers/rewriteTerminator", 1, leaves
               "primitiveWithWork/expandDefers/expandInstruction", 1, leaves
-              "primitiveWithWork/expandDefers/expandInstruction/preserveTransfer", 1, absent
               "primitiveWithWork/expandDefers/invokes", 1, absent
               "primitiveWithWork/expandDefers/expandTerminator", 1, absent
-              "primitiveWithWork/addReclaims/localTypes", 1, selects
-              "primitiveWithWork/addReclaims/order", 1, selects
               "primitiveWithWork/addReclaims/retiredByTerminator", 1, accepts
-              "primitiveWithWork/addReclaims", 2, absent
-              "primitiveWithWork/addReclaims/block", 2, absent
+              "primitiveWithWork/addReclaims", 1, absent
+              "primitiveWithWork/addReclaims/block", 1, absent
               "cancellationStorageReclaims/semanticReclaims", 1, absent
-              "scopeEndLiveness/reads", 1, delegates
-              "primitiveWithWork/addReclaims/available", 1, accepts
               "primitiveWithWork/validateDisjointTerminator", 1, accepts
               "primitiveWithWork/specializedFunctions", 1, leaves
               "codegenReadyWithWork/ready/blocks/instructions", 1, leaves ]
@@ -762,6 +773,7 @@ module internal FactProducerGateAllowlist =
               "invalidTransferPlacement"
               "invalidTransferPlacement/invalidTransferPlacement"
               "invalidTransferPlacement/invalidTransferPlacement/invalid" ]
+        @ oversizedIn (mir "MirDeferPlan") [ "rewriteTerminator" ]
         @ oversizedIn (mir "MirValueVerification") [ "verifyValue"; "verifyValue/verify" ]
         @ oversizedIn
             (mir "MirTransforms")
@@ -774,7 +786,6 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers"
               "primitiveWithWork/expandDefers/canonicalRollbackOrigins"
               "primitiveWithWork/expandDefers/rewriteValue"
-              "primitiveWithWork/expandDefers/rewriteTerminator"
               "primitiveWithWork/addReclaims" ]
         @ oversizedIn
             (mir "MirContracts")

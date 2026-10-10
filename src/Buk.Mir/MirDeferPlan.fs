@@ -122,6 +122,367 @@ module internal MirDeferPlan =
         | MirIntrinsicPlaceCleanup _
         | MirCallablePlaceCleanup _ -> None
 
+    // An aggregate element's transfer is its own move, which no enclosing passing form records:
+    // it stays visible so storage reclaim retires the moved owner exactly once (the aggregate
+    // reclaims it field by field).
+    let private rewriteElements (rewrite: bool -> MirValue -> MirValue) (values: MirValue list) =
+        values |> List.map (rewrite true)
+
+    // The plan disarmed every cleanup the arguments carry; the rewrite drops the ids (the plan
+    // reports an argument without a passing form, MIR019).
+    let private rewritePasses (rewrite: bool -> MirValue -> MirValue) (arguments: MirValue list) =
+        arguments
+        |> List.map (fun (argument: MirValue) ->
+            match argument.Kind with
+            | MirPass(index, mode, retires, _, passed) ->
+                { argument with
+                    Kind = MirPass(index, mode, retires, None, rewrite false passed) }
+            | _ -> argument)
+
+    /// One value node as defer expansion rewrites it (MirTransforms.expandDefers), the one owner
+    /// of which transfers Primitive MIR keeps: cleanup ids are dropped, and a transfer is kept
+    /// only where `preserve` holds (a stored, returned or element value, or the operand of an
+    /// operation that consumes it); `rewrite` rewrites each child with the context this node
+    /// gives it. A closure keeps its captures' transfers; its cleanup plan is the caller's.
+    let rewriteNode (rewrite: bool -> MirValue -> MirValue) (preserve: bool) (value: MirValue) : MirValue =
+        let rewriteElements = rewriteElements rewrite
+        let rewriteArguments = rewritePasses rewrite
+
+        match value.Kind with
+        | MirCall(target, arguments) ->
+            { value with
+                Kind = MirCall(target, rewriteArguments arguments) }
+        | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+            { value with
+                Kind = MirInterfaceCall(subject, interfaceId, target, rewriteArguments arguments, interfaceArguments) }
+        | MirCallableCall(callable, arguments) ->
+            let callable = rewriteArguments [ callable ]
+
+            { value with
+                Kind = MirCallableCall(callable.Head, rewriteArguments arguments) }
+        | MirTransfer(retires, _, nested) ->
+            let nested = rewrite preserve nested
+
+            if preserve then
+                { value with
+                    Kind = MirTransfer(retires, None, nested) }
+            else
+                nested
+        | MirPass(index, mode, retires, _, nested) ->
+            { value with
+                Kind = MirPass(index, mode, retires, None, rewrite preserve nested) }
+        | MirAwait nested ->
+            { value with
+                Kind = MirAwait(rewrite preserve nested) }
+        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner | MirFailureSetCast | MirSharedRelease | MirWeakRelease as operation),
+                   nested) ->
+            { value with
+                Kind = MirUnary(operation, rewrite true nested) }
+        | MirUnary(operation, nested) ->
+            { value with
+                Kind = MirUnary(operation, rewrite preserve nested) }
+        | MirField(nested, field) ->
+            { value with
+                Kind = MirField(rewrite preserve nested, field) }
+        | MirCaseTest(nested, caseId) ->
+            { value with
+                Kind = MirCaseTest(rewrite preserve nested, caseId) }
+        | MirCasePayload(nested, caseId, fieldId, consuming) ->
+            { value with
+                Kind = MirCasePayload(rewrite preserve nested, caseId, fieldId, consuming) }
+        | MirSumCase(typeId, caseId, values) ->
+            { value with
+                Kind = MirSumCase(typeId, caseId, rewriteElements values) }
+        | MirBinary(left, MirFixedArrayIntoIter, right) ->
+            let left = rewrite true left
+
+            { value with
+                Kind = MirBinary(left, MirFixedArrayIntoIter, rewrite false right) }
+        | MirBinary(left, operation, right) ->
+            let left = rewrite preserve left
+
+            { value with
+                Kind = MirBinary(left, operation, rewrite preserve right) }
+        | MirProduct(typeId, fields) ->
+            { value with
+                Kind = MirProduct(typeId, fields |> List.map (fun (field, value) -> field, rewrite true value)) }
+        | MirFixedArrayValue values ->
+            { value with
+                Kind = MirFixedArrayValue(rewriteElements values) }
+        | MirFixedArrayRepeat(item, length) ->
+            { value with
+                Kind = MirFixedArrayRepeat(rewrite true item, length) }
+        | MirClosedThunk(target, captures, resultType, failureType, cleanup) ->
+            { value with
+                Kind =
+                    MirClosedThunk(
+                        target,
+                        captures |> List.map (fun (field, capture) -> field, rewrite true capture),
+                        resultType,
+                        failureType,
+                        cleanup
+                    ) }
+        | _ -> value
+
+    /// Whether defer expansion keeps the transfers of an evaluated value: only a bare transfer
+    /// of a local, which retires it.
+    let evaluationKeepsTransfer (value: MirValue) =
+        match value.Kind with
+        | MirTransfer(true, None, { Kind = MirLoadLocal _ }) -> true
+        | _ -> false
+
+    let private rewriteArguments functionId unitType rewrite (arguments: MirValue list) =
+        rewrite
+            false
+            { Kind = MirCall(functionId, arguments)
+              Type = unitType }
+        |> fun (value: MirValue) ->
+            match value.Kind with
+            | MirCall(_, arguments) -> arguments
+            | _ -> arguments
+
+    let private rewriteStorageArguments functionId unitType rewrite (arguments: MirValue list) =
+        match arguments with
+        | [ count; allocator; discharge; ({ Kind = MirCall _ } as initialize) ] ->
+            let arguments =
+                rewriteArguments functionId unitType rewrite [ count; allocator; discharge ]
+
+            arguments @ [ rewrite false initialize ]
+        | _ -> rewriteArguments functionId unitType rewrite arguments
+
+    /// A terminator as defer expansion rewrites it: every operand through `rewrite`, with
+    /// whether its transfers are kept (an exit value and an added list element keep them).
+    let rewriteTerminator functionId unitType (rewrite: bool -> MirValue -> MirValue) =
+        let rewriteArguments = rewriteArguments functionId unitType rewrite
+        let rewriteStorageArguments = rewriteStorageArguments functionId unitType rewrite
+
+        function
+        | Some(MirReturn value) -> Some(MirReturn(rewrite true value))
+        | Some(MirFail value) -> Some(MirFail(rewrite true value))
+        | Some(MirInvoke(target, arguments, success, failure)) ->
+            Some(MirInvoke(target, rewriteArguments arguments, success, failure))
+        | Some(MirInvokeNoPanic(target, arguments, success)) ->
+            Some(MirInvokeNoPanic(target, rewriteArguments arguments, success))
+        | Some(MirInvokePanic(target, arguments, success, panic)) ->
+            Some(MirInvokePanic(target, rewriteArguments arguments, success, panic))
+        | Some(MirInvokeFailurePanic(target, arguments, success, failure, panic)) ->
+            Some(MirInvokeFailurePanic(target, rewriteArguments arguments, success, failure, panic))
+        | Some(MirCallableInvoke(callable, arguments, success, failure, panic)) ->
+            let callable = rewrite false callable
+            Some(MirCallableInvoke(callable, rewriteArguments arguments, success, failure, panic))
+        | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, success, failure, interfaceArguments)) ->
+            Some(
+                MirInterfaceInvoke(
+                    subject,
+                    interfaceId,
+                    target,
+                    rewriteArguments arguments,
+                    success,
+                    failure,
+                    interfaceArguments
+                )
+            )
+        | Some(MirInterfaceInvokeNoPanic(subject, interfaceId, target, arguments, success, interfaceArguments)) ->
+            Some(
+                MirInterfaceInvokeNoPanic(
+                    subject,
+                    interfaceId,
+                    target,
+                    rewriteArguments arguments,
+                    success,
+                    interfaceArguments
+                )
+            )
+        | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, success, panic, interfaceArguments)) ->
+            Some(
+                MirInterfaceInvokePanic(
+                    subject,
+                    interfaceId,
+                    target,
+                    rewriteArguments arguments,
+                    success,
+                    panic,
+                    interfaceArguments
+                )
+            )
+        | Some(MirInterfaceInvokeFailurePanic(subject,
+                                              interfaceId,
+                                              target,
+                                              arguments,
+                                              success,
+                                              failure,
+                                              panic,
+                                              interfaceArguments)) ->
+            Some(
+                MirInterfaceInvokeFailurePanic(
+                    subject,
+                    interfaceId,
+                    target,
+                    rewriteArguments arguments,
+                    success,
+                    failure,
+                    panic,
+                    interfaceArguments
+                )
+            )
+        | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure, initialization)) ->
+            Some(
+                MirBoxCreate(payloadType, boxType, rewriteStorageArguments arguments, success, failure, initialization)
+            )
+        | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure, initialization)) ->
+            Some(
+                MirSystemBoxAllocate(
+                    payloadType,
+                    boxType,
+                    rewriteStorageArguments arguments,
+                    success,
+                    failure,
+                    initialization
+                )
+            )
+        | Some(MirListReserve(receiver, additional, success, failure)) ->
+            let receiver = rewrite false receiver
+            Some(MirListReserve(receiver, rewrite false additional, success, failure))
+        | Some(MirSystemListReserve(receiver, additional, success, failure)) ->
+            let receiver = rewrite false receiver
+            Some(MirSystemListReserve(receiver, rewrite false additional, success, failure))
+        | Some(MirSmallListAdd(receiver, value, success, failure)) ->
+            let receiver = rewrite false receiver
+            Some(MirSmallListAdd(receiver, rewrite true value, success, failure))
+        | Some(MirSmallListSet(receiver, index, value, success, failure)) ->
+            let receiver = rewrite false receiver
+            let index = rewrite false index
+            Some(MirSmallListSet(receiver, index, rewrite true value, success, failure))
+        | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) ->
+            let left = rewrite false left
+
+            Some(
+                MirCheckedBinary(
+                    left,
+                    operation,
+                    rewrite (operation = MirListAddReserved) right,
+                    resultType,
+                    success,
+                    panic
+                )
+            )
+        | Some(MirCheckedBinaryFailure(left,
+                                       operation,
+                                       right,
+                                       resultType,
+                                       failureType,
+                                       outOfBounds,
+                                       duplicate,
+                                       success,
+                                       failure,
+                                       bounds,
+                                       distinct)) ->
+            let left = rewrite false left
+            let right = rewrite false right
+            let bounds = bounds |> Option.map (rewrite false)
+            let distinct = distinct |> Option.map (rewrite false)
+
+            Some(
+                MirCheckedBinaryFailure(
+                    left,
+                    operation,
+                    right,
+                    resultType,
+                    failureType,
+                    outOfBounds,
+                    duplicate,
+                    success,
+                    failure,
+                    bounds,
+                    distinct
+                )
+            )
+        | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) ->
+            Some(MirCheckedRefCount(operation, rewrite false operand, resultType, success, panic))
+        | Some(MirTryResult(value, okCase, success, errorCase, failure)) ->
+            Some(MirTryResult(rewrite false value, okCase, success, errorCase, failure))
+        | Some(MirBranch(condition, yes, no)) -> Some(MirBranch(rewrite false condition, yes, no))
+        | terminator -> terminator
+
+    /// The body with every position the plan rewrites (`Rewrites`) holding the values Primitive
+    /// MIR evaluates there: transfers dropped where expansion drops them, cleanup ids dropped.
+    /// Registrations and runs stay, so every position keeps its index; a closure keeps its
+    /// cleanup plan. Storage reclaim plans a body before expansion over these values.
+    let expandedValues (checkWork: unit -> unit) unitType (plan: DeferPlan) (function': MirFunction) =
+        let rec expanded preserve value =
+            checkWork ()
+            rewriteNode expanded preserve value
+
+        let rewriteTerminator = rewriteTerminator function'.FunctionId unitType
+
+        { function' with
+            Blocks =
+                function'.Blocks
+                |> List.map (fun block ->
+                    let rewrites index =
+                        plan.Rewrites.Contains((block.Id, index))
+
+                    { block with
+                        Instructions =
+                            block.Instructions
+                            |> List.mapi (fun index instruction ->
+                                if rewrites index then
+                                    match instruction with
+                                    | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, expanded true value)
+                                    | MirInitializeLocal(local, value) ->
+                                        MirInitializeLocal(local, expanded true value)
+                                    | MirStoreLocal(local, value) -> MirStoreLocal(local, expanded true value)
+                                    | MirStoreField(local, path, value) ->
+                                        MirStoreField(local, path, expanded true value)
+                                    | MirEvaluate value -> MirEvaluate(expanded (evaluationKeepsTransfer value) value)
+                                    | MirDeclareLocal _
+                                    | MirRegisterCleanup _
+                                    | MirRunCleanups _
+                                    | MirRetireLocal _
+                                    | MirStorageDead _
+                                    | MirReserveArgument _
+                                    | MirReleaseArgument _
+                                    | MirStorageReclaim _
+                                    | MirCancellationSnapshot _
+                                    | MirSuspendPoint _ -> instruction
+                                else
+                                    instruction)
+                        Terminator =
+                            if rewrites block.Instructions.Length then
+                                rewriteTerminator expanded block.Terminator
+                            else
+                                block.Terminator }) }
+
+    /// The values of each site's planned executions as Primitive MIR evaluates them, by site
+    /// position: a `MirRunCleanups` instruction's index, or the instruction count for an
+    /// unwinding exit. A field-qualified registered cleanup has none (its problem is the plan's).
+    let executionValues
+        (checkWork: unit -> unit)
+        unitType
+        (storageOwner: TypeId -> bool)
+        (plan: DeferPlan)
+        (function': MirFunction)
+        =
+        let lengths =
+            function'.Blocks
+            |> List.map (fun block -> block.Id, block.Instructions.Length)
+            |> Map.ofList
+
+        plan.Executions
+        |> Map.toList
+        |> List.map (fun ((blockId, site), executions) ->
+            let index =
+                match site with
+                | DeferSite.RunAt index -> index
+                | DeferSite.Unwind -> lengths[blockId]
+
+            (blockId, index),
+            executions
+            |> List.choose (fun execution ->
+                checkWork ()
+                callForm unitType storageOwner execution.Action))
+        |> Map.ofList
+
     let private successors terminator =
         match terminator with
         | Some(MirInvoke(_, _, success, failure))

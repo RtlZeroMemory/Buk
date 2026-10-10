@@ -2150,110 +2150,6 @@ module internal MirTransforms =
             retirementFacts
             function'
 
-    // Reclaim liveness: a local is live after an instruction when a later instruction or
-    // terminator reads it before declaring it again. Each instruction's and terminator's read
-    // set is built once (one charge per value node) and each block folds them into a gen/kill
-    // transfer, live-in = gen ∪ (live-out − kill), equal to folding the block's reads backward
-    // from live-out. The fixpoint visits every block once in reverse order and again only when a
-    // successor's live-in changed (one charge per block visit). The transfer is monotone and
-    // every live-in starts empty, so any such fair iteration reaches the one least fixpoint that
-    // re-folding every block round after round reached. One backward sweep per block then
-    // records the live set after every scope end.
-    let private scopeEndLiveness checkWork (function': MirFunction) =
-        let rec reads (value: MirValue) =
-            checkWork ()
-
-            match value.Kind with
-            | MirLoadLocal local -> Set.singleton local
-            | _ -> MirValue.children value |> List.map reads |> Set.unionMany
-
-        let readBefore live (declared: LocalId option, read: Set<LocalId>) =
-            let live =
-                match declared with
-                | Some local -> Set.remove local live
-                | None -> live
-
-            Set.union read live
-
-        let summaries =
-            function'.Blocks
-            |> List.map (fun block ->
-                let instructions = Array.ofList block.Instructions
-
-                let instructionReads =
-                    instructions
-                    |> Array.map (fun instruction ->
-                        MirInstruction.declaration instruction
-                        |> Option.map (fun (local, _, _) -> local),
-                        MirInstruction.values instruction |> List.map reads |> Set.unionMany)
-
-                let terminatorReads =
-                    MirTerminator.blockValues block.Terminator |> List.map reads |> Set.unionMany
-
-                let gen =
-                    Array.foldBack (fun read live -> readBefore live read) instructionReads terminatorReads
-
-                let kill = instructionReads |> Array.choose fst |> Set.ofArray
-                block, instructions, instructionReads, terminatorReads, gen, kill)
-
-        let liveIn = Dictionary<BlockId, Set<LocalId>>()
-
-        let liveOut (block: MirBlock) =
-            MirTerminator.blockSuccessors block.Terminator
-            |> List.choose (fun target ->
-                match liveIn.TryGetValue target with
-                | true, live -> Some live
-                | _ -> None)
-            |> Set.unionMany
-
-        let predecessors = Dictionary<BlockId, ResizeArray<int>>()
-
-        let summaries = Array.ofList summaries
-
-        summaries
-        |> Array.iteri (fun index (block, _, _, _, _, _) ->
-            for target in MirTerminator.blockSuccessors block.Terminator do
-                match predecessors.TryGetValue target with
-                | true, sources -> sources.Add index
-                | _ -> predecessors[target] <- ResizeArray [ index ])
-
-        // Every block is visited once in reverse order; a block is visited again only when the
-        // live-in of a successor changed after its last visit.
-        let pending = Queue<int>([ summaries.Length - 1 .. -1 .. 0 ])
-        let queued = HashSet<int>(pending)
-
-        while pending.Count > 0 do
-            let index = pending.Dequeue()
-            queued.Remove index |> ignore
-            let block, _, _, _, gen, kill = summaries[index]
-            checkWork ()
-            let live = Set.union gen (Set.difference (liveOut block) kill)
-
-            match liveIn.TryGetValue block.Id with
-            | true, known when known = live -> ()
-            | _ ->
-                liveIn[block.Id] <- live
-
-                match predecessors.TryGetValue block.Id with
-                | true, sources ->
-                    for source in sources do
-                        if queued.Add source then
-                            pending.Enqueue source
-                | _ -> ()
-
-        let liveAfter = Dictionary<BlockId * int, Set<LocalId>>()
-
-        for block, instructions, instructionReads, terminatorReads, _, _ in summaries do
-            let mutable live = Set.union (liveOut block) terminatorReads
-
-            for index in instructions.Length - 1 .. -1 .. 0 do
-                if (MirInstruction.storageEnd instructions[index]).IsSome then
-                    liveAfter[(block.Id, index)] <- live
-
-                live <- readBefore live instructionReads[index]
-
-        liveAfter
-
     // The Specialized position of each instruction of one block after reclaim insertion, which
     // only inserts reclaims (new instructions) and refills cancellation snapshots in place: an
     // inserted reclaim takes the position of the input instruction it precedes, an appended one
@@ -2377,26 +2273,6 @@ module internal MirTransforms =
                 | MirCallable contract when contract.Invocation = Take -> Some definition.TypeId
                 | _ -> None)
             |> Set.ofList
-
-        let retirements available (value: MirValue) =
-            let rec visit available (value: MirValue) =
-                checkWork ()
-
-                match value.Kind with
-                | MirTransfer(true, _, { Kind = MirLoadLocal local }) -> Set.remove local available
-                | MirTransfer(true, _, { Kind = MirField({ Kind = MirLoadLocal local }, _) }) ->
-                    Set.remove local available
-                | MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) -> Set.remove local available
-                | MirPass(_, Take, true, _, { Kind = MirField({ Kind = MirLoadLocal local }, _) }) ->
-                    Set.remove local available
-                // Preserve the callable's argument-before-receiver work order.
-                | MirCallableCall(callable, values) -> visit (List.fold visit available values) callable
-                | _ -> MirValue.children value |> List.fold visit available
-
-            visit available value
-
-        let retireArguments available arguments =
-            arguments |> List.fold retirements available
 
         let rec transferredPlace (value: MirValue) : MirRollbackPlace option =
             checkWork ()
@@ -2643,75 +2519,7 @@ module internal MirTransforms =
             let rec rewriteValue site preserveTransfers (value: MirValue) : MirValue =
                 checkWork ()
 
-                // An aggregate element's transfer is its own move, which no enclosing
-                // passing form records: it stays visible so storage reclaim retires the
-                // moved owner exactly once (the aggregate reclaims it field by field).
-                let rewriteElements (values: MirValue list) =
-                    values |> List.map (rewriteValue site true)
-
-                // The plan disarmed every cleanup the arguments carry; the rewrite drops the
-                // ids (MirDeferPlan reports an argument without a passing form, MIR019).
-                let rewriteArguments (arguments: MirValue list) =
-                    arguments
-                    |> List.map (fun (argument: MirValue) ->
-                        match argument.Kind with
-                        | MirPass(index, mode, retires, _, passed) ->
-                            { argument with
-                                Kind = MirPass(index, mode, retires, None, rewriteValue site false passed) }
-                        | _ -> argument)
-
                 match value.Kind with
-                | MirCall(target, arguments) ->
-                    { value with
-                        Kind = MirCall(target, rewriteArguments arguments) }
-                | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
-                    { value with
-                        Kind =
-                            MirInterfaceCall(
-                                subject,
-                                interfaceId,
-                                target,
-                                rewriteArguments arguments,
-                                interfaceArguments
-                            ) }
-                | MirCallableCall(callable, arguments) ->
-                    let callable = rewriteArguments [ callable ]
-
-                    { value with
-                        Kind = MirCallableCall(callable.Head, rewriteArguments arguments) }
-                | MirTransfer(retires, _, nested) ->
-                    let nested = rewriteValue site preserveTransfers nested
-
-                    if preserveTransfers then
-                        { value with
-                            Kind = MirTransfer(retires, None, nested) }
-                    else
-                        nested
-                | MirPass(index, mode, retires, _, nested) ->
-                    { value with
-                        Kind = MirPass(index, mode, retires, None, rewriteValue site preserveTransfers nested) }
-                | MirAwait nested ->
-                    { value with
-                        Kind = MirAwait(rewriteValue site preserveTransfers nested) }
-                | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner | MirFailureSetCast | MirSharedRelease | MirWeakRelease as operation),
-                           nested) ->
-                    { value with
-                        Kind = MirUnary(operation, rewriteValue site true nested) }
-                | MirUnary(operation, nested) ->
-                    { value with
-                        Kind = MirUnary(operation, rewriteValue site preserveTransfers nested) }
-                | MirField(nested, field) ->
-                    { value with
-                        Kind = MirField(rewriteValue site preserveTransfers nested, field) }
-                | MirCaseTest(nested, caseId) ->
-                    { value with
-                        Kind = MirCaseTest(rewriteValue site preserveTransfers nested, caseId) }
-                | MirCasePayload(nested, caseId, fieldId, consuming) ->
-                    { value with
-                        Kind = MirCasePayload(rewriteValue site preserveTransfers nested, caseId, fieldId, consuming) }
-                | MirSumCase(typeId, caseId, values) ->
-                    { value with
-                        Kind = MirSumCase(typeId, caseId, rewriteElements values) }
                 | MirClosedThunk(target, captures, resultType, failureType, _) ->
                     let stack = closureStack site
 
@@ -2921,30 +2729,7 @@ module internal MirTransforms =
                                 failureType,
                                 cleanup
                             ) }
-                | MirBinary(left, MirFixedArrayIntoIter, right) ->
-                    let left = rewriteValue site true left
-
-                    { value with
-                        Kind = MirBinary(left, MirFixedArrayIntoIter, rewriteValue site false right) }
-                | MirBinary(left, operation, right) ->
-                    let left = rewriteValue site preserveTransfers left
-
-                    { value with
-                        Kind = MirBinary(left, operation, rewriteValue site preserveTransfers right) }
-                | MirProduct(typeId, fields) ->
-                    { value with
-                        Kind =
-                            MirProduct(
-                                typeId,
-                                fields |> List.map (fun (field, value) -> field, rewriteValue site true value)
-                            ) }
-                | MirFixedArrayValue values ->
-                    { value with
-                        Kind = MirFixedArrayValue(rewriteElements values) }
-                | MirFixedArrayRepeat(item, length) ->
-                    { value with
-                        Kind = MirFixedArrayRepeat(rewriteValue site true item, length) }
-                | _ -> value
+                | _ -> MirDeferPlan.rewriteNode (rewriteValue site) preserveTransfers value
 
             // A position whose values carry no transfer, cleanup-bearing pass or closure
             // rewrites to itself (MirDeferPlan.Rewrites); only the others are rebuilt.
@@ -2956,187 +2741,8 @@ module internal MirTransforms =
                 else
                     fun _ value -> value
 
-            let rewriteArguments rewrite (arguments: MirValue list) =
-                rewrite
-                    false
-                    { Kind = MirCall(function'.FunctionId, arguments)
-                      Type = builtins.Unit }
-                |> fun (value: MirValue) ->
-                    match value.Kind with
-                    | MirCall(_, arguments) -> arguments
-                    | _ -> arguments
-
-            let rewriteStorageArguments rewrite (arguments: MirValue list) =
-                match arguments with
-                | [ count; allocator; discharge; ({ Kind = MirCall _ } as initialize) ] ->
-                    let arguments = rewriteArguments rewrite [ count; allocator; discharge ]
-                    arguments @ [ rewrite false initialize ]
-                | _ -> rewriteArguments rewrite arguments
-
-            let rewriteTerminator rewrite =
-                let rewriteArguments = rewriteArguments rewrite
-                let rewriteStorageArguments = rewriteStorageArguments rewrite
-
-                function
-                | Some(MirReturn value) -> Some(MirReturn(rewrite true value))
-                | Some(MirFail value) -> Some(MirFail(rewrite true value))
-                | Some(MirInvoke(target, arguments, success, failure)) ->
-                    Some(MirInvoke(target, rewriteArguments arguments, success, failure))
-                | Some(MirInvokeNoPanic(target, arguments, success)) ->
-                    Some(MirInvokeNoPanic(target, rewriteArguments arguments, success))
-                | Some(MirInvokePanic(target, arguments, success, panic)) ->
-                    Some(MirInvokePanic(target, rewriteArguments arguments, success, panic))
-                | Some(MirInvokeFailurePanic(target, arguments, success, failure, panic)) ->
-                    Some(MirInvokeFailurePanic(target, rewriteArguments arguments, success, failure, panic))
-                | Some(MirCallableInvoke(callable, arguments, success, failure, panic)) ->
-                    let callable = rewrite false callable
-                    Some(MirCallableInvoke(callable, rewriteArguments arguments, success, failure, panic))
-                | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, success, failure, interfaceArguments)) ->
-                    Some(
-                        MirInterfaceInvoke(
-                            subject,
-                            interfaceId,
-                            target,
-                            rewriteArguments arguments,
-                            success,
-                            failure,
-                            interfaceArguments
-                        )
-                    )
-                | Some(MirInterfaceInvokeNoPanic(subject, interfaceId, target, arguments, success, interfaceArguments)) ->
-                    Some(
-                        MirInterfaceInvokeNoPanic(
-                            subject,
-                            interfaceId,
-                            target,
-                            rewriteArguments arguments,
-                            success,
-                            interfaceArguments
-                        )
-                    )
-                | Some(MirInterfaceInvokePanic(subject,
-                                               interfaceId,
-                                               target,
-                                               arguments,
-                                               success,
-                                               panic,
-                                               interfaceArguments)) ->
-                    Some(
-                        MirInterfaceInvokePanic(
-                            subject,
-                            interfaceId,
-                            target,
-                            rewriteArguments arguments,
-                            success,
-                            panic,
-                            interfaceArguments
-                        )
-                    )
-                | Some(MirInterfaceInvokeFailurePanic(subject,
-                                                      interfaceId,
-                                                      target,
-                                                      arguments,
-                                                      success,
-                                                      failure,
-                                                      panic,
-                                                      interfaceArguments)) ->
-                    Some(
-                        MirInterfaceInvokeFailurePanic(
-                            subject,
-                            interfaceId,
-                            target,
-                            rewriteArguments arguments,
-                            success,
-                            failure,
-                            panic,
-                            interfaceArguments
-                        )
-                    )
-                | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure, initialization)) ->
-                    Some(
-                        MirBoxCreate(
-                            payloadType,
-                            boxType,
-                            rewriteStorageArguments arguments,
-                            success,
-                            failure,
-                            initialization
-                        )
-                    )
-                | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure, initialization)) ->
-                    Some(
-                        MirSystemBoxAllocate(
-                            payloadType,
-                            boxType,
-                            rewriteStorageArguments arguments,
-                            success,
-                            failure,
-                            initialization
-                        )
-                    )
-                | Some(MirListReserve(receiver, additional, success, failure)) ->
-                    let receiver = rewrite false receiver
-                    Some(MirListReserve(receiver, rewrite false additional, success, failure))
-                | Some(MirSystemListReserve(receiver, additional, success, failure)) ->
-                    let receiver = rewrite false receiver
-                    Some(MirSystemListReserve(receiver, rewrite false additional, success, failure))
-                | Some(MirSmallListAdd(receiver, value, success, failure)) ->
-                    let receiver = rewrite false receiver
-                    Some(MirSmallListAdd(receiver, rewrite true value, success, failure))
-                | Some(MirSmallListSet(receiver, index, value, success, failure)) ->
-                    let receiver = rewrite false receiver
-                    let index = rewrite false index
-                    Some(MirSmallListSet(receiver, index, rewrite true value, success, failure))
-                | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) ->
-                    let left = rewrite false left
-
-                    Some(
-                        MirCheckedBinary(
-                            left,
-                            operation,
-                            rewrite (operation = MirListAddReserved) right,
-                            resultType,
-                            success,
-                            panic
-                        )
-                    )
-                | Some(MirCheckedBinaryFailure(left,
-                                               operation,
-                                               right,
-                                               resultType,
-                                               failureType,
-                                               outOfBounds,
-                                               duplicate,
-                                               success,
-                                               failure,
-                                               bounds,
-                                               distinct)) ->
-                    let left = rewrite false left
-                    let right = rewrite false right
-                    let bounds = bounds |> Option.map (rewrite false)
-                    let distinct = distinct |> Option.map (rewrite false)
-
-                    Some(
-                        MirCheckedBinaryFailure(
-                            left,
-                            operation,
-                            right,
-                            resultType,
-                            failureType,
-                            outOfBounds,
-                            duplicate,
-                            success,
-                            failure,
-                            bounds,
-                            distinct
-                        )
-                    )
-                | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) ->
-                    Some(MirCheckedRefCount(operation, rewrite false operand, resultType, success, panic))
-                | Some(MirTryResult(value, okCase, success, errorCase, failure)) ->
-                    Some(MirTryResult(rewrite false value, okCase, success, errorCase, failure))
-                | Some(MirBranch(condition, yes, no)) -> Some(MirBranch(rewrite false condition, yes, no))
-                | terminator -> terminator
+            let rewriteTerminator =
+                MirDeferPlan.rewriteTerminator function'.FunctionId builtins.Unit
 
             let snapshot kind stack =
                 let origins = cancellationOrigins stack
@@ -3179,12 +2785,7 @@ module internal MirTransforms =
                 | MirStoreLocal(local, value) -> store value (fun value -> MirStoreLocal(local, value))
                 | MirStoreField(local, path, value) -> store value (fun value -> MirStoreField(local, path, value))
                 | MirEvaluate value ->
-                    let preserveTransfer =
-                        match value.Kind with
-                        | MirTransfer(true, None, { Kind = MirLoadLocal _ }) -> true
-                        | _ -> false
-
-                    let value = rewrite preserveTransfer value
+                    let value = rewrite (MirDeferPlan.evaluationKeepsTransfer value) value
                     awaitSnapshotAt instructions blockId index
                     instructions.Add(MirEvaluate value)
                 | other -> instructions.Add other
@@ -3271,6 +2872,9 @@ module internal MirTransforms =
                     expanded |> List.map snd |> Map.ofList
                 )
 
+        // Reclaims are inserted from the body's reclaim plan (MirReclaimPlan, PERF-VERIFY-001
+        // T3.3): on the expanded body every cleanup execution is an ordinary instruction, so no
+        // execution is planned. Cancellation snapshots read the plan's availability.
         let addReclaims (function': MirFunction) =
             // Change retains restoration availability in the verifier, but neither
             // it nor a borrowed pattern alias owns final backing in this callee.
@@ -3282,6 +2886,15 @@ module internal MirTransforms =
                     (copyBoundTypes body)
                     function'
 
+            let plan =
+                MirReclaimPlan.plan
+                    checkWork
+                    { StorageOwnerTypes = storageOwnerTypes
+                      RequiresCleanup = requiresCleanup
+                      Borrowed = borrowed
+                      Planned = fun _ _ -> [] }
+                    function'
+
             let changedParameters =
                 function'.Parameters
                 |> List.choose (fun parameter ->
@@ -3291,38 +2904,10 @@ module internal MirTransforms =
                         None)
                 |> Set.ofList
 
-            let localTypes =
-                (function'.Parameters
-                 |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
-                @ (function'.Blocks
-                   |> List.collect _.Instructions
-                   |> List.choose (function
-                       | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
-                       | _ -> None))
-                |> Map.ofList
-
-            let order =
-                (function'.Parameters |> List.map _.LocalId)
-                @ (function'.Blocks
-                   |> List.collect _.Instructions
-                   |> List.choose (function
-                       | MirDeclareLocal(local, _, _) -> Some local
-                       | _ -> None))
-
-            // A scope end reclaims its owner only when no later instruction reads the
-            // local before it is declared again: an owner whose cleanup runs after its
-            // scope end (a `for` loop's iterator, dropped at the function's exit) is
-            // retired by that cleanup instead.
-            let liveAfterScopeEnd = scopeEndLiveness checkWork function'
-
-            let reclaimedAtScopeEnd (blockId: BlockId) index local =
-                not (liveAfterScopeEnd[(blockId, index)].Contains local)
-
-            let incoming = Dictionary<BlockId, Set<LocalId>>()
-            let beforeTerminator = Dictionary<BlockId, Set<LocalId>>()
-            let beforeInstruction = Dictionary<BlockId * int, Set<LocalId>>()
-            let queue = Queue<BlockId>()
-            let entry = function'.Blocks.Head.Id
+            let localTypes = MirReclaimPlan.localTypes function'
+            let order = MirReclaimPlan.declarationOrder function'
+            let retirements = MirReclaimPlan.retirements checkWork
+            let retireArguments = MirReclaimPlan.retireArguments checkWork
 
             let retiredByAction available =
                 function
@@ -3360,153 +2945,10 @@ module internal MirTransforms =
                     retirements (retireArguments available arguments) callable
                 | _ -> available
 
-            // A Take parameter's owner is this body's; a Change parameter's lent place holds the
-            // caller's owner until the body moves it out (GC4), and a store restores it. Tracking
-            // both means an overwrite reclaims only a present value, never a moved-out one (A40).
-            incoming[entry] <-
-                function'.Parameters
-                |> List.choose (fun parameter ->
-                    if
-                        (parameter.Mode = Take || parameter.Mode = Change)
-                        && storageOwnerTypes.Contains parameter.Type
-                    then
-                        Some parameter.LocalId
-                    else
-                        None)
-                |> Set.ofList
-
-            queue.Enqueue entry
-
-            let blocks =
-                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-
-            let merge target available =
-                match incoming.TryGetValue target with
-                | true, known ->
-                    let next = Set.intersect known available
-
-                    if next <> known then
-                        incoming[target] <- next
-                        queue.Enqueue target
-                | _ ->
-                    incoming[target] <- available
-                    queue.Enqueue target
-
-            while queue.Count > 0 do
-                checkWork ()
-                let block = blocks[queue.Dequeue()]
-                let mutable available = incoming[block.Id]
-
-                for index, instruction in block.Instructions |> List.indexed do
-                    checkWork ()
-                    beforeInstruction[(block.Id, index)] <- available
-
-                    match instruction with
-                    | MirDeclareLocal(local, _, _) -> available <- Set.remove local available
-                    | MirSnapshotLocal(local, value)
-                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
-                        available <- retirements available value
-
-                        if
-                            not (borrowed.Contains local)
-                            && (Map.tryFind local localTypes |> Option.exists storageOwnerTypes.Contains)
-                        then
-                            available <- Set.add local available
-                    | MirStoreField(_, _, value) -> available <- retirements available value
-                    | MirEvaluate value -> available <- retirements available value
-                    | MirRetireLocal(local, _) -> available <- Set.remove local available
-                    | MirStorageDead local when reclaimedAtScopeEnd block.Id index local ->
-                        available <- Set.remove local available
-                    | MirStorageDead _ -> ()
-                    | MirStorageReclaim place when place.FieldPath.IsEmpty ->
-                        available <- Set.remove place.Root available
-                    | MirStorageReclaim _ -> ()
-                    | MirRegisterCleanup _
-                    | MirCancellationSnapshot _
-                    | MirSuspendPoint _
-                    | MirRunCleanups _
-                    | MirReserveArgument _
-                    | MirReleaseArgument _ -> ()
-
-                beforeTerminator[block.Id] <- available
-
-                let propagate targets value =
-                    let next = retirements available value
-                    targets |> List.iter (fun target -> merge target next)
-
-                match block.Terminator with
-                | Some(MirInvoke(_, arguments, success, failure)) ->
-                    let next = retireArguments available arguments
-                    [ success; failure ] |> List.iter (fun target -> merge target next)
-                | Some(MirBoxCreate(_, _, arguments, success, failure, initialization))
-                | Some(MirSystemBoxAllocate(_, _, arguments, success, failure, initialization)) ->
-                    let next = retireArguments available arguments
-
-                    MirInitializationPlan.successors success failure initialization
-                    |> List.iter (fun target -> merge target next)
-                | Some(MirListReserve(receiver, additional, success, failure))
-                | Some(MirSystemListReserve(receiver, additional, success, failure)) ->
-                    let next = retirements (retirements available receiver) additional
-                    [ success; failure ] |> List.iter (fun target -> merge target next)
-                | Some(MirSmallListAdd(receiver, added, success, failure)) ->
-                    let next = retirements available receiver
-                    merge success (retirements next added)
-                    merge failure next
-                | Some(MirSmallListSet(receiver, index, value, success, failure)) ->
-                    let next = retirements (retirements available receiver) index
-                    merge success (retirements next value)
-                    merge failure next
-                | Some(MirCheckedBinary(left, _, right, _, success, panic)) ->
-                    let next = retirements (retirements available left) right
-                    [ success; panic ] |> List.iter (fun target -> merge target next)
-                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, success, failure, _, _)) ->
-                    let next = retirements (retirements available left) right
-                    [ success; failure ] |> List.iter (fun target -> merge target next)
-                | Some(MirCheckedRefCount(_, operand, _, success, panic)) ->
-                    let next = retirements available operand
-                    [ success; panic ] |> List.iter (fun target -> merge target next)
-                | Some(MirInvokeNoPanic(_, arguments, success)) -> merge success (retireArguments available arguments)
-                | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, success, _)) ->
-                    merge success (retireArguments available arguments)
-                | Some(MirInvokePanic(_, arguments, success, panic)) ->
-                    let next = retireArguments available arguments
-                    [ success; panic ] |> List.iter (fun target -> merge target next)
-                | Some(MirInvokeFailurePanic(_, arguments, success, failure, panic)) ->
-                    let next = retireArguments available arguments
-                    [ success; failure; panic ] |> List.iter (fun target -> merge target next)
-                | Some(MirCallableInvoke(callable, arguments, success, failure, panic)) ->
-                    let next = retireArguments (retirements available callable) arguments
-
-                    success :: (failure |> Option.toList) @ (panic |> Option.toList)
-                    |> List.iter (fun target -> merge target next)
-                | Some(MirTryResult(value, _, success, _, failure)) -> propagate [ success; failure ] value
-                | Some(MirBranch(value, yes, no)) -> propagate [ yes; no ] value
-                | Some(MirGoto target) -> merge target available
-                | _ -> ()
-
-            // Storage reclaims for the owners that `keep` selects, latest declared first. A Change
-            // parameter's owner is the caller's at an exit; on an edge into a join that drops it
-            // (moved out on another path), its present value is this body's to reclaim, since the
-            // body must restore the place before it exits (GC4).
-            let reclaimsWith includeChanged keep =
-                order
-                |> List.rev
-                |> List.choose (fun local ->
-                    if keep local && (includeChanged || not (changedParameters.Contains local)) then
-                        Some(
-                            MirStorageReclaim
-                                { Root = local
-                                  FieldPath = []
-                                  Type = localTypes[local] }
-                        )
-                    else
-                        None)
-
-            let reclaimsOf keep = reclaimsWith false keep
-
-            // The owners an edge carries into `target` that the join there does not keep.
-            let droppedAt (available: Set<LocalId>) target local =
-                available.Contains local && not (incoming[target].Contains local)
+            let reclaimsAt blockId site =
+                Map.tryFind (blockId, site) plan.Reclaims
+                |> Option.defaultValue []
+                |> List.map MirStorageReclaim
 
             let mutable nextBlock =
                 (function'.Blocks |> List.map (_.Id >> BlockId.value) |> List.max) + 1
@@ -3524,9 +2966,11 @@ module internal MirTransforms =
                                         | MirCancellationSnapshot(kind, origins, actions, _, _) ->
                                             let available =
                                                 match kind with
-                                                | AwaitCancellation -> beforeInstruction[(block.Id, index)]
+                                                | AwaitCancellation -> plan.BeforeInstruction[(block.Id, index)]
                                                 | InvokeCancellation ->
-                                                    retiredByTerminator beforeTerminator[block.Id] block.Terminator
+                                                    retiredByTerminator
+                                                        plan.BeforeTerminator[block.Id]
+                                                        block.Terminator
 
                                             // A Change parameter's owner is the caller's.
                                             let available =
@@ -3551,69 +2995,16 @@ module internal MirTransforms =
                                 Instructions =
                                     block.Instructions
                                     |> List.mapi (fun index instruction ->
-                                        let before =
-                                            match beforeInstruction.TryGetValue((block.Id, index)) with
-                                            | true, available -> available
-                                            | _ -> Set.empty
-
-                                        match instruction with
-                                        | MirStorageDead local when
-                                            before.Contains local && reclaimedAtScopeEnd block.Id index local
-                                            ->
-                                            reclaimsOf ((=) local) @ [ instruction ]
-                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when
-                                            storageOwnerTypes.Contains value.Type && before.Contains local
-                                            ->
-                                            [ MirStorageReclaim
-                                                  { Root = local
-                                                    FieldPath = []
-                                                    Type = value.Type }
-                                              instruction ]
-                                        | MirStoreField(local, path, value) when
-                                            storageOwnerTypes.Contains value.Type && not (requiresCleanup value.Type)
-                                            ->
-                                            [ MirStorageReclaim
-                                                  { Root = local
-                                                    FieldPath = path
-                                                    Type = value.Type }
-                                              instruction ]
-                                        | _ -> [ instruction ])
+                                        reclaimsAt block.Id (MirReclaimPlan.ReclaimSite.Before index)
+                                        @ [ instruction ])
                                     |> List.concat }
 
                         match block.Terminator with
-                        | Some(MirReturn value)
-                        | Some(MirFail value) ->
-                            let available = retirements beforeTerminator[block.Id] value
-
-                            // The returned owner leaves with its backing, whether the exit reads
-                            // its local or transfers it without retiring it (the success value of
-                            // a `catch` over a MustDrop Box.Create, BOX-TAKE-PAYLOAD-001).
-                            let available =
-                                match value.Kind with
-                                | MirLoadLocal local
-                                | MirTransfer(_, _, { Kind = MirLoadLocal local }) when
-                                    storageOwnerTypes.Contains value.Type
-                                    ->
-                                    Set.remove local available
-                                | _ -> available
-
-                            [ { block with
-                                  Instructions = block.Instructions @ reclaimsOf available.Contains } ]
-                        | Some MirPanic ->
-                            [ { block with
-                                  Instructions = block.Instructions @ reclaimsOf beforeTerminator[block.Id].Contains } ]
-                        | Some(MirGoto target) ->
-                            [ { block with
-                                  Instructions =
-                                      block.Instructions
-                                      @ reclaimsWith true (droppedAt beforeTerminator[block.Id] target) } ]
                         // A branch edge into a join that drops an owner gets its own edge block,
                         // so the owner is reclaimed on that edge only, as on a goto edge.
                         | Some(MirBranch(condition, yes, no)) ->
-                            let available = retirements beforeTerminator[block.Id] condition
-
-                            let edge target =
-                                match reclaimsWith true (droppedAt available target) with
+                            let edge target taken =
+                                match reclaimsAt block.Id (MirReclaimPlan.ReclaimSite.OnBranch taken) with
                                 | [] -> target, []
                                 | reclaims ->
                                     let edgeBlock: MirBlock =
@@ -3624,14 +3015,17 @@ module internal MirTransforms =
                                     nextBlock <- nextBlock + 1
                                     edgeBlock.Id, [ edgeBlock ]
 
-                            let yes, yesBlocks = edge yes
-                            let no, noBlocks = edge no
+                            let yes, yesBlocks = edge yes true
+                            let no, noBlocks = edge no false
 
                             { block with
                                 Terminator = Some(MirBranch(condition, yes, no)) }
                             :: yesBlocks
                             @ noBlocks
-                        | _ -> [ block ]) }
+                        | _ ->
+                            [ { block with
+                                  Instructions =
+                                      block.Instructions @ reclaimsAt block.Id MirReclaimPlan.ReclaimSite.AtEnd } ]) }
 
         let boolValue value =
             { Kind = MirBooleanConstant value

@@ -180,19 +180,24 @@ planned points), R40, R42. Commits: `0633b876` (goldens and tests at the parent)
 
 ## T3.3 One reclaim-liveness plan
 
+Commit: the T3.3 checkpoint (this matrix's commit); evidence at its tree.
+
 | # | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| 3.1 | `MirReclaimPlan.fs` producer, defer-aware liveness (fsproj, ledger) | open | | |
-| 3.2 | Solver models each planned reclaim as a kill/write event at its point (own helper) | open | | |
-| 3.3 | `addReclaims` inserts from the plan; `scopeEndLiveness`, `borrowedReclaimLocals`, availability derivation deleted | open | | |
-| 3.4 | R10 plan equality (corpus test) | open | | generic-template caveat |
-| 3.5 | Primitive fingerprint parity, goldens `t3-3.json`; `t1-4`, `t3-2` pass | open | | |
-| 3.6 | The 9 reclaim/scratch cases keep ID and position, rejected by SemanticGeneric alone | open | | |
-| 3.7 | Run case: deferred thunk reads storage otherwise reclaimed before the exit (accepted, identical output) | open | | |
-| 3.8 | Storage-reclaim suites, MIR verifier suites, PrimitiveParityTests | open | | |
-| 3.9 | No accepted program rejected: whole corpus, BorrowMatrixSample, dogfood | open | | KILL |
-| 3.10 | mirWork at parent and head | open | | |
+| 3.1 | `MirReclaimPlan.fs` producer, defer-aware liveness (fsproj after MirDeferPlan, ledger) | done | parity 3.5, exactness 3.4, the 9 cases 3.6 | one producer: `borrowedLocals` (moved from MirCleanupVerification, one owner, R29), `retirements`, `scopeEndLiveness`, availability, instruction/end/edge reclaims; `beforeExpansion` plans a body before defer expansion over `MirDeferPlan.expandedValues` (the values Primitive evaluates) with each site's planned executions |
+| 3.2 | Solver models each planned reclaim at its own point | done | 3.6; corpus and matrix 3.9 | `BorrowAccesses.plannedEvents` and `withPlannedPoints`: a reclaim before instruction i is a `MirStorageReclaim` point before it; end reclaims follow the unwinding executions before the terminator; branch-edge reclaims sit on their edge (`MirFacts.withPlannedPoints` edge chains). The solver's existing `MirStorageReclaim` handling (MoveAccess, allocation-backing point use) applies unchanged |
+| 3.3 | `addReclaims` inserts from the plan; derivation deleted | done | PerfParity 423/423 (t1-*, t2-*, int-*, t3-2, t3-3) | `scopeEndLiveness`, the availability fixpoint, `reclaimsWith`/`droppedAt`, the local `retirements`/`retireArguments` deleted from MirTransforms; cancellation snapshots read the plan's availability |
+| 3.3a | Defer expansion's transfer rule has one owner | done | PerfParity 423/423 | `MirDeferPlan.rewriteNode` (rewriteValue's non-closure arms), `rewriteTerminator`, `evaluationKeepsTransfer` moved out of `expandDefers`; `expandDefers` and `expandedValues` both read them. Found by 3.4: 12 generated discharge bodies (`MirEvaluate(MirUnary(_, MirTransfer(true, load l)))`) where expansion drops the transfer and Primitive reclaims `l` at the return |
+| 3.4 | R10 plan equality and exactness | done | `PlanEqualityTests`: SG plans = Specialized plans (defer and reclaim) 277/277; Specialized `beforeExpansion` plan = Primitive's inserted reclaims (origins-located) 277/277 | the SG side reads the Instantiated catalog (applied types), as SG verification's effective catalog does |
+| 3.5 | Primitive fingerprint parity | done | PerfParity 423/423 | |
+| 3.6 | The 9 reclaim/scratch cases rejected by SemanticGeneric alone with header IDs and positions | done | FactPlanTests reclaim theory 9/9 (0/9 at the parent and at f69c0140); `g10b-ownedarray-set-outer` gives 13:5 at SG (R40) | |
+| 3.7 | Run case: deferred thunk reads storage otherwise reclaimed | open | | |
+| 3.8 | Storage-reclaim and MIR verifier suites | open | | |
+| 3.9 | No accepted program rejected: corpus, BorrowMatrixSample, dogfood | implemented-unverified | corpus 4738/4750: no accepted program rejected; 12 fail cases gain a SEM202 (row 3.12). Matrix sample: no false rejection; 12 wrong-diagnostic (the mirrors of the same cases). Dogfood not rerun at T3.3 | |
+| 3.10 | mirWork at parent and head | done | parent 6,983,797; T3.3 7,165,127 (`.buk/perf/np-t33.json`): +181,330 (+2.6%) | R22: SG, Instantiated and Specialized each plan executions and reclaims (plan walk, expanded values, reclaim plan) while Primitive still verifies in Production on this branch |
 | 3.11 | Shadow list loses the reclaim cases | integration-only(shadow run on the combined tree) | | member evidence: 3.6 |
+| 3.12 | 12 fail cases gain a SEM202 (statement-temporary reclaim) | open (QUESTION) | Primitive-only experiment (env-gated skip of every non-Primitive borrow verification, reverted) gives exactly the SG diagnostics for all 12 | `g3b1-v01/v02/v03`, `g3b3-x02..x06`, `box-element-access/{array-temporary-outlives,temporary-outlives-statement}`: SEM354 to SEM202 + SEM354 (same position); `g4b-y13` SEM202 x2 to x3; `g4b-y16` x1 to x2 |
+| 3.13 | R23 producer `plannedUses` | open | | |
 
 ## Failed hypotheses
 

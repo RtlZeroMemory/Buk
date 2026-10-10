@@ -2448,47 +2448,114 @@ module internal BorrowAccesses =
     // Access construction consumes completed loan/export facts once, in the original
     // pass order: reservations and kills, loan uses, structured children, then the
     // accesses and demands of every entry and their stable owners.
-    // PERF-VERIFY-001 T3.2 (rulings R29, R31, R32, R39): a body before Primitive still
-    // registers its cleanups, so every borrow stage sees each execution MirDeferPlan plans in
-    // the form Primitive MIR evaluates it (MirDeferPlan.callForm, with the action's contract),
-    // at its own point (MirFacts.withPlannedPoints): in plan order before the `MirRunCleanups`
-    // instruction it replaces, or before the fail or panic terminator that unwinds (Primitive
-    // evaluates it before the terminator's own values). The boundary facts returned give this
-    // body that graph; the map locates each planned point at its site. A body whose plan has a
-    // problem gets none: defer expansion rejects it in every mode.
+    // The planned cleanup executions (Primitive call forms, by site position) and storage
+    // reclaims of a body before Primitive. A body that registers no cleanup and has no storage
+    // owner has none; a body whose defer plan has a problem gets none (defer expansion rejects
+    // it in every mode).
+    let private plannedEvents (program: BoundaryLoanProgram) (facts: PlannedEventFacts) (function': MirFunction) =
+        let storageOwnerTypes = facts.StorageOwnerTypes.Value
+        let owners = MirReclaimPlan.hasStorageOwners storageOwnerTypes function'
+
+        if not owners && not (MirDeferPlan.registersCleanups function') then
+            Map.empty, Map.empty
+        else
+            let plan = MirDeferPlan.plan facts.CheckWork function'
+
+            if plan.Problem.IsSome then
+                Map.empty, Map.empty
+            else
+                let executions =
+                    MirDeferPlan.executionValues
+                        facts.CheckWork
+                        program.Builtins.Unit
+                        storageOwnerTypes.Contains
+                        plan
+                        function'
+
+                let borrowedOf (body: MirFunction) =
+                    MirReclaimPlan.borrowedLocals
+                        Primitive
+                        Set.empty
+                        program.Copy.Bound
+                        program.TypeDefinitions
+                        (Map.tryFind body.FunctionId program.AggregateProjectionStores
+                         |> Option.defaultValue Set.empty)
+                        body
+
+                executions,
+                if owners then
+                    (MirReclaimPlan.beforeExpansion
+                        facts.CheckWork
+                        program.Builtins.Unit
+                        storageOwnerTypes
+                        facts.RequiresCleanup.Value
+                        borrowedOf
+                        plan
+                        executions
+                        function')
+                        .Reclaims
+                else
+                    Map.empty
+
+    // PERF-VERIFY-001 T3.2, T3.3 (rulings R29, R31, R32, R39): a body before Primitive still
+    // registers its cleanups and has no storage reclaims, so every borrow stage sees each
+    // execution MirDeferPlan plans, in the form Primitive MIR evaluates it (MirDeferPlan.callForm,
+    // with the action's contract), and each reclaim MirReclaimPlan plans, at its own point
+    // (MirFacts.withPlannedPoints), in Primitive's order: executions in plan order before the
+    // `MirRunCleanups` instruction they replace or before the fail or panic terminator that
+    // unwinds (Primitive evaluates them before the terminator's own values); reclaims before
+    // their instruction, after the unwinding at a block's end, or on their branch edge. The
+    // boundary facts returned give this body that graph; the map locates each planned point at
+    // its site. A body whose defer plan has a problem gets no executions: defer expansion
+    // rejects it in every mode.
     let internal withPlannedPoints
         (program: BoundaryLoanProgram)
         (boundary: BorrowBoundaryFacts)
         (function': MirFunction)
         =
         match program.PlannedEvents with
-        | Some facts when MirDeferPlan.registersCleanups function' ->
-            let plan = MirDeferPlan.plan facts.CheckWork function'
+        | Some facts ->
+            let executions, reclaims = plannedEvents program facts function'
 
-            if plan.Problem.IsSome || plan.Executions.IsEmpty then
+            if executions.IsEmpty && reclaims.IsEmpty then
                 boundary, Map.empty
             else
-                let storageOwner = facts.StorageOwnerTypes.Value.Contains
                 let structure = boundary.StructureFor function'
 
+                let reclaimsAt site =
+                    Map.tryFind site reclaims
+                    |> Option.defaultValue []
+                    |> List.map MirStorageReclaim
+
                 let planned =
-                    plan.Executions
-                    |> Map.toList
-                    |> List.map (fun ((blockId, site), executions) ->
-                        let index =
-                            match site with
-                            | MirDeferPlan.DeferSite.RunAt index -> index
-                            | MirDeferPlan.DeferSite.Unwind -> structure.BlocksById[blockId].Instructions.Length
+                    [ for block in function'.Blocks do
+                          for index in 0 .. block.Instructions.Length - 1 do
+                              yield
+                                  (block.Id, index),
+                                  (Map.tryFind (block.Id, index) executions
+                                   |> Option.defaultValue []
+                                   |> List.map MirEvaluate)
+                                  @ reclaimsAt (block.Id, MirReclaimPlan.ReclaimSite.Before index)
 
-                        (blockId, index),
-                        executions
-                        |> List.choose (fun execution ->
-                            facts.CheckWork()
+                          let terminator = block.Id, block.Instructions.Length
 
-                            MirDeferPlan.callForm program.Builtins.Unit storageOwner execution.Action
-                            |> Option.map MirEvaluate))
+                          yield
+                              terminator,
+                              (Map.tryFind terminator executions
+                               |> Option.defaultValue []
+                               |> List.map MirEvaluate)
+                              @ reclaimsAt (block.Id, MirReclaimPlan.ReclaimSite.AtEnd) ]
 
-                let graph, locations = MirFacts.withPlannedPoints structure.Cfg.Graph.Value planned
+                let edges =
+                    [ for block in function'.Blocks do
+                          for ordinal, taken in [ 0, true; 1, false ] do
+                              yield
+                                  (block.Id, block.Instructions.Length),
+                                  ordinal,
+                                  reclaimsAt (block.Id, MirReclaimPlan.ReclaimSite.OnBranch taken) ]
+
+                let graph, locations =
+                    MirFacts.withPlannedPoints structure.Cfg.Graph.Value planned edges
 
                 let plannedStructure =
                     { structure with
@@ -2504,7 +2571,6 @@ module internal BorrowAccesses =
                             else
                                 boundary.StructureFor body },
                 locations
-        | Some _
         | None -> boundary, Map.empty
 
     /// Witnesses located at a planned point are reported at its site (withPlannedPoints).

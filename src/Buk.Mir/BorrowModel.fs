@@ -107,11 +107,13 @@ module internal StableOwnerGraph =
 
 /// What the solve reads to model the planned cleanup executions and storage reclaims of a
 /// body before Primitive (PERF-VERIFY-001 T3.2, T3.3, ruling R31): the verification's work
-/// callback, which charges every plan walk over a body, and the storage-owner types, a
-/// catalog-level product over the type definitions (uncharged, like the relation catalog).
+/// callback, which charges every plan walk over a body, and the storage-owner types and the
+/// cleanup query, catalog-level products over the type definitions (uncharged, like the
+/// relation catalog).
 type internal PlannedEventFacts =
     { CheckWork: unit -> unit
-      StorageOwnerTypes: Lazy<Set<TypeId>> }
+      StorageOwnerTypes: Lazy<Set<TypeId>>
+      RequiresCleanup: Lazy<TypeId -> bool> }
 
 // Body-level catalogs of one boundary-loan verification. Every function of the body
 // reads the same catalogs and the type sets derived from them, so a verification
@@ -545,7 +547,19 @@ module internal BorrowModel =
                             (MirStorageOwners.reachingWithWork
                                 ignore
                                 (typeDefinitions |> Map.values |> List.ofSeq)
-                                (fixedArrays |> Map.values |> List.ofSeq)) }
+                                (fixedArrays |> Map.values |> List.ofSeq))
+                      // A MustDrop value's only admitted field store owns nothing to reclaim
+                      // (MirTransforms.primitiveWithWork's query over the same definitions).
+                      RequiresCleanup =
+                        lazy
+                            (MirFacts.cleanupQuery
+                                builtins
+                                { Definitions = typeDefinitions
+                                  TypeApplications = Map.empty
+                                  ApplicationTemplates = Map.empty
+                                  ConstructorTemplates = Map.empty
+                                  Templates = Map.empty
+                                  FixedArrays = fixedArrays }) }
             | Primitive
             | CodegenReady -> None
 

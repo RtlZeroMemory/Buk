@@ -951,6 +951,7 @@
         "src/Buk.Mir/MirClosureEnvironments.fs",
         "src/Buk.Mir/MirAsync.fs",
         "src/Buk.Mir/MirDeferPlan.fs",
+        "src/Buk.Mir/MirReclaimPlan.fs",
         "src/Buk.Mir/MirAuthority.fs",
         "src/Buk.Mir/BorrowPlaces.fs",
         "src/Buk.Mir/MirStoreRecovery.fs",

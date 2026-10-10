@@ -16,6 +16,7 @@
     <Compile Include="MirClosureEnvironments.fs" />
     <Compile Include="MirAsync.fs" />
     <Compile Include="MirDeferPlan.fs" />
+    <Compile Include="MirReclaimPlan.fs" />
     <Compile Include="MirAuthority.fs" />
     <Compile Include="BorrowPlaces.fs" />
     <Compile Include="MirStoreRecovery.fs" />
