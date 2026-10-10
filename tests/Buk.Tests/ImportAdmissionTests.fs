@@ -425,7 +425,7 @@ type ImportAdmissionTests() =
             Assert.Equal(1L, run required |> snd)
 
             Assert.True(
-                LibraryCompilationMemo.wireMemo (LibraryCompilationMemo.create 0)
+                (LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0)).Wires
                 |> Option.isNone
             )
 
@@ -610,12 +610,12 @@ type ImportAdmissionTests() =
             let second, queries = request ()
 
             if Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1" then
-                Assert.True(LibraryCompilationMemo.wireMemo memo |> Option.isNone)
+                Assert.True((LibraryCompilationMemo.importReuse memo).Wires |> Option.isNone)
                 Assert.NotSame(Projection.admission first, Projection.admission second)
                 Assert.Equal(1L, ImportAdmissionFixture.misses queries)
                 Assert.Equal(0L, ImportAdmissionFixture.sharedHits queries)
             else
-                Assert.True(LibraryCompilationMemo.wireMemo memo |> Option.isSome)
+                Assert.True((LibraryCompilationMemo.importReuse memo).Wires |> Option.isSome)
                 Assert.Same(Projection.admission first, Projection.admission second)
                 Assert.Equal(0L, ImportAdmissionFixture.misses queries)
                 Assert.Equal(1L, ImportAdmissionFixture.sharedHits queries))

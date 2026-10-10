@@ -41,6 +41,8 @@ module internal ProjectionBundle =
     val admissionInputs: ProjectionTrust -> StableKey -> string -> BundleImage -> AdmissionInputs
     val admissionIdentity: AdmissionInputs -> ContentHash
     val admit: AdmissionInputs -> Result<AdmittedBundle, BkiError>
+    val admittedIdentity: AdmittedBundle -> ContentHash option
+    val observeSections: string list -> VerifiedBundle -> unit
     val declarations: VerifiedBundle -> DeclarationContract list
     /// The package's member modules after target selection, as `<package>/<module>` keys.
     val modules: VerifiedBundle -> StableKey list

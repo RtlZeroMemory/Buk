@@ -76,7 +76,9 @@ type AdmittedBundle =
           ConformanceIndex: ConformanceIndexEntry list
           PublicComparisons: ProjectionIndexVerify.PublicConformanceComparisons
           PublicCapsuleFacts: Lazy<ProjectionGenericVerify.PublicCapsuleFacts>
-          AdmissionSections: string list }
+          AdmissionSections: string list
+          // admissionIdentity of the inputs admit read; None for a bundle verified outside admit.
+          Identity: ContentHash option }
 
 // One consumer's handle on an admission. Loaded is this consumer's own record of the sections
 // it observed; it is never shared with another consumer of the same admission.
@@ -986,7 +988,8 @@ module internal ProjectionBundle =
                                                                         fixedArrays
                                                                         conformances)
                                                               AdmissionSections =
-                                                                parsed.Loaded |> Seq.sort |> Seq.toList }
+                                                                parsed.Loaded |> Seq.sort |> Seq.toList
+                                                              Identity = None }
                                                           Loaded = parsed.Loaded })))))))
 
     /// The immutable admission behind a consumer handle.
@@ -1029,7 +1032,20 @@ module internal ProjectionBundle =
         openImage inputs.Image
         |> Result.bind (authenticate inputs.Trust inputs.Package inputs.Cohort)
         |> Result.bind verify
-        |> Result.map admission
+        |> Result.map (fun verified ->
+            { admission verified with
+                Identity = Some(admissionIdentity inputs) })
+
+    /// The admission identity of an admission made by admit (None for one verified outside it).
+    let admittedIdentity (admitted: AdmittedBundle) = admitted.Identity
+
+    /// Records in a consumer handle the sections another handle of the same admission observed,
+    /// so a consumer that reuses that handle's per-bundle facts observes exactly what computing
+    /// them would have. Only names of existing directory entries are recorded.
+    let observeSections (names: string list) (verified: VerifiedBundle) =
+        for name in names do
+            if verified.Admitted.Directory.Entries.ContainsKey name then
+                verified.Loaded.Add name |> ignore
 
     let declarations (verified: VerifiedBundle) = verified.Admitted.Declarations
     let modules (verified: VerifiedBundle) = verified.Admitted.Modules
@@ -1221,22 +1237,20 @@ module internal ProjectionBundle =
                 else
                     decodeTarget hash bytes)
             |> Result.bind (fun overlay ->
-                let realizedArrays =
-                    realizedFixedArrayKeys
-                        verified.Admitted.Declarations
-                        verified.Admitted.TypeApplications
-                        verified.Admitted.FixedArrays
+                if overlay.Triple <> triple then
+                    Error(WrongTarget $"BKI501 target overlay is for '{overlay.Triple}'")
+                else
+                    // Realization and the ABI type keys only check the overlay of this triple.
+                    let realizedArrays =
+                        realizedFixedArrayKeys
+                            verified.Admitted.Declarations
+                            verified.Admitted.TypeApplications
+                            verified.Admitted.FixedArrays
 
-                let targetTypes =
                     tryPublicAbiTypeKeys
                         verified.Admitted.Declarations
                         verified.Admitted.TypeApplications
                         verified.Admitted.FixedArrays
-
-                if overlay.Triple <> triple then
-                    Error(WrongTarget $"BKI501 target overlay is for '{overlay.Triple}'")
-                else
-                    targetTypes
                     |> Result.bind (fun targetTypes ->
                         if overlay.Layouts |> List.map fst |> Set.ofList <> targetTypes then
                             Error(

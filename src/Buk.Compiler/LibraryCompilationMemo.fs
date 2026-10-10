@@ -21,6 +21,9 @@
 // name admission identities that depend on the producing process's trust.
 // Executable reuse additionally requires an enabled attached store and exact physical policy;
 // NativeBuild prepares current consumer imports and retains ordinary lazy semantic inspection.
+// Its role `import-facts` retains the per-bundle import facts (SourceFreeCompilationHost.BundleImportFacts)
+// of exact admissions for later consumers in this process. Products and import facts are separate
+// tables of the one SingleFlightLru mechanism under the memo's capacity and bypass policy.
 namespace Buk.Compiler
 
 open System
@@ -60,24 +63,15 @@ module internal LibraryCompilationMemo =
                 Shares: WorkAttributionShare list
             }
 
-    // One key's compilation gate and retained artifact. Users counts callers between
-    // enter and leave; an unfilled slot is removed from the table by its last user, and
-    // a filled slot stays until LRU eviction. All mutable fields change under the memo lock.
-    type Slot =
-        { Key: ContentHash
-          Gate: SemaphoreSlim
-          mutable Artifact: LibraryArtifact option
-          mutable Recency: LinkedListNode<Slot> option
-          mutable Users: int }
-
-    /// A bounded LRU of retained compilations; Capacity 0 disables retention and gating.
-    /// Store is the persistent tier a host attached, resolved on first use.
+    /// Bounded LRU tables of retained compilations and per-bundle import facts; Capacity 0
+    /// disables retention and gating. Store is the persistent tier a host attached, resolved on
+    /// first use.
     type LibraryMemo =
         private
             { Capacity: int
               Lock: obj
-              Slots: Dictionary<ContentHash, Slot>
-              Recency: LinkedList<Slot>
+              Products: SingleFlightLru.Table<LibraryArtifact>
+              Facts: SingleFlightLru.Table<SourceFreeCompilationHost.BundleImportFacts>
               Admissions: ImportAdmission.Cache
               Wires: SourceFreeDependencies.WireMemo
               mutable Store: Lazy<LibraryArtifactStore.Configuration> option }
@@ -88,8 +82,8 @@ module internal LibraryCompilationMemo =
 
         { Capacity = capacity
           Lock = obj ()
-          Slots = Dictionary<ContentHash, Slot>()
-          Recency = LinkedList<Slot>()
+          Products = SingleFlightLru.create capacity
+          Facts = SingleFlightLru.create capacity
           Admissions = ImportAdmission.createCache capacity (int64 QueryLimits.defaults.MaxImportedBytes)
           Wires = SourceFreeDependencies.createWireMemo (int64 QueryLimits.defaults.MaxImportedBytes) 32768 1048576
           Store = None }
@@ -222,58 +216,6 @@ module internal LibraryCompilationMemo =
           Work = work
           Shares = shares }
 
-    let private enter memo key =
-        lock memo.Lock (fun () ->
-            let slot =
-                match memo.Slots.TryGetValue key with
-                | true, slot -> slot
-                | false, _ ->
-                    let slot =
-                        { Key = key
-                          Gate = new SemaphoreSlim(1, 1)
-                          Artifact = None
-                          Recency = None
-                          Users = 0 }
-
-                    memo.Slots.Add(key, slot)
-                    slot
-
-            slot.Users <- slot.Users + 1
-            slot)
-
-    let private leave memo slot =
-        lock memo.Lock (fun () ->
-            slot.Users <- slot.Users - 1
-
-            if slot.Users = 0 && slot.Artifact.IsNone then
-                memo.Slots.Remove slot.Key |> ignore)
-
-    // A hit refreshes recency. Reading under the memo lock orders it with eviction.
-    let private touch memo slot =
-        lock memo.Lock (fun () ->
-            match slot.Artifact, slot.Recency with
-            | Some artifact, Some node ->
-                memo.Recency.Remove node
-                memo.Recency.AddFirst node
-                Some artifact
-            | _ -> None)
-
-    // Publication inserts the newest entry first and evicts from the tail. An evicted slot
-    // with active users stays in the table unfilled; its last user removes it on leave.
-    let private publish memo slot artifact =
-        lock memo.Lock (fun () ->
-            slot.Artifact <- Some artifact
-            slot.Recency <- Some(memo.Recency.AddFirst slot)
-
-            while memo.Recency.Count > memo.Capacity do
-                let evicted = memo.Recency.Last.Value
-                memo.Recency.RemoveLast()
-                evicted.Artifact <- None
-                evicted.Recency <- None
-
-                if evicted.Users = 0 then
-                    memo.Slots.Remove evicted.Key |> ignore)
-
     // The persistent tier for this request: none without an attached store or in an aggregate
     // session, otherwise the host's resolved configuration.
     let private storeFor memo (work: CompilationWork) =
@@ -302,12 +244,14 @@ module internal LibraryCompilationMemo =
              else
                  Some memo.Admissions)
 
-    /// Stable wire reuse follows the host's existing retention/diagnostic policy.
-    let wireMemo memo =
+    /// Stable wire and per-bundle import-fact reuse follow the host's existing
+    /// retention/diagnostic policy.
+    let importReuse memo : SourceFreeCompilationHost.ImportReuse =
         if memo.Capacity = 0 || diagnosticVerification () then
-            None
+            SourceFreeCompilationHost.noImportReuse
         else
-            Some memo.Wires
+            { Wires = Some memo.Wires
+              Facts = Some memo.Facts }
 
     // Compiles under a work capture and publishes the verified product to the store, if any.
     // A publication failure is recorded and never fails the build that produced the product.
@@ -458,28 +402,18 @@ module internal LibraryCompilationMemo =
                 fun () -> produce memo work role owner key admitStored runQuery prepare compile
             )
         else
-            let slot = enter memo key
-
-            try
-                work.Queries.Measure((telemetry role "cache-wait"), fun () -> slot.Gate.Wait work.Cancellation)
-
-                try
-                    match touch memo slot with
-                    | Some artifact ->
-                        work.Queries.Measure((telemetry role "cache-hit"), fun () -> serve work runQuery artifact)
-                    | None ->
-                        work.Queries.Measure(
-                            (telemetry role "cache-miss"),
-                            fun () ->
-                                produce memo work role owner key admitStored runQuery prepare compile
-                                |> Result.map (fun artifact ->
-                                    publish memo slot artifact
-                                    artifact)
-                        )
-                finally
-                    slot.Gate.Release() |> ignore
-            finally
-                leave memo slot
+            SingleFlightLru.obtain
+                memo.Products
+                work.Cancellation
+                (fun wait -> work.Queries.Measure((telemetry role "cache-wait"), wait))
+                key
+                (fun artifact ->
+                    work.Queries.Measure((telemetry role "cache-hit"), fun () -> serve work runQuery artifact))
+                (fun () ->
+                    work.Queries.Measure(
+                        (telemetry role "cache-miss"),
+                        fun () -> produce memo work role owner key admitStored runQuery prepare compile
+                    ))
 
     /// Library admission remains the ordinary reseal/verify route. Owner is the compiled
     /// (package, target) that an aggregate session's work attribution charges.
@@ -568,5 +502,4 @@ module internal LibraryCompilationMemo =
             | _ -> invalidOp "executable memo returned a library receipt")
 
     /// Number of retained artifacts, for bounded-retention checks.
-    let count memo =
-        lock memo.Lock (fun () -> memo.Recency.Count)
+    let count memo = SingleFlightLru.count memo.Products

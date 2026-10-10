@@ -4,7 +4,10 @@
 // Builds a pinned sample of 30 corpus cases and bsum, Rift and Weave twice in one process through
 // one private library memo and compares, for both builds, the root's selected imported declarations
 // and loaded generic capsules, every published `.bki` payload, object and executable, and a failing
-// case's rendered diagnostics with the golden `tests/fixtures/perf-parity/t2-1.json`.
+// case's rendered diagnostics with the golden `tests/fixtures/perf-parity/t2-1.json`. Drives the
+// import-facts role directly: warm hits and replayed observations, concurrent consumers with different
+// demands, key sensitivity, failures and cancellations that retain nothing, the single-flight table's
+// bounds, the capacity/diagnostic bypass, and a build served from the role.
 // Why and how:
 // Sharing per-bundle import facts across the compiles of a process must not change a byte (plan
 // section 5, ruling R7). The golden was captured at the parent commit with this same test:
@@ -22,6 +25,7 @@ open System.Text.Json
 open System.Threading
 open Buk.Base
 open Buk.Compiler
+open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
@@ -114,6 +118,62 @@ module internal ImportFactsParity =
         Assert.Equal<(string * string) array>(first, second)
         Array.append (selection memo case manifest) first
 
+module internal ImportFactsFixture =
+    let queries () =
+        QueryExecutor(QueryLimits.defaults, measure = true)
+
+    let calls (queries: QueryExecutor) name =
+        queries.PhaseRecords()
+        |> List.tryFind (fun phase -> phase.Name = name)
+        |> Option.map _.CallCount
+        |> Option.defaultValue 0L
+
+    let misses queries = calls queries "import-facts-miss"
+    let hits queries = calls queries "import-facts-hit"
+
+    let host () = Target.admittedHost () |> Helpers.get
+
+    let otherTarget () =
+        let host = host ()
+        Target.admittedTargets |> List.find (fun target -> target.Triple <> host.Triple)
+
+    /// The fixture bundle at path admitted under the test trust: one immutable admission.
+    let admit path =
+        Projection.readImage path
+        |> Result.bind (
+            Projection.admissionInputs ProjectionFixture.verifier ProjectionFixture.package ProjectionFixture.cohort
+            >> Projection.admit
+        )
+        |> Helpers.get
+
+    /// A fresh consumer of the admission with its own handle and catalog.
+    let consumer admitted =
+        SourceFreeDependencies.rehydrateSourceFreeDependency
+            (SemanticContext.create ())
+            ProjectionFixture.cohort
+            (Projection.consume admitted)
+
+    let overlay facts cancellation queries target dependency =
+        SourceFreeCompilationHost.dependencyOverlay facts cancellation queries target ([], dependency)
+
+    let sections (dependency: SourceFreeDependency) =
+        Service.dependencyLoadedSections dependency
+
+    let table () : SingleFlightLru.Table<SourceFreeCompilationHost.BundleImportFacts> = SingleFlightLru.create 4
+
+    // The fixture with different tooling text: different image bytes that still admit.
+    let emitVariant path =
+        let input = ProjectionFixture.input ()
+
+        Projection.emit
+            ProjectionFixture.trust
+            path
+            { input with
+                Tooling =
+                    Some(Projection.toolingCompanion [ ProjectionFixture.cell, "export struct Cell { Value: i32; } " ]) }
+        |> Helpers.get
+        |> ignore
+
 [<Trait("Slice", "projection")>]
 [<Trait("Category", "ImportFacts")>]
 type ImportFactsTests() =
@@ -186,3 +246,352 @@ type ImportFactsTests() =
 
         ImportFactsParity.twice ImportFactsParity.memo.Value package root manifest
         |> ImportFactsParity.check package
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a warm import-facts hit returns the computed overlay and replays its observations``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let target = ImportFactsFixture.host ()
+            Assert.True((Projection.admittedIdentity admitted).IsSome)
+
+            // The per-compile route: no role.
+            let plain = ImportFactsFixture.consumer admitted
+
+            let expected =
+                ImportFactsFixture.overlay None CancellationToken.None (ImportFactsFixture.queries ()) target plain
+                |> Helpers.get
+
+            let table = ImportFactsFixture.table ()
+
+            let run () =
+                let queries = ImportFactsFixture.queries ()
+                let dependency = ImportFactsFixture.consumer admitted
+
+                let overlay =
+                    ImportFactsFixture.overlay (Some table) CancellationToken.None queries target dependency
+                    |> Helpers.get
+
+                overlay, dependency, queries
+
+            let cold, coldDependency, coldQueries = run ()
+            let warm, warmDependency, warmQueries = run ()
+            Assert.Equal(1L, ImportFactsFixture.misses coldQueries)
+            Assert.Equal(0L, ImportFactsFixture.hits coldQueries)
+            Assert.Equal(0L, ImportFactsFixture.misses warmQueries)
+            Assert.Equal(1L, ImportFactsFixture.hits warmQueries)
+            Assert.Equal(expected, cold)
+            Assert.Equal(expected, warm)
+            Assert.Equal(1, SingleFlightLru.count table)
+
+            // Each consumer observes exactly the sections the per-compile route observes.
+            Assert.Equal<string list>(ImportFactsFixture.sections plain, ImportFactsFixture.sections coldDependency)
+            Assert.Equal<string list>(ImportFactsFixture.sections plain, ImportFactsFixture.sections warmDependency)
+
+            Assert.Contains(
+                ImportFactsFixture.sections plain,
+                fun name -> name.StartsWith("targets/", StringComparison.Ordinal)
+            )
+
+            // A bundle verified outside admit has no admission identity and never enters the role.
+            let verified =
+                Projection.openBundle path
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> Helpers.get
+
+            Assert.True((Projection.admittedIdentity (Projection.admission verified)).IsNone)
+            let queries = ImportFactsFixture.queries ()
+
+            let unadmitted =
+                SourceFreeDependencies.rehydrateSourceFreeDependency
+                    (SemanticContext.create ())
+                    ProjectionFixture.cohort
+                    verified
+
+            Assert.Equal(
+                expected,
+                ImportFactsFixture.overlay (Some table) CancellationToken.None queries target unadmitted
+                |> Helpers.get
+            )
+
+            Assert.Equal(0L, ImportFactsFixture.misses queries + ImportFactsFixture.hits queries))
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Concurrency")>]
+    member _.``concurrent consumers with different demands share one computation and keep their own selections``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let target = ImportFactsFixture.host ()
+
+            let selection required (names: string list) =
+                let names =
+                    { ImportedNameSelection.empty with
+                        MemberDemand =
+                            { ImportedNameSelection.empty.MemberDemand with
+                                Names = Set.ofList names } }
+
+                required, names
+
+            let demands =
+                [ selection [ ProjectionFixture.map ] []
+                  selection [ ProjectionFixture.cell ] [ "Next" ]
+                  selection [ ProjectionFixture.map; ProjectionFixture.cell ] [ "Next"; "Other" ] ]
+
+            let prepare reuse (required, names) =
+                let dependency = ImportFactsFixture.consumer admitted
+                let queries = ImportFactsFixture.queries ()
+
+                let prepared =
+                    SourceFreeCompilationHost.prepareConsumerImports
+                        reuse
+                        CancellationToken.None
+                        queries
+                        target
+                        ([ required, dependency ], names)
+                    |> Helpers.get
+
+                let wires =
+                    { prepared.Compilation with
+                        GenericAuthorities = [] }
+
+                (prepared.TargetOverlay, wires, ImportFactsFixture.sections dependency), queries
+
+            let expected =
+                demands |> List.map (prepare SourceFreeCompilationHost.noImportReuse >> fst)
+
+            let reuse =
+                { SourceFreeCompilationHost.noImportReuse with
+                    Facts = Some(ImportFactsFixture.table ()) }
+
+            let concurrent =
+                [| for _ in 1..4 do
+                       for index, demand in List.indexed demands -> index, demand |]
+                |> Array.map (fun (index, demand) -> Tasks.Task.Run(fun () -> index, prepare reuse demand))
+                |> Tasks.Task.WhenAll
+                |> fun pending -> pending.GetAwaiter().GetResult()
+
+            for index, (actual, _) in concurrent do
+                Assert.Equal(expected[index], actual)
+
+            // Different demands select differently, from one shared computation.
+            Assert.NotEqual(expected[0], expected[1])
+
+            Assert.Equal(
+                1L,
+                concurrent
+                |> Array.sumBy (fun (_, (_, queries)) -> ImportFactsFixture.misses queries)
+            )
+
+            Assert.Equal(
+                int64 concurrent.Length - 1L,
+                concurrent
+                |> Array.sumBy (fun (_, (_, queries)) -> ImportFactsFixture.hits queries)
+            ))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``import-facts keys bind the admitted bytes, compiler, triple and cohort``() =
+        ProjectionFixture.withBundle (fun root path ->
+            let admitted = ImportFactsFixture.admit path
+            let identity = Projection.admittedIdentity admitted |> Option.get
+            let triple = (ImportFactsFixture.host ()).Triple
+            let other = (ImportFactsFixture.otherTarget ()).Triple
+            let key = SourceFreeCompilationHost.importFactsKey
+            let compiler = "compiler-a"
+            let reference = key compiler identity triple ProjectionFixture.cohort
+            Assert.Equal(reference, key compiler identity triple ProjectionFixture.cohort)
+            Assert.NotEqual(reference, key "compiler-b" identity triple ProjectionFixture.cohort)
+            Assert.NotEqual(reference, key compiler identity other ProjectionFixture.cohort)
+            Assert.NotEqual(reference, key compiler identity triple (ProjectionFixture.cohort + "x"))
+
+            // A changed bundle byte is another admission identity, so it misses and computes.
+            let variantPath = Path.Combine(root, "variant.bki")
+            ImportFactsFixture.emitVariant variantPath
+            let variant = ImportFactsFixture.admit variantPath
+            let variantIdentity = Projection.admittedIdentity variant |> Option.get
+            Assert.NotEqual(identity, variantIdentity)
+            Assert.NotEqual(reference, key compiler variantIdentity triple ProjectionFixture.cohort)
+
+            let table = ImportFactsFixture.table ()
+            let target = ImportFactsFixture.host ()
+
+            let run admitted =
+                let queries = ImportFactsFixture.queries ()
+
+                ImportFactsFixture.overlay
+                    (Some table)
+                    CancellationToken.None
+                    queries
+                    target
+                    (ImportFactsFixture.consumer admitted)
+                |> Helpers.get
+                |> ignore
+
+                ImportFactsFixture.misses queries
+
+            Assert.Equal(1L, run admitted)
+            Assert.Equal(1L, run variant)
+            Assert.Equal(0L, run admitted)
+            Assert.Equal(2, SingleFlightLru.count table))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``failed and cancelled import-facts computations are never retained``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let table = ImportFactsFixture.table ()
+
+            // The bundle carries only the host target: another admitted triple fails BKI501.
+            let other = ImportFactsFixture.otherTarget ()
+
+            for _ in 1..2 do
+                let queries = ImportFactsFixture.queries ()
+                let dependency = ImportFactsFixture.consumer admitted
+
+                match ImportFactsFixture.overlay (Some table) CancellationToken.None queries other dependency with
+                | Error(WrongTarget message) -> Assert.Contains("BKI501", message)
+                | outcome -> failwithf "unexpected overlay %A" outcome
+
+                Assert.Equal(1L, ImportFactsFixture.misses queries)
+                Assert.Equal(0, SingleFlightLru.count table)
+                // A failure still records what it read, like the per-compile route.
+                Assert.Contains(
+                    ImportFactsFixture.sections dependency,
+                    fun name -> name.StartsWith("targets/", StringComparison.Ordinal)
+                )
+
+            // A cancelled request computes and retains nothing; the next request computes.
+            use cancelled = new CancellationTokenSource()
+            cancelled.Cancel()
+            let target = ImportFactsFixture.host ()
+
+            Assert.ThrowsAny<OperationCanceledException>(fun () ->
+                ImportFactsFixture.overlay
+                    (Some table)
+                    cancelled.Token
+                    (ImportFactsFixture.queries ())
+                    target
+                    (ImportFactsFixture.consumer admitted)
+                |> ignore)
+            |> ignore
+
+            Assert.Equal(0, SingleFlightLru.count table)
+            let queries = ImportFactsFixture.queries ()
+
+            ImportFactsFixture.overlay
+                (Some table)
+                CancellationToken.None
+                queries
+                target
+                (ImportFactsFixture.consumer admitted)
+            |> Helpers.get
+            |> ignore
+
+            Assert.Equal(1L, ImportFactsFixture.misses queries)
+            Assert.Equal(1, SingleFlightLru.count table))
+
+    [<Fact; Trait("Category", "Query"); Trait("Category", "Concurrency")>]
+    member _.``the single-flight table computes once, retains only successes and stays bounded``() =
+        let table: SingleFlightLru.Table<int> = SingleFlightLru.create 2
+        let key name = ContentHash.ofString name
+        let computed = ref 0
+        use started = new ManualResetEventSlim(false)
+        use release = new ManualResetEventSlim(false)
+
+        let obtain name compute =
+            SingleFlightLru.obtain table CancellationToken.None (fun wait -> wait ()) (key name) Ok compute
+
+        let slow () =
+            Interlocked.Increment computed |> ignore
+            started.Set()
+            release.Wait()
+            Ok 7
+
+        let first = Tasks.Task.Run(fun () -> obtain "a" slow)
+        started.Wait()
+
+        let waiters =
+            [| for _ in 1..3 ->
+                   Tasks.Task.Run(fun () ->
+                       obtain "a" (fun () ->
+                           Interlocked.Increment computed |> ignore
+                           Ok 8)) |]
+
+        release.Set()
+        Assert.Equal(Ok 7, first.Result)
+
+        for waiter in waiters do
+            Assert.Equal(Ok 7, waiter.Result)
+
+        Assert.Equal(1, computed.Value)
+
+        // An error, an exception and a cancelled wait publish nothing; a retry computes.
+        Assert.Equal(Error "no", obtain "b" (fun () -> Error "no"))
+
+        Assert.Throws<InvalidOperationException>(fun () -> obtain "b" (fun () -> invalidOp "thrown") |> ignore)
+        |> ignore
+
+        use cancelled = new CancellationTokenSource()
+        cancelled.Cancel()
+
+        Assert.ThrowsAny<OperationCanceledException>(fun () ->
+            SingleFlightLru.obtain table cancelled.Token (fun wait -> wait ()) (key "b") Ok (fun () -> Ok 1)
+            |> ignore)
+        |> ignore
+
+        Assert.Equal(1, SingleFlightLru.count table)
+        Assert.Equal(Ok 2, obtain "b" (fun () -> Ok 2))
+        Assert.Equal(Ok 2, obtain "b" (fun () -> Ok 3))
+
+        // Capacity 2: a third value evicts the least recently used one.
+        Assert.Equal(Ok 4, obtain "c" (fun () -> Ok 4))
+        Assert.Equal(2, SingleFlightLru.count table)
+        Assert.Equal(Ok 5, obtain "a" (fun () -> Ok 5))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``capacity zero and diagnostic verification bypass the import-facts role``() =
+        Assert.True((LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0)).Facts.IsNone)
+
+        let reuse = LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 2)
+
+        if Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1" then
+            Assert.True(reuse.Facts.IsNone)
+            Assert.True(reuse.Wires.IsNone)
+        else
+            Assert.True(reuse.Facts.IsSome)
+            Assert.True(reuse.Wires.IsSome)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a build serves dependency overlays from the role once they were computed``() =
+        let path = "run/memory-safety/take-inline-view-beside-view.buk"
+        let casePath = Path.Combine(Corpus.directory (), path)
+
+        let case =
+            Text.admit (SourceFileId.create 1) (File.ReadAllBytes(Corpus.headerFile casePath))
+            |> Helpers.get
+            |> Text.content
+            |> Corpus.parse
+            |> Helpers.get
+
+        Helpers.withArtifactRoot "import-facts-build" (fun root ->
+            let manifest = Corpus.writePackage root casePath case
+            let memo = LibraryCompilationMemo.create LibraryCompilationMemo.defaultCapacity
+
+            let build output =
+                NativeBuild.buildWithSessionMeasured
+                    memo
+                    { Inspect = false }
+                    (ImportFactsParity.session manifest)
+                    true
+                    (Path.Combine(root, output))
+                    true
+                |> Helpers.get
+                |> snd
+
+            let cold = build "cold"
+            let warm = build "warm"
+            Assert.True(ImportFactsFixture.misses cold >= 1L)
+            Assert.Equal(0L, ImportFactsFixture.misses warm)
+            Assert.True(ImportFactsFixture.hits warm >= 1L))
