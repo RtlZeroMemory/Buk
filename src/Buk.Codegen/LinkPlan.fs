@@ -27,7 +27,8 @@ type LinkPlan =
       SystemLibraryPaths: string list
       SystemLibraryHashes: ContentHash list
       SdkLibraries: ResolvedSdkLibrary list
-      Arguments: string list }
+      Arguments: string list
+      Closed: bool }
 
 type VerifiedLinkPlan = private VerifiedLinkPlan of LinkPlan
 
@@ -38,6 +39,30 @@ module LinkPlan =
             [ "-lm" ]
         else
             []
+
+    // The canonical head of a plan's arguments (the linker's own options, the output and the
+    // objects) and whether that plan is closed. The msvc head links with /nodefaultlib, so its
+    // linker reads only explicit, identified arguments (objects, native inputs, SDK and system
+    // libraries); a clang driver plan (Linux) also reads the driver's implicit inputs (its linker,
+    // C runtime objects and libc scripts), which no lease observes. Closedness is decided here,
+    // where the head is built, and recorded in the plan (PERF-PRODUCTS-001 R54).
+    let private canonicalHead (target: TargetIdentity) outputPath (objectPaths: string list) =
+        if target.Triple = "x86_64-pc-windows-msvc" then
+            [ "/nologo"
+              "/Brepro"
+              "/nodefaultlib"
+              "/machine:x64"
+              "/subsystem:console"
+              "/entry:mainCRTStartup"
+              $"/out:{AbsolutePath.normalize outputPath}"
+              yield! objectPaths |> List.map AbsolutePath.normalize ],
+            true
+        else
+            [ "-no-pie"
+              "-o"
+              AbsolutePath.normalize outputPath
+              yield! objectPaths |> List.map AbsolutePath.normalize ],
+            false
 
     let canonicalRuntimePlan (runtime: RuntimePackagePlan) =
         runtime.Payloads
@@ -182,24 +207,8 @@ module LinkPlan =
         |> Result.bind (fun runtime ->
             nativeArguments resolved target nativeInputs nativeOrder
             |> Result.map (fun nativeArguments ->
-                let arguments =
-                    (if target.Triple = "x86_64-pc-windows-msvc" then
-                         [ "/nologo"
-                           "/Brepro"
-                           "/nodefaultlib"
-                           "/machine:x64"
-                           "/subsystem:console"
-                           "/entry:mainCRTStartup"
-                           $"/out:{AbsolutePath.normalize outputPath}"
-                           yield! objectPaths |> List.map AbsolutePath.normalize ]
-                     else
-                         [ "-no-pie"
-                           "-o"
-                           AbsolutePath.normalize outputPath
-                           yield! objectPaths |> List.map AbsolutePath.normalize ])
-                    @ nativeArguments
-                    @ systemLibraries
-                    @ mathArguments target
+                let head, closed = canonicalHead target outputPath objectPaths
+                let arguments = head @ nativeArguments @ systemLibraries @ mathArguments target
 
                 let fullLinkerPath = AbsolutePath.normalize linkerPath
 
@@ -219,7 +228,8 @@ module LinkPlan =
                   SystemLibraryPaths = systemLibraries
                   SystemLibraryHashes = resolved.SystemLibraryHashes
                   SdkLibraries = resolved.SdkLibraries
-                  Arguments = arguments }))
+                  Arguments = arguments
+                  Closed = closed }))
 
     let createManyWithNative
         (identity: string -> ContentHash)
@@ -275,23 +285,8 @@ module LinkPlan =
         let expectedArguments =
             nativeArguments resolved plan.Target plan.NativeInputs plan.NativeOrder
             |> Result.map (fun nativeArguments ->
-                (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
-                     [ "/nologo"
-                       "/Brepro"
-                       "/nodefaultlib"
-                       "/machine:x64"
-                       "/subsystem:console"
-                       "/entry:mainCRTStartup"
-                       $"/out:{AbsolutePath.normalize plan.OutputPath}"
-                       yield! plan.ObjectPaths |> List.map AbsolutePath.normalize ]
-                 else
-                     [ "-no-pie"
-                       "-o"
-                       AbsolutePath.normalize plan.OutputPath
-                       yield! plan.ObjectPaths |> List.map AbsolutePath.normalize ])
-                @ nativeArguments
-                @ plan.SystemLibraryPaths
-                @ mathArguments plan.Target)
+                let head, closed = canonicalHead plan.Target plan.OutputPath plan.ObjectPaths
+                head @ nativeArguments @ plan.SystemLibraryPaths @ mathArguments plan.Target, closed)
 
         if not (Target.isAdmitted plan.Target) then
             Error "LNK001 unsupported target"
@@ -319,7 +314,7 @@ module LinkPlan =
             Error "LNK012 linker identity changed"
         elif plan.ObjectPaths.IsEmpty || plan.ObjectPaths |> List.exists (File.Exists >> not) then
             Error "LNK005 object file does not exist"
-        elif expectedArguments <> Ok plan.Arguments then
+        elif expectedArguments <> Ok(plan.Arguments, plan.Closed) then
             Error "LNK006 link plan differs from the canonical plan"
         elif
             plan.NativeInputs
@@ -397,12 +392,8 @@ module LinkPlan =
         | Some identity -> Abi.toolchainIdentity (ContentHash.value identity) = expected
         | None -> false
 
-    // A closed plan names every file its linker reads as an explicit argument whose identity the
-    // plan holds: the msvc plan links with /nodefaultlib, explicit objects, native inputs, SDK
-    // and system libraries only. A clang driver plan (Linux) also reads the driver's implicit
-    // inputs (its linker, C runtime objects and libc scripts), which no lease observes.
-    let closed (plan: LinkPlan) =
-        plan.Target.Triple = "x86_64-pc-windows-msvc"
-        && plan.Arguments |> List.contains "/nodefaultlib"
+    // The closedness the plan's builder recorded with its canonical head (verification refuses a
+    // plan whose recorded closedness differs from its head's).
+    let closed (plan: LinkPlan) = plan.Closed
 
     let value (VerifiedLinkPlan plan) = plan

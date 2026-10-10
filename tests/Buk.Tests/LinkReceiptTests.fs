@@ -24,6 +24,7 @@ open System.Threading.Tasks
 open Buk.Base
 open Buk.Codegen
 open Buk.Compiler
+open Buk.Project
 open Buk.Semantics
 open Xunit
 
@@ -250,7 +251,8 @@ module private LinkReceiptUnits =
           SystemLibraryPaths = []
           SystemLibraryHashes = []
           SdkLibraries = []
-          Arguments = arguments }
+          Arguments = arguments
+          Closed = true }
 
     // The lease reader at plan time: every recorded file still has its recorded identity.
     let recorded path =
@@ -518,14 +520,32 @@ type LinkReceiptTests() =
             Assert.DoesNotContain("link-store", text)
             Assert.DoesNotContain("link-execute", text)
 
+    // PERF-PRODUCTS-001 R54: closedness is the fact the plan builder records with the canonical
+    // head (msvc /nodefaultlib), never a scan of the arguments.
     [<Fact>]
-    member _.``only the msvc plan with nodefaultlib is a closed plan``() =
-        let closed triple arguments =
-            LinkPlan.closed (LinkReceiptUnits.plan triple arguments)
+    member _.``the plan builder records closedness with its canonical head``() =
+        let built triple =
+            LinkPlan.createManyWithNative
+                LinkReceiptUnits.hash
+                { SystemLibraryPaths = []
+                  SystemLibraryHashes = []
+                  SdkLibraries = [] }
+                (Target.resolve triple |> Helpers.get)
+                (LinkReceiptUnits.file "linker")
+                [ LinkReceiptUnits.file "app.obj" ]
+                (LinkReceiptUnits.file "app")
+                []
+                []
+                { Payloads = [] }
+            |> Helpers.get
 
-        Assert.True(closed "x86_64-pc-windows-msvc" [ "/nodefaultlib"; "/out:app.exe" ])
-        Assert.False(closed "x86_64-pc-windows-msvc" [ "/out:app.exe" ])
-        Assert.False(closed "x86_64-unknown-linux-gnu" [ "/nodefaultlib"; "-o"; "app" ])
+        let msvc = built "x86_64-pc-windows-msvc"
+        let linux = built "x86_64-unknown-linux-gnu"
+        Assert.True(LinkPlan.closed msvc)
+        Assert.Contains("/nodefaultlib", msvc.Arguments)
+        Assert.False(LinkPlan.closed linux)
+        // The recorded fact decides, whatever the arguments say.
+        Assert.False(LinkPlan.closed { msvc with Closed = false })
 
     [<Fact>]
     member _.``each current identity and the linker environment change the receipt key on their own``() =

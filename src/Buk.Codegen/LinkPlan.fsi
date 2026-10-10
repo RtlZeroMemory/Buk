@@ -24,7 +24,10 @@ type LinkPlan =
       SystemLibraryPaths: string list
       SystemLibraryHashes: ContentHash list
       SdkLibraries: ResolvedSdkLibrary list
-      Arguments: string list }
+      Arguments: string list
+      /// True when every file the linker reads is an explicit, identified plan input (the msvc
+      /// plan's /nodefaultlib head); recorded by the plan's builder with its arguments.
+      Closed: bool }
 
 type VerifiedLinkPlan
 
@@ -60,7 +63,7 @@ module LinkPlan =
             Result<LinkPlan, string>
 
     val matchesToolchainIdentity: string -> LinkPlan -> bool
-    /// True when every file the linker reads is an explicit, identified plan input (the msvc
-    /// plan); only such a plan's completed link may be reused (decision XR1, ruling R17).
+    /// The plan's recorded closedness; only a closed plan's completed link may be reused
+    /// (decision XR1, PERF-PRODUCTS-001 R17 and R54).
     val closed: LinkPlan -> bool
     val value: VerifiedLinkPlan -> LinkPlan
