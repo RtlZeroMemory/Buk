@@ -298,4 +298,3 @@ lookups), with the full-tree numbers of section 6 as the starting point.
 
   R32: chained 4,000 takes more than 5 s, so no chained 4,000 corpus case is
   added. The remaining chained cost is carried to PERF-VERIFY-001 T3.12 (R33).
-
