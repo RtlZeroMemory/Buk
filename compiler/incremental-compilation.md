@@ -212,6 +212,34 @@ store below. The process creates its one signer lazily (PERF-PRODUCTS-001
 T2.2), on the first seal, reseal or admission of a bundle it signs; a process
 whose requests seal nothing never generates the key.
 
+The library memo's role `import-facts` (PERF-PRODUCTS-001 T2.1) retains the
+per-bundle import facts of exact admissions: for one admission and one target
+triple, the verified target overlay (the triple's target section decoded and
+checked against fixed-array realization, the public ABI type keys, the pointer
+width and the async ABI set of every projected and capsule-private suspending
+function) and the bundle sections that computation read. The key binds the
+admission identity, the compiler build, the triple and the expected cohort, the
+only inputs the computation reads; a miss computes on a fresh handle of the
+shared admission, and hit and miss both replay its observation into the
+consumer's own observation set, so a consumer observes exactly what it would
+have computed. The observation is opaque and carries the admission identity;
+replay accepts it only into a handle of the same admission. The target admission check, authority, grants, the merge of the
+root's dependency overlays, catalog rehydration and preparation, declaration
+preparation, the generic inventory and the wire receipt stay per compile, in
+their existing order. The products, import-facts and selection-index tables are separate
+instances of one single-flight LRU (`SingleFlightLru`) under the memo's entry
+limit: concurrent requests for one key compute once, only successes are
+published, and failures, exceptions and cancelled waits retain nothing.
+Capacity zero and diagnostic verification disable the role; a bundle verified
+outside admission has no admission identity and computes per compile, on the
+consumer's own handle.
+The role also retains each admission's selection indexes (templates, opaque
+representations, represented declarations, applications by key and template,
+members and cleanups by owner, fixed arrays), keyed by admission identity and
+compiler build, which every closure round of every consumer reads instead of
+rebuilding them. `bukc measure native` reports `import-facts-hit`, `-miss` and
+`-wait` and `import-index-hit`, `-miss` and `-wait` spans.
+
 The persistent package store (COMPILER-CACHE-001, decisions OD4 and PC1–PC5,
 extended by CP1) is implemented by the same `LibraryArtifactStore` owner.
 It is the second tier of the memo: an in-memory miss looks the

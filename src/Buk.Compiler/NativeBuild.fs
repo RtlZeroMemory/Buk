@@ -364,7 +364,8 @@ module internal NativeBuild =
                             "sf-import-prepare",
                             fun () ->
                                 prepareConsumerImports
-                                    (LibraryCompilationMemo.wireMemo libraries)
+                                    (LibraryCompilationMemo.importReuse libraries)
+                                    inspectionWork.Cancellation
                                     inspectionWork.Queries
                                     session.Snapshot.Target
                                     imports

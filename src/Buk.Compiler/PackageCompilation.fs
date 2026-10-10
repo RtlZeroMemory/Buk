@@ -852,7 +852,7 @@ module internal PackageCompilation =
         )
 
     let compileDependentLibrary
-        wireMemo
+        reuse
         work
         root
         authorities
@@ -874,7 +874,7 @@ module internal PackageCompilation =
                     "source-free-compile",
                     fun () ->
                         compileSourceFreeModules
-                            wireMemo
+                            reuse
                             work
                             snapshot.Manifest.Name
                             raw
@@ -1123,7 +1123,7 @@ module internal PackageCompilation =
                                 loadDependencyClosure dependencies
                                 |> Result.bind (
                                     compileDependentLibrary
-                                        (LibraryCompilationMemo.wireMemo memo)
+                                        (LibraryCompilationMemo.importReuse memo)
                                         work
                                         root
                                         authorities
@@ -1237,7 +1237,8 @@ module internal PackageCompilation =
                     )
                     |> Result.bind (fun imports ->
                         prepareConsumerImports
-                            (LibraryCompilationMemo.wireMemo libraries)
+                            (LibraryCompilationMemo.importReuse libraries)
+                            cancellation
                             queries
                             snapshot.Target
                             imports

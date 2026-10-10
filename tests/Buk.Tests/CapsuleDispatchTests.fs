@@ -1010,7 +1010,9 @@ type CapsuleDispatchTests() =
 
             let prepared =
                 SourceFreeCompilationHost.prepareConsumerImports
-                    memo
+                    { SourceFreeCompilationHost.noImportReuse with
+                        Wires = memo }
+                    System.Threading.CancellationToken.None
                     queries
                     target
                     (selected (dependencies |> List.map fst))
@@ -1105,7 +1107,9 @@ type CapsuleDispatchTests() =
 
         match
             SourceFreeCompilationHost.prepareConsumerImports
-                (Some memo)
+                { SourceFreeCompilationHost.noImportReuse with
+                    Wires = Some memo }
+                System.Threading.CancellationToken.None
                 rejectedQueries
                 other
                 (selected currentDependencies)

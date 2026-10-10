@@ -4,6 +4,8 @@
 // Source-free overlay, source binding and emission orchestration
 // Why and how:
 // Combines dependency facts before the ordinary binding/HIR/MIR/ABI/backend pipeline; target claims are checked before semantic compilation.
+// Each dependency's per-bundle target overlay is a BundleImportFacts value that LibraryCompilationMemo's role import-facts
+// shares across the compiles of a process (keyed by admission identity, compiler, triple and cohort); everything per root stays here.
 // Opt-in spans on this existing owner time each phase (sf-import-prepare, sf-parse, sf-bind, sf-hir-*, sf-mir-*,
 // sf-projection), ABI planning and LLVM emission for `bukc measure`; with measurement off they only call the phase. The planned CodegenUnit is part of the consumer compilation so dependent package emission can reuse it.
 namespace Buk.Compiler
@@ -55,95 +57,173 @@ module internal SourceFreeCompilationHost =
             dependency.AuthenticatedTypeKeys.Contains key
             && canonicalDisjointFunctionDeclaration dependency)
 
-    let dependencyOverlay target (_, dependency: SourceFreeDependency) =
+    /// The per-bundle import facts of one admission for one target triple and expected cohort:
+    /// the verified target overlay (the triple's target section, decoded and checked against
+    /// fixed-array realization, the public ABI type keys, the pointer width and the async ABI set of
+    /// every projected and capsule-private suspending function) and the bundle sections that
+    /// computation observed, bound to the admission identity. A function of the admitted bytes, the
+    /// triple and the cohort only: it holds no consumer handle, demand or request state.
+    type BundleImportFacts =
+        { Overlay: TargetOverlay
+          Observed: SectionObservation }
+
+    /// Process reuse that one consumer's import preparation may use, owned by LibraryCompilationMemo:
+    /// the demand-keyed wire closure and the per-bundle import facts and selection indexes (role
+    /// `import-facts`).
+    [<NoEquality; NoComparison>]
+    type ImportReuse =
+        { Wires: WireMemo option
+          Facts: SingleFlightLru.Table<BundleImportFacts> option
+          Indexes: SingleFlightLru.Table<BundleSelectionIndex> option }
+
+    /// Import preparation that reuses nothing across compiles.
+    let noImportReuse =
+        { Wires = None
+          Facts = None
+          Indexes = None }
+
+    /// Content key of one bundle's import facts: the admission identity (image bytes, trust,
+    /// package and admitted cohort), the compiler build, and the computation's two other inputs,
+    /// the consumer's target triple and expected cohort. Length-prefixed fields keep it unambiguous.
+    let importFactsKey (compiler: string) admission (triple: string) (cohort: string) =
+        let text = StringBuilder()
+
+        for field in [ "buk.import-facts.v1"; compiler; ContentHash.value admission; triple; cohort ] do
+            text.Append(field.Length).Append(':').Append(field).Append('\n') |> ignore
+
+        ContentHash.ofString (text.ToString())
+
+    // One bundle's target overlay for triple, read through handle. Every target section is loaded
+    // (a malformed section of another triple still fails), exactly one must match and loadTarget
+    // checks its layout coverage against the public ABI type keys; the pointer width and the async
+    // ABI coverage of the projected declarations and every generic capsule's private declarations
+    // are checked here.
+    let private bundleOverlay (triple: string) cohort handle =
+        Projection.targetHashes handle
+        |> List.map (fun hash -> Projection.loadTarget hash triple handle)
+        |> List.fold
+            (fun state candidate ->
+                match state, candidate with
+                | Error problem, _ -> Error problem
+                | Ok values, Ok value -> Ok(value :: values)
+                | Ok values, Error(WrongTarget _) -> Ok values
+                | Ok _, Error problem -> Error problem)
+            (Ok [])
+        |> Result.bind (function
+            | [ value ] -> Ok value
+            | [] -> Error(WrongTarget $"BKI501 no overlay for target '{triple}'")
+            | _ -> Error(VerificationFailed "BKI207 duplicate target triple"))
+        |> Result.bind (fun value ->
+            let projectedDeclarations = Projection.declarations handle
+
+            let projectedGenerics =
+                projectedDeclarations
+                |> List.choose _.GenericCapsule
+                |> List.distinct
+                |> List.map (fun hash ->
+                    Projection.loadGeneric hash cohort handle |> Result.map Projection.capsuleFacts)
+                |> List.fold
+                    (fun state candidate ->
+                        match state, candidate with
+                        | Ok values, Ok value -> Ok(value :: values)
+                        | Error problem, _
+                        | _, Error problem -> Error problem)
+                    (Ok [])
+
+            projectedGenerics
+            |> Result.bind (fun generics ->
+
+                let requiredAsyncAbis =
+                    Seq.append projectedDeclarations (generics |> Seq.collect _.PrivateDeclarations)
+                    |> Seq.choose (fun declaration ->
+                        match declaration.Shape, declaration.CodeSymbol with
+                        | FunctionDeclaration function', Some symbol when
+                            function'.ActualExecution = SuspendingContract
+                            ->
+                            Some symbol
+                        | _ -> None)
+                    |> Set.ofSeq
+
+                let asyncSymbols = value.AsyncAbis |> List.map fst
+
+                let asyncAnchors =
+                    value.AsyncAbiAnchors
+                    |> List.filter (_.StartsWith("__buk_async_abi_", StringComparison.Ordinal))
+
+                let nativeThreadAnchors =
+                    value.AsyncAbiAnchors
+                    |> List.filter (_.StartsWith("__buk_native_thread_abi_", StringComparison.Ordinal))
+
+                let invalidAsyncCoverage =
+                    Set.ofList asyncSymbols <> requiredAsyncAbis
+                    || (List.distinct asyncSymbols |> List.length) <> asyncSymbols.Length
+                    || asyncAnchors.Length <> 1
+                    || nativeThreadAnchors.Length > 1
+                    || asyncAnchors.Length + nativeThreadAnchors.Length <> value.AsyncAbiAnchors.Length
+
+                if value.PointerBits <> 64 then
+                    Error(VerificationFailed "BKI219 target pointer width disagrees with the admitted ABI")
+                elif invalidAsyncCoverage then
+                    Error(
+                        VerificationFailed
+                            "BKI220 target async ABI coverage differs from projected suspending functions"
+                    )
+                else
+                    Ok value))
+
+    // Computes the facts on a fresh handle of the shared admission, so Observed is exactly what
+    // this computation read; a failure carries its observations too.
+    let private bundleFacts triple cohort admitted =
+        let handle = Projection.consume admitted
+
+        match bundleOverlay triple cohort handle with
+        | Ok overlay ->
+            Ok
+                { Overlay = overlay
+                  Observed = Projection.observation handle }
+        | Error problem -> Error(problem, Projection.observation handle)
+
+    /// One dependency's verified target overlay for this consumer. The target admission check runs
+    /// per compile; the per-bundle facts come from the import-facts role when the dependency is an
+    /// admission made by admit, and the consumer's handle replays the sections their computation
+    /// observed. Otherwise they are computed on the consumer's own handle. Only a success is retained.
+    let dependencyOverlay
+        (facts: SingleFlightLru.Table<BundleImportFacts> option)
+        cancellation
+        (queries: QueryExecutor)
+        target
+        (_, dependency: SourceFreeDependency)
+        =
         if not (Target.isAdmitted target) then
             Error(WrongTarget $"BKI502 target '{target.Triple}' is not admitted")
         else
-            Projection.targetHashes dependency.Bundle
-            |> List.map (fun hash -> Projection.loadTarget hash target.Triple dependency.Bundle)
-            |> List.fold
-                (fun state candidate ->
-                    match state, candidate with
-                    | Error problem, _ -> Error problem
-                    | Ok values, Ok value -> Ok(value :: values)
-                    | Ok values, Error(WrongTarget _) -> Ok values
-                    | Ok _, Error problem -> Error problem)
-                (Ok [])
-            |> Result.bind (function
-                | [ value ] -> Ok value
-                | [] -> Error(WrongTarget $"BKI501 no overlay for target '{target.Triple}'")
-                | _ -> Error(VerificationFailed "BKI207 duplicate target triple"))
-            |> Result.bind (fun value ->
-                let projectedDeclarations = Projection.declarations dependency.Bundle
-                let projectedApplications = Projection.typeApplications dependency.Bundle
-                let projectedArrays = Projection.fixedArrays dependency.Bundle
+            let admitted = Projection.admission dependency.Bundle
 
-                let projectedGenerics =
-                    projectedDeclarations
-                    |> List.choose _.GenericCapsule
-                    |> List.distinct
-                    |> List.map (fun hash ->
-                        Projection.loadGeneric hash dependency.Cohort dependency.Bundle
-                        |> Result.map Projection.capsuleFacts)
-                    |> List.fold
-                        (fun state candidate ->
-                            match state, candidate with
-                            | Ok values, Ok value -> Ok(value :: values)
-                            | Error problem, _
-                            | _, Error problem -> Error problem)
-                        (Ok [])
+            match facts, Projection.admittedIdentity admitted with
+            | Some table, Some identity ->
+                let compute () =
+                    bundleFacts target.Triple dependency.Cohort admitted
 
-                projectedGenerics
-                |> Result.bind (fun generics ->
-                    Projection.tryPublicAbiTypeKeys projectedDeclarations projectedApplications projectedArrays
-                    |> Result.bind (fun requiredLayouts ->
+                match
+                    SingleFlightLru.obtain
+                        table
+                        cancellation
+                        (fun wait -> queries.Measure("import-facts-wait", wait))
+                        (importFactsKey CompilerBuildIdentity.value.Value identity target.Triple dependency.Cohort)
+                        (fun facts -> queries.Measure("import-facts-hit", fun () -> Ok facts))
+                        (fun () -> queries.Measure("import-facts-miss", compute))
+                with
+                | Ok facts ->
+                    Projection.replay facts.Observed dependency.Bundle
+                    Ok facts.Overlay
+                | Error(problem, observed) ->
+                    Projection.replay observed dependency.Bundle
+                    Error problem
+            | _ -> bundleOverlay target.Triple dependency.Cohort dependency.Bundle
 
-                        let requiredAsyncAbis =
-                            Seq.append projectedDeclarations (generics |> Seq.collect _.PrivateDeclarations)
-                            |> Seq.choose (fun declaration ->
-                                match declaration.Shape, declaration.CodeSymbol with
-                                | FunctionDeclaration function', Some symbol when
-                                    function'.ActualExecution = SuspendingContract
-                                    ->
-                                    Some symbol
-                                | _ -> None)
-                            |> Set.ofSeq
-
-                        let asyncSymbols = value.AsyncAbis |> List.map fst
-
-                        let asyncAnchors =
-                            value.AsyncAbiAnchors
-                            |> List.filter (_.StartsWith("__buk_async_abi_", StringComparison.Ordinal))
-
-                        let nativeThreadAnchors =
-                            value.AsyncAbiAnchors
-                            |> List.filter (_.StartsWith("__buk_native_thread_abi_", StringComparison.Ordinal))
-
-                        let invalidAsyncCoverage =
-                            Set.ofList asyncSymbols <> requiredAsyncAbis
-                            || (List.distinct asyncSymbols |> List.length) <> asyncSymbols.Length
-                            || asyncAnchors.Length <> 1
-                            || nativeThreadAnchors.Length > 1
-                            || asyncAnchors.Length + nativeThreadAnchors.Length <> value.AsyncAbiAnchors.Length
-
-                        if value.PointerBits <> 64 then
-                            Error(VerificationFailed "BKI219 target pointer width disagrees with the admitted ABI")
-                        elif value.Layouts |> List.map fst |> Set.ofList <> requiredLayouts then
-                            Error(
-                                VerificationFailed
-                                    "BKI218 target layout coverage differs from the public ABI type set"
-                            )
-                        elif invalidAsyncCoverage then
-                            Error(
-                                VerificationFailed
-                                    "BKI220 target async ABI coverage differs from projected suspending functions"
-                            )
-                        else
-                            Ok value)))
-
-    let combinedOverlay target dependencies =
+    let combinedOverlay facts cancellation queries target dependencies =
         dependencies
-        |> List.map (dependencyOverlay target)
+        |> List.map (dependencyOverlay facts cancellation queries target)
         |> List.fold
             (fun state value ->
                 state
@@ -195,11 +275,14 @@ module internal SourceFreeCompilationHost =
     /// closure, verified, combined and prepared into binding imports once. Builds and the semantic
     /// services (`bukc facts`) share this preparation and ConsumerBinding, so both resolve a
     /// package's names through one route.
-    let prepareConsumerImports wireMemo (queries: QueryExecutor) target (dependencies, names) =
+    let prepareConsumerImports (reuse: ImportReuse) cancellation (queries: QueryExecutor) target (dependencies, names) =
         let projectedApplications =
             dependencies |> List.collect (snd >> _.Bundle >> Projection.typeApplications)
 
-        queries.Measure("import-overlay", fun () -> combinedOverlay target dependencies)
+        queries.Measure(
+            "import-overlay",
+            fun () -> combinedOverlay reuse.Facts cancellation queries target dependencies
+        )
         |> Result.mapError DependencyFailure
         |> Result.bind (fun targetOverlay ->
             let requiredForDependency required dependency =
@@ -216,7 +299,13 @@ module internal SourceFreeCompilationHost =
             dependencies
             |> List.map (fun (required, dependency) -> requiredForDependency required dependency, dependency)
             |> fun selected ->
-                prepareWireCompilation wireMemo queries (names: ImportedNameSelection).MemberDemand selected
+                prepareWireCompilation
+                    reuse.Wires
+                    { Table = reuse.Indexes
+                      Cancellation = cancellation }
+                    queries
+                    (names: ImportedNameSelection).MemberDemand
+                    selected
             |> Result.mapError DependencyFailure
             |> Result.bind (fun compilation ->
                 let contracts: ImportedContractSet =
@@ -453,7 +542,7 @@ module internal SourceFreeCompilationHost =
     // All source-free compilation demands enter one preparation owner. A native physical
     // receipt can defer this demand only under exact admitted dependency-content identity.
     let compileSourceFreeModules
-        wireMemo
+        reuse
         work
         rawFfiPackage
         rawFfiAuthority
@@ -467,7 +556,10 @@ module internal SourceFreeCompilationHost =
         sources
         imports
         =
-        work.Queries.Measure("sf-import-prepare", fun () -> prepareConsumerImports wireMemo work.Queries target imports)
+        work.Queries.Measure(
+            "sf-import-prepare",
+            fun () -> prepareConsumerImports reuse work.Cancellation work.Queries target imports
+        )
         |> Result.bind (
             compilePreparedSourceFreeModules
                 work
@@ -568,7 +660,7 @@ module internal SourceFreeCompilationHost =
                 selectPublished sources [ dependency, true ]
                 |> Result.bind (
                     compileSourceFreeModules
-                        None
+                        noImportReuse
                         work
                         ""
                         None
@@ -663,7 +755,19 @@ module internal SourceFreeCompilationHost =
                 load (SemanticContext.create ()) [] packages
                 |> Result.bind (selectPublished sources)
                 |> Result.bind (
-                    compileSourceFreeModules None work "" None None None selected observation true None target sources
+                    compileSourceFreeModules
+                        noImportReuse
+                        work
+                        ""
+                        None
+                        None
+                        None
+                        selected
+                        observation
+                        true
+                        None
+                        target
+                        sources
                 ))
             // Consumer diagnostics leave in the member files' coordinates.
             |> Result.mapError (function

@@ -9,6 +9,9 @@
 // lazy relation reads keep their own charged route.
 // A bounded successful wire receipt skips repeated pure closure/merge solving;
 // every hit replays the original section loads against current consumer handles.
+// Each admission's selection index (BundleSelectionIndex: its declarations, representations,
+// applications and fixed arrays by key) is shared across the compiles of a process through the
+// memo's import-facts role, keyed by admission identity and compiler build (selectionIndex).
 namespace Buk.Compiler
 
 open System
@@ -645,6 +648,138 @@ module internal SourceFreeDependencies =
         ImportAdmission.admitImage work.Imports work.Queries (importCharge work) trustKey package cohort image
         |> Result.map (rehydrateSourceFreeDependency context cohort)
 
+    /// The per-bundle selection indexes of one admission: functions of its admitted declarations,
+    /// opaque representations, type applications and fixed arrays only, so every consumer and
+    /// every closure round of every consumer selects through the same maps. Declarations carry
+    /// their opaque representation where the bundle has one, in the bundle's order.
+    [<NoComparison>]
+    type BundleSelectionIndex =
+        { Templates: Map<StableKey, StableKey>
+          Representations: Map<StableKey, DeclarationContract>
+          Declarations: DeclarationContract list
+          ApplicationsByKey: Map<StableKey, TypeApplicationContract>
+          ApplicationsByTemplate: Map<StableKey, StableKey list>
+          MembersByOwner: Map<string, StableKey list>
+          CleanupByOwner: Map<StableKey, StableKey list>
+          FixedArraysByKey: Map<StableKey, FixedArrayContract> }
+
+    /// Content key of one admission's selection indexes: its admission identity and the compiler
+    /// build, the only inputs the indexes read.
+    let selectionIndexKey (compiler: string) admission =
+        let text = StringBuilder()
+
+        for field in [ "buk.import-selection-index.v1"; compiler; ContentHash.value admission ] do
+            text.Append(field.Length).Append(':').Append(field).Append('\n') |> ignore
+
+        ContentHash.ofString (text.ToString())
+
+    let private computeSelectionIndex bundle =
+        let representations =
+            Projection.opaqueRepresentations bundle
+            |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
+            |> Map.ofList
+
+        let withRepresentation (declaration: DeclarationContract) : DeclarationContract =
+            Map.tryFind declaration.DeclarationKey representations
+            |> Option.defaultValue declaration
+
+        let declarations = Projection.declarations bundle |> List.map withRepresentation
+
+        let applicationsByKey =
+            Projection.typeApplications bundle
+            |> List.map (fun application -> application.TypeKey, application)
+            |> Map.ofList
+
+        { Templates =
+            Projection.typeApplications bundle
+            |> List.map (fun application -> application.TypeKey, application.TemplateKey)
+            |> Map.ofList
+          Representations = representations
+          Declarations = declarations
+          ApplicationsByKey = applicationsByKey
+          ApplicationsByTemplate =
+            applicationsByKey
+            |> Map.values
+            |> Seq.groupBy _.TemplateKey
+            |> Seq.map (fun (template, applications) -> template, applications |> Seq.map _.TypeKey |> Seq.toList)
+            |> Map.ofSeq
+          MembersByOwner =
+            declarations
+            |> List.choose (fun candidate ->
+                match candidate.Shape with
+                | FunctionDeclaration _
+                | ConstantDeclaration _ ->
+                    let key = StableKey.value candidate.DeclarationKey
+                    let suffix = String.Concat("/member/", candidate.Name)
+
+                    if key.EndsWith(suffix, StringComparison.Ordinal) then
+                        Some(key.Substring(0, key.Length - suffix.Length), candidate.DeclarationKey)
+                    else
+                        None
+                | _ -> None)
+            |> List.groupBy fst
+            |> List.map (fun (owner, members) -> owner, members |> List.map snd)
+            |> Map.ofList
+          CleanupByOwner =
+            declarations
+            |> List.choose (fun contract ->
+                match contract.Shape with
+                | FunctionDeclaration function' when function'.IsCleanup ->
+                    function'.Parameters
+                    |> List.tryHead
+                    |> Option.map (fun parameter ->
+                        let owner =
+                            Map.tryFind parameter.TypeKey applicationsByKey
+                            |> Option.map _.TemplateKey
+                            |> Option.defaultValue parameter.TypeKey
+
+                        owner, contract.DeclarationKey)
+                | _ -> None)
+            |> List.groupBy fst
+            |> List.map (fun (owner, values) -> owner, values |> List.map snd)
+            |> Map.ofList
+          FixedArraysByKey =
+            Projection.fixedArrays bundle
+            |> List.map (fun array -> array.TypeKey, array)
+            |> Map.ofList }
+
+    /// Where selection obtains a bundle's indexes: the import-facts role's table of this process
+    /// (shared by every consumer of an admission made by admit) or a computation per call.
+    [<NoEquality; NoComparison>]
+    type SelectionIndexes =
+        { Table: SingleFlightLru.Table<BundleSelectionIndex> option
+          Cancellation: Threading.CancellationToken }
+
+    /// Selection that computes every bundle's indexes per call.
+    let computedSelectionIndexes =
+        { Table = None
+          Cancellation = Threading.CancellationToken.None }
+
+    let private selectionIndex (indexes: SelectionIndexes) (queries: QueryExecutor option) dependency =
+        let admitted = Projection.admission dependency.Bundle
+
+        let compute () =
+            Ok(computeSelectionIndex dependency.Bundle)
+
+        let measure name compute =
+            match queries with
+            | Some queries -> queries.Measure(name, compute)
+            | None -> compute ()
+
+        match indexes.Table, Projection.admittedIdentity admitted with
+        | Some table, Some identity ->
+            SingleFlightLru.obtain
+                table
+                indexes.Cancellation
+                (fun wait -> measure "import-index-wait" wait)
+                (selectionIndexKey CompilerBuildIdentity.value.Value identity)
+                (fun index -> measure "import-index-hit" (fun () -> Ok index))
+                (fun () -> measure "import-index-miss" compute)
+        | _ -> compute ()
+        |> function
+            | Ok index -> index
+            | Error() -> invalidOp "selection indexes are total"
+
     // `reached` holds every identity the consumer's selected closures reach across all
     // dependencies (decision CP1). A capsule dispatches through the conformances of the
     // types and interfaces it reaches, and a member call reaches any conformance whose member
@@ -654,6 +789,7 @@ module internal SourceFreeDependencies =
     // A capsule is shared by its owner (decision CP2): a reached generic declaration this
     // package owns is loaded from this bundle, never from a dependent's copy.
     let private selectSourceFree
+        (index: BundleSelectionIndex)
         recording
         ordinal
         (demand: MemberDemand)
@@ -662,11 +798,7 @@ module internal SourceFreeDependencies =
         dependency
         =
         let package = Projection.package dependency.Bundle
-
-        let templates =
-            Projection.typeApplications dependency.Bundle
-            |> List.map (fun application -> application.TypeKey, application.TemplateKey)
-            |> Map.ofList
+        let templates = index.Templates
 
         let templateOf key = Map.tryFind key templates
 
@@ -685,66 +817,17 @@ module internal SourceFreeDependencies =
 
             requiredDeclarations @ ownerDemands
 
-        let representations =
-            Projection.opaqueRepresentations dependency.Bundle
-            |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
-            |> Map.ofList
+        let representations = index.Representations
 
         let withRepresentation (declaration: DeclarationContract) : DeclarationContract =
             Map.tryFind declaration.DeclarationKey representations
             |> Option.defaultValue declaration
 
-        let declarations =
-            Projection.declarations dependency.Bundle |> List.map withRepresentation
-
-        let applicationsByKey =
-            Projection.typeApplications dependency.Bundle
-            |> List.map (fun application -> application.TypeKey, application)
-            |> Map.ofList
-
-        let applicationsByTemplate =
-            applicationsByKey
-            |> Map.values
-            |> Seq.groupBy _.TemplateKey
-            |> Seq.map (fun (template, applications) -> template, applications |> Seq.map _.TypeKey |> Seq.toList)
-            |> Map.ofSeq
-
-        let membersByOwner =
-            declarations
-            |> List.choose (fun candidate ->
-                match candidate.Shape with
-                | FunctionDeclaration _
-                | ConstantDeclaration _ ->
-                    let key = StableKey.value candidate.DeclarationKey
-                    let suffix = String.Concat("/member/", candidate.Name)
-
-                    if key.EndsWith(suffix, StringComparison.Ordinal) then
-                        Some(key.Substring(0, key.Length - suffix.Length), candidate.DeclarationKey)
-                    else
-                        None
-                | _ -> None)
-            |> List.groupBy fst
-            |> List.map (fun (owner, members) -> owner, members |> List.map snd)
-            |> Map.ofList
-
-        let cleanupByOwner =
-            declarations
-            |> List.choose (fun contract ->
-                match contract.Shape with
-                | FunctionDeclaration function' when function'.IsCleanup ->
-                    function'.Parameters
-                    |> List.tryHead
-                    |> Option.map (fun parameter ->
-                        let owner =
-                            Map.tryFind parameter.TypeKey applicationsByKey
-                            |> Option.map _.TemplateKey
-                            |> Option.defaultValue parameter.TypeKey
-
-                        owner, contract.DeclarationKey)
-                | _ -> None)
-            |> List.groupBy fst
-            |> List.map (fun (owner, values) -> owner, values |> List.map snd)
-            |> Map.ofList
+        let declarations = index.Declarations
+        let applicationsByKey = index.ApplicationsByKey
+        let applicationsByTemplate = index.ApplicationsByTemplate
+        let membersByOwner = index.MembersByOwner
+        let cleanupByOwner = index.CleanupByOwner
 
         let require key =
             match
@@ -768,10 +851,7 @@ module internal SourceFreeDependencies =
             |> List.distinct
             |> requireAll
 
-        let fixedArraysByKey =
-            Projection.fixedArrays dependency.Bundle
-            |> List.map (fun array -> array.TypeKey, array)
-            |> Map.ofList
+        let fixedArraysByKey = index.FixedArraysByKey
 
         // One dependency demand shares this cumulative bound and completed-key cache.
         // The explicit stack detects active cycles; only completed closures are cached.
@@ -1633,14 +1713,19 @@ module internal SourceFreeDependencies =
     // the identities the previous round reached; the reach only grows, so the rounds stop at
     // the first one that reaches nothing new. Results keep the dependencies' order.
     let private compileSourceFreeClosureCore
+        indexes
+        queries
         recording
         demand
         (dependencies: (StableKey list * SourceFreeDependency) list)
         =
+        let bundleIndexes =
+            dependencies |> List.map (snd >> selectionIndex indexes queries) |> List.toArray
+
         let compileRound reached =
             dependencies
             |> List.mapi (fun ordinal (required, dependency) ->
-                selectSourceFree recording ordinal demand reached required dependency)
+                selectSourceFree bundleIndexes[ordinal] recording ordinal demand reached required dependency)
             |> List.fold
                 (fun state value ->
                     state
@@ -1702,7 +1787,7 @@ module internal SourceFreeDependencies =
         closeReach Set.empty |> Result.bind requireOwners
 
     let compileSourceFreeClosure demand dependencies =
-        compileSourceFreeClosureCore None demand dependencies
+        compileSourceFreeClosureCore computedSelectionIndexes None None demand dependencies
 
     let private wireInput demand dependencies =
         { Demand = demand
@@ -1818,7 +1903,7 @@ module internal SourceFreeDependencies =
 
     /// Reuses only a completed stable closure/merge. Overlay admission, request work,
     /// current authority, names and semantic rehydration remain with their callers.
-    let prepareWireCompilation memo (queries: QueryExecutor) demand dependencies =
+    let prepareWireCompilation memo indexes (queries: QueryExecutor) demand dependencies =
         let input = memo |> Option.map (fun _ -> wireInput demand dependencies)
 
         let receipt =
@@ -1843,7 +1928,10 @@ module internal SourceFreeDependencies =
                       Authorities = Dictionary(HashIdentity.Reference)
                       Exceeded = false })
 
-            queries.Measure("import-wire-closure", fun () -> compileSourceFreeClosureCore recording demand dependencies)
+            queries.Measure(
+                "import-wire-closure",
+                fun () -> compileSourceFreeClosureCore indexes (Some queries) recording demand dependencies
+            )
             |> Result.map List.rev
             |> Result.bind (fun compilations ->
                 queries.Measure("import-wire-merge", fun () -> combineSourceFreeCompilations compilations))

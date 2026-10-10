@@ -47,6 +47,7 @@
     <Compile Include="CanonicalFixes.fs" />
     <Compile Include="NumericPolicy.fs" />
     <Compile Include="ImportAdmission.fs" />
+    <Compile Include="SingleFlightLru.fs" />
     <Compile Include="CompilationHost.fs" />
     <Compile Include="SourceFreeDependencies.fs" />
     <Compile Include="DependencyImports.fs" />
