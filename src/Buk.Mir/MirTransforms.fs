@@ -950,14 +950,20 @@ module internal MirTransforms =
 
     // Specialization's interface resolution. Instantiation rewrote every function with the same
     // rewriter, and its output is a fixed point of that rewrite away from interface sites: types
-    // are erased (an implementer is a concrete conformance target, never an opaque type), opaque
-    // packs are gone and Never failures collapsed, while an interface slot call, invoke or method
-    // address resolves differently once the phase is Instantiated (keepInterfaceDispatch,
-    // Discharge addresses). So only the functions holding a site are rewritten, in order; the
-    // lookup tables are built only when one exists; and panic exits settle again only when a
-    // rewritten terminator changed. Otherwise settling is the identity: the Instantiated body
-    // keeps every referenced import and drops only fixed arrays, and an unknown extent counts as
-    // a checked index, so the panicking set cannot shrink and no Panic edge is pruned.
+    // are erased, opaque packs are gone and Never failures collapsed, while an interface slot
+    // call, invoke or method address resolves differently once the phase is Instantiated
+    // (keepInterfaceDispatch, Discharge addresses). So only the functions holding a site are
+    // rewritten, in order; the lookup tables are built only when one exists; and panic exits
+    // settle again only when a rewritten terminator changed. Otherwise settling is the identity:
+    // the Instantiated body keeps every referenced import and drops only fixed arrays, and an
+    // unknown extent counts as a checked index, so the panicking set cannot shrink and no Panic
+    // edge is pruned.
+    // The fixed point rests on three upstream facts; whoever changes one must revisit this pass:
+    // - instantiateWithWork applies no transform to the resolved functions between
+    //   resolveInterfaceCalls and the Instantiated record (it only filters them);
+    // - erasure is idempotent because an implementer is never an opaque type: the binder rejects
+    //   an opaque result whose implementer is another opaque result (SEM184);
+    // - MirContracts requires a conformance whose TargetTypeId is the opaque implementer.
     let resolveResidualInterfaceSites checkWork builtins constantFailures (body: UncheckedMir) =
         let rewriter = lazy (interfaceRewriter checkWork builtins constantFailures body)
 
