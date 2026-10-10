@@ -181,6 +181,28 @@ module internal BorrowIssue =
 
         holds Set.empty typeId
 
+    // The view walks' results for one body: its token retentions, and the viewed steps
+    // and aliases of each place, by whether the place's repoints are followed. Each walk
+    // is a pure function of the body's origin facts (it reads their Boundary, Blocks,
+    // Affine, Snapshots and Views), so the memo is attached to the origin facts value
+    // itself: a copy with any field changed gets its own memo.
+    type private ViewMemo =
+        { mutable Retentions: (Place * MirValue) list option
+          Steps: Dictionary<bool * Place, Place list>
+          Aliases: Dictionary<bool * Place, Place list> }
+
+    let private viewMemos =
+        System.Runtime.CompilerServices.ConditionalWeakTable<BorrowOriginFacts, ViewMemo>()
+
+    let private viewMemo (origins: BorrowOriginFacts) =
+        viewMemos.GetValue(
+            origins,
+            fun _ ->
+                { Retentions = None
+                  Steps = Dictionary()
+                  Aliases = Dictionary() }
+        )
+
     // Every retention into a place whose stored value holds a write token: the target
     // argument's place and the stored token value (a Change pass that may replace the
     // token the place holds, BorrowCalls.retainingCalls' contract pairs).
@@ -221,9 +243,9 @@ module internal BorrowIssue =
               origins.Views.ClosureStores.Value
               |> List.filter (fun (_, value) -> holdsWriteToken origins value.Type) ]
 
-    // A pure function of the body's origin facts: walked once per body.
+    // Walked once per body's origin facts.
     let private tokenRetentions (origins: BorrowOriginFacts) =
-        let memo = origins.Views.Memo
+        let memo = viewMemo origins
 
         match memo.Retentions with
         | Some retentions -> retentions
@@ -558,9 +580,9 @@ module internal BorrowIssue =
         |> List.filter ((<>) target)
         |> List.distinct
 
-    // Pure in (repoints, place) for one body's origin facts: memoized per body.
+    // Pure in (repoints, place) for one body's origin facts: memoized per origin facts.
     let private viewedSteps repoints (origins: BorrowOriginFacts) (target: Place) =
-        let steps = origins.Views.Memo.Steps
+        let steps = (viewMemo origins).Steps
 
         match steps.TryGetValue((repoints, target)) with
         | true, found -> found
@@ -598,7 +620,7 @@ module internal BorrowIssue =
             | target :: rest ->
                 walk (Set.add target visited) (rest @ viewedSteps repoints origins target) (target :: found)
 
-        let aliases = origins.Views.Memo.Aliases
+        let aliases = (viewMemo origins).Aliases
 
         match aliases.TryGetValue((repoints, target)) with
         | true, found -> found

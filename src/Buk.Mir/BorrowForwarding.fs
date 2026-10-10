@@ -30,7 +30,10 @@ module internal BorrowForwarding =
           Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
           Retentions: CallRetention list
           InvokedEnvironments: Map<PointId, (FunctionId * MirValue list) list>
-          // recursionCut's result per carrier place: a pure function of the local types.
+          // recursionCut's result per carrier place: a pure function of the context's local
+          // types (State.LocalTypes) and boundary type facts (Origins.Boundary.Calls
+          // .Definitions, Origins.Boundary.FixedArrays); a context is built once per body
+          // (forwardLoans) and never copied.
           RecursionCuts: Dictionary<Place, Place> }
 
     /// The carrier-propagation records one fixpoint shares: the (point, place, kind,

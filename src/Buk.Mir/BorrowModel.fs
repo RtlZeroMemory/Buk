@@ -307,31 +307,15 @@ module internal BorrowModel =
     type BorrowViewDefinitions =
         { Definitions: Map<LocalId, (PlaceProjection list * MirValue) list>
           LocalTypes: Map<LocalId, TypeId>
-          ClosureStores: Lazy<(Place * MirValue) list>
-          // The view walks' results for this body (BorrowIssue): each is a pure function
-          // of the body's origin facts, so every origin facts value owns its own memo.
-          Memo: BorrowViewMemo }
-
-    // `Retentions` the body's token retentions; `Steps` and `Aliases` the viewed steps
-    // and aliases of a place, each keyed by whether a place's repoints are followed.
-    and BorrowViewMemo =
-        { mutable Retentions: (Place * MirValue) list option
-          Steps: Dictionary<bool * Place, Place list>
-          Aliases: Dictionary<bool * Place, Place list> }
+          ClosureStores: Lazy<(Place * MirValue) list> }
 
     [<RequireQualifiedAccess>]
     module BorrowViewDefinitions =
-        let private memo () =
-            { Retentions = None
-              Steps = Dictionary()
-              Aliases = Dictionary() }
-
         // No body: a summary reading names no view place's definitions.
-        let empty () =
+        let empty =
             { Definitions = Map.empty
               LocalTypes = Map.empty
-              ClosureStores = lazy []
-              Memo = memo () }
+              ClosureStores = lazy [] }
 
         // One body's definitions. A field store with an empty path is a MutView Set (a
         // write through the view), not a definition of the view local.
@@ -352,8 +336,7 @@ module internal BorrowModel =
 
             { Definitions = definitions
               LocalTypes = localTypes
-              ClosureStores = closureStores
-              Memo = memo () }
+              ClosureStores = closureStores }
 
     type BorrowOriginFacts =
         { Boundary: BorrowBoundaryFacts

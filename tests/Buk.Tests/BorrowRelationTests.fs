@@ -1787,6 +1787,205 @@ type BorrowRelationTests() =
 
         Assert.Equal(36000, checks)
 
+    // The one reaching-definition memo keeps each variant apart (R28 F5): at the same
+    // point, local and selection, a walk that follows moves and one that does not, and a
+    // walk with a carrier's supplemental mutation points and one without, give different
+    // results, whichever is asked first.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``reaching store memo separates followed moves and supplemental points``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { return 0; }" |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let original = (MirLowering.lower builtins hir).Functions |> List.exactlyOne
+        let a = LocalId.create 100
+
+        let number value =
+            { Kind = MirInt32Constant value
+              Type = builtins.I32 }
+
+        let moved =
+            { Kind =
+                MirTransfer(
+                    true,
+                    None,
+                    { Kind = MirLoadLocal a
+                      Type = builtins.I32 }
+                )
+              Type = builtins.I32 }
+
+        // p0 declares a, p1 stores 1, p2 evaluates a constant, p3 moves a out, p4 follows.
+        let body =
+            { original with
+                Blocks =
+                    [ { original.Blocks.Head with
+                          Id = BlockId.create 20
+                          Instructions =
+                              [ MirDeclareLocal(a, true, builtins.I32)
+                                MirStoreLocal(a, number 1)
+                                MirEvaluate(number 5)
+                                MirEvaluate moved
+                                MirEvaluate(number 6) ]
+                          Terminator = Some(MirReturn(number 0)) } ] }
+
+        let boundary: BorrowModel.BorrowBoundaryFacts =
+            { Calls =
+                { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+                  Imports = Map.empty
+                  InterfaceMethods = Map.empty
+                  Definitions = Map.empty
+                  CallableRelations = fun _ -> RelationDescriptor.independent }
+              StructureFor = MirFacts.functionStructures ()
+              Constructors = Map.empty
+              TypeApplications = Map.empty
+              FixedArrays = Map.empty
+              Conformances = MirFacts.conformanceIndex []
+              CallReadings = BorrowModel.callReadings () }
+
+        let graphs = Dictionary<FunctionId, BorrowModel.BorrowStoreGraph>()
+        let graph = BorrowRecovery.graphFor boundary graphs body
+
+        let point index =
+            graph.PointIds[(BlockId.create 20, index)]
+
+        let recovery () : BorrowModel.BorrowRecoveryFacts =
+            { Builtins = builtins
+              TypeParameters = Set.empty
+              CopyBound = Unchecked.defaultof<_>
+              Copy = Unchecked.defaultof<_>
+              CanonicalDisjointFunctionId = None
+              Boundary = boundary
+              Function = body
+              Graphs = graphs
+              ReachingStores = Dictionary()
+              BorrowTypes = Set.empty
+              AllocationBackedTypes = Set.empty
+              CallableTypes = Set.empty
+              CanHoldCallable = fun _ _ -> false
+              Blocks = graph.BlocksById
+              StoreCounts = graph.StoreCounts
+              MutableLocals = Set.empty
+              ScopeBodyCaptures = None
+              PointIds = graph.PointIds
+              Problem = ({ Problem = None; Rule = None }: BorrowRecoveryProblem) }
+
+        let stored = [ point 1, number 1, [] ]
+        // After the move: the plain walk ends at the retiring transfer, the walk through
+        // moves reaches the store.
+        let retired = [], true, false, [], true
+        let throughMove = stored, false, false, [], true
+        // Before the move: the constant at p2 is a supplemental mutation point.
+        let plain = stored, false, false, [], true
+        let supplemented = stored, true, false, [ point 2, point 3, true ], false
+
+        let queries: (string * (BorrowModel.BorrowRecoveryFacts -> _) * _) list =
+            [ "plain after the move", (fun facts -> BorrowRecovery.storesReaching facts graph (point 4) a []), retired
+              "through moves",
+              (fun facts -> BorrowRecovery.storesReachingThroughMoves facts graph (point 4) a []),
+              throughMove
+              "plain before the move", (fun facts -> BorrowRecovery.storesReaching facts graph (point 3) a []), plain
+              "with supplemental points",
+              (fun facts -> BorrowRecovery.storesReachingWithEntries facts graph [ point 2 ] (point 3) a []),
+              supplemented ]
+
+        for order in [ queries; List.rev queries ] do
+            let facts = recovery ()
+
+            for name, query, expected in order do
+                Assert.True((expected = query facts), name)
+                // A repeated query is a memo hit with the same result.
+                Assert.True((expected = query facts), name)
+
+            Assert.Equal(4, facts.ReachingStores.Count)
+
+    // The view walks' memo keeps followed repoints apart and belongs to one origin facts
+    // value (R28 F3, F5): a token place a Change pass may replace views what a closure
+    // stores into it only when repoints are followed, whichever is asked first, and a copy
+    // of the origin facts with other affine facts gets its own memo.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``view alias memo separates repoints and follows its origin facts``() =
+        let mutView = TypeId.create 12
+        let target = LocalId.create 1
+        let token = LocalId.create 2
+
+        let definition: MirTypeDefinition =
+            { TypeId = mutView
+              Name = "TestType"
+              Kind = MirMutView(TypeId.create 13)
+              Representation = None
+              Sealed = true
+              InlineOpaque = false
+              ModuleOwned = false
+              MoveOnlyRoot = false
+              MustDropRoot = false
+              NoSendRoot = false
+              NoSuspendRoot = false
+              EmptyCaseUpdateEligible = false
+              Fields = []
+              Cases = []
+              FiniteScalar = None }
+
+        let place local : Place = { Root = local; Projections = [] }
+
+        let boundary: BorrowModel.BorrowBoundaryFacts =
+            { Calls =
+                { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) Map.empty
+                  Imports = Map.empty
+                  InterfaceMethods = Map.empty
+                  Definitions = Map.ofList [ mutView, definition ]
+                  CallableRelations = fun _ -> RelationDescriptor.independent }
+              StructureFor = MirFacts.functionStructures ()
+              Constructors = Map.empty
+              TypeApplications = Map.empty
+              FixedArrays = Map.empty
+              Conformances = MirFacts.conformanceIndex []
+              CallReadings = BorrowModel.callReadings () }
+
+        let affine ineligible : BorrowModel.AffineScope =
+            { Initializers = Map.empty
+              Ineligible = ineligible
+              Stores = Map.empty
+              Resolution = BorrowPlaces.affineResolution Map.empty Map.empty ineligible.Contains }
+
+        let origins () : BorrowModel.BorrowOriginFacts =
+            { Boundary = boundary
+              Blocks = Map.empty
+              Initializers = Map.empty
+              Affine = affine (Set.singleton target)
+              Snapshots = Map.empty
+              SnapshotPoints = Map.empty
+              ArgumentTemporaries = Map.empty
+              Views =
+                { Definitions = Map.empty
+                  LocalTypes = Map.ofList [ target, mutView; token, mutView ]
+                  ClosureStores =
+                    lazy
+                        [ place target,
+                          { Kind = MirLoadLocal token
+                            Type = mutView } ] } }
+
+        let repointed = [ place target; place token ]
+        let unrepointed = [ place target ]
+
+        for repointsFirst in [ true; false ] do
+            let facts = origins ()
+
+            let ask repoints =
+                let expected = if repoints then repointed else unrepointed
+                Assert.Equal<Place list>(expected, BorrowIssue.viewedAliasesWith repoints facts (place target))
+
+            ask repointsFirst
+            ask (not repointsFirst)
+            ask repointsFirst
+
+            // A copy whose target may not be replaced follows no repoint, although the
+            // original's memo holds the repointed aliases.
+            let copy = { facts with Affine = affine Set.empty }
+
+            Assert.Equal<Place list>(unrepointed, BorrowIssue.viewedAliasesWith true copy (place target))
+            Assert.Equal<Place list>(repointed, BorrowIssue.viewedAliasesWith true facts (place target))
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``unknown fixed-array read records a whole-array read fact``() =
         let root = LocalId.create 31
@@ -1847,7 +2046,7 @@ type BorrowRelationTests() =
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
               ArgumentTemporaries = Map.empty
-              Views = BorrowModel.BorrowViewDefinitions.empty () }
+              Views = BorrowModel.BorrowViewDefinitions.empty }
 
         let accesses = ResizeArray<Access>()
 
@@ -5354,7 +5553,7 @@ export func Main(): i32 {{
               Snapshots = Map.empty
               SnapshotPoints = Map.empty
               ArgumentTemporaries = Map.empty
-              Views = BorrowModel.BorrowViewDefinitions.empty () }
+              Views = BorrowModel.BorrowViewDefinitions.empty }
 
         let initializedCreation =
             allocation.Blocks
