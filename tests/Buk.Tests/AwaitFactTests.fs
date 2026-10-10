@@ -89,6 +89,207 @@ module internal AwaitFacts =
 
         generic, captured.Value.Value
 
+    // The borrow inputs of a body as the borrow verifier forms them (MirAdmission's borrow
+    // conflicts): every function, every materialized application, the aggregate stores.
+    let private borrowInputs builtins (body: UncheckedMir) =
+        let constantFailures = ResizeArray<Diagnostic>()
+
+        let applications =
+            MirMaterialization.materializedApplicationsWithWork ignore builtins constantFailures false body
+
+        let typeDefinitions =
+            body.Types @ applications.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let materialized, _, _, _ =
+            MirMaterialization.materializeFunctionsWithWork
+                ignore
+                builtins
+                constantFailures
+                false
+                AllApplications
+                (Some applications)
+                body
+
+        let functions =
+            body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ materialized
+
+        let retirement: MirRetirementFacts =
+            { Builtins = builtins
+              Definitions = typeDefinitions
+              FixedArrays = body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+              ExactCleanupOwners = MirCleanupVerification.exactCleanupOwners body functions
+              CopyBound = MirFacts.copyBoundTypes body }
+
+        let aggregateStores =
+            functions
+            |> List.map (fun function' ->
+                function'.FunctionId,
+                MirCleanupVerification.aggregateProjectionStoreLocations body.Phase retirement function')
+            |> Map.ofList
+
+        typeDefinitions, functions, aggregateStores
+
+    /// The loans issued at each read of an awaited call's success value, per (function,
+    /// invoke block): the read's point and the next one, as (kind, place) texts in canonical
+    /// order. `sites` names, per function, the
+    /// positions that read an invoke's success value, keyed by the invoke's block.
+    let private awaitLoans builtins (body: UncheckedMir) sites =
+        let typeDefinitions, functions, aggregateStores = borrowInputs builtins body
+
+        MirBorrow.boundaryFunctions
+            ignore
+            (fun program canonical mutableLocals function' ->
+                match sites function' with
+                | [] -> []
+                | positions ->
+                    let collection =
+                        MirBorrow.collectBoundaryLoans
+                            program
+                            (BorrowModel.functionLookup (fun _ _ -> ()) program.Functions)
+                            canonical
+                            mutableLocals
+                            function'
+
+                    let positionOf =
+                        collection.PointIds |> Seq.map (fun pair -> pair.Value, pair.Key) |> Map.ofSeq
+
+                    positions
+                    |> List.groupBy fst
+                    |> List.map (fun (invokeBlock, reads) ->
+                        // A read of the awaited success value issues the result's loans at the
+                        // read's point or the next one. The call's argument loans are not
+                        // compared: SemanticGeneric issues them at the argument windows, which
+                        // instantiation erases.
+                        let region =
+                            reads
+                            |> List.collect (fun (_, (block, index)) -> [ block, index; block, index + 1 ])
+                            |> Set.ofList
+
+                        let issued =
+                            collection.Loans.Issues
+                            |> Seq.filter (fun (issue, _) ->
+                                Map.tryFind issue.Point positionOf |> Option.exists region.Contains)
+                            |> Seq.map (fun (issue, _) -> sprintf "%A %A" issue.Kind issue.Place)
+                            |> Seq.sort
+                            |> Seq.toList
+
+                        (function'.FunctionId, invokeBlock), issued))
+            builtins
+            Map.empty
+            body
+            typeDefinitions
+            functions
+            aggregateStores
+
+    let private successesOf (value: MirValue) =
+        let found = ResizeArray<BlockId>()
+
+        let rec walk (value: MirValue) =
+            match value.Kind with
+            | MirInvokeSuccess predecessor -> found.Add predecessor
+            | _ -> Pipeline.valueChildren value |> List.iter walk
+
+        walk value
+        List.ofSeq found
+
+    // The positions of a body that read an invoke's success value, keyed by the invoke's
+    // block; with `awaited`, only values under an await wrapper.
+    let private readSites (awaited: bool) (function': MirFunction) =
+        function'.Blocks
+        |> List.collect (fun block ->
+            let positions =
+                (block.Instructions
+                 |> List.mapi (fun index instruction -> index, MirInstruction.values instruction))
+                @ [ block.Instructions.Length,
+                    block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [] ]
+
+            positions
+            |> List.collect (fun (index, values) ->
+                values
+                |> List.filter (fun value -> not awaited || MirAsync.containsAwait value)
+                |> List.collect successesOf
+                |> List.map (fun invokeBlock -> invokeBlock, (block.Id, index))))
+
+    /// R20: the await loans of a package's SemanticGeneric body (the solver's await-stripped
+    /// form, materialized applications with the facts SemanticGeneric verification uses) and
+    /// the loans of its Primitive body at the same awaited calls. None when a transform
+    /// rejects the body.
+    let awaitLoanPairs (name: string) (write: string -> string) =
+        Helpers.withArtifactRoot ("await-loans-" + name) (fun root ->
+            let manifest = write root
+            let session, _ = PackageCompilation.createSession manifest |> Helpers.get
+
+            match session.MirGeneric() with
+            // A program rejected before MIR has no await loans.
+            | Error _ -> None
+            | Ok generic ->
+                let captured = ref None
+
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun body ->
+                        captured.Value <- Some body
+                        body)
+                    generic
+                |> ignore
+
+                let semantic: UncheckedMir = captured.Value.Value
+                let builtins = Helpers.builtins semantic.Context
+
+                let primitive =
+                    MirTransforms.instantiateWithWork ignore builtins semantic
+                    |> Result.mapError string
+                    |> Result.bind (
+                        MirTransforms.prepareSpecializationWithWork ignore builtins
+                        >> Result.mapError string
+                    )
+                    |> Result.bind (fst >> MirTransforms.primitiveWithWork ignore builtins >> Result.mapError string)
+
+                match primitive with
+                | Error _ -> None
+                | Ok(primitive: UncheckedMir, _) ->
+                    let awaitSites =
+                        semantic.Functions @ (semantic.FunctionTemplates |> List.map _.Function)
+                        |> List.map (fun function' -> function'.FunctionId, readSites true function')
+                        |> Map.ofList
+
+                    let templates =
+                        semantic.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
+
+                    // A materialized application keeps its template's blocks and positions.
+                    let applicationTemplates =
+                        semantic.FunctionApplications
+                        |> List.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+                        |> Map.ofList
+
+                    let semanticSites (function': MirFunction) =
+                        if templates.Contains function'.FunctionId then
+                            []
+                        else
+                            Map.tryFind function'.FunctionId awaitSites
+                            |> Option.orElse (
+                                Map.tryFind function'.FunctionId applicationTemplates
+                                |> Option.bind (fun template -> Map.tryFind template awaitSites)
+                            )
+                            |> Option.defaultValue []
+
+                    let primitiveFunctions = primitive.Functions |> List.map _.FunctionId |> Set.ofList
+
+                    let semanticLoans =
+                        awaitLoans builtins semantic semanticSites
+                        |> List.filter (fun ((functionId, _), _) -> primitiveFunctions.Contains functionId)
+                        |> Map.ofList
+
+                    let primitiveSites (function': MirFunction) =
+                        readSites false function'
+                        |> List.filter (fun (invokeBlock, _) ->
+                            semanticLoans.ContainsKey(function'.FunctionId, invokeBlock))
+
+                    let primitiveLoans = awaitLoans builtins primitive primitiveSites |> Map.ofList
+
+                    Some(semanticLoans, primitiveLoans))
+
     /// One suspending function: `before` is live across the await, which initializes `resumed`
     /// in the invoke's success block (instruction 0), followed by the return.
     let suspendingSource =
@@ -111,6 +312,86 @@ type AwaitFactTests() =
     member _.``SemanticGeneric admission alone rejects an await case with its corpus diagnostic``(path: string) =
         let actual = AwaitFacts.semanticGenericDiagnostics path
         Assert.Equal<(string * Corpus.Position option) list>(AwaitFacts.expected path, actual)
+
+    static member AwaitLoanCases: obj array seq =
+        let corpus =
+            Corpus.discover ()
+            |> List.filter (fun path ->
+                let full = Path.Combine(Corpus.directory (), path)
+
+                if Directory.Exists full then
+                    Directory.EnumerateFiles(full, "*.buk", SearchOption.AllDirectories)
+                    |> Seq.exists (fun file -> File.ReadAllText(file).Contains "await")
+                else
+                    File.ReadAllText(full).Contains "await")
+            |> List.map (fun path -> "corpus:" + path)
+
+        let matrixRoot =
+            Path.Combine(Corpus.directory (), "..", "borrow-matrix") |> Path.GetFullPath
+
+        let matrix =
+            Directory.EnumerateFiles(matrixRoot, "*.buk", SearchOption.AllDirectories)
+            |> Seq.filter (fun file -> File.ReadAllText(file).Contains "await")
+            |> Seq.map (fun file -> "matrix:" + Path.GetRelativePath(matrixRoot, file).Replace('\\', '/'))
+            |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right))
+            |> Seq.toList
+
+        corpus @ matrix |> Seq.map (fun case -> [| box case |])
+
+    // R20: the loans SemanticGeneric forms at each await (the solver's await-stripped body)
+    // equal the loans Primitive forms at the same awaited call, over every corpus and
+    // borrow-matrix case that awaits.
+    [<Theory; MemberData(nameof AwaitFactTests.AwaitLoanCases)>]
+    member _.``SemanticGeneric loans of every await equal Primitive's after the strip``(case: string) =
+        let name, write =
+            match case.Split(':', 2) with
+            | [| "corpus"; path |] ->
+                let casePath = Path.Combine(Corpus.directory (), path)
+
+                let parsed =
+                    Text.admit (SourceFileId.create 1) (File.ReadAllBytes(Corpus.headerFile casePath))
+                    |> Helpers.get
+                    |> Text.content
+                    |> Corpus.parse
+                    |> Helpers.get
+
+                Path.GetFileNameWithoutExtension path, (fun root -> Corpus.writePackage root casePath parsed)
+            | [| "matrix"; path |] ->
+                let casePath =
+                    Path.Combine(Corpus.directory (), "..", "borrow-matrix", path)
+                    |> Path.GetFullPath
+
+                let deps =
+                    File.ReadAllLines casePath
+                    |> Array.tryPick (fun line ->
+                        if line.StartsWith "// deps:" then
+                            Some(line.Substring("// deps:".Length).Trim())
+                        else
+                            None)
+
+                let header =
+                    "// corpus: run\n"
+                    + (deps |> Option.map (fun deps -> $"// deps: {deps}\n") |> Option.defaultValue "")
+                    + "// expect-exit: 0\n"
+
+                "matrix-" + Path.GetFileNameWithoutExtension path,
+                (fun root -> Corpus.writePackage root casePath (Corpus.parse header |> Helpers.get))
+            | _ -> failwithf "unknown case %s" case
+
+        match AwaitFacts.awaitLoanPairs (name.ToLowerInvariant()) write with
+        | None -> ()
+        | Some(semantic, primitive) ->
+            Assert.Equal<Set<FunctionId * BlockId>>(semantic.Keys |> Set.ofSeq, primitive.Keys |> Set.ofSeq)
+
+            for KeyValue(site, loans) in semantic do
+                Assert.Equal<string list>(loans, primitive[site])
+
+            // The await cases are rejected by an awaited result's loans: the comparison sees them.
+            if
+                awaitCases
+                |> List.exists (fun path -> path.Contains "loan-write" && case = "corpus:" + path)
+            then
+                Assert.Contains(semantic.Values, (fun loans -> not loans.IsEmpty))
 
     // R35 (2): an unused generic body keeps no suspension demands of its own.
     [<Fact>]
