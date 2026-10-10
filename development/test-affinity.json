@@ -46,6 +46,7 @@
     { "pattern": "^tests/Buk\\.Tests/CallableIdentityTests\\.fs$", "filters": ["Category=CallableIdentity"] },
     { "pattern": "^tests/Buk\\.Tests/LibraryArtifactCacheTests\\.fs$", "filters": ["Category=LibraryCache"] },
     { "pattern": "^tests/Buk\\.Tests/LinkReceiptTests\\.fs$", "filters": ["Category=LinkReceipt"] },
+    { "pattern": "^tests/Buk\\.Tests/ArtifactStoreIndexTests\\.fs$", "filters": ["Category=StoreIndex"] },
     { "pattern": "^tests/Buk\\.Tests/QueryTests\\.fs$", "filters": ["Slice=query"] },
     { "pattern": "^tests/Buk\\.Tests/CompilerCliTests\\.fs$", "filters": ["Slice=cli"] },
     { "pattern": "^(tests/Buk\\.Tests/ScalarsGeneratorTests\\.fs|tools/generate-scalars\\.ps1)$", "filters": ["Slice=architecture"] },

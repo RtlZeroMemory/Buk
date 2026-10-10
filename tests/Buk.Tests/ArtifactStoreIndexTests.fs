@@ -1,0 +1,254 @@
+// What this file is:
+// Store index tests (PERF-PRODUCTS-001 T2.6). `ArtifactStoreIndexTests` is one xUnit class.
+// What it does:
+// Publishes synthetic entries into private LibraryArtifactStore directories and checks that the
+// authenticated size and recency index replaces directory enumeration on publish and lookup, keeps
+// least-recently-used eviction under the same cap, is rebuilt when corrupted, truncated, foreign or
+// missing, and stays exact under concurrent publishers. A measurement (explicit opt-in) compares the
+// median publish at 100 and 10,000 entries.
+// Why and how:
+// Eviction used to enumerate the store directory twice per publish. The index must change only that
+// cost: the policy (whole entries, least recently used first, never the entry just published, within
+// the cap) and the accounting stay those of the directory.
+namespace Buk.Tests
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Threading.Tasks
+open Buk.Base
+open Buk.Compiler
+open Xunit
+open Xunit.Abstractions
+
+module private StoreIndexFixture =
+    let key root =
+        LibraryCacheKey.obtainIn (Path.Combine(root, "keys"))
+        |> Result.mapError _.Message
+        |> Helpers.get
+
+    let entry (fill: byte) : LibraryArtifactStore.Entry =
+        { Receipt = LibraryArtifactStore.LibraryInterface(Array.create 1000 fill)
+          Object = Array.create 100 fill
+          Work = [] }
+
+    let entryKey (index: int) = ContentHash.ofString $"entry-{index}"
+
+    let path directory (key: ContentHash) =
+        Path.Combine(directory, ContentHash.value key + ".entry")
+
+    let entryFiles directory =
+        Directory.GetFiles(directory, "*.entry") |> Array.sort
+
+    let storedBytes directory =
+        entryFiles directory |> Array.sumBy (fun file -> FileInfo(file).Length)
+
+    let size root =
+        LibraryArtifactStore.encode
+            (LibraryArtifactStore.open' (Path.Combine(root, "probe")) (key root) 1L)
+            (entryKey 0)
+            (entry 1uy)
+        |> Option.get
+        |> Array.length
+        |> int64
+
+    let present directory (keys: ContentHash array) =
+        keys
+        |> Array.filter (path directory >> File.Exists)
+        |> Array.map ContentHash.value
+
+    let hit store (key: ContentHash) =
+        match LibraryArtifactStore.lookup store LibraryArtifactStore.Library key with
+        | LibraryArtifactStore.Hit _ -> ()
+        | other -> failwithf "expected a hit, got %A" other
+
+    let flip (path: string) offset =
+        let bytes = File.ReadAllBytes path
+        bytes[offset] <- bytes[offset] ^^^ 0x5Auy
+        File.WriteAllBytes(path, bytes)
+
+open StoreIndexFixture
+
+[<Trait("Slice", "native"); Trait("Category", "StoreIndex")>]
+type ArtifactStoreIndexTests(output: ITestOutputHelper) =
+
+    [<Fact>]
+    member _.``publishing and hitting with a valid index enumerate no store directory``() =
+        let root = Helpers.testArtifactRoot "store-index-scans"
+        let directory = Path.Combine(root, "store")
+
+        let store =
+            LibraryArtifactStore.open' directory (key root) LibraryArtifactStore.defaultMaxBytes
+
+        // The first publication builds the index of the new store (one enumeration).
+        LibraryArtifactStore.publish store (entryKey 0) (entry 0uy) |> Helpers.get
+        let scans = LibraryArtifactStore.directoryScans ()
+
+        for index in 1..50 do
+            LibraryArtifactStore.publish store (entryKey index) (entry (byte index))
+            |> Helpers.get
+
+            hit store (entryKey (index - 1))
+
+        // Other tests may scan their own stores concurrently; this one adds none.
+        Assert.Equal(scans, LibraryArtifactStore.directoryScans ())
+        Assert.Equal(Some(storedBytes directory, 51L), LibraryArtifactStore.indexTotals store)
+
+    [<Fact>]
+    member _.``eviction keeps the cap and retires least recently used entries; a hit refreshes recency``() =
+        let root = Helpers.testArtifactRoot "store-index-lru"
+        let directory = Path.Combine(root, "store")
+        let size = size root
+        // Room for two entries, not three.
+        let store = LibraryArtifactStore.open' directory (key root) (2L * size + 1L)
+        let keys = [| 0..3 |] |> Array.map entryKey
+
+        LibraryArtifactStore.publish store keys[0] (entry 1uy) |> Helpers.get
+        LibraryArtifactStore.publish store keys[1] (entry 2uy) |> Helpers.get
+
+        // A hit on the older entry makes the other one least recently used.
+        hit store keys[0]
+        LibraryArtifactStore.publish store keys[2] (entry 3uy) |> Helpers.get
+
+        Assert.Equal<string array>(
+            [| keys[0]; keys[2] |] |> Array.map ContentHash.value |> Array.sort,
+            present directory keys |> Array.sort
+        )
+
+        // Without a hit, the oldest entry goes; the entry just published always stays.
+        LibraryArtifactStore.publish store keys[3] (entry 4uy) |> Helpers.get
+
+        Assert.Equal<string array>(
+            [| keys[2]; keys[3] |] |> Array.map ContentHash.value |> Array.sort,
+            present directory keys |> Array.sort
+        )
+
+        Assert.True(storedBytes directory <= 2L * size + 1L)
+        Assert.Equal(Some(storedBytes directory, 2L), LibraryArtifactStore.indexTotals store)
+
+        for survivor in [ keys[2]; keys[3] ] do
+            hit store survivor
+
+    [<Fact>]
+    member _.``a corrupted, truncated, foreign or missing index is rebuilt with exact accounting``() =
+        let root = Helpers.testArtifactRoot "store-index-rebuild"
+        let directory = Path.Combine(root, "store")
+        let size = size root
+        let store = LibraryArtifactStore.open' directory (key root) (4L * size + 1L)
+        let index = Path.Combine(directory, "index")
+        let mutable next = 0
+
+        let publish () =
+            LibraryArtifactStore.publish store (entryKey next) (entry (byte next))
+            |> Helpers.get
+
+            next <- next + 1
+
+        for _ in 1..3 do
+            publish ()
+
+        let damaged (damage: unit -> unit) =
+            damage ()
+            let scans = LibraryArtifactStore.directoryScans ()
+            publish ()
+            // The damaged index was rebuilt from one enumeration of the entries.
+            Assert.True(LibraryArtifactStore.directoryScans () > scans)
+            Assert.True(storedBytes directory <= 4L * size + 1L)
+
+            Assert.Equal(
+                Some(storedBytes directory, int64 (entryFiles directory).Length),
+                LibraryArtifactStore.indexTotals store
+            )
+
+        damaged (fun () -> flip index (int (FileInfo(index).Length) - 50))
+        damaged (fun () -> File.WriteAllBytes(index, File.ReadAllBytes(index)[.. int (FileInfo(index).Length) - 11]))
+        damaged (fun () -> File.Delete index)
+
+        // An index authenticated by another key is foreign: rebuilt, never trusted.
+        let foreignRoot = Helpers.testArtifactRoot "store-index-foreign"
+
+        let foreign =
+            LibraryArtifactStore.open' (Path.Combine(foreignRoot, "store")) (key foreignRoot) (4L * size + 1L)
+
+        LibraryArtifactStore.publish foreign (entryKey 100) (entry 9uy) |> Helpers.get
+        damaged (fun () -> File.Copy(Path.Combine(foreignRoot, "store", "index"), index, true))
+
+        // Eviction after the rebuilds still holds the cap with whole entries.
+        for _ in 1..4 do
+            publish ()
+
+        Assert.Equal(4, (entryFiles directory).Length)
+
+        for file in entryFiles directory do
+            hit store (Path.GetFileNameWithoutExtension file |> ContentHash.tryParse |> Option.get)
+
+    [<Fact>]
+    member _.``concurrent publishers keep the index exact and the store within its cap``() =
+        let root = Helpers.testArtifactRoot "store-index-concurrent"
+        let directory = Path.Combine(root, "store")
+        let size = size root
+        let cap = 40L * size + 1L
+
+        let stores =
+            [| for _ in 1..8 -> LibraryArtifactStore.open' directory (key root) cap |]
+
+        Parallel.For(
+            0,
+            stores.Length,
+            fun writer ->
+                for item in 0..24 do
+                    let index = writer * 100 + item
+
+                    match LibraryArtifactStore.publish stores[writer] (entryKey index) (entry (byte index)) with
+                    | Ok() -> ()
+                    | Error reason -> failwithf "publication %d failed: %s" index reason
+
+                    if item % 5 = 0 then
+                        LibraryArtifactStore.lookup stores[writer] LibraryArtifactStore.Library (entryKey index)
+                        |> ignore
+        )
+        |> ignore
+
+        let bytes = storedBytes directory
+        Assert.True(bytes <= cap, $"{bytes} bytes exceed the cap {cap}")
+        Assert.Equal(40, (entryFiles directory).Length)
+        Assert.Equal(Some(bytes, 40L), LibraryArtifactStore.indexTotals stores[0])
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"))
+
+    // Plan §10.3 T2.6: the median publish at 10,000 entries is at most 1.2x the median at 100.
+    [<Fact; Trait("Category", "Measurement")>]
+    member _.``publish cost is independent of store size (100 versus 10,000 entries, 20 runs)``() =
+        // A measurement, not an assertion (ruling R18): it runs its 10,000-entry store only on
+        // request (BUK_MEASURE=1 and an explicit filter) and reports the medians.
+        let root = Helpers.testArtifactRoot "store-index-measure"
+
+        let median count =
+            let directory = Path.Combine(root, $"store-{count}")
+
+            let store =
+                LibraryArtifactStore.open' directory (key root) LibraryArtifactStore.defaultMaxBytes
+
+            for index in 0 .. count - 1 do
+                LibraryArtifactStore.publish store (entryKey index) (entry (byte index))
+                |> Helpers.get
+
+            let samples =
+                [| for run in 0..19 ->
+                       let timer = Stopwatch.StartNew()
+
+                       LibraryArtifactStore.publish store (entryKey (count + run)) (entry (byte run))
+                       |> Helpers.get
+
+                       timer.Elapsed.TotalMilliseconds |]
+                |> Array.sort
+
+            let value = (samples[9] + samples[10]) / 2.0
+            output.WriteLine $"entries={count} median={value:F3}ms min={samples[0]:F3}ms max={samples[19]:F3}ms"
+            value
+
+        if Environment.GetEnvironmentVariable "BUK_MEASURE" <> "1" then
+            output.WriteLine "measurement not requested (BUK_MEASURE=1)"
+        else
+            let small = median 100
+            let large = median 10000
+            output.WriteLine $"ratio={large / small:F3}"

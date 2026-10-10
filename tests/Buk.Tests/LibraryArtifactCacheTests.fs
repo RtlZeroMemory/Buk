@@ -946,9 +946,12 @@ type LibraryArtifactCacheTests() =
         let reused = measure environment manifest (Path.Combine(root, "reused"))
         Assert.Equal(2L, span "library-store-hit" reused)
 
-        // A stale orphan is removed by a later publication; a young one may belong to a live writer.
+        // A stale orphan is removed by the next store-wide pass (an index rebuild, eviction or
+        // compaction, PERF-PRODUCTS-001 T2.6; publications no longer enumerate the store); a young
+        // one may belong to a live writer. Removing the index forces the rebuild.
         File.SetLastWriteTimeUtc(temporary, DateTime.UtcNow.AddHours -2.0)
         File.Delete entry
+        File.Delete(Path.Combine(environment.Cache, "package-v3", "index"))
         measure environment manifest (Path.Combine(root, "cleanup")) |> ignore
         Assert.False(File.Exists temporary)
         Assert.Equal(2, (entries environment).Length)
@@ -2281,16 +2284,11 @@ name = "{sdkName}"
         let path (libraryKey: ContentHash) =
             Path.Combine(directory, ContentHash.value libraryKey + ".entry")
 
-        let age libraryKey (hours: float) =
-            File.SetLastAccessTimeUtc(path libraryKey, DateTime.UtcNow.AddHours(-hours))
-
         let present () =
             keys |> Array.filter (path >> File.Exists) |> Array.map ContentHash.value
 
         LibraryArtifactStore.publish store keys[0] (entry 1uy) |> Helpers.get
         LibraryArtifactStore.publish store keys[1] (entry 2uy) |> Helpers.get
-        age keys[0] 3.0
-        age keys[1] 2.0
 
         // A hit on the older entry makes the other one least recently used.
         match LibraryArtifactStore.lookup store LibraryArtifactStore.Library keys[0] with
@@ -2300,9 +2298,7 @@ name = "{sdkName}"
         LibraryArtifactStore.publish store keys[2] (entry 3uy) |> Helpers.get
         Assert.Equal<string array>([| keys[0]; keys[2] |] |> Array.map ContentHash.value, present ())
 
-        // Without a hit, the oldest entry goes.
-        age keys[0] 5.0
-        age keys[2] 1.0
+        // Without a hit, the least recently used entry goes (recency is the store index's).
         LibraryArtifactStore.publish store keys[3] (entry 4uy) |> Helpers.get
         Assert.Equal<string array>([| keys[2]; keys[3] |] |> Array.map ContentHash.value, present ())
 

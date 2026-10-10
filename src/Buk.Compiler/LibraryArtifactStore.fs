@@ -6,7 +6,9 @@
 // completed-link receipt (decision XR1: the executable and payload hashes a link left), backend object
 // bytes and request-work trace, authenticated as one unit by the per-user cache key.
 // Looks entries up with one bounded read into a private image, publishes them by atomic rename,
-// evicts whole entries least recently used first under a size cap, and cleans the store.
+// evicts whole entries least recently used first under a size cap, and cleans the store. An
+// authenticated append-only index (sizes, running total, recency) replaces directory enumeration:
+// a publish or hit appends one record under the store's lock file; eviction reads the index.
 // Why and how:
 // Decision OD4. The entry's HMAC covers its schema, the key identifier, the complete library key
 // and every payload, so a flipped byte, a truncation, an interface or object taken from another
@@ -15,7 +17,9 @@
 // and clean never separate a receipt from its payloads. Writers build a private temporary file
 // in the store directory and rename it into place; readers never see a partial entry, and two
 // writers of one key both leave a complete entry. Orphaned temporary files of interrupted writers
-// are removed by later publications once they are stale. A hit is only a trust source: the
+// are removed by later evictions, compactions or index rebuilds once they are stale. The index is
+// only accounting: it never makes an entry valid, and a damaged index is rebuilt from one
+// enumeration, so no index state can serve or retain a wrong entry. A hit is only a trust source: the
 // caller still admits library bundles through the ordinary route and checks current executable
 // consumer inputs before physical reuse (LibraryCompilationMemo, PackageCompilation, NativeBuild).
 // Store settings: BUK_CACHE_DIR (location), BUK_CACHE_MAX_BYTES (size cap;
@@ -490,16 +494,542 @@ module internal LibraryArtifactStore =
                 | Error problem -> Disabled problem
                 | Ok key -> Enabled(open' (entriesDirectory root) key maxBytes)
 
+    // ---- Eviction index ----------------------------------------------------------------------
+
+    // Directory enumerations of this process's stores (rebuild, compaction, clean).
+    let private scans = ref 0L
+
+    /// How many times this process enumerated a store directory: a publish or lookup with a
+    /// valid index enumerates nothing.
+    let directoryScans () =
+        Threading.Interlocked.Read(&scans.contents)
+
+    let private files store pattern =
+        Threading.Interlocked.Increment scans |> ignore
+
+        try
+            DirectoryInfo(store.Directory).GetFiles pattern
+        with
+        | :? DirectoryNotFoundException
+        | :? IOException
+        | :? UnauthorizedAccessException -> [||]
+
+    let private tryDelete (file: FileInfo) =
+        try
+            file.Delete()
+            true
+        with
+        | :? IOException
+        | :? UnauthorizedAccessException -> false
+
+    // Retires an entry by first renaming it to a private temporary name, so the entry is gone
+    // at once even while another process (a reader, a virus scanner) holds the file open and
+    // Windows defers the deletion; the temporary file is then deleted or left to stale cleanup.
+    // When even the rename is refused, the entry is deleted in place (possibly deferred).
+    let private tryRetire (file: FileInfo) =
+        let retired =
+            Path.Combine(file.DirectoryName, $"{file.Name}.{Guid.NewGuid():N}{temporaryExtension}")
+
+        try
+            file.MoveTo retired
+            tryDelete (FileInfo retired) |> ignore
+            true
+        with
+        | :? FileNotFoundException
+        | :? DirectoryNotFoundException -> true
+        | :? IOException
+        | :? UnauthorizedAccessException -> tryDelete file
+
+    // The index is one append-only journal beside the entries, authenticated like them by the
+    // per-user cache key: a header (magic, key id, MAC) and fixed-size records, each MAC'd over
+    // the previous record's MAC (the header's for the first) and its own body. A record adds,
+    // touches (a hit: recency) or removes one entry and carries the store's running total bytes
+    // and live entry count after it, so a publish reads only the last record and appends one.
+    // Eviction reads the journal once and retires entries in least recent sequence order. Every
+    // mutation runs under the store's lock file. A missing, foreign, malformed or unauthentic
+    // index is rebuilt from one enumeration (recency from the entries' access times).
+    let private indexName = "index"
+    let private lockName = "index.lock"
+    let private indexMagic = Encoding.ASCII.GetBytes "BUKIDX01"
+    let private indexPurpose = Encoding.UTF8.GetBytes "buk.package-cache-index.v1\n"
+    let private indexHeaderLength = indexMagic.Length + keyIdLength + macLength
+    let private recordBodyLength = 1 + 1 + 32 + 8 + 8 + 8 + 8
+    let private recordLength = recordBodyLength + macLength
+
+    // A journal that grows past this many records per live entry (plus slack) is compacted.
+    let private compactionFactor = 4L
+    let private compactionSlack = 4096L
+
+    let private lockWait = TimeSpan.FromSeconds 10.0
+
+    type private Operation =
+        | Added = 1uy
+        | Touched = 2uy
+        | Removed = 3uy
+
+    [<Struct>]
+    type private IndexRecord =
+        { Operation: Operation
+          Role: Role
+          EntryKey: byte array
+          Length: int64
+          Sequence: int64
+          Total: int64
+          Live: int64 }
+
+    // The journal's tail: what a publish needs to append without reading the journal.
+    type private IndexTail =
+        { Count: int64
+          Sequence: int64
+          Total: int64
+          Live: int64
+          Mac: byte array }
+
+    let private roleByte =
+        function
+        | Library -> 0uy
+        | Executable -> 1uy
+        | Link -> 2uy
+
+    let private roleOfByte =
+        function
+        | 0uy -> Some Library
+        | 1uy -> Some Executable
+        | 2uy -> Some Link
+        | _ -> None
+
+    let private rolePrefix =
+        function
+        | Library -> ""
+        | Executable -> "executable-"
+        | Link -> "link-"
+
+    let private entryName role (key: byte array) =
+        rolePrefix role + Convert.ToHexString(key).ToLowerInvariant() + entryExtension
+
+    // The (role, key) an entry file name denotes, if it is one.
+    let private parseEntryName (name: string) =
+        if not (name.EndsWith(entryExtension, StringComparison.Ordinal)) then
+            None
+        else
+            let stem = name.Substring(0, name.Length - entryExtension.Length)
+
+            [ Link; Executable; Library ]
+            |> List.tryPick (fun role ->
+                let prefix = rolePrefix role
+
+                if stem.StartsWith(prefix, StringComparison.Ordinal) then
+                    stem.Substring prefix.Length
+                    |> ContentHash.tryParse
+                    |> Option.map (fun hash -> role, Convert.FromHexString(ContentHash.value hash))
+                else
+                    None)
+
+    let private mac (hmac: IncrementalHash) (previous: byte array) (body: ReadOnlySpan<byte>) =
+        hmac.AppendData indexPurpose
+        hmac.AppendData previous
+        hmac.AppendData body
+        hmac.GetHashAndReset()
+
+    let private hmacOf store =
+        IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, store.Key.Secret)
+
+    let private header store (hmac: IncrementalHash) =
+        let bytes = Array.zeroCreate<byte> indexHeaderLength
+        Buffer.BlockCopy(indexMagic, 0, bytes, 0, indexMagic.Length)
+        let keyId = LibraryCacheKey.keyId store.Key
+        Buffer.BlockCopy(keyId, 0, bytes, indexMagic.Length, keyIdLength)
+
+        let headerMac =
+            mac hmac [||] (ReadOnlySpan<byte>(bytes, 0, indexMagic.Length + keyIdLength))
+
+        Buffer.BlockCopy(headerMac, 0, bytes, indexMagic.Length + keyIdLength, macLength)
+        bytes, headerMac
+
+    let private encodeRecord (hmac: IncrementalHash) (previous: byte array) (record: IndexRecord) =
+        let bytes = Array.zeroCreate<byte> recordLength
+        bytes[0] <- byte record.Operation
+        bytes[1] <- roleByte record.Role
+        Buffer.BlockCopy(record.EntryKey, 0, bytes, 2, 32)
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(34, 8), record.Length)
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(42, 8), record.Sequence)
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(50, 8), record.Total)
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(58, 8), record.Live)
+        let recordMac = mac hmac previous (ReadOnlySpan<byte>(bytes, 0, recordBodyLength))
+        Buffer.BlockCopy(recordMac, 0, bytes, recordBodyLength, macLength)
+        bytes, recordMac
+
+    // Decodes the record at offset after authenticating it against previous; None if invalid.
+    let private decodeRecord (hmac: IncrementalHash) (previous: byte array) (bytes: byte array) offset =
+        let expected =
+            mac hmac previous (ReadOnlySpan<byte>(bytes, offset, recordBodyLength))
+
+        let operation = LanguagePrimitives.EnumOfValue<byte, Operation> bytes[offset]
+
+        if
+            not (
+                CryptographicOperations.FixedTimeEquals(
+                    ReadOnlySpan<byte>(expected),
+                    ReadOnlySpan<byte>(bytes, offset + recordBodyLength, macLength)
+                )
+            )
+            || not (Enum.IsDefined(typeof<Operation>, operation))
+        then
+            None
+        else
+            roleOfByte bytes[offset + 1]
+            |> Option.map (fun role ->
+                let read at =
+                    BinaryPrimitives.ReadInt64LittleEndian(ReadOnlySpan<byte>(bytes, offset + at, 8))
+
+                { Operation = operation
+                  Role = role
+                  EntryKey = bytes[offset + 2 .. offset + 33]
+                  Length = read 34
+                  Sequence = read 42
+                  Total = read 50
+                  Live = read 58 },
+                expected)
+
+    // An open index: the exclusive lock, the journal stream and its authenticated tail.
+    type private Index =
+        { Store: Store
+          Hmac: IncrementalHash
+          mutable Journal: FileStream
+          mutable Tail: IndexTail }
+
+    let private indexPath store =
+        Path.Combine(store.Directory, indexName)
+
+    let private openJournal store =
+        new FileStream(indexPath store, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
+
+    // Reads and authenticates the header and the last record only.
+    let private readTail store (hmac: IncrementalHash) (journal: FileStream) =
+        let length = journal.Length
+
+        if
+            length < int64 indexHeaderLength
+            || (length - int64 indexHeaderLength) % int64 recordLength <> 0L
+        then
+            None
+        else
+            let expectedHeader, headerMac = header store hmac
+            let actualHeader = Array.zeroCreate<byte> indexHeaderLength
+            journal.Position <- 0L
+            journal.ReadExactly(actualHeader, 0, indexHeaderLength)
+
+            if
+                not (
+                    CryptographicOperations.FixedTimeEquals(
+                        ReadOnlySpan<byte>(expectedHeader),
+                        ReadOnlySpan<byte>(actualHeader)
+                    )
+                )
+            then
+                None
+            else
+                let count = (length - int64 indexHeaderLength) / int64 recordLength
+
+                if count = 0L then
+                    Some
+                        { Count = 0L
+                          Sequence = 0L
+                          Total = 0L
+                          Live = 0L
+                          Mac = headerMac }
+                else
+                    // The last record and the MAC of the one before it (or the header's).
+                    let start =
+                        length - int64 recordLength - (if count > 1L then int64 macLength else 0L)
+
+                    let bytes = Array.zeroCreate<byte> (int (length - start))
+                    journal.Position <- start
+                    journal.ReadExactly(bytes, 0, bytes.Length)
+
+                    let previous = if count > 1L then bytes[.. macLength - 1] else headerMac
+
+                    let offset = if count > 1L then macLength else 0
+
+                    decodeRecord hmac previous bytes offset
+                    |> Option.filter (fun (record, _) -> record.Total >= 0L && record.Live >= 0L)
+                    |> Option.map (fun (record, recordMac) ->
+                        { Count = count
+                          Sequence = record.Sequence
+                          Total = record.Total
+                          Live = record.Live
+                          Mac = recordMac })
+
+    // Reads and authenticates every record; None if any is invalid.
+    let private readRecords store (hmac: IncrementalHash) (journal: FileStream) =
+        let length = journal.Length
+
+        if
+            length < int64 indexHeaderLength
+            || (length - int64 indexHeaderLength) % int64 recordLength <> 0L
+        then
+            None
+        else
+            let bytes = Array.zeroCreate<byte> (int length)
+            journal.Position <- 0L
+            journal.ReadExactly(bytes, 0, bytes.Length)
+            let expectedHeader, headerMac = header store hmac
+
+            if
+                not (
+                    CryptographicOperations.FixedTimeEquals(
+                        ReadOnlySpan<byte>(expectedHeader),
+                        ReadOnlySpan<byte>(bytes, 0, indexHeaderLength)
+                    )
+                )
+            then
+                None
+            else
+                let records = ResizeArray<IndexRecord>()
+                let mutable previous = headerMac
+                let mutable offset = indexHeaderLength
+                let mutable valid = true
+
+                while valid && offset < bytes.Length do
+                    match decodeRecord hmac previous bytes offset with
+                    | Some(record, recordMac) ->
+                        records.Add record
+                        previous <- recordMac
+                        offset <- offset + recordLength
+                    | None -> valid <- false
+
+                if valid then Some records else None
+
+    // Live entries of a journal by name: role, key, length and last sequence.
+    let private liveEntries (records: IndexRecord seq) =
+        let live =
+            Collections.Generic.Dictionary<string, IndexRecord>(StringComparer.Ordinal)
+
+        for record in records do
+            let name = entryName record.Role record.EntryKey
+
+            match record.Operation with
+            | Operation.Removed -> live.Remove name |> ignore
+            | _ -> live[name] <- record
+
+        live
+
+    // Replaces the journal with one Added record per live entry, in least recent first order.
+    // The new journal is written beside it and renamed into place under the lock.
+    let private writeJournal (index: Index) (entries: IndexRecord seq) =
+        let temporary =
+            Path.Combine(index.Store.Directory, $"{indexName}.{Guid.NewGuid():N}{temporaryExtension}")
+
+        let headerBytes, headerMac = header index.Store index.Hmac
+        let mutable previous = headerMac
+        let mutable total = 0L
+        let mutable live = 0L
+        let mutable sequence = 0L
+
+        try
+            do
+                use output =
+                    new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+
+                output.Write headerBytes
+
+                for entry in entries |> Seq.sortBy _.Sequence do
+                    total <- total + entry.Length
+                    live <- live + 1L
+                    sequence <- entry.Sequence
+
+                    let bytes, recordMac =
+                        encodeRecord
+                            index.Hmac
+                            previous
+                            { entry with
+                                Operation = Operation.Added
+                                Total = total
+                                Live = live }
+
+                    output.Write bytes
+                    previous <- recordMac
+
+                output.Flush true
+
+            // The open journal is replaced by rename, then reopened.
+            index.Journal.Dispose()
+            File.Move(temporary, indexPath index.Store, true)
+            index.Journal <- openJournal index.Store
+
+            index.Tail <-
+                { Count = live
+                  Sequence = sequence
+                  Total = total
+                  Live = live
+                  Mac = previous }
+        finally
+            try
+                if File.Exists temporary then
+                    File.Delete temporary
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> ()
+
+    let private removeStaleTemporaries store =
+        let stale = DateTime.UtcNow - staleTemporaryAge
+
+        for file in files store ("*" + temporaryExtension) do
+            if file.LastWriteTimeUtc < stale then
+                tryDelete file |> ignore
+
+    // Rebuilds the journal from one enumeration of the entries; recency from access times.
+    let private rebuild (index: Index) =
+        let entries =
+            files index.Store ("*" + entryExtension)
+            |> Array.choose (fun file -> parseEntryName file.Name |> Option.map (fun (role, key) -> file, role, key))
+            |> Array.sortBy (fun (file, _, _) -> file.LastAccessTimeUtc, file.Name)
+            |> Array.mapi (fun position (file, role, key) ->
+                { Operation = Operation.Added
+                  Role = role
+                  EntryKey = key
+                  Length = file.Length
+                  Sequence = int64 position + 1L
+                  Total = 0L
+                  Live = 0L })
+
+        writeJournal index entries
+        removeStaleTemporaries index.Store
+
+    // Opens the journal under the lock held by the caller with a valid tail, rebuilding a
+    // missing or invalid one.
+    let private openIndex store =
+        let hmac = hmacOf store
+
+        let index =
+            { Store = store
+              Hmac = hmac
+              Journal = openJournal store
+              Tail =
+                { Count = 0L
+                  Sequence = 0L
+                  Total = 0L
+                  Live = 0L
+                  Mac = [||] } }
+
+        match readTail store hmac index.Journal with
+        | Some tail -> index.Tail <- tail
+        | None -> rebuild index
+
+        index
+
+    // Every authenticated record, after rebuilding an invalid journal.
+    let private allRecords (index: Index) =
+        match readRecords index.Store index.Hmac index.Journal with
+        | Some records -> records
+        | None ->
+            rebuild index
+
+            readRecords index.Store index.Hmac index.Journal
+            |> Option.defaultWith (fun () -> ResizeArray())
+
+    let private compact (index: Index) =
+        writeJournal index (liveEntries (allRecords index)).Values
+
+    let private closeIndex (index: Index) =
+        index.Journal.Dispose()
+        index.Hmac.Dispose()
+
+    let private append (index: Index) operation role key length total live =
+        let sequence = index.Tail.Sequence + 1L
+
+        let bytes, recordMac =
+            encodeRecord
+                index.Hmac
+                index.Tail.Mac
+                { Operation = operation
+                  Role = role
+                  EntryKey = key
+                  Length = length
+                  Sequence = sequence
+                  Total = total
+                  Live = live }
+
+        index.Journal.Position <- index.Journal.Length
+        index.Journal.Write bytes
+        index.Journal.Flush()
+
+        index.Tail <-
+            { Count = index.Tail.Count + 1L
+              Sequence = sequence
+              Total = total
+              Live = live
+              Mac = recordMac }
+
+    // Runs action under the exclusive lock file of the store directory. None when another
+    // process held the lock for the whole wait.
+    let private withLock directory (action: unit -> 'T) =
+        let lockPath = Path.Combine(directory, lockName)
+        let waited = Diagnostics.Stopwatch.StartNew()
+        let mutable held = None
+        let mutable pause = 1
+
+        while held.IsNone && waited.Elapsed < lockWait do
+            try
+                held <- Some(new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            with
+            | :? FileNotFoundException
+            | :? DirectoryNotFoundException -> reraise ()
+            | :? IOException ->
+                Threading.Thread.Sleep pause
+                pause <- min 50 (pause * 2)
+
+        match held with
+        | None -> None
+        | Some gate ->
+            try
+                Some(action ())
+            finally
+                gate.Dispose()
+
+    // Runs action with the store's index open under its exclusive lock file.
+    let private withIndex store (action: Index -> 'T) =
+        Directory.CreateDirectory store.Directory |> ignore
+
+        withLock store.Directory (fun () ->
+            let index = openIndex store
+
+            try
+                action index
+            finally
+                closeIndex index)
+
+    /// The index's running total bytes and live entry count (tests); None when the lock is busy.
+    let indexTotals store =
+        withIndex store (fun index -> index.Tail.Total, index.Tail.Live)
+
+    // Retires least recent entries until the store fits its cap, keeping `keep`, then compacts.
+    let private evict (index: Index) (keep: string) =
+        let entries = liveEntries (allRecords index)
+
+        let mutable total = entries.Values |> Seq.sumBy _.Length
+
+        for entry in entries.Values |> Seq.sortBy _.Sequence |> Seq.toArray do
+            let name = entryName entry.Role entry.EntryKey
+
+            if
+                total > index.Store.MaxBytes
+                && not (String.Equals(name, keep, StringComparison.Ordinal))
+            then
+                if tryRetire (FileInfo(Path.Combine(index.Store.Directory, name))) then
+                    total <- total - entry.Length
+                    entries.Remove name |> ignore
+
+        writeJournal index entries.Values
+        removeStaleTemporaries index.Store
+
     // ---- Reading ----------------------------------------------------------------------------
 
     let private entryPath store role (key: ContentHash) =
-        let prefix =
-            match role with
-            | Library -> ""
-            | Executable -> "executable-"
-            | Link -> "link-"
+        Path.Combine(store.Directory, rolePrefix role + libraryKeyText key + entryExtension)
 
-        Path.Combine(store.Directory, prefix + libraryKeyText key + entryExtension)
+    let private keyBytes (key: ContentHash) =
+        Convert.FromHexString(libraryKeyText key)
 
     // Only a plain file is an entry. A directory, link, device or pipe under an entry name is
     // refused before it is opened (opening a pipe would block); Linux asks statx for the kind.
@@ -549,7 +1079,8 @@ module internal LibraryArtifactStore =
                 elif stream.ReadByte() <> -1 then Error "malformed"
                 else Ok bytes
 
-    /// Looks up key. A hit refreshes the entry's recency for eviction.
+    /// Looks up key. A hit refreshes the entry's recency in the index (skipped when the index
+    /// lock stays busy: recency is advisory, the hit is not).
     let lookup store expectedRole (key: ContentHash) =
         let path = entryPath store expectedRole key
 
@@ -564,7 +1095,16 @@ module internal LibraryArtifactStore =
                     | Hit entry when role entry.Receipt <> expectedRole -> Rejected "role"
                     | Hit _ as hit ->
                         try
-                            File.SetLastAccessTimeUtc(path, DateTime.UtcNow)
+                            withIndex store (fun index ->
+                                append
+                                    index
+                                    Operation.Touched
+                                    expectedRole
+                                    (keyBytes key)
+                                    bytes.LongLength
+                                    index.Tail.Total
+                                    index.Tail.Live)
+                            |> ignore
                         with
                         | :? IOException
                         | :? UnauthorizedAccessException -> ()
@@ -578,62 +1118,7 @@ module internal LibraryArtifactStore =
         | :? UnauthorizedAccessException
         | :? NotSupportedException -> Rejected "unreadable"
 
-    // ---- Eviction and clean -----------------------------------------------------------------
-
-    let private files store pattern =
-        try
-            DirectoryInfo(store.Directory).GetFiles pattern
-        with
-        | :? DirectoryNotFoundException
-        | :? IOException
-        | :? UnauthorizedAccessException -> [||]
-
-    let private tryDelete (file: FileInfo) =
-        try
-            file.Delete()
-            true
-        with
-        | :? IOException
-        | :? UnauthorizedAccessException -> false
-
-    // Retires an entry by first renaming it to a private temporary name, so the entry is gone
-    // at once even while another process (a reader, a virus scanner) holds the file open and
-    // Windows defers the deletion; the temporary file is then deleted or left to stale cleanup.
-    // When even the rename is refused, the entry is deleted in place (possibly deferred).
-    let private tryRetire (file: FileInfo) =
-        let retired =
-            Path.Combine(file.DirectoryName, $"{file.Name}.{Guid.NewGuid():N}{temporaryExtension}")
-
-        try
-            file.MoveTo retired
-            tryDelete (FileInfo retired) |> ignore
-            true
-        with
-        | :? IOException
-        | :? UnauthorizedAccessException -> tryDelete file
-
-    // Removes whole entries, least recently used first, until the store fits its cap, keeping
-    // the entry just published; then removes stale temporary files of interrupted writers.
-    let private evict store (keep: string) =
-        let entries = files store ("*" + entryExtension)
-        let mutable total = entries |> Array.sumBy _.Length
-
-        if total > store.MaxBytes then
-            for file in entries |> Array.sortBy _.LastAccessTimeUtc do
-                if
-                    total > store.MaxBytes
-                    && not (String.Equals(file.FullName, keep, StringComparison.OrdinalIgnoreCase))
-                then
-                    let length = file.Length
-
-                    if tryRetire file then
-                        total <- total - length
-
-        let stale = DateTime.UtcNow - staleTemporaryAge
-
-        for file in files store ("*" + temporaryExtension) do
-            if file.LastWriteTimeUtc < stale then
-                tryDelete file |> ignore
+    // ---- Clean ------------------------------------------------------------------------------
 
     /// Removes every entry and temporary file of the store rooted at root; returns the
     /// number of entries and bytes removed.
@@ -649,19 +1134,28 @@ module internal LibraryArtifactStore =
             let mutable kept = 0
 
             try
-                for file in info.GetFiles("*" + entryExtension) do
-                    let length = file.Length
+                let cleaned =
+                    withLock directory (fun () ->
+                        Threading.Interlocked.Increment scans |> ignore
 
-                    if tryRetire file then
-                        count <- count + 1
-                        bytes <- bytes + length
-                    else
-                        kept <- kept + 1
+                        for file in info.GetFiles("*" + entryExtension) do
+                            let length = file.Length
 
-                for file in info.GetFiles("*" + temporaryExtension) do
-                    tryDelete file |> ignore
+                            if tryRetire file then
+                                count <- count + 1
+                                bytes <- bytes + length
+                            else
+                                kept <- kept + 1
 
-                Ok(count, bytes, kept)
+                        for file in info.GetFiles("*" + temporaryExtension) do
+                            tryDelete file |> ignore
+
+                        // The next publication rebuilds the index of the emptied store.
+                        tryDelete (FileInfo(Path.Combine(directory, indexName))) |> ignore)
+
+                match cleaned with
+                | Some() -> Ok(count, bytes, kept)
+                | None -> Error $"the compilation cache at {directory} is in use by another build; nothing was removed"
             with
             | :? IOException
             | :? UnauthorizedAccessException as problem ->
@@ -711,8 +1205,9 @@ module internal LibraryArtifactStore =
 
     // ---- Publication ------------------------------------------------------------------------
 
-    /// Publishes entry under key by atomic rename, then evicts to the cap. Failures are
-    /// reported, never raised: the build that produced the entry has already succeeded.
+    /// Publishes entry under key by atomic rename, recorded in the index under its lock, then
+    /// evicts to the cap. Failures are reported, never raised: the build that produced the entry
+    /// has already succeeded.
     let publish store (key: ContentHash) (entry: Entry) =
         match encode store key entry with
         | None -> Error "oversized"
@@ -742,9 +1237,35 @@ module internal LibraryArtifactStore =
                         stream.Write bytes
                         stream.Flush true
 
-                    File.Move(temporary, path, true)
-                    evict store path
-                    Ok()
+                    let recorded =
+                        withIndex store (fun index ->
+                            let existing = FileInfo path
+                            let replaced = if existing.Exists then existing.Length else 0L
+                            let total = index.Tail.Total - replaced + bytes.LongLength
+                            let live = index.Tail.Live + (if existing.Exists then 0L else 1L)
+
+                            // Recorded before the rename: an interrupted publication leaves an
+                            // accounted entry that eviction retires as missing, never an
+                            // unaccounted file.
+                            append
+                                index
+                                Operation.Added
+                                (role entry.Receipt)
+                                (keyBytes key)
+                                bytes.LongLength
+                                total
+                                live
+
+                            File.Move(temporary, path, true)
+
+                            if total > store.MaxBytes then
+                                evict index (Path.GetFileName path)
+                            elif index.Tail.Count > compactionFactor * index.Tail.Live + compactionSlack then
+                                compact index)
+
+                    match recorded with
+                    | Some() -> Ok()
+                    | None -> Error "index-busy"
                 with
                 | :? IOException
                 | :? UnauthorizedAccessException -> Error "publish-failed"

@@ -252,6 +252,20 @@ The current store is `%LOCALAPPDATA%\Buk\cache\package-v3` (Linux:
 overrides the key directory. `BUK_CACHE_MAX_BYTES` caps its size (default
 2 GiB, least recently used whole entries evicted; `0` turns it off).
 `bukc cache clean [--rotate-key]` removes every entry and optionally the key.
+An index file beside the entries (PERF-PRODUCTS-001 T2.6) keeps the accounting
+eviction needs: an append-only journal, authenticated by the same key (each
+record's HMAC chains the previous record's), of added, touched (hit) and removed
+entries with the running total bytes and live count. Every publication, hit and
+eviction updates it under the store's exclusive lock file, so a publication
+under the cap reads the last record and appends one, and no publication or hit
+enumerates the store directory. Eviction reads the journal once and retires
+whole entries least recently used first (by journal sequence) until the store
+fits its cap, never the entry just published, then compacts the journal. A
+missing, foreign, malformed or unauthentic index is rebuilt from one
+enumeration (recency from the entries' access times), which also removes stale
+temporary files of interrupted writers; compaction and eviction remove them
+too. The index is accounting only: entries are still authenticated and
+admitted on every hit.
 Only the bukc host attaches the store. In-process hosts and aggregate sessions
 (the numeric policy, PC4) do not use it. `bukc measure native` reports
 `library-store-lookup`, `-hit`, `-miss`, `-rejected`, `-disabled`, `-admit` and
