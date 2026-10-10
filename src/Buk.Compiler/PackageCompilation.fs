@@ -987,7 +987,20 @@ module internal PackageCompilation =
 
         let cohort = projectionCohort
 
-        let signer, trust = localProjectionSigner, localProjectionTrust
+        // The process's signer is demanded where a bundle is sealed, resealed or admitted, never
+        // up front: a build whose requests seal nothing creates none. The build that brings it
+        // into existence counts projection-signer-created.
+        let demand (accessor: unit -> 'value) =
+            let created = projectionSignerCreated ()
+            let value = accessor ()
+
+            if not created then
+                work.Queries.Count "projection-signer-created"
+
+            value
+
+        let signer () = demand projectionSigner
+        let trust () = demand projectionTrust
 
         // The package loader has already admitted an acyclic dependency graph.
         // This build-local table publishes only materialized libraries, so recursion
@@ -1049,7 +1062,8 @@ module internal PackageCompilation =
 
                     StableKey.create snapshot.Manifest.Name
                     |> Result.mapError InfrastructureFailure
-                    |> Result.bind (fun package -> loadLibraryDependency work trust package cohort bundlePath context)
+                    |> Result.bind (fun package ->
+                        loadLibraryDependency work (trust ()) package cohort bundlePath context)
                     |> Result.bind (fun dependency ->
                         load (ImportedTypeCatalog.context dependency.Catalog) ((snapshot, dependency) :: values) rest)
 
@@ -1104,7 +1118,7 @@ module internal PackageCompilation =
                     let compileLibrary () =
                         let product =
                             match snapshot.Dependencies with
-                            | [] -> compileLeafLibrary work authorities signer trust cohort staging snapshot
+                            | [] -> compileLeafLibrary work authorities (signer ()) (trust ()) cohort staging snapshot
                             | dependencies ->
                                 loadDependencyClosure dependencies
                                 |> Result.bind (
@@ -1113,8 +1127,8 @@ module internal PackageCompilation =
                                         work
                                         root
                                         authorities
-                                        signer
-                                        trust
+                                        (signer ())
+                                        (trust ())
                                         cohort
                                         staging
                                         snapshot
@@ -1130,12 +1144,12 @@ module internal PackageCompilation =
                     let admitStored (bytes: byte array) =
                         match
                             StableKey.create snapshot.Manifest.Name,
-                            Projection.imageOfBytes bytes |> Result.bind (Projection.reseal signer)
+                            Projection.imageOfBytes bytes |> Result.bind (Projection.reseal (signer ()))
                         with
                         | Error _, _
                         | _, Error _ -> Error "malformed-interface"
                         | Ok package, Ok image ->
-                            verifiedImageBytes work trust package cohort image
+                            verifiedImageBytes work (trust ()) package cohort image
                             |> Result.mapError (fun _ -> "admission")
 
                     // The memo never retains a failure, so every failing request compiles on

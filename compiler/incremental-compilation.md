@@ -208,7 +208,9 @@ these are retention bounds, not solver budgets or decoded heap-byte estimates.
 `bukc measure native` reports `import-admission-hit`, `-shared-hit` and `-miss` spans.
 Projection trust remains the per-process ephemeral signer, so the memo itself
 cannot outlive its process; cross-process reuse goes through the persistent
-store below.
+store below. The process creates its one signer lazily (PERF-PRODUCTS-001
+T2.2), on the first seal, reseal or admission of a bundle it signs; a process
+whose requests seal nothing never generates the key.
 
 The persistent package store (COMPILER-CACHE-001, decisions OD4 and PC1–PC5,
 extended by CP1) is implemented by the same `LibraryArtifactStore` owner.

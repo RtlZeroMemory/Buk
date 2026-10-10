@@ -603,7 +603,7 @@ module internal SourceFreeCompilationHost =
                 | [] -> Ok(List.rev dependencies)
                 | (package, path, direct) :: rest ->
 
-                    loadLibraryDependency work localProjectionTrust package projectionCohort path context
+                    loadLibraryDependency work (projectionTrust ()) package projectionCohort path context
                     |> Result.mapError consumerFailure
                     |> Result.bind (fun dependency ->
                         let authenticatedKeys =

@@ -5,6 +5,7 @@
 // CompilationWork owns its session's ImportAdmission table.
 // Why and how:
 // Keeps fresh QueryExecutor work and process-scoped signer/trust lifetimes separate; maps domain failures at host boundaries.
+// The process's one projection signer is created lazily, on the first seal, reseal or admission that needs it.
 // Opt-in measurement reuses that work executor so native/package spans share one accounting owner.
 // Native discovery observes current paths (Linux `which` once per PATH value); every toolchain and link-input
 // identity comes from ToolchainFileLease (LK1), and a link holds its files' read-share handles until it ends.
@@ -200,8 +201,28 @@ module internal CompilationHost =
     let checkInferenceWork work () =
         work.Queries.CheckWork(work.Cancellation, "inference-work", work.Queries.Limits.MaxInferenceWork)
 
-    let localProjectionSigner, localProjectionTrust =
-        ProjectionAuthority.createEphemeral ()
+    // Times this process ran the projection authority's factory (at most once).
+    let private projectionAuthorityCreations = ref 0
+
+    // The process's one projection signer and its trust (decision R6 of PERF-PRODUCTS-001):
+    // created under the lazy value's lock by the first seal, reseal or admission of a bundle
+    // this process signs, so a process whose requests seal nothing never generates the key.
+    let private projectionAuthority =
+        lazy
+            (Threading.Interlocked.Increment projectionAuthorityCreations |> ignore
+             ProjectionAuthority.createEphemeral ())
+
+    /// The process's projection signer, created on first demand.
+    let projectionSigner () = fst projectionAuthority.Value
+
+    /// The trust of the process's projection signer; demanding it creates the signer.
+    let projectionTrust () = snd projectionAuthority.Value
+
+    /// Whether this process has created its projection signer.
+    let projectionSignerCreated () = projectionAuthority.IsValueCreated
+
+    /// How many projection signers this process created (0 or 1).
+    let projectionSignerCreations () = projectionAuthorityCreations.Value
 
     let projectionCohort = ProjectionCohort.current
 

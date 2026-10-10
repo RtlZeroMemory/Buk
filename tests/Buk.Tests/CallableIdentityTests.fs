@@ -45,7 +45,7 @@ module internal CallableIdentityCases =
             Projection.openBundle (Path.Combine(output, "Shapes.bki"))
             |> Result.bind (
                 Projection.authenticate
-                    CompilationHost.localProjectionTrust
+                    (CompilationHost.projectionTrust ())
                     (StableKey.create "Shapes" |> Helpers.get)
                     CompilationHost.projectionCohort
             )

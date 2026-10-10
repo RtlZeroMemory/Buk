@@ -414,6 +414,55 @@ type LibraryArtifactCacheTests() =
         Assert.Equal(42, cold.ExitCode)
         Assert.Equal(42, warm.ExitCode)
 
+    // PERF-PRODUCTS-001 T2.2 (ruling R6): the projection signer is created on the first seal,
+    // reseal or admission, once per process. A fresh process that builds a root without
+    // dependencies seals nothing and creates none; a producing build and a build that reseals
+    // store hits each create exactly one.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a process creates its projection signer only when a request seals and then once``() =
+        let lone = rootOnly "module Main; export func Main(): i32 { return 42; }"
+
+        let loneSample =
+            measure (environment lone) (manifest lone) (Path.Combine(lone, "out"))
+
+        Assert.Equal(42, loneSample.ExitCode)
+        Assert.Equal(0L, counter "projection-signer-created" loneSample)
+
+        let root = create ()
+        let environment = environment root
+        let cold = measure environment (manifest root) (Path.Combine(root, "cold"))
+        Assert.Equal(2L, span "library-store-publish" cold)
+        Assert.Equal(1L, counter "projection-signer-created" cold)
+
+        // Store hits are resealed (CC1a is not adopted), so the warm process creates one too.
+        let warm = measure environment (manifest root) (Path.Combine(root, "warm"))
+        Assert.Equal(2L, span "library-store-hit" warm)
+        Assert.Equal(1L, counter "projection-signer-created" warm)
+        Assert.Equal<byte>(cold.Executable, warm.Executable)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a second build served from the in-memory memo creates no projection signer``() =
+        let root = create ()
+        let memo = LibraryCompilationMemo.create LibraryCompilationMemo.defaultCapacity
+
+        let signers (queries: QueryExecutor) =
+            queries.Counters()
+            |> List.filter (fun (name, _) -> name = "projection-signer-created")
+            |> List.sumBy snd
+
+        let build output =
+            buildWith memo CancellationToken.None QueryLimits.defaults root output
+            |> Helpers.get
+
+        let first, firstQueries = build "first"
+        Assert.True(signers firstQueries <= 1L)
+        let second, secondQueries = build "second"
+        Assert.Equal(2L, calls "library-cache-hit" secondQueries)
+        Assert.Equal(0L, signers secondQueries)
+        Assert.True(CompilationHost.projectionSignerCreated ())
+        Assert.Equal(1, CompilationHost.projectionSignerCreations ())
+        Assert.Equal<byte>(File.ReadAllBytes first.ExecutablePath, File.ReadAllBytes second.ExecutablePath)
+
     [<Fact; Trait("Category", "Native")>]
     member _.``an executable receipt is rejected on corruption and edits invalidate it independently``() =
         let root = create ()
@@ -1107,7 +1156,7 @@ type LibraryArtifactCacheTests() =
         match
             Projection.openBundle bundle
             |> Result.bind (
-                Projection.authenticate CompilationHost.localProjectionTrust package CompilationHost.projectionCohort
+                Projection.authenticate (CompilationHost.projectionTrust ()) package CompilationHost.projectionCohort
             )
         with
         | Error(AuthenticationFailed message) -> Assert.Contains("BKI404", message)
@@ -1225,7 +1274,7 @@ type LibraryArtifactCacheTests() =
             |> Projection.admit
             |> Result.map Projection.consume
 
-        let original = admitted CompilationHost.localProjectionTrust image |> Helpers.get
+        let original = admitted (CompilationHost.projectionTrust ()) image |> Helpers.get
         let resigned = admitted trust resealed |> Helpers.get
         Assert.Equal(Projection.publicContract original, Projection.publicContract resigned)
 
@@ -1234,7 +1283,7 @@ type LibraryArtifactCacheTests() =
             Projection.physicalContentIdentity CancellationToken.None resigned
         )
 
-        match admitted CompilationHost.localProjectionTrust resealed with
+        match admitted (CompilationHost.projectionTrust ()) resealed with
         | Error(AuthenticationFailed message) -> Assert.Contains("BKI404", message)
         | other -> failwithf "a resealed bundle kept its old authority: %A" other
 
@@ -1270,7 +1319,7 @@ type LibraryArtifactCacheTests() =
                 (fun () ->
                     PackageCompilation.verifiedImageBytes
                         work
-                        CompilationHost.localProjectionTrust
+                        (CompilationHost.projectionTrust ())
                         package
                         CompilationHost.projectionCohort
                         image),
@@ -1350,7 +1399,7 @@ type LibraryArtifactCacheTests() =
             Projection.readImage forgedPath
             |> Result.bind (fun image ->
                 Projection.admissionInputs
-                    CompilationHost.localProjectionTrust
+                    (CompilationHost.projectionTrust ())
                     package
                     CompilationHost.projectionCohort
                     image
@@ -1450,7 +1499,7 @@ type LibraryArtifactCacheTests() =
                         name, hash)
 
             ProjectionCodec.encodeManifest
-                CompilationHost.localProjectionSigner
+                (CompilationHost.projectionSigner ())
                 manifest.Package
                 manifest.Cohort
                 manifest.PublicContract
