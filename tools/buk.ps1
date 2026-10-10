@@ -2235,7 +2235,7 @@ function Test-ScaleGenerator {
     try {
         $generate = {
             param([string] $Name, [string] $Language, [int] $Seed, [int] $Lines = 600)
-            $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-OutputDirectory', (Join-Path $root $Name))
+            $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-Edits', 3, '-OutputDirectory', (Join-Path $root $Name))
             if ($Language -ceq 'buk') { $arguments += @('-StdRoot', (Join-Path $root 'lib')) }
             $output = & (Get-Process -Id $PID).Path @arguments 2>&1
             if ($LASTEXITCODE -ne 0) { throw "generate-scale.ps1 failed: $output" }
@@ -2250,14 +2250,16 @@ function Test-ScaleGenerator {
         if (@($first.Values | Where-Object { $_.Contains("`r") }).Count) { throw 'generate-scale.ps1 wrote a CR' }
         foreach ($required in @('buk.toml', 'scale.json', 'src/core.buk', 'src/main.buk', 'src/m0001.buk', 'src/m0002.buk')) { if (-not $first.Contains($required)) { throw "generate-scale.ps1 wrote no $required" } }
         $description = $first['scale.json'] | ConvertFrom-Json
-        if (-not $first.Contains($description.edit.replacement) -or $first[$description.edit.replacement] -ceq $first[$description.edit.path]) { throw 'generate-scale.ps1 wrote no distinct edited module' }
-        if ($description.expectedStdout -ceq $description.edit.expectedStdout) { throw 'the one-module edit does not change the expected output' }
+        # Three edit variants (PERF-VERIFY-001 T3.16): distinct modules and outputs, none the base's.
+        $variants = @($description.edits | ForEach-Object { $_.replacement })
+        if ($variants.Count -ne 3 -or @($variants | Where-Object { -not $first.Contains($_) }).Count -or @(@($variants | ForEach-Object { $first[$_] }) + $first[$description.editPath] | Sort-Object -Unique -CaseSensitive).Count -ne 4) { throw 'generate-scale.ps1 wrote no three distinct edited modules' }
+        if (@(@($description.edits | ForEach-Object { $_.expectedStdout }) + $description.expectedStdout | Sort-Object -Unique -CaseSensitive).Count -ne 4) { throw 'the one-module edits do not change the expected output distinctly' }
         if ([Math]::Abs($description.lines - 600) -gt 90) { throw "generate-scale.ps1 wrote $($description.lines) lines for 600 requested" }
         $rust = & $generate 'rust' 'rust' 7
         $rustAgain = & $generate 'rust-b' 'rust' 7
         if (@($rust.Keys | Where-Object { $rust[$_] -cne $rustAgain[$_] }).Count) { throw 'generate-scale.ps1 wrote different Rust programs for one seed' }
         $rustDescription = $rust['scale.json'] | ConvertFrom-Json
-        if (-not $rust.Contains('Cargo.toml') -or $rustDescription.expectedStdout -cne $description.expectedStdout -or $rustDescription.edit.expectedStdout -cne $description.edit.expectedStdout) { throw 'the Buk and Rust programs of one seed expect different output' }
+        if (-not $rust.Contains('Cargo.toml') -or $rustDescription.expectedStdout -cne $description.expectedStdout -or (@($rustDescription.edits | ForEach-Object { $_.expectedStdout }) -join '|') -cne (@($description.edits | ForEach-Object { $_.expectedStdout }) -join '|')) { throw 'the Buk and Rust programs of one seed expect different output' }
         $other = & $generate 'buk-c' 'buk' 8
         if (@($first.Keys | Where-Object { $first[$_] -cne $other[$_] }).Count -eq 0) { throw 'generate-scale.ps1 ignored its seed' }
         Assert-HarnessRejects 'scale generator into a non-empty directory' 'is not empty' { & $generate 'buk-a' 'buk' 7 }
@@ -2311,9 +2313,13 @@ function Test-ScaleWorkloads {
         $hostedResults = Get-Content -LiteralPath (Join-Path $hosted 'results.json') -Raw | ConvertFrom-Json -Depth 100
         $served = @($hostedResults.samples | Where-Object { $_.program -ceq 'buk-1000' -and $_.round -ge 1 -and $_.scenario -cin @('cold', 'warm', 'missing-output', 'edit') })
         if ($served.Count -ne 4 -or @($served | Where-Object { $_.validity -cne 'valid' -or -not "$($_.hostRoute)".StartsWith('host ', [StringComparison]::Ordinal) }).Count) { throw 'scale -ViaHost did not measure the generated 1k program through the compile host in every scenario' }
+        # PERF-VERIFY-001 T3.16: the timed edit is not the warm-up's edit, and the host compiled it.
+        $edits = @(@($hostedResults.warmupSamples) + @($served) | Where-Object { $_.program -ceq 'buk-1000' -and $_.scenario -ceq 'edit' })
+        $timed = @($edits | Where-Object { $_.round -eq 1 })
+        if ($edits.Count -ne 2 -or $edits[0].editIdentity -ceq $edits[1].editIdentity -or $timed.Count -ne 1 -or -not $timed[0].phases.PSObject.Properties['compile-consumer'] -or $timed[0].phases.PSObject.Properties['executable-cache-hit']) { throw 'scale -ViaHost timed an edit the compile host had already seen' }
     }
     finally { Remove-GeneratedDirectory $root 'buk-harness-scale-run-*' }
-    Write-Host 'PASS scale workloads: generated 1k program builds and exits 42, one-shot and through the compile host'
+    Write-Host 'PASS scale workloads: generated 1k program builds and exits 42, one-shot and through the compile host (a new edit per round, compiled)'
 }
 
 # The live affinity map is well formed, names only existing traits, narrows every

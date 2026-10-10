@@ -50,10 +50,10 @@ func Run(in storage: Allocator): i32 fails AllocError {
     if empty.CodeUnitCount() != 0 { return 2; }
     if first.CodeUnitCount() != 4 { return 3; }
     if first.CodeUnit(0) != 255 or first.CodeUnit(1) != 192 or first.CodeUnit(2) != 175 or first.CodeUnit(3) != 128 { return 4; }
-    let owned = OsString.ToOwned(first);
+    let owned = try OsString.ToOwned(first);
     let ownedView = owned.AsView();
     let repeated = match arguments.Get(3) { .None => panic, .Some(value) => value, };
-    let snapshot = arguments.ToOwned();
+    let snapshot = try arguments.ToOwned();
     let copied = match snapshot.Get(2) { .None => panic, .Some(value) => value, };
     if copied.CodeUnitCount() != 4 or snapshot.Count() != 4 { return 5; }
     let copiedEmpty = match snapshot.Get(1) { .None => panic, .Some(value) => value, };

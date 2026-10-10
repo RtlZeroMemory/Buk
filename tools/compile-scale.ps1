@@ -18,6 +18,12 @@
 # built program runs and its exit code and stdout are checked against the
 # generator's model. It writes results.json (every sample and the per-cell
 # medians) and prints a readable table.
+# Edits (PERF-VERIFY-001 T3.16): each round applies its own edit of every kind,
+# derived from the seed and the round (generate-scale.ps1 -Edits for the generated
+# programs), so a warmed compile host never serves an edit from an earlier round; the
+# work oracle (Assert-ScenarioWork) accepts memory hits only on rows whose premise is a
+# warmed process (cold, dependency-warm, prepared) and fails an edit row without the
+# compile work, and the run fails if an edit repeats across rounds.
 # Routes (ruling R10): -Bukc names the image's client `bukc`, with bukc-host beside
 # it. Rows run the client one-shot (BUK_HOST=0: the user command, the gate rows),
 # and for the bsum workload also bukc-host directly (`candidate-direct`,
@@ -113,14 +119,14 @@ function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory
     finally { $process.Dispose() }
 }
 
-# The garbage collector a compiler route runs (ruling R47): the client sets
-# DOTNET_gcServer=1 for its child or host unless the variable is set; a direct
-# bukc-host or a historical compiler inherits the run's environment over its
-# workstation runtimeconfig.
+# The garbage collector a compiler route runs (decision SGC1, PERF-VERIFY-001
+# T3.16(b)): the client starts its host with DOTNET_gcServer=1 unless the variable is
+# set; its one-shot child, a direct bukc-host and a historical compiler inherit the
+# run's environment over their workstation runtimeconfig.
 function Get-EffectiveGcMode([string] $Route) {
     $preset = [Environment]::GetEnvironmentVariable('DOTNET_gcServer')
     if ($null -ne $preset) { return "DOTNET_gcServer=$preset (set for the run)" }
-    if ($Route -cin @('client', 'host')) { return 'server (client default, ruling R47)' }
+    if ($Route -ceq 'host') { return 'server (host start, decision SGC1)' }
     return 'workstation (runtimeconfig)'
 }
 
@@ -276,6 +282,64 @@ function Assert-CacheSplit([string] $Id, [string] $Scenario, [int] $Expected, $P
     }
 }
 
+# The premise of each native Buk scenario (PERF-VERIFY-001 T3.16). A `warm-process`
+# row (cold, dependency-warm, prepared) measures whatever a warmed process serves, so a
+# compile host's memory hits are accepted; an `unchanged` row must hit the executable;
+# an `edit` row applies an edit no earlier round applied and must do the compile work.
+function Get-ScenarioPremise([string] $Scenario) {
+    if ($Scenario -cin @('cold', 'dependency-warm', 'prepared')) { return 'warm-process' }
+    if ($Scenario -cin @('warm', 'unchanged', 'missing-output')) { return 'unchanged' }
+    if ($Scenario -cin @('edit', 'private-edit', 'public-dependent', 'std-private-edit')) { return 'edit' }
+    throw "no premise for scenario $Scenario"
+}
+
+# The work oracle of one native Buk sample, by its premise. The candidate's executable
+# is exactly one memory hit (host only), store hit or store miss; an unchanged row and
+# the std edit (a private Kernel edit leaves the root object unchanged, ECUT1) hit it,
+# and a root edit misses both memory and store. A one-shot candidate also misses on
+# cold, dependency-warm and prepared. Compile spans prove the work: a root edit, and a
+# dependency-warm row whose root missed, carry the root's spans; the std edit carries
+# the dependency compile's spans, `leaf-*` for a package without dependencies such as
+# Kernel and `sf-*` otherwise (its library split, exactly Kernel missing, is
+# Assert-CacheSplit's). A memory hit replays only work charges, never these spans.
+function Assert-ScenarioWork([string] $Id, [string] $Scenario, $Phases, [string] $Route, [switch] $Candidate) {
+    $calls = { param($name) if ($Phases.Contains($name)) { $Phases[$name].calls } else { 0 } }
+    $premise = Get-ScenarioPremise $Scenario
+    $memoryHits = & $calls 'executable-cache-hit'
+    $storeHits = & $calls 'executable-store-hit'
+    $misses = & $calls 'executable-store-miss'
+    if ($Candidate) {
+        $hit = $premise -ceq 'unchanged' -or $Scenario -ceq 'std-private-edit'
+        if (($Route -cne 'host' -and $memoryHits) -or $memoryHits + $storeHits + $misses -ne 1 -or ($hit -and $misses) -or (-not $hit -and ($premise -ceq 'edit' -or $Route -cne 'host') -and $misses -ne 1)) {
+            throw "$Id has invalid executable cache counts for a $premise row: $memoryHits memory hits, $storeHits store hits, $misses misses"
+        }
+    }
+    # Each requirement names alternative spans, one of which must have run.
+    $required = if ($Scenario -ceq 'std-private-edit') { @('library-store-miss', 'sf-bind|leaf-parse-bind', 'sf-mir-lower|leaf-mir-lower', 'llvm-emit') }
+        elseif ($premise -ceq 'edit' -or ($Scenario -ceq 'dependency-warm' -and -not $memoryHits)) { @('compile-consumer', 'sf-bind', 'sf-hir-lower', 'sf-mir-lower', 'llvm-emit') }
+        else { @() }
+    foreach ($names in $required) {
+        if (-not @($names.Split('|') | Where-Object { (& $calls $_) -gt 0 }).Count) { throw "$Id did no compile work: $Scenario omitted $names" }
+    }
+}
+
+# Every edit row applies an edit its host has not seen: per program, tool and edit
+# scenario, the samples' edit identities (Set-ProgramSource) are pairwise distinct over
+# all rounds, the -ViaHost warm-up included, and per tool (one compiler, one host) no
+# identity belongs to two programs, so one program's edit never serves another's in
+# the same or a later round (PERF-VERIFY-001 T3.16). The run checks the frozen recipes
+# up front (New-RecipeEdit) and the measured samples again at the end.
+function Assert-DistinctEdits($Samples) {
+    $edits = @($Samples | Where-Object { $_.Contains('editIdentity') -and $null -ne $_.editIdentity })
+    foreach ($group in $edits | Group-Object { "$($_.program)|$($_.tool)|$($_.scenario)" }) {
+        if (@($group.Group | ForEach-Object { $_.editIdentity } | Sort-Object -Unique -CaseSensitive).Count -ne $group.Count) { throw "$($group.Name.Replace('|', ' ')) repeats an edit across rounds" }
+    }
+    foreach ($group in $edits | Group-Object { "$($_.tool)|$($_.editIdentity)" }) {
+        $owners = @($group.Group | ForEach-Object { $_.program } | Sort-Object -Unique -CaseSensitive)
+        if ($owners.Count -gt 1) { throw "$($group.Group[0].tool) repeats an edit across programs: $($owners -join ', ')" }
+    }
+}
+
 function Assert-ArtifactParity($Left, $Right, [string] $Context, [switch] $InterfaceOnly) {
     foreach ($field in $(if ($InterfaceOnly) { @('bkiContents') } else { @('outputHashes', 'bkiContents') })) {
         $leftValues = $Left[$field]; $rightValues = $Right[$field]
@@ -375,7 +439,9 @@ function Get-DependencyClosure([string] $Manifest) {
 
 function New-GeneratedProgram([string] $Language, [int] $Lines) {
     $directory = Join-Path $runDirectory "programs/$Language-$Lines"
-    $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $root 'tools/generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-OutputDirectory', $directory)
+    # One edit variant per round (round r applies variant r + 1), so no round repeats an
+    # edit an earlier round applied (PERF-VERIFY-001 T3.16).
+    $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $root 'tools/generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-Edits', ($Repeat + 1), '-OutputDirectory', $directory)
     # The run's own copy of lib/: the manifest names it relatively (a run directory on
     # another drive than the checkout could not), and repository edits during the run
     # cannot reach the measured program.
@@ -386,9 +452,9 @@ function New-GeneratedProgram([string] $Language, [int] $Lines) {
     return [pscustomobject]@{
         name = "$Language-$Lines"; language = $Language; size = $Lines; directory = $directory; lines = $description.lines
         modules = $description.files; expectedExit = $description.expectedExit; expectedStdout = $description.expectedStdout
-        editPath = $description.edit.path; editReplacement = $description.edit.replacement; editStdout = $description.edit.expectedStdout; editExit = $description.edit.expectedExit
-        base = [IO.File]::ReadAllText((Join-Path $directory $description.edit.path))
-        state = 'base'; grantScopes = @{}
+        editPath = $description.editPath; edits = @($description.edits)
+        base = [IO.File]::ReadAllText((Join-Path $directory $description.editPath))
+        state = 'base'; round = $null; editIdentity = $null; grantScopes = @{}
     }
 }
 
@@ -411,11 +477,73 @@ function Replace-Exactly([string] $Text, [string] $Before, [string] $After, [int
     return $Text.Replace($Before, $After)
 }
 
-# A dogfood program and its frozen edit variants. `std` is bsum (in its own
-# directory) with a private Std.Kernel body edit instead of a program edit: the
-# PlanPadding comparison is flipped to its mirror (same behavior) and a comment is
-# appended, so the edit changes Kernel's source but not its interface or output.
-function New-DogfoodProgram([string] $Name) {
+# The letters of an edit tag: (Seed + Round) modulo 26^Width in base 26, lowercase,
+# fixed width. Rounds 0 to 20 give pairwise distinct tags for every width, so each
+# round's edit is content no earlier round produced (PERF-VERIFY-001 T3.16).
+function Get-EditTag([int] $Round, [int] $Width) {
+    $value = ([long]$Seed + $Round) % [long][Math]::Pow(26, $Width)
+    $letters = [char[]]::new($Width)
+    for ($index = $Width - 1; $index -ge 0; $index--) { $letters[$index] = [char]([int][char]'a' + [int]($value % 26)); $value = [long][Math]::Floor($value / 26) }
+    return [string]::new($letters)
+}
+
+# The private and public edit of one dogfood program for one round. Every edit keeps
+# the kind and size of the original recipe and is a pure function of the seed and the
+# round, so a warmed compile host never sees one round's edit again in another round
+# (PERF-VERIFY-001 T3.16). `std` flips the PlanPadding comparison to its mirror and
+# adds a round constant that cancels (`+ K - K`), so the edited body itself differs per
+# round while Kernel's interface and the program's behavior stay unchanged. Public
+# edits: Rift renames a Std.IO export it calls (its consumers are rewritten too); bsum
+# and Weave append a new Std.Kernel export (Get-PublicProbeName: distinct per program
+# and round, since both edit the run's one Kernel copy under one host), which changes
+# Kernel's public interface without touching the program's own source. `word` is the
+# text the private edit prints in place of the original (`bytes`, `equal`, the
+# separator space).
+function Get-PublicProbeName([string] $Program, [int] $Round) {
+    return 'PerfPublicProbe' + $Program.Substring(0, 1).ToUpperInvariant() + $Program.Substring(1) + (Get-EditTag $Round 4).ToUpperInvariant()
+}
+
+function Get-DogfoodEdit($Program, [int] $Round) {
+    $private = [ordered]@{}
+    $public = [ordered]@{}
+    $word = $null
+    $base = $Program.baseFiles
+    switch -CaseSensitive ($Program.name) {
+        'std' {
+            $constant = 1 + ([long]$Seed + $Round) % 1000
+            $private[$Program.kernelFormat] = (Replace-Exactly $base[$Program.kernelFormat] 'if width > length { padding = width - length; }' "if length < width { padding = width - length + $constant - $constant; }" 1) + "`n// scale std workload: private Std.Kernel edit`n"
+        }
+        'bsum' {
+            $word = 'o' + (Get-EditTag $Round 4)
+            $private[$Program.bodyPath] = Replace-Exactly $base[$Program.bodyPath] 'const BytesHeading: StringView = "bytes";' "const BytesHeading: StringView = `"$word`";" 1
+        }
+        'rift' {
+            $word = 's' + (Get-EditTag $Round 3)
+            $private[$Program.bodyPath] = Replace-Exactly $base[$Program.bodyPath] '\"equal\"' ('\"' + $word + '\"') 2
+        }
+        'weave' {
+            $word = (Get-EditTag $Round 1) + ' '
+            $private[$Program.bodyPath] = Replace-Exactly $base[$Program.bodyPath] 'if not first { try output.WriteFormat($" "); }' ('if not first { try output.WriteFormat($"' + $word + '"); }') 1
+        }
+    }
+    if ($Program.name -ceq 'rift') {
+        $renamed = 'ReadAtMost' + (Get-EditTag $Round 3).ToUpperInvariant()
+        foreach ($path in $base.Keys) {
+            $occurrences = if ($path -ceq $Program.ioPath) { 2 } else { [regex]::Matches($base[$path], [regex]::Escape('ReadUpTo')).Count }
+            if ($occurrences) { $public[$path] = Replace-Exactly $base[$path] 'ReadUpTo' $renamed $occurrences }
+        }
+        if ($public.Count -lt 2) { throw "$($Program.name) public edit did not update a consumer" }
+    }
+    elseif ($Program.name -cne 'std') {
+        $public[$Program.kernelFormat] = $base[$Program.kernelFormat] + "`nexport func $(Get-PublicProbeName $Program.name $Round)(): i32 { return 0; }`n"
+    }
+    return [pscustomobject]@{ private = $private; public = $public; word = $word }
+}
+
+# A dogfood program and its frozen edit variants: one private and one public edit per
+# round of -Rounds (Get-DogfoodEdit). `std` is bsum (in its own directory) with a
+# private Std.Kernel body edit instead of a program edit.
+function New-DogfoodProgram([string] $Name, [int[]] $Rounds) {
     $source = if ($Name -ceq 'std') { 'bsum' } else { $Name }
     $package = switch ($source) { 'bsum' { 'bsum' }; 'rift' { 'Rift' }; 'weave' { 'Weave' } }
     $directory = Join-Path $runDirectory "programs/dogfood/$(if ($Name -ceq 'std') { 'bsum-std' } else { $package })"
@@ -427,44 +555,26 @@ function New-DogfoodProgram([string] $Name) {
     }
     Copy-Item -LiteralPath (Join-Path $root "dogfood/$package/buk.toml") -Destination $directory
     $base = [ordered]@{}
-    $private = [ordered]@{}
-    $public = [ordered]@{}
     $kernelManifest = [IO.Path]::GetFullPath((Join-Path $runDirectory 'programs/lib/Std.Kernel/buk.toml'))
     $kernelFormat = Join-Path (Split-Path -Parent $kernelManifest) 'src/format.buk'
-    if ($Name -ceq 'std') {
-        $base[$kernelFormat] = [IO.File]::ReadAllText($kernelFormat)
-        $private[$kernelFormat] = (Replace-Exactly $base[$kernelFormat] 'if width > length { padding = width - length; }' 'if length < width { padding = width - length; }' 1) + "`n// scale std workload: private Std.Kernel edit`n"
-        $editManifest = $kernelManifest
-    }
+    $editManifest = $kernelManifest
+    $bodyPath = $null; $ioPath = $null
+    if ($Name -ceq 'std') { $base[$kernelFormat] = [IO.File]::ReadAllText($kernelFormat) }
     else {
         $bodyPath = Join-Path $directory $(if ($Name -ceq 'bsum') { 'src/output.buk' } else { 'src/main.buk' })
         $base[$bodyPath] = [IO.File]::ReadAllText($bodyPath)
-        $private[$bodyPath] = switch ($Name) {
-            'bsum' { Replace-Exactly $base[$bodyPath] 'const BytesHeading: StringView = "bytes";' 'const BytesHeading: StringView = "octet";' 1 }
-            'rift' { Replace-Exactly $base[$bodyPath] '\"equal\"' '\"same\"' 2 }
-            'weave' { Replace-Exactly $base[$bodyPath] 'if not first { try output.WriteFormat($" "); }' 'if not first { try output.WriteFormat($", "); }' 1 }
-        }
-        # Public edits: Rift renames a Std.IO export it calls (the consumer is
-        # rewritten too); bsum and Weave append a new Std.Kernel export, which changes
-        # Kernel's public interface without touching the program's own source.
-        $editManifest = if ($Name -ceq 'rift') { [IO.Path]::GetFullPath((Join-Path $runDirectory 'programs/lib/Std.IO/buk.toml')) } else { $kernelManifest }
-        $publicPath = if ($Name -ceq 'rift') { Join-Path (Split-Path -Parent $editManifest) 'src/io.buk' } else { $kernelFormat }
-        $base[$publicPath] = [IO.File]::ReadAllText($publicPath)
         if ($Name -ceq 'rift') {
-            $public[$publicPath] = Replace-Exactly $base[$publicPath] 'ReadUpTo' 'ReadAtMost' 2
+            $editManifest = [IO.Path]::GetFullPath((Join-Path $runDirectory 'programs/lib/Std.IO/buk.toml'))
+            $ioPath = Join-Path (Split-Path -Parent $editManifest) 'src/io.buk'
+            $base[$ioPath] = [IO.File]::ReadAllText($ioPath)
             foreach ($file in Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File) {
                 $text = [IO.File]::ReadAllText($file.FullName)
-                $occurrences = [regex]::Matches($text, [regex]::Escape('ReadUpTo')).Count
-                if ($occurrences) {
-                    $base[$file.FullName] = $text
-                    $public[$file.FullName] = Replace-Exactly $text 'ReadUpTo' 'ReadAtMost' $occurrences
-                }
+                if ($text.Contains('ReadUpTo')) { $base[$file.FullName] = $text }
             }
-            if ($public.Count -lt 2) { throw "$Name public edit did not update a consumer" }
         }
         else {
-            if ($base[$publicPath].Contains('PerfPublicProbe')) { throw "$Name public edit probe already exists" }
-            $public[$publicPath] = $base[$publicPath] + "`nexport func PerfPublicProbe(): i32 { return 0; }`n"
+            $base[$kernelFormat] = [IO.File]::ReadAllText($kernelFormat)
+            if ($base[$kernelFormat].Contains('PerfPublicProbe')) { throw "$Name public edit probe already exists" }
         }
     }
     $std = @(Get-DependencyClosure (Join-Path $directory 'buk.toml'))
@@ -472,16 +582,25 @@ function New-DogfoodProgram([string] $Name) {
     # (public-dependent misses for bsum/Rift/Weave; a pre-ECUT1 baseline's std-private-edit misses).
     $affected = @($std | Where-Object { $_ -ceq $editManifest -or $editManifest -cin @(Get-DependencyClosure $_) })
     $program = [pscustomobject]@{
-        name = $Name; source = $source; language = 'buk'; size = 0; directory = $directory; real = $true; state = 'base'; grantScopes = @{}
+        name = $Name; source = $source; language = 'buk'; size = 0; directory = $directory; real = $true; state = 'base'; round = $null; editIdentity = $null; grantScopes = @{}
         lines = Get-SourceLines (Join-Path $directory 'src') '*.buk'; modules = @(Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File).Count
-        baseFiles = $base; privateFiles = $private; publicFiles = $public; publicAffected = $affected
+        kernelFormat = $kernelFormat; bodyPath = $bodyPath; ioPath = $ioPath
+        baseFiles = $base; privateFiles = @{}; publicFiles = @{}; privateWords = @{}; publicAffected = $affected
         stdPackages = $std.Count; stdLines = (@($std | ForEach-Object { Get-SourceLines (Join-Path (Split-Path -Parent $_) 'src') '*.buk' }) | Measure-Object -Sum).Sum
     }
-    foreach ($state in @('base', 'private', 'public')) {
-        $variant = Join-Path $runDirectory "variants/$Name/$state"
+    $variants = [ordered]@{ base = [ordered]@{} }
+    foreach ($round in $Rounds) {
+        $edit = Get-DogfoodEdit $program $round
+        $program.privateFiles[$round] = $edit.private
+        $program.publicFiles[$round] = $edit.public
+        $program.privateWords[$round] = $edit.word
+        $variants["private-r$round"] = $edit.private
+        if ($edit.public.Count) { $variants["public-r$round"] = $edit.public }
+    }
+    foreach ($variant in $variants.GetEnumerator()) {
         foreach ($path in $base.Keys) {
-            $text = if ($state -ceq 'private' -and $private.Contains($path)) { $private[$path] } elseif ($state -ceq 'public' -and $public.Contains($path)) { $public[$path] } else { $base[$path] }
-            $destination = Join-Path $variant ([IO.Path]::GetRelativePath((Join-Path $runDirectory 'programs'), $path))
+            $text = if ($variant.Value.Contains($path)) { $variant.Value[$path] } else { $base[$path] }
+            $destination = Join-Path $runDirectory "variants/$Name/$($variant.Key)/$([IO.Path]::GetRelativePath((Join-Path $runDirectory 'programs'), $path))"
             $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
             [IO.File]::WriteAllText($destination, $text, $utf8)
         }
@@ -581,7 +700,8 @@ function Assert-DogfoodOutput($Program, $Sample) {
         $stdout = $case.expectedStdout
         # The std workload's Kernel edit keeps the program's behavior.
         if ($Program.state -ceq 'private' -and $Program.name -cne 'std') {
-            $stdout = switch ($Program.name) { 'bsum' { $stdout.Replace('bytes', 'octet') }; 'rift' { $stdout.Replace('"equal"', '"same"') }; 'weave' { $stdout.Replace(' ', ', ') } }
+            $word = $Program.privateWords[$Program.round]
+            $stdout = switch ($Program.name) { 'bsum' { $stdout.Replace('bytes', $word) }; 'rift' { $stdout.Replace('"equal"', "`"$word`"") }; 'weave' { $stdout.Replace(' ', $word) } }
         }
         $actual = Invoke-Child $Sample.executable $case.arguments $Program.inputDirectory $null $case.inputBytes
         $Sample.checks += [ordered]@{ name = $case.name; arguments = $case.arguments; stdinSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]]$case.inputBytes)).ToLowerInvariant(); expectedExit = $case.expectedExit; expectedStdout = $stdout; expectedStderr = $case.expectedStderr; actual = $actual }
@@ -589,18 +709,49 @@ function Assert-DogfoodOutput($Program, $Sample) {
     }
 }
 
-function Set-ProgramSource($Program, [switch] $Edited, [ValidateSet('base', 'private', 'public')] [string] $State = 'base') {
+# Writes the base sources or one round's edit (-Round names the round of every state
+# but base) and records the state, the round and the edit's identity: SHA-256 over the
+# edited files' run-relative paths and contents, which the run requires to differ
+# between rounds (Assert-DistinctEdits, PERF-VERIFY-001 T3.16).
+function Set-ProgramSource($Program, [switch] $Edited, [ValidateSet('base', 'private', 'public')] [string] $State = 'base', [int] $Round = -1) {
+    $changes = [ordered]@{}
+    $resolved = $State
     if ($Program.PSObject.Properties['real']) {
         foreach ($path in $Program.baseFiles.Keys) { [IO.File]::WriteAllText($path, $Program.baseFiles[$path], $utf8) }
-        $changes = if ($State -ceq 'private') { $Program.privateFiles } elseif ($State -ceq 'public') { $Program.publicFiles } else { [ordered]@{} }
+        if ($State -cne 'base') {
+            if ($Round -lt 0) { throw "a $State edit needs its round" }
+            $changes = if ($State -ceq 'private') { $Program.privateFiles[$Round] } else { $Program.publicFiles[$Round] }
+        }
         foreach ($path in $changes.Keys) { [IO.File]::WriteAllText($path, $changes[$path], $utf8) }
-        $Program.state = $State
-        return
     }
-    $text = if ($Edited) { [IO.File]::ReadAllText((Join-Path $Program.directory $Program.editReplacement)) } else { $Program.base }
-    [IO.File]::WriteAllText((Join-Path $Program.directory $Program.editPath), $text, $utf8)
-    $Program.state = if ($Edited) { 'edit' } else { 'base' }
+    else {
+        $resolved = if ($Edited) { 'edit' } else { 'base' }
+        $path = Join-Path $Program.directory $Program.editPath
+        if ($Edited) {
+            if ($Round -lt 0) { throw 'an edit needs its round' }
+            $changes[$path] = [IO.File]::ReadAllText((Join-Path $Program.directory $Program.edits[$Round].replacement))
+        }
+        [IO.File]::WriteAllText($path, $(if ($Edited) { $changes[$path] } else { $Program.base }), $utf8)
+    }
+    $Program.state = $resolved
+    $Program.round = if ($resolved -ceq 'base') { $null } else { $Round }
+    $Program.editIdentity = if ($resolved -ceq 'base') { $null } else { Get-EditIdentity $changes }
 }
+
+# SHA-256 over edited files (run-relative path, then content, in path order).
+function Get-EditIdentity($Changes) {
+    $text = (@($Changes.Keys | Sort-Object -CaseSensitive | ForEach-Object { [IO.Path]::GetRelativePath($runDirectory, $_).Replace('\', '/') + "`n" + $Changes[$_] }) -join "`n")
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes($text))).ToLowerInvariant()
+}
+
+# The frozen-input key of a program's current sources: `base` or `<state>-r<round>`.
+function Get-FixtureKey($Program) {
+    if ($Program.state -ceq 'base') { return 'base' }
+    return "$($Program.state)-r$($Program.round)"
+}
+
+# The rounds of this run: round 0 is the discarded -ViaHost warm-up.
+function Get-RunRounds { return @($(if ($ViaHost) { 0 } else { 1 })..$Repeat) }
 
 function Assert-InputHashes($Expected, $Actual, [string] $Context) {
     if (($Expected | ConvertTo-Json -Compress) -cne ($Actual | ConvertTo-Json -Compress)) { throw "$Context fixture differs from frozen inputs" }
@@ -608,15 +759,34 @@ function Assert-InputHashes($Expected, $Actual, [string] $Context) {
 
 function Freeze-ProgramInputs($Program) {
     $hashes = [ordered]@{}
-    if ($Program.PSObject.Properties['real']) {
-        foreach ($state in @('base', 'private', 'public')) { Set-ProgramSource $Program -State $state; $hashes[$state] = Get-ProgramInputHashes $Program }
-    }
-    else {
-        foreach ($state in @('base', 'edit')) { Set-ProgramSource $Program -Edited:($state -ceq 'edit'); $hashes[$state] = Get-ProgramInputHashes $Program }
+    $recipes = [Collections.Generic.List[object]]::new()
+    Set-ProgramSource $Program
+    $hashes['base'] = Get-ProgramInputHashes $Program
+    foreach ($round in Get-RunRounds) {
+        if ($Program.PSObject.Properties['real']) {
+            foreach ($state in @('private', 'public')) {
+                if ($state -ceq 'public' -and -not $Program.publicFiles[$round].Count) { continue }
+                Set-ProgramSource $Program -State $state -Round $round
+                $hashes[(Get-FixtureKey $Program)] = Get-ProgramInputHashes $Program
+                $recipes.Add((New-RecipeEdit $Program))
+            }
+        }
+        else {
+            Set-ProgramSource $Program -Edited -Round $round
+            $hashes[(Get-FixtureKey $Program)] = Get-ProgramInputHashes $Program
+            $recipes.Add((New-RecipeEdit $Program))
+        }
     }
     Set-ProgramSource $Program
     $Program | Add-Member -NotePropertyName frozenInputs -NotePropertyValue $hashes
+    $Program | Add-Member -NotePropertyName recipeEdits -NotePropertyValue @($recipes)
     Write-ScaleJson (Join-Path $runDirectory "inputs-$($Program.name).json") $hashes
+}
+
+# The applied edit of a program's current state as an Assert-DistinctEdits record. Edit
+# identities do not depend on the compiler, so one pseudo-tool stands for every host.
+function New-RecipeEdit($Program) {
+    return [ordered]@{ program = $Program.name; tool = 'recipe'; scenario = $Program.state; round = $Program.round; editIdentity = $Program.editIdentity }
 }
 
 function Remove-ScaleScratch([string] $Path) {
@@ -648,7 +818,7 @@ function Grant-Program($Program) {
     $id = "$($Program.name)-$compilerLabel-grant-r$round-" + [Guid]::NewGuid().ToString('N')
     $record = [ordered]@{ id = $id; program = $Program.name; compiler = $compilerLabel; profile = $compilerProfile; round = $round; state = $Program.state; validity = 'running'; failure = $null; invocations = @(); preservedGrants = [ordered]@{} }
     try {
-        Assert-InputHashes $Program.frozenInputs[$Program.state] (Get-ProgramInputHashes $Program) $id
+        Assert-InputHashes $Program.frozenInputs[(Get-FixtureKey $Program)] (Get-ProgramInputHashes $Program) $id
         $environment = Get-BukEnvironment (Join-Path $scratch $id)
         $environment.BUK_CACHE_MAX_BYTES = '0'
         if (-not $Program.grantScopes.ContainsKey($compilerLabel)) {
@@ -677,7 +847,7 @@ function Grant-Program($Program) {
             $record.invocations += [ordered]@{ arguments = $arguments; environment = $environment; result = $grant }
             if ($grant.exitCode -ne 0) { throw "grant for $($Program.name) failed: $($grant.stderr.Trim())" }
         }
-        Assert-InputHashes $Program.frozenInputs[$Program.state] (Get-ProgramInputHashes $Program) $id
+        Assert-InputHashes $Program.frozenInputs[(Get-FixtureKey $Program)] (Get-ProgramInputHashes $Program) $id
         $record.validity = 'valid'
     }
     catch { $record.validity = 'invalid'; $record.failure = $_.Exception.Message; throw }
@@ -767,13 +937,13 @@ function Measure-SessionEdit($Program, [int] $Round) {
         Assert-InputHashes $Program.frozenInputs['base'] $sample.fixtureHashesBefore $id
         $sample.authorityHashesBefore = Get-ProgramAuthorityHashes $Program
         if ($Program.PSObject.Properties['real']) {
-            $changed = @($Program.privateFiles.Keys)
+            $changed = @($Program.privateFiles[$Round].Keys)
             if ($changed.Count -ne 1) { throw 'session edit requires one frozen private member' }
             $member = [IO.Path]::GetRelativePath($Program.directory, $changed[0]).Replace('\', '/')
             $relative = [IO.Path]::GetRelativePath((Join-Path $runDirectory 'programs'), $changed[0])
-            $replacement = Join-Path $runDirectory "variants/$($Program.name)/private/$relative"
+            $replacement = Join-Path $runDirectory "variants/$($Program.name)/private-r$Round/$relative"
         }
-        else { $member = $Program.editPath; $replacement = Join-Path $Program.directory $Program.editReplacement }
+        else { $member = $Program.editPath; $replacement = Join-Path $Program.directory $Program.edits[$Round].replacement }
         $sample.replacementPath = $replacement
         $sample.replacementHashBefore = (Get-FileHash -LiteralPath $replacement -Algorithm SHA256).Hash.ToLowerInvariant()
         if (Test-Path -LiteralPath $json) { throw 'session sample path already exists' }
@@ -865,23 +1035,7 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     foreach ($counter in $compiler.counters) {
         if ($counter.value -gt 0 -and $counter.name -match '^(library|executable)-store-(publish-failed|rejected|disabled)') { throw "$id invalid cache outcome: $($counter.name)" }
     }
-    if ($compilerLabel -ceq 'candidate') {
-        $exeHits = if ($phases.Contains('executable-store-hit')) { $phases['executable-store-hit'].calls } else { 0 }
-        $exeMisses = if ($phases.Contains('executable-store-miss')) { $phases['executable-store-miss'].calls } else { 0 }
-        $unchanged = $Scenario -cin @('warm', 'unchanged', 'missing-output', 'std-private-edit')
-        # A compile host also hits its memory, and an earlier round's identical build
-        # (a repeated cold or edit scenario) is such a hit (R53).
-        if ($compilerRoute -ceq 'host') {
-            $exeHits += if ($phases.Contains('executable-cache-hit')) { $phases['executable-cache-hit'].calls } else { 0 }
-            if ($exeHits + $exeMisses -ne 1 -or ($unchanged -and $exeHits -ne 1)) { throw "$id has invalid host executable cache counts: $exeHits hits, $exeMisses misses" }
-        }
-        elseif (($unchanged -and ($exeHits -ne 1 -or $exeMisses -ne 0)) -or (-not $unchanged -and ($exeHits -ne 0 -or $exeMisses -ne 1))) { throw "$id has invalid executable cache counts: $exeHits hits, $exeMisses misses" }
-    }
-    if ($Scenario -ceq 'dependency-warm') {
-        foreach ($name in @('compile-consumer', 'sf-bind', 'sf-hir-lower', 'sf-mir-lower', 'llvm-emit')) {
-            if (-not $phases.Contains($name) -or $phases[$name].calls -le 0) { throw "$id dependency-warm omitted $name" }
-        }
-    }
+    Assert-ScenarioWork $id $Scenario $phases $compilerRoute -Candidate:($compilerLabel -ceq 'candidate')
     # A cold build compiles dependency libraries through the same sf-* spans, so it
     # carries only the groups that do not overlap compile-dependencies.
     $groups = [ordered]@{ dependencies = $dependencies }
@@ -926,8 +1080,8 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
     $id = "$($Program.name)-$compilerLabel-$Scenario-r$Round"
     $evidenceDirectory = Join-Path $runDirectory 'measurements'
     $null = New-Item -ItemType Directory -Force -Path $evidenceDirectory
-    $state = if ($Program.PSObject.Properties['real']) { $Program.state } elseif ($Scenario -ceq 'edit') { 'edit' } else { 'base' }
-    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; profile = $compilerProfile; scenario = $Scenario; round = $Round; profiled = [bool]($Trace -and $Scenario -cne 'inspection'); cpuBasis = if ($Scenario -ceq 'inspection') { if ($compilerRoute -ceq 'direct') { 'whole child process' } else { 'client only: the compiler CPU and peak are not observed (null)' } } elseif ($compilerRoute -ceq 'direct') { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds also retained' } else { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds null (client only)' }; validity = 'running'; failure = $null; invocation = $null; fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; authorityHashesBefore = $null; authorityHashesAfter = $null; outputHashes = [ordered]@{}; bkiContents = [ordered]@{}; checks = @(); phaseSplitExact = $false }
+    $state = if ($Program.PSObject.Properties['real'] -or $Scenario -ceq 'edit') { Get-FixtureKey $Program } else { 'base' }
+    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; profile = $compilerProfile; scenario = $Scenario; round = $Round; profiled = [bool]($Trace -and $Scenario -cne 'inspection'); cpuBasis = if ($Scenario -ceq 'inspection') { if ($compilerRoute -ceq 'direct') { 'whole child process' } else { 'client only: the compiler CPU and peak are not observed (null)' } } elseif ($compilerRoute -ceq 'direct') { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds also retained' } else { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds null (client only)' }; validity = 'running'; failure = $null; invocation = $null; fixtureState = $state; editIdentity = $(if ($state -cne 'base') { $Program.editIdentity } else { $null }); fixtureHashesBefore = $null; fixtureHashesAfter = $null; authorityHashesBefore = $null; authorityHashesAfter = $null; outputHashes = [ordered]@{}; bkiContents = [ordered]@{}; checks = @(); phaseSplitExact = $false }
     try {
         $sample.fixtureHashesBefore = Get-ProgramInputHashes $Program
         Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesBefore $id
@@ -974,8 +1128,8 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
 
 function Measure-Cargo($Program, [string] $Scenario, [string[]] $Arguments, [string] $Target, [int] $Round, [switch] $Run) {
     $id = "$($Program.name)-cargo-$Scenario-r$Round"
-    $state = if ($Scenario -cin @('edit', 'check-edit')) { 'edit' } else { 'base' }
-    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'rust'; tool = "cargo $($Arguments[0])"; scenario = $Scenario; round = $Round; profiled = $false; cpuBasis = 'whole cargo process (descendant rustc excluded)'; validity = 'running'; failure = $null; invocation = $null; checks = @(); fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; exitCode = $null; stdout = $null; stderr = $null }
+    $state = if ($Scenario -cin @('edit', 'check-edit')) { Get-FixtureKey $Program } else { 'base' }
+    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'rust'; tool = "cargo $($Arguments[0])"; scenario = $Scenario; round = $Round; profiled = $false; cpuBasis = 'whole cargo process (descendant rustc excluded)'; validity = 'running'; failure = $null; invocation = $null; checks = @(); fixtureState = $state; editIdentity = $(if ($state -cne 'base') { $Program.editIdentity } else { $null }); fixtureHashesBefore = $null; fixtureHashesAfter = $null; exitCode = $null; stdout = $null; stderr = $null }
     try {
         $sample.fixtureHashesBefore = Get-ProgramInputHashes $Program
         Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesBefore $id
@@ -994,7 +1148,7 @@ function Measure-Cargo($Program, [string] $Scenario, [string[]] $Arguments, [str
             $sample.exitCode = $check.exitCode
             $sample.stdout = $check.stdout
             $sample.stderr = $check.stderr
-            Assert-Output $Program $sample -Edited:($state -ceq 'edit')
+            Assert-Output $Program $sample -Edited:($state -cne 'base')
         }
         $sample.fixtureHashesAfter = Get-ProgramInputHashes $Program
         Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesAfter $id
@@ -1012,8 +1166,8 @@ function Measure-Cargo($Program, [string] $Scenario, [string[]] $Arguments, [str
 function Assert-Output($Program, $Sample, [switch] $Edited) {
     if ($null -eq $Sample.exitCode) { return }
     if ($Sample.stderr) { throw "$($Program.name) $($Sample.scenario) wrote stderr: $($Sample.stderr)" }
-    $stdout = if ($Edited) { $Program.editStdout } else { $Program.expectedStdout }
-    $exit = if ($Edited) { $Program.editExit } else { $Program.expectedExit }
+    $stdout = if ($Edited) { $Program.edits[$Program.round].expectedStdout } else { $Program.expectedStdout }
+    $exit = if ($Edited) { $Program.edits[$Program.round].expectedExit } else { $Program.expectedExit }
     $actual = $Sample.stdout.Replace("`r`n", "`n")
     if ($null -ne $stdout -and $actual -cne $stdout) { throw "$($Program.name) $($Sample.scenario) printed '$($actual.Trim())', expected '$($stdout.Trim())'" }
     if ($null -ne $exit -and $Sample.exitCode -ne $exit) { throw "$($Program.name) $($Sample.scenario) exited $($Sample.exitCode), expected $exit" }
@@ -1428,12 +1582,59 @@ function Invoke-SelfTest {
                 $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
                 Copy-Item -LiteralPath (Join-Path $root $relative) -Destination $destination
             }
+            # Per-round edits (PERF-VERIFY-001 T3.16): every round's private and public
+            # edit changes its files and differs from every other round's, and so does the
+            # word the private edit prints.
+            $rounds = @(0, 1, 2, 20)
+            $recipes = [Collections.Generic.List[object]]::new()
             foreach ($name in @('bsum', 'rift', 'weave', 'std')) {
-                $program = New-DogfoodProgram $name
-                if (-not $program.privateFiles.Count -or @($program.privateFiles.Keys | Where-Object { $program.privateFiles[$_] -ceq $program.baseFiles[$_] }).Count) { throw "$name private recipe changed nothing" }
-                if (($name -ceq 'std') -ne (-not $program.publicFiles.Count)) { throw "$name public recipe presence" }
+                $program = New-DogfoodProgram $name $rounds
+                foreach ($round in $rounds) {
+                    foreach ($kind in @('private', 'public')) {
+                        $changes = ($program."$($kind)Files")[$round]
+                        if ($changes.Count) { $recipes.Add([ordered]@{ program = $name; tool = 'recipe'; scenario = $kind; round = $round; editIdentity = Get-EditIdentity $changes }) }
+                    }
+                }
+                foreach ($kind in @('privateFiles', 'publicFiles')) {
+                    $identities = @(foreach ($round in $rounds) {
+                        $changes = ($program.$kind)[$round]
+                        if (($kind -ceq 'publicFiles') -and ($name -ceq 'std')) { if ($changes.Count) { throw 'std public recipe presence' }; continue }
+                        if (-not $changes.Count -or @($changes.Keys | Where-Object { $changes[$_] -ceq $program.baseFiles[$_] }).Count) { throw "$name $kind recipe changed nothing in round $round" }
+                        Get-EditIdentity $changes
+                    })
+                    if (@($identities | Sort-Object -Unique -CaseSensitive).Count -ne $identities.Count) { throw "$name $kind recipe repeats an edit across rounds" }
+                }
+                $words = @($rounds | ForEach-Object { $program.privateWords[$_] })
+                if ($name -cne 'std' -and @($words | Where-Object { $_ } | Sort-Object -Unique -CaseSensitive).Count -ne $rounds.Count) { throw "$name private oracle words repeat across rounds" }
                 if ($program.publicAffected.Count -lt 1) { throw "$name edit invalidates no package" }
+                foreach ($state in @('private', 'public')) {
+                    if ($state -ceq 'public' -and $name -ceq 'std') { continue }
+                    Set-ProgramSource $program -State $state -Round 2
+                    $changes = if ($state -ceq 'private') { $program.privateFiles[2] } else { $program.publicFiles[2] }
+                    if ((Get-FixtureKey $program) -cne "$state-r2" -or $program.editIdentity -cne (Get-EditIdentity $changes) -or @($changes.Keys | Where-Object { [IO.File]::ReadAllText($_) -cne $changes[$_] }).Count) { throw "$name $state edit of round 2 was not applied" }
+                }
+                Set-ProgramSource $program
+                if ((Get-FixtureKey $program) -cne 'base' -or @($program.baseFiles.Keys | Where-Object { [IO.File]::ReadAllText($_) -cne $program.baseFiles[$_] }).Count) { throw "$name base was not restored" }
             }
+            # One host serves every program of a run: no two programs share an edit.
+            Assert-DistinctEdits $recipes
+            # The generated program: one edit variant per round, each with its own output.
+            $generated = Join-Path $runDirectory 'generated'
+            $null = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $root 'tools/generate-scale.ps1') -Lines 1000 -Language buk -Seed 1 -Edits 4 -StdRoot (Join-Path $runDirectory 'programs/lib') -OutputDirectory $generated
+            if ($LASTEXITCODE -ne 0) { throw "generate-scale.ps1 -Edits failed with exit $LASTEXITCODE" }
+            $description = Get-Content -LiteralPath (Join-Path $generated 'scale.json') -Raw | ConvertFrom-Json
+            $texts = @($description.edits | ForEach-Object { [IO.File]::ReadAllText((Join-Path $generated $_.replacement)) }) + @([IO.File]::ReadAllText((Join-Path $generated $description.editPath)))
+            $outputs = @($description.edits | ForEach-Object { $_.expectedStdout }) + @($description.expectedStdout)
+            if ($description.edits.Count -ne 4 -or @($texts | Sort-Object -Unique -CaseSensitive).Count -ne 5 -or @($outputs | Sort-Object -Unique -CaseSensitive).Count -ne 5) { throw 'generated edit variants are not distinct from each other and the base' }
+            # Set-ProgramSource writes round r's variant and records its identity, then restores the base.
+            $program = [pscustomobject]@{ directory = $generated; editPath = $description.editPath; edits = @($description.edits); base = $texts[-1]; state = 'base'; round = $null; editIdentity = $null }
+            $identities = @(foreach ($round in 0..3) {
+                Set-ProgramSource $program -Edited -Round $round
+                if ((Get-FixtureKey $program) -cne "edit-r$round" -or [IO.File]::ReadAllText((Join-Path $generated $description.editPath)) -cne $texts[$round]) { throw "generated edit round $round was not applied" }
+                $program.editIdentity
+            })
+            Set-ProgramSource $program
+            if ((Get-FixtureKey $program) -cne 'base' -or $null -ne $program.editIdentity -or [IO.File]::ReadAllText((Join-Path $generated $description.editPath)) -cne $texts[-1] -or @($identities | Sort-Object -Unique -CaseSensitive).Count -ne 4) { throw 'generated edit identities repeat or the base was not restored' }
             $PathologyStatements = @(5, 2, 2)
             $fixtures = @(New-PathologyPrograms)
             if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5,chained-generic-2,chained-generic-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $fixtures[6].shape -cne 'chained-generic' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
@@ -1452,8 +1653,72 @@ function Invoke-SelfTest {
         }
         finally { Remove-GeneratedDirectory $runDirectory 'buk-scale-recipes-*' }
     }
+    Test-HostEditRoute
     Test-ScaleRoutes
     Write-Host 'PASS compile-scale self-test'
+}
+
+# The host measurement route (PERF-VERIFY-001 T3.16): edit tags are distinct per round,
+# the premise table is pinned, memory hits pass only where the premise is a warmed
+# process, a memory-hit or work-less edit row fails, and a repeated edit fails the run.
+function Test-HostEditRoute {
+    $Seed = 7
+    foreach ($width in @(1, 3, 4)) {
+        $tags = @(0..20 | ForEach-Object { Get-EditTag $_ $width })
+        if (@($tags | Sort-Object -Unique -CaseSensitive).Count -ne 21 -or @($tags | Where-Object { $_ -cnotmatch "^[a-z]{$width}$" }).Count) { throw "edit tags of width $width repeat or are malformed: $($tags -join ',')" }
+    }
+    if ((Get-EditTag 0 3) -cne (Get-EditTag 0 3) -or (Get-EditTag 0 3) -ceq (Get-EditTag 1 3)) { throw 'edit tags are not a function of the round' }
+    $Seed = 1
+    $premises = @(Get-Scenarios | Where-Object { $_ -cnotin @('inspection', 'check-cold', 'check-edit') } | ForEach-Object { "$($_):$(Get-ScenarioPremise $_)" })
+    if (($premises -join ',') -cne 'cold:warm-process,warm:unchanged,edit:edit,dependency-warm:warm-process,unchanged:unchanged,missing-output:unchanged,private-edit:edit,public-dependent:edit,std-private-edit:edit,prepared:warm-process') { throw "scenario premises: $($premises -join ',')" }
+    $root = @('compile-consumer', 'sf-bind', 'sf-hir-lower', 'sf-mir-lower', 'llvm-emit')
+    function New-Phases([string[]] $Names) { $phases = [ordered]@{}; foreach ($name in $Names) { $phases[$name] = @{ calls = 1 } }; return $phases }
+    $memory = @('executable-cache-hit')
+    $compiled = @('executable-store-miss') + $root
+    $accepted = @(
+        @('cold', 'host', $memory), @('dependency-warm', 'host', $memory), @('prepared', 'host', $memory), @('dependency-warm', 'host', $compiled),
+        @('unchanged', 'host', $memory), @('missing-output', 'host', @('executable-store-hit')), @('edit', 'host', $compiled), @('private-edit', 'host', $compiled),
+        @('public-dependent', 'host', $compiled), @('std-private-edit', 'host', @('executable-cache-hit', 'library-store-miss', 'leaf-parse-bind', 'leaf-mir-lower', 'llvm-emit')), @('std-private-edit', 'host', @('executable-store-hit', 'library-store-miss', 'sf-bind', 'sf-mir-lower', 'llvm-emit')),
+        @('cold', 'client', $compiled), @('dependency-warm', 'client', $compiled), @('unchanged', 'client', @('executable-store-hit')), @('edit', 'client', $compiled),
+        @('std-private-edit', 'client', @('executable-store-hit', 'library-store-miss', 'leaf-parse-bind', 'leaf-mir-lower', 'llvm-emit')))
+    foreach ($case in $accepted) { Assert-ScenarioWork 'self-test' $case[0] (New-Phases $case[2]) $case[1] -Candidate }
+    $rejected = @(
+        @('edit', 'host', $memory), @('private-edit', 'host', $memory), @('public-dependent', 'host', $memory), @('private-edit', 'host', (@('executable-store-hit') + $root)),
+        @('private-edit', 'host', @('executable-store-miss')), @('std-private-edit', 'host', @('executable-cache-hit')), @('std-private-edit', 'host', @('executable-cache-hit', 'library-cache-hit', 'llvm-emit')), @('dependency-warm', 'host', @('executable-store-miss')),
+        @('unchanged', 'host', @('executable-store-miss')), @('cold', 'client', $memory), @('cold', 'client', @('executable-store-hit')), @('edit', 'client', @('executable-store-miss')))
+    foreach ($case in $rejected) {
+        $refused = $false
+        try { Assert-ScenarioWork 'self-test' $case[0] (New-Phases $case[2]) $case[1] -Candidate } catch { $refused = $_.Exception.Message -like 'self-test *' }
+        if (-not $refused) { throw "a $($case[1]) $($case[0]) row with $($case[2] -join '+') was accepted" }
+    }
+    # A Kernel memory hit leaves no library miss: the std edit's split refuses it.
+    $refused = $false
+    try { Assert-CacheSplit 'self-test' 'std-private-edit' 2 ([ordered]@{ 'library-cache-hit' = @{ calls = 2 } }) 1 'host' } catch { $refused = $true }
+    if (-not $refused) { throw 'a std edit served from memory was accepted' }
+    $edits = @(
+        [ordered]@{ program = 'bsum'; tool = 'bukc-candidate'; scenario = 'private-edit'; round = 0; editIdentity = 'a' },
+        [ordered]@{ program = 'bsum'; tool = 'bukc-candidate'; scenario = 'private-edit'; round = 1; editIdentity = 'b' },
+        [ordered]@{ program = 'bsum'; tool = 'bukc-candidate'; scenario = 'public-dependent'; round = 0; editIdentity = 'a' },
+        [ordered]@{ program = 'bsum'; tool = 'bukc-candidate'; scenario = 'cold'; round = 0; editIdentity = $null },
+        [ordered]@{ program = 'bsum'; tool = 'bukc-candidate'; scenario = 'cold'; round = 1; editIdentity = $null })
+    Assert-DistinctEdits $edits
+    $edits += [ordered]@{ program = 'bsum'; tool = 'bukc-candidate'; scenario = 'private-edit'; round = 2; editIdentity = 'a' }
+    $refused = $false
+    try { Assert-DistinctEdits $edits } catch { $refused = $_.Exception.Message -like '*repeats an edit across rounds' }
+    if (-not $refused) { throw 'a repeated edit was accepted' }
+    # bsum and Weave edit the run's one Kernel copy: their public probes differ per
+    # program and round, and an edit shared by two programs on one host is refused.
+    $probes = @(0..20 | ForEach-Object { $round = $_; foreach ($name in @('bsum', 'rift', 'weave')) { Get-PublicProbeName $name $round } })
+    if (@($probes | Sort-Object -Unique -CaseSensitive).Count -ne 63 -or @($probes | Where-Object { $_ -cnotmatch '^PerfPublicProbe[A-Z][a-z]+[A-Z]{4}$' }).Count) { throw "public probes repeat across programs or rounds: $($probes -join ',')" }
+    $shared = @(
+        [ordered]@{ program = 'bsum'; tool = 'bukc-candidate'; scenario = 'public-dependent'; round = 1; editIdentity = 'k' },
+        [ordered]@{ program = 'weave'; tool = 'bukc-baseline'; scenario = 'public-dependent'; round = 1; editIdentity = 'k' })
+    Assert-DistinctEdits $shared
+    $shared += [ordered]@{ program = 'weave'; tool = 'bukc-candidate'; scenario = 'public-dependent'; round = 1; editIdentity = 'k' }
+    $refused = $false
+    try { Assert-DistinctEdits $shared } catch { $refused = $_.Exception.Message -like '*repeats an edit across programs: bsum, weave' }
+    if (-not $refused) { throw 'an edit shared by two programs on one host was accepted' }
+    Write-Host 'PASS scale host edits: per-round and per-program distinct edits, premise table, memory hits only for warm-process rows, work-less edits refused'
 }
 
 # Routes (ruling R10): a client image runs the gate rows through `bukc`, adds the
@@ -1490,7 +1755,7 @@ function Test-ScaleRoutes {
         try {
             Remove-Item Env:DOTNET_gcServer -ErrorAction SilentlyContinue
             $modes = @('client', 'host', 'direct' | ForEach-Object { Get-EffectiveGcMode $_ })
-            if (($modes -join '|') -cne 'server (client default, ruling R47)|server (client default, ruling R47)|workstation (runtimeconfig)') { throw "gc modes: $($modes -join '|')" }
+            if (($modes -join '|') -cne 'workstation (runtimeconfig)|server (host start, decision SGC1)|workstation (runtimeconfig)') { throw "gc modes: $($modes -join '|')" }
             $env:DOTNET_gcServer = '0'
             if ((Get-EffectiveGcMode 'client') -cne 'DOTNET_gcServer=0 (set for the run)') { throw 'a preset DOTNET_gcServer was not recorded' }
         }
@@ -1594,7 +1859,7 @@ try {
     }
     if ($dogfood.Count) {
         foreach ($name in $dogfood) {
-            $program = New-DogfoodProgram $name
+            $program = New-DogfoodProgram $name (Get-RunRounds)
             New-DogfoodCases $program
             $programs.Add($program)
         }
@@ -1606,6 +1871,8 @@ try {
     $pathologies = @(if ('pathology' -cin $Workloads) { New-PathologyPrograms })
     if (-not $programs.Count -and -not $pathologies.Count) { throw 'no programs selected' }
     foreach ($program in $programs) { Freeze-ProgramInputs $program }
+    # Before any timed work: a recipe repeat would otherwise fail the run only at its end.
+    Assert-DistinctEdits @($programs | ForEach-Object { $_.recipeEdits })
     $toolchain = [ordered]@{
         bukc = $Bukc
         bukcSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $Bukc).Hash.ToLowerInvariant()
@@ -1662,7 +1929,7 @@ try {
                         Set-ProgramSource $program
                         Grant-Program $program
                         $null = Measure-Buk $program 'cold' $cache $round
-                        Set-ProgramSource $program -State 'private'
+                        Set-ProgramSource $program -State 'private' -Round $round
                         Grant-Program $program
                         $null = Measure-Buk $program 'std-private-edit' $cache $round
                     }
@@ -1689,10 +1956,10 @@ try {
                         if ($OrdinaryBuilds) { $null = Measure-Buk $program 'missing-output' $cache $round }
                         Remove-ExecutableEntries $cache
                         $null = Measure-Buk $program 'dependency-warm' $cache $round
-                        Set-ProgramSource $program -State 'private'
+                        Set-ProgramSource $program -State 'private' -Round $round
                         if ($compilerLabel -cne 'candidate') { Grant-Program $program }
                         $null = Measure-Buk $program 'private-edit' $cache $round
-                        Set-ProgramSource $program -State 'public'
+                        Set-ProgramSource $program -State 'public' -Round $round
                         Grant-Program $program
                         $null = Measure-Buk $program 'public-dependent' $cache $round
                         Set-ProgramSource $program
@@ -1708,7 +1975,7 @@ try {
                 $null = Measure-Buk $program 'cold' $cache $round
                 $null = Measure-Buk $program 'warm' $cache $round
                 if ($OrdinaryBuilds) { $null = Measure-Buk $program 'missing-output' $cache $round }
-                Set-ProgramSource $program -Edited
+                Set-ProgramSource $program -Edited -Round $round
                 if ($compilerLabel -cne 'candidate') { Grant-Program $program }
                 $null = Measure-Buk $program 'edit' $cache $round
                 Set-ProgramSource $program
@@ -1722,11 +1989,11 @@ try {
                 Set-ProgramSource $program
                 $null = Measure-Cargo $program 'cold' @('build', '-q') $target $round -Run
                 $null = Measure-Cargo $program 'warm' @('build', '-q') $target $round -Run
-                Set-ProgramSource $program -Edited
+                Set-ProgramSource $program -Edited -Round $round
                 $null = Measure-Cargo $program 'edit' @('build', '-q') $target $round -Run
                 Set-ProgramSource $program
                 $null = Measure-Cargo $program 'check-cold' @('check', '-q') $checkTarget $round
-                Set-ProgramSource $program -Edited
+                Set-ProgramSource $program -Edited -Round $round
                 $null = Measure-Cargo $program 'check-edit' @('check', '-q') $checkTarget $round
                 Set-ProgramSource $program
                 foreach ($directory in @($target, $checkTarget)) { Remove-ScaleScratch $directory }
@@ -1747,6 +2014,7 @@ try {
         Write-ScalePartialResults
     }
 
+    Assert-DistinctEdits $samples
     # The -ViaHost warm-up round is evidence of the run, never of a cell.
     $warmupSamples = @($samples | Where-Object { $_.round -eq 0 }) + @($pathologySamples | Where-Object { $_.round -eq 0 })
     foreach ($list in @($samples, $pathologySamples)) { foreach ($warmup in @($list | Where-Object { $_.round -eq 0 })) { [void] $list.Remove($warmup) } }
@@ -1845,7 +2113,7 @@ try {
         cells = @($cells)
         samples = @($samples)
         warmupSamples = @($warmupSamples)
-        routePolicy = 'ruling R10: candidate rows run the image client bukc (one-shot with BUK_HOST=0, or with -ViaHost against a warmed compile host that the client route record names for each sample, PERF-PRODUCTS-001 R56; round 0 is a discarded warm-up); candidate-direct runs bukc-host directly for bsum (informative, ruling R24). GC differs by route (ruling R47): the client gives its one-shot child and its host server GC unless DOTNET_gcServer is set, while a direct bukc-host keeps its workstation runtimeconfig; each compiler records its effective mode in gc'
+        routePolicy = 'ruling R10: candidate rows run the image client bukc (one-shot with BUK_HOST=0, or with -ViaHost against a warmed compile host that the client route record names for each sample, PERF-PRODUCTS-001 R56; round 0 is a discarded warm-up); candidate-direct runs bukc-host directly for bsum (informative, ruling R24). GC differs by route (decision SGC1, PERF-VERIFY-001 T3.16(b)): the client starts its host with server GC unless DOTNET_gcServer is set, while its one-shot child and a direct bukc-host keep their workstation runtimeconfig; each compiler records its effective mode in gc. Edits (T3.16): every round applies its own private, public and Kernel edit (content derived from the seed and the round; samples carry editIdentity, distinct across rounds), and an edit row must do the compile work (no executable memory or store hit, compile spans present), while cold, dependency-warm and prepared accept a warmed host''s memory hits'
         setups = @($setups)
         sessionPolicy = 'supplemental candidate-only retained edits; independent caches; fixed fresh-before-reused order; current snapshot/work equality and object-byte parity; no runtime execution or historical workflow ratio'
         sessionSamples = @($sessionSamples)

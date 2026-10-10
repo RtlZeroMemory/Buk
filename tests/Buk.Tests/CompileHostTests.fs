@@ -552,7 +552,16 @@ type CompileHostTests() =
         for directory, exit in List.zip workspaces [ 1; 2 ] do
             Assert.Equal(
                 exit,
-                Helpers.run (Directory.GetFiles(Path.Combine(directory, "out"), "*.exe") |> Array.exactlyOne)
+                // `.exe` on Windows; elsewhere the one output with an execute bit (PERF-VERIFY-001 T3.15).
+                Helpers.run (
+                    Directory.GetFiles(Path.Combine(directory, "out"))
+                    |> Array.filter (fun path ->
+                        if OperatingSystem.IsWindows() then
+                            path.EndsWith(".exe", StringComparison.Ordinal)
+                        else
+                            File.GetUnixFileMode path &&& UnixFileMode.UserExecute <> UnixFileMode.None)
+                    |> Array.exactlyOne
+                )
             )
 
     [<Fact; Trait("Category", "Native")>]

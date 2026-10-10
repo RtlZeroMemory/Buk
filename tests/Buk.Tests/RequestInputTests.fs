@@ -468,3 +468,97 @@ type RequestInputTests() =
 
         Assert.Equal(expected.Message, actual.Message)
         Assert.Equal(expected.NativeErrorCode, actual.NativeErrorCode)
+
+    // The Linux linker search (PERF-VERIFY-001 T3.15): the request PATH alone, in process, so a
+    // PATH without `which` still finds clang and a working-directory file never wins.
+    [<Fact>]
+    member _.``a PATH search reads only the request PATH``() =
+        let directory = Helpers.testArtifactRoot "request-search"
+        let tools = Path.Combine(directory, "tools")
+        Directory.CreateDirectory tools |> ignore
+        let name = "buk-search-tool-" + Guid.NewGuid().ToString("N")
+
+        for path in [ Path.Combine(directory, name); Path.Combine(tools, name) ] do
+            File.WriteAllText(path, "")
+
+            if not (OperatingSystem.IsWindows()) then
+                File.SetUnixFileMode(
+                    path,
+                    UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute
+                )
+
+        Assert.Equal(
+            Some(Path.Combine(tools, name)),
+            ChildProcess.searchPathFor (request directory [ "PATH", "tools" ]) name
+        )
+
+        Assert.Equal(
+            None,
+            ChildProcess.searchPathFor (request directory [ "PATH", Path.Combine(directory, "none") ]) name
+        )
+
+    // PERF-VERIFY-001 R49: only Linux ETXTBSY is a retryable start failure.
+    [<Fact>]
+    member _.``only a Linux text-file-busy start failure is retried``() =
+        let busy = Win32Exception ChildProcess.TextFileBusy
+        Assert.True(ChildProcess.textFileBusy false busy)
+        Assert.False(ChildProcess.textFileBusy true busy)
+        Assert.False(ChildProcess.textFileBusy false (Win32Exception 2))
+        Assert.False(ChildProcess.textFileBusy false (IOException "busy"))
+        Assert.Equal(8, ChildProcess.StartAttempts)
+
+        // Attempts counted through an injected launch: a persistent ETXTBSY is tried exactly
+        // StartAttempts times and then propagates; any other failure, or Windows, once.
+        let attempts windows (failure: exn) =
+            let mutable count = 0
+
+            let launch (_: ProcessStartInfo) : Process =
+                count <- count + 1
+                raise failure
+
+            let raised =
+                Assert.ThrowsAny<exn>(fun () ->
+                    ChildProcess.startWith windows launch Threading.CancellationToken.None (ProcessStartInfo "absent")
+                    |> ignore)
+
+            Assert.Same(failure, raised)
+            count
+
+        Assert.Equal(ChildProcess.StartAttempts, attempts false (Win32Exception ChildProcess.TextFileBusy))
+        Assert.Equal(1, attempts true (Win32Exception ChildProcess.TextFileBusy))
+        Assert.Equal(1, attempts false (Win32Exception 2))
+        Assert.Equal(1, attempts false (IOException "busy"))
+
+    // The Linux regression: an executable with a live writer fails to start with ETXTBSY (as a
+    // just-written output does while a concurrently forked child still holds its descriptor);
+    // ChildProcess.start retries until the writer is gone and the program runs.
+    [<Fact>]
+    member _.``a start retries while the executable is still open for writing``() =
+        if not (OperatingSystem.IsWindows()) then
+            let program = Path.Combine(Helpers.testArtifactRoot "start-busy", "busy.sh")
+            File.WriteAllText(program, "#!/bin/sh\nexit 7\n")
+
+            File.SetUnixFileMode(program, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute)
+
+            let writer =
+                new FileStream(program, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)
+
+            let info () =
+                ProcessStartInfo(program, UseShellExecute = false)
+
+            let direct =
+                Assert.Throws<Win32Exception>(fun () -> Process.Start(info ()) |> ignore)
+
+            Assert.Equal(ChildProcess.TextFileBusy, direct.NativeErrorCode)
+
+            // A dedicated thread, so a busy thread pool cannot outlast the bounded retry.
+            let release =
+                Threading.Thread(fun () ->
+                    Threading.Thread.Sleep 150
+                    writer.Dispose())
+
+            release.Start()
+            use child = ChildProcess.start Threading.CancellationToken.None (info ())
+            child.WaitForExit()
+            release.Join()
+            Assert.Equal(7, child.ExitCode)

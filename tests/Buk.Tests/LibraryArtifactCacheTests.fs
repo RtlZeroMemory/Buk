@@ -208,14 +208,15 @@ module private CacheFixture =
             |> Seq.map (fun item -> item.GetProperty("name").GetString(), item.GetProperty(value).GetInt64())
             |> Map.ofSeq
 
+        // The one executable among the outputs (on Linux beside its `.o` object and `.bki`
+        // interfaces, so a name prefix is not enough): `.exe` on Windows, no extension elsewhere.
         let executable =
-            Directory.GetFiles(
-                buildOut,
-                (if OperatingSystem.IsWindows() then
-                     "*.exe"
-                 else
-                     "cache-app*")
-            )
+            Directory.GetFiles buildOut
+            |> Array.filter (fun path ->
+                if OperatingSystem.IsWindows() then
+                    path.EndsWith(".exe", StringComparison.Ordinal)
+                else
+                    String.IsNullOrEmpty(Path.GetExtension path))
             |> Array.exactlyOne
 
         let start =
@@ -281,6 +282,60 @@ type LibraryArtifactCacheTests() =
         Assert.StartsWith("unavailable:", first)
         Assert.NotEqual<string>(first, second)
         Assert.Equal(authority, CompilerBuildIdentity.value.Value)
+
+    // PERF-VERIFY-001 R48: the host joins APP_CONTEXT_DEPS_FILES with ';' on every platform.
+    // Splitting on Path.PathSeparator made every Linux process's library key unique.
+    [<Fact>]
+    member _.``host dependency manifests are listed by the host's semicolon separator on every platform``() =
+        let listed =
+            CompilerBuildIdentity.depsFiles (box "/fx/Microsoft.NETCore.App.deps.json;;/app/bukc.deps.json;")
+
+        Assert.Equal<string array>([| "/app/bukc.deps.json"; "/fx/Microsoft.NETCore.App.deps.json" |], listed)
+
+        Assert.Empty(CompilerBuildIdentity.depsFiles null)
+        Assert.Empty(CompilerBuildIdentity.depsFiles (box 42))
+
+    [<Fact>]
+    member _.``readable host dependency manifests yield a stable identity and unobservable ones fail closed``() =
+        let root = Directory.CreateTempSubdirectory "buk-host-deps-"
+
+        try
+            let first = Path.Combine(root.FullName, "app.deps.json")
+            let second = Path.Combine(root.FullName, "fx.deps.json")
+            File.WriteAllText(first, "{\"app\": 1}")
+            File.WriteAllText(second, "{\"fx\": 2}")
+
+            let listed = CompilerBuildIdentity.depsFiles (box (second + ";" + first))
+
+            let identity = CompilerBuildIdentity.hostDependenciesOf listed
+            Assert.DoesNotContain("unavailable:", identity)
+            Assert.Equal(identity, CompilerBuildIdentity.hostDependenciesOf listed)
+
+            File.WriteAllText(second, "{\"fx\": 3}")
+            Assert.NotEqual<string>(identity, CompilerBuildIdentity.hostDependenciesOf listed)
+
+            let missing = [| first; Path.Combine(root.FullName, "absent.deps.json") |]
+            let unreadable = CompilerBuildIdentity.hostDependenciesOf missing
+            Assert.StartsWith("unavailable:", unreadable)
+            Assert.NotEqual<string>(unreadable, CompilerBuildIdentity.hostDependenciesOf missing)
+
+            let unlisted = CompilerBuildIdentity.hostDependenciesOf [||]
+            Assert.StartsWith("unavailable:", unlisted)
+            Assert.NotEqual<string>(unlisted, CompilerBuildIdentity.hostDependenciesOf [||])
+        finally
+            root.Delete true
+
+    // The Linux regression: under the real .NET host (here the test host) the listed
+    // manifests are readable, so the process's host identity is a content identity.
+    [<Fact>]
+    member _.``the running host's dependency manifests yield a content identity``() =
+        let listed =
+            CompilerBuildIdentity.depsFiles (AppContext.GetData "APP_CONTEXT_DEPS_FILES")
+
+        Assert.NotEmpty listed
+        Assert.All(listed, fun path -> Assert.True(File.Exists path, path))
+        Assert.DoesNotContain("unavailable:", CompilerBuildIdentity.hostDependencies.Value)
+        Assert.Equal(CompilerBuildIdentity.hostDependenciesOf listed, CompilerBuildIdentity.hostDependencies.Value)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``ReadyToRun preserves IL module identity but isolates physical compilation caches``() =
@@ -671,8 +726,10 @@ type LibraryArtifactCacheTests() =
 
         Assert.True((exitCode = 0), error)
         // Two libraries, the root receipt and the completed-link receipts of the three
-        // output directories (PERF-PRODUCTS-001 T2.5).
-        Assert.Contains("removed 6 compilation cache entries", output)
+        // output directories (PERF-PRODUCTS-001 T2.5). Only a closed link plan (Windows) has
+        // completed-link receipts; Linux always relinks (LINK-RECEIPT-LINUX-001).
+        let linkReceipts = if OperatingSystem.IsWindows() then 3 else 0
+        Assert.Contains($"removed {3 + linkReceipts} compilation cache entries", output)
         Assert.Contains("deleted the cache key", output)
         Assert.Empty(entries environment)
         Assert.False(File.Exists(Path.Combine(environment.Keys, "library-cache.key")))
@@ -803,7 +860,19 @@ type LibraryArtifactCacheTests() =
             Assert.Contains(warmPhases, fun phase -> phase.GetProperty("name").GetString() = "executable-store-hit")
             Assert.Equal(0, warmDocument.RootElement.GetProperty("measuredRawLlvmChars").GetInt32())
             Assert.Equal(0, warmDocument.RootElement.GetProperty("measuredLlvmChars").GetInt32())
-            Assert.Equal(45, Helpers.run (Path.Combine(warm, "cache-app.exe")))
+
+            Assert.Equal(
+                45,
+                Helpers.run (
+                    Path.Combine(
+                        warm,
+                        (if OperatingSystem.IsWindows() then
+                             "cache-app.exe"
+                         else
+                             "cache-app")
+                    )
+                )
+            )
 
             for file in Directory.EnumerateFiles(Path.Combine(root, profile)) do
                 if not (file.EndsWith(".bki", StringComparison.Ordinal)) then
@@ -1010,6 +1079,14 @@ type LibraryArtifactCacheTests() =
         // A malformed key is reported and left untouched, never silently replaced.
         let malformed = environment root
         Directory.CreateDirectory malformed.Keys |> ignore
+
+        // On Linux the key store is user-only (PERF-PRODUCTS-001 R51): a 0755 directory or a
+        // 0644 key would be refused for its permissions before its content is read.
+        let userOnly (path: string) mode =
+            if not (OperatingSystem.IsWindows()) then
+                File.SetUnixFileMode(path, mode)
+
+        userOnly malformed.Keys (UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute)
         let keyPath = Path.Combine(malformed.Keys, "library-cache.key")
         // Without the magic the file is malformed; with it, a blob this user cannot unprotect
         // (Windows) or of the wrong length (Linux) is reported as such.
@@ -1021,6 +1098,7 @@ type LibraryArtifactCacheTests() =
                else
                    "key-malformed") ] do
             File.WriteAllBytes(keyPath, content)
+            userOnly keyPath (UnixFileMode.UserRead ||| UnixFileMode.UserWrite)
 
             let damaged =
                 measure malformed manifest (Path.Combine(root, "malformed-out-" + reason))
@@ -1067,13 +1145,20 @@ type LibraryArtifactCacheTests() =
         // Windows may defer the deletion of a retired file another process still has open.
         let settled = Stopwatch.StartNew()
 
-        while (allEntries capped).Length > 2 && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
+        // Only a closed link plan (Windows) publishes a completed-link receipt
+        // (LINK-RECEIPT-LINUX-001); elsewhere the root receipt alone survives.
+        let survivors = if OperatingSystem.IsWindows() then 2 else 1
+
+        while (allEntries capped).Length > survivors
+              && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
             Thread.Sleep 50
 
         let kept = allEntries capped |> Array.sort
-        Assert.Equal(2, kept.Length)
+        Assert.Equal(survivors, kept.Length)
         Assert.StartsWith("executable-", Path.GetFileName kept[0])
-        Assert.StartsWith("link-", Path.GetFileName kept[1])
+
+        if OperatingSystem.IsWindows() then
+            Assert.StartsWith("link-", Path.GetFileName kept[1])
 
         Assert.True(
             (kept |> Array.sumBy (fun path -> FileInfo(path).Length))
@@ -2557,17 +2642,23 @@ name = "{sdkName}"
 
         deny ()
 
+        // Root ignores directory permissions (the Linux lane's container runs as root): its
+        // first clean already lists and removes the entry.
+        let privileged = not (OperatingSystem.IsWindows()) && Environment.UserName = "root"
+
         try
             match LibraryArtifactStore.cleanRoot root with
             | Error message -> Assert.Contains("could not be listed", message)
-            | Ok result when not (OperatingSystem.IsWindows()) && Environment.UserName = "root" -> ignore result // root ignores directory permissions
+            | Ok(count, _, kept) when privileged ->
+                Assert.Equal(1, count)
+                Assert.Equal(0, kept)
             | Ok result -> failwithf "an unlistable store was reported clean: %A" result
         finally
             restore ()
 
-        // Once listable, clean removes the entry.
+        // Once listable, clean removes the entry (root removed it above).
         match LibraryArtifactStore.cleanRoot root with
         | Ok(count, _, kept) ->
-            Assert.Equal(1, count)
+            Assert.Equal((if privileged then 0 else 1), count)
             Assert.Equal(0, kept)
         | Error message -> failwith message

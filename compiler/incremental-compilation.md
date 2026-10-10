@@ -523,7 +523,7 @@ flag). No build reads ambient process state, so a cache sees every input it read
 - The temporary directory is the platform rule `Path.GetTempPath` applies
   (Windows `TMP`, `TEMP`, `USERPROFILE`, then the Windows directory; Linux
   `TMPDIR`, else `/tmp/`) over the request's environment and directory.
-- Child processes (the linker, Clang, `which`, a measured executable) receive
+- Child processes (the linker, Clang, a measured executable) receive
   exactly the request's environment and, unless the caller names another, its
   directory. A bare program name is searched as the platform searches it with
   the request's directory and `PATH`; a name found nowhere fails with
@@ -617,12 +617,17 @@ next request (ruling R46).
   drops the queued connections the same way (their clients run one-shot) and the
   host rethrows the exception. `BUK_LIBRARY_CACHE_ENTRIES` is read from the host's
   own start environment (ruling R28). The runtime configuration stays workstation
-  GC; the client starts the host with `DOTNET_gcServer=1` (ruling R8).
+  GC; the client starts the host with `DOTNET_gcServer=1` unless the user set
+  the variable (ruling R8, decision SGC1).
 - **Client.** `bukc` (NativeAOT) removes its own control variables, `BUK_HOST`
   and `BUK_CLIENT_ROUTE_FILE`, from its environment before it snapshots the
-  request, so the forwarded request, a host it starts and its one-shot child see
-  the same environment and a link receipt keyed by the linker's environment does
-  not depend on the route (PERF-PRODUCTS-001 R47, R56). It runs one-shot (one
+  request, so the forwarded request and its one-shot child see the same
+  environment and a link receipt keyed by the linker's environment does not
+  depend on the route (PERF-PRODUCTS-001 R56). Only a host it starts gets that
+  environment plus `DOTNET_gcServer=1` unless the user set the variable
+  (`ClientRoute.hostStartEnvironment`); the compiler reads no `DOTNET_`
+  variable, so the request inputs stay equal (decision SGC1; PERF-VERIFY-001
+  T3.16(b) reverted the one-shot part of PERF-PRODUCTS-001 R47). It runs one-shot (one
   `bukc-host` process with its own standard streams) for `BUK_HOST=0`, the `host`
   command, a drive-relative argument, text a JSON string cannot carry, an
   environment name repeated under the platform comparer, an IL image without

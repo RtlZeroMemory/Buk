@@ -143,7 +143,9 @@ func Add(change items: SmallList[Resource, 3], marker: i32)
         let start =
             ProcessStartInfo(path, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true)
 
-        use childProcess = Process.Start start
+        use childProcess =
+            Buk.Compiler.ChildProcess.start System.Threading.CancellationToken.None start
+
         let output = childProcess.StandardOutput.ReadToEnd()
         childProcess.StandardError.ReadToEnd() |> ignore
         childProcess.WaitForExit()

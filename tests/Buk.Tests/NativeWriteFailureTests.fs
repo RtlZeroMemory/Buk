@@ -398,7 +398,9 @@ path = "vendor/counter{extension}"
             let start =
                 ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardOutput = true)
 
-            use child = Process.Start start
+            use child =
+                Buk.Compiler.ChildProcess.start System.Threading.CancellationToken.None start
+
             let output = child.StandardOutput.ReadToEnd().Replace("\r\n", "\n")
             child.WaitForExit()
             Assert.Equal((if panicRecovery then 101 else 42), child.ExitCode)

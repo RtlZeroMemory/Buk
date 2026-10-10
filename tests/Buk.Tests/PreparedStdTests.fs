@@ -74,13 +74,16 @@ module private PreparedFixture =
             |> Seq.map (fun (name, calls) -> name, calls |> Seq.sumBy snd)
             |> Map.ofSeq
 
+        // `.exe` on Windows; elsewhere the one output with an execute bit, since a package name
+        // such as `Buk.Rift` gives the executable an apparent extension (PERF-VERIFY-001 T3.15).
         let executable =
             Directory.GetFiles output
-            |> Array.find (fun path ->
+            |> Array.filter (fun path ->
                 if OperatingSystem.IsWindows() then
                     path.EndsWith(".exe", StringComparison.Ordinal)
                 else
-                    String.IsNullOrEmpty(Path.GetExtension path))
+                    File.GetUnixFileMode path &&& UnixFileMode.UserExecute <> UnixFileMode.None)
+            |> Array.exactlyOne
 
         spans, executable, File.ReadAllBytes executable
 

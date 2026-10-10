@@ -16,7 +16,10 @@
 // before the request snapshot, so both routes see identical request inputs (PERF-PRODUCTS-001
 // R47, R56). Buffering until the exit frame (R22) keeps a host crash from producing partial
 // output twice. A host refusal ends the connection without an exit frame, so the client reruns
-// the command one-shot and never prints a refusal as its result (R30 as amended by R55).
+// the command one-shot and never prints a refusal as its result (R30 as amended by R55). Only a
+// host this client starts runs server GC: its start environment adds `DOTNET_gcServer=1` unless
+// the user set it, while the forwarded request and the one-shot child keep the user's environment
+// (decision SGC1, PERF-VERIFY-001 T3.16(b)).
 // Standard input is never forwarded. The route record is a documented diagnostic (R56):
 // `host <pipe>` or `one-shot <reason>`; nothing else reads it. On Linux the one-shot child is
 // not bound to the client's lifetime (no job object; a killed client leaves it running).
@@ -62,14 +65,31 @@ type ClientRuntime
 [<Literal>]
 let private ServerGcVariable = "DOTNET_gcServer"
 
-/// Makes this process's environment the one effective environment of the invocation: server GC
-/// (`DOTNET_gcServer=1`) unless the user set the variable (decision SGC1, PERF-PRODUCTS-001 R47). Called
-/// once, before the request snapshot; the host start and the one-shot child inherit the same
-/// block, so both routes see equal inputs (a link receipt keyed by them stays reusable).
-/// bukc-host's runtimeconfig stays workstation: direct runs keep workstation heaps.
-let useServerGcUnlessSet () =
-    if isNull (Environment.GetEnvironmentVariable ServerGcVariable) then
-        Environment.SetEnvironmentVariable(ServerGcVariable, "1")
+/// The environment of a compile host this client starts: the invocation's environment plus
+/// `DOTNET_gcServer=1` unless the user set the variable (decision SGC1; PERF-VERIFY-001 T3.16(b)
+/// reverted its one-shot part). Only the host start carries it: the forwarded request and the
+/// one-shot child keep the user's environment, so both routes see equal request inputs (a link
+/// receipt keys the request's environment) and the compiler reads no `DOTNET_` variable; the
+/// runtime reads it once, when the host starts. bukc-host's runtimeconfig stays workstation.
+/// Names compare as the platform compares them, in the order a Windows environment block needs.
+let hostStartEnvironment (environment: IDictionary) =
+    let values =
+        SortedDictionary<string, string>(
+            if OperatingSystem.IsWindows() then
+                StringComparer.OrdinalIgnoreCase
+            else
+                StringComparer.Ordinal
+        )
+
+    for entry in Seq.cast<DictionaryEntry> environment do
+        match entry.Value with
+        | :? string as value -> values[entry.Key :?> string] <- value
+        | _ -> ()
+
+    if not (values.ContainsKey ServerGcVariable) then
+        values[ServerGcVariable] <- "1"
+
+    values :> IReadOnlyDictionary<string, string>
 
 /// The client's own control variables: the route setting and the route record's path. They
 /// configure the client only, never the compiler.
