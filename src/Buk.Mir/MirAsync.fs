@@ -1198,6 +1198,13 @@ module internal MirAsync =
         else
             function'
 
+    /// The borrow solver's arm for an await wrapper: unreachable, because the solver analyses
+    /// only `awaitStripped` bodies (`MirBorrow.deriveBoundaryLoans`, R28). Reaching it is an
+    /// internal invariant failure, never a borrow fact.
+    let internal unstrippedAwait (value: MirValue) : 'T =
+        invalidOp
+            $"the borrow solver read an await wrapper of type %A{value.Type}; it analyses await-stripped bodies only"
+
     // A frame keeps one slot per closure site, so a site that runs again while an earlier
     // environment from it is held cannot keep that environment across a suspension: SEM349 at
     // the suspension, naming a retained local that holds it (or the closure's own local).

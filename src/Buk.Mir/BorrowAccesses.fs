@@ -1179,8 +1179,8 @@ module internal BorrowAccesses =
             | MirCasePayload _
             | MirInvokeSuccess _
             | MirInvokeFailure _
-            | MirAwait _
             | MirScratchAllocator _ -> nested
+            | MirAwait _ -> MirAsync.unstrippedAwait value
 
         values |> List.collect captured |> Set.ofList
 
@@ -1279,8 +1279,8 @@ module internal BorrowAccesses =
             | MirCasePayload _
             | MirInvokeSuccess _
             | MirInvokeFailure _
-            | MirAwait _
             | MirScratchAllocator _ -> []
+            | MirAwait _ -> MirAsync.unstrippedAwait value
 
         match instruction with
         | Some((MirInitializeLocal(root, value) | MirStoreLocal(root, value))) when not (Set.contains root captured) ->
@@ -1473,8 +1473,8 @@ module internal BorrowAccesses =
         | MirCasePayload _
         | MirInvokeSuccess _
         | MirInvokeFailure _
-        | MirAwait _
         | MirScratchAllocator _ -> None
+        | MirAwait _ -> MirAsync.unstrippedAwait value
 
     let internal addReadAccesses (accessPass: AccessPass) stableMoves pointId terminatorCall roots =
         let readArguments = readArguments accessPass
@@ -1597,8 +1597,8 @@ module internal BorrowAccesses =
         | MirCasePayload _
         | MirInvokeSuccess _
         | MirInvokeFailure _
-        | MirAwait _
         | MirScratchAllocator _ -> ()
+        | MirAwait _ -> MirAsync.unstrippedAwait value
 
     // A closure literal's captures access their places where the literal is evaluated
     // (BA2), whatever then holds the closure: an argument, a Runtime Scope child
@@ -1687,8 +1687,8 @@ module internal BorrowAccesses =
                 | MirCasePayload _
                 | MirInvokeSuccess _
                 | MirInvokeFailure _
-                | MirAwait _
                 | MirScratchAllocator _ -> ()
+                | MirAwait _ -> MirAsync.unstrippedAwait capture
         | MirCall(_, arguments)
         | MirInterfaceCall(_, _, _, arguments, _) -> addCallAccesses pointId (directCall value) arguments
         | MirCallableCall(callable, arguments) -> addCallAccesses pointId (directCall value) (callable :: arguments)
@@ -1723,8 +1723,8 @@ module internal BorrowAccesses =
         | MirCasePayload _
         | MirInvokeSuccess _
         | MirInvokeFailure _
-        | MirAwait _
         | MirScratchAllocator _ -> ()
+        | MirAwait _ -> MirAsync.unstrippedAwait value
 
     // The accesses one evaluated value makes where it is evaluated.
     let private addValueAccesses (rules: CallAccessRules) stableMoves pointId (value: MirValue) =
@@ -2203,8 +2203,8 @@ module internal BorrowAccesses =
             | MirCasePayload _
             | MirInvokeSuccess _
             | MirInvokeFailure _
-            | MirAwait _
             | MirScratchAllocator _ -> nested
+            | MirAwait _ -> MirAsync.unstrippedAwait value
 
         accessPass.Entries
         |> List.collect (fun (pointId, _, _, roots) ->
