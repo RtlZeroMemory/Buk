@@ -397,57 +397,63 @@ module internal CompilationHost =
     // VC/Tools/MSVC/<toolset>/lib/x64; onecore installations expose the same
     // runtime under lib/onecore/x64. Pick one highest toolset and keep its
     // runtime pair together; walking every VS file was hundreds of
-    // milliseconds per fresh process.
-    let stackProbeLibraryPaths =
-        lazy
-            ([ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
-               Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ]
-             |> Seq.filter Directory.Exists
-             |> Seq.collect (fun root ->
-                 let visualStudio = Path.Combine(root, "Microsoft Visual Studio")
+    // milliseconds per fresh process. The bounded walk is observed on every
+    // link (never kept for the process): a compile host must see a toolset
+    // installed, updated or removed while it runs, as a fresh process would.
+    /// The MSVC static CRT pair of the highest toolset under `roots` (Program Files directories).
+    let stackProbeLibraryPathsIn (roots: string list) =
+        (roots
+         |> Seq.filter Directory.Exists
+         |> Seq.collect (fun root ->
+             let visualStudio = Path.Combine(root, "Microsoft Visual Studio")
 
-                 if Directory.Exists visualStudio then
-                     Directory.EnumerateDirectories visualStudio
-                     |> Seq.collect (fun edition ->
-                         Directory.EnumerateDirectories edition
-                         |> Seq.collect (fun sku ->
-                             let msvc = Path.Combine(sku, "VC", "Tools", "MSVC")
+             if Directory.Exists visualStudio then
+                 Directory.EnumerateDirectories visualStudio
+                 |> Seq.collect (fun edition ->
+                     Directory.EnumerateDirectories edition
+                     |> Seq.collect (fun sku ->
+                         let msvc = Path.Combine(sku, "VC", "Tools", "MSVC")
 
-                             if Directory.Exists msvc then
-                                 Directory.EnumerateDirectories msvc
+                         if Directory.Exists msvc then
+                             Directory.EnumerateDirectories msvc
 
-                             else
-                                 Seq.empty))
-                 else
-                     Seq.empty)
-             |> Seq.sortWith (fun left right ->
-                 let parseVersion (path: string) =
-                     match Version.TryParse(Path.GetFileName path) with
-                     | true, value -> value
-                     | false, _ -> Version(0, 0)
+                         else
+                             Seq.empty))
+             else
+                 Seq.empty)
+         |> Seq.sortWith (fun left right ->
+             let parseVersion (path: string) =
+                 match Version.TryParse(Path.GetFileName path) with
+                 | true, value -> value
+                 | false, _ -> Version(0, 0)
 
-                 let byVersion = (parseVersion right).CompareTo(parseVersion left)
+             let byVersion = (parseVersion right).CompareTo(parseVersion left)
 
-                 if byVersion <> 0 then
-                     byVersion
-                 else
-                     StringComparer.Ordinal.Compare(right, left))
-             |> Seq.tryPick (fun version ->
-                 let normalCrt = Path.Combine(version, "lib", "x64")
-                 let oneCoreCrt = Path.Combine(version, "lib", "onecore", "x64")
+             if byVersion <> 0 then
+                 byVersion
+             else
+                 StringComparer.Ordinal.Compare(right, left))
+         |> Seq.tryPick (fun version ->
+             let normalCrt = Path.Combine(version, "lib", "x64")
+             let oneCoreCrt = Path.Combine(version, "lib", "onecore", "x64")
 
-                 [ [ Path.Combine(normalCrt, "libcmt.lib")
-                     Path.Combine(normalCrt, "libvcruntime.lib") ]
-                   [ Path.Combine(oneCoreCrt, "libcmt.lib")
-                     Path.Combine(oneCoreCrt, "libvcruntime.lib") ] ]
-                 |> List.tryFind (List.forall File.Exists))
-             |> function
-                 | Some paths -> paths
-                 | None -> [])
+             [ [ Path.Combine(normalCrt, "libcmt.lib")
+                 Path.Combine(normalCrt, "libvcruntime.lib") ]
+               [ Path.Combine(oneCoreCrt, "libcmt.lib")
+                 Path.Combine(oneCoreCrt, "libvcruntime.lib") ] ]
+             |> List.tryFind (List.forall File.Exists))
+         |> function
+             | Some paths -> paths
+             | None -> [])
+
+    let private stackProbeLibraryPaths () =
+        stackProbeLibraryPathsIn
+            [ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+              Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ]
 
     let compilerRuntimePath linkerPath =
         let root =
-            Directory.GetParent(Path.GetDirectoryName(Path.GetFullPath linkerPath)).FullName
+            Directory.GetParent(Path.GetDirectoryName(AbsolutePath.normalize linkerPath)).FullName
 
         let clangRoot = Path.Combine(root, "lib", "clang")
 
@@ -514,7 +520,7 @@ module internal CompilationHost =
     let private resolvedSystemLibraries (target: TargetIdentity) linker =
         if target.Triple = "x86_64-pc-windows-msvc" then
             (compilerRuntimePath linker |> Option.toList)
-            @ stackProbeLibraryPaths.Value
+            @ stackProbeLibraryPaths ()
             @ systemLibraryPaths ()
         else
             []
@@ -544,7 +550,7 @@ module internal CompilationHost =
                         match input.Kind, input.Path, input.SdkName with
                         | (StaticArchive | ImportLibrary | ObjectFile), Some path, None ->
                             // Preserve malformed-path exceptions before later discovery.
-                            Path.GetFullPath path |> ignore
+                            AbsolutePath.normalize path |> ignore
                         | SystemLibrary, None, Some name when target.Triple <> "x86_64-unknown-linux-gnu" ->
                             let path = sdkLibraryPath name
 

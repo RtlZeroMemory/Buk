@@ -259,6 +259,26 @@ type ToolchainFileLeaseTests() =
             File.WriteAllBytes(path, [| 2uy |])
             Assert.Equal(ContentHash.ofBytes [| 2uy |], ToolchainFileLease.identity path)
 
+    // A long-lived compile host links many output directories: only toolchain and SDK records
+    // outlive a link scope (ruling R46).
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a link scope keeps only the records of the files it retains``() =
+        let toolchain = file "retained.lib" [| 1uy |]
+        let output = file "transient.obj" [| 2uy |]
+        settle ()
+
+        do
+            use scope = ToolchainFileLease.hold ()
+            scope.Identity toolchain |> ignore
+            scope.Identity output |> ignore
+            scope.Retain [ toolchain ]
+            Assert.Equal(1, ToolchainFileLease.hashCount output)
+
+        Assert.Equal(1, ToolchainFileLease.hashCount toolchain)
+        Assert.Equal(0, ToolchainFileLease.hashCount output)
+        Assert.Equal(ContentHash.ofBytes [| 2uy |], ToolchainFileLease.identity output)
+        Assert.Equal(1, ToolchainFileLease.hashCount output)
+
     [<Fact; Trait("Category", "Native")>]
     member _.``a disposed scope refuses observation and keeps no handle``() =
         let path = file "disposed.exe" [| 1uy |]

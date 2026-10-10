@@ -198,7 +198,7 @@ module AuthorityScope =
 
     let location path =
         let absolute =
-            Path.GetFullPath(path).Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar)
+            AbsolutePath.normalize(path).Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar)
 
         if OperatingSystem.IsWindows() then
             absolute.ToUpperInvariant()
@@ -380,8 +380,8 @@ module Loader =
             StringComparer.Ordinal
 
     let private confinedPath root candidate =
-        let root = Path.GetFullPath root
-        let candidate = Path.GetFullPath candidate
+        let root = AbsolutePath.normalize root
+        let candidate = AbsolutePath.normalize candidate
         let relative = Path.GetRelativePath(root, candidate)
 
         not (Path.IsPathRooted relative)
@@ -391,13 +391,13 @@ module Loader =
 
     let private hasReparsePointBelow root candidate =
         let relative =
-            Path.GetRelativePath(Path.GetFullPath root, Path.GetFullPath candidate)
+            Path.GetRelativePath(AbsolutePath.normalize root, AbsolutePath.normalize candidate)
 
         relative.Split(
             [| Path.DirectorySeparatorChar; Path.AltDirectorySeparatorChar |],
             StringSplitOptions.RemoveEmptyEntries
         )
-        |> Array.scan (fun current segment -> Path.Combine(current, segment)) (Path.GetFullPath root)
+        |> Array.scan (fun current segment -> Path.Combine(current, segment)) (AbsolutePath.normalize root)
         |> Array.skip 1
         |> Array.exists (fun path ->
             (File.Exists path || Directory.Exists path)
@@ -1448,7 +1448,7 @@ module Loader =
     let sourceInventoryWithPolicy (cancellation: CancellationToken) (limits: QueryLimits) directory =
         try
             cancellation.ThrowIfCancellationRequested()
-            let root = Path.GetFullPath directory
+            let root = AbsolutePath.normalize directory
             let problems = ResizeArray<ProjectError>()
             let files = ResizeArray<string>()
             let mutable entries = 0L
@@ -1672,7 +1672,7 @@ module Loader =
 
             let rec loadManifest visiting manifestPath =
                 cancellation.ThrowIfCancellationRequested()
-                let fullManifestPath = Path.GetFullPath manifestPath
+                let fullManifestPath = AbsolutePath.normalize manifestPath
                 observe fullManifestPath false None
 
                 if visiting |> Set.exists (fun path -> pathComparer.Equals(path, fullManifestPath)) then
@@ -1782,7 +1782,7 @@ module Loader =
                                              elif (attributes &&& FileAttributes.Directory) <> enum 0 then
                                                  walk entry (depth + 1)
                                              elif pathComparer.Equals(Path.GetExtension entry, ".buk") then
-                                                 files.Add(Path.GetFullPath entry)
+                                                 files.Add(AbsolutePath.normalize entry)
 
                                      if Directory.Exists rootPath then
                                          walk rootPath 0
@@ -1973,7 +1973,9 @@ module Loader =
                     |> List.tryPick (fun (name, values) ->
                         let seen = Collections.Generic.HashSet<string>(pathComparer)
 
-                        let paths = values |> List.map (snd >> Path.GetFullPath) |> List.filter seen.Add
+                        let paths =
+                            values |> List.map (snd >> AbsolutePath.normalize) |> List.filter seen.Add
+
                         if paths.Length > 1 then Some name else None)
                 with
                 | Some name -> Error [ error "PRJ017" Manifest $"package '{name}' resolves from multiple paths" ]
@@ -2005,7 +2007,7 @@ module Loader =
         let inputs = Collections.Generic.Dictionary<string, LoadInput>(pathComparer)
 
         let observe path directory bytes =
-            let path = Path.GetFullPath path
+            let path = AbsolutePath.normalize path
 
             let previous =
                 match inputs.TryGetValue path with
@@ -2222,7 +2224,7 @@ module Loader =
     // pathname, and simultaneous first publishers must not race replacement. The gate
     // carries no authority and never substitutes for the exact byte comparison.
     let private withLockFile path action =
-        let canonical = Path.GetFullPath path
+        let canonical = AbsolutePath.normalize path
 
         let canonical =
             if OperatingSystem.IsWindows() then

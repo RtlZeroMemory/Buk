@@ -132,7 +132,9 @@ module internal HostClient =
                 match root.TryGetProperty "exit" with
                 | true, code -> Some(code.GetInt32())
                 | false, _ ->
-                    let data = root.GetProperty("data").GetString()
+                    let data =
+                        CompileHostProtocol.outputText (root.GetProperty("data").GetString())
+                        |> Result.defaultWith (failwithf "malformed host output: %s")
 
                     match root.GetProperty("stream").GetString() with
                     | "stdout" -> stdout.Append data |> ignore
@@ -147,11 +149,20 @@ module internal HostClient =
           Stdout = stdout.ToString()
           Stderr = stderr.ToString() }
 
-    /// Sends one request frame and returns the host's answer.
-    let sendFrame pipe (payload: byte array) =
+    /// Sends one request frame and returns the host's answer; a host that does not answer within
+    /// `limit` fails the test instead of hanging it.
+    let sendFrameWithin (limit: TimeSpan) pipe (payload: byte array) =
         use client = connect pipe
         CompileHostProtocol.writeFrame client payload
-        receive client
+        let answer = Task.Run(fun () -> receive client)
+
+        if not (answer.Wait limit) then
+            failwith "the host never answered the request"
+
+        answer.Result
+
+    let sendFrame pipe payload =
+        sendFrameWithin (TimeSpan.FromMinutes 10.0) pipe payload
 
     /// The command through the host with exactly `variables` in `directory`.
     let hosted (host: Host) (arguments: string list) directory variables =
@@ -283,6 +294,25 @@ type CompileHostTests() =
         if OperatingSystem.IsWindows() then
             rejected $"{{\"argv\":[],\"cwd\":{cwdJson},\"env\":{{\"Path\":\"a\",\"PATH\":\"b\"}}}}"
 
+        // Each member once; strings that are not valid UTF-16 (an escaped unpaired surrogate)
+        // anywhere in argv, cwd or env refuse the request (R46).
+        rejected $"{{\"argv\":[],\"argv\":[\"build\"],\"cwd\":{cwdJson},\"env\":{{}}}}"
+        rejected $"{{\"argv\":[\"\\ud800\"],\"cwd\":{cwdJson},\"env\":{{}}}}"
+        rejected $"{{\"argv\":[\"a\\udc00b\"],\"cwd\":{cwdJson},\"env\":{{}}}}"
+        rejected $"{{\"argv\":[],\"cwd\":{cwdJson},\"env\":{{\"\\udc00\":\"x\"}}}}"
+        rejected $"{{\"argv\":[],\"cwd\":{cwdJson},\"env\":{{\"X\":\"\\ud800\"}}}}"
+        let openCwd = cwdJson.Substring(0, cwdJson.Length - 1)
+        rejected $"{{\"argv\":[],\"cwd\":{openCwd}\\ud800\",\"env\":{{}}}}"
+
+        // Invalid UTF-8 inside a string.
+        let invalidUtf8 =
+            Array.concat
+                [ Encoding.UTF8.GetBytes "{\"argv\":[\""
+                  [| 0xFFuy; 0xFEuy |]
+                  Encoding.UTF8.GetBytes $"\"],\"cwd\":{cwdJson},\"env\":{{}}}}" ]
+
+        Assert.True(Result.isError (CompileHostProtocol.decodeRequest invalidUtf8))
+
         // Frame lengths: 0 and above 16 MiB are refused; a short stream is an error.
         let frame (length: uint32) =
             let header = Array.zeroCreate<byte> 4
@@ -303,6 +333,11 @@ type CompileHostTests() =
         out.WriteLine "b"
         err.Write 'c'
         out.Write(String('x', CompileHostProtocol.MaximumDataChars - 1) + "😀" + "y")
+        // Unpaired surrogates reach the client exactly (base64 of UTF-16LE code units, R46).
+        // Built from chars: F# string literals do not keep unpaired surrogates.
+        let lone = String [| 'a'; '\uD800'; 'b'; '\uDC00' |]
+        err.Write lone
+        err.Write '\uD83D'
 
         let frames =
             output.Frames()
@@ -310,13 +345,19 @@ type CompileHostTests() =
                 use document = JsonDocument.Parse(payload: byte array)
 
                 document.RootElement.GetProperty("stream").GetString(),
-                document.RootElement.GetProperty("data").GetString())
+                document.RootElement.GetProperty("data").GetString()
+                |> CompileHostProtocol.outputText
+                |> Helpers.get)
 
-        Assert.Equal(4, frames.Length)
+        Assert.Equal(5, frames.Length)
         Assert.Equal(("stdout", "ab" + Environment.NewLine), frames[0])
         Assert.Equal(("stderr", "c"), frames[1])
         Assert.Equal(CompileHostProtocol.MaximumDataChars - 1, (snd frames[2]).Length)
         Assert.Equal("😀y", snd frames[3])
+        Assert.Equal("stderr", fst frames[4])
+        Assert.Equal<char>(Array.append (lone.ToCharArray()) [| '\uD83D' |], (snd frames[4]).ToCharArray())
+        Assert.True(Result.isError (CompileHostProtocol.outputText "AA=="))
+        Assert.True(Result.isError (CompileHostProtocol.outputText "not base64"))
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Corpus")>]
     member _.``the host equals one-shot over corpus cases and the CLI surface``() =
@@ -668,6 +709,17 @@ type CompileHostTests() =
         | None -> failwith "the idle host kept running"
 
     [<Fact>]
+    member _.``a host that served a request exits after its idle timeout``() =
+        let root = Helpers.testArtifactRoot "host-idle-served"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [ "--idle-timeout"; "2" ] variables
+        Assert.Equal(Some 0, (HostClient.hosted host [ "--help" ] root variables).Exit)
+
+        match host.Exited(TimeSpan.FromSeconds 30.0) with
+        | Some(code, _, _) -> Assert.Equal(0, code)
+        | None -> failwith "the host kept running after its last request"
+
+    [<Fact>]
     member _.``cache clean through the host clears the store and ends the host``() =
         let root = Helpers.testArtifactRoot "host-clean"
         let variables = HostClient.environment root
@@ -697,6 +749,29 @@ type CompileHostTests() =
 
         refused (HostClient.sendFrame host.Pipe (Encoding.UTF8.GetBytes "{\"argv\":[]}"))
         refused (HostClient.hosted host [ "host" ] root variables)
+
+        // Text a JSON string cannot carry exactly (unpaired surrogates, invalid UTF-8) and
+        // repeated members are refused, never left unanswered (R46); the client runs such a
+        // command one-shot.
+        let cwdJson = JsonSerializer.Serialize root
+        let openCwd = cwdJson.Substring(0, cwdJson.Length - 1)
+        let quick = HostClient.sendFrameWithin (TimeSpan.FromSeconds 60.0) host.Pipe
+
+        for text in
+            [ $"{{\"argv\":[\"\\ud800\"],\"cwd\":{cwdJson},\"env\":{{}}}}"
+              $"{{\"argv\":[],\"cwd\":{cwdJson},\"env\":{{\"\\udc00\":\"x\"}}}}"
+              $"{{\"argv\":[],\"cwd\":{openCwd}\\ud800\",\"env\":{{}}}}"
+              $"{{\"argv\":[\"host\"],\"argv\":[\"--help\"],\"cwd\":{cwdJson},\"env\":{{}}}}" ] do
+            refused (quick (Encoding.UTF8.GetBytes text))
+
+        refused (
+            quick (
+                Array.concat
+                    [ Encoding.UTF8.GetBytes "{\"argv\":[\""
+                      [| 0xFFuy; 0xFEuy |]
+                      Encoding.UTF8.GetBytes $"\"],\"cwd\":{cwdJson},\"env\":{{}}}}" ]
+            )
+        )
 
         if OperatingSystem.IsWindows() then
             refused (HostClient.hosted host [ "build"; "D:buk.toml"; "--out"; "out" ] root variables)

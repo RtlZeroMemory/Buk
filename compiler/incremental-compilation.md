@@ -366,7 +366,15 @@ flag). No build reads ambient process state, so a cache sees every input it read
   the request's directory and `PATH`; a name found nowhere fails with
   `Process.Start`'s own message.
 - Linker discovery reads the request's directory and `PATH`; the Linux `which
-  clang` memo is keyed by both and retains no failure.
+  clang` memo is keyed by both and retains no failure. The MSVC static runtime
+  pair is looked up on every link (a bounded walk of the Visual Studio layout),
+  never kept for the process.
+- Below the entry every path is absolute: a path is completed against the request
+  directory (`Path.GetFullPath(path, request.WorkingDirectory)`) or, where no
+  request is in scope, normalized by `AbsolutePath.normalize`, which refuses a
+  relative path. The architecture test also bans single-argument
+  `Path.GetFullPath`, `Environment.ExpandEnvironmentVariables` and `Process.Start`
+  outside `ChildProcess` (ruling R46).
 
 ## Compile host
 
@@ -380,12 +388,18 @@ identically: `LibraryCompilationMemo.shared` (successful library and executable
 products, admissions, the wire closure), the toolchain file leases and the
 content-keyed authority-fact cache. Authority, grants and target checks run fresh
 in every request (OC12); failures, cancellations and capacity outcomes are never
-retained.
+retained, and neither is a time-dependent observation (a toolset found or not
+found). Toolchain file leases keep records only for toolchain and SDK files; a
+link drops its objects', native inputs' and payloads' records when it ends. A
+persistent store is remembered per configuration, which includes the content of
+the cache key file, so a key another process rotates selects a new store on the
+next request (ruling R46).
 
 - **Pipe.** The default name is `buk-<user SID (Windows) or effective uid
   (Linux)>-<identity>`, where the identity is the first 16 lowercase hex digits of
   SHA-256 over the exact bytes of `ready-to-run.json` in the host executable's
-  directory, or, without that file, over UTF-8 lines
+  directory (`AppContext.BaseDirectory`, under its apphost or `dotnet`), or,
+  without that file, over UTF-8 lines
   `<file name>:<lowercase hex SHA-256 of the file>\n` for the directory's top-level
   `*.dll` and `*.json` files (ordinal, case-sensitive extensions) and the host
   executable (`bukc-host` or `bukc-host.exe`), in ordinal file-name order
@@ -401,14 +415,21 @@ retained.
   `{"argv":[...],"cwd":"<absolute>","env":{"NAME":"value",...}}`: `argv`
   excludes the program name, `cwd` is fully qualified and `env` is the client's
   whole environment block (names unique under the platform comparer); nothing
-  else is sent (no standard input). The host answers with zero or more
-  `{"stream":"stdout"|"stderr","data":"<text>"}` frames in write order, then
-  exactly one `{"exit":<int32>}`, and closes. `data` is the exact UTF-16 text the
-  command wrote, at most 1,048,576 code units per frame and never split inside a
-  surrogate pair; the client writes it through its console writers, so the bytes
-  equal a one-shot process in the same console. A malformed request, a request
-  whose `argv` holds a Windows drive-relative path (`D:x`, ruling R27) and a
-  request for `host` itself get one stderr frame
+  else is sent (no standard input). Each member appears once, and every string
+  must be valid UTF-16: an `argv`, `cwd` or environment name or value with an
+  unpaired surrogate (legal in Windows command lines, environments and file
+  names) cannot pass through a JSON string exactly, so the client runs such a
+  command one-shot and the host refuses it. The host answers with zero or more
+  `{"stream":"stdout"|"stderr","data":"<base64>"}` frames in write order, then
+  exactly one `{"exit":<int32>}`, and closes. `data` is base64 of the UTF-16LE
+  code units the command wrote (exact for every string, unpaired surrogates
+  included; ruling R46), at most 1,048,576 code units per frame and never split
+  inside a surrogate pair; the client decodes it and writes the text through its
+  console writers, so the bytes equal a one-shot process in the same console. A
+  malformed request (invalid UTF-8 or JSON, a repeated or unknown member, text
+  that is not valid UTF-16), a request whose `argv` holds a Windows
+  drive-relative path (`D:x`, ruling R27) and a request for `host` itself get one
+  stderr frame
   `bukc host: malformed request: <reason>\n` and `{"exit":2}`. A connection that
   ends before its exit frame is a host failure; the client then runs the command
   one-shot (ruling R22).
@@ -416,8 +437,10 @@ retained.
   for other workspaces queue. A client that disconnects (or sends anything after
   its request) cancels its request; a cancelled request that is still queued never
   runs. A client must send its request within 10 seconds of connecting.
-- **Lifecycle.** The host exits 0 after `--idle-timeout` seconds (default 600)
-  with no running or waiting request; after a request that leaves the managed
+- **Lifecycle.** At startup the host makes its image directory its current
+  directory, so it holds no client's directory open. It exits 0 after
+  `--idle-timeout` seconds (default 600) with no running or waiting request,
+  counted from the end of its last request or from startup; after a request that leaves the managed
   heap (`GC.GetTotalMemory`) above `--heap-ceiling` bytes (default 4 GiB); and
   after `cache clean`, which also drops its memory (ruling R28). Queued requests
   are served before it exits; the next client starts a new host. A request that
@@ -426,6 +449,11 @@ retained.
   host rethrows the exception. `BUK_LIBRARY_CACHE_ENTRIES` is read from the host's
   own start environment (ruling R28). The runtime configuration stays workstation
   GC; the client starts the host with `DOTNET_gcServer=1` (ruling R8).
+- **Native diagnostics.** Text that native code writes to the process's own
+  standard error (LLVM's `errs()`, for example the failure text of
+  `BUK_LLVM_VERIFY_EACH=1`) goes to the host's stderr, not to the request's
+  frames. It appears only in that diagnostic mode; run a command one-shot to see
+  it.
 
 ## Meta request dependencies
 

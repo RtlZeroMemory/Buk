@@ -31,9 +31,11 @@ module internal LibraryCacheKey =
     /// A sealed class, not a record: no structural formatter or equality reflects into the
     /// secret, whatever record or union holds the key. It prints as its identifier.
     [<Sealed>]
-    type CacheKey internal (secret: byte array, keyId: byte array) =
+    type CacheKey internal (secret: byte array, keyId: byte array, fileDigest: string) =
         member internal _.Secret = secret
         member internal _.KeyId = keyId
+        /// SHA-256 (hex) of the key file bytes this key was read from (see fileIdentity).
+        member internal _.FileDigest = fileDigest
 
         override _.ToString() =
             "library-cache-key:" + Convert.ToHexString(keyId).ToLowerInvariant()
@@ -55,8 +57,12 @@ module internal LibraryCacheKey =
 
     let private keyIdLabel = Encoding.UTF8.GetBytes "buk.library-cache-key-id.v1"
 
-    let private ofSecret (secret: byte array) =
-        CacheKey(secret, HMACSHA256.HashData(secret, keyIdLabel))
+    let private digest (stored: byte array) =
+        Convert.ToHexString(SHA256.HashData stored)
+
+    // The key whose secret was read from the key file bytes `stored`.
+    let private ofStored (stored: byte array) (secret: byte array) =
+        CacheKey(secret, HMACSHA256.HashData(secret, keyIdLabel), digest stored)
 
     /// The 32-byte public identifier of the key.
     let keyId (key: CacheKey) = Array.copy key.KeyId
@@ -210,7 +216,7 @@ module internal LibraryCacheKey =
                         "key-malformed"
                         $"the library cache key '{path}' is malformed; run: bukc cache clean --rotate-key"
                 else
-                    Ok(ofSecret secret)
+                    Ok(ofStored stored secret)
         with
         | :? CryptographicException ->
             unavailable
@@ -236,7 +242,7 @@ module internal LibraryCacheKey =
                         "key-malformed"
                         $"the library cache key '{path}' is malformed; run: bukc cache clean --rotate-key"
                 else
-                    Ok(ofSecret stored[fileMagic.Length ..])
+                    Ok(ofStored stored stored[fileMagic.Length ..])
             with
             | :? IOException
             | :? UnauthorizedAccessException as problem ->
@@ -327,6 +333,22 @@ module internal LibraryCacheKey =
     /// The key in the configured directory.
     let obtain request =
         directory request |> Result.bind obtainIn
+
+    /// What the key file in `directory` holds now: SHA-256 (hex) of its stored bytes, "absent" or
+    /// "unreadable". A long-lived process (the compile host) remembers a store under the digest
+    /// its key was read from (CacheKey.FileDigest) and selects it only while this equals that,
+    /// so a key another process rotated or replaced selects a new store (ruling R46).
+    let fileIdentity directory =
+        let path = Path.Combine(directory, keyFileName)
+
+        try
+            if File.Exists path then
+                digest (readKeyFile path)
+            else
+                "absent"
+        with
+        | :? IOException
+        | :? UnauthorizedAccessException -> "unreadable"
 
     /// Deletes the key in directory, if any. The next build generates a new key.
     let rotateIn directory =

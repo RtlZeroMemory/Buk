@@ -119,12 +119,16 @@ directories are not in the environment block): ruling R27 (one-shot resolves it 
   `Environment.GetEnvironmentVariables()`; nothing else is sent (no stdin). The
   client keeps the connection open until it has read the exit frame; closing it
   earlier cancels the request.
-- Host to client: zero or more `{"stream":"stdout"|"stderr","data":"<text>"}` in
+- Host to client: zero or more `{"stream":"stdout"|"stderr","data":"<base64>"}` in
   write order, then exactly one `{"exit":<int32>}`, then the host closes. `data`
-  is the exact UTF-16 text the command wrote (JSON string, valid UTF-16), at most
+  is base64 of the UTF-16LE code units the command wrote (R46 amendment of R30:
+  exact for unpaired surrogates, which a JSON string cannot carry), at most
   1,048,576 code units per frame, never splitting a surrogate pair. The client
-  writes it with `Console.Out.Write`/`Console.Error.Write`, so the console
-  encoding equals a one-shot process's.
+  decodes it and writes the text with `Console.Out.Write`/`Console.Error.Write`,
+  so the console encoding equals a one-shot process's.
+- Requests: each member once; every `argv`, `cwd` and environment string valid
+  UTF-16 (an escaped unpaired surrogate or invalid UTF-8 is refused with the
+  malformed reply; the client runs such a command one-shot, R46).
 - A malformed request gets `{"stream":"stderr","data":"bukc host: malformed request: <reason>\n"}`
   and `{"exit":2}`. End of stream before an exit frame is a host failure.
 - IL identity text (R5, R23, no `ready-to-run.json`): UTF-8 lines
@@ -139,13 +143,13 @@ directories are not in the environment block): ruling R27 (one-shot resolves it 
 | Value | Holds / key | Verdict |
 | --- | --- | --- |
 | `LibraryCompilationMemo.shared` (slots, admissions, wires) | content-keyed products; bounded | request-independent; capacity from the process entry (R28) |
-| `LibraryCompilationMemo.shared.Store` (mutable lazy; deleted) | store configuration | moved to the request: `Stores` maps a request's store configuration key (root, cap, key directory) to its enabled store (at most 16); each work selects by its own request; a disabled store is never remembered |
+| `LibraryCompilationMemo.shared.Store` (mutable lazy; deleted) | store configuration | moved to the request: `Stores` maps a request's store configuration key (root, cap, key directory, SHA-256 of the key file's current bytes; R46) to its enabled store (at most 16), remembered under the digest of the bytes its key was read from; each work selects by its own request; a disabled store is never remembered; a key rotated by another process selects a new store |
 | wire receipt `ReferenceEquals` on admissions (`SourceFreeDependencies`) | immutable shared admissions | request-independent (process-scoped immutable objects) |
 | `CompilerBuildIdentity.value`/`physicalImage`/`hostDependencies` | image identity | request-independent |
 | `FfiBindgen.authorityFactCache` | manifest hash + source identity; LRU 64 | request-independent |
-| `ToolchainFileLease.records`/`hashes`/`gates` | absolute path, revalidated per use (LK1) | request-independent; unbounded by distinct path (host: linker and SDK files only) |
+| `ToolchainFileLease.records`/`hashes`/`gates` | absolute path, revalidated per use (LK1) | request-independent; bounded to toolchain and SDK files (linker, system and SDK libraries: `Scope.Retain`); a link scope drops the records of its objects, native inputs and payloads when it ends (R46; r1 F4 corrected the earlier "linker and SDK files only" claim) |
 | `CompilationHost.linuxLinkers` | `which clang` per (cwd, `PATH`) | keyed by request values; failures not retained |
-| `CompilationHost.stackProbeLibraryPaths` | MSVC CRT paths from Program Files | request-independent (process user) |
+| `CompilationHost.stackProbeLibraryPaths` (process lazy; deleted) | MSVC CRT paths from Program Files | time-dependent, not request-independent (r1 F3): observed on every link (`stackProbeLibraryPathsIn`), never kept for the process (R46) |
 | `LlvmModule.initialization`, `nativeEmissionGate` | LLVM target init, emission lock | request-independent |
 | `ProjectionBundle.capsuleVerifications`, `MirFacts.conformanceIndexes`, `BorrowIssue.viewMemos` (CWT) | identity of immutable objects; weak | entries never outlive their key; request-created keys are never reused across requests |
 | `StructuralFingerprint.shapes`/`names` | CLR type | request-independent |
@@ -179,3 +183,27 @@ directories are not in the environment block): ruling R27 (one-shot resolves it 
 | T2.7-np | Numeric policy mirWork unchanged (6,983,797) | done | parent `9a180efa`: 6,983,797; `408847be` (T2.7(a)): 6,983,797 (`np-t27a.json`); `bda25987` (T2.7(b)): 6,983,797 (`numeric-policy -Strict -Output .buk/perf/np-t27b.json`); distinctMirWork 1,217,271 throughout |  |
 | T2.7-check | `pwsh ./tools/buk.ps1 check` | done | passed at `c53a68c8` (truth, format, build, architecture 33/33, lock-check, scalars, diff-check) and again at the matrix commit | |
 | T2.7-evidence | `CompilerCliTests`, `LibraryCompilationMemoTests`, `LibraryArtifactCacheTests`, `ToolchainFileLeaseTests`, `NativeExecutionTests` subset, `FfiTests` signing-key subset, host and architecture tests, corpus sample through the host | done | TRX `02e666ae`+`e72f64e0` (`CompilerCliTests`, `LibraryCompilationMemoTests`, `LibraryArtifactCacheTests`, `ToolchainFileLeaseTests`, `ImportAdmissionTests`, `BackendTests`, `QueryTests`, `OptimizationTests`, `MemberResolutionTests`, `CapsuleDispatchTests`, `NumericPolicyTests`); `2ec0f129` (`FfiTests` incl. the signing-key case, `NativeExecutionTests`) 236/236; `8ca684d9` parity goldens 268/268; `c942b54a` host+request+CLI 149/149; `7057ba58` host non-native incl. the crash test 8/8. Corpus sample through the host: 20 cases in `the host equals one-shot over corpus cases and the CLI surface` | No full suite at member level (brief) |
+
+## Review r1 findings (REV-HOST r1, ruling R46; HOST generation 3)
+
+Parent defects reproduced at `39c0c761` with the parent compiler image and a throwaway
+pipe probe (not committed): a host that served `--help` with `--idle-timeout 2` was still
+alive after 15 s (F1); a lone-surrogate argv request and an invalid-UTF-8 request got no
+reply within 15 s, and the host still served `--help` afterwards (F2). F5's regression
+failed before its fix (`the running process kept the rotated key`; a first attempt that
+keyed the store by the current key file alone also failed it, because a store configured
+while the key was absent was remembered under "absent").
+
+| Finding | Fix | Regression and evidence | Disposition |
+| --- | --- | --- | --- |
+| F1 (P1) idle exit never re-armed after a served request | `CompileHost.serve`: one pending connection wait spans the loop; the idle deadline is re-checked whenever it passes (the full period while requests are outstanding, the remainder after the last one ended), so the host exits `--idle-timeout` after its last request as well as after startup. A failed wait re-listens instead of escaping. | `CompileHostTests.a host that served a request exits after its idle timeout` (`--idle-timeout 2`, one `--help`, exit 0 within 30 s); `an idle host exits` still passes | done |
+| F2 (P2) malformed text hangs the connection; leaked count | `decodeRequest` maps `JsonException`, `InvalidOperationException` and `ArgumentException` to the malformed reply and rejects repeated members; `accept` runs on the pool and any exception before the worker owns the connection runs `finish()` and closes it. Framing amendment (R30 by R46): output `data` is base64 of the UTF-16LE code units (`outputFrame`, `outputText`); requests with unpaired surrogates or invalid UTF-8 are refused. `compiler/incremental-compilation.md` host section updated. | `requests and frames decode exactly` (repeated member, lone surrogates in argv, env name, env value and cwd, invalid UTF-8; lone surrogates in output round-trip exactly; malformed base64 rejected); `malformed, drive-relative and host requests are refused` (pipe level: four lone-surrogate/duplicate requests and one invalid-UTF-8 request each get the malformed reply within 60 s, then `--help` is served) | done |
+| F3 (P2) process-lazy MSVC CRT discovery | `CompilationHost.stackProbeLibraryPathsIn roots` (public seam) observed on every link through `stackProbeLibraryPaths ()`; the lazy is deleted. Audit row and ledger corrected. | `RequestInputTests.the MSVC runtime pair is observed per link, never kept for the process` (none, 14.38 installed, 14.40 installed, 14.40 removed, all removed, one process) | done |
+| F4 (P3) lease tables unbounded by output paths | `ToolchainFileLease.Scope.Retain`: NativeBuild retains the linker, system and SDK library paths of the plan; on Dispose the scope forgets every other observed path (records, hash counts, gates). Audit row corrected. | `ToolchainFileLeaseTests.a link scope keeps only the records of the files it retains` | done |
+| F5 (P3) cached store key across rotations by another process | `LibraryCacheKey.CacheKey.FileDigest` (SHA-256 of the key file bytes the key was read from) and `LibraryCacheKey.fileIdentity`; `LibraryArtifactStore.configurationKey` includes the current key file digest and the memo remembers a store under `storeConfigurationKey` (the digest its key was read from). Deviation from R46's wording "(volume serial + file ID)": the content digest is used instead, because Linux reuses a freed inode at once and a rotation must always change the identity; it is strictly stronger and needs no new native call. | `LibraryArtifactCacheTests.a key rotated by another process is used by the next request of a running process` (one memo, rotation between two requests, the second request creates and uses a new key) | done |
+| F6 (P3) image identity | Default pipe name from `AppContext.BaseDirectory` (apphost and `dotnet bukc.dll`) | covered by `the pipe identity follows the R31 fixtures` (formula); launch form is integration-only(CLIENT) | done |
+| F6 host cwd | `BuildRequest.leaveWorkingDirectory ()` at `bukc host` startup sets the process directory to the image directory | host tests run with the root as start directory and pass; documented | done |
+| F6 ledger and docs | `status/compiler-architecture.json` stateLifetime: per-link stack-probe observation, (cwd, PATH) Linux linker memo, host process lifetime; incremental-compilation.md: native LLVM stderr (`errs()`, verify-each) goes to the host's stderr, not to frames | truth via `check` | done |
+| F6 architecture bans | `RequestInputTests.only BuildRequest reads ...` also bans `Environment.ExpandEnvironmentVariables`, `Process.Start` outside `ChildProcess.fs` and single-argument `Path.GetFullPath` (balanced-paren scan; self-tests for each form). 47 sites converted: request-scoped ones to `Path.GetFullPath(x, request.WorkingDirectory)` (NativeBuild, SemanticOperations, FfiBindgen entries), the rest to `AbsolutePath.normalize` (new, `Buk.Base`), which refuses a relative path instead of reading the process directory. `LinkPlan.verify` reports a plan with a non-absolute path as LNK006 (as before, now without resolving it). | architecture test; `BackendTests.link plan rejects argument mutation and missing object` | done |
+| F6 culture (`CultureInfo.CurrentCulture`, Linux) | not in R46 | | out-of-scope(not ruled, R46) |
+| r1-evidence | Focused evidence after the fixes | done | TRX `1e1efa82` (`Category=RequestInputs|Category=CompileHost`, `CompilerCliTests`, `LibraryCompilationMemoTests`, `LibraryArtifactCacheTests`, `ToolchainFileLeaseTests`, parity-golden classes `NativeOutputParityTests`, `InterfaceRequestTests`, `MaterializationParityTests`, `PrimitiveParityTests`, `SpecializationResidualTests`, plus `PackageTests`, `BackendTests`, `NumericPolicyTests`, `FfiTests` for the converted path sites): 811/811; corpus TRX `8c4f540d` (`Category=Corpus`): 4746/4746; numeric policy `np-host-r1.json`: mirWork 6,983,797 (unchanged) | A first run of the same selection (TRX `2abec1a4`, 809/811) found `LinkPlan.verify` throwing on a tampered relative output path (fixed: LNK006) and one `LibraryArtifactCacheTests.a retained executable demands one captured inspection after its files change` NullReferenceException in `QueryExecutor.exitSpan` under concurrent lazy inspection; that test passed alone and in the rerun (not touched by these fixes; a pre-existing race candidate, reported) |

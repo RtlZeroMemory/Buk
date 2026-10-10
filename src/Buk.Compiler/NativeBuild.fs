@@ -93,7 +93,7 @@ module internal NativeBuild =
                 if refreshLock && Loader.verifyLock session.Snapshot |> Result.isError then
                     Loader.writeLock session.Snapshot |> ignore
 
-                let outputRoot = Path.GetFullPath outputDirectory
+                let outputRoot = Path.GetFullPath(outputDirectory, session.Request.WorkingDirectory)
 
                 let staging =
                     Path.Combine(
@@ -342,6 +342,13 @@ module internal NativeBuild =
                                         |> Result.mapError InfrastructureFailure
                                 ))
                             |> Result.bind (fun plan ->
+                                // Toolchain and SDK records outlive the link; objects', native
+                                // inputs' and payloads' end with it (ruling R46).
+                                linkScope.Retain(
+                                    plan.LinkerPath :: plan.SystemLibraryPaths
+                                    @ (plan.SdkLibraries |> List.choose _.Path)
+                                )
+
                                 work.Queries.Measure(
                                     "link-verify",
                                     fun () ->
@@ -519,7 +526,7 @@ module internal NativeBuild =
                     try
                         buildWithSession ordinary (Ok resolved) true staging
                         |> Result.bind (fun artifact ->
-                            let output = Path.GetFullPath archivePath
+                            let output = Path.GetFullPath(archivePath, request.WorkingDirectory)
                             let directory = Path.GetDirectoryName output
 
                             if not (String.IsNullOrEmpty directory) then
@@ -578,7 +585,10 @@ module internal NativeBuild =
                                             StringComparer.Ordinal.Compare(left, right))
                                         |> Array.iter (fun path ->
                                             addFile
-                                                (Path.GetFullPath path = Path.GetFullPath artifact.ExecutablePath)
+                                                (Path.GetFullPath(path, request.WorkingDirectory) = Path.GetFullPath(
+                                                    artifact.ExecutablePath,
+                                                    request.WorkingDirectory
+                                                ))
                                                 ("bin/" + Path.GetRelativePath(staging, path))
                                                 path)
 
@@ -660,7 +670,7 @@ module internal NativeBuild =
                   StartedUtc = startedUtc
                   CompletedUtc = DateTimeOffset.UtcNow.ToString("O")
                   Mode = if ordinary then "build" else "native"
-                  Manifest = Path.GetFullPath manifestPath
+                  Manifest = Path.GetFullPath(manifestPath, request.WorkingDirectory)
                   Profile = profileName
                   CodegenIdentity = codegenIdentity
                   CorrectnessIdentity = correctnessIdentity
@@ -719,7 +729,8 @@ module internal NativeBuild =
                     true
             with
             | Ok(artifact, queries) ->
-                let evidenceDirectory = Path.GetDirectoryName(Path.GetFullPath jsonPath)
+                let evidenceDirectory =
+                    Path.GetDirectoryName(Path.GetFullPath(jsonPath, request.WorkingDirectory))
 
                 let evidenceStem =
                     Path.Combine(evidenceDirectory, Path.GetFileNameWithoutExtension jsonPath)
@@ -753,7 +764,8 @@ module internal NativeBuild =
                         let start =
                             ProcessStartInfo(
                                 artifact.ExecutablePath,
-                                WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath manifestPath)
+                                WorkingDirectory =
+                                    Path.GetDirectoryName(Path.GetFullPath(manifestPath, request.WorkingDirectory))
                             )
 
                         let runtimeWall = Stopwatch.StartNew()

@@ -617,8 +617,8 @@ module internal NumericPolicyService =
             if not (validNumericPolicyReport report) then
                 Error(InfrastructureFailure "malformed numeric-policy report shape")
             else
-                let path = Path.GetFullPath path
-                let root = Path.TrimEndingDirectorySeparator(Path.GetFullPath report.Root)
+                let path = AbsolutePath.normalize path
+                let root = Path.TrimEndingDirectorySeparator(AbsolutePath.normalize report.Root)
 
                 let rootPrefix =
                     if Path.EndsInDirectorySeparator root then
@@ -643,7 +643,7 @@ module internal NumericPolicyService =
                     report.Qualifications
                     |> List.collect _.LoadInputs
                     |> List.exists (fun input ->
-                        let directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath input.Path)
+                        let directory = Path.TrimEndingDirectorySeparator(AbsolutePath.normalize input.Path)
 
                         let prefix =
                             if Path.EndsInDirectorySeparator directory then
@@ -671,7 +671,7 @@ module internal NumericPolicyService =
                     || path.Equals(root, comparison)
                     || path.StartsWith(rootPrefix, comparison)
                     || (inputPaths
-                        |> List.exists (fun input -> path.Equals(Path.GetFullPath input, comparison)))
+                        |> List.exists (fun input -> path.Equals(AbsolutePath.normalize input, comparison)))
                 then
                     Error(
                         InfrastructureFailure

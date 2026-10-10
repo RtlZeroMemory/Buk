@@ -280,7 +280,7 @@ module internal LibraryCompilationMemo =
                         if memo.Stores.Count >= storeConfigurations then
                             memo.Stores.Clear()
 
-                        memo.Stores[key] <- store)
+                        memo.Stores[LibraryArtifactStore.storeConfigurationKey work.Request store] <- store)
                 | LibraryArtifactStore.Disabled problem when problem.Reason <> "disabled-by-setting" ->
                     work.Request.Warnings.Once(
                         "persistent-library-cache",

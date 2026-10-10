@@ -648,13 +648,13 @@ module FfiBindgen =
           "c"
           yield!
               configuration.IncludeRoots
-              |> List.collect (fun path -> [ "-I"; Path.GetFullPath path ])
+              |> List.collect (fun path -> [ "-I"; AbsolutePath.normalize path ])
           yield! configuration.Defines |> List.map (fun value -> "-D" + value)
           yield! configuration.ClangOptions
           "-Xclang"
           "-ast-dump=json"
           "-fsyntax-only"
-          Path.GetFullPath headerPath ]
+          AbsolutePath.normalize headerPath ]
 
     let private configurationHash (configuration: BindgenConfiguration) headerPath =
         String.concat "\n" (configuration.ClangPath :: semanticArguments configuration headerPath)
@@ -1359,7 +1359,7 @@ module FfiBindgen =
         nativeDependency
         outputPath
         =
-        let headerPath = Path.GetFullPath headerPath
+        let headerPath = Path.GetFullPath(headerPath, request.WorkingDirectory)
 
         if not (File.Exists headerPath) then
             Error $"header does not exist: {headerPath}"
@@ -1400,7 +1400,7 @@ module FfiBindgen =
                         let clangIdentity =
                             (version.Split([| '\n' |], StringSplitOptions.RemoveEmptyEntries)[0]).Trim()
 
-                        let outputPath = Path.GetFullPath outputPath
+                        let outputPath = Path.GetFullPath(outputPath, request.WorkingDirectory)
                         Directory.CreateDirectory(Path.GetDirectoryName outputPath) |> ignore
                         File.WriteAllText(outputPath, source, UTF8Encoding(false))
 

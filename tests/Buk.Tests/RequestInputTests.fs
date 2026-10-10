@@ -19,11 +19,42 @@ type RequestInputTests() =
     static let ambientReads =
         [ @"\bEnvironment\.GetEnvironmentVariables?\b"
           @"\bEnvironment\.CurrentDirectory\b"
+          @"\bEnvironment\.ExpandEnvironmentVariables\b"
           @"\bDirectory\.GetCurrentDirectory\b"
           @"\bConsole\."
           @"\bPath\.GetTempPath\b"
           @"\be?printfn?\b" ]
         |> List.map (fun pattern -> Regex(pattern, RegexOptions.CultureInvariant))
+
+    // Process.Start reads the process PATH and directory: ChildProcess.run is the one launcher.
+    static let processStart = Regex(@"\bProcess\.Start\b", RegexOptions.CultureInvariant)
+
+    static let lineOf (text: string) (index: int) = 1 + (text.AsSpan(0, index).Count '\n')
+
+    // Path.GetFullPath with one argument resolves against the process directory; every call
+    // names its base (`Path.GetFullPath(path, request.WorkingDirectory)`) or is
+    // AbsolutePath.normalize.
+    static let singleArgumentFullPaths (text: string) =
+        [ for found in Regex.Matches(text, @"\bPath\.GetFullPath\b") do
+              let after = found.Index + found.Length
+              let mutable depth = 0
+              let mutable index = after
+              let mutable closed = after >= text.Length || text[after] <> '('
+              let mutable hasBase = false
+
+              while not closed && index < text.Length do
+                  match text[index] with
+                  | '(' -> depth <- depth + 1
+                  | ')' ->
+                      depth <- depth - 1
+                      closed <- depth = 0
+                  | ',' when depth = 1 -> hasBase <- true
+                  | _ -> ()
+
+                  index <- index + 1
+
+              if not hasBase then
+                  yield lineOf text found.Index, "single-argument Path.GetFullPath" ]
 
     static let violations (text: string) =
         text.Split('\n')
@@ -34,6 +65,9 @@ type RequestInputTests() =
             |> Option.map (fun pattern -> index + 1, pattern.ToString()))
         |> List.ofArray
 
+    static let launches (text: string) =
+        [ for found in processStart.Matches text -> lineOf text found.Index, "Process.Start" ]
+
     static let request directory variables =
         { BuildRequest.ofProcess () with
             WorkingDirectory = directory
@@ -43,26 +77,92 @@ type RequestInputTests() =
     member _.``only BuildRequest reads the process environment, directory, console or temporary path``() =
         Assert.NotEmpty(violations "let x = Environment.GetEnvironmentVariable \"A\"")
         Assert.NotEmpty(violations "    Console.Out.Write value")
+        Assert.NotEmpty(violations "let x = Environment.ExpandEnvironmentVariables text")
         Assert.Empty(violations "let directory = request.WorkingDirectory")
+        Assert.NotEmpty(launches "use child = Process.Start start")
+        Assert.Empty(launches "let start = ProcessStartInfo(path)")
+
+        for single in
+            [ "Path.GetFullPath path"
+              "Path.GetFullPath(path)"
+              "List.map Path.GetFullPath"
+              "Path.GetFullPath(Path.Combine(a, b))" ] do
+            Assert.NotEmpty(singleArgumentFullPaths single)
+
+        for based in
+            [ "Path.GetFullPath(path, request.WorkingDirectory)"
+              "Path.GetFullPath(Path.Combine(a, b), root)"
+              "Path.GetFullPath(\n    path,\n    root\n)" ] do
+            Assert.Empty(singleArgumentFullPaths based)
+
+        // The base-free form normalizes an absolute path and never reads the process directory.
+        let absolute = Path.Combine(Path.GetTempPath(), "a", "..", "b")
+        Assert.Equal(Path.Combine(Path.GetTempPath(), "b"), Buk.Base.AbsolutePath.normalize absolute)
+
+        for relative in [ "relative"; Path.Combine("a", "b") ] do
+            Assert.Throws<ArgumentException>(fun () -> Buk.Base.AbsolutePath.normalize relative |> ignore)
+            |> ignore
 
         let root = Helpers.repositoryRoot AppContext.BaseDirectory
         let source = Path.Combine(root, "src")
         let owner = Path.Combine(source, "Buk.Compiler", "BuildRequest.fs")
         let client = Path.Combine(source, "Buk.Client") + string Path.DirectorySeparatorChar
 
+        let launcher = Path.Combine(source, "Buk.Compiler", "ChildProcess.fs")
+
+        let named (left: string) right =
+            String.Equals(left, right, StringComparison.OrdinalIgnoreCase)
+
         let found =
             Directory.EnumerateFiles(source, "*.fs", SearchOption.AllDirectories)
             |> Seq.filter (fun path ->
-                not (String.Equals(path, owner, StringComparison.OrdinalIgnoreCase))
-                && not (path.StartsWith(client, StringComparison.OrdinalIgnoreCase))
+                not (path.StartsWith(client, StringComparison.OrdinalIgnoreCase))
                 && not (path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")))
             |> Seq.collect (fun path ->
-                violations (File.ReadAllText path)
+                let text = File.ReadAllText path
+
+                [ if not (named path owner) then
+                      yield! violations text
+                  if not (named path launcher) then
+                      yield! launches text
+                  yield! singleArgumentFullPaths text ]
                 |> List.map (fun (line, pattern) -> $"{Path.GetRelativePath(root, path)}:{line}: {pattern}"))
             |> List.ofSeq
 
         Assert.True(found.IsEmpty, String.concat Environment.NewLine found)
         Assert.NotEmpty(violations (File.ReadAllText owner))
+
+    // A compile host runs for many requests: a toolset installed, updated or removed while it runs
+    // is seen by its next link, as by a fresh process (ruling R46).
+    [<Fact>]
+    member _.``the MSVC runtime pair is observed per link, never kept for the process``() =
+        let root = Helpers.testArtifactRoot "msvc-toolsets"
+
+        let msvc =
+            Path.Combine(root, "Microsoft Visual Studio", "2022", "BuildTools", "VC", "Tools", "MSVC")
+
+        let install version =
+            let directory = Path.Combine(msvc, version, "lib", "x64")
+            Directory.CreateDirectory directory |> ignore
+
+            [ "libcmt.lib"; "libvcruntime.lib" ]
+            |> List.map (fun name ->
+                let path = Path.Combine(directory, name)
+                File.WriteAllBytes(path, [| 1uy |])
+                path)
+
+        let observed () =
+            CompilationHost.stackProbeLibraryPathsIn [ root ]
+
+        Assert.Empty(observed ())
+        let older = install "14.38.33130"
+        Assert.Equal<string list>(older, observed ())
+        let newer = install "14.40.33807"
+        Assert.Equal<string list>(newer, observed ())
+        Directory.Delete(Path.Combine(msvc, "14.40.33807"), true)
+        Assert.Equal<string list>(older, observed ())
+        Directory.Delete(Path.Combine(msvc, "14.38.33130"), true)
+        Assert.Empty(observed ())
 
     [<Fact>]
     member _.``the request temporary directory follows the platform rule over the request``() =

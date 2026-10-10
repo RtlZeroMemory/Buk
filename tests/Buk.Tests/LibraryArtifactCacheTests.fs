@@ -1306,6 +1306,42 @@ type LibraryArtifactCacheTests() =
     member private _.MemoWithStore(root: string) =
         LibraryCompilationMemo.create 8, LibraryArtifactStore.entriesDirectory (Path.Combine(root, "memo-cache"))
 
+    // A long-lived process (the compile host) must not keep trusting a key another process
+    // rotated: the store configuration includes the key file's identity (ruling R46).
+    [<Fact; Trait("Category", "Native")>]
+    member this.``a key rotated by another process is used by the next request of a running process``() =
+        let root = create ()
+        let memo, _ = this.MemoWithStore root
+        let keys = Path.Combine(root, "memo-keys")
+        let file = Path.Combine(keys, "library-cache.key")
+
+        let keyIn () =
+            LibraryCacheKey.obtainIn keys
+            |> Result.mapError _.Message
+            |> Helpers.get
+            |> LibraryCacheKey.keyId
+
+        buildWith memo (storeRequest root) QueryLimits.defaults root "first"
+        |> Helpers.get
+        |> ignore
+
+        Assert.True(File.Exists file, "the first request created no key")
+        let first = keyIn ()
+        Assert.True(LibraryCacheKey.rotateIn keys)
+        // A changed root misses the memo, so the second request publishes through its store.
+        write
+            root
+            "app/src/main.buk"
+            "module Main; import Cache.Mid.{Mid}; export func Main(): i32 { return Mid() + 1; }"
+
+        buildWith memo (storeRequest root) QueryLimits.defaults root "second"
+        |> Helpers.get
+        |> ignore
+
+        // The second request configured its store afresh, which created the new key.
+        Assert.True(File.Exists file, "the running process kept the rotated key")
+        Assert.NotEqual<byte>(first, keyIn ())
+
     [<Theory; Trait("Category", "Native"); Trait("Category", "Projection")>]
     [<InlineData("generic", "BKI229"); InlineData("target", "BKI305")>]
     member this.``root receipts cannot hide changed transitive capsule or target contents``

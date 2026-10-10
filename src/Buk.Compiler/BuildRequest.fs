@@ -115,6 +115,12 @@ module BuildRequest =
             Arguments = List.ofArray arguments
             UserStore = true }
 
+    /// Moves this process's current directory to the compiler image directory. A compile host
+    /// calls it at startup: it must not hold its first client's directory open (Windows keeps a
+    /// process's current directory in use), and no request reads the process directory.
+    let leaveWorkingDirectory () =
+        Environment.CurrentDirectory <- AppContext.BaseDirectory
+
     let withCancellation cancellation (request: BuildRequest) =
         { request with
             Cancellation = cancellation }

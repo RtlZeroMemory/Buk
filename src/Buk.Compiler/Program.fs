@@ -486,10 +486,12 @@ module Program =
                 setting CommandLine.Flag.HeapCeiling CompileHost.DefaultHeapCeilingBytes
             with
             | Ok seconds, Ok ceiling ->
+                // AppContext.BaseDirectory names the image under its apphost and under `dotnet`.
                 let pipe =
                     option CommandLine.Flag.Pipe
-                    |> Option.defaultWith (fun () ->
-                        CompileHostProtocol.pipeName (Path.GetDirectoryName Environment.ProcessPath))
+                    |> Option.defaultWith (fun () -> CompileHostProtocol.pipeName AppContext.BaseDirectory)
+
+                BuildRequest.leaveWorkingDirectory ()
 
                 CompileHost.serve
                     request

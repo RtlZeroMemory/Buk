@@ -94,15 +94,15 @@ module CompileHost =
     let private malformed pipe (reason: string) =
         reply pipe [ CompileHostProtocol.outputFrame "stderr" $"bukc host: malformed request: {reason}\n" ] 2
 
-    // The reason a host refuses a well-formed request, if it does.
-    let private refusal (request: HostRequest) =
+    // A well-formed request the host serves, or the reason it refuses it.
+    let private refuse (request: HostRequest) =
         match request.Arguments |> List.tryFind BuildRequest.isDriveRelative with
-        | Some argument -> Some $"drive-relative argument '{argument}' (run the command without the host)"
+        | Some argument -> Error $"drive-relative argument '{argument}' (run the command without the host)"
         | None ->
             match CommandLine.parse (Array.ofList request.Arguments) with
             | CommandLine.Run invocation when invocation.Path = [ "host" ] ->
-                Some "a compile host does not serve 'host'"
-            | _ -> None
+                Error "a compile host does not serve 'host'"
+            | _ -> Ok request
 
     let private stopsHost (request: HostRequest) =
         match CommandLine.parse (Array.ofList request.Arguments) with
@@ -177,105 +177,115 @@ module CompileHost =
 
             worker.Start()
 
-            // Reads, checks and queues one connection's request; a disconnect cancels it.
-            let accept (pipe: NamedPipeServerStream) =
-                task {
-                    let read = Task.Run(fun () -> CompileHostProtocol.readFrame pipe)
-                    let! completed = Task.WhenAny(read, Task.Delay requestTimeout)
+            // Reads, checks and queues one connection's request; true once the worker owns it (and
+            // with it the connection and its `finish`). A disconnect cancels a queued request.
+            let admit (pipe: NamedPipeServerStream) =
+                let read = Task.Run(fun () -> CompileHostProtocol.readFrame pipe)
 
-                    if not (obj.ReferenceEquals(completed, read)) then
-                        finish ()
-                        close pipe
-                    else
-                        match read.Result with
-                        | Ok None ->
-                            finish ()
-                            close pipe
+                if not (read.Wait requestTimeout) then
+                    false
+                else
+                    match read.Result with
+                    | Ok None -> false
+                    | Error reason ->
+                        malformed pipe reason
+                        false
+                    | Ok(Some payload) ->
+                        match CompileHostProtocol.decodeRequest payload |> Result.bind refuse with
                         | Error reason ->
-                            finish ()
                             malformed pipe reason
-                            close pipe
-                        | Ok(Some payload) ->
-                            match CompileHostProtocol.decodeRequest payload with
-                            | Error reason ->
-                                finish ()
-                                malformed pipe reason
-                                close pipe
-                            | Ok request ->
-                                match refusal request with
-                                | Some reason ->
-                                    finish ()
-                                    malformed pipe reason
-                                    close pipe
-                                | None ->
-                                    let cancellation = new CancellationTokenSource()
+                            false
+                        | Ok request ->
+                            let cancellation = new CancellationTokenSource()
 
-                                    let pending =
-                                        { Pipe = pipe
-                                          Request = request
-                                          Cancellation = cancellation
-                                          StopsHost = stopsHost request }
+                            let pending =
+                                { Pipe = pipe
+                                  Request = request
+                                  Cancellation = cancellation
+                                  StopsHost = stopsHost request }
 
-                                    let queued =
-                                        try
-                                            queue.Add pending
-                                            true
-                                        with :? InvalidOperationException ->
-                                            false
+                            let queued =
+                                try
+                                    queue.Add pending
+                                    true
+                                with
+                                | :? InvalidOperationException
+                                | :? ObjectDisposedException -> false
 
-                                    if queued then
-                                        // The client sends nothing after its request: a completed
-                                        // read means it disconnected (or broke the protocol).
-                                        let probe = Array.zeroCreate<byte> 1
+                            if queued then
+                                // The client sends nothing after its request: a completed read
+                                // means it disconnected (or broke the protocol).
+                                let cancel () =
+                                    try
+                                        cancellation.Cancel()
+                                    with :? ObjectDisposedException ->
+                                        ()
 
-                                        pipe
-                                            .ReadAsync(probe, 0, 1)
-                                            .ContinueWith(fun (_: Task<int>) ->
-                                                try
-                                                    cancellation.Cancel()
-                                                with :? ObjectDisposedException ->
-                                                    ())
-                                        |> ignore
-                                    else
-                                        finish ()
-                                        close pipe
-                }
+                                try
+                                    pipe
+                                        .ReadAsync(Array.zeroCreate<byte> 1, 0, 1)
+                                        .ContinueWith(fun (_: Task<int>) -> cancel ())
+                                    |> ignore
+                                with _ ->
+                                    cancel ()
+
+                            queued
+
+            // Any failure before the worker owns the connection closes it and ends its count.
+            let accept (pipe: NamedPipeServerStream) =
+                Task.Run(fun () ->
+                    let owned =
+                        try
+                            admit pipe
+                        with _ ->
+                            false
+
+                    if not owned then
+                        finish ()
+                        close pipe)
                 |> ignore
 
+            let quiet () =
+                TimeSpan.FromMilliseconds(float (Environment.TickCount64 - Volatile.Read &lastActivity.contents))
+
             let mutable listening = first
+            let mutable waiting = listening.WaitForConnectionAsync stop.Token
             let mutable serving = true
 
+            // One pending connection wait spans the loop; the idle deadline is re-checked whenever
+            // it passes (the full period while requests are outstanding), so a host idles out
+            // after its last request ends as well as when it never served one.
             while serving do
-                let quiet () =
-                    TimeSpan.FromMilliseconds(float (Environment.TickCount64 - Volatile.Read &lastActivity.contents))
+                let deadline =
+                    if Volatile.Read &outstanding.contents = 0 then
+                        max (options.IdleTimeout - quiet ()) TimeSpan.Zero
+                    else
+                        options.IdleTimeout
 
-                use wait = CancellationTokenSource.CreateLinkedTokenSource stop.Token
-                let idle = options.IdleTimeout - quiet ()
+                do
+                    use timer = CancellationTokenSource.CreateLinkedTokenSource stop.Token
 
-                if Volatile.Read &outstanding.contents = 0 then
-                    wait.CancelAfter(max idle TimeSpan.Zero)
+                    Task.WhenAny([| waiting; Task.Delay(deadline, timer.Token) |]).GetAwaiter().GetResult()
+                    |> ignore
 
-                let connected =
-                    try
-                        listening.WaitForConnectionAsync(wait.Token).GetAwaiter().GetResult()
-                        true
-                    with :? OperationCanceledException ->
-                        false
+                    timer.Cancel()
 
-                if connected then
+                if waiting.IsCompletedSuccessfully then
                     Interlocked.Increment &outstanding.contents |> ignore
-                    let next = listen options.Pipe false
-                    accept listening
-                    listening <- next
+                    let connected = listening
+                    listening <- listen options.Pipe false
+                    waiting <- listening.WaitForConnectionAsync stop.Token
+                    accept connected
                 elif stop.IsCancellationRequested then
                     serving <- false
-                elif Volatile.Read &outstanding.contents = 0 && quiet () >= options.IdleTimeout then
-                    serving <- false
-                else
-                    // The wait ended while requests were outstanding: listen on a fresh instance.
+                elif waiting.IsCompleted then
+                    // A failed wait (a client that broke off while connecting): listen afresh.
                     let next = listen options.Pipe false
                     close listening
                     listening <- next
+                    waiting <- listening.WaitForConnectionAsync stop.Token
+                elif Volatile.Read &outstanding.contents = 0 && quiet () >= options.IdleTimeout then
+                    serving <- false
 
             close listening
             queue.CompleteAdding()

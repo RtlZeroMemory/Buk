@@ -417,19 +417,31 @@ module internal LibraryArtifactStore =
           Key = key
           MaxBytes = maxBytes }
 
-    /// What selects the store of `request`: its root, size cap and key directory. Requests with
-    /// equal values use the same store.
-    let configurationKey request =
-        let keys =
-            match LibraryCacheKey.directory request with
-            | Ok directory -> directory
-            | Error problem -> "unavailable:" + problem.Reason
-
+    // The store configuration of `request` before its key: root, size cap and key directory.
+    let private configurationOf request =
         String.concat
             "\n"
             [ root request |> Option.defaultValue ""
               string (configuredMaxBytes (BuildRequest.variable "BUK_CACHE_MAX_BYTES" request))
-              keys ]
+              (match LibraryCacheKey.directory request with
+               | Ok directory -> directory
+               | Error problem -> "unavailable:" + problem.Reason) ]
+
+    /// What selects the store of `request`: its root, size cap, key directory and the current
+    /// content of its key file. Requests with equal values use the same store; a key that another
+    /// process rotated or replaced selects a new one (ruling R46).
+    let configurationKey request =
+        let key =
+            match LibraryCacheKey.directory request with
+            | Ok directory -> LibraryCacheKey.fileIdentity directory
+            | Error _ -> ""
+
+        configurationOf request + "\n" + key
+
+    /// The configuration key under which `store`, configured for `request`, is remembered: the
+    /// one naming the key file content its key was read from, whatever the file holds by now.
+    let storeConfigurationKey request (store: Store) =
+        configurationOf request + "\n" + store.Key.FileDigest
 
     /// The store `request` may use, from its BUK_CACHE_DIR, BUK_CACHE_MAX_BYTES and key store.
     let configure request =

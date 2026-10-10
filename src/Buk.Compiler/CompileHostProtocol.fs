@@ -13,9 +13,12 @@
 // text is in compiler/incremental-compilation.md): a frame is a 4-byte little-endian length of
 // 1 to 16 MiB followed by that many bytes of UTF-8 JSON. The client sends one request
 // `{argv, cwd, env}`; the host answers with `{stream, data}` frames in write order and one
-// `{exit}`. `data` is the exact UTF-16 text the command wrote, at most 1,048,576 code units per
-// frame and never split inside a surrogate pair, so the client's console writers produce the
-// bytes a one-shot process would. JSON is read with JsonDocument and written with
+// `{exit}`. `data` is base64 of the UTF-16LE code units the command wrote (ruling R46): exact for
+// every string, including an unpaired surrogate that a JSON string cannot carry. A frame holds at
+// most 1,048,576 code units and never splits a surrogate pair, so the client's console writers
+// produce the bytes a one-shot process would. A request is refused (malformed) unless it is valid
+// UTF-8 JSON with each member once and every argv, cwd and environment string valid UTF-16; such
+// a command line or environment runs one-shot. JSON is read with JsonDocument and written with
 // Utf8JsonWriter (no reflection serialization).
 namespace Buk.Compiler
 
@@ -148,18 +151,46 @@ module CompileHostProtocol =
 
             writer.WriteEndObject())
 
-    /// One output frame: `stream` is "stdout" or "stderr".
-    let outputFrame (stream: string) (data: string) =
+    /// The UTF-16LE code units of `text`, unpaired surrogates included (an Encoding would replace them).
+    let private codeUnits (text: string) =
+        let bytes = Array.zeroCreate<byte> (text.Length * 2)
+
+        for index in 0 .. text.Length - 1 do
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(index * 2), uint16 text[index])
+
+        bytes
+
+    /// One output frame: `stream` is "stdout" or "stderr"; `data` carries `text` as base64 of its
+    /// UTF-16LE code units.
+    let outputFrame (stream: string) (text: string) =
         json (fun writer ->
             writer.WriteString("stream", stream)
-            writer.WriteString("data", data))
+            writer.WriteBase64String("data", ReadOnlySpan(codeUnits text)))
+
+    /// The text of an output frame's `data`: the exact code units, unpaired surrogates included.
+    let outputText (data: string) =
+        try
+            let bytes = Convert.FromBase64String data
+
+            if bytes.Length % 2 <> 0 then
+                Error "'data' is not a whole number of UTF-16 code units"
+            else
+                Ok(
+                    String(
+                        Array.init (bytes.Length / 2) (fun index ->
+                            char (BinaryPrimitives.ReadUInt16LittleEndian(ReadOnlySpan(bytes, index * 2, 2))))
+                    )
+                )
+        with :? FormatException ->
+            Error "'data' is not base64"
 
     /// The final frame of a response.
     let exitFrame (code: int) =
         json (fun writer -> writer.WriteNumber("exit", code))
 
     /// Decodes a request frame: exactly `argv` (strings), `cwd` (a fully qualified path) and
-    /// `env` (string values; names unique under the platform comparer).
+    /// `env` (string values; names unique under the platform comparer), each once. Invalid UTF-8
+    /// and strings that are not valid UTF-16 (an escaped unpaired surrogate) refuse the request.
     let decodeRequest (payload: byte array) =
         try
             use document = JsonDocument.Parse(ReadOnlyMemory payload)
@@ -177,6 +208,12 @@ module CompileHostProtocol =
                 |> Seq.exists (fun member' -> member'.Name <> "argv" && member'.Name <> "cwd" && member'.Name <> "env")
             then
                 Error "the request has a member other than argv, cwd and env"
+            elif
+                root.EnumerateObject()
+                |> Seq.countBy _.Name
+                |> Seq.exists (fun (_, count) -> count > 1)
+            then
+                Error "the request repeats a member"
             else
                 property "argv"
                 |> Result.bind (fun argv ->
@@ -213,8 +250,12 @@ module CompileHostProtocol =
                         { Arguments = arguments
                           WorkingDirectory = cwd
                           Environment = environment }))
-        with :? JsonException as problem ->
-            Error $"invalid JSON: {problem.Message}"
+        with
+        | :? JsonException as problem -> Error $"invalid JSON: {problem.Message}"
+        // JsonElement.GetString and JsonProperty.Name reject text that is not valid UTF-16 or
+        // UTF-8; such a request cannot be run exactly here.
+        | :? InvalidOperationException as problem -> Error $"invalid text: {problem.Message}"
+        | :? ArgumentException as problem -> Error $"invalid text: {problem.Message}"
 
 /// Collects one request's output in write order as stdout/stderr segments. Consecutive writes
 /// to one stream join one segment; `Frames` splits segments into frames of at most
