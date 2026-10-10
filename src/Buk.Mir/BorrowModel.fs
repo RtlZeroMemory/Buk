@@ -219,7 +219,11 @@ module internal BorrowModel =
           Structure: MirFunctionStructure
           Shape: MirFunctionGraph
           AffineFact: Lazy<AffineScope>
-          EnvironmentFact: Lazy<Map<PointId, (FunctionId * MirValue list) list>> }
+          EnvironmentFact: Lazy<Map<PointId, (FunctionId * MirValue list) list>>
+          // Per point, whether it changes unknown captures and the roots it changes
+          // (BorrowRecovery.storeChangedAt). A graph serves one recovery context (its
+          // Graphs table), so the answer is a function of the point.
+          PointChanges: Dictionary<PointId, struct (bool * HashSet<LocalId>)> }
 
         member graph.BlocksById = graph.Structure.BlocksById
         member graph.LocalTypes = graph.Structure.LocalTypes

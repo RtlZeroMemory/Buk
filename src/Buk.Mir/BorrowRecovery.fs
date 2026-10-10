@@ -495,7 +495,8 @@ module internal BorrowRecovery =
                   Structure = structure
                   Shape = shape
                   AffineFact = lazy (affineScope context.Calls structure.BlocksById body shape.PointIds)
-                  EnvironmentFact = environments }
+                  EnvironmentFact = environments
+                  PointChanges = Dictionary() }
 
             recoveryGraphs.Add(body.FunctionId, graph)
             graph
@@ -611,7 +612,9 @@ module internal BorrowRecovery =
         found
 
 
-    let private storeChangedAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local at =
+    // What a point changes: unknown captures (a callable call or invoke), and the roots
+    // its values, terminator and captured environments change.
+    let private pointChanges (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
         let _, roots = graph.Entries[at]
 
         let unknownCaptures =
@@ -663,7 +666,20 @@ module internal BorrowRecovery =
                 |> List.map _.Root
             )
 
-        unknownCaptures || List.contains local changed
+        struct (unknownCaptures, HashSet changed)
+
+    // Computed once per point of the graph (BorrowStoreGraph.PointChanges): reaching
+    // walks ask it for every point they visit.
+    let private storeChangedAt (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) local at =
+        let struct (unknownCaptures, changed) =
+            match graph.PointChanges.TryGetValue at with
+            | true, known -> known
+            | _ ->
+                let known = pointChanges context graph at
+                graph.PointChanges[at] <- known
+                known
+
+        unknownCaptures || changed.Contains local
 
 
     let private invokedClosure (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at =
