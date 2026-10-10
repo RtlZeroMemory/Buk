@@ -26,6 +26,7 @@ lives in the [member matrices](members/).
 | 1 | LINK (T2.2, T2.5, T2.6) | `b2a5e0f6` (tree `9af27e9d`) | `5dcfe0b3` | none textual (`test-affinity.json`, `NativeOutputParityTests.fs` auto-merged) | 420/420, see [LINK merge](#1-link) |
 | 2 | IMPORTS (T2.1 narrowed) | `72ed5579` (tree `cffb2c65`) | `2cd03f05` | `status/compiler-architecture.json` (union); `LibraryCompilationMemo.fs`, `NativeBuild.fs`, `PackageCompilation.fs`, `SourceFreeCompilation.fs`, `Buk.Tests.fsproj`, `CapsuleDispatchTests.fs`, `test-affinity.json` auto-merged | 662/663 (one racy LINK test), see [IMPORTS merge](#2-imports) |
 | 3 | KEYS (T2.3, T2.4, R43) | `52fce9c5` (tree `b1d12654`) | `ba9d9155` | `LibraryCompilationMemo.fs`, `ProjectionBundle.fs`, `incremental-compilation.md`, `test-affinity.json`, `Buk.Tests.fsproj`; interaction fixes `a5be780c` (R48), `79749fe7` | 838/838 after the interaction fixes; corpus 4,745/4,745, see [KEYS merge](#3-keys) |
+| 4 | HOST (T2.7(a), T2.7(b)) | `3f313da5` (tree `8aeb6be2`) | `f7e793ce` | `LibraryCompilationMemo.fs`, `NativeBuild.fs`, `PackageCompilation.fs`, `Program.fs`, `ImportAdmissionTests.fs`, `incremental-compilation.md`, `compiler-architecture.json`; request routing of the other members' code in the merge; interaction fix `55043cde` | 1,326/1,326; corpus 4,746/4,746, see [HOST merge](#4-host) |
 
 ## 1. LINK
 
@@ -134,3 +135,74 @@ lives in the [member matrices](members/).
   `.buk/test-results/c7a7d375e8424f78b8bd54d0502d2089`). A first run passed
   4,745/4,745 too but issued no evidence, because this record was edited
   during it.
+
+## 4. HOST
+
+- Merge `f7e793ce` = `70248d7c` + `3f313da5` (tree `763648ee`). HOST makes
+  every request input explicit (R26); the merge routes the other members' new
+  code through the request.
+- Conflicts and request routing, at their owners:
+  - `src/Buk.Compiler/NativeBuild.fs`: LINK's link region (receipt route,
+    per-output lock, `link` closure) is kept, plus HOST's two additions there:
+    the R46 lease retention of toolchain and SDK records (now at the head of
+    the plan bind, before the receipt check) and the render lock of the text
+    lazies (now in `result ()`). The linker runs as `linkerRequest
+    work.Request`, which is the request's environment without `LINK` and
+    `_LINK_` (LK1b). `linkerStart` builds the start from exactly that
+    request's environment, `ChildProcess.run` gives the linker the same block,
+    and the receipt key hashes `linkerStart` of the same request (R16).
+    Before this, `linkerStart` removed the variables from an inherited process
+    environment, and `ChildProcess.run` would have put them back. KEYS'
+    `prepareWithOptimization` becomes `prepareFor request`, with the
+    request's temporary directory and `compilationWork session.Request`; its
+    `ofProcess` form is not kept (no caller).
+  - `src/Buk.Compiler/LibraryCompilationMemo.fs`: IMPORTS' `SingleFlightLru`
+    tables sit beside HOST's per-request store map (`Stores`, one enabled store
+    per configuration key, R49/R51). HOST's `configure` returns LINK's
+    `open'` store (package-v4 with index and locks), so the store has one
+    owner. `importReuse memo request` reads diagnostic verification from the
+    request; LINK's `linkStore` reads it from `work.Request`. KEYS'
+    `BUK_LLVM_VERIFY_EACH` key fields already read the request.
+  - `src/Buk.Compiler/PackageCompilation.fs`: `importReuse` with
+    `work.Request` / `request`, and IMPORTS' cancellation from
+    `request.Cancellation`.
+  - `src/Buk.Compiler/Program.fs`, `Service.fs`: `bukc prepare` (KEYS, R13)
+    dispatches `Service.prepareFor request (profileOr ())` per manifest. Its
+    manifest positionals are path arguments that `CommandLine.resolvePaths`
+    resolves against the request directory.
+  - `compiler/incremental-compilation.md`: LINK's store and index text and
+    KEYS' closure-key text, with HOST's per-request store selection
+    (command-line requests, one-shot or hosted).
+  - `status/compiler-architecture.json`: the `LibraryCompilationMemo`
+    `stateLifetime` text combines all four members: request routing, the
+    per-request store, the linker without `LINK`/`_LINK_`, CompilationHost's
+    per-link observation and the compile host's lifetime.
+  - `tests/Buk.Tests/ImportAdmissionTests.fs`, `ImportFactsTests.fs`:
+    `importReuse memo (BuildRequest.ofProcess ())`.
+  - Test migrations to the request-taking APIs: `EarlyCutoffTests` and
+    `LinkReceiptTests` select their private store through a `UserStore`
+    request (`attachStore` is gone). `LinkReceiptTests` also uses
+    `linkerRequest`/`findLinker` with a request. `LibraryArtifactCacheTests`
+    and `ImportFactsTests` open their sessions with a request.
+- Interaction fix `55043cde`, found only on the combined tree: HOST's
+  architecture test (`RequestInputTests` "only BuildRequest reads the process
+  environment, directory, console or temporary path") rejected three
+  single-argument `Path.GetFullPath` calls in `LibraryArtifactStore`. These
+  were R48's per-store scan counter and LINK's per-output lock (R39). Both
+  paths are always fully qualified, so they use `AbsolutePath.normalize`.
+  `CompileHostTests` "cache clean through the host clears the store" seeded
+  `package-v3`, which LINK had moved to `package-v4`; it now asks
+  `entriesDirectory`.
+- Build on the merge: full Release rebuild 90.7 s. `grants` passed (one pass;
+  prepare: 20 lib packages in 13.6 s), and `harness-test` passed
+  (architecture, 46 rejection cases, harness-self-test).
+- Selection, covering all four merged members:
+  `Category=RequestInputs|Category=CompileHost|Category=PerfParity|Category=LinkReceipt|Category=StoreIndex|Category=LibraryCache|Category=ImportFacts|Category=EarlyCutoff|Category=PreparedStd|~CompilerCliTests|~LibraryCompilationMemo|~LibraryArtifactCache|~ToolchainFileLease|~Package|~Backend|~NumericPolicy|~Ffi|~NativeOutputParityTests|~NativeAdmissionTests|~Projection|~ImportAdmissionTests|~InterfaceRequestTests|~CapsuleDispatchTests|~ArgumentAuthorityTests|~SemanticExplanationTests`.
+  The first run at `f7e793ce` passed 1,324/1,326 (TRX
+  `.buk/test-results/a942a8a36fb44bf18b721d4259444550`); its two failures
+  were the defects above. The run at `55043cde` passed 1,326/1,326 (TRX
+  `.buk/test-results/702c66324dcf4dc18763186a973d14cc`).
+- `LibraryArtifactCacheTests` "a retained executable demands one captured
+  inspection after its files change", run 3× at `55043cde`: 1/1 each.
+- Corpus at `55043cde`: `Category=Corpus` 4,746/4,746 passed (TRX
+  `.buk/test-results/f710f8d7057e4b9da88ae81de2d0cbb0`).
