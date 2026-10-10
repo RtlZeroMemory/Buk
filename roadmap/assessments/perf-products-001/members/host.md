@@ -144,7 +144,7 @@ directories are not in the environment block): Q2.
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| T2.7(a) | `BuildRequest`: argv, cwd, environment snapshot, stdout/stderr, cancellation created at the entry; every ambient read above routed through it | open | | |
+| T2.7(a) | `BuildRequest`: argv, cwd, environment snapshot, stdout/stderr, cancellation created at the entry; every ambient read above routed through it | open (WIP `dfcce1ba`, does not build) | | Ruling R26 supersedes the AsyncLocal design above: explicit `CompilationWork.Request`, `CompilerSession.Request`, request-first driver entries, test wrappers pass `BuildRequest.ofProcess ()`. Parent mirWork 6,983,797 (`.buk/perf/np-parent-9a180efa.json`) |
 | T2.7(a)-child | Child processes (linker, clang/bindgen, `which`, measured executable) receive exactly the request environment and cwd; bare names resolved against the request | open | | |
 | T2.7(a)-paths | Path arguments absolute at the entry; outputs unchanged | open | | Q2 (drive-relative) |
 | T2.7(a)-audit | Process-global mutable values audited (table above) | open | | |
@@ -165,6 +165,6 @@ directories are not in the environment block): Q2.
 | T2.7(b)-clean | `cache clean` through the host drops memory | open | | Q4 |
 | T2.7(b)-crash | Host crash mid-request: client falls back | integration-only(CLIENT fallback through the real client) | | |
 | T2.7(b)-acc | bsum unchanged <= 60 ms, bsum private edit <= 1.3 s, 50k private edit <= 45 s through the in-test client, warmed host | open | | indicative; gate through the real client at integration |
-| T2.7-np | Numeric policy mirWork unchanged (6,983,797) | open | | |
+| T2.7-np | Numeric policy mirWork unchanged (6,983,797) | open | parent `9a180efa`: 6,983,797 (`numeric-policy -Strict`, 24.3 s) | |
 | T2.7-check | `pwsh ./tools/buk.ps1 check` | open | | |
 | T2.7-evidence | `CompilerCliTests`, `LibraryCompilationMemoTests`, `LibraryArtifactCacheTests`, `ToolchainFileLeaseTests`, `NativeExecutionTests` subset, `FfiTests` signing-key subset, host and architecture tests, corpus sample through the host | open | | |
