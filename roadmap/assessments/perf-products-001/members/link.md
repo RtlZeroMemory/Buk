@@ -16,38 +16,29 @@ interleaved, N >= 5, medians and ranges. mirWork is exact.
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| T2.2 | Create the process's one projection signer on first seal or reseal, under a lock; trust follows the signer (R6) | open | | Design D2 |
-| T2.2-inv1 | One signer per process | open | | `Lazy` (ExecutionAndPublication) is the only creator |
-| T2.2-inv2 | Identical bundles and admissions | open | | Existing projection/cache suites; bundle sections unchanged |
-| T2.2-test1 | A process whose requests seal nothing creates no signer (non-producing command; root without dependencies) | open | | Child `bukc build --report`: counter `projection-signer-created` absent |
-| T2.2-test2 | A producing build creates exactly one signer per process; a second build served from the in-memory memo creates none | open | | Child process: counter = 1; in-process: second build counter 0, process count 1 |
-| T2.2-acc | CLI bsum unchanged <= 0.60 s together with T2.5; CLI no-op effect of T2.2 recorded honestly (R6) | open | | R6: a CLI no-op reseals Std store hits, so it still creates a signer |
-| T2.5 | Store role `link`: completed-link receipt after admission and authority brackets; hit skips copies, plan verification and the link | open | | Design D5 |
-| T2.5-order | Dependency admission and authority brackets run before the receipt check, exactly as today; executable key from the admitted images via the existing function | open | | Receipt check sits after `physical` and its bracket |
-| T2.5-key | Key = executable key, ordered object identities, canonical link arguments, leased linker and library identities, native inputs, payload identities, output path | open | | D5 key list; Q1 (environment), Q3 (key capture) |
-| T2.5-value | Value = executable SHA-256 and payload hashes | open | | |
-| T2.5-oneroute | Hit and miss return identical results, outputs and diagnostics | open | | Publication of objects/interfaces shared by both routes |
-| T2.5-od4 | Receipts authenticated like every entry; a receipt never makes a bundle or object trusted | open | | Same HMAC entry format, new receipt tag |
-| T2.5-t1 | Delete the executable -> relinked | open | | |
-| T2.5-t2 | Flip a byte of the executable -> relinked | open | | |
-| T2.5-t3 | Replace the linker (lease) -> miss | open | | Copied linker with an appended overlay byte |
-| T2.5-t4 | Unchanged -> no linker process (counter) | open | | `link-execute` absent, `link-store-hit` 1 |
-| T2.5-t5 | Revoked grant -> the unchanged build fails | open | | |
-| T2.5-t6 | Substituted dependency bundle in the store -> different key, old executable never served | open | | Validly authenticated entry of a variant under the dependency's key |
-| T2.5-t7 | A changed payload -> relinked | open | | Source change (key) and destination change (value) |
-| T2.5-t8 | A corrupted receipt entry -> rejected and rebuilt | open | | |
-| T2.5-linux | Receipt platform-neutral; Linux lease tuple is `fstat` (R9: Linux lane at integration) | open | | Q2 |
-| T2.5-acc | CLI bsum unchanged <= 0.60 s with T2.2 (A/B parent and task, N >= 5) | open | | |
-| T2.6 | Size and LRU index, authenticated like entries, updated at publish, read at eviction, rebuilt only when missing or invalid | open | | Design D6 |
-| T2.6-inv | Eviction policy and bounds unchanged | open | | Exact cap, LRU by recency, keep the entry just published |
-| T2.6-churn | Investigate key churn (owner's store: 107,576 entries, 2.3 GB, many equal sizes); record the cause; fix only a key field that varies without affecting output (KEYS' fields -> QUESTION) | open | | Read-only listing after GO |
-| T2.6-t1 | Eviction with the index | open | | |
-| T2.6-t2 | Corrupted index rebuilt | open | | |
-| T2.6-t3 | Concurrent publishers | open | | |
-| T2.6-acc | Median publish at 10,000 entries <= 1.2x the median at 100 entries (20 runs) | open | | Q4 |
-| READY-ev | `LibraryArtifactCacheTests`, `LibraryCompilationMemoTests`, `ToolchainFileLeaseTests`, `NativeOutputParityTests`, `NativeAdmissionTests`, `ProjectionHostileTests`, touched native link suites, corpus `run/` sample, new tests, numeric policy unchanged, `check` | open | | |
+| T2.2 | Create the process's one projection signer on first seal or reseal, under a lock; trust follows the signer (R6) | done | `3d34dd5d`: `CompilationHost.projectionSigner`/`projectionTrust` over one `lazy` pair (deleted: module-level `localProjectionSigner, localProjectionTrust = createEphemeral ()`); `PackageCompilation.libraryCompiler` demands them at seal (`compileLibrary`), reseal (`admitStored`) and admission (`loadDependencyClosure`); `SourceFreeCompilation` at load; 25 test sites in 7 files migrated | Counter `projection-signer-created` marks the build that created the pair |
+| T2.2-inv1 | One signer per process | done | `Lazy` (ExecutionAndPublication) is the only creator; test asserts `projectionSignerCreations () = 1` after builds | |
+| T2.2-inv2 | Identical bundles and admissions | done | Existing suites unchanged: TRX `.buk/test-results/0ea7735c6afa43e18cfe0a23925cdf41` 303/303 (`LibraryCache`, `LinkReceipt`, `StoreIndex`, `LibraryCompilationMemoTests`, `ToolchainFileLeaseTests`, `NativeOutputParityTests` incl. t1 goldens, `NativeAdmissionTests`, `ProjectionHostileTests`, `CompilerCliTests`) | |
+| T2.2-test1 | A process whose requests seal nothing creates no signer | done | `LibraryArtifactCacheTests` "a process creates its projection signer only when a request seals and then once": child `bukc build --report` of a dependency-free root, counter 0 | Same TRX |
+| T2.2-test2 | Producing build creates one; a second in-memory-memo build creates none | done | Same test: cold child 1, warm child (store hits resealed) 1; "a second build served from the in-memory memo creates no projection signer": second build counter 0, process creations 1 | |
+| T2.2-acc | CLI no-op with T2.5 <= 0.60 s; T2.2's CLI effect honest (R6) | measured-short (see T2.5-acc) | Every candidate `unchanged` sample created a signer (counter 1, `.buk/perf/ab-t25`): T2.2 contributes about 0 to the CLI no-op, as R6 predicts | Owner of the rest: the host (T2.7) |
+| T2.5 | Completed-link receipt (XR1), store role `link` | done | `47810761` (`NativeBuild` link region, `LibraryArtifactStore` `Link`/`LinkCompletion`, `LibraryCompilationMemo.linkStore`, `LinkPlan.closed`) | |
+| T2.5-order | Admission and authority brackets first; executable key from the admitted images | done | Receipt check after `physical` and its `authorityBracketed`; key returned from the `physical` block (R18); test t5 | |
+| T2.5-key | Key fields | done | `NativeBuild.linkReceiptKey`: compiler identity and image, executable key, target, entry, linker path with recorded and current leased identity, arguments verbatim, objects (path, SHA-256), system libraries, SDK libraries, native inputs (recorded and current identity) and order, payloads (recorded and current source identity, destination, loader), output path, the linker start's complete environment (R16) | Objects link from output-directory copies; no staging path in the arguments |
+| T2.5-value | Executable SHA-256 and payload hashes | done | `LinkReceipt { Executable; Payloads }`, bounded 64 KiB | |
+| T2.5-oneroute | Identical results, outputs and diagnostics | done | Test t4: outputs (except per-process `.bki` signatures, as before) byte-equal, executable last-write unchanged; a fresh link elsewhere gives the same bytes; same result record built by one function | |
+| T2.5-od4 | Authenticated like every entry; never trusts a bundle or object | done | Same entry format and HMAC; t8 | |
+| T2.5-t1..t8 | Delete exe; flip byte; replace linker; unchanged no linker; revoked grant fails; substituted dependency entry; changed payload (source and destination); corrupted receipt | done | `LinkReceiptTests` 7/7 (same TRX): t4 `link-execute` 0, `link-store-hit` 1; t5 PRJ032, report has no `link-store`/`link-execute`; t6 old executable never served (52 vs 42) | Fail-before at the parent not run (the parent has no receipt; every reuse assertion would fail by construction) |
+| T2.5-linux | Platform-neutral; Linux keeps relinking (R17) | done (Windows) / integration-only(Linux lane, R9) | `LinkPlan.closed` false for clang plans; counter `link-store-open-plan` | Carried follow-up (R17): lease the clang driver's implicit inputs or link with an explicit closed plan |
+| T2.5-acc | CLI bsum unchanged <= 0.60 s with T2.2 | measured-short | A/B parent R2R image vs `47810761` image, interleaved, N=5 (`.buk/perf/ab-t25/results.json`): unchanged 957 [827-996] -> 847 [716-951] ms (-11.5%); missing-output 918 -> 875; dependency-warm 3992 -> 3636 (receipt hit); link spans about 10 ms | Remaining (candidate compiler wall about 560 ms): `import-admission-miss` 161 ms and `library-store-admit` 62 ms (Std re-admission, OD4/CC1a: host T2.7), `library-cache-key` 38 ms (KEYS), about 290 ms process start/JIT/load (host) |
+| T2.6 | Size and LRU index, authenticated, updated at publish, read at eviction, rebuilt when missing or invalid | done | `679cd2e0`, `4ebe000f`: HMAC-chained append-only journal (add/touch/remove, running total and live count) under `index.lock`; hits append touch records (deleted: `SetLastAccessTimeUtc` touch, per-publish `evict` enumeration) | |
+| T2.6-inv | Policy and bounds unchanged | done | Whole entries, LRU by sequence, never the entry just published, exact cap | Timing change only: stale temporaries are removed by rebuild and compaction instead of every publication (test updated) |
+| T2.6-churn | Key churn cause | done (no key fix) | Read-only listing: 107,200 entries, 2,147,479,353 B (at the 2 GiB cap), 98,120 executable entries (~20k/day); 372 entries of one size share one object, 17 in one minute: distinct test sources and compiler identities, published by test processes that spawn `bukc` without a private `BUK_CACHE_DIR` | Follow-up (test helpers, not LINK): private stores for spawned compilers |
+| T2.6-t1..t3 | Eviction with index; corrupted/truncated/foreign/missing index rebuilt; concurrent publishers | done | `ArtifactStoreIndexTests` 5/5 + compaction test (same TRX) | Also: publish/hit perform zero directory scans (counter) |
+| T2.6-acc | Median publish 10,000 vs 100 entries (20 runs) | done | `BUK_MEASURE=1`, filter `publish cost is independent`: 100 entries 2.718 ms [2.488-4.040], 10,000 entries 2.564 ms [2.405-3.053], ratio 0.943 | |
+| READY-ev | Evidence set and `check` | done | TRX `0ea7735c6afa43e18cfe0a23925cdf41` 303/303 (selection above); corpus shard `CorpusTests0` 295/295 (TRX `b668041de5444fa9b3c948956edbf2d6`); numeric policy strict mirWork 6,983,797 (unchanged; `.buk/perf/np-link.json`); `check` PASS at `4ebe000f` | |
 
-## Design note (Phase A)
+## Design note (Phase A; implemented as described, except: eviction appends removal records and compaction is amortized; the T2.6 measurement is an opt-in `BUK_MEASURE=1` test)
 
 ### D2 T2.2 lazy signer
 
