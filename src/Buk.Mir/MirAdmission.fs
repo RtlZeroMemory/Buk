@@ -276,6 +276,7 @@ module internal MirAdmission =
                 completedVerification SemanticGeneric genericReuse genericFlow facts
 
             MirTransforms.instantiateWithWork checkWork builtins body
+            |> Result.map fst
             |> Result.mapError InvariantViolation
             |> Result.bind (fun instantiated ->
                 let authority = MirAuthority.afterInstantiation authority instantiated

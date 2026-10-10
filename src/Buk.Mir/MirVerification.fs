@@ -18,7 +18,11 @@ module internal MirVerification =
     open MirBorrow
     open MirValueVerification
 
-    let internal verifyUncheckedWithStructures
+    // `scope` narrows the per-function checks (flow, cleanup, borrow) to the named functions;
+    // every body-wide check still reads the whole body. Instantiation reports the functions
+    // whose Instantiated form can differ from SemanticGeneric (MirTransforms.instantiateWithWork).
+    let internal verifyScopedWithStructures
+        (scope: Set<FunctionId> option)
         (structureFor: MirFunction -> MirFunctionStructure)
         (sourceMetadataFor: UncheckedMir -> MirContracts.SourceMetadata)
         (borrowReuse: BorrowReuse option)
@@ -1157,6 +1161,8 @@ module internal MirVerification =
                 |> Option.defaultWith (fun () ->
                     let problems =
                         effectiveFunctions
+                        |> List.filter (fun function' ->
+                            scope |> Option.forall (fun scope -> scope.Contains function'.FunctionId))
                         |> List.map verifyFunction
                         |> List.choose (function
                             | Error problem -> Some problem
@@ -1181,6 +1187,8 @@ module internal MirVerification =
                         |> String.concat "\n"
                         |> InvariantViolation
                         |> Error)
+
+    let internal verifyUncheckedWithStructures = verifyScopedWithStructures None
 
     // Raw entry points derive fresh observations; only the admission owner can carry
     // exact immutable function products through its opaque phase lineage.
