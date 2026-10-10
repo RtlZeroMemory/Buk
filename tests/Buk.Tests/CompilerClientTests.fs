@@ -275,6 +275,7 @@ module internal ClientFixture =
           "WriteFile"
           "CloseHandle"
           "Sleep"
+          "GetFileAttributesW"
           "ExitProcess" ]
 
     /// A freestanding recording helper (no C runtime): see the HostLaunch test.
@@ -290,6 +291,7 @@ __declspec(dllimport) HANDLE __stdcall CreateFileW(const wchar* name, DWORD acce
 __declspec(dllimport) int __stdcall WriteFile(HANDLE file, const void* data, DWORD count, DWORD* written, void* overlapped);
 __declspec(dllimport) int __stdcall CloseHandle(HANDLE handle);
 __declspec(dllimport) void __stdcall Sleep(DWORD milliseconds);
+__declspec(dllimport) DWORD __stdcall GetFileAttributesW(const wchar* name);
 __declspec(dllimport) void __stdcall ExitProcess(unsigned code);
 static wchar line[8192];
 static DWORD used;
@@ -298,6 +300,7 @@ static void putHandle(DWORD which) { HANDLE handle = GetStdHandle(which); put(ha
 void Start(void) {
     static wchar buffer[4096];
     static wchar record[4096];
+    static wchar release[4096];
     wchar* command = GetCommandLineW();
     int isHost = 0;
     put(command); put(L"\n");
@@ -311,7 +314,9 @@ void Start(void) {
     CloseHandle(file);
     for (wchar* at = command; *at; at++)
         if (at[0] == L' ' && at[1] == L'h' && at[2] == L'o' && at[3] == L's' && at[4] == L't' && at[5] == 0) isHost = 1;
-    if (isHost) Sleep(4000);
+    /* As `host` it runs until the test creates BUK_RELEASE (at most 120 s), never for a fixed time. */
+    GetEnvironmentVariableW(L"BUK_RELEASE", release, 4096);
+    for (int waited = 0; isHost && waited < 600 && GetFileAttributesW(release) == (DWORD)-1; waited++) Sleep(200);
     ExitProcess(isHost ? 0 : 7);
 }
 """
@@ -752,7 +757,10 @@ type CompilerClientTests() =
     // bukc-host. The helper is freestanding C linked against a generated kernel32 import
     // library, so it needs no SDK; it appends its command line, working directory,
     // DOTNET_gcServer and whether it holds standard handles to BUK_RECORD, then serves nothing
-    // (it sleeps 4 s as `host`, exits 7 otherwise). The host must run in the image directory
+    // (as `host` it runs until the test creates BUK_RELEASE, at most 120 s; otherwise it exits 7).
+    // No step waits a fixed time: the host runs until released, so it still runs when the
+    // client returns however slow the machine is, and the test waits for its exit with a generous
+    // bound. The host must run in the image directory
     // with server GC and no standard handles, the one-shot fallback child without server GC
     // (decision SGC1, PERF-VERIFY-001 T3.16(b)), and the client's output must end while the host
     // still runs (no inherited pipe). The Linux start runs with the Linux lane.
@@ -814,8 +822,9 @@ type CompilerClientTests() =
                   "/out:" + PipeIdentity.hostExecutable directory ]
 
             let record = Path.Combine(work, "record.txt")
+            let release = Path.Combine(work, "release")
             let caller = Helpers.testArtifactRoot "client-caller"
-            let settings = [ "BUK_RECORD", record; "BUK_HOST", "" ]
+            let settings = [ "BUK_RECORD", record; "BUK_RELEASE", release; "BUK_HOST", "" ]
             let result = runProcess client caller [ "build"; "x" ] settings
 
             let serving =
@@ -830,9 +839,11 @@ type CompilerClientTests() =
                     with _ ->
                         false)
 
-            // The client's output ended (its pipes closed) while the started host still runs.
+            // The client's output ended (its pipes closed) while the started host still runs: the
+            // snapshot above found it; releasing it now cannot change that observation.
+            File.WriteAllText(release, "")
             Assert.Equal(1, serving.Length)
-            Assert.True(serving[0].WaitForExit 10000)
+            Assert.True(serving[0].WaitForExit 120000)
             Assert.Equal(7, result.ExitCode)
 
             let entries =

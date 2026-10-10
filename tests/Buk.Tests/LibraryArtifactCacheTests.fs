@@ -208,14 +208,15 @@ module private CacheFixture =
             |> Seq.map (fun item -> item.GetProperty("name").GetString(), item.GetProperty(value).GetInt64())
             |> Map.ofSeq
 
+        // The one executable among the outputs (on Linux beside its `.o` object and `.bki`
+        // interfaces, so a name prefix is not enough): `.exe` on Windows, no extension elsewhere.
         let executable =
-            Directory.GetFiles(
-                buildOut,
-                (if OperatingSystem.IsWindows() then
-                     "*.exe"
-                 else
-                     "cache-app*")
-            )
+            Directory.GetFiles buildOut
+            |> Array.filter (fun path ->
+                if OperatingSystem.IsWindows() then
+                    path.EndsWith(".exe", StringComparison.Ordinal)
+                else
+                    String.IsNullOrEmpty(Path.GetExtension path))
             |> Array.exactlyOne
 
         let start =
@@ -803,7 +804,19 @@ type LibraryArtifactCacheTests() =
             Assert.Contains(warmPhases, fun phase -> phase.GetProperty("name").GetString() = "executable-store-hit")
             Assert.Equal(0, warmDocument.RootElement.GetProperty("measuredRawLlvmChars").GetInt32())
             Assert.Equal(0, warmDocument.RootElement.GetProperty("measuredLlvmChars").GetInt32())
-            Assert.Equal(45, Helpers.run (Path.Combine(warm, "cache-app.exe")))
+
+            Assert.Equal(
+                45,
+                Helpers.run (
+                    Path.Combine(
+                        warm,
+                        (if OperatingSystem.IsWindows() then
+                             "cache-app.exe"
+                         else
+                             "cache-app")
+                    )
+                )
+            )
 
             for file in Directory.EnumerateFiles(Path.Combine(root, profile)) do
                 if not (file.EndsWith(".bki", StringComparison.Ordinal)) then
@@ -2557,17 +2570,23 @@ name = "{sdkName}"
 
         deny ()
 
+        // Root ignores directory permissions (the Linux lane's container runs as root): its
+        // first clean already lists and removes the entry.
+        let privileged = not (OperatingSystem.IsWindows()) && Environment.UserName = "root"
+
         try
             match LibraryArtifactStore.cleanRoot root with
             | Error message -> Assert.Contains("could not be listed", message)
-            | Ok result when not (OperatingSystem.IsWindows()) && Environment.UserName = "root" -> ignore result // root ignores directory permissions
+            | Ok(count, _, kept) when privileged ->
+                Assert.Equal(1, count)
+                Assert.Equal(0, kept)
             | Ok result -> failwithf "an unlistable store was reported clean: %A" result
         finally
             restore ()
 
-        // Once listable, clean removes the entry.
+        // Once listable, clean removes the entry (root removed it above).
         match LibraryArtifactStore.cleanRoot root with
         | Ok(count, _, kept) ->
-            Assert.Equal(1, count)
+            Assert.Equal((if privileged then 0 else 1), count)
             Assert.Equal(0, kept)
         | Error message -> failwith message
