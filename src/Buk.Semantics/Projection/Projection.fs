@@ -297,8 +297,11 @@ module Projection =
     let verifyConformanceSemantics =
         ProjectionConformanceVerify.verifyConformanceSemantics
 
-    let verifyConformanceSemanticsIndexed =
-        ProjectionConformanceVerify.verifyConformanceSemanticsIndexed
+    let conformanceVerificationContext =
+        ProjectionConformanceVerify.conformanceVerificationContext
+
+    let verifyConformanceInContext =
+        ProjectionConformanceVerify.verifyConformanceInContext
 
     let relationSummary = ProjectionCompanions.relationSummary
     let rehashGenericCapsule = ProjectionCompanions.rehashGenericCapsule

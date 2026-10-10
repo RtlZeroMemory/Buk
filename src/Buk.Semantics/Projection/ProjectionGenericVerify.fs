@@ -1659,22 +1659,27 @@ module internal ProjectionGenericVerify =
                 allFixedArrays
                 allConformances
 
+        // One verification context serves every private conformance of the capsule.
         let invalidPrivateConformance =
-            capsule.PrivateConformances
-            |> List.map (
-                verifyConformanceSemanticsIndexed
-                    (fun relation -> resolveRelation relation |> Result.toOption |> Option.map _.Descriptor)
-                    declarationsByKey
-                    allTypeApplications
-                    allFixedArrays
-                    (capsule.Definitions
-                     |> List.map (fun definition -> definition.DefinitionKey, definition)
-                     |> Map.ofList)
-                    capsule.Applications
-                    allConformances
-            )
-            |> collect
-            |> Result.map ignore
+            match capsule.PrivateConformances with
+            | [] -> Ok()
+            | privateConformances ->
+                let context =
+                    conformanceVerificationContext
+                        (fun relation -> resolveRelation relation |> Result.toOption |> Option.map _.Descriptor)
+                        declarationsByKey
+                        allTypeApplications
+                        allFixedArrays
+                        (capsule.Definitions
+                         |> List.map (fun definition -> definition.DefinitionKey, definition)
+                         |> Map.ofList)
+                        capsule.Applications
+                        allConformances
+
+                privateConformances
+                |> List.map (verifyConformanceInContext context)
+                |> collect
+                |> Result.map ignore
 
         if capsule.Cohort <> expectedCohort || capsule.Cohort <> bundleCohort then
             Error(WrongCohort "BKI405 generic capsule cohort mismatch")

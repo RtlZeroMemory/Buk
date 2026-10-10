@@ -255,7 +255,20 @@ The role also retains each admission's selection indexes (templates, opaque
 representations, represented declarations, applications by key and template,
 members and cleanups by owner, fixed arrays), keyed by admission identity and
 compiler build, which every closure round of every consumer reads instead of
-rebuilding them. `bukc measure native` reports `import-facts-hit`, `-miss` and
+rebuilding them. The indexes also hold the identity facts every round used to
+recompute over the whole bundle (PERF-VERIFY-001 T3.13): the declarations by
+key, the capsule-bearing declarations by key text, the symbolic identity claims
+in claim order with the keys they already disagree on, the identities the
+bundle occupies and its generic parameter keys. Each is a function of the
+admitted bundle alone; a round merges the selected capsules' private part into
+them in the order the full computation would see it. A round verifies its
+selected conformances against one `ConformanceVerificationContext` (the
+scalar declaration budget, application and array indexes, constant parameters
+and terms, associated type slots, built once), and a closure computes each
+capsule's public keys once per capsule hash. Every round still verifies every
+selected conformance: a conformance's verdict depends on the whole selection,
+in both directions, so no verdict is carried to a later round.
+`bukc measure native` reports `import-facts-hit`, `-miss` and
 `-wait` and `import-index-hit`, `-miss` and `-wait` spans.
 
 The persistent package store (COMPILER-CACHE-001, decisions OD4 and PC1–PC5,
