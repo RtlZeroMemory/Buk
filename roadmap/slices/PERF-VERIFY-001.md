@@ -39,7 +39,7 @@ change (M3).
 - **M1 (shadow classification):** T3.1. Landable alone (test-only tooling).
 - **M2 (fact producers):** T3.2–T3.4. Adversarial pre-review after M2.
 - **M3 (policy):** T3.5–T3.6.
-- **M4 (dense analyses and checked contracts):** T3.7–T3.9.
+- **M4 (dense analyses, checked contracts and HIR allocation):** T3.7–T3.10.
 
 ## Tasks
 
@@ -262,8 +262,15 @@ change (M3).
   shared by binder facts and HIR046. Paranoid mode re-solves and compares. Add
   the forged-HIR test for a MustDrop Take parameter across a Panic edge that
   VERIFY-CONSOLIDATE-001 item 4 asks for. Delete the re-solving routes.
-- **WHY.** Re-solving is an estimated 10–20% of HIR verification (1.5 s at 50k
-  after Sprint 1's prologue hoist reduced the rest).
+- **WHY.** Re-solving is an estimated 10–20% of HIR verification. Sprint 1's
+  prologue hoist (PERF-REDUNDANT-001 T1.9) did not reduce its time: at 50k,
+  `sf-hir-verify` stayed at about 1.7 s (A/B medians 1,670 and 1,694 ms) and its
+  allocation fell only 16.5% (1,615 to 1,349 MB). In that 1,349 MB,
+  `analyzeCalls` holds 362 MB: `checkExecution` 246 MB and
+  `invalidInterfaceMetadata` -> `prerequisitesSatisfied` -> `Specialization.prove`
+  / `TypeNormalization` 147 MB (allocation-tick attribution in the
+  [FRONT matrix](../assessments/perf-redundant-001/members/front.md), rows 9.5,
+  9.6, 9.F).
 - **INVARIANTS.** Same acceptance, diagnostics (HIR046 included) and outputs;
   hostile HIR still rejected in both modes.
 - **TESTS.** HIR verifier and hostile suites in both modes; the new forged-HIR
@@ -272,6 +279,36 @@ change (M3).
 - **KILL.** A claim that cannot be checked without re-solving stays re-solved in
   Production; report it.
 - **DEPENDS / TIER / SURFACES.** T3.5 / C / HIR verification.
+
+### T3.10 HIR verification allocation (priced; carried from PERF-REDUNDANT-001 T1.9)
+
+- **WHERE.** `sf-hir-verify` at 50k after Sprint 1: 1,349 MB allocated
+  (allocation-tick attribution under `HirVerification.`, FRONT matrix row 9.F):
+  `HirCallContracts.analyzeCalls` 362 MB (T3.9's target; `checkExecution` 246,
+  `prerequisitesSatisfied` -> `Specialization.prove`/`TypeNormalization` 147);
+  `HirOwnershipVerification` statement walks 206 MB; conformance matching
+  (`HirTypes.matchConformance`, `selectExactConformanceIn`) 132 MB; the
+  expression verifier 145 MB inclusive; the ownership verifier's per-expression
+  prologue about 50 MB (not hoisted by T1.9, ruling R24).
+- **WHAT.** Price first, after T3.9 lands: re-attribute `sf-hir-verify`
+  allocation at 50k, then remove the largest remaining owners' repeated
+  allocation at their mechanism (memoized conformance selection per body and
+  type key; ownership statement state without per-statement copies; the
+  ownership per-expression prologue built once per body like T1.9's
+  `HirExpressionBodyFacts`). Each cut names the bytes it removes.
+- **WHY.** Sprint 3's gate is 50k allocation ≤20 GB; T1.9 showed that hoisting
+  the expression verifier's prologue removed only 16.5% of HIR verification
+  allocation (1,615 to 1,349 MB) and no time, so the remaining owners need their
+  own measured cuts rather than an estimate.
+- **INVARIANTS.** Identical HIR verification results, first problems and
+  diagnostics (IDs, positions, order); hostile HIR still rejected.
+- **TESTS.** `HirVerifierTests`, HIR and hostile suites, the corpus; A/B
+  allocation at 50k (N ≥ 5, deterministic allocation within 1 MB).
+- **ACCEPTANCE.** `sf-hir-verify` allocation at 50k falls ≥40% against Sprint
+  1's 1,349 MB, measured with T3.9 landed; contributes to gate 4.
+- **KILL.** A cut that changes a first problem or a diagnostic: keep the old
+  structure for that owner and report it.
+- **DEPENDS / TIER / SURFACES.** T3.9 / C / HIR verification.
 
 ## Acceptance (sprint gate)
 
