@@ -1039,13 +1039,11 @@ module internal ProjectionBundle =
     /// The admission identity of an admission made by admit (None for one verified outside it).
     let admittedIdentity (admitted: AdmittedBundle) = admitted.Identity
 
-    /// Records in a consumer handle the sections another handle of the same admission observed,
-    /// so a consumer that reuses that handle's per-bundle facts observes exactly what computing
-    /// them would have. Only names of existing directory entries are recorded.
-    let observeSections (names: string list) (verified: VerifiedBundle) =
-        for name in names do
-            if verified.Admitted.Directory.Entries.ContainsKey name then
-                verified.Loaded.Add name |> ignore
+    /// Records in a consumer handle the sections another handle of an admission with the same
+    /// admission identity observed (the same image, so the same directory), so a consumer that
+    /// reuses that handle's per-bundle facts observes exactly what computing them would have.
+    /// Observations are a record of reads only: they authorize and verify nothing.
+    let observeSections (names: string list) (verified: VerifiedBundle) = verified.Loaded.UnionWith names
 
     let declarations (verified: VerifiedBundle) = verified.Admitted.Declarations
     let modules (verified: VerifiedBundle) = verified.Admitted.Modules
