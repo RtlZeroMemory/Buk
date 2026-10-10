@@ -38,6 +38,7 @@ other order is the coordinator's.
 | # | Member | Member head (CLEARED tree) | Merge commit | Conflicts | Post-merge selections |
 | --- | --- | --- | --- | --- | --- |
 | 1 | REPEAT (T3.8 `skipped-ruling(R34)`, T3.13) | `95d8978c` (tree `15c9e113`) | `4275c8dc` | none (first merge) | 292/292 and 349/349, see [REPEAT merge](#1-repeat) |
+| 2 | HIR (T3.9, T3.10 `measured-short`) | `69a8b328` (tree `0f6dc7e2`) | `34acc8de` | none textual (`test-affinity.json`, `compiler-architecture.json`, `Buk.Tests.fsproj` auto-merged) | 2,062/2,062 and 292/292, see [HIR merge](#2-hir) |
 
 ## 1. REPEAT
 
@@ -54,11 +55,29 @@ other order is the coordinator's.
   349/349 passed (TRX `.buk/test-results/1eae8502d98c46c783cca30ac432ea33`).
 - No earlier merged member.
 
+## 2. HIR
+
+- Merge `34acc8de` = `bdbbb9ce` + `69a8b328`; no textual conflict.
+  Auto-merged shared files, each a union of rows:
+  `development/test-affinity.json` (`HirCallSummaryTests` → `Slice=semantics`),
+  `status/compiler-architecture.json` (`HirCallSummaries.fs`),
+  `tests/Buk.Tests/Buk.Tests.fsproj` (`HirCallSummaryTests.fs`).
+- HIR's production call sites (`CompilerSession`, `PackageCompilation`,
+  `SourceFreeCompilation`) pass `HirContractCheck.PublishedClaims` explicitly;
+  the `VerificationPolicy` mapping (R11, R30) waits for POLICY's merge.
+- Build passed (0 warnings, 0 errors); `grants` passed.
+- HIR's READY selection plus the cross-member contracts on the combined tree:
+  `Slice=semantics|Category=HIR|Category=HirVerifier|Category=HirContracts|Category=PerfParity|FullyQualifiedName~InterfaceRequest|FullyQualifiedName~NativeOutputParity|Slice=architecture|FullyQualifiedName~FactProducerGate|FullyQualifiedName~PrimitiveInventory|FullyQualifiedName~Ffi`
+  2,062/2,062 passed (TRX `.buk/test-results/1a6cb7b494b443dbbde2dd5608ecfe5b`;
+  HIR's head: 1,957, without REPEAT's tests in the union).
+- REPEAT's selection (HIR touched `SourceFreeCompilation.fs`, REPEAT's closure
+  region): 292/292 passed (TRX `.buk/test-results/e76693cd7a1b4b25946adec336afe99c`).
+
 ## Integration-only work (once, after the last merge)
 
 | Item | Ruling | State |
 | --- | --- | --- |
-| Map `VerificationPolicy` to HIR's claim-check parameter at the call sites; Shadow differences to POLICY's shadow records | R11, R30 | open |
+| Map `VerificationPolicy` to HIR's claim-check parameter at the call sites (Production → `PublishedClaims`, Paranoid → `ResolvedComparison`, Shadow → `ResolvedReport` with its differences mapped to POLICY's shadow records) | R11, R30 | open (after POLICY) |
 | Incremental wire closure has no policy branch | R12 | open |
 | Wire PLANS' `plannedUses` into AWAIT's `MirAsync.plan`; test SemanticGeneric await live sets equal Primitive's (corpus, borrow-matrix sample) | R23, R29 | open |
 | Compose the `deriveBoundaryLoans` lines (AWAIT strip and `collectBoundaryLoans`, PLANS planned points, DENSE internals) | R32, R41 | open |
@@ -72,5 +91,6 @@ other order is the coordinator's.
 | Linux path report | R14 | open |
 | §10.4 text amendments (T3.8 key, T3.2 shape, insertion point) | R27, R29, R32 | open |
 | Carried tasks into PERF-IDENTITY-001 | R34, R44, R47 | open |
+| PERF-PARALLEL-001 note: `HirCallSummaryOracle` is request-scoped and single-threaded | HIR review r1 F4 | open |
 | APPFACTS1 owner item in the sprint report | R45 | open |
 | Records (spec status, ledgers, architecture, roadmap/CONTEXT, sprint report skeleton) | packet §9 | open |
