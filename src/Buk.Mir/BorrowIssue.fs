@@ -193,7 +193,7 @@ module internal BorrowIssue =
                 (BorrowPlaces.argumentPlace
                     typeDefinitions
                     origins.Blocks
-                    (affineValueFor origins.Blocks origins.Affine Set.empty)
+                    (affineValueFor origins.Blocks origins.Affine)
                     [])
 
         let retained (signature: BoundarySignature, pairs, arguments: MirValue list) =
@@ -637,7 +637,7 @@ module internal BorrowIssue =
                 (BorrowPlaces.argumentPlace
                     origins.Boundary.Calls.Definitions
                     origins.Blocks
-                    (affineValueFor origins.Blocks origins.Affine Set.empty)
+                    (affineValueFor origins.Blocks origins.Affine)
                     [])
 
         // A retention through an exclusive view local (`SetU(change slot, b.AsSpan())` with
@@ -1086,7 +1086,7 @@ module internal BorrowIssue =
           Some { Kind = MirTuple [ _; _ ]
                  Fields = [ left; right ] } ->
             for parentLoan, kind, parent, guard in partitionParents true source do
-                match splitChildPlaces (affineValue Set.empty split) parent with
+                match splitChildPlaces (affineValue split) parent with
                 | Some(leftPlace, rightPlace) ->
                     let children =
                         [ for field, childPlace in [ left.FieldId, leftPlace; right.FieldId, rightPlace ] do

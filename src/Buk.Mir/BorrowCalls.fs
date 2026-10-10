@@ -405,9 +405,9 @@ module internal BorrowCalls =
         match loanValue.Kind with
         | MirBinary(_, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
             { source with
-                Projections = source.Projections @ [ elementProjection (affineValue Set.empty) index ] }
+                Projections = source.Projections @ [ elementProjection affineValue index ] }
         | MirBinary(_, MirSpanPrefix, count) ->
-            match affineValue Set.empty count with
+            match affineValue count with
             | Some finish ->
                 { source with
                     Projections =

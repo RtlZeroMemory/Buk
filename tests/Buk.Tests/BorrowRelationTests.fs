@@ -1567,8 +1567,9 @@ type BorrowRelationTests() =
         Assert.Equal(None, directBacking |> Option.bind (fun usage -> usage.Classification.Loan))
 
     // A chain of single-store locals (`let v{i} = v{i-1} + 1;`) resolves without one
-    // stack frame per local (R15: 4,000 statements overflowed the CLI's stack), keeps
-    // the values the recursive walk gives, and a cycle still cuts at the load in progress.
+    // stack frame per local (R15: 4,000 statements overflowed the CLI's stack), and so do
+    // a chain into a cycle and a long cycle (R28 F2); each keeps the values the base
+    // recursive walk gives, and a cycle still cuts at the load in progress.
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``affine evaluation resolves long initializer chains without recursion per local``() =
         // On a thread with bukc's command stack (Program.CommandStackBytes), the production limit.
@@ -1614,47 +1615,177 @@ type BorrowRelationTests() =
             |> List.map (fun (index, value) -> local index, value)
             |> Map.ofList
 
-        let evaluate initializers ineligible visiting value =
-            BorrowPlaces.affineValueWith
-                (BorrowPlaces.affineResolution Map.empty initializers ineligible)
-                visiting
-                value
+        let evaluate initializers ineligible value =
+            BorrowPlaces.affineValueWith (BorrowPlaces.affineResolution Map.empty initializers ineligible) value
 
         let counted = chain (constant 1UL)
-        Assert.Equal(Some(AffineConstant(uint64 length)), evaluate counted (fun _ -> false) Set.empty (load length))
+        Assert.Equal(Some(AffineConstant(uint64 length)), evaluate counted (fun _ -> false) (load length))
         // A non-affine step (an i32 constant) still walks the chain and names the local.
         let opaque =
             chain
                 { Kind = MirInt32Constant 1
                   Type = indexType }
 
-        Assert.Equal(Some(AffineLocal(local length)), evaluate opaque (fun _ -> false) Set.empty (load length))
+        Assert.Equal(Some(AffineLocal(local length)), evaluate opaque (fun _ -> false) (load length))
         // An ineligible link stops the chain there.
         Assert.Equal(
             Some(AffineLocalPlusConstant(local 11, 4L)),
-            evaluate counted (fun candidate -> candidate = local 10) Set.empty (load 15)
+            evaluate counted (fun candidate -> candidate = local 10) (load 15)
         )
 
-        // Shared resolution: a later query reads the resolved chain, and a load in progress
-        // of the caller (the settle walk's own local) still cuts.
+        // Shared resolution: a later query, and a local's own initializer (the settle
+        // walk), read the resolved chain.
         let resolution = BorrowPlaces.affineResolution Map.empty counted (fun _ -> false)
-        Assert.Equal(Some(AffineConstant 7UL), BorrowPlaces.affineValueWith resolution Set.empty (load 7))
+        Assert.Equal(Some(AffineConstant(uint64 length)), BorrowPlaces.affineValueWith resolution (load length))
+        Assert.Equal(Some(AffineConstant 7UL), BorrowPlaces.affineInitializerValue resolution (local 7))
+        Assert.Equal(Some(AffineConstant 8UL), BorrowPlaces.affineValueWith resolution (sum (load 7) (constant 1UL)))
+
+        // A chain into a self-cycle (v0 = v0 + 1): the cycle cuts at v0 and the chain
+        // above it names v0 (R28 F2; the base walk overflowed here).
+        let intoCycle = counted |> Map.add (local 0) (sum (load 0) (constant 1UL))
+
+        let cycleResolution =
+            BorrowPlaces.affineResolution Map.empty intoCycle (fun _ -> false)
 
         Assert.Equal(
-            Some(AffineConstant(uint64 length)),
-            BorrowPlaces.affineValueWith resolution (Set.singleton (local (length + 1))) (load length)
+            Some(AffineLocalPlusConstant(local 0, int64 length)),
+            BorrowPlaces.affineValueWith cycleResolution (load length)
         )
 
-        // A cycle (a = b + 1, b = a + 1, c = a + 2) keeps the recursive cut.
+        Assert.Equal(None, BorrowPlaces.affineInitializerValue cycleResolution (local 0))
+
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local 0, int64 length)),
+            BorrowPlaces.affineInitializerValue cycleResolution (local length)
+        )
+
+        // One long cycle (v{i} = v{i+1} + 1, the last reading v0): every load inside it
+        // depends on the loads in progress, and the walk still keeps no frame per local.
+        let ring =
+            [ for index in 0 .. length - 1 -> local index, sum (load ((index + 1) % length)) (constant 1UL) ]
+            |> Map.ofList
+
+        let ringResolution = BorrowPlaces.affineResolution Map.empty ring (fun _ -> false)
+
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local (length - 1), int64 (length - 1))),
+            BorrowPlaces.affineValueWith ringResolution (load 0)
+        )
+
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local 0, int64 (length - 1))),
+            BorrowPlaces.affineInitializerValue ringResolution (local 1)
+        )
+
+        // A cycle (a = b + 1, b = a + 1, c = a + 2) cuts at the load in progress. After
+        // `c` keeps a's value, b's own initializer still reads a with b in progress
+        // (R28 F1: a kept value serves only a load from outside its cycle).
         let cyclic =
             Map.ofList
                 [ local 1, sum (load 2) (constant 1UL)
                   local 2, sum (load 1) (constant 1UL)
                   local 3, sum (load 1) (constant 2UL) ]
 
-        Assert.Equal(Some(AffineLocalPlusConstant(local 2, 1L)), evaluate cyclic (fun _ -> false) Set.empty (load 1))
-        Assert.Equal(Some(AffineLocalPlusConstant(local 2, 3L)), evaluate cyclic (fun _ -> false) Set.empty (load 3))
-        Assert.Equal(Some(AffineLocal(local 2)), evaluate cyclic (fun _ -> false) (Set.singleton (local 1)) (load 2))
+        let cyclicResolution =
+            BorrowPlaces.affineResolution Map.empty cyclic (fun _ -> false)
+
+        Assert.Equal(Some(AffineLocalPlusConstant(local 2, 3L)), BorrowPlaces.affineValueWith cyclicResolution (load 3))
+        Assert.Equal(Some(AffineLocalPlusConstant(local 2, 1L)), BorrowPlaces.affineValueWith cyclicResolution (load 1))
+
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local 1, 1L)),
+            BorrowPlaces.affineInitializerValue cyclicResolution (local 2)
+        )
+
+        Assert.Equal(Some(AffineLocalPlusConstant(local 1, 1L)), BorrowPlaces.affineValueWith cyclicResolution (load 2))
+
+    // Shared resolutions answer every query as the base recursive walk does (R28 F1):
+    // random small load graphs (chains, diamonds, cycles, ineligible and uninitialized
+    // locals, opaque steps), each queried in a random order for values and for each
+    // local's own initializer with the local in progress, against a copy of the base walk.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``shared affine resolutions match the base walk on random load graphs``() =
+        let indexType = TypeId.create 7
+        let local index = LocalId.create index
+
+        let value kind : MirValue = { Kind = kind; Type = indexType }
+
+        let rec baseValue initializers ineligible visiting (evaluated: MirValue) =
+            match evaluated.Kind with
+            | MirUnsignedConstant constant -> Some(AffineConstant constant)
+            | MirLoadLocal loaded when not (Set.contains loaded visiting) && not (ineligible loaded) ->
+                Map.tryFind loaded initializers
+                |> Option.bind (baseValue initializers ineligible (Set.add loaded visiting))
+                |> Option.orElse (Some(AffineLocal loaded))
+            | MirBinary(left, MirAdd, right) ->
+                match
+                    baseValue initializers ineligible visiting left, baseValue initializers ineligible visiting right
+                with
+                | Some(AffineLocal loaded), Some(AffineConstant offset)
+                | Some(AffineConstant offset), Some(AffineLocal loaded) when offset <= uint64 Int64.MaxValue ->
+                    Some(AffineLocalPlusConstant(loaded, int64 offset))
+                | Some(AffineLocalPlusConstant(loaded, current)), Some(AffineConstant offset)
+                | Some(AffineConstant offset), Some(AffineLocalPlusConstant(loaded, current)) when
+                    offset <= uint64 Int64.MaxValue && current <= Int64.MaxValue - int64 offset
+                    ->
+                    Some(AffineLocalPlusConstant(loaded, current + int64 offset))
+                | Some(AffineConstant left), Some(AffineConstant right) when left <= UInt64.MaxValue - right ->
+                    Some(AffineConstant(left + right))
+                | _ -> None
+            | _ -> None
+
+        let random = Random 2810
+        let locals = 7
+
+        let rec form depth =
+            match random.Next 10 with
+            | 0
+            | 1
+            | 2 -> value (MirUnsignedConstant(uint64 (random.Next 4)))
+            | 7
+            | 8 when depth > 0 -> value (MirBinary(form (depth - 1), MirAdd, form (depth - 1)))
+            | 9 -> value (MirInt32Constant 1)
+            | _ -> value (MirLoadLocal(local (1 + random.Next(locals + 1))))
+
+        let mutable checks = 0
+
+        for _ in 1..3000 do
+            let initializers =
+                [ for index in 1..locals do
+                      if random.Next 7 > 0 then
+                          local index, form 2 ]
+                |> Map.ofList
+
+            let ineligibleLocals =
+                [ for index in 1..locals do
+                      if random.Next 7 = 0 then
+                          local index ]
+                |> Set.ofList
+
+            let ineligible candidate = ineligibleLocals.Contains candidate
+
+            let resolution = BorrowPlaces.affineResolution Map.empty initializers ineligible
+
+            for _ in 1..12 do
+                if random.Next 2 = 0 then
+                    let queried = form 2
+
+                    Assert.Equal(
+                        baseValue initializers ineligible Set.empty queried,
+                        BorrowPlaces.affineValueWith resolution queried
+                    )
+                else
+                    let own = local (1 + random.Next locals)
+
+                    Assert.Equal(
+                        Map.tryFind own initializers
+                        |> Option.bind (baseValue initializers ineligible (Set.singleton own)),
+                        BorrowPlaces.affineInitializerValue resolution own
+                    )
+
+                checks <- checks + 1
+
+        Assert.Equal(36000, checks)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``unknown fixed-array read records a whole-array read fact``() =
@@ -1706,10 +1837,7 @@ type BorrowRelationTests() =
               Stores = Map.empty
               Resolution = BorrowPlaces.affineResolution Map.empty Map.empty (fun _ -> false) }
 
-        Assert.True(
-            BorrowAffine.affineValueFor Map.empty affine Set.empty indexValue
-            |> Option.isNone
-        )
+        Assert.True(BorrowAffine.affineValueFor Map.empty affine indexValue |> Option.isNone)
 
         let origins: BorrowModel.BorrowOriginFacts =
             { Boundary = boundary

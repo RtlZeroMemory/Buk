@@ -94,102 +94,178 @@ module internal BorrowPlaces =
             Some(AffineConstant(left + right))
         | _ -> None
 
-    // One body's affine evaluation: its blocks, the initializer each eligible local is
-    // read through, and the resolved value of each such local's initializer.
+    // One body's affine evaluation. A value is evaluated under the loads in progress: a
+    // load of an eligible local not in progress reads the local's initializer with the
+    // local added, or names the local when the initializer gives no value; a load in
+    // progress, an ineligible load and every other form is no affine index.
+    //
+    // The load graph has an edge from a local to each eligible local its initializer
+    // loads. The loads in progress are always a path of that graph, from the local whose
+    // initializer is evaluated first (none for a value) to the current one. A local y that
+    // a path loads from outside y's strongly connected component reaches no local of the
+    // path (it would share a component with the current local), so its initializer has
+    // the value it has with only y in progress, whatever the path: `Resolved` keeps that
+    // value per local. A load inside the current component depends on the path, so it is
+    // evaluated again on every path. Both walks use explicit stacks, so no graph shape
+    // (a chain, a chain into a cycle, a long cycle) needs a stack frame per local.
     type internal AffineResolution =
         { Blocks: Map<BlockId, MirBlock>
           Initializers: Map<LocalId, MirValue>
           Ineligible: LocalId -> bool
+          // Each local's component of the load graph, named by its root local.
+          Components: Dictionary<LocalId, LocalId>
+          // Each local's initializer value with only the local in progress.
           Resolved: Dictionary<LocalId, AffineValue option> }
 
     let internal affineResolution blocks initializers ineligible =
         { Blocks = blocks
           Initializers = initializers
           Ineligible = ineligible
+          Components = Dictionary()
           Resolved = Dictionary() }
 
-    // A value under the loads in progress (`visiting`): a load of an eligible local
-    // not in progress reads its initializer's value, or names the local itself; an
-    // ineligible or cyclic load is no affine index.
-    let rec private evaluateWith resolution resolve visiting (value: MirValue) =
-        match affineForm resolution.Blocks value with
-        | ConstantForm value -> Some(AffineConstant value)
-        | LoadForm local when not (Set.contains local visiting) && not (resolution.Ineligible local) ->
-            resolve visiting local |> Option.orElse (Some(AffineLocal local))
-        | SumForm(left, right) ->
-            affineSum (evaluateWith resolution resolve visiting left) (evaluateWith resolution resolve visiting right)
-        | LoadForm _
-        | OpaqueForm -> None
+    // The eligible locals a value loads: the load graph's edges out of an initializer.
+    let private affineLoads resolution (value: MirValue) =
+        let loads = ResizeArray<LocalId>()
+        let pending = Stack<MirValue>()
+        pending.Push value
 
-    // The eligible locals a value loads, as evaluateWith reaches them.
-    let rec private affineLoads resolution (value: MirValue) =
-        match affineForm resolution.Blocks value with
-        | LoadForm local when not (resolution.Ineligible local) -> [ local ]
-        | SumForm(left, right) -> affineLoads resolution left @ affineLoads resolution right
-        | LoadForm _
-        | ConstantForm _
-        | OpaqueForm -> []
+        while pending.Count > 0 do
+            match affineForm resolution.Blocks (pending.Pop()) with
+            | LoadForm local when not (resolution.Ineligible local) -> loads.Add local
+            | SumForm(left, right) ->
+                pending.Push right
+                pending.Push left
+            | LoadForm _
+            | ConstantForm _
+            | OpaqueForm -> ()
 
-    // The value a local's initializer reads with the local in progress, by recursion.
-    let rec private resolveDirect resolution visiting local =
+        List.ofSeq loads
+
+    let private successors resolution local =
         Map.tryFind local resolution.Initializers
-        |> Option.bind (evaluateWith resolution (resolveDirect resolution) (Set.add local visiting))
+        |> Option.map (affineLoads resolution)
+        |> Option.defaultValue []
 
-    // Resolves `root` and every local its initializer reads, deepest first, with an
-    // explicit stack. A local resolved without meeting a load in progress (none of the
-    // locals it reads lies on a cycle or among the caller's) has one value whatever the
-    // caller has in progress, so it is kept. A cycle leaves the root unresolved.
-    let private resolveChain resolution visiting root =
-        let active = HashSet<LocalId>()
+    // Assigns the component of every local the roots reach (Tarjan's algorithm with an
+    // explicit stack). A local with a component has all it reaches assigned already.
+    let private assignComponents resolution roots =
+        let components = resolution.Components
+        let order = Dictionary<LocalId, int>()
+        let low = Dictionary<LocalId, int>()
+        let open' = HashSet<LocalId>()
+        let members = Stack<LocalId>()
         let pending = Stack<LocalId * LocalId list>()
-        let mutable acyclic = true
 
         let enter local =
-            active.Add local |> ignore
+            order[local] <- order.Count
+            low[local] <- order[local]
+            members.Push local
+            open'.Add local |> ignore
+            pending.Push(local, successors resolution local)
 
-            let loads =
-                Map.tryFind local resolution.Initializers
-                |> Option.map (affineLoads resolution)
-                |> Option.defaultValue []
+        for root in roots do
+            if not (components.ContainsKey root || order.ContainsKey root) then
+                enter root
 
-            pending.Push(local, loads)
+                while pending.Count > 0 do
+                    match pending.Pop() with
+                    | local, next :: rest ->
+                        pending.Push(local, rest)
 
-        let resolved _ local = resolution.Resolved[local]
+                        if components.ContainsKey next then
+                            ()
+                        elif not (order.ContainsKey next) then
+                            enter next
+                        elif open'.Contains next then
+                            low[local] <- min low[local] order[next]
+                    | local, [] ->
+                        if pending.Count > 0 then
+                            let parent, _ = pending.Peek()
+                            low[parent] <- min low[parent] low[local]
 
-        enter root
+                        if low[local] = order[local] then
+                            let mutable closed = false
 
-        while acyclic && pending.Count > 0 do
-            match pending.Pop() with
-            | local, next :: rest ->
-                pending.Push(local, rest)
+                            while not closed do
+                                let member' = members.Pop()
+                                open'.Remove member' |> ignore
+                                components[member'] <- local
+                                closed <- member' = local
 
-                if resolution.Resolved.ContainsKey next then
-                    ()
-                elif active.Contains next || Set.contains next visiting then
-                    acyclic <- false
-                else
-                    enter next
-            | local, [] ->
-                resolution.Resolved[local] <-
-                    Map.tryFind local resolution.Initializers
-                    |> Option.bind (evaluateWith resolution resolved Set.empty)
+    type private AffineStep =
+        // A value under the loads in progress, inside the component of the local whose
+        // initializer it belongs to (none for the evaluated value itself).
+        | EvaluateStep of MirValue * Set<LocalId> * LocalId option
+        | SumStep
+        // A load's initializer value, kept when the load entered the local's component.
+        | LoadStep of LocalId * bool
 
-                active.Remove local |> ignore
+    let private run resolution (steps: Stack<AffineStep>) =
+        let values = Stack<AffineValue option>()
+
+        while steps.Count > 0 do
+            match steps.Pop() with
+            | EvaluateStep(value, visiting, within) ->
+                match affineForm resolution.Blocks value with
+                | ConstantForm constant -> values.Push(Some(AffineConstant constant))
+                | LoadForm local when not (Set.contains local visiting) && not (resolution.Ineligible local) ->
+                    match Map.tryFind local resolution.Initializers with
+                    | None -> values.Push(Some(AffineLocal local))
+                    | Some initializer ->
+                        let component' = resolution.Components[local]
+                        let entered = within <> Some component'
+
+                        match resolution.Resolved.TryGetValue local with
+                        | true, resolved when entered ->
+                            values.Push(resolved |> Option.orElse (Some(AffineLocal local)))
+                        | _ ->
+                            steps.Push(LoadStep(local, entered))
+                            steps.Push(EvaluateStep(initializer, Set.add local visiting, Some component'))
+                | SumForm(left, right) ->
+                    steps.Push SumStep
+                    steps.Push(EvaluateStep(right, visiting, within))
+                    steps.Push(EvaluateStep(left, visiting, within))
+                | LoadForm _
+                | OpaqueForm -> values.Push None
+            | SumStep ->
+                let right = values.Pop()
+                let left = values.Pop()
+                values.Push(affineSum left right)
+            | LoadStep(local, entered) ->
+                let resolved = values.Pop()
+
+                if entered then
+                    resolution.Resolved[local] <- resolved
+
+                values.Push(resolved |> Option.orElse (Some(AffineLocal local)))
+
+        values.Pop()
 
     // Pure affine expression evaluation is shared by loan projection and boundary
-    // inference. Its caller owns which initializer locals are eligible there. Chains of
-    // single-store locals resolve once per body and without recursion per local; a
-    // local on a cycle keeps the recursive walk, whose loads in progress cut it.
-    let internal affineValueWith resolution visiting (value: MirValue) =
-        let resolve visiting local =
-            if not (resolution.Resolved.ContainsKey local) then
-                resolveChain resolution visiting local
+    // inference. Its caller owns which initializer locals are eligible there. A value is
+    // evaluated with no load in progress.
+    let internal affineValueWith resolution (value: MirValue) =
+        assignComponents resolution (affineLoads resolution value)
+        let steps = Stack()
+        steps.Push(EvaluateStep(value, Set.empty, None))
+        run resolution steps
 
-            match resolution.Resolved.TryGetValue local with
-            | true, value -> value
-            | _ -> resolveDirect resolution visiting local
-
-        evaluateWith resolution resolve visiting value
+    // A local's own initializer with the local in progress (the stale-initializer filter,
+    // BorrowAffine.affineScope): the value `Resolved` keeps for the local.
+    let internal affineInitializerValue resolution local =
+        match resolution.Resolved.TryGetValue local with
+        | true, resolved -> resolved
+        | _ ->
+            match Map.tryFind local resolution.Initializers with
+            | None -> None
+            | Some initializer ->
+                assignComponents resolution [ local ]
+                let steps = Stack()
+                steps.Push(LoadStep(local, true))
+                steps.Push(EvaluateStep(initializer, Set.singleton local, Some resolution.Components[local]))
+                run resolution steps |> ignore
+                resolution.Resolved[local]
 
     let internal startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
         prefix.Length <= value.Length && List.take prefix.Length value = prefix

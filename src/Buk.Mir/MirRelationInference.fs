@@ -657,7 +657,7 @@ module internal MirRelationInference =
             BorrowPlaces.affineResolution blocks constantInitializers (fun local -> not (immutable.Contains local))
 
         fun value ->
-            match BorrowPlaces.affineValueWith resolution Set.empty value with
+            match BorrowPlaces.affineValueWith resolution value with
             | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue -> Some(IndexProjection(int index))
             | _ -> None
 

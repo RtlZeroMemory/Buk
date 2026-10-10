@@ -1675,7 +1675,7 @@ module internal BorrowRecovery =
                 // Symbolic affine identities belong to the function that produced them.
                 BorrowPlaces.elementProjection
                     (fun index ->
-                        match affineValueFor graph.BlocksById graph.Affine Set.empty index with
+                        match affineValueFor graph.BlocksById graph.Affine index with
                         | Some(AffineConstant _) as constant -> constant
                         | affine when graph.FunctionBody.FunctionId = function'.FunctionId -> affine
                         | _ -> None)
