@@ -138,7 +138,12 @@ trusted = {{ path = \"../trusted\" }}
         let queries = queries ()
 
         let result =
-            SourceFreeDependencies.prepareWireCompilation memo queries demand dependencies
+            SourceFreeDependencies.prepareWireCompilation
+                memo
+                SourceFreeDependencies.computedSelectionIndexes
+                queries
+                demand
+                dependencies
 
         result, calls queries "import-wire-hit"
 
@@ -1100,6 +1105,7 @@ type ImportAdmissionTests() =
 
                                             SourceFreeDependencies.prepareWireCompilation
                                                 (if shared then Some wireMemo else None)
+                                                SourceFreeDependencies.computedSelectionIndexes
                                                 queries
                                                 ImportAdmissionFixture.demand
                                                 [ [ ProjectionFixture.map; ProjectionFixture.cell ], dependency ]

@@ -68,14 +68,19 @@ module internal SourceFreeCompilationHost =
           Observed: string list }
 
     /// Process reuse that one consumer's import preparation may use, owned by LibraryCompilationMemo:
-    /// the demand-keyed wire closure and the per-bundle import facts (role `import-facts`).
+    /// the demand-keyed wire closure and the per-bundle import facts and selection indexes (role
+    /// `import-facts`).
     [<NoEquality; NoComparison>]
     type ImportReuse =
         { Wires: WireMemo option
-          Facts: SingleFlightLru.Table<BundleImportFacts> option }
+          Facts: SingleFlightLru.Table<BundleImportFacts> option
+          Indexes: SingleFlightLru.Table<BundleSelectionIndex> option }
 
     /// Import preparation that reuses nothing across compiles.
-    let noImportReuse = { Wires = None; Facts = None }
+    let noImportReuse =
+        { Wires = None
+          Facts = None
+          Indexes = None }
 
     /// Content key of one bundle's import facts: the admission identity (image bytes, trust,
     /// package and admitted cohort), the compiler build, and the computation's two other inputs,
@@ -295,7 +300,13 @@ module internal SourceFreeCompilationHost =
             dependencies
             |> List.map (fun (required, dependency) -> requiredForDependency required dependency, dependency)
             |> fun selected ->
-                prepareWireCompilation reuse.Wires queries (names: ImportedNameSelection).MemberDemand selected
+                prepareWireCompilation
+                    reuse.Wires
+                    { Table = reuse.Indexes
+                      Cancellation = cancellation }
+                    queries
+                    (names: ImportedNameSelection).MemberDemand
+                    selected
             |> Result.mapError DependencyFailure
             |> Result.bind (fun compilation ->
                 let contracts: ImportedContractSet =

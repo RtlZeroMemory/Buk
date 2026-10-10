@@ -129,6 +129,8 @@ module internal ImportFactsFixture =
         |> Option.defaultValue 0L
 
     let misses queries = calls queries "import-facts-miss"
+    let indexMisses queries = calls queries "import-index-miss"
+    let indexHits queries = calls queries "import-index-hit"
     let hits queries = calls queries "import-facts-hit"
 
     let host () = Target.admittedHost () |> Helpers.get
@@ -365,7 +367,8 @@ type ImportFactsTests() =
 
             let reuse =
                 { SourceFreeCompilationHost.noImportReuse with
-                    Facts = Some(ImportFactsFixture.table ()) }
+                    Facts = Some(ImportFactsFixture.table ())
+                    Indexes = Some(SingleFlightLru.create 4) }
 
             let concurrent =
                 [| for _ in 1..4 do
@@ -390,6 +393,20 @@ type ImportFactsTests() =
                 int64 concurrent.Length - 1L,
                 concurrent
                 |> Array.sumBy (fun (_, (_, queries)) -> ImportFactsFixture.hits queries)
+            )
+
+            // The selection indexes are one shared computation too, read by every closure round.
+            Assert.Equal(
+                1L,
+                concurrent
+                |> Array.sumBy (fun (_, (_, queries)) -> ImportFactsFixture.indexMisses queries)
+            )
+
+            Assert.True(
+                concurrent
+                |> Array.forall (fun (_, (_, queries)) ->
+                    ImportFactsFixture.indexMisses queries + ImportFactsFixture.indexHits queries
+                    >= 1L)
             ))
 
     [<Fact; Trait("Category", "Projection")>]
@@ -414,6 +431,11 @@ type ImportFactsTests() =
             let variantIdentity = Projection.admittedIdentity variant |> Option.get
             Assert.NotEqual(identity, variantIdentity)
             Assert.NotEqual(reference, key compiler variantIdentity triple ProjectionFixture.cohort)
+
+            let indexKey = SourceFreeDependencies.selectionIndexKey
+            Assert.Equal(indexKey compiler identity, indexKey compiler identity)
+            Assert.NotEqual(indexKey compiler identity, indexKey "compiler-b" identity)
+            Assert.NotEqual(indexKey compiler identity, indexKey compiler variantIdentity)
 
             let table = ImportFactsFixture.table ()
             let target = ImportFactsFixture.host ()
@@ -552,15 +574,19 @@ type ImportFactsTests() =
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``capacity zero and diagnostic verification bypass the import-facts role``() =
-        Assert.True((LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0)).Facts.IsNone)
+        let disabled = LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0)
+        Assert.True(disabled.Facts.IsNone)
+        Assert.True(disabled.Indexes.IsNone)
 
         let reuse = LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 2)
 
         if Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1" then
             Assert.True(reuse.Facts.IsNone)
+            Assert.True(reuse.Indexes.IsNone)
             Assert.True(reuse.Wires.IsNone)
         else
             Assert.True(reuse.Facts.IsSome)
+            Assert.True(reuse.Indexes.IsSome)
             Assert.True(reuse.Wires.IsSome)
 
     [<Fact; Trait("Category", "Native")>]
@@ -594,4 +620,6 @@ type ImportFactsTests() =
             let warm = build "warm"
             Assert.True(ImportFactsFixture.misses cold >= 1L)
             Assert.Equal(0L, ImportFactsFixture.misses warm)
-            Assert.True(ImportFactsFixture.hits warm >= 1L))
+            Assert.True(ImportFactsFixture.hits warm >= 1L)
+            Assert.True(ImportFactsFixture.indexMisses cold >= 1L)
+            Assert.Equal(0L, ImportFactsFixture.indexMisses warm))

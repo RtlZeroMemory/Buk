@@ -22,8 +22,9 @@
 // Executable reuse additionally requires an enabled attached store and exact physical policy;
 // NativeBuild prepares current consumer imports and retains ordinary lazy semantic inspection.
 // Its role `import-facts` retains the per-bundle import facts (SourceFreeCompilationHost.BundleImportFacts)
-// of exact admissions for later consumers in this process. Products and import facts are separate
-// tables of the one SingleFlightLru mechanism under the memo's capacity and bypass policy.
+// and selection indexes (SourceFreeDependencies.BundleSelectionIndex) of exact admissions for later
+// consumers in this process. Products, import facts and selection indexes are separate tables of the
+// one SingleFlightLru mechanism under the memo's capacity and bypass policy.
 namespace Buk.Compiler
 
 open System
@@ -72,6 +73,7 @@ module internal LibraryCompilationMemo =
               Lock: obj
               Products: SingleFlightLru.Table<LibraryArtifact>
               Facts: SingleFlightLru.Table<SourceFreeCompilationHost.BundleImportFacts>
+              Indexes: SingleFlightLru.Table<SourceFreeDependencies.BundleSelectionIndex>
               Admissions: ImportAdmission.Cache
               Wires: SourceFreeDependencies.WireMemo
               mutable Store: Lazy<LibraryArtifactStore.Configuration> option }
@@ -84,6 +86,7 @@ module internal LibraryCompilationMemo =
           Lock = obj ()
           Products = SingleFlightLru.create capacity
           Facts = SingleFlightLru.create capacity
+          Indexes = SingleFlightLru.create capacity
           Admissions = ImportAdmission.createCache capacity (int64 QueryLimits.defaults.MaxImportedBytes)
           Wires = SourceFreeDependencies.createWireMemo (int64 QueryLimits.defaults.MaxImportedBytes) 32768 1048576
           Store = None }
@@ -251,7 +254,8 @@ module internal LibraryCompilationMemo =
             SourceFreeCompilationHost.noImportReuse
         else
             { Wires = Some memo.Wires
-              Facts = Some memo.Facts }
+              Facts = Some memo.Facts
+              Indexes = Some memo.Indexes }
 
     // Compiles under a work capture and publishes the verified product to the store, if any.
     // A publication failure is recorded and never fails the build that produced the product.
