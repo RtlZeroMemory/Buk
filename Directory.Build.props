@@ -8,10 +8,11 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarnOn>$(WarnOn);1182</WarnOn>
     <Deterministic>true</Deterministic>
-    <!-- Compiler build identity is a function of the compiler sources only (decision HS5): the
-         assemblies do not embed the source revision, so grants, receipts and host/store keys
-         survive commits that change no compiler source. -->
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Compiler build identity is a function of the compiler sources (and checkout path) only
+         (decision HS5): the build queries no source control, so the assemblies embed neither the
+         revision (informational version) nor SourceLink (PDB checksum), and grants (MVIDs),
+         receipts and image-keyed caches survive commits that change no compiler source. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <!-- Authority grants bind the compiler assemblies' MVIDs, so an S3 rebuild must reproduce
          the build the grants were issued against byte for byte (decision HS3). F# parallel
          compilation makes the MVIDs differ between rebuilds. In SDK 10.0.303,
