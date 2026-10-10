@@ -507,16 +507,27 @@ type RequestInputTests() =
         Assert.False(ChildProcess.textFileBusy false (IOException "busy"))
         Assert.Equal(8, ChildProcess.StartAttempts)
 
-        // A non-retryable failure propagates from the first attempt, without a retry delay.
-        let missing = Path.Combine(Helpers.testArtifactRoot "start-missing", "absent")
-        let clock = Stopwatch.StartNew()
+        // Attempts counted through an injected launch: a persistent ETXTBSY is tried exactly
+        // StartAttempts times and then propagates; any other failure, or Windows, once.
+        let attempts windows (failure: exn) =
+            let mutable count = 0
 
-        Assert.Throws<Win32Exception>(fun () ->
-            ChildProcess.start Threading.CancellationToken.None (ProcessStartInfo(missing, UseShellExecute = false))
-            |> ignore)
-        |> ignore
+            let launch (_: ProcessStartInfo) : Process =
+                count <- count + 1
+                raise failure
 
-        Assert.True(clock.Elapsed < ChildProcess.StartRetryDelay * 4.0, string clock.Elapsed)
+            let raised =
+                Assert.ThrowsAny<exn>(fun () ->
+                    ChildProcess.startWith windows launch Threading.CancellationToken.None (ProcessStartInfo "absent")
+                    |> ignore)
+
+            Assert.Same(failure, raised)
+            count
+
+        Assert.Equal(ChildProcess.StartAttempts, attempts false (Win32Exception ChildProcess.TextFileBusy))
+        Assert.Equal(1, attempts true (Win32Exception ChildProcess.TextFileBusy))
+        Assert.Equal(1, attempts false (Win32Exception 2))
+        Assert.Equal(1, attempts false (IOException "busy"))
 
     // The Linux regression: an executable with a live writer fails to start with ETXTBSY (as a
     // just-written output does while a concurrently forked child still holds its descriptor);

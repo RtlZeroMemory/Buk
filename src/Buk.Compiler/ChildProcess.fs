@@ -62,11 +62,15 @@ module internal ChildProcess =
                      ||| UnixFileMode.OtherExecute))
                <> UnixFileMode.None
 
+    // The request's PATH entries without quotes. An empty element is skipped: POSIX reads it
+    // as the current directory, which neither search here consults through PATH.
+    let private pathEntries (request: BuildRequest) =
+        BuildRequest.searchPath request
+        |> List.map _.Trim('"')
+        |> List.filter (String.IsNullOrEmpty >> not)
+
     let private candidates (request: BuildRequest) (name: string) =
-        let entries =
-            BuildRequest.searchPath request
-            |> List.map _.Trim('"')
-            |> List.filter (String.IsNullOrEmpty >> not)
+        let entries = pathEntries request
 
         if OperatingSystem.IsWindows() then
             let windows = Environment.GetFolderPath Environment.SpecialFolder.Windows
@@ -107,11 +111,10 @@ module internal ChildProcess =
                     None)
 
     /// The first executable `name` in the request's PATH alone, as `which` finds it (no image or
-    /// working directory step); a relative entry resolves against the request directory.
+    /// working directory step); a relative entry resolves against the request directory and an
+    /// empty element is skipped (`which` would read it as the current directory).
     let searchPathFor (request: BuildRequest) (name: string) =
-        BuildRequest.searchPath request
-        |> List.map _.Trim('"')
-        |> List.filter (String.IsNullOrEmpty >> not)
+        pathEntries request
         |> List.tryPick (fun directory ->
             try
                 let path = Path.GetFullPath(Path.Combine(directory, name), request.WorkingDirectory)
@@ -145,14 +148,18 @@ module internal ChildProcess =
         | :? Win32Exception as error -> not windows && error.NativeErrorCode = TextFileBusy
         | _ -> false
 
-    /// Process.Start with the bounded ETXTBSY retry; the one spawn owner for tests too.
-    let start (cancellation: CancellationToken) (info: ProcessStartInfo) =
-        let windows = OperatingSystem.IsWindows()
-
+    /// The bounded ETXTBSY retry around `launch` (Process.Start in `start`; a test counts
+    /// attempts through its own). `windows` selects the platform's error meaning.
+    let startWith
+        (windows: bool)
+        (launch: ProcessStartInfo -> Process)
+        (cancellation: CancellationToken)
+        (info: ProcessStartInfo)
+        =
         let rec attempt number (delay: TimeSpan) =
             let started =
                 try
-                    Ok(Process.Start info)
+                    Ok(launch info)
                 with failure when number < StartAttempts && textFileBusy windows failure ->
                     Error()
 
@@ -169,6 +176,10 @@ module internal ChildProcess =
                          StartRetryDelayCap)
 
         attempt 1 StartRetryDelay
+
+    /// Process.Start with the bounded ETXTBSY retry; the one spawn owner for tests too.
+    let start (cancellation: CancellationToken) (info: ProcessStartInfo) =
+        startWith (OperatingSystem.IsWindows()) Process.Start cancellation info
 
     /// Runs `info` for `request` with an empty standard input and both output streams
     /// redirected, and returns after the child exits and both pipes reach end of stream. A

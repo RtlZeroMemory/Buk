@@ -322,13 +322,20 @@ function Assert-ScenarioWork([string] $Id, [string] $Scenario, $Phases, [string]
     }
 }
 
-# Every edit row applies an edit no earlier round applied: per program, tool and edit
+# Every edit row applies an edit its host has not seen: per program, tool and edit
 # scenario, the samples' edit identities (Set-ProgramSource) are pairwise distinct over
-# all rounds, the -ViaHost warm-up included (PERF-VERIFY-001 T3.16).
+# all rounds, the -ViaHost warm-up included, and per tool (one compiler, one host) no
+# identity belongs to two programs, so one program's edit never serves another's in
+# the same or a later round (PERF-VERIFY-001 T3.16). The run checks the frozen recipes
+# up front (New-RecipeEdit) and the measured samples again at the end.
 function Assert-DistinctEdits($Samples) {
     $edits = @($Samples | Where-Object { $_.Contains('editIdentity') -and $null -ne $_.editIdentity })
     foreach ($group in $edits | Group-Object { "$($_.program)|$($_.tool)|$($_.scenario)" }) {
         if (@($group.Group | ForEach-Object { $_.editIdentity } | Sort-Object -Unique -CaseSensitive).Count -ne $group.Count) { throw "$($group.Name.Replace('|', ' ')) repeats an edit across rounds" }
+    }
+    foreach ($group in $edits | Group-Object { "$($_.tool)|$($_.editIdentity)" }) {
+        $owners = @($group.Group | ForEach-Object { $_.program } | Sort-Object -Unique -CaseSensitive)
+        if ($owners.Count -gt 1) { throw "$($group.Group[0].tool) repeats an edit across programs: $($owners -join ', ')" }
     }
 }
 
@@ -486,9 +493,15 @@ function Get-EditTag([int] $Round, [int] $Width) {
 # adds a round constant that cancels (`+ K - K`), so the edited body itself differs per
 # round while Kernel's interface and the program's behavior stay unchanged. Public
 # edits: Rift renames a Std.IO export it calls (its consumers are rewritten too); bsum
-# and Weave append a new Std.Kernel export, which changes Kernel's public interface
-# without touching the program's own source. `word` is the text the private edit
-# prints in place of the original (`bytes`, `equal`, the separator space).
+# and Weave append a new Std.Kernel export (Get-PublicProbeName: distinct per program
+# and round, since both edit the run's one Kernel copy under one host), which changes
+# Kernel's public interface without touching the program's own source. `word` is the
+# text the private edit prints in place of the original (`bytes`, `equal`, the
+# separator space).
+function Get-PublicProbeName([string] $Program, [int] $Round) {
+    return 'PerfPublicProbe' + $Program.Substring(0, 1).ToUpperInvariant() + $Program.Substring(1) + (Get-EditTag $Round 4).ToUpperInvariant()
+}
+
 function Get-DogfoodEdit($Program, [int] $Round) {
     $private = [ordered]@{}
     $public = [ordered]@{}
@@ -521,7 +534,7 @@ function Get-DogfoodEdit($Program, [int] $Round) {
         if ($public.Count -lt 2) { throw "$($Program.name) public edit did not update a consumer" }
     }
     elseif ($Program.name -cne 'std') {
-        $public[$Program.kernelFormat] = $base[$Program.kernelFormat] + "`nexport func PerfPublicProbe$((Get-EditTag $Round 4).ToUpperInvariant())(): i32 { return 0; }`n"
+        $public[$Program.kernelFormat] = $base[$Program.kernelFormat] + "`nexport func $(Get-PublicProbeName $Program.name $Round)(): i32 { return 0; }`n"
     }
     return [pscustomobject]@{ private = $private; public = $public; word = $word }
 }
@@ -745,6 +758,7 @@ function Assert-InputHashes($Expected, $Actual, [string] $Context) {
 
 function Freeze-ProgramInputs($Program) {
     $hashes = [ordered]@{}
+    $recipes = [Collections.Generic.List[object]]::new()
     Set-ProgramSource $Program
     $hashes['base'] = Get-ProgramInputHashes $Program
     foreach ($round in Get-RunRounds) {
@@ -753,16 +767,25 @@ function Freeze-ProgramInputs($Program) {
                 if ($state -ceq 'public' -and -not $Program.publicFiles[$round].Count) { continue }
                 Set-ProgramSource $Program -State $state -Round $round
                 $hashes[(Get-FixtureKey $Program)] = Get-ProgramInputHashes $Program
+                $recipes.Add((New-RecipeEdit $Program))
             }
         }
         else {
             Set-ProgramSource $Program -Edited -Round $round
             $hashes[(Get-FixtureKey $Program)] = Get-ProgramInputHashes $Program
+            $recipes.Add((New-RecipeEdit $Program))
         }
     }
     Set-ProgramSource $Program
     $Program | Add-Member -NotePropertyName frozenInputs -NotePropertyValue $hashes
+    $Program | Add-Member -NotePropertyName recipeEdits -NotePropertyValue @($recipes)
     Write-ScaleJson (Join-Path $runDirectory "inputs-$($Program.name).json") $hashes
+}
+
+# The applied edit of a program's current state as an Assert-DistinctEdits record. Edit
+# identities do not depend on the compiler, so one pseudo-tool stands for every host.
+function New-RecipeEdit($Program) {
+    return [ordered]@{ program = $Program.name; tool = 'recipe'; scenario = $Program.state; round = $Program.round; editIdentity = $Program.editIdentity }
 }
 
 function Remove-ScaleScratch([string] $Path) {
@@ -1514,8 +1537,15 @@ function Invoke-SelfTest {
             # edit changes its files and differs from every other round's, and so does the
             # word the private edit prints.
             $rounds = @(0, 1, 2, 20)
+            $recipes = [Collections.Generic.List[object]]::new()
             foreach ($name in @('bsum', 'rift', 'weave', 'std')) {
                 $program = New-DogfoodProgram $name $rounds
+                foreach ($round in $rounds) {
+                    foreach ($kind in @('private', 'public')) {
+                        $changes = ($program."$($kind)Files")[$round]
+                        if ($changes.Count) { $recipes.Add([ordered]@{ program = $name; tool = 'recipe'; scenario = $kind; round = $round; editIdentity = Get-EditIdentity $changes }) }
+                    }
+                }
                 foreach ($kind in @('privateFiles', 'publicFiles')) {
                     $identities = @(foreach ($round in $rounds) {
                         $changes = ($program.$kind)[$round]
@@ -1537,6 +1567,8 @@ function Invoke-SelfTest {
                 Set-ProgramSource $program
                 if ((Get-FixtureKey $program) -cne 'base' -or @($program.baseFiles.Keys | Where-Object { [IO.File]::ReadAllText($_) -cne $program.baseFiles[$_] }).Count) { throw "$name base was not restored" }
             }
+            # One host serves every program of a run: no two programs share an edit.
+            Assert-DistinctEdits $recipes
             # The generated program: one edit variant per round, each with its own output.
             $generated = Join-Path $runDirectory 'generated'
             $null = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $root 'tools/generate-scale.ps1') -Lines 1000 -Language buk -Seed 1 -Edits 4 -StdRoot (Join-Path $runDirectory 'programs/lib') -OutputDirectory $generated
@@ -1614,7 +1646,19 @@ function Test-HostEditRoute {
     $refused = $false
     try { Assert-DistinctEdits $edits } catch { $refused = $_.Exception.Message -like '*repeats an edit across rounds' }
     if (-not $refused) { throw 'a repeated edit was accepted' }
-    Write-Host 'PASS scale host edits: per-round distinct edits, premise table, memory hits only for warm-process rows, work-less edits refused'
+    # bsum and Weave edit the run's one Kernel copy: their public probes differ per
+    # program and round, and an edit shared by two programs on one host is refused.
+    $probes = @(0..20 | ForEach-Object { $round = $_; foreach ($name in @('bsum', 'rift', 'weave')) { Get-PublicProbeName $name $round } })
+    if (@($probes | Sort-Object -Unique -CaseSensitive).Count -ne 63 -or @($probes | Where-Object { $_ -cnotmatch '^PerfPublicProbe[A-Z][a-z]+[A-Z]{4}$' }).Count) { throw "public probes repeat across programs or rounds: $($probes -join ',')" }
+    $shared = @(
+        [ordered]@{ program = 'bsum'; tool = 'bukc-candidate'; scenario = 'public-dependent'; round = 1; editIdentity = 'k' },
+        [ordered]@{ program = 'weave'; tool = 'bukc-baseline'; scenario = 'public-dependent'; round = 1; editIdentity = 'k' })
+    Assert-DistinctEdits $shared
+    $shared += [ordered]@{ program = 'weave'; tool = 'bukc-candidate'; scenario = 'public-dependent'; round = 1; editIdentity = 'k' }
+    $refused = $false
+    try { Assert-DistinctEdits $shared } catch { $refused = $_.Exception.Message -like '*repeats an edit across programs: bsum, weave' }
+    if (-not $refused) { throw 'an edit shared by two programs on one host was accepted' }
+    Write-Host 'PASS scale host edits: per-round and per-program distinct edits, premise table, memory hits only for warm-process rows, work-less edits refused'
 }
 
 # Routes (ruling R10): a client image runs the gate rows through `bukc`, adds the
@@ -1767,6 +1811,8 @@ try {
     $pathologies = @(if ('pathology' -cin $Workloads) { New-PathologyPrograms })
     if (-not $programs.Count -and -not $pathologies.Count) { throw 'no programs selected' }
     foreach ($program in $programs) { Freeze-ProgramInputs $program }
+    # Before any timed work: a recipe repeat would otherwise fail the run only at its end.
+    Assert-DistinctEdits @($programs | ForEach-Object { $_.recipeEdits })
     $toolchain = [ordered]@{
         bukc = $Bukc
         bukcSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $Bukc).Hash.ToLowerInvariant()
