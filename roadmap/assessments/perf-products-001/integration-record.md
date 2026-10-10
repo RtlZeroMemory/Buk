@@ -27,6 +27,7 @@ lives in the [member matrices](members/).
 | 2 | IMPORTS (T2.1 narrowed) | `72ed5579` (tree `cffb2c65`) | `2cd03f05` | `status/compiler-architecture.json` (union); `LibraryCompilationMemo.fs`, `NativeBuild.fs`, `PackageCompilation.fs`, `SourceFreeCompilation.fs`, `Buk.Tests.fsproj`, `CapsuleDispatchTests.fs`, `test-affinity.json` auto-merged | 662/663 (one racy LINK test), see [IMPORTS merge](#2-imports) |
 | 3 | KEYS (T2.3, T2.4, R43) | `52fce9c5` (tree `b1d12654`) | `ba9d9155` | `LibraryCompilationMemo.fs`, `ProjectionBundle.fs`, `incremental-compilation.md`, `test-affinity.json`, `Buk.Tests.fsproj`; interaction fixes `a5be780c` (R48), `79749fe7` | 838/838 after the interaction fixes; corpus 4,745/4,745, see [KEYS merge](#3-keys) |
 | 4 | HOST (T2.7(a), T2.7(b)) | `3f313da5` (tree `8aeb6be2`) | `f7e793ce` | `LibraryCompilationMemo.fs`, `NativeBuild.fs`, `PackageCompilation.fs`, `Program.fs`, `ImportAdmissionTests.fs`, `incremental-compilation.md`, `compiler-architecture.json`; request routing of the other members' code in the merge; interaction fix `55043cde` | 1,326/1,326; corpus 4,746/4,746, see [HOST merge](#4-host) |
+| 5 | CLIENT (T2.7(c)(d), T2.8, T2.9, HS6) | `33923e6a` (tree `a3e67442`) | `773a8a28` | `test-affinity.json` (union), `tools/buk.ps1` (scale help) | 1,411/1,411, see [CLIENT merge](#5-client) |
 
 ## 1. LINK
 
@@ -206,3 +207,34 @@ lives in the [member matrices](members/).
   inspection after its files change", run 3× at `55043cde`: 1/1 each.
 - Corpus at `55043cde`: `Category=Corpus` 4,746/4,746 passed (TRX
   `.buk/test-results/f710f8d7057e4b9da88ae81de2d0cbb0`).
+
+## 5. CLIENT
+
+- Merge `773a8a28` = `0ab49898` + `33923e6a` (tree `6c81ac45`).
+- Conflicts:
+  - `development/test-affinity.json`: union of HOST's `RequestInputTests` →
+    `Category=RequestInputs` and `CompileHostTests` → `Category=CompileHost`
+    rules with CLIENT's `CompilerClientTests` → `Slice=client` rule.
+  - `tools/buk.ps1`: the `scale` help line takes CLIENT's route text
+    (one-shot client with `BUK_HOST=0`, `-ViaHost`) and keeps KEYS'
+    prepared-Std wording.
+- Auto-merged at their owners: `tools/compile-scale.ps1` (KEYS' prepared
+  scenario, `Publish-PreparedStd`, calls the image client through CLIENT's
+  one-shot route, which the run's `BUK_HOST=0` covers; LINK's
+  `Remove-ExecutableEntries` already lists `package-v4`), `tools/buk.ps1`
+  (`grants` runs `prepare` through `Invoke-BukCompiler` on the renamed image),
+  `Buk.Compiler.fsproj` (`AssemblyName` `bukc-host` beside HOST's
+  `Compile` lines), decision log (HS6 and SGC1 rows beside LK1b and ECUT1),
+  `TestHelpers.compilerPath` (`bukc-host`). No textual or semantic conflict
+  in the compiler: the client references no Buk assembly.
+- Build on the merge: full Release rebuild 84.8 s; `build -UserCompiler`
+  published the NativeAOT client (5.3 s) and the R2R image (11 assemblies,
+  8.7 s). `grants` passed (one pass; prepare: 20 lib packages in 11.4 s).
+  `harness-test` passed, and `harness-test -WithCompiler` passed (scale
+  workloads: the generated 1k program builds and exits 42).
+- Selection: `Slice=client`, every class that spawns the image
+  (`CompilerCliTests`, `NativeExecutionTests`, `CapsuleDispatchTests`,
+  `OptimizationTests`, `BorrowMatrixToolTests`, `CompileHost`, `LinkReceipt`,
+  `PreparedStd`, `LibraryArtifactCache`, `NumericPolicy`) and the HOST, LINK,
+  KEYS and IMPORTS selections of the HOST merge: 1,411/1,411 passed (TRX
+  `.buk/test-results/b36cfde71035435ab8e06ed438944ceb`).
