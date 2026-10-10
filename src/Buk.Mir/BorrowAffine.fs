@@ -14,8 +14,15 @@ module internal BorrowAffine =
     open MirFacts
     open BorrowModel
 
+    // The scope's resolution serves the blocks it was built over; other blocks get their own.
     let internal affineValueFor blocks (scope: AffineScope) visiting value =
-        BorrowPlaces.affineValueFor blocks scope.Initializers scope.Ineligible.Contains visiting value
+        let resolution =
+            if obj.ReferenceEquals(blocks, scope.Resolution.Blocks) then
+                scope.Resolution
+            else
+                BorrowPlaces.affineResolution blocks scope.Initializers scope.Ineligible.Contains
+
+        BorrowPlaces.affineValueWith resolution visiting value
 
 
     let rec private passedLocalRoot (value: MirValue) =
@@ -312,9 +319,12 @@ module internal BorrowAffine =
         // local can expose another's leaf, so the filter runs to a fixed point.
         let rec settle (initializers: Map<LocalId, PointId * MirValue>) =
             let scope =
-                { Initializers = initializers |> Map.map (fun _ -> snd)
+                let initializers = initializers |> Map.map (fun _ -> snd)
+
+                { Initializers = initializers
                   Ineligible = ineligible
-                  Stores = storePoints }
+                  Stores = storePoints
+                  Resolution = BorrowPlaces.affineResolution blocks initializers ineligible.Contains }
 
             let stale =
                 initializers

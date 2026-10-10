@@ -1566,6 +1566,76 @@ type BorrowRelationTests() =
 
         Assert.Equal(None, directBacking |> Option.bind (fun usage -> usage.Classification.Loan))
 
+    // A chain of single-store locals (`let v{i} = v{i-1} + 1;`) resolves without one
+    // stack frame per local (R15: 4,000 statements overflowed the CLI's stack), keeps
+    // the values the recursive walk gives, and a cycle still cuts at the load in progress.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``affine evaluation resolves long initializer chains without recursion per local``() =
+        let indexType = TypeId.create 7
+        let local index = LocalId.create index
+
+        let load index : MirValue =
+            { Kind = MirLoadLocal(local index)
+              Type = indexType }
+
+        let constant value : MirValue =
+            { Kind = MirUnsignedConstant value
+              Type = indexType }
+
+        let sum left right : MirValue =
+            { Kind = MirBinary(left, MirAdd, right)
+              Type = indexType }
+
+        let length = 100000
+
+        let chain step =
+            [ 0, constant 0UL ]
+            @ [ for index in 1..length -> index, sum (load (index - 1)) step ]
+            |> List.map (fun (index, value) -> local index, value)
+            |> Map.ofList
+
+        let evaluate initializers ineligible visiting value =
+            BorrowPlaces.affineValueWith
+                (BorrowPlaces.affineResolution Map.empty initializers ineligible)
+                visiting
+                value
+
+        let counted = chain (constant 1UL)
+        Assert.Equal(Some(AffineConstant(uint64 length)), evaluate counted (fun _ -> false) Set.empty (load length))
+        // A non-affine step (an i32 constant) still walks the chain and names the local.
+        let opaque =
+            chain
+                { Kind = MirInt32Constant 1
+                  Type = indexType }
+
+        Assert.Equal(Some(AffineLocal(local length)), evaluate opaque (fun _ -> false) Set.empty (load length))
+        // An ineligible link stops the chain there.
+        Assert.Equal(
+            Some(AffineLocalPlusConstant(local 11, 4L)),
+            evaluate counted (fun candidate -> candidate = local 10) Set.empty (load 15)
+        )
+
+        // Shared resolution: a later query reads the resolved chain, and a load in progress
+        // of the caller (the settle walk's own local) still cuts.
+        let resolution = BorrowPlaces.affineResolution Map.empty counted (fun _ -> false)
+        Assert.Equal(Some(AffineConstant 7UL), BorrowPlaces.affineValueWith resolution Set.empty (load 7))
+
+        Assert.Equal(
+            Some(AffineConstant(uint64 length)),
+            BorrowPlaces.affineValueWith resolution (Set.singleton (local (length + 1))) (load length)
+        )
+
+        // A cycle (a = b + 1, b = a + 1, c = a + 2) keeps the recursive cut.
+        let cyclic =
+            Map.ofList
+                [ local 1, sum (load 2) (constant 1UL)
+                  local 2, sum (load 1) (constant 1UL)
+                  local 3, sum (load 1) (constant 2UL) ]
+
+        Assert.Equal(Some(AffineLocalPlusConstant(local 2, 1L)), evaluate cyclic (fun _ -> false) Set.empty (load 1))
+        Assert.Equal(Some(AffineLocalPlusConstant(local 2, 3L)), evaluate cyclic (fun _ -> false) Set.empty (load 3))
+        Assert.Equal(Some(AffineLocal(local 2)), evaluate cyclic (fun _ -> false) (Set.singleton (local 1)) (load 2))
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``unknown fixed-array read records a whole-array read fact``() =
         let root = LocalId.create 31
@@ -1613,7 +1683,8 @@ type BorrowRelationTests() =
         let affine: BorrowModel.AffineScope =
             { Initializers = Map.empty
               Ineligible = Set.empty
-              Stores = Map.empty }
+              Stores = Map.empty
+              Resolution = BorrowPlaces.affineResolution Map.empty Map.empty (fun _ -> false) }
 
         Assert.True(
             BorrowAffine.affineValueFor Map.empty affine Set.empty indexValue
@@ -5124,7 +5195,8 @@ export func Main(): i32 {{
         let affine: BorrowModel.AffineScope =
             { Initializers = Map.empty
               Ineligible = Set.empty
-              Stores = Map.empty }
+              Stores = Map.empty
+              Resolution = BorrowPlaces.affineResolution Map.empty Map.empty (fun _ -> false) }
 
         let origins: BorrowModel.BorrowOriginFacts =
             { Boundary = boundary

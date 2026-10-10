@@ -653,15 +653,11 @@ module internal MirRelationInference =
                 | _ -> None)
             |> Map.ofList
 
+        let resolution =
+            BorrowPlaces.affineResolution blocks constantInitializers (fun local -> not (immutable.Contains local))
+
         fun value ->
-            match
-                BorrowPlaces.affineValueFor
-                    blocks
-                    constantInitializers
-                    (fun local -> not (immutable.Contains local))
-                    Set.empty
-                    value
-            with
+            match BorrowPlaces.affineValueWith resolution Set.empty value with
             | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue -> Some(IndexProjection(int index))
             | _ -> None
 

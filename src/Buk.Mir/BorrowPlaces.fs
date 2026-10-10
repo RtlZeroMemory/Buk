@@ -25,40 +25,21 @@ module internal BorrowPlaces =
 
     open MirFacts
 
-    // Pure affine expression evaluation is shared by loan projection and boundary
-    // inference. Its caller owns which initializer locals are eligible there.
-    let rec internal affineValueFor blocks initializers ineligible visiting (value: MirValue) =
+    // The one step of affine evaluation a value takes: a constant, a load, a sum, or no
+    // affine index at all (every other form, which an unknown index covers fail-closed).
+    type private AffineForm =
+        | ConstantForm of uint64
+        | LoadForm of LocalId
+        | SumForm of MirValue * MirValue
+        | OpaqueForm
+
+    let private affineForm blocks (value: MirValue) =
         let value = checkedPredecessorValue blocks value |> Option.defaultValue value
 
         match value.Kind with
-        | MirUnsignedConstant value -> Some(AffineConstant value)
-        | MirLoadLocal local when not (Set.contains local visiting) && not (ineligible local) ->
-            Map.tryFind local initializers
-            |> Option.bind (affineValueFor blocks initializers ineligible (Set.add local visiting))
-            |> Option.orElse (Some(AffineLocal local))
-        | MirBinary(left, MirAdd, right) ->
-            match
-                affineValueFor blocks initializers ineligible visiting left,
-                affineValueFor blocks initializers ineligible visiting right
-            with
-            | Some(AffineLocal local), Some(AffineConstant offset)
-            | Some(AffineConstant offset), Some(AffineLocal local) when offset <= uint64 System.Int64.MaxValue ->
-                Some(AffineLocalPlusConstant(local, int64 offset))
-            | Some(AffineLocalPlusConstant(local, current)), Some(AffineConstant offset)
-            | Some(AffineConstant offset), Some(AffineLocalPlusConstant(local, current)) when
-                offset <= uint64 System.Int64.MaxValue
-                && current <= System.Int64.MaxValue - int64 offset
-                ->
-                Some(AffineLocalPlusConstant(local, current + int64 offset))
-            // A local whose initializer is a constant resolves to that constant, so
-            // `a[i + 1]` beside `a[i]` folds to two constants (rr26); a sum that would
-            // wrap names no place and stays unknown.
-            | Some(AffineConstant left), Some(AffineConstant right) when left <= System.UInt64.MaxValue - right ->
-                Some(AffineConstant(left + right))
-            | _ -> None
-        // Every other form, an ineligible or cyclic load included, is no affine index:
-        // an unknown index covers the full range (elementProjection), so it fails closed.
-        | MirLoadLocal _
+        | MirUnsignedConstant value -> ConstantForm value
+        | MirLoadLocal local -> LoadForm local
+        | MirBinary(left, MirAdd, right) -> SumForm(left, right)
         | MirBinary _
         | MirConstantParameter _
         | MirScalarConstantRecipe _
@@ -93,7 +74,122 @@ module internal BorrowPlaces =
         | MirInvokeSuccess _
         | MirInvokeFailure _
         | MirAwait _
-        | MirScratchAllocator _ -> None
+        | MirScratchAllocator _ -> OpaqueForm
+
+    let private affineSum left right =
+        match left, right with
+        | Some(AffineLocal local), Some(AffineConstant offset)
+        | Some(AffineConstant offset), Some(AffineLocal local) when offset <= uint64 System.Int64.MaxValue ->
+            Some(AffineLocalPlusConstant(local, int64 offset))
+        | Some(AffineLocalPlusConstant(local, current)), Some(AffineConstant offset)
+        | Some(AffineConstant offset), Some(AffineLocalPlusConstant(local, current)) when
+            offset <= uint64 System.Int64.MaxValue
+            && current <= System.Int64.MaxValue - int64 offset
+            ->
+            Some(AffineLocalPlusConstant(local, current + int64 offset))
+        // A local whose initializer is a constant resolves to that constant, so
+        // `a[i + 1]` beside `a[i]` folds to two constants (rr26); a sum that would
+        // wrap names no place and stays unknown.
+        | Some(AffineConstant left), Some(AffineConstant right) when left <= System.UInt64.MaxValue - right ->
+            Some(AffineConstant(left + right))
+        | _ -> None
+
+    // One body's affine evaluation: its blocks, the initializer each eligible local is
+    // read through, and the resolved value of each such local's initializer.
+    type internal AffineResolution =
+        { Blocks: Map<BlockId, MirBlock>
+          Initializers: Map<LocalId, MirValue>
+          Ineligible: LocalId -> bool
+          Resolved: Dictionary<LocalId, AffineValue option> }
+
+    let internal affineResolution blocks initializers ineligible =
+        { Blocks = blocks
+          Initializers = initializers
+          Ineligible = ineligible
+          Resolved = Dictionary() }
+
+    // A value under the loads in progress (`visiting`): a load of an eligible local
+    // not in progress reads its initializer's value, or names the local itself; an
+    // ineligible or cyclic load is no affine index.
+    let rec private evaluateWith resolution resolve visiting (value: MirValue) =
+        match affineForm resolution.Blocks value with
+        | ConstantForm value -> Some(AffineConstant value)
+        | LoadForm local when not (Set.contains local visiting) && not (resolution.Ineligible local) ->
+            resolve visiting local |> Option.orElse (Some(AffineLocal local))
+        | SumForm(left, right) ->
+            affineSum (evaluateWith resolution resolve visiting left) (evaluateWith resolution resolve visiting right)
+        | LoadForm _
+        | OpaqueForm -> None
+
+    // The eligible locals a value loads, as evaluateWith reaches them.
+    let rec private affineLoads resolution (value: MirValue) =
+        match affineForm resolution.Blocks value with
+        | LoadForm local when not (resolution.Ineligible local) -> [ local ]
+        | SumForm(left, right) -> affineLoads resolution left @ affineLoads resolution right
+        | LoadForm _
+        | ConstantForm _
+        | OpaqueForm -> []
+
+    // The value a local's initializer reads with the local in progress, by recursion.
+    let rec private resolveDirect resolution visiting local =
+        Map.tryFind local resolution.Initializers
+        |> Option.bind (evaluateWith resolution (resolveDirect resolution) (Set.add local visiting))
+
+    // Resolves `root` and every local its initializer reads, deepest first, with an
+    // explicit stack. A local resolved without meeting a load in progress (none of the
+    // locals it reads lies on a cycle or among the caller's) has one value whatever the
+    // caller has in progress, so it is kept. A cycle leaves the root unresolved.
+    let private resolveChain resolution visiting root =
+        let active = HashSet<LocalId>()
+        let pending = Stack<LocalId * LocalId list>()
+        let mutable acyclic = true
+
+        let enter local =
+            active.Add local |> ignore
+
+            let loads =
+                Map.tryFind local resolution.Initializers
+                |> Option.map (affineLoads resolution)
+                |> Option.defaultValue []
+
+            pending.Push(local, loads)
+
+        let resolved _ local = resolution.Resolved[local]
+
+        enter root
+
+        while acyclic && pending.Count > 0 do
+            match pending.Pop() with
+            | local, next :: rest ->
+                pending.Push(local, rest)
+
+                if resolution.Resolved.ContainsKey next then
+                    ()
+                elif active.Contains next || Set.contains next visiting then
+                    acyclic <- false
+                else
+                    enter next
+            | local, [] ->
+                resolution.Resolved[local] <-
+                    Map.tryFind local resolution.Initializers
+                    |> Option.bind (evaluateWith resolution resolved Set.empty)
+
+                active.Remove local |> ignore
+
+    // Pure affine expression evaluation is shared by loan projection and boundary
+    // inference. Its caller owns which initializer locals are eligible there. Chains of
+    // single-store locals resolve once per body and without recursion per local; a
+    // local on a cycle keeps the recursive walk, whose loads in progress cut it.
+    let internal affineValueWith resolution visiting (value: MirValue) =
+        let resolve visiting local =
+            if not (resolution.Resolved.ContainsKey local) then
+                resolveChain resolution visiting local
+
+            match resolution.Resolved.TryGetValue local with
+            | true, value -> value
+            | _ -> resolveDirect resolution visiting local
+
+        evaluateWith resolution resolve visiting value
 
     let internal startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
         prefix.Length <= value.Length && List.take prefix.Length value = prefix

@@ -210,7 +210,9 @@ module internal BorrowModel =
           Ineligible: Set<LocalId>
           // The points that store each local (whole or field stores): an eligible
           // local's only changes.
-          Stores: Map<LocalId, PointId list> }
+          Stores: Map<LocalId, PointId list>
+          // The body's affine evaluation over these initializers (BorrowPlaces).
+          Resolution: BorrowPlaces.AffineResolution }
 
     type BorrowStoreGraph =
         { FunctionBody: MirFunction
