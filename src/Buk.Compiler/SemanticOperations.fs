@@ -42,7 +42,7 @@ module internal SemanticOperations =
             match findLinker request with
             | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
             | Some linker ->
-                Loader.load manifestPath target "release" (toolchainIdentity linker)
+                Loader.load (BuildRequest.resolvePath request manifestPath) target "release" (toolchainIdentity linker)
                 |> Result.mapError projectFailure
                 |> Result.bind (
                     FfiBindgen.grantResolvedAuthorityFor request (Set.ofList packages)

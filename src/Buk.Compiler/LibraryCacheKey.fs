@@ -334,21 +334,33 @@ module internal LibraryCacheKey =
     let obtain request =
         directory request |> Result.bind obtainIn
 
-    /// What the key file in `directory` holds now: SHA-256 (hex) of its stored bytes, "absent" or
-    /// "unreadable". A long-lived process (the compile host) remembers a store under the digest
-    /// its key was read from (CacheKey.FileDigest) and selects it only while this equals that,
-    /// so a key another process rotated or replaced selects a new store (ruling R46).
+    /// What the key file in `directory` holds now: SHA-256 (hex) of its stored bytes, "absent",
+    /// "unreadable", or on Linux "policy:<reason>" when the directory or file fails the user-only
+    /// policy a fresh process checks. A long-lived process (the compile host) remembers a store
+    /// under the digest its key was read from (CacheKey.FileDigest) and selects it only while this
+    /// equals that, so a key another process rotated, replaced or exposed selects the store a
+    /// one-shot process would (ruling R46, R51).
     let fileIdentity directory =
         let path = Path.Combine(directory, keyFileName)
 
-        try
-            if File.Exists path then
-                digest (readKeyFile path)
+        let policy =
+            if OperatingSystem.IsLinux() then
+                checkUnix true directory
+                |> Result.bind (fun () -> if File.Exists path then checkUnix false path else Ok())
             else
-                "absent"
-        with
-        | :? IOException
-        | :? UnauthorizedAccessException -> "unreadable"
+                Ok()
+
+        match policy with
+        | Error problem -> "policy:" + problem.Reason
+        | Ok() ->
+            try
+                if File.Exists path then
+                    digest (readKeyFile path)
+                else
+                    "absent"
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> "unreadable"
 
     /// Deletes the key in directory, if any. The next build generates a new key.
     let rotateIn directory =

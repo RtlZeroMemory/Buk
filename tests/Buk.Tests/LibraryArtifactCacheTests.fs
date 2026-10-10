@@ -1178,6 +1178,32 @@ type LibraryArtifactCacheTests() =
         | Error problem -> Assert.Contains("chmod 600 '/k'", problem.Message)
         | Ok() -> failwith "a world-readable key was accepted"
 
+    // A remembered store follows the key file's identity, including (Linux) the user-only policy a
+    // fresh process checks: an exposed key file selects no remembered store (R51).
+    [<Fact>]
+    member _.``the key file identity follows its content and its permission policy``() =
+        let directory = Path.Combine(Helpers.testArtifactRoot "key-identity", "keys")
+
+        Assert.True(
+            LibraryCacheKey.fileIdentity directory
+            |> fun value -> value = "absent" || value.StartsWith "policy:"
+        )
+
+        let key =
+            LibraryCacheKey.obtainIn directory |> Result.mapError _.Message |> Helpers.get
+
+        Assert.Equal(key.FileDigest, LibraryCacheKey.fileIdentity directory)
+
+        if OperatingSystem.IsLinux() then
+            let file = Path.Combine(directory, "library-cache.key")
+
+            File.SetUnixFileMode(file, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.GroupRead)
+
+            Assert.Equal("policy:key-store-permissions", LibraryCacheKey.fileIdentity directory)
+
+        Assert.True(LibraryCacheKey.rotateIn directory)
+        Assert.Equal("absent", LibraryCacheKey.fileIdentity directory)
+
     [<Fact>]
     member _.``the key store creates one key, reuses it and rotates it``() =
         let root = Helpers.testArtifactRoot "library-cache-key"

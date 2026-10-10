@@ -359,6 +359,9 @@ module internal CompilationHost =
         linker
         toolchain
         =
+        // In-process callers (BuildRequest.ofProcess) may name a manifest relative to their directory.
+        let manifestPath = BuildRequest.resolvePath request manifestPath
+
         match Loader.loadWithPolicy request.Cancellation limits manifestPath target loaderProfile toolchain with
         | Ok snapshot -> Ok(snapshot, linker)
         | Error problems -> Error(projectFailure problems)
@@ -387,7 +390,7 @@ module internal CompilationHost =
     let rootDiagnosticSource (request: BuildRequest) manifestPath : DiagnosticSource list =
         match Target.admittedHost (), findLinker request with
         | Ok target, Some linker ->
-            Loader.load manifestPath target "release" (toolchainIdentity linker)
+            Loader.load (BuildRequest.resolvePath request manifestPath) target "release" (toolchainIdentity linker)
             |> Result.map (fun snapshot -> Diagnostics.packageSources snapshot.Sources)
             |> Result.defaultValue []
         | _ -> []

@@ -218,6 +218,7 @@ module internal NumericPolicyService =
     /// Rechecks the inputs of an already executed report. The receipt owns proof that it was executed.
     let verifyNumericPolicyInputsFor (request: BuildRequest) limits directory (report: NumericPolicyReportV1) =
         let cancellation = request.Cancellation
+        let directory = BuildRequest.resolvePath request directory
 
         try
             Loader.sourceInventoryWithPolicy cancellation limits directory
@@ -314,6 +315,7 @@ module internal NumericPolicyService =
 
     let numericPolicyFor (request: BuildRequest) limits directory strict =
         let cancellation = request.Cancellation
+        let directory = BuildRequest.resolvePath request directory
 
         let work =
             { compilationWork request limits with

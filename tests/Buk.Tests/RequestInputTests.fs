@@ -132,6 +132,29 @@ type RequestInputTests() =
         Assert.True(found.IsEmpty, String.concat Environment.NewLine found)
         Assert.NotEmpty(violations (File.ReadAllText owner))
 
+    // In-process callers (BuildRequest.ofProcess) keep their accepted input: a relative manifest
+    // resolves against their own directory, as before the request routing (R51).
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an in-process build accepts a manifest relative to the process directory``() =
+        let root = Helpers.testArtifactRoot "relative-manifest"
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            "[package]\nname = \"relative\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+        )
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), "module Main; export func Main(): i32 { return 42; }")
+
+        let relative =
+            Path.GetRelativePath(Environment.CurrentDirectory, Path.Combine(root, "buk.toml"))
+
+        Assert.False(Path.IsPathRooted relative, relative)
+
+        match Service.build relative (Path.Combine(root, "out")) with
+        | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Error failure -> failwithf "the relative manifest did not build: %A" failure
+
     // A compile host runs for many requests: a toolset installed, updated or removed while it runs
     // is seen by its next link, as by a fresh process (ruling R46).
     [<Fact>]

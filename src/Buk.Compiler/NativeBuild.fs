@@ -388,23 +388,24 @@ module internal NativeBuild =
 
                                         copyOutput payload.SourcePath destination
 
+                                    // The build's QueryExecutor is caller-serialized; the text lazies may
+                                    // be forced on several threads, so their measurements take turns.
+                                    let rendering = obj ()
+
+                                    let render name (text: unit -> string) =
+                                        lock rendering (fun () -> work.Queries.Measure(name, text))
+
                                     let hirText =
                                         lazy
                                             (inspection.Value
                                              |> Result.map (fun compilation ->
-                                                 work.Queries.Measure(
-                                                     "render-hir",
-                                                     fun () -> Hir.dump compilation.Hir
-                                                 )))
+                                                 render "render-hir" (fun () -> Hir.dump compilation.Hir)))
 
                                     let mirText =
                                         lazy
                                             (inspection.Value
                                              |> Result.map (fun compilation ->
-                                                 work.Queries.Measure(
-                                                     "render-mir",
-                                                     fun () -> Pipeline.dump compilation.Mir
-                                                 )))
+                                                 render "render-mir" (fun () -> Pipeline.dump compilation.Mir)))
 
                                     { ExecutablePath = executablePath
                                       ObjectPath = objectPath
