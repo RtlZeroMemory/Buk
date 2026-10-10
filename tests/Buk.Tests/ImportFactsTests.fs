@@ -43,7 +43,11 @@ module internal ImportFactsParity =
         lazy (LibraryCompilationMemo.create LibraryCompilationMemo.defaultCapacity)
 
     let session manifest =
-        PackageCompilation.createSessionWithPolicyMeasured CancellationToken.None QueryLimits.defaults manifest true
+        PackageCompilation.createSessionWithPolicyMeasured
+            (BuildRequest.ofProcess ())
+            QueryLimits.defaults
+            manifest
+            true
 
     /// The root's selected imported declaration keys and loaded capsule hashes, in preparation order.
     let selection memo case manifest =
@@ -52,7 +56,7 @@ module internal ImportFactsParity =
             |> Result.bind (fun (session: CompilerSession, _) ->
                 PackageCompilation.consumerImports
                     memo
-                    CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     QueryLimits.defaults
                     (QueryExecutor(QueryLimits.defaults, measure = false))
                     session.Snapshot)
@@ -669,11 +673,14 @@ type ImportFactsTests() =
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``capacity zero and diagnostic verification bypass the import-facts role``() =
-        let disabled = LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0)
+        let disabled =
+            LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0) (BuildRequest.ofProcess ())
+
         Assert.True(disabled.Facts.IsNone)
         Assert.True(disabled.Indexes.IsNone)
 
-        let reuse = LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 2)
+        let reuse =
+            LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 2) (BuildRequest.ofProcess ())
 
         if Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1" then
             Assert.True(reuse.Facts.IsNone)

@@ -3260,7 +3260,7 @@ name = "{sdkName}"
         let bytes = File.ReadAllBytes path
 
         let capture limits =
-            FfiBindgen.captureAuthorities System.Threading.CancellationToken.None limits snapshot
+            FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) limits snapshot
 
         let first = capture QueryLimits.defaults |> Helpers.get
         use cancelled = new System.Threading.CancellationTokenSource()
@@ -3268,7 +3268,10 @@ name = "{sdkName}"
 
         Assert.Equal(
             Error CompilationCancelled,
-            FfiBindgen.captureAuthorities cancelled.Token QueryLimits.defaults snapshot
+            FfiBindgen.captureAuthorities
+                (BuildRequest.withCancellation cancelled.Token (BuildRequest.ofProcess ()))
+                QueryLimits.defaults
+                snapshot
         )
 
         let inputs = FfiBindgen.capturedInputs first

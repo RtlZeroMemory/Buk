@@ -10,7 +10,8 @@
 // Every flag has one arity across all commands, so tokens are classified before the command
 // is known. The command is then the longest table path that prefixes the positionals (so
 // `numeric-policy verify-inputs` wins over `numeric-policy <root>`). Parsing performs no IO
-// and names no compiler operation; Program owns dispatch and exit codes.
+// and names no compiler operation; Program owns dispatch and exit codes. resolvePaths names
+// the path-valued arguments, which Program makes absolute against the request directory.
 namespace Buk.Compiler
 
 open Microsoft.FSharp.Reflection
@@ -68,6 +69,9 @@ module CommandLine =
         | Requests
         | EditMember
         | EditSource
+        | Pipe
+        | IdleTimeout
+        | HeapCeiling
         | Help
 
     let spelling flag =
@@ -88,6 +92,9 @@ module CommandLine =
         | Flag.Requests -> "--requests"
         | Flag.EditMember -> "--edit-member"
         | Flag.EditSource -> "--edit-source"
+        | Flag.Pipe -> "--pipe"
+        | Flag.IdleTimeout -> "--idle-timeout"
+        | Flag.HeapCeiling -> "--heap-ceiling"
         | Flag.Help -> "--help"
 
     /// Whether a parsed invocation carries the switch.
@@ -129,7 +136,10 @@ module CommandLine =
         | Flag.Target
         | Flag.Diagnostics -> true
         | Flag.EditMember
-        | Flag.EditSource -> true
+        | Flag.EditSource
+        | Flag.Pipe
+        | Flag.IdleTimeout
+        | Flag.HeapCeiling -> true
         | Flag.Locked
         | Flag.Strict
         | Flag.Raw
@@ -183,6 +193,7 @@ module CommandLine =
           command [ "concurrency-map" ] 1 (Some 1) [] [] []
           command [ "facts" ] 2 (Some 2) [] [] []
           command [ "cache"; "clean" ] 0 (Some 0) [] [] [ "--rotate-key" ]
+          command [ "host" ] 0 (Some 0) [ "--pipe"; "--idle-timeout"; "--heap-ceiling" ] [] []
           command [ "help" ] 0 None [] [] [] ]
 
     let private profiles = "baseline|development|o2|o3|size|size-aggressive"
@@ -211,6 +222,7 @@ module CommandLine =
               "  bukc concurrency-map <buk.toml>"
               "  bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
               "  bukc cache clean [--rotate-key]"
+              "  bukc host [--pipe <name>] [--idle-timeout <seconds>] [--heap-ceiling <bytes>]"
               "  bukc help | bukc --help"
               ""
               "Flags may appear in any order. Every command also accepts --diagnostics human|json"
@@ -220,7 +232,11 @@ module CommandLine =
               ""
               "Builds reuse compiled dependency libraries from the per-user persistent cache, whose"
               "entries a per-user key authenticates. BUK_CACHE_MAX_BYTES sets its size cap (default"
-              "2 GiB; 0 turns it off), BUK_CACHE_DIR its location and BUK_CACHE_KEY_DIR its key directory." ]
+              "2 GiB; 0 turns it off), BUK_CACHE_DIR its location and BUK_CACHE_KEY_DIR its key directory."
+              ""
+              "`bukc host` serves commands for the current user over a pipe named for this compiler image"
+              "(default idle timeout 600 s, managed-heap ceiling 4294967296 bytes); it exits when idle,"
+              "after a request leaves the heap above the ceiling, or after `cache clean`." ]
 
     // Tokens that begin with "--" are flags; a value flag consumes the next token verbatim.
     // An error also returns the options read before it, which select the error's format.
@@ -287,6 +303,43 @@ module CommandLine =
                       Switches = switches }
                     : Invocation
                 )
+
+    // Path-valued options; every other option names a member, module, dependency, triple,
+    // profile or format and is never a path.
+    let private pathOptions =
+        [ Flag.Out; Flag.BuildOut; Flag.Report; Flag.EditSource ]
+        |> List.map spelling
+        |> set
+
+    // The positionals of `invocation` that are paths: each command's manifest, root or input;
+    // both manifests of `explain api`; never `authority grant`'s package names, `facts`' or
+    // `explain`'s subject, nor `numeric-policy verify-inputs`' report, whose text as written is
+    // the report's capacity key (its reader resolves it).
+    let private pathPositionals (invocation: Invocation) =
+        let count = List.length invocation.Positionals
+
+        match invocation.Path, invocation.Positionals with
+        | [ "explain" ], [ "api"; _; _ ] -> set [ 1; 2 ]
+        | [ "explain" ], _
+        | [ "facts" ], _ -> set [ count - 1 ]
+        | [ "authority"; "grant" ], _
+        | [ "numeric-policy"; "verify-inputs" ], _ -> set [ 0 ]
+        | [ "cache"; "clean" ], _
+        | [ "help" ], _ -> Set.empty
+        | _ -> set [ 0 .. count - 1 ]
+
+    /// The invocation with its path arguments passed through `resolve` (the request's
+    /// directory join, BuildRequest.resolvePath); every other argument is unchanged.
+    let resolvePaths (resolve: string -> string) (invocation: Invocation) =
+        let paths = pathPositionals invocation
+
+        { invocation with
+            Positionals =
+                invocation.Positionals
+                |> List.mapi (fun index value -> if paths.Contains index then resolve value else value)
+            Options =
+                invocation.Options
+                |> Map.map (fun flag value -> if pathOptions.Contains flag then resolve value else value) }
 
     /// Parses `arguments` against the command table.
     let parse (arguments: string array) =

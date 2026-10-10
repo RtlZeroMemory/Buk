@@ -7,7 +7,8 @@
 // Keeps fresh QueryExecutor work and process-scoped signer/trust lifetimes separate; maps domain failures at host boundaries.
 // The process's one projection signer is created lazily, on the first seal, reseal or admission that needs it.
 // Opt-in measurement reuses that work executor so native/package spans share one accounting owner.
-// Native discovery observes current paths (Linux `which` once per PATH value); every toolchain and link-input
+// Each CompilationWork carries its BuildRequest. Native discovery observes the request's directory and PATH
+// (Linux `which` once per (directory, PATH) value); every toolchain and link-input
 // identity comes from ToolchainFileLease (LK1), and a link holds its files' read-share handles until it ends.
 namespace Buk.Compiler
 
@@ -170,7 +171,9 @@ module internal CompilationHost =
 
     type CompilationWork =
         {
-            Cancellation: System.Threading.CancellationToken
+            /// The request this work compiles for; every environment, directory, temporary-path
+            /// and child-process input of the compilation is read from it.
+            Request: BuildRequest
             Queries: QueryExecutor
             BoundAggregateWork: bool
             /// Bundles admitted in this session; each is admitted once and shared by its consumers.
@@ -179,15 +182,18 @@ module internal CompilationHost =
             Attribution: WorkAttribution
         }
 
-    let compilationWorkMeasured cancellation limits measure =
-        { Cancellation = cancellation
+        /// The request's cancellation token.
+        member work.Cancellation = work.Request.Cancellation
+
+    let compilationWorkMeasured (request: BuildRequest) limits measure =
+        { Request = request
           Queries = QueryExecutor(limits, measure = measure)
           BoundAggregateWork = false
           Imports = ImportAdmission.create ()
           Attribution = WorkAttribution() }
 
-    let compilationWork cancellation limits =
-        compilationWorkMeasured cancellation limits false
+    let compilationWork request limits =
+        compilationWorkMeasured request limits false
 
     let checkMirWork work () =
         // Aggregate entry points charge the shared request counter. Other callers
@@ -311,8 +317,10 @@ module internal CompilationHost =
             | :? NotSupportedException
             | :? PathTooLongException -> None)
 
-    // `which` runs once per PATH value in a process once it finds clang; Windows resolves the fixed
-    // name directly. A failed lookup is not remembered, so clang installed later is found.
+    // `which` runs once per (directory, PATH) value in a process once it finds clang; Windows
+    // resolves the fixed name directly. A failed lookup is not remembered, so clang installed
+    // later is found. The directory is part of the key because a relative PATH entry, and a
+    // relative answer, resolve against it.
     let private linuxLinkers =
         Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal)
 
@@ -326,25 +334,24 @@ module internal CompilationHost =
         | true, linker -> Some linker
         | false, _ -> locate () |> Option.map (fun linker -> cache.GetOrAdd(searchPath, linker))
 
-    let private discoverLinker () =
+    /// The native linker of `request`: lld-link from its directory and PATH on Windows, the
+    /// clang that `which` finds with its environment elsewhere.
+    let findLinker (request: BuildRequest) =
         if OperatingSystem.IsWindows() then
-            findWindowsLinker (Directory.GetCurrentDirectory()) (Environment.GetEnvironmentVariable "PATH")
+            findWindowsLinker request.WorkingDirectory (BuildRequest.variable "PATH" request)
         else
             let searchPath =
-                Environment.GetEnvironmentVariable "PATH"
-                |> Option.ofObj
-                |> Option.defaultValue ""
+                BuildRequest.variable "PATH" request |> Option.ofObj |> Option.defaultValue ""
 
-            memoizedLinker linuxLinkers searchPath (fun () ->
-                let located = ChildProcess.run (ProcessStartInfo("which", "clang"))
+            memoizedLinker linuxLinkers (request.WorkingDirectory + "\n" + searchPath) (fun () ->
+                let located = ChildProcess.run request (ProcessStartInfo("which", "clang"))
 
                 if located.ExitCode = 0 then
                     located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
                     |> Array.tryHead
+                    |> Option.map (fun path -> Path.GetFullPath(path, request.WorkingDirectory))
                 else
                     None)
-
-    let findLinker () = discoverLinker ()
 
     // The one toolchain identity route: the linker's leased SHA-256 (LK1).
     let toolchainIdentity linker =
@@ -364,50 +371,47 @@ module internal CompilationHost =
                 else
                     Ok overlay)
 
-    let private loadWorkspaceForLinker cancellation limits manifestPath loaderProfile target linker toolchain =
-        match Loader.loadWithPolicy cancellation limits manifestPath target loaderProfile toolchain with
-        | Ok snapshot -> Ok(snapshot, Path.GetFullPath linker)
+    let private loadWorkspaceForLinker
+        (request: BuildRequest)
+        limits
+        manifestPath
+        loaderProfile
+        target
+        linker
+        toolchain
+        =
+        // In-process callers (BuildRequest.ofProcess) may name a manifest relative to their directory.
+        let manifestPath = BuildRequest.resolvePath request manifestPath
+
+        match Loader.loadWithPolicy request.Cancellation limits manifestPath target loaderProfile toolchain with
+        | Ok snapshot -> Ok(snapshot, linker)
         | Error problems -> Error(projectFailure problems)
 
     // The normal route delegates to the shared private helper after discovery;
     // qualification can supply an isolated host observation without changing
     // admission or launching it.
-    let loadWorkspaceAtLinker cancellation limits manifestPath loaderProfile linker =
+    let loadWorkspaceAtLinker (request: BuildRequest) limits manifestPath loaderProfile linker =
         match Target.admittedHost () with
         | Error problem -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | Ok target ->
-            let linker = Path.GetFullPath linker
+            let linker = Path.GetFullPath(linker, request.WorkingDirectory)
 
-            loadWorkspaceForLinker
-                cancellation
-                limits
-                manifestPath
-                loaderProfile
-                target
-                linker
-                (toolchainIdentity linker)
+            loadWorkspaceForLinker request limits manifestPath loaderProfile target linker (toolchainIdentity linker)
 
-    let loadWorkspace cancellation limits manifestPath loaderProfile =
-        match Target.admittedHost (), findLinker () with
+    let loadWorkspace (request: BuildRequest) limits manifestPath loaderProfile =
+        match Target.admittedHost (), findLinker request with
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
         | Ok target, Some linker ->
-            loadWorkspaceForLinker
-                cancellation
-                limits
-                manifestPath
-                loaderProfile
-                target
-                linker
-                (toolchainIdentity linker)
+            loadWorkspaceForLinker request limits manifestPath loaderProfile target linker (toolchainIdentity linker)
 
     // UserDiagnostics carry file ids, not text, and a request root's file ids name its member
     // files. Presentation re-resolves them through the same host loader route; an empty list
     // (no host target, linker or loadable graph) leaves callers with structural rendering.
-    let rootDiagnosticSource manifestPath : DiagnosticSource list =
-        match Target.admittedHost (), findLinker () with
+    let rootDiagnosticSource (request: BuildRequest) manifestPath : DiagnosticSource list =
+        match Target.admittedHost (), findLinker request with
         | Ok target, Some linker ->
-            Loader.load manifestPath target "release" (toolchainIdentity linker)
+            Loader.load (BuildRequest.resolvePath request manifestPath) target "release" (toolchainIdentity linker)
             |> Result.map (fun snapshot -> Diagnostics.packageSources snapshot.Sources)
             |> Result.defaultValue []
         | _ -> []
@@ -417,57 +421,63 @@ module internal CompilationHost =
     // VC/Tools/MSVC/<toolset>/lib/x64; onecore installations expose the same
     // runtime under lib/onecore/x64. Pick one highest toolset and keep its
     // runtime pair together; walking every VS file was hundreds of
-    // milliseconds per fresh process.
-    let stackProbeLibraryPaths =
-        lazy
-            ([ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
-               Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ]
-             |> Seq.filter Directory.Exists
-             |> Seq.collect (fun root ->
-                 let visualStudio = Path.Combine(root, "Microsoft Visual Studio")
+    // milliseconds per fresh process. The bounded walk is observed on every
+    // link (never kept for the process): a compile host must see a toolset
+    // installed, updated or removed while it runs, as a fresh process would.
+    /// The MSVC static CRT pair of the highest toolset under `roots` (Program Files directories).
+    let stackProbeLibraryPathsIn (roots: string list) =
+        (roots
+         |> Seq.filter Directory.Exists
+         |> Seq.collect (fun root ->
+             let visualStudio = Path.Combine(root, "Microsoft Visual Studio")
 
-                 if Directory.Exists visualStudio then
-                     Directory.EnumerateDirectories visualStudio
-                     |> Seq.collect (fun edition ->
-                         Directory.EnumerateDirectories edition
-                         |> Seq.collect (fun sku ->
-                             let msvc = Path.Combine(sku, "VC", "Tools", "MSVC")
+             if Directory.Exists visualStudio then
+                 Directory.EnumerateDirectories visualStudio
+                 |> Seq.collect (fun edition ->
+                     Directory.EnumerateDirectories edition
+                     |> Seq.collect (fun sku ->
+                         let msvc = Path.Combine(sku, "VC", "Tools", "MSVC")
 
-                             if Directory.Exists msvc then
-                                 Directory.EnumerateDirectories msvc
+                         if Directory.Exists msvc then
+                             Directory.EnumerateDirectories msvc
 
-                             else
-                                 Seq.empty))
-                 else
-                     Seq.empty)
-             |> Seq.sortWith (fun left right ->
-                 let parseVersion (path: string) =
-                     match Version.TryParse(Path.GetFileName path) with
-                     | true, value -> value
-                     | false, _ -> Version(0, 0)
+                         else
+                             Seq.empty))
+             else
+                 Seq.empty)
+         |> Seq.sortWith (fun left right ->
+             let parseVersion (path: string) =
+                 match Version.TryParse(Path.GetFileName path) with
+                 | true, value -> value
+                 | false, _ -> Version(0, 0)
 
-                 let byVersion = (parseVersion right).CompareTo(parseVersion left)
+             let byVersion = (parseVersion right).CompareTo(parseVersion left)
 
-                 if byVersion <> 0 then
-                     byVersion
-                 else
-                     StringComparer.Ordinal.Compare(right, left))
-             |> Seq.tryPick (fun version ->
-                 let normalCrt = Path.Combine(version, "lib", "x64")
-                 let oneCoreCrt = Path.Combine(version, "lib", "onecore", "x64")
+             if byVersion <> 0 then
+                 byVersion
+             else
+                 StringComparer.Ordinal.Compare(right, left))
+         |> Seq.tryPick (fun version ->
+             let normalCrt = Path.Combine(version, "lib", "x64")
+             let oneCoreCrt = Path.Combine(version, "lib", "onecore", "x64")
 
-                 [ [ Path.Combine(normalCrt, "libcmt.lib")
-                     Path.Combine(normalCrt, "libvcruntime.lib") ]
-                   [ Path.Combine(oneCoreCrt, "libcmt.lib")
-                     Path.Combine(oneCoreCrt, "libvcruntime.lib") ] ]
-                 |> List.tryFind (List.forall File.Exists))
-             |> function
-                 | Some paths -> paths
-                 | None -> [])
+             [ [ Path.Combine(normalCrt, "libcmt.lib")
+                 Path.Combine(normalCrt, "libvcruntime.lib") ]
+               [ Path.Combine(oneCoreCrt, "libcmt.lib")
+                 Path.Combine(oneCoreCrt, "libvcruntime.lib") ] ]
+             |> List.tryFind (List.forall File.Exists))
+         |> function
+             | Some paths -> paths
+             | None -> [])
+
+    let private stackProbeLibraryPaths () =
+        stackProbeLibraryPathsIn
+            [ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+              Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ]
 
     let compilerRuntimePath linkerPath =
         let root =
-            Directory.GetParent(Path.GetDirectoryName(Path.GetFullPath linkerPath)).FullName
+            Directory.GetParent(Path.GetDirectoryName(AbsolutePath.normalize linkerPath)).FullName
 
         let clangRoot = Path.Combine(root, "lib", "clang")
 
@@ -534,7 +544,7 @@ module internal CompilationHost =
     let private resolvedSystemLibraries (target: TargetIdentity) linker =
         if target.Triple = "x86_64-pc-windows-msvc" then
             (compilerRuntimePath linker |> Option.toList)
-            @ stackProbeLibraryPaths.Value
+            @ stackProbeLibraryPaths ()
             @ systemLibraryPaths ()
         else
             []
@@ -564,7 +574,7 @@ module internal CompilationHost =
                         match input.Kind, input.Path, input.SdkName with
                         | (StaticArchive | ImportLibrary | ObjectFile), Some path, None ->
                             // Preserve malformed-path exceptions before later discovery.
-                            Path.GetFullPath path |> ignore
+                            AbsolutePath.normalize path |> ignore
                         | SystemLibrary, None, Some name when target.Triple <> "x86_64-unknown-linux-gnu" ->
                             let path = sdkLibraryPath name
 

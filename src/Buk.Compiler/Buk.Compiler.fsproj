@@ -33,6 +33,7 @@
     <PackageReference Include="Microsoft.NETCore.App.Runtime.linux-x64" Version="$(BukR2RPackVersion)" IsImplicitlyDefined="true" PrivateAssets="all" ExcludeAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="BuildRequest.fs" />
     <Compile Include="ChildProcess.fs" />
     <Compile Include="ToolchainFileLease.fs" />
     <Compile Include="ServiceModel.fs" />
@@ -61,6 +62,8 @@
     <Compile Include="SemanticOperations.fs" />
     <Compile Include="Service.fs" />
     <Compile Include="CommandLine.fs" />
+    <Compile Include="CompileHostProtocol.fs" />
+    <Compile Include="CompileHost.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 </Project>

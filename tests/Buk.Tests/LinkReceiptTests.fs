@@ -15,6 +15,7 @@
 namespace Buk.Tests
 
 open System
+open System.Collections.Generic
 open System.Diagnostics
 open System.IO
 open System.Text.Json
@@ -80,6 +81,26 @@ module private LinkReceiptFixture =
             (Path.Combine(environment.Cache, "package-v4"))
             key
             LibraryArtifactStore.defaultMaxBytes
+
+    /// A CLI request (UserStore) whose persistent store is this environment's, so an in-process
+    /// build uses the store `store` opens.
+    let storeRequest (environment: Environment) (cancellation: CancellationToken) =
+        let request = BuildRequest.ofProcess ()
+
+        let variables =
+            Dictionary<string, string>(request.Environment, BuildRequest.environmentComparer)
+
+        variables.Remove "BUK_CACHE_MAX_BYTES" |> ignore
+
+        for name, value in environment.Settings do
+            variables[name] <- value
+
+        { request with
+            Environment =
+                BuildRequest.environment (variables |> Seq.map (fun pair -> pair.Key, pair.Value))
+                |> Helpers.get
+            Cancellation = cancellation
+            UserStore = true }
 
     let files (environment: Environment) pattern =
         let directory = Path.Combine(environment.Cache, "package-v4")
@@ -342,7 +363,7 @@ type LinkReceiptTests() =
             // The linker is discovered in the working directory first: give this test its own copy.
             let tools = Path.Combine(root, "tools")
             Directory.CreateDirectory tools |> ignore
-            let linker = CompilationHost.findLinker () |> Option.get
+            let linker = CompilationHost.findLinker (BuildRequest.ofProcess ()) |> Option.get
             let copy = Path.Combine(tools, Path.GetFileName linker)
             File.Copy(linker, copy)
 
@@ -509,7 +530,10 @@ type LinkReceiptTests() =
     [<Fact>]
     member _.``each current identity and the linker environment change the receipt key on their own``() =
         let plan = LinkReceiptUnits.plan "x86_64-pc-windows-msvc" [ "/nodefaultlib" ]
-        let start () = NativeBuild.linkerStart plan
+
+        let start () =
+            NativeBuild.linkerStart (NativeBuild.linkerRequest (BuildRequest.ofProcess ())) plan
+
         let original = LinkReceiptUnits.key LinkReceiptUnits.recorded plan (start ())
         Assert.Equal(original, LinkReceiptUnits.key LinkReceiptUnits.recorded plan (start ()))
 
@@ -601,19 +625,13 @@ type LinkReceiptTests() =
             let output = Path.Combine(first, "shared")
             let executable = Path.Combine(output, "receipt-app.exe")
             let storeEnvironment = environment first
-            let store = store storeEnvironment
-
-            let memo () =
-                let memo = LibraryCompilationMemo.create 8
-                LibraryCompilationMemo.attachStore memo (lazy (LibraryArtifactStore.Enabled store))
-                memo
 
             let buildIn root output =
                 NativeBuild.buildWithSessionMeasured
-                    (memo ())
+                    (LibraryCompilationMemo.create 8)
                     { Inspect = false }
                     (PackageCompilation.createSessionWithPolicyMeasured
-                        CancellationToken.None
+                        (storeRequest storeEnvironment CancellationToken.None)
                         QueryLimits.defaults
                         (manifest root)
                         true)
@@ -686,17 +704,15 @@ type LinkReceiptTests() =
             let root = create ()
             let output = Path.Combine(root, "out")
             let executable = Path.Combine(output, "receipt-app.exe")
-            let store = store (environment root)
+            let storeEnvironment = environment root
+            let store = store storeEnvironment
 
             let buildIn (cancellation: CancellationToken) =
-                let memo = LibraryCompilationMemo.create 8
-                LibraryCompilationMemo.attachStore memo (lazy (LibraryArtifactStore.Enabled store))
-
                 NativeBuild.buildWithSessionMeasured
-                    memo
+                    (LibraryCompilationMemo.create 8)
                     { Inspect = false }
                     (PackageCompilation.createSessionWithPolicyMeasured
-                        cancellation
+                        (storeRequest storeEnvironment cancellation)
                         QueryLimits.defaults
                         (manifest root)
                         true)

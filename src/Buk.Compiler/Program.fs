@@ -14,7 +14,12 @@
 // nested timing JSON without changing ordinary build keys or admission. Every command runs on
 // a thread of CommandStackBytes, the one stack size of a compile, which the borrow-matrix
 // engine also gives its in-process compiles; failureDocument and failureLines render a failure
-// for that engine as this file prints it.
+// for that engine as this file prints it. A command runs as one BuildRequest (`execute`): the
+// one-shot CLI builds it from this process (`main`) and the compile host from its client, and
+// every command reads its directory, environment and writers from the request and passes it to
+// the request-taking (`...For`) operations; path arguments are made absolute against the
+// request directory before dispatch (CommandLine.resolvePaths). `bukc host` hands `execute` to
+// CompileHost, which runs each client request through it.
 namespace Buk.Compiler
 
 open System
@@ -195,41 +200,50 @@ module Program =
 
         humanFailure display failure
 
-    let private printFailure format rootSource failure =
+    let private printFailure (request: BuildRequest) format rootSource failure =
         match format with
-        | CommandLine.DiagnosticFormat.Json -> Console.Error.WriteLine(failureDocument rootSource failure)
+        | CommandLine.DiagnosticFormat.Json -> request.Error.WriteLine(failureDocument rootSource failure)
         | CommandLine.DiagnosticFormat.Human ->
-            failureLines Environment.CurrentDirectory rootSource failure
-            |> List.iter Console.Error.WriteLine
+            failureLines request.WorkingDirectory rootSource failure
+            |> List.iter request.Error.WriteLine
 
         exitCode failure
 
     // JSON mode writes only the object, so stderr stays one parseable document.
-    let private usageError format (message: string) =
+    let private usageError (request: BuildRequest) format (message: string) =
         match format with
-        | CommandLine.DiagnosticFormat.Json -> Console.Error.WriteLine(usageJson message)
+        | CommandLine.DiagnosticFormat.Json -> request.Error.WriteLine(usageJson message)
         | CommandLine.DiagnosticFormat.Human ->
-            Console.Error.WriteLine($"bukc: {message}")
-            Console.Error.WriteLine(CommandLine.usage)
+            request.Error.WriteLine($"bukc: {message}")
+            request.Error.WriteLine(CommandLine.usage)
 
         UsageExitCode
 
     // Report mode writes the observed debt without failing solely on noncompliance.
     // Strict mode still writes the report, then maps noncompliance to exit status one.
-    let private numericPolicy fail directory output strict =
-        match Service.numericPolicy directory strict with
+    let private numericPolicy (request: BuildRequest) fail directory output strict =
+        match Service.numericPolicyFor request QueryLimits.defaults directory strict with
         | Error failure -> fail failure
         | Ok report ->
             match Service.writeNumericPolicyReport output report with
             | Error failure -> fail failure
             | Ok path ->
-                Console.WriteLine(
+                request.Output.WriteLine(
                     $"numeric-policy: {report.Files.Length} sources, {report.Violations} violations, compliant={report.Compliant}; {path}"
                 )
 
                 if strict && not report.Compliant then 1 else 0
 
-    let private run (invocation: CommandLine.Invocation) =
+    // A positive whole number of `--idle-timeout` seconds or `--heap-ceiling` bytes.
+    let private positive (text: string) =
+        match Int64.TryParse(text, Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture) with
+        | true, value when value > 0L -> Some value
+        | _ -> None
+
+    // `execute` runs one command; the compile host runs each of its requests through it.
+    let private run execute (request: BuildRequest) (parsed: CommandLine.Invocation) =
+        let invocation = CommandLine.resolvePaths (BuildRequest.resolvePath request) parsed
+
         let option flag = CommandLine.tryOption flag invocation
 
         let required flag =
@@ -240,31 +254,44 @@ module Program =
         let format = CommandLine.diagnosticFormat invocation
 
         // Builds reuse dependency libraries through the per-user persistent cache. When the key
-        // store makes it unavailable the build proceeds without it and human output says why.
-        Service.attachPersistentLibraryCache (fun reason message ->
-            if format = CommandLine.DiagnosticFormat.Human then
-                Console.Error.WriteLine $"warning: persistent library cache disabled ({reason}): {message}")
+        // store makes it unavailable the build proceeds without it and human output says why
+        // (the request's warnings); JSON mode keeps stderr one document.
+        let request =
+            match format with
+            | CommandLine.DiagnosticFormat.Human -> request
+            | CommandLine.DiagnosticFormat.Json ->
+                { request with
+                    Warnings = RequestWarnings TextWriter.Null }
+
+        let usageError = usageError request
 
         // Failures of a command over one manifest render against that manifest's root source.
         let failFor (manifest: string option) failure =
             printFailure
+                request
                 format
-                (fun () -> manifest |> Option.map Service.rootDiagnosticSource |> Option.defaultValue [])
+                (fun () ->
+                    manifest
+                    |> Option.map (Service.rootDiagnosticSourceFor request)
+                    |> Option.defaultValue [])
                 failure
 
         let printLine manifest (result: Result<string, CompilerFailure>) =
             match result with
             | Ok value ->
-                Console.WriteLine value
+                request.Output.WriteLine value
                 0
             | Error failure -> failFor manifest failure
 
         let printText manifest (result: Result<string, CompilerFailure>) =
             match result with
             | Ok value ->
-                Console.Write value
+                request.Output.Write value
                 0
             | Error failure -> failFor manifest failure
+
+        let profileOr () =
+            option CommandLine.Flag.Profile |> Option.defaultValue "baseline"
 
         // Without --build-out, measurement builds into a temporary directory it removes.
         let measureNative manifest measure =
@@ -272,7 +299,7 @@ module Program =
             | Some buildOut -> measure buildOut |> printLine (Some manifest)
             | None ->
                 let buildOut =
-                    Path.Combine(Path.GetTempPath(), "buk-measure-" + Guid.NewGuid().ToString("N"))
+                    Path.Combine(BuildRequest.temporaryDirectory request, "buk-measure-" + Guid.NewGuid().ToString("N"))
 
                 try
                     measure buildOut |> printLine (Some manifest)
@@ -286,28 +313,25 @@ module Program =
 
             match option CommandLine.Flag.Report with
             | Some report ->
-                Service.buildReported
-                    (option CommandLine.Flag.Profile |> Option.defaultValue "baseline")
+                Service.buildReportedFor
+                    request
+                    (profileOr ())
                     (CommandLine.hasSwitch CommandLine.Flag.Locked invocation)
                     manifest
                     output
                     report
             | None ->
-                match CommandLine.hasSwitch CommandLine.Flag.Locked invocation, option CommandLine.Flag.Profile with
-                | false, None -> Service.build manifest output
-                | false, Some profile -> Service.buildWithOptimization profile manifest output
-                | true, None -> Service.buildLocked manifest output
-                | true, Some profile -> Service.buildLockedWithOptimization profile manifest output
+                if CommandLine.hasSwitch CommandLine.Flag.Locked invocation then
+                    Service.buildLockedFor request (profileOr ()) manifest output
+                else
+                    Service.buildWithOptionsFor request { Inspect = false } (profileOr ()) manifest output
                 |> Result.map _.ExecutablePath
             |> printLine (Some manifest)
         | [ "measure"; "native" ], [ manifest ] ->
             let output = required CommandLine.Flag.Out
 
-            match option CommandLine.Flag.Profile with
-            | Some profile ->
-                measureNative manifest (fun buildOut ->
-                    Service.measureNativeWithOptimization profile manifest buildOut output)
-            | None -> measureNative manifest (fun buildOut -> Service.measureNative manifest buildOut output)
+            measureNative manifest (fun buildOut ->
+                Service.measureNativeFor request (profileOr ()) manifest buildOut output)
         | [ "measure"; "session" ], [ manifest ] ->
             let requests = CommandLine.hasSwitch CommandLine.Flag.Requests invocation
 
@@ -315,16 +339,17 @@ module Program =
             | None, None ->
                 let measure =
                     if requests then
-                        Service.measureSessionRequests
+                        Service.measureSessionRequestsFor request
                     else
-                        Service.measureSession
+                        Service.measureSessionFor request
 
                 match measure manifest (required CommandLine.Flag.Out) with
                 | Ok() -> 0
                 | Error failure -> failFor (Some manifest) failure
             | Some memberPath, Some replacementPath when requests ->
                 match
-                    Service.measureSessionEditRequests
+                    Service.measureSessionEditRequestsFor
+                        request
                         memberPath
                         replacementPath
                         manifest
@@ -334,42 +359,38 @@ module Program =
                 | Error failure -> failFor (Some manifest) failure
             | _ -> usageError format "session edits require --requests, --edit-member and --edit-source together"
         | [ "resolve" ], [ manifest ] ->
-            match CommandLine.hasSwitch CommandLine.Flag.Locked invocation, option CommandLine.Flag.Profile with
-            | false, Some profile -> Service.resolvePackagesWithOptimization profile manifest
-            | false, None -> Service.resolvePackages manifest
-            | true, Some profile -> Service.verifyLockWithOptimization profile manifest
-            | true, None -> Service.verifyLock manifest
+            if CommandLine.hasSwitch CommandLine.Flag.Locked invocation then
+                Service.verifyLockFor request (profileOr ()) manifest
+            else
+                Service.resolvePackagesFor request (profileOr ()) manifest
             |> printLine (Some manifest)
         | [ "package" ], [ manifest ] ->
-            match option CommandLine.Flag.Profile with
-            | Some profile -> Service.packageWithOptimization profile manifest (required CommandLine.Flag.Out)
-            | None -> Service.package manifest (required CommandLine.Flag.Out)
+            Service.packageFor request (profileOr ()) manifest (required CommandLine.Flag.Out)
             |> printLine (Some manifest)
         // Each library graph in turn through this process's one memo; the first failure stops.
         | [ "prepare" ], manifests ->
-            let profile = option CommandLine.Flag.Profile |> Option.defaultValue "baseline"
-
             manifests
             |> List.fold
                 (fun code manifest ->
                     if code <> 0 then
                         code
                     else
-                        Service.prepareWithOptimization profile manifest |> printLine (Some manifest))
+                        Service.prepareFor request (profileOr ()) manifest |> printLine (Some manifest))
                 0
-        | [ "emit"; "hir" ], [ manifest ] -> Service.emitHir manifest |> printText (Some manifest)
-        | [ "emit"; "mir" ], [ manifest ] -> Service.emitMir manifest |> printText (Some manifest)
-        | [ "emit"; "c-header" ], [ manifest ] -> Service.emitCHeader manifest |> printText (Some manifest)
+        | [ "emit"; "hir" ], [ manifest ] -> Service.emitHirFor request manifest |> printText (Some manifest)
+        | [ "emit"; "mir" ], [ manifest ] -> Service.emitMirFor request manifest |> printText (Some manifest)
+        | [ "emit"; "c-header" ], [ manifest ] -> Service.emitCHeaderFor request manifest |> printText (Some manifest)
         | [ "emit"; "llvm" ], [ manifest ] ->
             match option CommandLine.Flag.Profile, CommandLine.hasSwitch CommandLine.Flag.Raw invocation with
             | Some profile, raw ->
-                Service.emitLlvmWithOptimization profile raw manifest
+                Service.emitLlvmWithOptimizationFor request profile raw manifest
                 |> printText (Some manifest)
-            | None, false -> Service.emitLlvm manifest |> printText (Some manifest)
+            | None, false -> Service.emitLlvmFor request manifest |> printText (Some manifest)
             | None, true -> usageError format "'emit llvm --raw' requires '--profile'"
         // A Buk manifest selects its declared native dependency; any other input is a C header.
         | [ "ffi"; "bindgen" ], [ input ] when input.EndsWith(".toml", StringComparison.OrdinalIgnoreCase) ->
-            Service.generateFfiBindings
+            Service.generateFfiBindingsFor
+                request
                 input
                 (required CommandLine.Flag.Link)
                 (required CommandLine.Flag.Module)
@@ -377,65 +398,69 @@ module Program =
             |> printLine (Some input)
         | [ "ffi"; "bindgen" ], [ header ] ->
             match
-                FfiBindgen.generate
+                FfiBindgen.generateFor
+                    request
                     header
                     (required CommandLine.Flag.Module)
                     (required CommandLine.Flag.Link)
                     (required CommandLine.Flag.Out)
             with
             | Ok path ->
-                Console.WriteLine path
+                request.Output.WriteLine path
                 0
             | Error message when format = CommandLine.DiagnosticFormat.Json ->
                 failFor None (InfrastructureFailure message)
             | Error message ->
-                Console.Error.WriteLine message
+                request.Error.WriteLine message
                 2
-        | [ "ffi"; "verify" ], [ manifest ] -> Service.verifyFfiTreaties manifest |> printText (Some manifest)
+        | [ "ffi"; "verify" ], [ manifest ] ->
+            Service.verifyFfiTreatiesFor request manifest |> printText (Some manifest)
         | [ "authority"; "grant" ], manifest :: packages ->
             match option CommandLine.Flag.Target with
-            | Some target -> Service.grantResolvedAuthorityForTarget target manifest packages
-            | None -> Service.grantResolvedAuthority manifest packages
+            | Some target -> Service.grantResolvedAuthorityForTargetFor request target manifest packages
+            | None -> Service.grantResolvedAuthorityFor request manifest packages
             |> printLine (Some manifest)
         | [ "numeric-policy" ], [ directory ] ->
             numericPolicy
+                request
                 (failFor None)
                 directory
                 (required CommandLine.Flag.Out)
                 (CommandLine.hasSwitch CommandLine.Flag.Strict invocation)
         | [ "numeric-policy"; "verify-inputs" ], [ directory; report ] ->
             match
-                Service.readNumericPolicyReport report
-                |> Result.bind (Service.verifyNumericPolicyInputs directory)
+                Service.readNumericPolicyReportFor request report
+                |> Result.bind (Service.verifyNumericPolicyInputsFor request QueryLimits.defaults directory)
             with
             | Ok() ->
-                Console.WriteLine "numeric-policy inputs verified"
+                request.Output.WriteLine "numeric-policy inputs verified"
                 0
             | Error failure -> failFor None failure
-        | [ "unsafe-map" ], [ manifest ] -> Service.unsafeMap manifest json |> printText (Some manifest)
+        | [ "unsafe-map" ], [ manifest ] -> Service.unsafeMapFor request manifest json |> printText (Some manifest)
         // Either manifest can produce the failure, so root diagnostics stay structural.
         | [ "explain" ], [ "api"; before; after ] ->
-            Service.semanticApiDifference before after
+            Service.semanticApiDifferenceFor request before after
             |> Result.map (Service.renderSemanticExplanation json)
             |> printText None
-        | [ "explain" ], [ "ffi"; manifest ] when not json -> Service.explainFfi manifest |> printText (Some manifest)
+        | [ "explain" ], [ "ffi"; manifest ] when not json ->
+            Service.explainFfiFor request manifest |> printText (Some manifest)
         | [ "explain" ], [ "concurrency"; manifest ] when not json ->
-            Service.semanticReport "concurrency" manifest
+            Service.semanticReportFor request "concurrency" manifest
             |> Result.map Service.renderSemanticReport
             |> printText (Some manifest)
         | [ "explain" ], [ subject; manifest ] ->
-            Service.semanticExplanation subject manifest
+            Service.semanticExplanationFor request subject manifest
             |> Result.map (Service.renderSemanticExplanation json)
             |> printText (Some manifest)
         | [ "explain" ], _ -> usageError format "only 'explain api' compares two manifests"
         | [ "concurrency-map" ], [ manifest ] ->
-            Service.semanticReport "concurrency" manifest
+            Service.semanticReportFor request "concurrency" manifest
             |> Result.map Service.renderSemanticReport
             |> printText (Some manifest)
         // The report is printed either way; an error-severity diagnostic in it is a source
         // diagnostic, so the command exits 1.
         | [ "facts" ], [ operation; manifest ] ->
-            match Service.semanticReport operation manifest with
+            match Service.semanticReportFor request operation manifest with
             | Ok report ->
                 let status = printText (Some manifest) (Ok(Service.renderSemanticReport report))
 
@@ -448,11 +473,44 @@ module Program =
                     status
             | Error failure -> printText (Some manifest) (Error failure)
         | [ "cache"; "clean" ], [] ->
-            match Service.cleanLibraryCache (CommandLine.hasSwitch CommandLine.Flag.RotateKey invocation) with
+            match
+                Service.cleanLibraryCacheFor request (CommandLine.hasSwitch CommandLine.Flag.RotateKey invocation)
+            with
             | Ok summary ->
-                Console.WriteLine summary
+                request.Output.WriteLine summary
                 0
             | Error message -> failFor None (InfrastructureFailure $"CACHE001 {message}")
+        | [ "host" ], [] ->
+            let setting flag fallback =
+                match option flag with
+                | None -> Ok fallback
+                | Some text ->
+                    positive text
+                    |> Option.map Ok
+                    |> Option.defaultValue (
+                        Error $"'{CommandLine.spelling flag}' must be a positive whole number, not '{text}'"
+                    )
+
+            match
+                setting CommandLine.Flag.IdleTimeout (int64 CompileHost.defaultIdleTimeout.TotalSeconds),
+                setting CommandLine.Flag.HeapCeiling CompileHost.DefaultHeapCeilingBytes
+            with
+            | Ok seconds, Ok ceiling ->
+                // AppContext.BaseDirectory names the image under its apphost and under `dotnet`.
+                let pipe =
+                    option CommandLine.Flag.Pipe
+                    |> Option.defaultWith (fun () -> CompileHostProtocol.pipeName AppContext.BaseDirectory)
+
+                BuildRequest.leaveWorkingDirectory ()
+
+                CompileHost.serve
+                    request
+                    { Pipe = pipe
+                      IdleTimeout = TimeSpan.FromSeconds(float seconds)
+                      HeapCeilingBytes = ceiling }
+                    execute
+            | Error message, _
+            | _, Error message -> usageError format message
         | path, _ ->
             let name = String.concat " " path
             invalidOp $"command table admits '{name}' without a dispatch route"
@@ -464,16 +522,17 @@ module Program =
     [<Literal>]
     let CommandStackBytes = 1572864
 
-    let private dispatch arguments =
-        match CommandLine.parse arguments with
+    let private dispatch execute (request: BuildRequest) =
+        match CommandLine.parse (Array.ofList request.Arguments) with
         | CommandLine.Help ->
-            Console.WriteLine CommandLine.usage
+            request.Output.WriteLine CommandLine.usage
             0
-        | CommandLine.UsageError(message, format) -> usageError format message
-        | CommandLine.Run invocation -> run invocation
+        | CommandLine.UsageError(message, format) -> usageError request format message
+        | CommandLine.Run invocation -> run execute request invocation
 
-    [<EntryPoint>]
-    let main arguments =
+    /// Runs one command as `request` on a thread of CommandStackBytes and returns its exit code,
+    /// or the exception that left it.
+    let rec execute (request: BuildRequest) =
         let status = ref (Ok 0)
 
         let command =
@@ -481,7 +540,7 @@ module Program =
                 (fun () ->
                     status.Value <-
                         try
-                            Ok(dispatch arguments)
+                            Ok(dispatch execute request)
                         with error ->
                             Error(Runtime.ExceptionServices.ExceptionDispatchInfo.Capture error)),
                 CommandStackBytes
@@ -489,9 +548,12 @@ module Program =
 
         command.Start()
         command.Join()
+        status.Value
 
+    [<EntryPoint>]
+    let main arguments =
         // An exception leaves the command as it would leave main: rethrown on the caller's thread.
-        match status.Value with
+        match execute (BuildRequest.ofCommandLine arguments) with
         | Ok code -> code
         | Error error ->
             error.Throw()

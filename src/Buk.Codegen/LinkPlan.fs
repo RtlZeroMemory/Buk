@@ -66,11 +66,11 @@ module LinkPlan =
             || left.StartsWith(right + "/", comparison)
             || right.StartsWith(left + "/", comparison)
 
-        let outputRoot = Path.GetDirectoryName(Path.GetFullPath plan.OutputPath)
+        let outputRoot = Path.GetDirectoryName(AbsolutePath.normalize plan.OutputPath)
 
         let relativeArtifact path =
             let relative =
-                Path.GetRelativePath(outputRoot, Path.GetFullPath path).Replace('\\', '/')
+                Path.GetRelativePath(outputRoot, AbsolutePath.normalize path).Replace('\\', '/')
 
             if relative = ".." || relative.StartsWith("../", StringComparison.Ordinal) then
                 None
@@ -114,7 +114,7 @@ module LinkPlan =
 
         let inputArgument (input: NativeLinkInput) =
             match input.Kind, input.Path, input.SdkName with
-            | (StaticArchive | ImportLibrary | ObjectFile), Some path, None -> Ok(Path.GetFullPath path)
+            | (StaticArchive | ImportLibrary | ObjectFile), Some path, None -> Ok(AbsolutePath.normalize path)
             | SystemLibrary, None, Some name when target.Triple = "x86_64-unknown-linux-gnu" -> Ok("-l" + name)
             | SystemLibrary, None, Some name ->
                 match sdkOccurrences with
@@ -190,24 +190,24 @@ module LinkPlan =
                            "/machine:x64"
                            "/subsystem:console"
                            "/entry:mainCRTStartup"
-                           $"/out:{Path.GetFullPath outputPath}"
-                           yield! objectPaths |> List.map Path.GetFullPath ]
+                           $"/out:{AbsolutePath.normalize outputPath}"
+                           yield! objectPaths |> List.map AbsolutePath.normalize ]
                      else
                          [ "-no-pie"
                            "-o"
-                           Path.GetFullPath outputPath
-                           yield! objectPaths |> List.map Path.GetFullPath ])
+                           AbsolutePath.normalize outputPath
+                           yield! objectPaths |> List.map AbsolutePath.normalize ])
                     @ nativeArguments
                     @ systemLibraries
                     @ mathArguments target
 
-                let fullLinkerPath = Path.GetFullPath linkerPath
+                let fullLinkerPath = AbsolutePath.normalize linkerPath
 
                 { Target = target
                   LinkerPath = fullLinkerPath
                   LinkerIdentity = linkerIdentity fullLinkerPath
-                  ObjectPaths = objectPaths |> List.map Path.GetFullPath
-                  OutputPath = Path.GetFullPath outputPath
+                  ObjectPaths = objectPaths |> List.map AbsolutePath.normalize
+                  OutputPath = AbsolutePath.normalize outputPath
                   EntrySymbol =
                     if target.Triple = "x86_64-pc-windows-msvc" then
                         "mainCRTStartup"
@@ -267,7 +267,7 @@ module LinkPlan =
             order
             runtime
 
-    let verify (identity: string -> ContentHash) (resolved: ResolvedLinkInputs) (plan: LinkPlan) =
+    let private verifyAbsolute (identity: string -> ContentHash) (resolved: ResolvedLinkInputs) (plan: LinkPlan) =
         let linkerName = Path.GetFileName plan.LinkerPath
 
         let systemLibraries = resolved.SystemLibraryPaths
@@ -282,13 +282,13 @@ module LinkPlan =
                        "/machine:x64"
                        "/subsystem:console"
                        "/entry:mainCRTStartup"
-                       $"/out:{Path.GetFullPath plan.OutputPath}"
-                       yield! plan.ObjectPaths |> List.map Path.GetFullPath ]
+                       $"/out:{AbsolutePath.normalize plan.OutputPath}"
+                       yield! plan.ObjectPaths |> List.map AbsolutePath.normalize ]
                  else
                      [ "-no-pie"
                        "-o"
-                       Path.GetFullPath plan.OutputPath
-                       yield! plan.ObjectPaths |> List.map Path.GetFullPath ])
+                       AbsolutePath.normalize plan.OutputPath
+                       yield! plan.ObjectPaths |> List.map AbsolutePath.normalize ])
                 @ nativeArguments
                 @ plan.SystemLibraryPaths
                 @ mathArguments plan.Target)
@@ -377,6 +377,20 @@ module LinkPlan =
             Error "LNK008 System import library identity changed"
         else
             Ok(VerifiedLinkPlan plan)
+
+    /// Admits `plan` against the current files. A canonical plan names every file by its absolute
+    /// path; one that does not differs from the canonical plan (and is never resolved against the
+    /// process directory, which a compile host does not share with its clients).
+    let verify (identity: string -> ContentHash) (resolved: ResolvedLinkInputs) (plan: LinkPlan) =
+        let paths =
+            plan.LinkerPath :: plan.OutputPath :: plan.ObjectPaths
+            @ (plan.NativeInputs |> List.choose _.Path)
+            @ (plan.Runtime.Payloads |> List.map _.SourcePath)
+
+        if paths |> List.forall Path.IsPathFullyQualified then
+            verifyAbsolute identity resolved plan
+        else
+            Error "LNK006 link plan differs from the canonical plan"
 
     let matchesToolchainIdentity expected (plan: LinkPlan) =
         match plan.LinkerIdentity with

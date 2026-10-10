@@ -80,7 +80,7 @@ module private LibraryMemoFixture =
         app, library
 
     let work limits =
-        CompilationHost.compilationWork CancellationToken.None limits
+        CompilationHost.compilationWork (BuildRequest.ofProcess ()) limits
 
     let product: LibraryCompilationMemo.LibraryProduct =
         { Bundle = [| 1uy; 2uy |]
@@ -102,7 +102,7 @@ module private LibraryMemoFixture =
             memo
             { Inspect = false }
             (PackageCompilation.createSessionWithPolicyMeasured
-                CancellationToken.None
+                (BuildRequest.ofProcess ())
                 QueryLimits.defaults
                 manifestPath
                 true)
@@ -167,7 +167,11 @@ type LibraryCompilationMemoTests() =
         let memo = LibraryCompilationMemo.create 8
 
         let session, linker =
-            PackageCompilation.createSessionWithPolicyMeasured CancellationToken.None QueryLimits.defaults manifest true
+            PackageCompilation.createSessionWithPolicyMeasured
+                (BuildRequest.ofProcess ())
+                QueryLimits.defaults
+                manifest
+                true
             |> Helpers.get
 
         let cold, coldQueries =
@@ -190,7 +194,7 @@ type LibraryCompilationMemoTests() =
 
         PackageCompilation.consumerImports
             memo
-            CancellationToken.None
+            (BuildRequest.ofProcess ())
             QueryLimits.defaults
             importQueries
             session.Snapshot
@@ -507,7 +511,7 @@ type LibraryCompilationMemoTests() =
                 root
                 work
                 snapshot
-                (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits root
+                (FfiBindgen.captureAuthorities work.Request work.Queries.Limits root
                  |> Helpers.get)
                 []
             |> LibraryCompilationMemo.keyValue
@@ -575,7 +579,7 @@ type LibraryCompilationMemoTests() =
                         root
                         work
                         snapshot
-                        (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits root
+                        (FfiBindgen.captureAuthorities work.Request work.Queries.Limits root
                          |> Helpers.get)
                         [])
                     LibraryMemoFixture.noStore
@@ -630,7 +634,7 @@ type LibraryCompilationMemoTests() =
                 app
                 (LibraryMemoFixture.work QueryLimits.defaults)
                 library
-                (FfiBindgen.captureAuthorities CancellationToken.None QueryLimits.defaults app
+                (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) QueryLimits.defaults app
                  |> Helpers.get)
                 []
 
@@ -659,7 +663,9 @@ type LibraryCompilationMemoTests() =
         Assert.True(compiling.Wait timeout)
 
         let waiterWork =
-            CompilationHost.compilationWork cancellation.Token QueryLimits.defaults
+            CompilationHost.compilationWork
+                (BuildRequest.withCancellation cancellation.Token (BuildRequest.ofProcess ()))
+                QueryLimits.defaults
 
         let waiter =
             Task.Run(fun () ->
@@ -715,7 +721,8 @@ type LibraryCompilationMemoTests() =
                 app
                 (LibraryMemoFixture.work limits)
                 library
-                (FfiBindgen.captureAuthorities CancellationToken.None limits app |> Helpers.get)
+                (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) limits app
+                 |> Helpers.get)
                 []
 
         let memo = LibraryCompilationMemo.create 4

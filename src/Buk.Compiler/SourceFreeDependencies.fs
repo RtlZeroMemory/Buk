@@ -634,7 +634,7 @@ module internal SourceFreeDependencies =
         else
             Ok()
 
-    let loadLibraryDependency work trustKey package cohort bundlePath context =
+    let loadLibraryDependency (work: CompilationWork) trustKey package cohort bundlePath context =
         work.Cancellation.ThrowIfCancellationRequested()
 
         ImportAdmission.admit work.Imports work.Queries (importCharge work) trustKey package cohort bundlePath
@@ -642,7 +642,7 @@ module internal SourceFreeDependencies =
 
     // The same session admission for an image the caller already holds, so the bytes it
     // retains are exactly the bytes admitted.
-    let loadLibraryImage work trustKey package cohort image context =
+    let loadLibraryImage (work: CompilationWork) trustKey package cohort image context =
         work.Cancellation.ThrowIfCancellationRequested()
 
         ImportAdmission.admitImage work.Imports work.Queries (importCharge work) trustKey package cohort image

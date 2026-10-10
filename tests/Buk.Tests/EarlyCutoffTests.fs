@@ -14,8 +14,8 @@
 // the task's KILL criterion, so every case compares against a build with no memo or store.
 namespace Buk.Tests
 
+open System.Collections.Generic
 open System.IO
-open System.Threading
 open Buk.Base
 open Buk.Compiler
 open Buk.Semantics
@@ -72,30 +72,32 @@ module private CutoffFixture =
 
     let manifest root = Path.Combine(root, "app", "buk.toml")
 
-    // One memo with a private store: the store enables executable (root object) reuse, the memo
-    // keeps every compiled library of this test in memory.
-    let memoWithStore root =
-        let key =
-            LibraryCacheKey.obtainIn (Path.Combine(root, "keys"))
-            |> Result.mapError _.Message
-            |> Helpers.get
+    // One memo per test: it keeps every compiled library of the test in memory. Builds run as a
+    // CLI request whose private store (cache, keys under the test root) enables executable (root
+    // object) reuse.
+    let memoWithStore (_: string) = LibraryCompilationMemo.create 32
 
-        let store =
-            LibraryArtifactStore.open' (Path.Combine(root, "store")) key LibraryArtifactStore.defaultMaxBytes
+    let request root =
+        let request = BuildRequest.ofProcess ()
 
-        let memo = LibraryCompilationMemo.create 32
-        LibraryCompilationMemo.attachStore memo (lazy (LibraryArtifactStore.Enabled store))
-        memo
+        let variables =
+            Dictionary<string, string>(request.Environment, BuildRequest.environmentComparer)
+
+        variables["BUK_CACHE_DIR"] <- Path.Combine(root, "cache")
+        variables["BUK_CACHE_KEY_DIR"] <- Path.Combine(root, "keys")
+        variables.Remove "BUK_CACHE_MAX_BYTES" |> ignore
+
+        { request with
+            Environment =
+                BuildRequest.environment (variables |> Seq.map (fun pair -> pair.Key, pair.Value))
+                |> Helpers.get
+            UserStore = true }
 
     let build memo root output =
         NativeBuild.buildWithSessionMeasured
             memo
             { Inspect = false }
-            (PackageCompilation.createSessionWithPolicyMeasured
-                CancellationToken.None
-                QueryLimits.defaults
-                (manifest root)
-                true)
+            (PackageCompilation.createSessionWithPolicyMeasured (request root) QueryLimits.defaults (manifest root) true)
             true
             (Path.Combine(root, output))
             true
@@ -279,7 +281,7 @@ type EarlyCutoffTests() =
 
 
         let work =
-            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         // The same synthetic vector for cut-trusted in every key: only scopes differ.
         let vector: InterfaceVector =
@@ -293,7 +295,7 @@ type EarlyCutoffTests() =
         let wrapKey manifest =
             let app =
                 PackageCompilation.createSessionWithPolicyMeasured
-                    CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     QueryLimits.defaults
                     manifest
                     false
@@ -305,7 +307,7 @@ type EarlyCutoffTests() =
             let trusted = wrap.Dependencies |> List.exactlyOne |> snd
 
             let authorities =
-                FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits app
+                FfiBindgen.captureAuthorities work.Request work.Queries.Limits app
                 |> Helpers.get
 
             // cut-wrap's own scope is empty under every root; only cut-trusted's differs.
@@ -357,11 +359,11 @@ type EarlyCutoffTests() =
         Assert.Equal(fresh.OwnIdentity, after.OwnIdentity)
 
         let work =
-            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         let key (snapshot: Buk.Project.WorkspaceSnapshot) =
             let authorities =
-                FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits snapshot
+                FfiBindgen.captureAuthorities work.Request work.Queries.Limits snapshot
                 |> Helpers.get
 
             LibraryCompilationMemo.key snapshot work snapshot authorities []

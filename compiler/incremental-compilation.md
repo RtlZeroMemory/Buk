@@ -184,8 +184,9 @@ own staged files, and consumers identify their exact bytes through the ordinary
 admission owner. Only successes are retained, so a failed library
 compiles again on every request and carries its own package source, with PRJ032
 replacing a cascade caused by a missing grant. Successes live in a bounded LRU
-(`BUK_LIBRARY_CACHE_ENTRIES`, default 64; `0` or an invalid value disables it)
-where concurrent requests for one key compile it once. `bukc measure native`
+(`BUK_LIBRARY_CACHE_ENTRIES`, default 64; `0` or an invalid value disables it;
+a process input read once at startup, so a compile host keeps the value of the
+environment it started in and ignores later requests' values) where concurrent requests for one key compile it once. `bukc measure native`
 reports `library-cache-key`, `-hit`, `-miss`, `-wait` and `-disabled` spans.
 Within one compilation session (one `CompilationWork`), `ImportAdmission`
 admits each imported bundle once. The session keys admissions by admission
@@ -338,7 +339,10 @@ interval. The index is accounting only: entries are still authenticated and
 admitted on every hit. The store directory carries the protocol version
 (`package-v4` since the index, PERF-PRODUCTS-001 ruling R39), so compilers of an
 older protocol, which publish without index records, never share it.
-Only the bukc host attaches the store. In-process hosts and aggregate sessions
+Only bukc command-line requests use the store, one-shot or served by the compile
+host. Each request selects it from its own environment (`BUK_CACHE_DIR`,
+`BUK_CACHE_KEY_DIR`, `BUK_CACHE_MAX_BYTES` and the platform locations), and a
+disabled store's reason is printed once per request in human mode. In-process hosts and aggregate sessions
 (the numeric policy, PC4) do not use it. `bukc measure native` reports
 `library-store-lookup`, `-hit`, `-miss`, `-rejected`, `-disabled`, `-admit` and
 `-publish` spans and reason counters; executable receipts use the corresponding
@@ -351,8 +355,9 @@ Executable reuse is physical reuse under exact compiler, package, source,
 transitive closure (interface vectors of the admitted imports and authority
 scopes), target, profile, toolchain, grant-scope, work-limit and CodegenIdentity
 inputs: the executable key is the library key derivation over the root plus
-CodegenIdentity. It is enabled only when the CLI has attached an enabled
-persistent store and the request is not aggregate work. Every build still
+CodegenIdentity. It is enabled only when the request's persistent store is
+enabled (a command-line request) and the request is not aggregate work. Every
+build still
 loads and admits dependencies and brackets compilation or reuse with authority-input
 checks. An unchanged physical hit replaces import preparation only when every
 direct and transitive admitted manifest and section's expected hash and actual
@@ -415,7 +420,7 @@ source file or extends the original request's work trace. LLVM inspection then
 re-emits the captured sealed Codegen plan, symbol map and async anchors through
 the same native owner. Only managed strings escape that scope; lazy values
 retain no native context, module, target machine or temporary path. `BUK_LLVM_VERIFY_EACH=1`
-bypasses both in-memory and persistent compilation reuse, so diagnostic
+in the request's environment bypasses both in-memory and persistent compilation reuse, so diagnostic
 verification always executes. Corrupt receipts, role/key substitutions, failed
 compilations, cancellation and capacity outcomes are never accepted as hits.
 
@@ -462,6 +467,126 @@ contract, lock summary, and parallel plan. A public crossing, resolver,
 deadline-domain, atomic requirement, channel transfer, or reduction-policy
 change invalidates dependents and is API-diff relevant; a private topology or
 lock-representation edit that preserves projected facts cuts off normally.
+
+## Request inputs
+
+Every command runs as one `BuildRequest`: its arguments, absolute working
+directory, complete environment snapshot, output and error writers, warning sink,
+cancellation token and whether the user's persistent store applies. The one-shot
+CLI builds it from its own process at entry; the compile host builds it from the
+client's request. `BuildRequest.fs` is the only compiler code that reads the
+process environment, current directory, console or temporary path (an
+architecture test pins this). Below the entry the request is passed explicitly:
+`CompilationWork.Request`, `CompilerSession.Request`, request-first driver entries
+and explicit parameters derived from it (for example the backend's verify-each
+flag). No build reads ambient process state, so a cache sees every input it reads.
+
+- Path arguments (each command's manifest, root or input, both `explain api`
+  manifests, `--out`, `--build-out`, `--report`, `--edit-source`) are joined to the
+  request directory at entry without normalization; member, module, dependency,
+  target, profile and package names stay as written, and so does
+  `numeric-policy verify-inputs`' report path (its text is the report's capacity
+  key; its reader opens it against the request directory). A Windows
+  drive-relative argument (`D:x`) depends on a per-drive directory no environment
+  block carries: the one-shot CLI resolves it as before, and the compile host
+  refuses a request that contains one (the client runs such a command one-shot).
+- The temporary directory is the platform rule `Path.GetTempPath` applies
+  (Windows `TMP`, `TEMP`, `USERPROFILE`, then the Windows directory; Linux
+  `TMPDIR`, else `/tmp/`) over the request's environment and directory.
+- Child processes (the linker, Clang, `which`, a measured executable) receive
+  exactly the request's environment and, unless the caller names another, its
+  directory. A bare program name is searched as the platform searches it with
+  the request's directory and `PATH`; a name found nowhere fails with
+  `Process.Start`'s own message.
+- Linker discovery reads the request's directory and `PATH`; the Linux `which
+  clang` memo is keyed by both and retains no failure. The MSVC static runtime
+  pair is looked up on every link (a bounded walk of the Visual Studio layout),
+  never kept for the process.
+- Below the entry every path is absolute: a path is completed against the request
+  directory (`Path.GetFullPath(path, request.WorkingDirectory)`) or, where no
+  request is in scope, normalized by `AbsolutePath.normalize`, which refuses a
+  relative path. The architecture test also bans single-argument
+  `Path.GetFullPath`, `Environment.ExpandEnvironmentVariables` and `Process.Start`
+  outside `ChildProcess` (ruling R46).
+
+## Compile host
+
+`bukc host [--pipe <name>] [--idle-timeout <seconds>] [--heap-ceiling <bytes>]`
+serves bukc commands for one user from one long-lived compiler process (decision
+HOST1). Each request runs through the same `Program.execute` as the one-shot CLI,
+as its own `BuildRequest`, so its stdout, stderr, exit code and output files equal
+the one-shot command run in the client's directory with the client's environment.
+What survives between requests is what a one-shot process would recompute
+identically: `LibraryCompilationMemo.shared` (successful library and executable
+products, admissions, the wire closure), the toolchain file leases and the
+content-keyed authority-fact cache. Authority, grants and target checks run fresh
+in every request (OC12); failures, cancellations and capacity outcomes are never
+retained, and neither is a time-dependent observation (a toolset found or not
+found). Toolchain file leases keep records only for toolchain and SDK files; a
+link drops its objects', native inputs' and payloads' records when it ends. A
+persistent store is remembered per configuration, which includes the content of
+the cache key file, so a key another process rotates selects a new store on the
+next request (ruling R46).
+
+- **Pipe.** The default name is `buk-<user SID (Windows) or effective uid
+  (Linux)>-<identity>`, where the identity is the first 16 lowercase hex digits of
+  SHA-256 over the exact bytes of `ready-to-run.json` in the host executable's
+  directory (`AppContext.BaseDirectory`, under its apphost or `dotnet`), or,
+  without that file, over UTF-8 lines
+  `<file name>:<lowercase hex SHA-256 of the file>\n` for the directory's top-level
+  `*.dll` and `*.json` files (ordinal, case-sensitive extensions) and the host
+  executable (`bukc-host` or `bukc-host.exe`), in ordinal file-name order
+  (decision R5, rulings R23 and R31). The pipe is created `CurrentUserOnly`, so
+  only the creating user can connect and a client can check the server's owner;
+  its first instance is also `FirstPipeInstance`, so a pre-existing pipe of that
+  name (a second host or a squatter) makes `bukc host` exit 2. A host on one
+  machine cannot be tested against another user's client; the ACL test checks
+  that the pipe's access rules name only the current user.
+- **Framing.** One request per connection. A frame is a 4-byte little-endian
+  unsigned length `N` (1 to 16,777,216) followed by `N` bytes of UTF-8 JSON (one
+  object, no BOM). The client sends exactly one frame,
+  `{"argv":[...],"cwd":"<absolute>","env":{"NAME":"value",...}}`: `argv`
+  excludes the program name, `cwd` is fully qualified and `env` is the client's
+  whole environment block (names unique under the platform comparer); nothing
+  else is sent (no standard input). Each member appears once, and every string
+  must be valid UTF-16: an `argv`, `cwd` or environment name or value with an
+  unpaired surrogate (legal in Windows command lines, environments and file
+  names) cannot pass through a JSON string exactly, so the client runs such a
+  command one-shot and the host refuses it. The host answers with zero or more
+  `{"stream":"stdout"|"stderr","data":"<base64>"}` frames in write order, then
+  exactly one `{"exit":<int32>}`, and closes. `data` is base64 of the UTF-16LE
+  code units the command wrote (exact for every string, unpaired surrogates
+  included; ruling R46), at most 1,048,576 code units per frame and never split
+  inside a surrogate pair; the client decodes it and writes the text through its
+  console writers, so the bytes equal a one-shot process in the same console. A
+  malformed request (invalid UTF-8 or JSON, a repeated or unknown member, text
+  that is not valid UTF-16), a request whose `argv` holds a Windows
+  drive-relative path (`D:x`, ruling R27) and a request for `host` itself get one
+  stderr frame
+  `bukc host: malformed request: <reason>\n` and `{"exit":2}`. A connection that
+  ends before its exit frame is a host failure; the client then runs the command
+  one-shot (ruling R22).
+- **Scheduling.** The host runs one request at a time in arrival order; requests
+  for other workspaces queue. A client that disconnects (or sends anything after
+  its request) cancels its request; a cancelled request that is still queued never
+  runs. A client must send its request within 10 seconds of connecting.
+- **Lifecycle.** At startup the host makes its image directory its current
+  directory, so it holds no client's directory open. It exits 0 after
+  `--idle-timeout` seconds (default 600) with no running or waiting request,
+  counted from the end of its last request or from startup; after a request that leaves the managed
+  heap (`GC.GetTotalMemory`) above `--heap-ceiling` bytes (default 4 GiB); and
+  after `cache clean`, which also drops its memory (ruling R28). Queued requests
+  are served before it exits; the next client starts a new host. A request that
+  ends in an unhandled exception closes its connection without an exit frame,
+  drops the queued connections the same way (their clients run one-shot) and the
+  host rethrows the exception. `BUK_LIBRARY_CACHE_ENTRIES` is read from the host's
+  own start environment (ruling R28). The runtime configuration stays workstation
+  GC; the client starts the host with `DOTNET_gcServer=1` (ruling R8).
+- **Native diagnostics.** Text that native code writes to the process's own
+  standard error (LLVM's `errs()`, for example the failure text of
+  `BUK_LLVM_VERIFY_EACH=1`) goes to the host's stderr, not to the request's
+  frames. It appears only in that diagnostic mode; run a command one-shot to see
+  it.
 
 ## Meta request dependencies
 

@@ -195,7 +195,7 @@ type CompilerCliTests() =
             let fresh =
                 PackageCompilation.sessionFromSnapshot
                     LibraryCompilationMemo.shared
-                    System.Threading.CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     (QueryExecutor())
                     snapshot
 
@@ -253,7 +253,7 @@ type CompilerCliTests() =
             let fresh =
                 PackageCompilation.sessionFromSnapshot
                     LibraryCompilationMemo.shared
-                    System.Threading.CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     (QueryExecutor())
                     snapshot
 
@@ -274,7 +274,7 @@ type CompilerCliTests() =
             else
                 ProcessStartInfo("/bin/sh", "-c \"exit 3\"")
 
-        let captured = ChildProcess.run start
+        let captured = ChildProcess.run (BuildRequest.ofProcess ()) start
         Assert.Equal(3, captured.ExitCode)
 
         if OperatingSystem.IsWindows() then
@@ -1399,7 +1399,7 @@ type CompilerCliTests() =
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``every Flag spelling is parsed and every command-table flag is a Flag``() =
         let spellings = CommandLine.allFlags |> List.map CommandLine.spelling |> set
-        Assert.Equal(17, spellings.Count)
+        Assert.Equal(20, spellings.Count)
         Assert.Equal<Set<string>>(spellings, Set.union CommandLine.optionFlags CommandLine.switchFlags)
         Assert.Empty(Set.intersect CommandLine.optionFlags CommandLine.switchFlags)
 
@@ -1637,7 +1637,7 @@ type CompilerCliTests() =
         let fresh =
             PackageCompilation.sessionFromSnapshot
                 LibraryCompilationMemo.shared
-                System.Threading.CancellationToken.None
+                (BuildRequest.ofProcess ())
                 (QueryExecutor())
                 edited
 

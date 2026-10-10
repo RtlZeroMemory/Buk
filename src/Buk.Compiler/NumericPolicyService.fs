@@ -60,8 +60,8 @@ module internal NumericPolicyService =
 
             result |> Result.mapError projectFailure, inputs
 
-    let numericPolicyAuthority cancellation limits snapshot =
-        FfiBindgen.captureAuthorities cancellation limits snapshot
+    let numericPolicyAuthority request limits snapshot =
+        FfiBindgen.captureAuthorities request limits snapshot
         |> Result.map (fun authorities ->
             (FfiBindgen.capturedInputs authorities
              |> List.map (fun (path, hash) ->
@@ -69,10 +69,10 @@ module internal NumericPolicyService =
                    Sha256 = hash })),
             FfiBindgen.capturedState authorities)
 
-    let numericPolicyQualificationInputs cancellation limits manifest triple snapshot loadInputs =
+    let numericPolicyQualificationInputs request limits manifest triple snapshot loadInputs =
         let authority =
             match snapshot with
-            | Ok snapshot -> numericPolicyAuthority cancellation limits snapshot
+            | Ok snapshot -> numericPolicyAuthority request limits snapshot
             | Error _ -> Ok([], [])
 
         authority
@@ -216,7 +216,10 @@ module internal NumericPolicyService =
                                && report.UnqualifiedSources.IsEmpty)
 
     /// Rechecks the inputs of an already executed report. The receipt owns proof that it was executed.
-    let verifyNumericPolicyInputsWithPolicy cancellation limits directory (report: NumericPolicyReportV1) =
+    let verifyNumericPolicyInputsFor (request: BuildRequest) limits directory (report: NumericPolicyReportV1) =
+        let cancellation = request.Cancellation
+        let directory = BuildRequest.resolvePath request directory
+
         try
             Loader.sourceInventoryWithPolicy cancellation limits directory
             |> Result.mapError projectFailure
@@ -234,7 +237,7 @@ module internal NumericPolicyService =
                 then
                     Error(InfrastructureFailure "numeric-policy report qualification inputs are missing")
                 else
-                    match findLinker () with
+                    match findLinker request with
                     | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
                     | Some linker ->
                         let toolchain = toolchainIdentity linker
@@ -256,7 +259,7 @@ module internal NumericPolicyService =
                                         | Error(CompilationCapacity _ as problem) -> Error problem
                                         | _ ->
                                             numericPolicyQualificationInputs
-                                                cancellation
+                                                request
                                                 limits
                                                 manifest
                                                 triple
@@ -300,16 +303,22 @@ module internal NumericPolicyService =
         | :? UnauthorizedAccessException as problem -> Error(InfrastructureFailure problem.Message)
         | :? IOException as problem -> Error(InfrastructureFailure problem.Message)
 
-    let verifyNumericPolicyInputs directory report =
-        verifyNumericPolicyInputsWithPolicy
-            System.Threading.CancellationToken.None
-            QueryLimits.defaults
+    let verifyNumericPolicyInputsWithPolicy cancellation limits directory report =
+        verifyNumericPolicyInputsFor
+            (BuildRequest.withCancellation cancellation (BuildRequest.ofProcess ()))
+            limits
             directory
             report
 
-    let numericPolicyWithPolicy (cancellation: System.Threading.CancellationToken) limits directory strict =
+    let verifyNumericPolicyInputs directory report =
+        verifyNumericPolicyInputsFor (BuildRequest.ofProcess ()) QueryLimits.defaults directory report
+
+    let numericPolicyFor (request: BuildRequest) limits directory strict =
+        let cancellation = request.Cancellation
+        let directory = BuildRequest.resolvePath request directory
+
         let work =
-            { compilationWork cancellation limits with
+            { compilationWork request limits with
                 BoundAggregateWork = true }
 
         Loader.sourceInventoryWithPolicy cancellation limits directory
@@ -382,7 +391,7 @@ module internal NumericPolicyService =
 
                 files
                 |> Result.bind (fun files ->
-                    match findLinker () with
+                    match findLinker request with
                     | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
                     | Some linker ->
                         let toolchain = toolchainIdentity linker
@@ -435,7 +444,7 @@ module internal NumericPolicyService =
 
                                     match
                                         numericPolicyQualificationInputs
-                                            cancellation
+                                            request
                                             limits
                                             package.ManifestPath
                                             triple
@@ -460,7 +469,7 @@ module internal NumericPolicyService =
                                                 else
                                                     let staging =
                                                         Path.Combine(
-                                                            Path.GetTempPath(),
+                                                            BuildRequest.temporaryDirectory request,
                                                             "buk-policy-" + Guid.NewGuid().ToString("N")
                                                         )
 
@@ -474,7 +483,7 @@ module internal NumericPolicyService =
                                                         |> Result.bind (fun _ ->
                                                             cancellation.ThrowIfCancellationRequested()
 
-                                                            numericPolicyAuthority cancellation limits snapshot
+                                                            numericPolicyAuthority request limits snapshot
                                                             |> Result.bind (fun current ->
                                                                 if
                                                                     current = (inputs.AuthorityInputs,
@@ -579,15 +588,22 @@ module internal NumericPolicyService =
                                   Qualifications = qualifications
                                   UnqualifiedSources = unqualified }
 
-                            verifyNumericPolicyInputsWithPolicy cancellation limits inventory.Root report
+                            verifyNumericPolicyInputsFor request limits inventory.Root report
                             |> Result.map (fun () -> report))
             with
             | :? OperationCanceledException when cancellation.IsCancellationRequested -> Error CompilationCancelled
             | :? UnauthorizedAccessException as problem -> Error(InfrastructureFailure problem.Message)
             | :? IOException as problem -> Error(InfrastructureFailure problem.Message))
 
+    let numericPolicyWithPolicy cancellation limits directory strict =
+        numericPolicyFor
+            (BuildRequest.withCancellation cancellation (BuildRequest.ofProcess ()))
+            limits
+            directory
+            strict
+
     let numericPolicy directory strict =
-        numericPolicyWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults directory strict
+        numericPolicyFor (BuildRequest.ofProcess ()) QueryLimits.defaults directory strict
 
     let numericPolicyJsonOptions () =
         JsonSerializerOptions(
@@ -603,8 +619,8 @@ module internal NumericPolicyService =
             if not (validNumericPolicyReport report) then
                 Error(InfrastructureFailure "malformed numeric-policy report shape")
             else
-                let path = Path.GetFullPath path
-                let root = Path.TrimEndingDirectorySeparator(Path.GetFullPath report.Root)
+                let path = AbsolutePath.normalize path
+                let root = Path.TrimEndingDirectorySeparator(AbsolutePath.normalize report.Root)
 
                 let rootPrefix =
                     if Path.EndsInDirectorySeparator root then
@@ -629,7 +645,7 @@ module internal NumericPolicyService =
                     report.Qualifications
                     |> List.collect _.LoadInputs
                     |> List.exists (fun input ->
-                        let directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath input.Path)
+                        let directory = Path.TrimEndingDirectorySeparator(AbsolutePath.normalize input.Path)
 
                         let prefix =
                             if Path.EndsInDirectorySeparator directory then
@@ -657,7 +673,7 @@ module internal NumericPolicyService =
                     || path.Equals(root, comparison)
                     || path.StartsWith(rootPrefix, comparison)
                     || (inputPaths
-                        |> List.exists (fun input -> path.Equals(Path.GetFullPath input, comparison)))
+                        |> List.exists (fun input -> path.Equals(AbsolutePath.normalize input, comparison)))
                 then
                     Error(
                         InfrastructureFailure
@@ -691,9 +707,11 @@ module internal NumericPolicyService =
         | :? IOException as problem -> Error(InfrastructureFailure problem.Message)
         | :? ArgumentException as problem -> Error(InfrastructureFailure problem.Message)
 
-    let readNumericPolicyReport path =
+    /// Reads the report `path` names for `request`: a relative path resolves against the request's
+    /// directory, while the capacity key keeps the path as written (the argument stays raw).
+    let readNumericPolicyReportFor request (path: string) =
         try
-            use stream = File.OpenRead path
+            use stream = File.OpenRead(BuildRequest.resolvePath request path)
             let maximum = QueryLimits.defaults.MaxSourceBytes
 
             if stream.Length > int64 maximum then
@@ -727,3 +745,6 @@ module internal NumericPolicyService =
         | :? UnauthorizedAccessException as problem -> Error(InfrastructureFailure problem.Message)
         | :? IOException as problem -> Error(InfrastructureFailure problem.Message)
         | :? ArgumentException as problem -> Error(InfrastructureFailure problem.Message)
+
+    let readNumericPolicyReport path =
+        readNumericPolicyReportFor (BuildRequest.ofProcess ()) path

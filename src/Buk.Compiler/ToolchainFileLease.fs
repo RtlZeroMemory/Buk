@@ -18,8 +18,10 @@
 // active change journal yields no USN, so its files have no tuple and are hashed on every use. A
 // file whose timestamps fall within RacyWindow of its own hashing is hashed again on its next use,
 // because a coarse file-system clock could hide a same-size write in the same tick. Alternate-stream
-// paths, remote or unknown volumes and other hosts have no tuple either. Records live for the
-// process; the table holds one small entry per observed path.
+// paths, remote or unknown volumes and other hosts have no tuple either. Records of toolchain and
+// SDK files live for the process (a few dozen paths per toolchain); a link scope drops the records
+// of every other file it observed (objects, native inputs, payloads) when it ends, so a long-lived
+// compile host keeps no entry per output directory it ever linked (ruling R46).
 namespace Buk.Compiler
 
 open System
@@ -273,7 +275,7 @@ module internal ToolchainFileLease =
     // before and after hashing; a hash is recorded only for a tuple that held across it.
     // Observations of one path are serialized, so a concurrent one reuses the recorded hash.
     let private observe (path: string) (stream: FileStream) =
-        let canonical = Path.GetFullPath path
+        let canonical = AbsolutePath.normalize path
 
         lock (gates.GetOrAdd(canonical, (fun _ -> obj ()))) (fun () ->
             let before = tuple canonical stream
@@ -303,23 +305,38 @@ module internal ToolchainFileLease =
 
     /// How many times this process hashed `path`: the observable cost of the lease.
     let hashCount (path: string) =
-        match hashes.TryGetValue(Path.GetFullPath path) with
+        match hashes.TryGetValue(AbsolutePath.normalize path) with
         | true, count -> count
         | false, _ -> 0
 
+    // Forgets everything recorded about `canonical`.
+    let private forget (canonical: string) =
+        records.TryRemove canonical |> ignore
+        hashes.TryRemove canonical |> ignore
+        gates.TryRemove canonical |> ignore
+
     /// A link-duration lease. Every file it observes stays open with FileShare.Read, so it cannot
     /// be written, renamed or deleted, until Dispose; observing a file twice reuses its handle.
+    /// Dispose keeps the records of the files named by Retain (toolchain and SDK files) and drops
+    /// the others'.
     type Scope() =
         let gate = obj ()
         let held = Dictionary<string, FileStream>(comparer)
+        let retained = HashSet<string>(comparer)
         let mutable disposed = false
+
+        /// Keeps the records of `paths` (toolchain and SDK files) after this scope ends.
+        member _.Retain(paths: string seq) =
+            lock gate (fun () ->
+                for path in paths do
+                    retained.Add(AbsolutePath.normalize path) |> ignore)
 
         member _.Identity(path: string) =
             lock gate (fun () ->
                 if disposed then
                     raise (ObjectDisposedException "ToolchainFileLease.Scope")
 
-                let canonical = Path.GetFullPath path
+                let canonical = AbsolutePath.normalize path
 
                 let stream =
                     match held.TryGetValue canonical with
@@ -336,8 +353,11 @@ module internal ToolchainFileLease =
                 lock gate (fun () ->
                     disposed <- true
 
-                    for stream in held.Values do
+                    for KeyValue(canonical, stream) in held do
                         stream.Dispose()
+
+                        if not (retained.Contains canonical) then
+                            forget canonical
 
                     held.Clear())
 

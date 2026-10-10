@@ -11,54 +11,63 @@ open Buk.Codegen
 
 [<RequireQualifiedAccess>]
 module Backend =
-    let renderVerified = LlvmModule.render
-    let emitVerifiedObject = LlvmModule.emitObject
-    let emitVerifiedInspectedObject = LlvmModule.emitInspectedObject
+    // The verified family is the compiler's route: its caller passes per-pass verification
+    // (BUK_LLVM_VERIFY_EACH=1) from its request. Raw supplied plans are test inputs and run
+    // without per-pass verification.
+    let renderVerified verifyEachPass unit = LlvmModule.render verifyEachPass unit
 
-    let emitVerifiedInspectedObjectWithAsyncAbiAnchors required =
-        LlvmModule.emitInspectedObjectWithAsyncAbiAnchors required
+    let emitVerifiedObject verifyEachPass unit =
+        LlvmModule.emitObject verifyEachPass unit
 
-    let emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required =
-        LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required
+    let emitVerifiedInspectedObject verifyEachPass unit =
+        LlvmModule.emitInspectedObject verifyEachPass unit
 
-    let emitVerifiedObjectWithAsyncAbiAnchors required =
-        LlvmModule.emitObjectWithAsyncAbiAnchors required
+    let emitVerifiedInspectedObjectWithAsyncAbiAnchors verifyEachPass required =
+        LlvmModule.emitInspectedObjectWithAsyncAbiAnchors verifyEachPass required
 
-    let emitVerifiedLibraryObjectWithAsyncAbiAnchors symbols provided required =
-        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors symbols provided required
+    let emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors verifyEachPass symbols provided required =
+        LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors verifyEachPass symbols provided required
+
+    let emitVerifiedObjectWithAsyncAbiAnchors verifyEachPass required =
+        LlvmModule.emitObjectWithAsyncAbiAnchors verifyEachPass required
+
+    let emitVerifiedLibraryObjectWithAsyncAbiAnchors verifyEachPass symbols provided required =
+        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors verifyEachPass symbols provided required
 
     let private withVerified action (unit: CodegenUnit) =
         match Abi.admit unit with
         | Some verified -> action verified
         | None -> Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'"
 
-    let render unit = withVerified LlvmModule.render unit
+    let render unit =
+        withVerified (LlvmModule.render false) unit
 
     let renderLibrary symbols unit =
-        withVerified (LlvmModule.renderLibrary symbols) unit
+        withVerified (LlvmModule.renderLibrary false symbols) unit
 
     let renderWithAsyncAbiAnchors required unit =
-        withVerified (LlvmModule.renderWithAsyncAbiAnchors required) unit
+        withVerified (LlvmModule.renderWithAsyncAbiAnchors false required) unit
 
-    let emitObject unit = withVerified LlvmModule.emitObject unit
+    let emitObject unit =
+        withVerified (LlvmModule.emitObject false) unit
 
     let emitObjectWithAsyncAbiAnchors required unit =
-        withVerified (LlvmModule.emitObjectWithAsyncAbiAnchors required) unit
+        withVerified (LlvmModule.emitObjectWithAsyncAbiAnchors false required) unit
 
     let emitLibraryObject symbols unit =
-        withVerified (LlvmModule.emitLibraryObject symbols) unit
+        withVerified (LlvmModule.emitLibraryObject false symbols) unit
 
     let emitLibraryObjectWithAsyncAbiAnchors symbols provided required unit =
-        withVerified (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors symbols provided required) unit
+        withVerified (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors false symbols provided required) unit
 
     let emitInspectedObject unit =
-        withVerified LlvmModule.emitInspectedObject unit
+        withVerified (LlvmModule.emitInspectedObject false) unit
 
     let emitInspectedObjectWithAsyncAbiAnchors required unit =
-        withVerified (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors required) unit
+        withVerified (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors false required) unit
 
     let emitInspectedLibraryObject symbols unit =
-        withVerified (LlvmModule.emitInspectedLibraryObject symbols) unit
+        withVerified (LlvmModule.emitInspectedLibraryObject false symbols) unit
 
     let emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required unit =
-        withVerified (LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required) unit
+        withVerified (LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors false symbols provided required) unit

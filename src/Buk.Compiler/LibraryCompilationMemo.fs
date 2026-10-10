@@ -14,12 +14,14 @@
 // handles and current work charging. A product hit skips only the producer's post-emission check of
 // bytes that already passed it under the same trust. Failed, cancelled and capacity-limited
 // compilations are never retained, and a hit replays the recorded request work so budgets and
-// statistics match a recompilation. A host may attach the persistent LibraryArtifactStore
-// (decision OD4): an in-memory miss then consults it before compiling, a stored entry is
-// re-admitted by the caller's admitStored under this process's trust before it is served, and a
-// fresh compilation is published to it. Aggregate-work sessions never use it, because their traces
-// name admission identities that depend on the producing process's trust.
-// Executable reuse additionally requires an enabled attached store and exact physical policy;
+// statistics match a recompilation. A CLI or compile-host request (BuildRequest.UserStore) uses
+// the persistent LibraryArtifactStore its environment selects (decision OD4): an in-memory miss then
+// consults it before compiling, a stored entry is re-admitted by the caller's admitStored under this
+// process's trust before it is served, and a fresh compilation is published to it. Enabled stores
+// are remembered by their configuration key, never by the first request. Aggregate-work sessions
+// never use it, because their traces name admission identities that depend on the producing
+// process's trust. Diagnostic verification and the store are read from each work's request.
+// Executable reuse additionally requires an enabled store and exact physical policy;
 // NativeBuild prepares current consumer imports and retains ordinary lazy semantic inspection.
 // Its role `import-facts` retains the per-bundle import facts (SourceFreeCompilationHost.BundleImportFacts)
 // and selection indexes (SourceFreeDependencies.BundleSelectionIndex) of exact admissions for later
@@ -74,8 +76,8 @@ module internal LibraryCompilationMemo =
           Vector: InterfaceVector }
 
     /// Bounded LRU tables of retained compilations and per-bundle import facts; Capacity 0
-    /// disables retention and gating. Store is the persistent tier a host attached, resolved on
-    /// first use.
+    /// disables retention and gating. Stores maps a request's store configuration key to the
+    /// enabled persistent tier it selects.
     type LibraryMemo =
         private
             { Capacity: int
@@ -85,7 +87,7 @@ module internal LibraryCompilationMemo =
               Indexes: SingleFlightLru.Table<SourceFreeDependencies.BundleSelectionIndex>
               Admissions: ImportAdmission.Cache
               Wires: SourceFreeDependencies.WireMemo
-              mutable Store: Lazy<LibraryArtifactStore.Configuration> option }
+              Stores: Dictionary<string, LibraryArtifactStore.Store> }
 
     let create capacity =
         if capacity < 0 then
@@ -98,12 +100,7 @@ module internal LibraryCompilationMemo =
           Indexes = SingleFlightLru.create capacity
           Admissions = ImportAdmission.createCache capacity (int64 QueryLimits.defaults.MaxImportedBytes)
           Wires = SourceFreeDependencies.createWireMemo (int64 QueryLimits.defaults.MaxImportedBytes) 32768 1048576
-          Store = None }
-
-    /// Attaches the persistent tier. Hosts (the bukc CLI) attach it once before building;
-    /// a memo without one never reads or writes persistent state.
-    let attachStore memo (configuration: Lazy<LibraryArtifactStore.Configuration>) =
-        lock memo.Lock (fun () -> memo.Store <- Some configuration)
+          Stores = Dictionary<string, LibraryArtifactStore.Store>(StringComparer.Ordinal) }
 
     let defaultCapacity = 64
 
@@ -124,27 +121,12 @@ module internal LibraryCompilationMemo =
             | true, entries -> entries
             | false, _ -> 0
 
-    /// The process-wide memo used by every production build route.
+    /// The process-wide memo used by every production build route. Its capacity is a process
+    /// input (ruling R28): a compile host keeps the value of the environment it started with.
     let shared =
-        create (configuredCapacity (Environment.GetEnvironmentVariable "BUK_LIBRARY_CACHE_ENTRIES"))
+        create (configuredCapacity (BuildRequest.variable "BUK_LIBRARY_CACHE_ENTRIES" (BuildRequest.ofProcess ())))
 
     let keyValue (LibraryKey key) = key
-
-    /// Attaches the configured per-user store to the process-wide memo. The configuration is
-    /// resolved on first use; report receives the reason and repair message once when the key
-    /// store makes the cache unavailable (not when a setting disabled it).
-    let attachConfiguredStore (report: string -> string -> unit) =
-        attachStore
-            shared
-            (lazy
-                (let configuration = LibraryArtifactStore.configure ()
-
-                 match configuration with
-                 | LibraryArtifactStore.Disabled problem when problem.Reason <> "disabled-by-setting" ->
-                     report problem.Reason problem.Message
-                 | _ -> ()
-
-                 configuration))
 
     // Authority reaches library compilation only through these three root-scoped grants.
     // The key records their scope and omits the evidence receipt: the binder copies trusted
@@ -208,7 +190,7 @@ module internal LibraryCompilationMemo =
 
         field
             "llvm-verify-each"
-            (Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH"
+            (BuildRequest.variable "BUK_LLVM_VERIFY_EACH" work.Request
              |> Option.ofObj
              |> Option.defaultValue "")
 
@@ -259,12 +241,39 @@ module internal LibraryCompilationMemo =
     /// The interface vector of a retained library's admitted image, computed once per artifact.
     let interfaceVector (artifact: LibraryArtifact) = artifact.Interface.Value
 
-    // The persistent tier for this request: none without an attached store or in an aggregate
-    // session, otherwise the host's resolved configuration.
+    // Distinct store configurations a memo keeps; a host that sees more starts over.
+    let private storeConfigurations = 16
+
+    // The persistent tier for this request: none outside the CLI and the host (UserStore) or in
+    // an aggregate session, otherwise the store its environment selects. Only an enabled store
+    // is remembered (by its configuration key); a disabled one is resolved again by every use,
+    // and its reason is printed once per request.
     let private storeFor memo (work: CompilationWork) =
-        match lock memo.Lock (fun () -> memo.Store) with
-        | Some configuration when not work.BoundAggregateWork -> Some configuration.Value
-        | _ -> None
+        if work.BoundAggregateWork || not work.Request.UserStore then
+            None
+        else
+            let key = LibraryArtifactStore.configurationKey work.Request
+
+            match lock memo.Lock (fun () -> memo.Stores.TryGetValue key) with
+            | true, store -> Some(LibraryArtifactStore.Enabled store)
+            | false, _ ->
+                let configuration = LibraryArtifactStore.configure work.Request
+
+                match configuration with
+                | LibraryArtifactStore.Enabled store ->
+                    lock memo.Lock (fun () ->
+                        if memo.Stores.Count >= storeConfigurations then
+                            memo.Stores.Clear()
+
+                        memo.Stores[LibraryArtifactStore.storeConfigurationKey work.Request store] <- store)
+                | LibraryArtifactStore.Disabled problem when problem.Reason <> "disabled-by-setting" ->
+                    work.Request.Warnings.Once(
+                        "persistent-library-cache",
+                        $"warning: persistent library cache disabled ({problem.Reason}): {problem.Message}"
+                    )
+                | LibraryArtifactStore.Disabled _ -> ()
+
+                Some configuration
 
     let private telemetry role suffix =
         (match role with
@@ -274,23 +283,22 @@ module internal LibraryCompilationMemo =
         + suffix
 
     // Diagnostic pass verification must execute, including on a reused dependency.
-    let private diagnosticVerification () =
-        Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1"
+    let private diagnosticVerification (request: BuildRequest) = BuildRequest.verifyEachPass request
 
     /// Each work owns its outcomes and handles; only exact immutable admissions are shared.
     /// Diagnostic verification bypasses process reuse through the same policy as products.
     let attachAdmissions memo (work: CompilationWork) =
         ImportAdmission.attachCache
             work.Imports
-            (if diagnosticVerification () then
+            (if diagnosticVerification work.Request then
                  None
              else
                  Some memo.Admissions)
 
     /// Stable wire and per-bundle import-fact reuse follow the host's existing
-    /// retention/diagnostic policy.
-    let importReuse memo : SourceFreeCompilationHost.ImportReuse =
-        if memo.Capacity = 0 || diagnosticVerification () then
+    /// retention/diagnostic policy; diagnostic verification is read from the request.
+    let importReuse memo (request: BuildRequest) : SourceFreeCompilationHost.ImportReuse =
+        if memo.Capacity = 0 || diagnosticVerification request then
             SourceFreeCompilationHost.noImportReuse
         else
             { Wires = Some memo.Wires
@@ -332,7 +340,7 @@ module internal LibraryCompilationMemo =
             let artifact = retain product charges shares
 
             match store with
-            | Some store when not (diagnosticVerification ()) ->
+            | Some store when not (diagnosticVerification work.Request) ->
                 match
                     work.Queries.Measure(
                         (telemetry role "store-publish"),
@@ -435,7 +443,7 @@ module internal LibraryCompilationMemo =
         prepare
         (compile: 'prepared -> Result<PackageProduct, CompilerFailure>)
         =
-        if diagnosticVerification () then
+        if diagnosticVerification work.Request then
             work.Queries.Measure(
                 (telemetry role "cache-disabled"),
                 fun () -> compileAndPublish work role owner key None runQuery prepare compile
@@ -484,7 +492,7 @@ module internal LibraryCompilationMemo =
     /// semantic test hosts and aggregate sessions retain the ordinary compilation route.
     let executableReuseEnabled memo work =
         match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled _) when not (diagnosticVerification ()) -> true
+        | Some(LibraryArtifactStore.Enabled _) when not (diagnosticVerification work.Request) -> true
         | _ -> false
 
     /// The persistent store that completed-link receipts (decision XR1) use: the same enabled
@@ -492,7 +500,7 @@ module internal LibraryCompilationMemo =
     /// diagnostic verification always link.
     let linkStore memo work =
         match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled store) when not (diagnosticVerification ()) -> Some store
+        | Some(LibraryArtifactStore.Enabled store) when not (diagnosticVerification work.Request) -> Some store
         | _ -> None
 
     /// An executable object's startup and physical policy differ from a library's. The closure's
@@ -503,7 +511,7 @@ module internal LibraryCompilationMemo =
             key root work root authorities closure |> keyValue |> ContentHash.value
 
         let diagnosticVerification =
-            Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH"
+            BuildRequest.variable "BUK_LLVM_VERIFY_EACH" work.Request
 
         LibraryKey(
             ContentHash.ofString (

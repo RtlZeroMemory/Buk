@@ -52,6 +52,8 @@
     { "pattern": "^tests/Buk\\.Tests/PreparedStdTests\\.fs$", "filters": ["Category=PreparedStd"] },
     { "pattern": "^tests/Buk\\.Tests/QueryTests\\.fs$", "filters": ["Slice=query"] },
     { "pattern": "^tests/Buk\\.Tests/CompilerCliTests\\.fs$", "filters": ["Slice=cli"] },
+    { "pattern": "^tests/Buk\\.Tests/RequestInputTests\\.fs$", "filters": ["Category=RequestInputs"] },
+    { "pattern": "^tests/Buk\\.Tests/CompileHostTests\\.fs$", "filters": ["Category=CompileHost"] },
     { "pattern": "^(tests/Buk\\.Tests/ScalarsGeneratorTests\\.fs|tools/generate-scalars\\.ps1)$", "filters": ["Slice=architecture"] },
     { "pattern": "^tests/Buk\\.Tests/StructuralFingerprintTests\\.fs$", "filters": ["Slice=fingerprint"] },
     { "pattern": "^tests/Buk\\.Tests/MaterializationParityTests\\.fs$", "filters": ["Slice=mir"] },

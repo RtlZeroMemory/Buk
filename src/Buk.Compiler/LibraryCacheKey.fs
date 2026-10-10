@@ -31,9 +31,11 @@ module internal LibraryCacheKey =
     /// A sealed class, not a record: no structural formatter or equality reflects into the
     /// secret, whatever record or union holds the key. It prints as its identifier.
     [<Sealed>]
-    type CacheKey internal (secret: byte array, keyId: byte array) =
+    type CacheKey internal (secret: byte array, keyId: byte array, fileDigest: string) =
         member internal _.Secret = secret
         member internal _.KeyId = keyId
+        /// SHA-256 (hex) of the key file bytes this key was read from (see fileIdentity).
+        member internal _.FileDigest = fileDigest
 
         override _.ToString() =
             "library-cache-key:" + Convert.ToHexString(keyId).ToLowerInvariant()
@@ -55,8 +57,12 @@ module internal LibraryCacheKey =
 
     let private keyIdLabel = Encoding.UTF8.GetBytes "buk.library-cache-key-id.v1"
 
-    let private ofSecret (secret: byte array) =
-        CacheKey(secret, HMACSHA256.HashData(secret, keyIdLabel))
+    let private digest (stored: byte array) =
+        Convert.ToHexString(SHA256.HashData stored)
+
+    // The key whose secret was read from the key file bytes `stored`.
+    let private ofStored (stored: byte array) (secret: byte array) =
+        CacheKey(secret, HMACSHA256.HashData(secret, keyIdLabel), digest stored)
 
     /// The 32-byte public identifier of the key.
     let keyId (key: CacheKey) = Array.copy key.KeyId
@@ -164,10 +170,10 @@ module internal LibraryCacheKey =
 
     // ---- Locations --------------------------------------------------------------------------
 
-    /// The key directory: BUK_CACHE_KEY_DIR, else the platform's per-user location.
-    let directory () =
-        match Environment.GetEnvironmentVariable "BUK_CACHE_KEY_DIR" with
-        | value when not (String.IsNullOrWhiteSpace value) -> Ok(Path.GetFullPath value)
+    /// The key directory of `request`: BUK_CACHE_KEY_DIR, else the platform's per-user location.
+    let directory request =
+        match BuildRequest.variable "BUK_CACHE_KEY_DIR" request with
+        | value when not (String.IsNullOrWhiteSpace value) -> Ok(Path.GetFullPath(value, request.WorkingDirectory))
         | _ when OperatingSystem.IsWindows() ->
             let local =
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
@@ -177,8 +183,8 @@ module internal LibraryCacheKey =
             else
                 Ok(Path.Combine(local, "Buk", "keys"))
         | _ when OperatingSystem.IsLinux() ->
-            let configured = Environment.GetEnvironmentVariable "XDG_CONFIG_HOME"
-            let home = Environment.GetEnvironmentVariable "HOME"
+            let configured = BuildRequest.variable "XDG_CONFIG_HOME" request
+            let home = BuildRequest.variable "HOME" request
 
             if not (String.IsNullOrWhiteSpace configured) && Path.IsPathRooted configured then
                 Ok(Path.Combine(configured, "buk"))
@@ -210,7 +216,7 @@ module internal LibraryCacheKey =
                         "key-malformed"
                         $"the library cache key '{path}' is malformed; run: bukc cache clean --rotate-key"
                 else
-                    Ok(ofSecret secret)
+                    Ok(ofStored stored secret)
         with
         | :? CryptographicException ->
             unavailable
@@ -236,7 +242,7 @@ module internal LibraryCacheKey =
                         "key-malformed"
                         $"the library cache key '{path}' is malformed; run: bukc cache clean --rotate-key"
                 else
-                    Ok(ofSecret stored[fileMagic.Length ..])
+                    Ok(ofStored stored stored[fileMagic.Length ..])
             with
             | :? IOException
             | :? UnauthorizedAccessException as problem ->
@@ -325,7 +331,36 @@ module internal LibraryCacheKey =
                     create directory path encode |> Result.bind (fun () -> read path))
 
     /// The key in the configured directory.
-    let obtain () = directory () |> Result.bind obtainIn
+    let obtain request =
+        directory request |> Result.bind obtainIn
+
+    /// What the key file in `directory` holds now: SHA-256 (hex) of its stored bytes, "absent",
+    /// "unreadable", or on Linux "policy:<reason>" when the directory or file fails the user-only
+    /// policy a fresh process checks. A long-lived process (the compile host) remembers a store
+    /// under the digest its key was read from (CacheKey.FileDigest) and selects it only while this
+    /// equals that, so a key another process rotated, replaced or exposed selects the store a
+    /// one-shot process would (ruling R46, R51).
+    let fileIdentity directory =
+        let path = Path.Combine(directory, keyFileName)
+
+        let policy =
+            if OperatingSystem.IsLinux() then
+                checkUnix true directory
+                |> Result.bind (fun () -> if File.Exists path then checkUnix false path else Ok())
+            else
+                Ok()
+
+        match policy with
+        | Error problem -> "policy:" + problem.Reason
+        | Ok() ->
+            try
+                if File.Exists path then
+                    digest (readKeyFile path)
+                else
+                    "absent"
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> "unreadable"
 
     /// Deletes the key in directory, if any. The next build generates a new key.
     let rotateIn directory =

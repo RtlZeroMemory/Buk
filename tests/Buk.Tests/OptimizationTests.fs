@@ -138,7 +138,7 @@ type OptimizationTests() =
         let plan profile linker : CodegenUnit * string =
             let session =
                 PackageCompilation.createSessionWithLoaderProfileMeasuredAtLinker
-                    System.Threading.CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     QueryLimits.defaults
                     manifest
                     profile
@@ -189,7 +189,7 @@ type OptimizationTests() =
 
         let session, _ =
             PackageCompilation.createSessionWithLoaderProfile
-                System.Threading.CancellationToken.None
+                (BuildRequest.ofProcess ())
                 QueryLimits.defaults
                 manifest
                 "development"

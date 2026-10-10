@@ -7,8 +7,9 @@
 // existing failure during disposal. Native failures stay distinct from admission.
 // The whole module is verified before any pipeline and again after an optimization pipeline
 // when one ran; without a pipeline the module is the verified one, so it is not verified twice.
-// Per-pass verification multiplies optimized-build time, so it is opt-in: set the environment
-// variable BUK_LLVM_VERIFY_EACH=1 to verify after every pass while diagnosing a pass bug.
+// Per-pass verification multiplies optimized-build time, so it is opt-in: every entry takes
+// verifyEachPass, which the compiler derives from its request (BUK_LLVM_VERIFY_EACH=1) to verify
+// after every pass while diagnosing a pass bug; this assembly reads no environment.
 // Objects are emitted into an LLVM memory buffer and copied out (no temporary file); a caller
 // that asks for inspection receives both texts from that same emission.
 #nowarn "9" // LLVMSharp's pass-builder/error pointers are the declared C API boundary.
@@ -104,18 +105,15 @@ module internal LlvmModule =
                 else
                     Ok machine)
 
-    // Read per pipeline run so one diagnosing process can toggle it without a rebuild.
-    let private verifyEachPass () =
-        Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1"
-
-    let private optimize llvmModule machine pipeline =
+    // verifyEachPass is the caller's request input (BUK_LLVM_VERIFY_EACH=1 in its environment).
+    let private optimize verifyEachPass llvmModule machine pipeline =
         let options = LLVM.CreatePassBuilderOptions()
 
         if NativePtr.isNullPtr options then
             Error "LLVM006 pass-builder options creation returned no handle"
         else
             withCleanup (fun () -> LLVM.DisposePassBuilderOptions options) (fun () ->
-                LLVM.PassBuilderOptionsSetVerifyEach(options, (if verifyEachPass () then 1 else 0))
+                LLVM.PassBuilderOptionsSetVerifyEach(options, (if verifyEachPass then 1 else 0))
 
                 use passName = new MarshaledString(pipeline: string)
 
@@ -144,6 +142,7 @@ module internal LlvmModule =
                     Error $"LLVM007 pass pipeline '{pipeline}': {detail}")
 
     let private withModuleCore
+        verifyEachPass
         functionSymbols
         emitStartup
         (providedAsyncAbiAnchor: string option)
@@ -198,7 +197,7 @@ module internal LlvmModule =
                             // No pass ran: the module is exactly the one verified above.
                             | None -> act ()
                             | Some value ->
-                                optimize llvmModule machine value
+                                optimize verifyEachPass llvmModule machine value
                                 |> Result.bind (fun () ->
                                     let mutable postVerificationError = ""
 
@@ -232,6 +231,7 @@ module internal LlvmModule =
         | :? BadImageFormatException as problem -> Error $"LLVM006 native library: {problem}"
 
     let internal withModule
+        verifyEachPass
         functionSymbols
         emitStartup
         (providedAsyncAbiAnchor: string option)
@@ -243,6 +243,7 @@ module internal LlvmModule =
         =
         lock nativeEmissionGate (fun () ->
             withModuleCore
+                verifyEachPass
                 functionSymbols
                 emitStartup
                 providedAsyncAbiAnchor
@@ -252,11 +253,13 @@ module internal LlvmModule =
                 unit
                 action)
 
-    let render (unit: VerifiedCodegenUnit) =
-        withModule (Abi.value unit).CExports true None [] false false unit (fun _ _ _ renderText _ -> Ok(renderText ()))
+    let render verifyEachPass (unit: VerifiedCodegenUnit) =
+        withModule verifyEachPass (Abi.value unit).CExports true None [] false false unit (fun _ _ _ renderText _ ->
+            Ok(renderText ()))
 
-    let renderLibrary functionSymbols unit =
+    let renderLibrary verifyEachPass functionSymbols unit =
         withModule
+            verifyEachPass
             functionSymbols
             false
             (Some (Abi.value unit).Runtime.AsyncAbiSymbol)
@@ -266,9 +269,17 @@ module internal LlvmModule =
             unit
             (fun _ _ _ renderText _ -> Ok(renderText ()))
 
-    let renderWithAsyncAbiAnchors required unit =
-        withModule (Abi.value unit).CExports true None required false false unit (fun _ _ _ renderText _ ->
-            Ok(renderText ()))
+    let renderWithAsyncAbiAnchors verifyEachPass required unit =
+        withModule
+            verifyEachPass
+            (Abi.value unit).CExports
+            true
+            None
+            required
+            false
+            false
+            unit
+            (fun _ _ _ renderText _ -> Ok(renderText ()))
 
     // Emits the object into an LLVM memory buffer, copies it into managed bytes and disposes
     // the buffer; no native handle or temporary file escapes.
@@ -320,8 +331,9 @@ module internal LlvmModule =
             finally
                 LLVM.DisposeMemoryBuffer buffer
 
-    let private emitObjectWith captureInspection functionSymbols emitStartup provided required unit =
+    let private emitObjectWith verifyEachPass captureInspection functionSymbols emitStartup provided required unit =
         withModule
+            verifyEachPass
             functionSymbols
             emitStartup
             provided
@@ -345,28 +357,28 @@ module internal LlvmModule =
                       CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
                       ObjectBytes = objectBytes }))
 
-    let emitObject (unit: VerifiedCodegenUnit) =
-        emitObjectWith false (Abi.value unit).CExports true None [] unit
+    let emitObject verifyEachPass (unit: VerifiedCodegenUnit) =
+        emitObjectWith verifyEachPass false (Abi.value unit).CExports true None [] unit
 
-    let emitObjectWithAsyncAbiAnchors required unit =
-        emitObjectWith false (Abi.value unit).CExports true None required unit
+    let emitObjectWithAsyncAbiAnchors verifyEachPass required unit =
+        emitObjectWith verifyEachPass false (Abi.value unit).CExports true None required unit
 
-    let emitLibraryObject functionSymbols unit =
-        emitObjectWith false functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
+    let emitLibraryObject verifyEachPass functionSymbols unit =
+        emitObjectWith verifyEachPass false functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
 
-    let emitLibraryObjectWithAsyncAbiAnchors functionSymbols provided required unit =
-        emitObjectWith false functionSymbols false (Some provided) required unit
+    let emitLibraryObjectWithAsyncAbiAnchors verifyEachPass functionSymbols provided required unit =
+        emitObjectWith verifyEachPass false functionSymbols false (Some provided) required unit
 
     // Explicit inspections use the same admitted emission and native lifetime.
     // Only managed strings and bytes survive the module, target machine and directory.
-    let emitInspectedObject (unit: VerifiedCodegenUnit) =
-        emitObjectWith true (Abi.value unit).CExports true None [] unit
+    let emitInspectedObject verifyEachPass (unit: VerifiedCodegenUnit) =
+        emitObjectWith verifyEachPass true (Abi.value unit).CExports true None [] unit
 
-    let emitInspectedObjectWithAsyncAbiAnchors required unit =
-        emitObjectWith true (Abi.value unit).CExports true None required unit
+    let emitInspectedObjectWithAsyncAbiAnchors verifyEachPass required unit =
+        emitObjectWith verifyEachPass true (Abi.value unit).CExports true None required unit
 
-    let emitInspectedLibraryObject functionSymbols unit =
-        emitObjectWith true functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
+    let emitInspectedLibraryObject verifyEachPass functionSymbols unit =
+        emitObjectWith verifyEachPass true functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
 
-    let emitInspectedLibraryObjectWithAsyncAbiAnchors functionSymbols provided required unit =
-        emitObjectWith true functionSymbols false (Some provided) required unit
+    let emitInspectedLibraryObjectWithAsyncAbiAnchors verifyEachPass functionSymbols provided required unit =
+        emitObjectWith verifyEachPass true functionSymbols false (Some provided) required unit
