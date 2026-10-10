@@ -37,7 +37,9 @@ type private MirPhaseFacts =
       Previous: MirReuseFacts option
       Completed: MirReuseFacts option
       PendingLowering: MirLowering.LoweredBodies option
-      ReuseCounts: (string * int64) list }
+      ReuseCounts: (string * int64) list
+      // The rejections a Shadow transition recorded while producing this body (check, rejection).
+      ShadowRejections: (string * MirRejection) list }
 
 type MirBody<'phase> =
     private | MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir * MirPhaseFacts * Lazy<ContentHash>
@@ -130,7 +132,7 @@ module internal MirAdmission =
         |> Result.bind (verifyDerivation ignore SemanticGeneric builtins authority)
         |> Result.bind (verifyRefinement builtins authority)
 
-    let private verifyWithReuse
+    let private verifyCore
         structureFor
         sourceMetadataFor
         borrowReuse
@@ -169,7 +171,39 @@ module internal MirAdmission =
                 authority.SealedOwnedTypes
                 authority.ContractStates
         )
+
+    let private verifyWithReuse
+        structureFor
+        sourceMetadataFor
+        borrowReuse
+        flowReuse
+        checkWork
+        phase
+        builtins
+        (authority: EventEffectAuthority)
+        body
+        =
+        verifyCore structureFor sourceMetadataFor borrowReuse flowReuse checkWork phase builtins authority body
         |> Result.bind (verifyDerivation checkWork phase builtins authority)
+
+    // A check after SemanticGeneric admission (a later phase's verifier, P6 re-derivation). Shadow
+    // records its rejection and continues with the unverified body (PERF-VERIFY-001 T3.1); the other
+    // policies reject.
+    let private laterCheck policy check (verify: unit -> Result<UncheckedMir, MirRejection>) unverified =
+        match policy, verify () with
+        | _, Ok verified -> Ok(verified, [])
+        | Shadow _, Error rejection -> Ok(unverified, [ check, rejection ])
+        | (Production | Paranoid), Error rejection -> Error rejection
+
+    // Facts of a body whose check was rejected under Shadow: nothing it collected is published.
+    let private uncertified rejections facts =
+        if List.isEmpty rejections then
+            facts
+        else
+            { facts with
+                BorrowCertificates = None
+                Completed = None
+                PendingLowering = None }
 
     let private verifyWithWork facts =
         verifyWithReuse facts.Structures facts.SourceMetadata None None
@@ -200,7 +234,8 @@ module internal MirAdmission =
                 else
                     None
               PendingLowering = pending
-              ReuseCounts = counts @ produced.Counts }
+              ReuseCounts = counts @ produced.Counts
+              ShadowRejections = [] }
         )
 
     let lowerWithWork checkWork builtins verifiedHir =
@@ -254,6 +289,7 @@ module internal MirAdmission =
         |> Result.map (fun _ -> contracts generic)
 
     let instantiateWithWork
+        policy
         checkWork
         (MirBody(builtins, authority, body, facts, _): MirBody<SemanticGenericState>)
         : Result<MirBody<InstantiatedState>, MirRejection> =
@@ -261,7 +297,7 @@ module internal MirAdmission =
         let genericFlow = flowReuse SemanticGeneric facts
         let loweringCounts = facts.ReuseCounts
 
-        verifyWithReuse
+        verifyCore
             facts.Structures
             facts.SourceMetadata
             (Some genericReuse)
@@ -272,8 +308,15 @@ module internal MirAdmission =
             authority
             body
         |> Result.bind (fun _ ->
+            laterCheck
+                policy
+                "SemanticGeneric-derivation"
+                (fun () -> verifyDerivation checkWork SemanticGeneric builtins authority body)
+                body)
+        |> Result.bind (fun (_, derivationRejections) ->
             let genericFacts =
                 completedVerification SemanticGeneric genericReuse genericFlow facts
+                |> uncertified derivationRejections
 
             MirTransforms.instantiateWithWork checkWork builtins body
             |> Result.mapError InvariantViolation
@@ -282,18 +325,25 @@ module internal MirAdmission =
                 let reuse = borrowReuse Instantiated genericFacts
                 let flow = flowReuse Instantiated genericFacts
 
-                verifyWithReuse
-                    facts.Structures
-                    facts.SourceMetadata
-                    (Some reuse)
-                    flow
-                    checkWork
-                    Instantiated
-                    builtins
-                    authority
+                laterCheck
+                    policy
+                    "Instantiated"
+                    (fun () ->
+                        verifyWithReuse
+                            facts.Structures
+                            facts.SourceMetadata
+                            (Some reuse)
+                            flow
+                            checkWork
+                            Instantiated
+                            builtins
+                            authority
+                            instantiated)
                     instantiated
-                |> Result.map (fun verified ->
-                    let facts = completedVerification Instantiated reuse flow genericFacts
+                |> Result.map (fun (verified, rejections) ->
+                    let facts =
+                        completedVerification Instantiated reuse flow genericFacts
+                        |> uncertified rejections
 
                     createBody (
                         builtins,
@@ -304,10 +354,12 @@ module internal MirAdmission =
                                 loweringCounts
                                 @ ((MirBorrow.borrowReuseCounts genericReuse @ flowCounts genericFlow)
                                    |> List.map (fun (name, amount) -> "generic-" + name, amount))
-                                @ facts.ReuseCounts }
+                                @ facts.ReuseCounts
+                            ShadowRejections = derivationRejections @ rejections }
                     ))))
 
-    let instantiate body = instantiateWithWork ignore body
+    let instantiate body =
+        instantiateWithWork Paranoid ignore body
 
     let private prepareSpecializationWithWork
         checkWork
@@ -319,54 +371,69 @@ module internal MirAdmission =
         |> Result.mapError InvariantViolation
         |> Result.map (fun (candidate, conflicts) -> builtins, authority, candidate, conflicts, facts)
 
-    let specializeWithWork checkWork body : Result<MirBody<SpecializedState>, MirRejection> =
+    let specializeWithWork policy checkWork body : Result<MirBody<SpecializedState>, MirRejection> =
         prepareSpecializationWithWork checkWork body
         |> Result.bind (fun (builtins, authority, specialized, conflicts, facts) ->
             let authority = MirAuthority.afterInstantiation authority specialized
             let reuse = borrowReuse Specialized facts
             let flow = flowReuse Specialized facts
 
-            // A value live across a suspension is the source program's error; the async
-            // planner's conflicts are the witnesses of that classification.
-            (match conflicts with
-             | (_, problem) :: _ ->
-                 Error(
-                     BorrowDiagnostics.rejection
-                         problem
-                         { Borrows = []
-                           Suspensions = conflicts |> List.map fst
-                           Rules = [] }
-                 )
-             | [] ->
-                 MirAuthority.verifyEventEffectAuthority authority specialized
-                 |> Result.mapError InvariantViolation)
-            |> Result.bind (
-                MirVerification.verifyUncheckedWithStructures
-                    facts.Structures
-                    facts.SourceMetadata
-                    (Some reuse)
-                    flow
-                    checkWork
-                    Specialized
-                    builtins
-                    authority.ConcurrencyPrimitives
-                    authority.ConcurrencySignatures
-                    authority.ImportedOpaqueBodyIds
-                    authority.OpaqueAccessRows
-                    authority.ImportedFunctionIds
-                    authority.FieldProjectionFunctionIds
-                    authority.OpaqueOwnerRows
-                    authority.OpaqueOwnedTypes
-                    authority.SealedTypes
-                    authority.SealedOwnedTypes
-                    authority.ContractStates
-            )
-            |> Result.map (fun verified ->
-                createBody (builtins, authority, verified, completedVerification Specialized reuse flow facts)))
+            laterCheck
+                policy
+                "Specialized"
+                (fun () ->
+                    // A value live across a suspension is the source program's error; the async
+                    // planner's conflicts are the witnesses of that classification.
+                    (match conflicts with
+                     | (_, problem) :: _ ->
+                         Error(
+                             BorrowDiagnostics.rejection
+                                 problem
+                                 { Borrows = []
+                                   Suspensions = conflicts |> List.map fst
+                                   Rules = [] }
+                         )
+                     | [] ->
+                         MirAuthority.verifyEventEffectAuthority authority specialized
+                         |> Result.mapError InvariantViolation)
+                    |> Result.bind (
+                        MirVerification.verifyUncheckedWithStructures
+                            facts.Structures
+                            facts.SourceMetadata
+                            (Some reuse)
+                            flow
+                            checkWork
+                            Specialized
+                            builtins
+                            authority.ConcurrencyPrimitives
+                            authority.ConcurrencySignatures
+                            authority.ImportedOpaqueBodyIds
+                            authority.OpaqueAccessRows
+                            authority.ImportedFunctionIds
+                            authority.FieldProjectionFunctionIds
+                            authority.OpaqueOwnerRows
+                            authority.OpaqueOwnedTypes
+                            authority.SealedTypes
+                            authority.SealedOwnedTypes
+                            authority.ContractStates
+                    ))
+                specialized
+            |> Result.map (fun (verified, rejections) ->
+                let facts =
+                    completedVerification Specialized reuse flow facts |> uncertified rejections
 
-    let specialize body = specializeWithWork ignore body
+                createBody (
+                    builtins,
+                    authority,
+                    verified,
+                    { facts with
+                        ShadowRejections = rejections }
+                )))
+
+    let specialize body = specializeWithWork Paranoid ignore body
 
     let primitiveWithWork
+        policy
         checkWork
         (MirBody(builtins, authority, body, facts, _): MirBody<SpecializedState>)
         : Result<MirBody<PrimitiveState>, MirRejection> =
@@ -419,23 +486,37 @@ module internal MirAdmission =
             let reuse = borrowReuse Primitive facts
             let flow = flowReuse Primitive facts
 
-            verifyWithReuse
-                facts.Structures
-                facts.SourceMetadata
-                (Some reuse)
-                flow
-                checkWork
-                Primitive
-                builtins
-                authority
+            laterCheck
+                policy
+                "Primitive"
+                (fun () ->
+                    verifyWithReuse
+                        facts.Structures
+                        facts.SourceMetadata
+                        (Some reuse)
+                        flow
+                        checkWork
+                        Primitive
+                        builtins
+                        authority
+                        primitive
+                    |> Result.mapError relocated)
                 primitive
-            |> Result.mapError relocated
-            |> Result.map (fun verified ->
-                createBody (builtins, authority, verified, completedVerification Primitive reuse flow facts)))
+            |> Result.map (fun (verified, rejections) ->
+                let facts =
+                    completedVerification Primitive reuse flow facts |> uncertified rejections
 
-    let primitive body = primitiveWithWork ignore body
+                createBody (
+                    builtins,
+                    authority,
+                    verified,
+                    { facts with
+                        ShadowRejections = rejections }
+                )))
 
-    let codegenReadyWithWork checkWork (MirBody(builtins, authority, body, facts, _): MirBody<PrimitiveState>) =
+    let primitive body = primitiveWithWork Paranoid ignore body
+
+    let codegenReadyWithWork policy checkWork (MirBody(builtins, authority, body, facts, _): MirBody<PrimitiveState>) =
         checkWork ()
         let ready = MirTransforms.codegenReadyWithWork checkWork body
 
@@ -447,18 +528,24 @@ module internal MirAdmission =
 
         let flow = flowReuse CodegenReady facts
 
-        verifyWithReuse
-            facts.Structures
-            facts.SourceMetadata
-            (Some reuse)
-            flow
-            checkWork
-            CodegenReady
-            builtins
-            authority
+        laterCheck
+            policy
+            "CodegenReady"
+            (fun () ->
+                verifyWithReuse
+                    facts.Structures
+                    facts.SourceMetadata
+                    (Some reuse)
+                    flow
+                    checkWork
+                    CodegenReady
+                    builtins
+                    authority
+                    ready)
             ready
-        |> Result.map (fun verified ->
-            let completed = completedVerification CodegenReady reuse flow facts
+        |> Result.map (fun (verified, rejections) ->
+            let completed =
+                completedVerification CodegenReady reuse flow facts |> uncertified rejections
 
             VerifiedCodegenReady(
                 createBody (
@@ -466,17 +553,22 @@ module internal MirAdmission =
                     authority,
                     verified,
                     { completed with
-                        BorrowCertificates = None }
+                        BorrowCertificates = None
+                        ShadowRejections = rejections }
                 )
             ))
 
-    let codegenReady body = codegenReadyWithWork ignore body
+    let codegenReady body =
+        codegenReadyWithWork Paranoid ignore body
+
     let value (VerifiedCodegenReady(MirBody(_, _, body, _, _))) = body
     let builtins (VerifiedCodegenReady(MirBody(builtins, _, _, _, _))) = builtins
     let nativeThreadTemplates (VerifiedCodegenReady(MirBody(_, authority, _, _, _))) = authority.NativeThreadTemplates
     let reuseCounts (MirBody(_, _, _, facts, _)) = facts.ReuseCounts
     let verifiedReuseCounts (VerifiedCodegenReady body) = reuseCounts body
     let reuseFacts (MirBody(_, _, _, facts, _)) = facts.Completed
+    let shadowRejections (MirBody(_, _, _, facts, _)) = facts.ShadowRejections
+    let verifiedShadowRejections (VerifiedCodegenReady body) = shadowRejections body
     let verifiedReuseFacts (VerifiedCodegenReady body) = reuseFacts body
 
     let fingerprint (MirBody(_, _, _, _, digest)) = digest.Value
@@ -543,8 +635,8 @@ module internal MirAdmission =
     let borrowRelationExplanations (MirBody(_, _, body, _, _): MirBody<SemanticGenericState>) =
         BorrowDiagnostics.borrowRelationExplanations body
 
-    let suspensionConflictsWithWork checkWork (MirBody(_, _, source, _, _) as body) =
-        instantiateWithWork checkWork body
+    let suspensionConflictsWithWork policy checkWork (MirBody(_, _, source, _, _) as body) =
+        instantiateWithWork policy checkWork body
         |> Result.bind (prepareSpecializationWithWork checkWork)
         |> Result.map (fun (builtins, authority, prepared, crossingProblems, _) ->
             ((crossingProblems |> List.map fst)

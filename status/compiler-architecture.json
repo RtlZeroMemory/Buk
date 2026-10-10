@@ -642,10 +642,11 @@
         "src/Buk.Base/BoundaryRelations.fs",
         "src/Buk.Base/ArgumentAuthority.fs",
         "src/Buk.Base/TokenReach.fs",
-        "src/Buk.Base/GraphComponents.fs"
+        "src/Buk.Base/GraphComponents.fs",
+        "src/Buk.Base/VerificationPolicy.fs"
       ],
       "uses": [],
-      "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state. StructuralFingerprint caches metadata count and field readers per CLR type for the process lifetime and keeps its encoder, compact work frames and active iterators per call. Collections stream in their original canonical order; iterator continuations consume no encoded nodes, and completed iterators close before the last child. Record fields retain the same canonical field order without per-record arrays. Failure drains current iterators and publishes no partial identity. BoundaryRelations bodyless readings memoize each type's relative borrowed paths within one walk, only for subtrees walked without a recursive cut. GraphComponents keeps its Tarjan work stack per call.",
+      "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state. StructuralFingerprint caches metadata count and field readers per CLR type for the process lifetime and keeps its encoder, compact work frames and active iterators per call. Collections stream in their original canonical order; iterator continuations consume no encoded nodes, and completed iterators close before the last child. Record fields retain the same canonical field order without per-record arrays. Failure drains current iterators and publishes no partial identity. BoundaryRelations bodyless readings memoize each type's relative borrowed paths within one walk, only for subtrees walked without a recursive cut. GraphComponents keeps its Tarjan work stack per call. VerificationPolicy is an immutable request value (decisions VC1, CORPUS1).",
       "constructs": []
     },
     {
@@ -1081,6 +1082,7 @@
         "src/Buk.Compiler/ServiceModel.fs",
         "src/Buk.Compiler/CompilerBuildIdentity.fs",
         "src/Buk.Compiler/MirSourceDiagnostics.fs",
+        "src/Buk.Compiler/VerificationShadow.fs",
         "src/Buk.Compiler/UserDataProtection.fs",
         "src/Buk.Compiler/FfiBindgen.fs",
         "src/Buk.Compiler/SemanticServices.fs",

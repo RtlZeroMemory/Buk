@@ -570,20 +570,28 @@ module internal PackageCompilation =
                     work.Queries.Measure(
                         "leaf-mir",
                         fun () ->
-                            let driver =
-                                CompilationDriver(
-                                    PhysicalPhases(work.Queries, "leaf-"),
-                                    builtins,
-                                    checkMirWork work,
-                                    (fun generic ->
-                                        MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
-                                        >> CompilerFailure.localize snapshot.Sources),
-                                    fun () -> Ok hir
-                                )
+                            VerificationShadow.ofRequest
+                                work.Request
+                                (IO.Path.GetDirectoryName snapshot.ManifestPath)
+                                snapshot.Sources
+                            |> Result.bind (fun verification ->
+                                let driver =
+                                    CompilationDriver(
+                                        PhysicalPhases(work.Queries, "leaf-"),
+                                        builtins,
+                                        checkMirWork work,
+                                        verification,
+                                        (fun generic ->
+                                            MirSourceDiagnostics.failure
+                                                (PackageSources.text snapshot.Sources)
+                                                generic
+                                            >> CompilerFailure.localize snapshot.Sources),
+                                        fun () -> Ok hir
+                                    )
 
-                            driver.Generic()
-                            |> Result.bind (fun generic ->
-                                driver.Mir() |> Result.map (fun mir -> Pipeline.contracts generic, mir))
+                                driver.Generic()
+                                |> Result.bind (fun generic ->
+                                    driver.Mir() |> Result.map (fun mir -> Pipeline.contracts generic, mir)))
                     )
                     |> Result.bind (fun (contracts, mir) ->
                         work.Queries.Measure(

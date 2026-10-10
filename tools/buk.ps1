@@ -20,6 +20,7 @@ param(
     [switch] $FullSuite,
     [switch] $Affected,         # test: filter from paths changed since merge-base(HEAD, origin/main)
     [switch] $AllowFullSuite,   # test -Affected: run everything when a changed path cannot be narrowed
+    [string] $VerifyShadow,     # test -Filter/-Slice: run under BUK_VERIFY=shadow and write the later-only rejections here
     [string] $SliceId,
     [switch] $DryRun,           # slice-pr
     [switch] $Fetch,            # context
@@ -87,7 +88,7 @@ $script:CommandHelp = @(
     @{ group = 'session'; command = 'slice-pr'; text = 'Push the slice branch and open (or show) its draft PR.'; example = 'slice-pr [-DryRun]' }
     @{ group = 'session'; command = 'identity'; text = 'Print the candidate identity, changed paths and review tier for the review JSON.'; example = 'identity' }
     @{ group = 'inner loop'; command = 'build'; text = 'Verified Release IL build; -Full forces locked restore + rebuild; -UserCompiler also publishes incremental ReadyToRun.'; example = 'build [-Full] [-UserCompiler]' }
-    @{ group = 'inner loop'; command = 'test'; text = 'Run tests: -Affected (changed paths), -Filter/-Slice, or -FullSuite.'; example = 'test -Affected | test -Filter "Category=Corpus"' }
+    @{ group = 'inner loop'; command = 'test'; text = 'Run tests: -Affected (changed paths), -Filter/-Slice, or -FullSuite; -VerifyShadow <out.json> lists later-only MIR rejections.'; example = 'test -Affected | test -Filter "Category=Corpus" [-VerifyShadow out.json]' }
     @{ group = 'inner loop'; command = 'format'; text = 'Format F# with the pinned Fantomas (-Check verifies only).'; example = 'format [-Check]' }
     @{ group = 'inner loop'; command = 'check'; text = 'Pre-review checkpoint: truth, format -Check, build, architecture, locks, scalars, diff --check.'; example = 'check' }
     @{ group = 'gates'; command = 'validate'; text = 'S3: run one profile for the reviewed candidate and write its receipt (holds the S3 slot).'; example = 'validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json [-WaitMinutes 240]' }
@@ -827,6 +828,107 @@ function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $Evide
         Write-HarnessJson $EvidencePath $result
     }
     Write-Host "PASS test-evidence: $($result.executed) executed, $($result.passed) passed, $($result.skipped) skipped"
+}
+
+# A Shadow verification run (decision VC1, PERF-VERIFY-001 T3.1): the selection runs with
+# BUK_VERIFY=shadow and a fresh BUK_VERIFY_SHADOW_DIR, which every in-process and subprocess
+# compilation of the run inherits. Each compiler process appends one record per rejection that only
+# a check Production skips produces; the corpus runner labels its build roots with their cases.
+# The merged list is written even when the run is red (Production may differ by exactly this list).
+function Invoke-VerifyShadowTests([string] $TestFilter, [string] $Output) {
+    if (-not $TestFilter) { throw 'test -VerifyShadow requires an explicit -Filter or -Slice' }
+    $directory = Join-Path $script:RepositoryRoot ('.buk/verify-shadow/' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $directory | Out-Null
+    $priorVerify = $env:BUK_VERIFY
+    $priorDirectory = $env:BUK_VERIFY_SHADOW_DIR
+    $failure = $null
+    try {
+        $env:BUK_VERIFY = 'shadow'
+        $env:BUK_VERIFY_SHADOW_DIR = $directory
+        try { Invoke-Tests $TestFilter } catch { $failure = $_.Exception.Message }
+    }
+    finally {
+        $env:BUK_VERIFY = $priorVerify
+        $env:BUK_VERIFY_SHADOW_DIR = $priorDirectory
+    }
+    $merged = Merge-VerifyShadow $directory
+    $merged.filter = $TestFilter
+    $merged.testRunFailure = $failure
+    Write-HarnessJson ([IO.Path]::GetFullPath($Output, $script:RepositoryRoot)) $merged
+    Write-Host "VERIFY-SHADOW $(@($merged.programs).Count) program(s), $($merged.records) record(s) with a later-only rejection -> $Output (raw: $directory)"
+    if ($failure) { Write-Host "VERIFY-SHADOW test run failed: $failure" }
+}
+
+# A build root's case: its label when the corpus runner wrote one, else its path below the test
+# artifact root with the artifact directory's random suffix removed, else the path itself.
+function Get-VerifyShadowCase([string] $Root, $Labels, [string] $ArtifactRoot) {
+    $key = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/').ToLowerInvariant()
+    if ($Labels.ContainsKey($key)) { return $Labels[$key] }
+    $artifacts = [IO.Path]::GetFullPath($ArtifactRoot).TrimEnd('\', '/')
+    $relative = [IO.Path]::GetRelativePath($artifacts, [IO.Path]::GetFullPath($Root)).Replace('\', '/')
+    if ($relative.StartsWith('..') -or [IO.Path]::IsPathRooted($relative)) { return $Root.Replace('\', '/') }
+    return ($relative -replace '^([^/]+)-[0-9a-f]{32}(?=/|$)', '$1')
+}
+
+# Merges the records and labels of a Shadow run directory: one entry per case with its rejecting
+# phases and its records, in ordinal order.
+function Merge-VerifyShadow([string] $Directory, [string] $ArtifactRoot = (Join-Path $script:RepositoryRoot '.buk/test-artifacts')) {
+    $labels = @{}
+    foreach ($file in @(Get-ChildItem -LiteralPath $Directory -Filter 'cases-*.jsonl' -File)) {
+        foreach ($line in [IO.File]::ReadAllLines($file.FullName)) {
+            if (-not $line.Trim()) { continue }
+            $label = $line | ConvertFrom-Json
+            $labels[[IO.Path]::GetFullPath($label.root).TrimEnd('\', '/').ToLowerInvariant()] = [string]$label.case
+        }
+    }
+    $records = [Collections.Generic.List[object]]::new()
+    foreach ($file in @(Get-ChildItem -LiteralPath $Directory -Filter 'shadow-*.jsonl' -File)) {
+        foreach ($line in [IO.File]::ReadAllLines($file.FullName)) {
+            if (-not $line.Trim()) { continue }
+            $record = $line | ConvertFrom-Json
+            $records.Add([ordered]@{ case = (Get-VerifyShadowCase ([string]$record.case) $labels $ArtifactRoot); phase = [string]$record.phase; rule = [string]$record.rule; id = [string]$record.id; file = [string]$record.file; offset = [int]$record.offset })
+        }
+    }
+    $key = { param($r) '{0}|{1}|{2}|{3}|{4}|{5:D10}' -f $r.case, $r.phase, $r.rule, $r.id, $r.file, ($r.offset + 1) }
+    $unique = [ordered]@{}
+    foreach ($record in $records) { $unique[(& $key $record)] = $record }
+    $sorted = @($unique.Keys | Sort-Object -Culture '' -CaseSensitive | ForEach-Object { $unique[$_] })
+    $programs = @($sorted | Group-Object { $_.case } | Sort-Object Name -Culture '' -CaseSensitive | ForEach-Object {
+        $group = @($_.Group)
+        [ordered]@{
+            case = $_.Name
+            phases = @($group | ForEach-Object { $_.phase } | Sort-Object -Unique -Culture '' -CaseSensitive)
+            records = @($group | ForEach-Object { [ordered]@{ phase = $_.phase; rule = $_.rule; id = $_.id; file = $_.file; offset = $_.offset } })
+        }
+    })
+    return [ordered]@{ schemaVersion = 'buk.verify-shadow.v1'; programs = $programs; records = $sorted.Count }
+}
+
+function Test-VerifyShadowMerge {
+    $root = New-GeneratedDirectory 'buk-harness-verify-shadow-'
+    try {
+        $artifacts = Join-Path $root 'artifacts'
+        $labelled = Join-Path $artifacts ('corpus-case-' + ('a' * 32))
+        $unlabelled = Join-Path $artifacts ('matrix-' + ('b' * 32))
+        $records = @(
+            '{"case":"' + ($labelled.Replace('\', '\\')) + '","phase":"Primitive","rule":"borrow","id":"BOR001","file":"src/main.buk","offset":12}'
+            '{"case":"' + ($unlabelled.Replace('\', '\\')) + '","phase":"Instantiated","rule":"invariant","id":"MIR062","file":"","offset":-1}'
+            '{"case":"' + ($labelled.Replace('\', '\\')) + '","phase":"CodegenReady","rule":"borrow","id":"BOR001","file":"src/main.buk","offset":12}'
+            '{"case":"' + ($labelled.Replace('\', '\\')) + '","phase":"Primitive","rule":"borrow","id":"BOR001","file":"src/main.buk","offset":12}'
+        )
+        [IO.File]::WriteAllLines((Join-Path $root 'shadow-1.jsonl'), $records[0..1])
+        [IO.File]::WriteAllLines((Join-Path $root 'shadow-2.jsonl'), $records[2..3])
+        [IO.File]::WriteAllLines((Join-Path $root 'cases-1.jsonl'), @('{"root":"' + ($labelled.Replace('\', '\\')) + '","case":"corpus/fail/x.buk"}'))
+        $merged = Merge-VerifyShadow $root $artifacts
+        if ($merged.records -ne 3) { throw "verify-shadow merge kept $($merged.records) records, expected 3 (duplicates removed)" }
+        $cases = @($merged.programs | ForEach-Object { $_.case }) -join ','
+        if ($cases -cne 'corpus/fail/x.buk,matrix') { throw "verify-shadow merge named the cases '$cases'" }
+        $phases = @($merged.programs[0].phases) -join ','
+        if ($phases -cne 'CodegenReady,Primitive') { throw "verify-shadow merge listed the phases '$phases'" }
+        New-Item -ItemType Directory -Path $artifacts | Out-Null
+        if (@((Merge-VerifyShadow $artifacts $artifacts).programs).Count) { throw 'verify-shadow merge of an empty run listed programs' }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-verify-shadow-*' }
 }
 
 function Read-TestAffinity([string] $Root = $script:RepositoryRoot) {
@@ -3241,6 +3343,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-DocumentLinkFixture
     Test-ArtifactClean
     Test-ScalarsCheck
+    Test-VerifyShadowMerge
     Test-ScaleGenerator
     Test-UserCompilerReferenceCatalogs
     Test-UserCompilerImages
@@ -3292,7 +3395,11 @@ try {
             $selection = Join-TestFilter $Filter $Slice
             Assert-TestSelection $selection -FullSuite:$FullSuite -Affected:$Affected
             if ($AllowFullSuite -and -not $Affected) { throw '-AllowFullSuite applies only to test -Affected' }
-            if ($Affected) { Invoke-AffectedTests -AllowFullSuite:$AllowFullSuite } else { Invoke-Tests $selection -FullSuite:$FullSuite -EvidencePath $Output }
+            if ($VerifyShadow) {
+                if ($Affected -or $FullSuite -or $Output) { throw 'test -VerifyShadow takes only -Filter/-Slice' }
+                Invoke-VerifyShadowTests $selection $VerifyShadow
+            }
+            elseif ($Affected) { Invoke-AffectedTests -AllowFullSuite:$AllowFullSuite } else { Invoke-Tests $selection -FullSuite:$FullSuite -EvidencePath $Output }
         }
         'format' { Invoke-Format -Check:$Check }
         'check' { Invoke-Check }

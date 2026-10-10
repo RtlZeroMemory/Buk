@@ -495,6 +495,10 @@ type QueryTests() =
                 RetainedPhases(queries, CancellationToken.None, ":Main"),
                 builtins,
                 ignore,
+                { Policy = Production
+                  Case = ""
+                  FileName = string
+                  Directory = None },
                 (fun _ _ -> CompilerInvariantFailure "unused"),
                 (fun () -> Ok hir)
             )
@@ -1117,6 +1121,7 @@ type QueryTests() =
                     CancellationToken.None,
                     (fun () ->
                         Buk.Mir.Pipeline.instantiateWithWork
+                            Production
                             (fun () -> measured.CheckWork(CancellationToken.None, "mir-work", maximum))
                             generic),
                     Buk.Mir.Pipeline.fingerprint
@@ -1138,13 +1143,13 @@ type QueryTests() =
             [ (fun check ->
                   successful
                   |> Helpers.get
-                  |> Buk.Mir.Pipeline.specializeWithWork check
+                  |> Buk.Mir.Pipeline.specializeWithWork Production check
                   |> Result.map Buk.Mir.Pipeline.fingerprint)
               (fun check ->
-                  Buk.Mir.Pipeline.primitiveWithWork check specialized
+                  Buk.Mir.Pipeline.primitiveWithWork Production check specialized
                   |> Result.map Buk.Mir.Pipeline.fingerprint)
               (fun check ->
-                  Buk.Mir.Pipeline.codegenReadyWithWork check primitive
+                  Buk.Mir.Pipeline.codegenReadyWithWork Production check primitive
                   |> Result.map Buk.Mir.Pipeline.verifiedFingerprint) ] do
             let stageQueries = QueryExecutor()
 
@@ -1311,7 +1316,7 @@ type QueryTests() =
 
         for explain in
             [ (fun check -> Buk.Mir.Pipeline.borrowConflictsWithWork check generic |> ignore)
-              (fun check -> Buk.Mir.Pipeline.suspensionConflictsWithWork check generic |> ignore) ] do
+              (fun check -> Buk.Mir.Pipeline.suspensionConflictsWithWork Production check generic |> ignore) ] do
             let explanationQueries = QueryExecutor()
 
             match
@@ -1345,7 +1350,7 @@ type QueryTests() =
             cancellable.Evaluate(
                 QueryKey.create "instantiate-cancel",
                 cancelled.Token,
-                (fun () -> Buk.Mir.Pipeline.instantiateWithWork checkWork generic),
+                (fun () -> Buk.Mir.Pipeline.instantiateWithWork Production checkWork generic),
                 Buk.Mir.Pipeline.fingerprint
             )
         with

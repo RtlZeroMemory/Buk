@@ -417,11 +417,16 @@ module internal SourceFreeCompilationHost =
                 |> Result.mapError ConsumerVerification)
             |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir))
         |> Result.bind (fun (text, bound, imports, types, hir) ->
+            VerificationShadow.ofRequest work.Request (Path.GetDirectoryName(PackageSources.manifest sources)) sources
+            |> Result.mapError consumerFailure
+            |> Result.map (fun verification -> text, bound, imports, types, hir, verification))
+        |> Result.bind (fun (text, bound, imports, types, hir, verification) ->
             let driver =
                 CompilationDriver(
                     PhysicalPhases(work.Queries, "sf-"),
                     builtins,
                     checkMirWork work,
+                    verification,
                     MirSourceDiagnostics.failure text,
                     fun () -> Ok hir
                 )

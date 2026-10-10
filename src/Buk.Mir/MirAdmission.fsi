@@ -26,18 +26,35 @@ module internal MirAdmission =
     val verifiedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
     val checkedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
 
+    /// The transitions under an explicit verification policy (decision VC1). The policy-less
+    /// forms below are for tests and tools: they verify every phase (Paranoid) and charge no work.
     val instantiateWithWork:
-        (unit -> unit) -> MirBody<SemanticGenericState> -> Result<MirBody<InstantiatedState>, MirRejection>
+        VerificationPolicy ->
+        (unit -> unit) ->
+        MirBody<SemanticGenericState> ->
+            Result<MirBody<InstantiatedState>, MirRejection>
 
     val instantiate: MirBody<SemanticGenericState> -> Result<MirBody<InstantiatedState>, MirRejection>
 
     val specializeWithWork:
-        (unit -> unit) -> MirBody<InstantiatedState> -> Result<MirBody<SpecializedState>, MirRejection>
+        VerificationPolicy ->
+        (unit -> unit) ->
+        MirBody<InstantiatedState> ->
+            Result<MirBody<SpecializedState>, MirRejection>
 
     val specialize: MirBody<InstantiatedState> -> Result<MirBody<SpecializedState>, MirRejection>
-    val primitiveWithWork: (unit -> unit) -> MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, MirRejection>
+
+    val primitiveWithWork:
+        VerificationPolicy ->
+        (unit -> unit) ->
+        MirBody<SpecializedState> ->
+            Result<MirBody<PrimitiveState>, MirRejection>
+
     val primitive: MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, MirRejection>
-    val codegenReadyWithWork: (unit -> unit) -> MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
+
+    val codegenReadyWithWork:
+        VerificationPolicy -> (unit -> unit) -> MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
+
     val codegenReady: MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
     val value: VerifiedCodegenReady -> UncheckedMir
     val builtins: VerifiedCodegenReady -> BuiltinTypes
@@ -48,11 +65,20 @@ module internal MirAdmission =
     val verifiedReuseCounts: VerifiedCodegenReady -> (string * int64) list
     val reuseFacts: MirBody<'phase> -> MirReuseFacts option
     val verifiedReuseFacts: VerifiedCodegenReady -> MirReuseFacts option
+
+    /// The rejections a Shadow transition recorded while producing this body: the check that
+    /// rejected (a phase name, or `SemanticGeneric-derivation`) and its rejection.
+    val shadowRejections: MirBody<'phase> -> (string * MirRejection) list
+
+    val verifiedShadowRejections: VerifiedCodegenReady -> (string * MirRejection) list
     val borrowConflictsWithWork: (unit -> unit) -> MirBody<SemanticGenericState> -> SourcedBorrowConflict list
     val borrowRelationExplanations: MirBody<SemanticGenericState> -> string list
 
     val suspensionConflictsWithWork:
-        (unit -> unit) -> MirBody<SemanticGenericState> -> Result<SourcedSuspensionConflict list, MirRejection>
+        VerificationPolicy ->
+        (unit -> unit) ->
+        MirBody<SemanticGenericState> ->
+            Result<SourcedSuspensionConflict list, MirRejection>
 
     /// Locates a source violation of any phase against the SemanticGeneric body it came from.
     val locateSourceViolation: MirBody<SemanticGenericState> -> MirSourceViolation -> LocatedSourceViolation
