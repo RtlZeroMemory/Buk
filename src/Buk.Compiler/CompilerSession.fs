@@ -136,13 +136,15 @@ type internal CompilerSession
     (
         snapshot: WorkspaceSnapshot,
         queries: QueryExecutor,
-        cancellation: CancellationToken,
+        request: BuildRequest,
         dependencyImports:
             QueryExecutor
                 -> WorkspaceSnapshot
                 -> Result<FfiBindgen.CapturedAuthorities * SourceFreeConsumerImports, CompilerFailure>,
         ?previousMir: MirReuseFacts
     ) as this =
+    let cancellation = request.Cancellation
+
     // Prepared once per session: the dependency closure is compiled and loaded only once.
     // The provider owns separate work accounting; expose its actual preparation
     // here so the enclosing BindModule time does not hide it as source binding.
@@ -195,6 +197,8 @@ type internal CompilerSession
     member _.Snapshot = snapshot
     member _.Queries = queries
     member _.Cancellation = cancellation
+    /// The request this session serves (environment, directory and diagnostic verification).
+    member _.Request = request
 
     /// A session of another snapshot of this package (a candidate repair) that binds through the
     /// same route as this one, with its own query executor.
@@ -205,7 +209,7 @@ type internal CompilerSession
             else
                 None
 
-        CompilerSession(candidate, candidateQueries, cancellation, dependencyImports, ?previousMir = previous)
+        CompilerSession(candidate, candidateQueries, request, dependencyImports, ?previousMir = previous)
 
     member _.BorrowDiagnostics(body) =
         query
@@ -408,7 +412,10 @@ type internal CompilerSession
             "ObjectFile:Main"
             (fun () ->
                 this.VerifiedCodegenUnit()
-                |> Result.bind (Backend.emitVerifiedObject >> Result.mapError InfrastructureFailure))
+                |> Result.bind (
+                    Backend.emitVerifiedObject (BuildRequest.verifyEachPass request)
+                    >> Result.mapError InfrastructureFailure
+                ))
             (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
 
     member this.PublicProjection() =

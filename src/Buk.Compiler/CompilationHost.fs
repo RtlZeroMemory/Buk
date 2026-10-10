@@ -6,7 +6,8 @@
 // Why and how:
 // Keeps fresh QueryExecutor work and process-scoped signer/trust lifetimes separate; maps domain failures at host boundaries.
 // Opt-in measurement reuses that work executor so native/package spans share one accounting owner.
-// Native discovery observes current paths (Linux `which` once per PATH value); every toolchain and link-input
+// Each CompilationWork carries its BuildRequest. Native discovery observes the request's directory and PATH
+// (Linux `which` once per (directory, PATH) value); every toolchain and link-input
 // identity comes from ToolchainFileLease (LK1), and a link holds its files' read-share handles until it ends.
 namespace Buk.Compiler
 
@@ -169,7 +170,9 @@ module internal CompilationHost =
 
     type CompilationWork =
         {
-            Cancellation: System.Threading.CancellationToken
+            /// The request this work compiles for; every environment, directory, temporary-path
+            /// and child-process input of the compilation is read from it.
+            Request: BuildRequest
             Queries: QueryExecutor
             BoundAggregateWork: bool
             /// Bundles admitted in this session; each is admitted once and shared by its consumers.
@@ -178,15 +181,18 @@ module internal CompilationHost =
             Attribution: WorkAttribution
         }
 
-    let compilationWorkMeasured cancellation limits measure =
-        { Cancellation = cancellation
+        /// The request's cancellation token.
+        member work.Cancellation = work.Request.Cancellation
+
+    let compilationWorkMeasured (request: BuildRequest) limits measure =
+        { Request = request
           Queries = QueryExecutor(limits, measure = measure)
           BoundAggregateWork = false
           Imports = ImportAdmission.create ()
           Attribution = WorkAttribution() }
 
-    let compilationWork cancellation limits =
-        compilationWorkMeasured cancellation limits false
+    let compilationWork request limits =
+        compilationWorkMeasured request limits false
 
     let checkMirWork work () =
         // Aggregate entry points charge the shared request counter. Other callers
@@ -290,8 +296,10 @@ module internal CompilationHost =
             | :? NotSupportedException
             | :? PathTooLongException -> None)
 
-    // `which` runs once per PATH value in a process once it finds clang; Windows resolves the fixed
-    // name directly. A failed lookup is not remembered, so clang installed later is found.
+    // `which` runs once per (directory, PATH) value in a process once it finds clang; Windows
+    // resolves the fixed name directly. A failed lookup is not remembered, so clang installed
+    // later is found. The directory is part of the key because a relative PATH entry, and a
+    // relative answer, resolve against it.
     let private linuxLinkers =
         Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal)
 
@@ -305,25 +313,26 @@ module internal CompilationHost =
         | true, linker -> Some linker
         | false, _ -> locate () |> Option.map (fun linker -> cache.GetOrAdd(searchPath, linker))
 
-    let private discoverLinker () =
+    /// The native linker of `request`: lld-link from its directory and PATH on Windows, the
+    /// clang that `which` finds with its environment elsewhere.
+    let findLinker (request: BuildRequest) =
         if OperatingSystem.IsWindows() then
-            findWindowsLinker (Directory.GetCurrentDirectory()) (Environment.GetEnvironmentVariable "PATH")
+            findWindowsLinker request.WorkingDirectory (BuildRequest.variable "PATH" request)
         else
             let searchPath =
-                Environment.GetEnvironmentVariable "PATH"
+                BuildRequest.variable "PATH" request
                 |> Option.ofObj
                 |> Option.defaultValue ""
 
-            memoizedLinker linuxLinkers searchPath (fun () ->
-                let located = ChildProcess.run (ProcessStartInfo("which", "clang"))
+            memoizedLinker linuxLinkers (request.WorkingDirectory + "\n" + searchPath) (fun () ->
+                let located = ChildProcess.run request (ProcessStartInfo("which", "clang"))
 
                 if located.ExitCode = 0 then
                     located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
                     |> Array.tryHead
+                    |> Option.map (fun path -> Path.GetFullPath(path, request.WorkingDirectory))
                 else
                     None)
-
-    let findLinker () = discoverLinker ()
 
     // The one toolchain identity route: the linker's leased SHA-256 (LK1).
     let toolchainIdentity linker =
@@ -343,22 +352,22 @@ module internal CompilationHost =
                 else
                     Ok overlay)
 
-    let private loadWorkspaceForLinker cancellation limits manifestPath loaderProfile target linker toolchain =
-        match Loader.loadWithPolicy cancellation limits manifestPath target loaderProfile toolchain with
-        | Ok snapshot -> Ok(snapshot, Path.GetFullPath linker)
+    let private loadWorkspaceForLinker (request: BuildRequest) limits manifestPath loaderProfile target linker toolchain =
+        match Loader.loadWithPolicy request.Cancellation limits manifestPath target loaderProfile toolchain with
+        | Ok snapshot -> Ok(snapshot, linker)
         | Error problems -> Error(projectFailure problems)
 
     // The normal route delegates to the shared private helper after discovery;
     // qualification can supply an isolated host observation without changing
     // admission or launching it.
-    let loadWorkspaceAtLinker cancellation limits manifestPath loaderProfile linker =
+    let loadWorkspaceAtLinker (request: BuildRequest) limits manifestPath loaderProfile linker =
         match Target.admittedHost () with
         | Error problem -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | Ok target ->
-            let linker = Path.GetFullPath linker
+            let linker = Path.GetFullPath(linker, request.WorkingDirectory)
 
             loadWorkspaceForLinker
-                cancellation
+                request
                 limits
                 manifestPath
                 loaderProfile
@@ -366,13 +375,13 @@ module internal CompilationHost =
                 linker
                 (toolchainIdentity linker)
 
-    let loadWorkspace cancellation limits manifestPath loaderProfile =
-        match Target.admittedHost (), findLinker () with
+    let loadWorkspace (request: BuildRequest) limits manifestPath loaderProfile =
+        match Target.admittedHost (), findLinker request with
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
         | Ok target, Some linker ->
             loadWorkspaceForLinker
-                cancellation
+                request
                 limits
                 manifestPath
                 loaderProfile
@@ -383,8 +392,8 @@ module internal CompilationHost =
     // UserDiagnostics carry file ids, not text, and a request root's file ids name its member
     // files. Presentation re-resolves them through the same host loader route; an empty list
     // (no host target, linker or loadable graph) leaves callers with structural rendering.
-    let rootDiagnosticSource manifestPath : DiagnosticSource list =
-        match Target.admittedHost (), findLinker () with
+    let rootDiagnosticSource (request: BuildRequest) manifestPath : DiagnosticSource list =
+        match Target.admittedHost (), findLinker request with
         | Ok target, Some linker ->
             Loader.load manifestPath target "release" (toolchainIdentity linker)
             |> Result.map (fun snapshot -> Diagnostics.packageSources snapshot.Sources)

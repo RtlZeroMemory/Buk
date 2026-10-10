@@ -43,8 +43,8 @@ module internal NativeBuild =
     let private loaderProfile profile =
         Abi.loaderProfile profile |> Result.mapError InfrastructureFailure
 
-    let private hardwareIdentity () =
-        let processor = Environment.GetEnvironmentVariable "PROCESSOR_IDENTIFIER"
+    let private hardwareIdentity request =
+        let processor = BuildRequest.variable "PROCESSOR_IDENTIFIER" request
 
         let processor =
             if String.IsNullOrWhiteSpace processor then
@@ -94,7 +94,10 @@ module internal NativeBuild =
                 let outputRoot = Path.GetFullPath outputDirectory
 
                 let staging =
-                    Path.Combine(Path.GetTempPath(), "buk-build-" + Guid.NewGuid().ToString("N"))
+                    Path.Combine(
+                        BuildRequest.temporaryDirectory session.Request,
+                        "buk-build-" + Guid.NewGuid().ToString("N")
+                    )
 
                 Directory.CreateDirectory staging |> ignore
 
@@ -107,7 +110,7 @@ module internal NativeBuild =
                                 () }
 
                 let work =
-                    compilationWorkMeasured session.Cancellation session.Queries.Limits measure
+                    compilationWorkMeasured session.Request session.Queries.Limits measure
 
                 let compiled, loadDependencyClosure, compileDependency, authorities =
                     libraryCompiler libraries work session.Snapshot staging
@@ -259,7 +262,7 @@ module internal NativeBuild =
                                  | None ->
                                      // One shared demand, fresh counters and captured inputs.
                                      try
-                                         compile (compilationWork session.Cancellation session.Queries.Limits)
+                                         compile (compilationWork session.Request session.Queries.Limits)
                                          |> Result.mapError (CompilerFailure.localize session.Snapshot.Sources)
                                      with
                                      | :? OperationCanceledException -> Error CompilationCancelled
@@ -357,7 +360,7 @@ module internal NativeBuild =
                                 work.Queries.Measure(
                                     "link-execute",
                                     fun () ->
-                                        let linked = ChildProcess.run start
+                                        let linked = ChildProcess.run work.Request start
 
                                         if linked.ExitCode <> 0 then
                                             Error(
@@ -430,18 +433,17 @@ module internal NativeBuild =
     let private ordinary = { Inspect = false }
 
     // The one native build entry: plain and inspected builds differ only in `options`.
-    let buildWithOptions options profile manifestPath outputDirectory =
+    let buildWithOptionsFor request options profile manifestPath outputDirectory =
         loaderProfile profile
         |> Result.bind (fun selected ->
             buildWithSession
                 options
-                (createSessionWithLoaderProfile
-                    System.Threading.CancellationToken.None
-                    QueryLimits.defaults
-                    manifestPath
-                    selected)
+                (createSessionWithLoaderProfile request QueryLimits.defaults manifestPath selected)
                 true
                 outputDirectory)
+
+    let buildWithOptions options profile manifestPath outputDirectory =
+        buildWithOptionsFor (BuildRequest.ofProcess ()) options profile manifestPath outputDirectory
 
     let buildWithOptimization profile manifestPath outputDirectory =
         buildWithOptions ordinary profile manifestPath outputDirectory
@@ -455,15 +457,14 @@ module internal NativeBuild =
     let buildInspected manifestPath outputDirectory =
         buildInspectedWithOptimization "baseline" manifestPath outputDirectory
 
-    let resolvePackagesWithOptimization profile manifestPath =
+    let resolvePackagesFor request profile manifestPath =
         loaderProfile profile
         |> Result.bind (fun selected ->
-            createSessionWithLoaderProfile
-                System.Threading.CancellationToken.None
-                QueryLimits.defaults
-                manifestPath
-                selected)
+            createSessionWithLoaderProfile request QueryLimits.defaults manifestPath selected)
         |> Result.map (fun (session, _) -> Loader.writeLock session.Snapshot)
+
+    let resolvePackagesWithOptimization profile manifestPath =
+        resolvePackagesFor (BuildRequest.ofProcess ()) profile manifestPath
 
     let resolvePackages manifestPath =
         resolvePackagesWithOptimization "baseline" manifestPath
@@ -471,46 +472,44 @@ module internal NativeBuild =
     // The one locked-mode owner: the session whose lock equals the resolved graph byte for
     // byte (PRJ023 missing, PRJ024 stale). Nothing is written, so a stale lock is reported,
     // never repaired; `resolve --locked` stops here and `build --locked` builds the session.
-    let private lockedSession profile manifestPath =
+    let private lockedSession request profile manifestPath =
         loaderProfile profile
         |> Result.bind (fun selected ->
-            createSessionWithLoaderProfile
-                System.Threading.CancellationToken.None
-                QueryLimits.defaults
-                manifestPath
-                selected)
+            createSessionWithLoaderProfile request QueryLimits.defaults manifestPath selected)
         |> Result.bind (fun ((session, _) as resolved) ->
             Loader.verifyLock session.Snapshot
             |> Result.map (fun path -> resolved, path)
             |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics))
 
+    let verifyLockFor request profile manifestPath =
+        lockedSession request profile manifestPath |> Result.map snd
+
     let verifyLockWithOptimization profile manifestPath =
-        lockedSession profile manifestPath |> Result.map snd
+        verifyLockFor (BuildRequest.ofProcess ()) profile manifestPath
 
     let verifyLock manifestPath =
         verifyLockWithOptimization "baseline" manifestPath
 
-    let buildLockedWithOptimization profile manifestPath outputDirectory =
-        lockedSession profile manifestPath
+    let buildLockedFor request profile manifestPath outputDirectory =
+        lockedSession request profile manifestPath
         |> Result.bind (fun (resolved, _) -> buildWithSession ordinary (Ok resolved) false outputDirectory)
+
+    let buildLockedWithOptimization profile manifestPath outputDirectory =
+        buildLockedFor (BuildRequest.ofProcess ()) profile manifestPath outputDirectory
 
     let buildLocked manifestPath outputDirectory =
         buildLockedWithOptimization "baseline" manifestPath outputDirectory
 
-    let packageWithOptimization profile manifestPath archivePath =
+    let packageFor request profile manifestPath archivePath =
         loaderProfile profile
         |> Result.bind (fun selected ->
-            createSessionWithLoaderProfile
-                System.Threading.CancellationToken.None
-                QueryLimits.defaults
-                manifestPath
-                selected)
+            createSessionWithLoaderProfile request QueryLimits.defaults manifestPath selected)
         |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Manifest.Kind <> "executable" then
                 Error(InfrastructureFailure "PKG001 only executable products can be packaged")
             else
                 let staging =
-                    Path.Combine(Path.GetTempPath(), "buk-package-" + Guid.NewGuid().ToString("N"))
+                    Path.Combine(BuildRequest.temporaryDirectory request, "buk-package-" + Guid.NewGuid().ToString("N"))
 
                 try
                     try
@@ -593,12 +592,15 @@ module internal NativeBuild =
                     if Directory.Exists staging then
                         Directory.Delete(staging, true))
 
+    let packageWithOptimization profile manifestPath archivePath =
+        packageFor (BuildRequest.ofProcess ()) profile manifestPath archivePath
+
     let package manifestPath archivePath =
         packageWithOptimization "baseline" manifestPath archivePath
 
     // Reports observe the same native build owner. Ordinary builds neither render
     // diagnostic text nor execute the program; the harness runs its oracle later.
-    let private reportBuild (profile: string) ordinary locked manifestPath outputDirectory jsonPath =
+    let private reportBuild request (profile: string) ordinary locked manifestPath outputDirectory jsonPath =
         let operationId = Guid.NewGuid().ToString("N")
         let startedUtc = DateTimeOffset.UtcNow.ToString("O")
         let mutable profileName = "invalid"
@@ -615,7 +617,7 @@ module internal NativeBuild =
                 profileName <- if selected = "release" then "baseline" else selected
 
                 createSessionWithLoaderProfileMeasured
-                    System.Threading.CancellationToken.None
+                    request
                     QueryLimits.defaults
                     manifestPath
                     selected
@@ -676,7 +678,7 @@ module internal NativeBuild =
                         "ordinary build with opt-in counters; process launch/publication timed by harness; runtime oracle outside timer"
                     else
                         "single cold compiler invocation followed by one fresh runtime execution"
-                  HardwareIdentity = hardwareIdentity ()
+                  HardwareIdentity = hardwareIdentity request
                   Outcome = outcome
                   Failure = failure
                   WallMilliseconds = wall.Elapsed.TotalMilliseconds
@@ -756,7 +758,7 @@ module internal NativeBuild =
                             )
 
                         let runtimeWall = Stopwatch.StartNew()
-                        let child = ChildProcess.run start
+                        let child = ChildProcess.run request start
                         runtimeWall.Stop()
                         observedExitCode <- Some child.ExitCode
                         observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
@@ -769,11 +771,17 @@ module internal NativeBuild =
                 write "error" (compilerFailureText failure) "" None
                 Error failure
 
+    let buildReportedFor request profile locked manifestPath outputDirectory jsonPath =
+        reportBuild request profile true locked manifestPath outputDirectory jsonPath
+
     let buildReported profile locked manifestPath outputDirectory jsonPath =
-        reportBuild profile true locked manifestPath outputDirectory jsonPath
+        buildReportedFor (BuildRequest.ofProcess ()) profile locked manifestPath outputDirectory jsonPath
+
+    let measureNativeFor request profile manifestPath outputDirectory jsonPath =
+        reportBuild request profile false false manifestPath outputDirectory jsonPath
 
     let measureNativeWithOptimization profile manifestPath outputDirectory jsonPath =
-        reportBuild profile false false manifestPath outputDirectory jsonPath
+        measureNativeFor (BuildRequest.ofProcess ()) profile manifestPath outputDirectory jsonPath
 
     let measureNative manifestPath outputDirectory jsonPath =
         measureNativeWithOptimization "baseline" manifestPath outputDirectory jsonPath

@@ -164,10 +164,10 @@ module internal LibraryCacheKey =
 
     // ---- Locations --------------------------------------------------------------------------
 
-    /// The key directory: BUK_CACHE_KEY_DIR, else the platform's per-user location.
-    let directory () =
-        match Environment.GetEnvironmentVariable "BUK_CACHE_KEY_DIR" with
-        | value when not (String.IsNullOrWhiteSpace value) -> Ok(Path.GetFullPath value)
+    /// The key directory of `request`: BUK_CACHE_KEY_DIR, else the platform's per-user location.
+    let directory request =
+        match BuildRequest.variable "BUK_CACHE_KEY_DIR" request with
+        | value when not (String.IsNullOrWhiteSpace value) -> Ok(Path.GetFullPath(value, request.WorkingDirectory))
         | _ when OperatingSystem.IsWindows() ->
             let local =
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
@@ -177,8 +177,8 @@ module internal LibraryCacheKey =
             else
                 Ok(Path.Combine(local, "Buk", "keys"))
         | _ when OperatingSystem.IsLinux() ->
-            let configured = Environment.GetEnvironmentVariable "XDG_CONFIG_HOME"
-            let home = Environment.GetEnvironmentVariable "HOME"
+            let configured = BuildRequest.variable "XDG_CONFIG_HOME" request
+            let home = BuildRequest.variable "HOME" request
 
             if not (String.IsNullOrWhiteSpace configured) && Path.IsPathRooted configured then
                 Ok(Path.Combine(configured, "buk"))
@@ -325,7 +325,7 @@ module internal LibraryCacheKey =
                     create directory path encode |> Result.bind (fun () -> read path))
 
     /// The key in the configured directory.
-    let obtain () = directory () |> Result.bind obtainIn
+    let obtain request = directory request |> Result.bind obtainIn
 
     /// Deletes the key in directory, if any. The next build generates a new key.
     let rotateIn directory =

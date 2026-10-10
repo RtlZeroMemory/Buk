@@ -623,6 +623,7 @@ module internal PackageCompilation =
                                     "llvm-emit",
                                     fun () ->
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
+                                            (BuildRequest.verifyEachPass work.Request)
                                             symbols
                                             (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
                                             []
@@ -983,7 +984,7 @@ module internal PackageCompilation =
         LibraryCompilationMemo.attachAdmissions memo work
 
         let authorities =
-            FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits root
+            FfiBindgen.captureAuthorities work.Request work.Queries.Limits root
 
         let cohort = projectionCohort
 
@@ -1190,11 +1191,11 @@ module internal PackageCompilation =
     /// libraries compile (or replay from `libraries`), load with their closure, the package's
     /// imports select their declarations, and the result is prepared for binding. A session given
     /// this provider (the semantic services) binds exactly as a build does.
-    let consumerImports libraries cancellation limits (queries: QueryExecutor) (snapshot: WorkspaceSnapshot) =
-        let work = compilationWork cancellation limits
+    let consumerImports libraries (request: BuildRequest) limits (queries: QueryExecutor) (snapshot: WorkspaceSnapshot) =
+        let work = compilationWork request limits
 
         let staging =
-            Path.Combine(Path.GetTempPath(), "buk-imports-" + Guid.NewGuid().ToString("N"))
+            Path.Combine(BuildRequest.temporaryDirectory request, "buk-imports-" + Guid.NewGuid().ToString("N"))
 
         Directory.CreateDirectory staging |> ignore
 
@@ -1223,7 +1224,7 @@ module internal PackageCompilation =
                     )
                     |> Result.bind (fun imports ->
                         prepareConsumerImports
-                            (LibraryCompilationMemo.wireMemo libraries)
+                            (LibraryCompilationMemo.wireMemo libraries request)
                             queries
                             snapshot.Target
                             imports
@@ -1238,37 +1239,42 @@ module internal PackageCompilation =
     /// Constructs the sole session route over an already loaded immutable workspace.
     /// Import preparation stays lazy, including for packages without dependencies, so
     /// resolving/locking a graph does not bind it or disturb physical-build error precedence.
-    let sessionFromSnapshot libraries cancellation (queries: QueryExecutor) snapshot =
+    let sessionFromSnapshot libraries (request: BuildRequest) (queries: QueryExecutor) snapshot =
         let limits = queries.Limits
-        CompilerSession(snapshot, queries, cancellation, consumerImports libraries cancellation limits)
+        CompilerSession(snapshot, queries, request, consumerImports libraries request limits)
 
-    let private sessionFromLoaded cancellation limits measure loaded =
+    let private sessionFromLoaded request limits measure loaded =
         loaded
         |> Result.map (fun (snapshot, linker) ->
             sessionFromSnapshot
                 LibraryCompilationMemo.shared
-                cancellation
+                request
                 (QueryExecutor(limits, measure = measure))
                 snapshot,
             linker)
 
-    let createSessionWithLoaderProfileMeasuredAtLinker cancellation limits manifestPath loaderProfile measure linker =
-        loadWorkspaceAtLinker cancellation limits manifestPath loaderProfile linker
-        |> sessionFromLoaded cancellation limits measure
+    let createSessionWithLoaderProfileMeasuredAtLinker request limits manifestPath loaderProfile measure linker =
+        loadWorkspaceAtLinker request limits manifestPath loaderProfile linker
+        |> sessionFromLoaded request limits measure
         |> Result.map fst
 
-    let createSessionWithLoaderProfileMeasured cancellation limits manifestPath loaderProfile measure =
-        loadWorkspace cancellation limits manifestPath loaderProfile
-        |> sessionFromLoaded cancellation limits measure
+    let createSessionWithLoaderProfileMeasured request limits manifestPath loaderProfile measure =
+        loadWorkspace request limits manifestPath loaderProfile
+        |> sessionFromLoaded request limits measure
 
-    let createSessionWithPolicyMeasured cancellation limits manifestPath measure =
-        createSessionWithLoaderProfileMeasured cancellation limits manifestPath "release" measure
+    let createSessionWithPolicyMeasured request limits manifestPath measure =
+        createSessionWithLoaderProfileMeasured request limits manifestPath "release" measure
 
-    let createSessionWithLoaderProfile cancellation limits manifestPath loaderProfile =
-        createSessionWithLoaderProfileMeasured cancellation limits manifestPath loaderProfile false
+    let createSessionWithLoaderProfile request limits manifestPath loaderProfile =
+        createSessionWithLoaderProfileMeasured request limits manifestPath loaderProfile false
 
-    let createSessionWithPolicy cancellation limits manifestPath =
-        createSessionWithPolicyMeasured cancellation limits manifestPath false
+    let createSessionWithPolicy request limits manifestPath =
+        createSessionWithPolicyMeasured request limits manifestPath false
 
+    /// The session of `request` over `manifestPath` with default limits.
+    let createSessionFor request manifestPath =
+        createSessionWithPolicy request QueryLimits.defaults manifestPath
+
+    /// An in-process session (BuildRequest.ofProcess) with default limits.
     let createSession manifestPath =
-        createSessionWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults manifestPath
+        createSessionFor (BuildRequest.ofProcess ()) manifestPath

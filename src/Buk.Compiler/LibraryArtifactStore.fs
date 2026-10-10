@@ -16,8 +16,8 @@
 // are removed by later publications once they are stale. A hit is only a trust source: the
 // caller still admits library bundles through the ordinary route and checks current executable
 // consumer inputs before physical reuse (LibraryCompilationMemo, PackageCompilation, NativeBuild).
-// Store settings: BUK_CACHE_DIR (location), BUK_CACHE_MAX_BYTES (size cap;
-// 0 or an invalid value disables the store).
+// Store settings come from the request's environment: BUK_CACHE_DIR (location), BUK_CACHE_MAX_BYTES
+// (size cap; 0 or an invalid value disables the store).
 namespace Buk.Compiler
 
 open System
@@ -369,10 +369,10 @@ module internal LibraryArtifactStore =
 
     let private storeDirectoryName = "package-v3"
 
-    /// The store root: BUK_CACHE_DIR, else the platform's per-user cache directory.
-    let root () =
-        match Environment.GetEnvironmentVariable "BUK_CACHE_DIR" with
-        | value when not (String.IsNullOrWhiteSpace value) -> Some(Path.GetFullPath value)
+    /// The store root of `request`: BUK_CACHE_DIR, else the platform's per-user cache directory.
+    let root request =
+        match BuildRequest.variable "BUK_CACHE_DIR" request with
+        | value when not (String.IsNullOrWhiteSpace value) -> Some(Path.GetFullPath(value, request.WorkingDirectory))
         | _ when OperatingSystem.IsWindows() ->
             let local =
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
@@ -382,8 +382,8 @@ module internal LibraryArtifactStore =
             else
                 Some(Path.Combine(local, "Buk", "cache"))
         | _ ->
-            let configured = Environment.GetEnvironmentVariable "XDG_CACHE_HOME"
-            let home = Environment.GetEnvironmentVariable "HOME"
+            let configured = BuildRequest.variable "XDG_CACHE_HOME" request
+            let home = BuildRequest.variable "HOME" request
 
             if not (String.IsNullOrWhiteSpace configured) && Path.IsPathRooted configured then
                 Some(Path.Combine(configured, "buk"))
@@ -417,23 +417,37 @@ module internal LibraryArtifactStore =
           Key = key
           MaxBytes = maxBytes }
 
-    /// The store this process may use, from BUK_CACHE_DIR, BUK_CACHE_MAX_BYTES and the key store.
-    let configure () =
+    /// What selects the store of `request`: its root, size cap and key directory. Requests with
+    /// equal values use the same store.
+    let configurationKey request =
+        let keys =
+            match LibraryCacheKey.directory request with
+            | Ok directory -> directory
+            | Error problem -> "unavailable:" + problem.Reason
+
+        String.concat
+            "\n"
+            [ root request |> Option.defaultValue ""
+              string (configuredMaxBytes (BuildRequest.variable "BUK_CACHE_MAX_BYTES" request))
+              keys ]
+
+    /// The store `request` may use, from its BUK_CACHE_DIR, BUK_CACHE_MAX_BYTES and key store.
+    let configure request =
         let maxBytes =
-            configuredMaxBytes (Environment.GetEnvironmentVariable "BUK_CACHE_MAX_BYTES")
+            configuredMaxBytes (BuildRequest.variable "BUK_CACHE_MAX_BYTES" request)
 
         if maxBytes <= 0L then
             Disabled
                 { Reason = "disabled-by-setting"
                   Message = "BUK_CACHE_MAX_BYTES disables the persistent compilation cache" }
         else
-            match root () with
+            match root request with
             | None ->
                 Disabled
                     { Reason = "store-missing"
                       Message = "no per-user cache directory is available" }
             | Some root ->
-                match LibraryCacheKey.obtain () with
+                match LibraryCacheKey.obtain request with
                 | Error problem -> Disabled problem
                 | Ok key -> Enabled(open' (entriesDirectory root) key maxBytes)
 
@@ -614,7 +628,7 @@ module internal LibraryArtifactStore =
     /// rotateKey, deletes the cache key so the next build generates a new one.
     // Deletes the key when asked, then reports what was removed; a key or entry that could not
     // be removed is an error that still says what was.
-    let private cleanedSummary rotateKey root (count: int) (bytes: int64) (kept: int) =
+    let private cleanedSummary request rotateKey root (count: int) (bytes: int64) (kept: int) =
         let removed =
             $"removed {count} compilation cache entries ({bytes} bytes) from {entriesDirectory root}"
 
@@ -622,7 +636,7 @@ module internal LibraryArtifactStore =
             if not rotateKey then
                 Ok ""
             else
-                LibraryCacheKey.directory ()
+                LibraryCacheKey.directory request
                 |> Result.mapError _.Message
                 |> Result.bind (fun directory ->
                     try
@@ -644,12 +658,12 @@ module internal LibraryArtifactStore =
             else
                 Ok(removed + rotation))
 
-    let cleanConfigured rotateKey =
-        match root () with
+    let cleanConfigured request rotateKey =
+        match root request with
         | None -> Error "no per-user cache directory is available"
         | Some root ->
             cleanRoot root
-            |> Result.bind (fun (count, bytes, kept) -> cleanedSummary rotateKey root count bytes kept)
+            |> Result.bind (fun (count, bytes, kept) -> cleanedSummary request rotateKey root count bytes kept)
 
     // ---- Publication ------------------------------------------------------------------------
 

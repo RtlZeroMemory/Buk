@@ -380,10 +380,11 @@ module internal SourceFreeCompilationHost =
                     | None when requireExecutable ->
                         // An inspected build renders both texts in this one emission.
                         let emit =
-                            if inspect then
-                                Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
-                            else
-                                Backend.emitVerifiedObjectWithAsyncAbiAnchors
+                            (if inspect then
+                                 Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                             else
+                                 Backend.emitVerifiedObjectWithAsyncAbiAnchors)
+                                (BuildRequest.verifyEachPass work.Request)
 
                         work.Queries.Measure("llvm-emit", fun () -> emit targetOverlay.AsyncAbiAnchors verified)
                         |> Result.map (fun artifact ->
@@ -421,10 +422,11 @@ module internal SourceFreeCompilationHost =
                             |> Result.mapError (sprintf "%A")
                             |> Result.bind (fun (_, symbols) ->
                                 let emit =
-                                    if inspect then
-                                        Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
-                                    else
-                                        Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
+                                    (if inspect then
+                                         Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+                                     else
+                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors)
+                                        (BuildRequest.verifyEachPass work.Request)
 
                                 work.Queries.Measure(
                                     "llvm-emit",
@@ -558,9 +560,9 @@ module internal SourceFreeCompilationHost =
 
     let compileSourceFreeModule requireExecutable package target fileId source dependency =
         let work =
-            compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
+            compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
-        match findLinker (), singleSource fileId source with
+        match findLinker work.Request, singleSource fileId source with
         | None, _ -> Error(ConsumerVerification "TOOL001 native linker was not found")
         | _, Error problem -> Error problem
         | Some linker, Ok sources ->
@@ -590,9 +592,9 @@ module internal SourceFreeCompilationHost =
     // exported modules the consumer's imports may name.
     let compilePublishedPackageSourceFreeWithOptimization profile target (sources: PackageSources) packages =
         let work =
-            compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
+            compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
-        match Abi.loaderProfile profile, findLinker () with
+        match Abi.loaderProfile profile, findLinker work.Request with
         | Error message, _ -> Error(ConsumerVerification message)
         | _, None -> Error(ConsumerVerification "TOOL001 native linker was not found")
         | Ok selected, Some linker ->

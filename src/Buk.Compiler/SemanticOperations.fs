@@ -31,30 +31,34 @@ module internal SemanticOperations =
     open NativeBuild
     open CanonicalFixes
 
-    let grantResolvedAuthorityForTarget target manifestPath packages =
+    // In-process forms with an explicit cancellation token run as this process's request.
+    let private processRequest cancellation =
+        BuildRequest.withCancellation cancellation (BuildRequest.ofProcess ())
+
+    let grantResolvedAuthorityForTarget request target manifestPath packages =
         Target.resolve target
         |> Result.mapError (fun problem -> projectFailure [ problem ])
         |> Result.bind (fun target ->
-            match findLinker () with
+            match findLinker request with
             | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
             | Some linker ->
                 Loader.load manifestPath target "release" (toolchainIdentity linker)
                 |> Result.mapError projectFailure
                 |> Result.bind (
-                    FfiBindgen.grantResolvedAuthority (Set.ofList packages)
+                    FfiBindgen.grantResolvedAuthorityFor request (Set.ofList packages)
                     >> Result.mapError InfrastructureFailure
                 ))
 
-    let grantResolvedAuthority manifestPath packages =
+    let grantResolvedAuthority request manifestPath packages =
         Target.admittedHost ()
         |> Result.mapError (fun problem -> InfrastructureFailure problem.Message)
-        |> Result.bind (fun target -> grantResolvedAuthorityForTarget target.Triple manifestPath packages)
+        |> Result.bind (fun target -> grantResolvedAuthorityForTarget request target.Triple manifestPath packages)
 
     let entryTypecheckRequest manifestPath (cancellation: System.Threading.CancellationToken) limits =
         if cancellation.IsCancellationRequested then
             Error CompilationCancelled
         else
-            createSessionWithPolicy cancellation limits manifestPath
+            createSessionWithPolicy (processRequest cancellation) limits manifestPath
             |> Result.bind (fun (session, _) -> session.Diagnostics())
 
     let entryTypecheckLatest
@@ -70,7 +74,7 @@ module internal SemanticOperations =
         if cancellation.IsCancellationRequested then
             Error CompilationCancelled
         else
-            createSessionWithPolicy cancellation limits manifestPath
+            createSessionWithPolicy (processRequest cancellation) limits manifestPath
             |> Result.bind (fun (session, _) -> session.CodegenUnit())
 
     open SemanticServices
@@ -186,10 +190,10 @@ module internal SemanticOperations =
         else
             SemanticExplanations.renderHuman report
 
-    let semanticApiDifference beforeManifest afterManifest =
-        createSession beforeManifest
+    let semanticApiDifference request beforeManifest afterManifest =
+        createSessionFor request beforeManifest
         |> Result.bind (fun (before, _) ->
-            createSession afterManifest
+            createSessionFor request afterManifest
             |> Result.bind (fun (after, _) ->
                 if
                     not before.Snapshot.Dependencies.IsEmpty
@@ -493,7 +497,7 @@ module internal SemanticOperations =
 
     open CanonicalFixes
 
-    let semanticReportSingle operation manifestPath =
+    let semanticReportSingle request operation manifestPath =
         let admitted =
             set
                 [ "check"
@@ -508,7 +512,7 @@ module internal SemanticOperations =
         if not (admitted.Contains operation) then
             Error(InfrastructureFailure $"SVC001 unknown semantic report operation '{operation}'")
         else
-            createSession manifestPath
+            createSessionFor request manifestPath
             |> Result.bind (fun (session, _) ->
                 let sources = session.Snapshot.Sources
 
@@ -753,15 +757,18 @@ module internal SemanticOperations =
                         | Ok _ -> Ok { report with Repairs = [ request ] })
             | _ -> Ok report)
 
-    let semanticExplanationRequest subject manifestPath (cancellation: System.Threading.CancellationToken) limits =
-        if cancellation.IsCancellationRequested then
+    let private semanticExplanationWith (request: BuildRequest) limits subject manifestPath =
+        if request.Cancellation.IsCancellationRequested then
             Error CompilationCancelled
         else
-            createSessionWithPolicy cancellation limits manifestPath
+            createSessionWithPolicy request limits manifestPath
             |> Result.bind (fun (session, _) -> explainWithRepairs subject session)
 
-    let semanticExplanation subject manifestPath =
-        semanticExplanationRequest subject manifestPath System.Threading.CancellationToken.None QueryLimits.defaults
+    let semanticExplanationRequest subject manifestPath cancellation limits =
+        semanticExplanationWith (processRequest cancellation) limits subject manifestPath
+
+    let semanticExplanation request subject manifestPath =
+        semanticExplanationWith request QueryLimits.defaults subject manifestPath
 
     let openSemanticDocument manifestPath =
         createSession manifestPath
@@ -778,7 +785,7 @@ module internal SemanticOperations =
             subject
             (sessionFromSnapshot
                 LibraryCompilationMemo.shared
-                System.Threading.CancellationToken.None
+                (BuildRequest.ofProcess ())
                 (QueryExecutor(document.Limits))
                 snapshot)
         |> Result.map (fun report -> version, report)
@@ -792,19 +799,19 @@ module internal SemanticOperations =
             applySemanticRepairInSession
                 (sessionFromSnapshot
                     LibraryCompilationMemo.shared
-                    System.Threading.CancellationToken.None
+                    (BuildRequest.ofProcess ())
                     (QueryExecutor(document.Limits))
                     snapshot)
                 request
             |> Result.bind (fun repaired -> document.Update(expectedVersion, repaired.Source))
 
-    let emitHirSingle manifestPath =
-        createSession manifestPath
+    let emitHirSingle request manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.Hir())
         |> Result.map Hir.dump
 
-    let unsafeMap manifestPath asJson =
-        createSession manifestPath
+    let unsafeMap request manifestPath asJson =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.Bind())
         |> Result.map (fun program ->
             let operations = program.Module.UnsafeOperations |> List.sortBy _.Origin.Start
@@ -827,8 +834,14 @@ module internal SemanticOperations =
                 |> String.concat Environment.NewLine
                 |> fun value -> if value = "" then value else value + Environment.NewLine)
 
-    let generateFfiBindings (manifestPath: string) (dependencyName: string) (moduleName: string) (outputPath: string) =
-        createSession manifestPath
+    let generateFfiBindings
+        request
+        (manifestPath: string)
+        (dependencyName: string)
+        (moduleName: string)
+        (outputPath: string)
+        =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) ->
             let snapshot = session.Snapshot
 
@@ -858,7 +871,7 @@ module internal SemanticOperations =
                     let header =
                         Loader.nativeResources snapshot dependency.Name NativeHeader |> List.exactlyOne
 
-                    FfiBindgen.generateConfigured configuration header.Path moduleName dependencyName outputPath
+                    FfiBindgen.generateConfiguredFor request configuration header.Path moduleName dependencyName outputPath
                     |> Result.mapError InfrastructureFailure
                 | [ dependency ] when dependency.Language <> "c" ->
                     Error(InfrastructureFailure $"native dependency '{dependencyName}' is not C")
@@ -867,8 +880,8 @@ module internal SemanticOperations =
                 | [] -> Error(InfrastructureFailure $"unknown native dependency '{dependencyName}'")
                 | _ -> Error(InfrastructureFailure $"duplicate native dependency '{dependencyName}'")))
 
-    let verifyFfiTreaties manifestPath =
-        createSession manifestPath
+    let verifyFfiTreaties request manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) ->
             Loader.verifyNativeResources session.Snapshot
             |> Result.mapError projectFailure
@@ -884,46 +897,45 @@ module internal SemanticOperations =
                     |> String.concat Environment.NewLine
                     |> fun value -> if value = "" then value else value + Environment.NewLine)))
 
-    let emitMirSingle manifestPath =
-        createSession manifestPath
+    let emitMirSingle request manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.Mir())
         |> Result.map Pipeline.dump
 
-    let emitLlvmSingle manifestPath =
-        createSession manifestPath
+    let emitLlvmSingle request manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.VerifiedCodegenUnit())
-        |> Result.bind (Backend.renderVerified >> Result.mapError InfrastructureFailure)
+        |> Result.bind (Backend.renderVerified (BuildRequest.verifyEachPass request) >> Result.mapError InfrastructureFailure)
 
-    let emitLlvmWithOptimization (profile: string) raw manifestPath =
+    let emitLlvmWithOptimization request (profile: string) raw manifestPath =
         let loaderProfile =
             Abi.loaderProfile profile |> Result.mapError InfrastructureFailure
 
         loaderProfile
         |> Result.bind (fun selected ->
-            createSessionWithLoaderProfile
-                System.Threading.CancellationToken.None
-                QueryLimits.defaults
-                manifestPath
-                selected)
+            createSessionWithLoaderProfile request QueryLimits.defaults manifestPath selected)
         |> Result.bind (fun (session, _) ->
             session.VerifiedCodegenUnit()
-            |> Result.bind (Backend.emitVerifiedInspectedObject >> Result.mapError InfrastructureFailure)
+            |> Result.bind (
+                Backend.emitVerifiedInspectedObject (BuildRequest.verifyEachPass request)
+                >> Result.mapError InfrastructureFailure
+            )
             |> Result.map (fun artifact ->
                 let texts = artifact.Inspection.Value in if raw then texts.RawLlvmText else texts.LlvmText))
 
-    let emitCHeader manifestPath =
-        createSession manifestPath
+    let emitCHeader request manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.BindModule())
         |> Result.bind (fun boundModule -> FfiHeader.generate boundModule |> Result.mapError InfrastructureFailure)
 
-    let explainFfi manifestPath =
+    let explainFfi request manifestPath =
         let passing =
             function
             | CAbiIgnore -> "ignore"
             | CAbiDirect registers -> "direct(" + String.concat "," registers + ")"
             | CAbiIndirect alignment -> $"indirect(align={alignment})"
 
-        createSession manifestPath
+        createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.CodegenUnit())
         |> Result.map (fun unit ->
             unit.Abi.ForeignFunctions
@@ -941,7 +953,7 @@ module internal SemanticOperations =
             |> fun value -> if value = "" then value else value + Environment.NewLine)
 
     let explainBorrowRequest manifestPath cancellation limits =
-        createSessionWithPolicy cancellation limits manifestPath
+        createSessionWithPolicy (processRequest cancellation) limits manifestPath
         |> Result.bind (fun (session, _) ->
             session.MirGeneric()
             |> Result.bind (fun body ->
@@ -1024,7 +1036,7 @@ module internal SemanticOperations =
                 samples.Add(label, milliseconds, session.Queries.Records(), statistics))
             |> Result.map (fun () -> samples |> Seq.toList))
 
-    let private measureSessionWithRequests requests edit manifestPath jsonPath =
+    let private measureSessionWithRequests request requests edit manifestPath jsonPath =
         let operationId = Guid.NewGuid().ToString("N")
         let startedUtc = DateTimeOffset.UtcNow.ToString("O")
         let proc = Process.GetCurrentProcess()
@@ -1035,11 +1047,7 @@ module internal SemanticOperations =
         let load = Stopwatch.StartNew()
 
         let session =
-            createSessionWithPolicyMeasured
-                System.Threading.CancellationToken.None
-                QueryLimits.defaults
-                manifestPath
-                true
+            createSessionWithPolicyMeasured request QueryLimits.defaults manifestPath true
 
         let loadMilliseconds = load.Elapsed.TotalMilliseconds
         let operations = ResizeArray<MeasureSessionOperationV1>()
@@ -1247,7 +1255,7 @@ module internal SemanticOperations =
                         let control =
                             sessionFromSnapshot
                                 LibraryCompilationMemo.shared
-                                session.Cancellation
+                                session.Request
                                 (queries ())
                                 snapshot
 
@@ -1309,25 +1317,28 @@ module internal SemanticOperations =
                     write "error" (compilerFailureText failure) (Some session.Queries)
                     Error failure
 
-    let measureSession manifestPath jsonPath =
-        measureSessionWithRequests false None manifestPath jsonPath
+    let measureSession request manifestPath jsonPath =
+        measureSessionWithRequests request false None manifestPath jsonPath
 
-    let measureSessionRequests manifestPath jsonPath =
-        measureSessionWithRequests true None manifestPath jsonPath
+    let measureSessionRequests request manifestPath jsonPath =
+        measureSessionWithRequests request true None manifestPath jsonPath
 
-    let measureSessionEditRequests memberPath replacementPath manifestPath jsonPath =
-        measureSessionWithRequests true (Some(memberPath, replacementPath)) manifestPath jsonPath
+    let measureSessionEditRequests request memberPath replacementPath manifestPath jsonPath =
+        measureSessionWithRequests request true (Some(memberPath, replacementPath)) manifestPath jsonPath
 
-    let semanticReport operation manifestPath =
-        createSession manifestPath
+    let semanticReport request operation manifestPath =
+        createSessionFor request manifestPath
         |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Dependencies.IsEmpty then
-                semanticReportSingle operation manifestPath
+                semanticReportSingle request operation manifestPath
             elif operation <> "concurrency" then
-                semanticReportSingle operation manifestPath
+                semanticReportSingle request operation manifestPath
             else
                 let output =
-                    Path.Combine(Path.GetTempPath(), "buk-concurrency-" + Guid.NewGuid().ToString("N"))
+                    Path.Combine(
+                        BuildRequest.temporaryDirectory request,
+                        "buk-concurrency-" + Guid.NewGuid().ToString("N")
+                    )
 
                 try
                     buildWithSession { Inspect = false } (Ok resolved) false output
@@ -1346,14 +1357,14 @@ module internal SemanticOperations =
                     if Directory.Exists output then
                         Directory.Delete(output, true))
 
-    let emitResolved options manifestPath single select =
-        createSession manifestPath
+    let emitResolved request options manifestPath single select =
+        createSessionFor request manifestPath
         |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Dependencies.IsEmpty then
-                single manifestPath
+                single request manifestPath
             else
                 let output =
-                    Path.Combine(Path.GetTempPath(), "buk-emit-" + Guid.NewGuid().ToString("N"))
+                    Path.Combine(BuildRequest.temporaryDirectory request, "buk-emit-" + Guid.NewGuid().ToString("N"))
 
                 try
                     buildWithSession options (Ok resolved) false output |> Result.bind select
@@ -1361,13 +1372,13 @@ module internal SemanticOperations =
                     if Directory.Exists output then
                         Directory.Delete(output, true))
 
-    let emitHir manifestPath =
-        emitResolved { Inspect = false } manifestPath emitHirSingle (fun artifact -> artifact.HirText.Value)
+    let emitHir request manifestPath =
+        emitResolved request { Inspect = false } manifestPath emitHirSingle (fun artifact -> artifact.HirText.Value)
 
-    let emitMir manifestPath =
-        emitResolved { Inspect = false } manifestPath emitMirSingle (fun artifact -> artifact.MirText.Value)
+    let emitMir request manifestPath =
+        emitResolved request { Inspect = false } manifestPath emitMirSingle (fun artifact -> artifact.MirText.Value)
 
-    let emitLlvm manifestPath =
-        emitResolved { Inspect = true } manifestPath emitLlvmSingle (fun artifact ->
+    let emitLlvm request manifestPath =
+        emitResolved request { Inspect = true } manifestPath emitLlvmSingle (fun artifact ->
             artifact.LlvmText
             |> Option.defaultValue (Error(CompilerInvariantFailure "an inspected build carries no LLVM text")))
