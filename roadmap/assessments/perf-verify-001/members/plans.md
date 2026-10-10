@@ -149,33 +149,34 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 ## T3.2 One defer-exit plan
 
 Rulings: R22, R29 (shape: every registered action, sites `RunAt idx | Unwind`), R31 (phase-aware
-program fields), R32 (entry through `BorrowAccesses.withPlannedExecutions` in
-`MirBorrow.deriveBoundaryLoans`), R33 (relocation, VC1-L). Commits: `0633b876` (goldens and
-tests at the parent), `ff94879d` (T3.2).
+program fields), R32 (one entry in `MirBorrow.deriveBoundaryLoans`), R33 (relocation, VC1-L), R39 (approach 2:
+planned points), R40, R42. Commits: `0633b876` (goldens and tests at the parent), `ff94879d`
+(T3.2, approach 1), T3.2 approach 2 (this matrix's commit; `IMPLEMENTED` names it).
 
 | # | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| 2.1 | `MirDeferPlan.fs` producer (fsproj after MirAsync, architecture ledger) | implemented-unverified | `ff94879d`; plan exercised by parity 2.6 and the defer cases 2.7 | Not yet in the FactProducerGate scan scope (`otherProducers`); `plan` is one 250-line function: split into top-level helpers and add the file to the scan (K10) - open for g2 |
-| 2.2 | Solver models each planned execution in Primitive's call form at its site | killed (first approach) | corpus at `ff94879d`: 4739/4746, TRX `.buk/test-results/0d1677e2a5c341ee8b58d43cea6c2e8b/*.trx` | Appending call forms to the roots of the site's existing point rejects 5 accepted programs (see Failed hypotheses). Second approach proposed: synthetic per-execution flow points in the MirFacts graph (ruling pending) |
+| 2.1 | `MirDeferPlan.fs` producer (fsproj after MirAsync, architecture ledger) | done | parity 2.6, defer cases 2.7, R10 2.5; FactProducerGate 28/28 with `MirDeferPlan.fs` in `otherProducers` | `plan` split into top-level helpers (`walkValue`/`passArgument`, `walkRoots`, `walkTerminator`, `execute`, `runCleanups`, `walkInstruction`, `walkBlockTerminator`, `processSeed`; none over 150/60 lines). Catch-alls: `registersCleanups` and `walkInstruction` made exhaustive; the 9 remaining sites (moved from `primitiveWithWork/expandDefers/processSeed`, 10 sites at `efbff990`) allowlisted with their reasons |
+| 2.2 | Solver models each planned execution in Primitive's call form at its site | done (approach 2, R39) | whole corpus 4745/4746 before the R42 header (TRX `.buk/test-results/d1664543b7f149b9bc0dfed2d8ff400c/`), the one failure rr24 (row 2.15), then rr24 1/1; the 5 approach-1 KILL cases pass; BorrowMatrixSample 4/4 (TRX `.buk/test-results/4ac1fd3b1899478f8bf3136d362ac1a0/`) | `MirFacts.withPlannedPoints` gives each planned execution its own point (`MirEvaluate` of `MirDeferPlan.callForm`, Primitive's instruction), before its `MirRunCleanups` point or before the unwinding terminator; edges into the site enter the first planned point; keys `(block, -1 - ordinal)`; the graph exists only in the solve of a body before Primitive (`BorrowAccesses.withPlannedPoints` substitutes the root body's structure in the boundary facts; `createGraph` unchanged). `BorrowAccesses.relocatePlanned` locates witnesses at the site (`expandDefers`' origin for the inserted calls). Approach 1 is Failed hypotheses |
 | 2.3 | `expandDefers` consumes the plan; derivation deleted | done | parity 2.6 (340/340) at `ff94879d` | worklist, merge, disarm, stack threading and the local `containsAwait` deleted; positions without transfers, cleanup-bearing passes or closures not rebuilt |
-| 2.4 | `containsAwait` re-walk folded into the plan | done | `MirDeferPlan.plan` uses `MirAsync.containsAwait` (made internal, R23) | mirWork: parent 6,983,797 (`.buk/perf/np-parent.json`), `ff94879d` 7,005,552 (`.buk/perf/np-t32.json`): +21,755 (+0.31%), the SG plan walks plus the Primitive plan walk minus the fold (R22: member delta) |
-| 2.5 | R10 plan equality SemanticGeneric vs Specialized per emitted unit | open | | R29 Q3; test not written yet |
+| 2.4 | `containsAwait` re-walk folded into the plan | done | `MirDeferPlan.plan` uses `MirAsync.containsAwait` (made internal, R23) | mirWork: parent 6,983,797 (`.buk/perf/np-parent.json`), `ff94879d` 7,005,552 (`.buk/perf/np-t32.json`), approach 2 7,005,682 (`.buk/perf/np-t32b.json`): +21,885 (+0.31%) at parent; the SG plan walks and per-execution call forms plus the Primitive plan walk minus the fold (R22: member delta; Primitive verification still runs in Production on this branch) |
+| 2.5 | R10 plan equality SemanticGeneric vs Specialized per emitted unit | done | `PlanEqualityTests` 277/277 (every `t3-2` and `t3-3` case; each Specialized function compared with its SemanticGeneric body, an application with its materialized Instantiated body) | compares the solve's part of the plan (executions, problem); T3.3 adds the reclaim plan |
 | 2.6 | Primitive fingerprint parity (`t1-4`, `t3-2`, `t3-3`) | done | `ff94879d`: PrimitiveParityTests 50/50, DeferPlanParityTests 122/122, ReclaimPlanParityTests 168/168 | goldens captured at `efbff990` |
 | 2.7 | The 8 defer cases rejected by SG admission alone with header diagnostics | done | FactPlanTests defer theory 8/8 at `ff94879d`; 0/8 at the parent (all admitted) | one VC1-L correction, row 2.12 |
-| 2.8 | New fail cases: alias write on a loop back edge; on a `fail` exit | open | | |
-| 2.9 | Run cases: no new false positive | killed (first approach) | 5 run cases rejected, see Failed hypotheses | |
-| 2.10 | Whole corpus, BorrowMatrixSample, dogfood | open | corpus 4739/4746 at `ff94879d`; matrix sample not run (stopped at rotation) | |
+| 2.8 | New fail cases: alias write on a loop back edge; on a `fail` exit | done | `fail/borrow-fix-defer-alias/defer-alias-continue-holder-write`, `defer-alias-fail-exit-holder-write`: corpus 2/2, and rejected by SG admission alone (defer theory 10/10) | at the parent both are Primitive-only rejections (the theory's SG-alone assertion is what fails there) |
+| 2.9 | Run cases: no new false positive | done (approach 2) | whole corpus 2.2; new probes `run/borrow-fix-defer-alias/defer-alias-two-defers-one-site-valid` (two defers at one exit, writer then reader), `defer-alias-fail-exit-read-valid` (read through the alias across a fail exit): 2/2 | approach 1's 5 rejected run cases pass |
+| 2.10 | Whole corpus, BorrowMatrixSample, dogfood | done (approach 2) | corpus and matrix 2.2; dogfood `grants -Manifest` (builds `--locked`) PASS for bsum, Rift, Weave | rerun at the T3.3 head (3.9) |
 | 2.11 | Shadow list loses the defer cases | integration-only(shadow run on the combined tree) | | member evidence: 2.7 |
 | 2.12 | R33 relocation repaired (expandDefers, reclaim insertion and MirAsync origins composed in `MirTransforms.primitiveWithWork`) | done | PrimitiveOriginTests 2/2 at `ff94879d` | |
 | 2.13 | R31 lazy facts: charged or not | done | `PlannedEventFacts.CheckWork` charges every plan walk over a body; `StorageOwnerTypes` is catalog-level (type definitions), uncharged like `relationCatalog` | |
 | 2.14 | R23 producer `plannedUses` | open | | to expose from both plans (T3.3 adds reclaims) |
+| 2.15 | `fail/borrow-fix-g4a/rr24-copy-view-cannot-outlive-use-owner` second witness | done (R42) | header SEM202 @ 12:5 and @ 14:9 (the header grew by one line; same statements as 11:5 and 13:9 before); corpus 1/1 | see Multi-error first-error changes |
 
 ### Diagnostic corrections (VC1-L)
 
 | Case | Before | After | Cause |
 | --- | --- | --- | --- |
 | `fail/borrow-aliases/write-before-pending-defer` | SEM202 @ 10:7 | SEM202 @ 10:74 | the base located the conflict through Primitive indices shifted by `expandDefers` (deleted `MirRegisterCleanup`), unrelocated; SG names the conflicting write `W(h.S)` (R33) |
-| `fail/memory-safety/g10b-ownedarray-set-outer` | SEM329 @ 18:5 | SEM329 @ 13:5 (Primitive, with the repaired relocation) | same class; pending ruling (QUESTION sent); header not changed yet |
+| `fail/memory-safety/g10b-ownedarray-set-outer` | SEM329 @ 18:5 | SEM329 @ 13:5 (Primitive, with the repaired relocation) | same class (R40): 18:5 was the shifted index, 13:5 the scratch statement's true conflict origin; header updated; T3.3 must give SG the same 13:5 |
 
 ## T3.3 One reclaim-liveness plan
 
@@ -206,4 +207,6 @@ tests at the parent), `ff94879d` (T3.2).
 
 ## Multi-error first-error changes (R18)
 
-(none yet)
+| Case | Before | After | Cause |
+| --- | --- | --- | --- |
+| `fail/borrow-fix-g4a/rr24-copy-view-cannot-outlive-use-owner` | SEM202 (11:5, the scope end) | SEM202 @ 12:5 and SEM202 @ 14:9 (header lines +1) | R42: a two-error program whose first error is unchanged; SG now also reports the true second witness, the `use` cleanup `Close(take self)` moving `owner` at its run site while `escaped` still borrows it. Primitive reports the same pair: a throwaway experiment (env-gated skip of every borrow verification except Primitive's, in `MirBorrow.verifyBoundaryLoansWithReuse`, built, run on the case, reverted before any commit) gave exactly SEM202 @ 11:5 and @ 13:9 from Primitive's relocated verifier; the gate was checked active (`split-source-defer-read` then admitted at SG) |

@@ -34,7 +34,10 @@ module internal FactPlans =
           "fail/borrow-fix-defer-alias/defer-alias-nested-scope-holder-write.buk"
           "fail/borrow-fix-defer-alias/defer-alias-read-after-holder-write.buk"
           "fail/borrow-fix-defer-alias/defer-alias-write-after-holder-write.buk"
-          "fail/borrow-aliases/write-before-pending-defer.buk" ]
+          "fail/borrow-aliases/write-before-pending-defer.buk"
+          // New with T3.2: an alias write pending at a loop's back edge and at a fail exit.
+          "fail/borrow-fix-defer-alias/defer-alias-continue-holder-write.buk"
+          "fail/borrow-fix-defer-alias/defer-alias-fail-exit-holder-write.buk" ]
 
     /// The fail cases that only Primitive rejected at `efbff990` because a storage reclaim or a
     /// scratch region's cleanup had no SemanticGeneric fact.
@@ -195,3 +198,68 @@ type PrimitiveOriginTests() =
         let relocated, mismatches = PrimitiveOrigins.check path
         Assert.True(relocated > 0, $"{path}: no relocated position")
         Assert.Empty(mismatches)
+
+// PlanEquality checks ruling R10 (R29 Q3): the plan the SemanticGeneric solve reads equals the
+// plan defer expansion reads, for every emitted unit. A non-generic function's Specialized body
+// is compared with its SemanticGeneric body; an application's with its materialized
+// Instantiated body (instantiation materializes the applications SemanticGeneric verified).
+module internal PlanEquality =
+    let private functionsById (body: UncheckedMir) : Map<FunctionId, MirFunction> =
+        body.Functions
+        |> List.map (fun function' -> function'.FunctionId, function')
+        |> Map.ofList
+
+    /// The solve's part of one body's defer plan: every planned execution and the problem.
+    let private deferPlan (function': MirFunction) =
+        let plan = MirDeferPlan.plan ignore function'
+        plan.Executions, plan.Problem
+
+    /// The number of compared units of corpus case `path` and those whose plans differ.
+    let differences path =
+        PrimitiveParity.caseSession "plans-r10" path (fun session ->
+            let builtins = Helpers.builtins (Helpers.semanticContext ())
+            let hir = session.Hir() |> Helpers.get
+
+            let generic =
+                (MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)).Body
+
+            let instantiated, specialized =
+                MirTransforms.instantiateWithWork ignore builtins generic
+                |> Result.bind (fun instantiated ->
+                    MirTransforms.prepareSpecializationWithWork ignore builtins instantiated
+                    |> Result.map (fun (specialized, _) -> instantiated, specialized))
+                |> function
+                    | Ok bodies -> bodies
+                    | Error problem -> failwithf "%s: %s" path problem
+
+            let genericFunctions = functionsById generic
+            let instantiatedFunctions = functionsById instantiated
+
+            let compared =
+                specialized.Functions
+                |> List.choose (fun (function': MirFunction) ->
+                    Map.tryFind function'.FunctionId genericFunctions
+                    |> Option.orElse (Map.tryFind function'.FunctionId instantiatedFunctions)
+                    |> Option.map (fun source -> function', source))
+
+            compared.Length,
+            compared
+            |> List.choose (fun (function': MirFunction, source) ->
+                if deferPlan source = deferPlan function' then
+                    None
+                else
+                    Some(FunctionId.value function'.FunctionId)))
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "MirPlans")>]
+type PlanEqualityTests() =
+    static member Cases: obj array seq =
+        Seq.append (PrimitiveParity.golden "t3-2" |> Map.keys) (PrimitiveParity.golden "t3-3" |> Map.keys)
+        |> Seq.distinct
+        |> Seq.map (fun path -> [| box path |])
+
+    [<Theory; MemberData(nameof PlanEqualityTests.Cases)>]
+    member _.``the SemanticGeneric plans of every emitted unit equal its Specialized plans``(path: string) =
+        let compared, differences = PlanEquality.differences path
+        Assert.True(compared > 0, $"{path}: no emitted unit compared")
+        Assert.Empty(differences)

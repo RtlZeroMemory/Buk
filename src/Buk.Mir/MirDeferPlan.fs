@@ -67,9 +67,7 @@ module internal MirDeferPlan =
         function'.Blocks
         |> List.exists (fun block ->
             block.Instructions
-            |> List.exists (function
-                | MirRegisterCleanup _ -> true
-                | _ -> false))
+            |> List.exists (fun instruction -> instruction.IsMirRegisterCleanup))
 
     /// The value Primitive MIR evaluates for one execution (MirTransforms.expandDefers): a
     /// deferred thunk called with its captures, a static cleanup called with its owner, an
@@ -154,310 +152,376 @@ module internal MirDeferPlan =
     let private awaits (value: MirValue) =
         MirAsync.containsAwait value && (MirAsync.invokeBlock value).IsNone
 
+    // The walk's products and its first problem; one per plan.
+    type private PlanState =
+        { CheckWork: unit -> unit
+          Blocks: Map<BlockId, MirBlock>
+          Incoming: Dictionary<BlockId, CleanupStack>
+          Queue: Queue<BlockId>
+          Executions: Dictionary<BlockId * DeferSite, ResizeArray<DeferExecution>>
+          AwaitSites: Dictionary<BlockId * int, CleanupStack>
+          Closures: Dictionary<BlockId * int * int, CleanupStack>
+          Terminators: Dictionary<BlockId, TerminatorStacks>
+          Rewrites: HashSet<BlockId * int>
+          // The closure ordinal of each position, in evaluation order across its values.
+          Ordinals: Dictionary<BlockId * int, int>
+          mutable Problem: string option }
+
+    // One position's walk: its closure ordinal and whether defer expansion rewrites it.
+    type private PositionWalk =
+        { Block: BlockId
+          Position: int
+          mutable Ordinal: int
+          mutable Rewritten: bool }
+
+    // One block's walk: the active stack and the cleanups a thunk's captures disarmed.
+    type private BlockWalk =
+        { Current: MirBlock
+          mutable Stack: CleanupStack
+          mutable Disarmed: Set<CleanupId> }
+
+    let private merge (state: PlanState) target stack =
+        match state.Incoming.TryGetValue target with
+        | true, known when known <> stack -> state.Problem <- Some "MIR049 defer stack mismatch"
+        | true, _ -> ()
+        | _ ->
+            state.Incoming[target] <- stack
+            state.Queue.Enqueue target
+
+    let private disarm (state: PlanState) (stack: CleanupStack) cleanupId =
+        if stack |> List.exists (fun (id, _) -> id = cleanupId) then
+            stack |> List.filter (fun (id, _) -> id <> cleanupId)
+        else
+            state.Problem <- Some "MIR052 invalid cleanup disarm"
+            stack
+
+    // The stack effect of one value in defer expansion's evaluation order
+    // (MirTransforms.expandDefers rewrites the same nodes in the same order).
+    let rec private walkValue (state: PlanState) (walk: PositionWalk) (stack: CleanupStack) (value: MirValue) =
+        state.CheckWork()
+
+        match value.Kind with
+        | MirCall(_, arguments)
+        | MirInterfaceCall(_, _, _, arguments, _) -> List.fold (passArgument state walk) stack arguments
+        | MirCallableCall(callable, arguments) ->
+            List.fold (passArgument state walk) (passArgument state walk stack callable) arguments
+        | MirTransfer(_, cleanup, nested) ->
+            walk.Rewritten <- true
+            let stack = walkValue state walk stack nested
+            cleanup |> Option.map (disarm state stack) |> Option.defaultValue stack
+        | MirPass _ -> passArgument state walk stack value
+        | MirAwait nested
+        | MirUnary(_, nested)
+        | MirField(nested, _)
+        | MirCaseTest(nested, _)
+        | MirCasePayload(nested, _, _, _) -> walkValue state walk stack nested
+        | MirSumCase(_, _, values)
+        | MirFixedArrayValue values -> List.fold (walkValue state walk) stack values
+        | MirClosedThunk(_, captures, _, _, _) ->
+            walk.Rewritten <- true
+            state.Closures[(walk.Block, walk.Position, walk.Ordinal)] <- stack
+            walk.Ordinal <- walk.Ordinal + 1
+
+            captures
+            |> List.fold (fun stack (_, capture) -> walkValue state walk stack capture) stack
+        | MirBinary(left, _, right) -> walkValue state walk (walkValue state walk stack left) right
+        | MirProduct(_, fields) ->
+            fields
+            |> List.fold (fun stack (_, field) -> walkValue state walk stack field) stack
+        | MirFixedArrayRepeat(item, _) -> walkValue state walk stack item
+        | _ -> stack
+
+    // A call argument needs a passing form; its cleanup is disarmed after the passed value,
+    // unless the passed transfer disarms the same cleanup itself.
+    and private passArgument (state: PlanState) (walk: PositionWalk) stack (argument: MirValue) =
+        match argument.Kind with
+        | MirPass(_, _, _, cleanup, passed) ->
+            let nestedCleanup =
+                match passed.Kind with
+                | MirTransfer(true, nested, _) -> nested
+                | _ -> None
+
+            if cleanup.IsSome then
+                walk.Rewritten <- true
+
+            let stack = walkValue state walk stack passed
+
+            cleanup
+            |> Option.filter (fun cleanupId -> nestedCleanup <> Some cleanupId)
+            |> Option.map (disarm state stack)
+            |> Option.defaultValue stack
+        | _ ->
+            state.Problem <- Some "MIR019 defer-expansion call argument has no passing form"
+            stack
+
+    // The stack effect of one position's roots. A root is a value, or a call argument list,
+    // every argument of which needs a passing form.
+    let private walkRoots
+        (state: PlanState)
+        blockId
+        position
+        (roots: Choice<MirValue, MirValue list> list)
+        (stack: CleanupStack)
+        =
+        let walk =
+            { Block = blockId
+              Position = position
+              Ordinal =
+                match state.Ordinals.TryGetValue((blockId, position)) with
+                | true, ordinal -> ordinal
+                | _ -> 0
+              Rewritten = false }
+
+        let stack =
+            roots
+            |> List.fold
+                (fun stack root ->
+                    match root with
+                    | Choice1Of2 value -> walkValue state walk stack value
+                    | Choice2Of2 arguments ->
+                        state.CheckWork()
+
+                        arguments
+                        |> List.fold
+                            (fun stack (argument: MirValue) ->
+                                match argument.Kind with
+                                | MirPass _ -> walkValue state walk stack argument
+                                | _ ->
+                                    state.Problem <- Some "MIR019 defer-expansion call argument has no passing form"
+                                    stack)
+                            stack)
+                stack
+
+        state.Ordinals[(blockId, position)] <- walk.Ordinal
+
+        if walk.Rewritten then
+            state.Rewrites.Add((blockId, position)) |> ignore
+
+        stack
+
+    let private walkPosition state blockId position (value: MirValue) stack =
+        walkRoots state blockId position [ Choice1Of2 value ] stack
+
+    let private walkTerminator state blockId position stack terminator =
+        let value (value': MirValue) stack =
+            walkRoots state blockId position [ Choice1Of2 value' ] stack
+
+        let arguments stack (arguments: MirValue list) =
+            walkRoots state blockId position [ Choice2Of2 arguments ] stack
+
+        match terminator with
+        | Some(MirReturn value')
+        | Some(MirFail value') -> value value' stack
+        | Some(MirInvoke(_, args, _, _))
+        | Some(MirInvokeNoPanic(_, args, _))
+        | Some(MirInvokePanic(_, args, _, _))
+        | Some(MirInvokeFailurePanic(_, args, _, _, _))
+        | Some(MirInterfaceInvoke(_, _, _, args, _, _, _))
+        | Some(MirInterfaceInvokeNoPanic(_, _, _, args, _, _))
+        | Some(MirInterfaceInvokePanic(_, _, _, args, _, _, _))
+        | Some(MirInterfaceInvokeFailurePanic(_, _, _, args, _, _, _, _)) -> arguments stack args
+        | Some(MirCallableInvoke(callable, args, _, _, _)) -> arguments (value callable stack) args
+        | Some(MirBoxCreate(_, _, args, _, _, _))
+        | Some(MirSystemBoxAllocate(_, _, args, _, _, _)) ->
+            match args with
+            | [ count; allocator; discharge; ({ Kind = MirCall _ } as initialize) ] ->
+                value initialize (arguments stack [ count; allocator; discharge ])
+            | _ -> arguments stack args
+        | Some(MirListReserve(receiver, additional, _, _))
+        | Some(MirSystemListReserve(receiver, additional, _, _))
+        | Some(MirCheckedBinary(receiver, _, additional, _, _, _)) -> value additional (value receiver stack)
+        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+            let stack = value right (value left stack)
+
+            let stack =
+                bounds
+                |> Option.map (fun bounds -> value bounds stack)
+                |> Option.defaultValue stack
+
+            distinct
+            |> Option.map (fun distinct -> value distinct stack)
+            |> Option.defaultValue stack
+        | Some(MirCheckedRefCount(_, operand, _, _, _)) -> value operand stack
+        | Some(MirTryResult(value', _, _, _, _))
+        | Some(MirBranch(value', _, _)) -> value value' stack
+        | _ -> stack
+
+    // One planned execution at its site; a thunk's captures disarm the cleanups they carry.
+    let private execute (state: PlanState) (block: BlockWalk) site cleanupId action =
+        match action with
+        | MirDeferredThunk(_, captures) ->
+            for _, _, _, cleanup in captures do
+                cleanup
+                |> Option.iter (fun cleanupId ->
+                    block.Disarmed <- Set.add cleanupId block.Disarmed
+                    block.Stack <- disarm state block.Stack cleanupId)
+        | MirStaticCleanup _
+        | MirIntrinsicCleanup _
+        | MirCallableCleanup _ -> ()
+        | MirStaticPlaceCleanup _
+        | MirIntrinsicPlaceCleanup _
+        | MirCallablePlaceCleanup _ -> state.Problem <- Some "MIR052 registered cleanup has a field-qualified owner"
+
+        let key = block.Current.Id, site
+
+        let planned =
+            match state.Executions.TryGetValue key with
+            | true, planned -> planned
+            | _ ->
+                let planned = ResizeArray()
+                state.Executions[key] <- planned
+                planned
+
+        planned.Add
+            { Cleanup = cleanupId
+              Action = action
+              Order = planned.Count }
+
+    // A run executes the named cleanups in exact LIFO order, skipping those a thunk disarmed.
+    let private runCleanups (state: PlanState) (block: BlockWalk) index (cleanupIds: CleanupId list) =
+        if cleanupIds.Length <= block.Stack.Length then
+            for cleanupId in cleanupIds do
+                state.CheckWork()
+
+                if block.Disarmed.Contains cleanupId then
+                    block.Disarmed <- Set.remove cleanupId block.Disarmed
+                else
+                    match block.Stack with
+                    | (registered, action) :: rest when registered = cleanupId ->
+                        block.Stack <- rest
+                        execute state block (DeferSite.RunAt index) cleanupId action
+                    | _ -> state.Problem <- Some "MIR049 defer run is not exact LIFO"
+        else
+            state.Problem <-
+                Some(
+                    $"MIR049 cleanup run exceeds active stack in bb{BlockId.value block.Current.Id}: requested {cleanupIds}, active {block.Stack}, terminator {block.Current.Terminator}"
+                )
+
+    let private walkInstruction (state: PlanState) (block: BlockWalk) index instruction =
+        state.CheckWork()
+
+        match instruction with
+        | MirRegisterCleanup(cleanupId, action) -> block.Stack <- (cleanupId, action) :: block.Stack
+        | MirRunCleanups cleanupIds -> runCleanups state block index cleanupIds
+        | MirSnapshotLocal(_, value)
+        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
+        | MirStoreField(_, _, value)
+        | MirEvaluate value ->
+            let precommit = block.Stack
+            block.Stack <- walkPosition state block.Current.Id index value block.Stack
+
+            if awaits value then
+                state.AwaitSites[(block.Current.Id, index)] <- precommit
+        // Declarations, retirement, storage ends and reclaims, argument windows, snapshots and
+        // suspension points evaluate no value and change no cleanup stack.
+        | MirDeclareLocal _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirReserveArgument _
+        | MirReleaseArgument _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> ()
+
+    // The terminator's values, its await site and stacks, the unwinding of a fail or panic
+    // exit, and the stacks its successors receive (a small-list failure edge the prefix's).
+    let private walkBlockTerminator (state: PlanState) (block: BlockWalk) =
+        let current = block.Current
+        let precommit = block.Stack
+        let position = current.Instructions.Length
+
+        let next, rejection =
+            match current.Terminator with
+            | Some(MirSmallListAdd(receiver, value, _, failure)) ->
+                let prefix = walkPosition state current.Id position receiver block.Stack
+                walkPosition state current.Id position value prefix, Some(failure, prefix)
+            | Some(MirSmallListSet(receiver, index, value, _, failure)) ->
+                let prefix = walkPosition state current.Id position receiver block.Stack
+                let prefix = walkPosition state current.Id position index prefix
+                walkPosition state current.Id position value prefix, Some(failure, prefix)
+            | terminator -> walkTerminator state current.Id position block.Stack terminator, None
+
+        block.Stack <- next
+
+        if
+            current.Terminator
+            |> Option.map MirTerminator.values
+            |> Option.defaultValue []
+            |> List.exists awaits
+        then
+            state.AwaitSites[(current.Id, position)] <- precommit
+
+        state.Terminators[current.Id] <-
+            { Before = precommit
+              After = block.Stack }
+
+        match current.Terminator with
+        | Some(MirReturn _) when not block.Stack.IsEmpty -> state.Problem <- Some "MIR049 return bypasses active defer"
+        | Some(MirFail _)
+        | Some MirPanic ->
+            while not block.Stack.IsEmpty do
+                state.CheckWork()
+                let cleanupId, action = block.Stack.Head
+                block.Stack <- block.Stack.Tail
+                execute state block DeferSite.Unwind cleanupId action
+        | _ -> ()
+
+        for target in successors current.Terminator do
+            match rejection with
+            | Some(failure, prefix) when target = failure -> merge state target prefix
+            | _ -> merge state target block.Stack
+
+    let private processSeed (state: PlanState) seed =
+        if not (state.Incoming.ContainsKey seed) then
+            state.Incoming[seed] <- []
+            state.Queue.Enqueue seed
+
+        while state.Queue.Count > 0 && state.Problem.IsNone do
+            state.CheckWork()
+            let current = state.Blocks[state.Queue.Dequeue()]
+
+            let block =
+                { Current = current
+                  Stack = state.Incoming[current.Id]
+                  Disarmed = Set.empty }
+
+            current.Instructions
+            |> List.iteri (fun index instruction -> walkInstruction state block index instruction)
+
+            walkBlockTerminator state block
+
     /// The plan of one body. Blocks are visited from the entry, then every block in body
     /// order as its own seed; a stack reaching a block twice must be equal (MIR049). The walk
     /// stops at the end of the first block that sets a problem.
     let plan (checkWork: unit -> unit) (function': MirFunction) : DeferPlan =
-        let blocks =
-            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-
-        let incoming = Dictionary<BlockId, CleanupStack>()
-        let queue = Queue<BlockId>()
-        let executions = Dictionary<BlockId * DeferSite, ResizeArray<DeferExecution>>()
-        let awaitSites = Dictionary<BlockId * int, CleanupStack>()
-        let closures = Dictionary<BlockId * int * int, CleanupStack>()
-        let terminators = Dictionary<BlockId, TerminatorStacks>()
-        let rewrites = HashSet<BlockId * int>()
-        let mutable problem = None
-
-        let merge target stack =
-            match incoming.TryGetValue target with
-            | true, known when known <> stack -> problem <- Some "MIR049 defer stack mismatch"
-            | true, _ -> ()
-            | _ ->
-                incoming[target] <- stack
-                queue.Enqueue target
-
-        let disarm (stack: CleanupStack) cleanupId =
-            if stack |> List.exists (fun (id, _) -> id = cleanupId) then
-                stack |> List.filter (fun (id, _) -> id <> cleanupId)
-            else
-                problem <- Some "MIR052 invalid cleanup disarm"
-                stack
-
-        // The closure ordinal of each position, in evaluation order across its values.
-        let ordinals = Dictionary<BlockId * int, int>()
-
-        // The stack effect of one position's values in defer expansion's evaluation order
-        // (MirTransforms.expandDefers rewrites the same nodes in the same order). A root is a
-        // value, or a call argument list, every argument of which needs a passing form.
-        let walkRoots blockId position (roots: Choice<MirValue, MirValue list> list) (stack: CleanupStack) =
-            let ordinal =
-                ref (
-                    match ordinals.TryGetValue((blockId, position)) with
-                    | true, ordinal -> ordinal
-                    | _ -> 0
-                )
-
-            let rewritten = ref false
-
-            let rec walk (stack: CleanupStack) (value: MirValue) =
-                checkWork ()
-
-                let passArgument stack (argument: MirValue) =
-                    match argument.Kind with
-                    | MirPass(_, _, _, cleanup, passed) ->
-                        let nestedCleanup =
-                            match passed.Kind with
-                            | MirTransfer(true, nested, _) -> nested
-                            | _ -> None
-
-                        if cleanup.IsSome then
-                            rewritten.Value <- true
-
-                        let stack = walk stack passed
-
-                        cleanup
-                        |> Option.filter (fun cleanupId -> nestedCleanup <> Some cleanupId)
-                        |> Option.map (disarm stack)
-                        |> Option.defaultValue stack
-                    | _ ->
-                        problem <- Some "MIR019 defer-expansion call argument has no passing form"
-                        stack
-
-                match value.Kind with
-                | MirCall(_, arguments)
-                | MirInterfaceCall(_, _, _, arguments, _) -> List.fold passArgument stack arguments
-                | MirCallableCall(callable, arguments) -> List.fold passArgument (passArgument stack callable) arguments
-                | MirTransfer(_, cleanup, nested) ->
-                    rewritten.Value <- true
-                    let stack = walk stack nested
-                    cleanup |> Option.map (disarm stack) |> Option.defaultValue stack
-                | MirPass _ -> passArgument stack value
-                | MirAwait nested
-                | MirUnary(_, nested)
-                | MirField(nested, _)
-                | MirCaseTest(nested, _)
-                | MirCasePayload(nested, _, _, _) -> walk stack nested
-                | MirSumCase(_, _, values)
-                | MirFixedArrayValue values -> List.fold walk stack values
-                | MirClosedThunk(_, captures, _, _, _) ->
-                    rewritten.Value <- true
-                    closures[(blockId, position, ordinal.Value)] <- stack
-                    ordinal.Value <- ordinal.Value + 1
-                    captures |> List.fold (fun stack (_, capture) -> walk stack capture) stack
-                | MirBinary(left, _, right) -> walk (walk stack left) right
-                | MirProduct(_, fields) -> fields |> List.fold (fun stack (_, field) -> walk stack field) stack
-                | MirFixedArrayRepeat(item, _) -> walk stack item
-                | _ -> stack
-
-            let stack =
-                roots
-                |> List.fold
-                    (fun stack root ->
-                        match root with
-                        | Choice1Of2 value -> walk stack value
-                        | Choice2Of2 arguments ->
-                            checkWork ()
-
-                            arguments
-                            |> List.fold
-                                (fun stack (argument: MirValue) ->
-                                    match argument.Kind with
-                                    | MirPass _ -> walk stack argument
-                                    | _ ->
-                                        problem <- Some "MIR019 defer-expansion call argument has no passing form"
-                                        stack)
-                                stack)
-                    stack
-
-            ordinals[(blockId, position)] <- ordinal.Value
-
-            if rewritten.Value then
-                rewrites.Add((blockId, position)) |> ignore
-
-            stack
-
-        let walkPosition blockId position (value: MirValue) stack =
-            walkRoots blockId position [ Choice1Of2 value ] stack
-
-        let walkTerminator blockId position stack terminator =
-            let value (value': MirValue) stack =
-                walkRoots blockId position [ Choice1Of2 value' ] stack
-
-            let arguments stack (arguments: MirValue list) =
-                walkRoots blockId position [ Choice2Of2 arguments ] stack
-
-            match terminator with
-            | Some(MirReturn value')
-            | Some(MirFail value') -> value value' stack
-            | Some(MirInvoke(_, args, _, _))
-            | Some(MirInvokeNoPanic(_, args, _))
-            | Some(MirInvokePanic(_, args, _, _))
-            | Some(MirInvokeFailurePanic(_, args, _, _, _))
-            | Some(MirInterfaceInvoke(_, _, _, args, _, _, _))
-            | Some(MirInterfaceInvokeNoPanic(_, _, _, args, _, _))
-            | Some(MirInterfaceInvokePanic(_, _, _, args, _, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(_, _, _, args, _, _, _, _)) -> arguments stack args
-            | Some(MirCallableInvoke(callable, args, _, _, _)) -> arguments (value callable stack) args
-            | Some(MirBoxCreate(_, _, args, _, _, _))
-            | Some(MirSystemBoxAllocate(_, _, args, _, _, _)) ->
-                match args with
-                | [ count; allocator; discharge; ({ Kind = MirCall _ } as initialize) ] ->
-                    value initialize (arguments stack [ count; allocator; discharge ])
-                | _ -> arguments stack args
-            | Some(MirListReserve(receiver, additional, _, _))
-            | Some(MirSystemListReserve(receiver, additional, _, _))
-            | Some(MirCheckedBinary(receiver, _, additional, _, _, _)) -> value additional (value receiver stack)
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
-                let stack = value right (value left stack)
-
-                let stack =
-                    bounds
-                    |> Option.map (fun bounds -> value bounds stack)
-                    |> Option.defaultValue stack
-
-                distinct
-                |> Option.map (fun distinct -> value distinct stack)
-                |> Option.defaultValue stack
-            | Some(MirCheckedRefCount(_, operand, _, _, _)) -> value operand stack
-            | Some(MirTryResult(value', _, _, _, _))
-            | Some(MirBranch(value', _, _)) -> value value' stack
-            | _ -> stack
-
-        let processSeed seed =
-            if not (incoming.ContainsKey seed) then
-                incoming[seed] <- []
-                queue.Enqueue seed
-
-            while queue.Count > 0 && problem.IsNone do
-                checkWork ()
-                let block = blocks[queue.Dequeue()]
-                let mutable stack = incoming[block.Id]
-                let mutable disarmed = Set.empty<CleanupId>
-
-                let execute site cleanupId action =
-                    match action with
-                    | MirDeferredThunk(_, captures) ->
-                        for _, _, _, cleanup in captures do
-                            cleanup
-                            |> Option.iter (fun cleanupId ->
-                                disarmed <- Set.add cleanupId disarmed
-                                stack <- disarm stack cleanupId)
-                    | MirStaticCleanup _
-                    | MirIntrinsicCleanup _
-                    | MirCallableCleanup _ -> ()
-                    | MirStaticPlaceCleanup _
-                    | MirIntrinsicPlaceCleanup _
-                    | MirCallablePlaceCleanup _ ->
-                        problem <- Some "MIR052 registered cleanup has a field-qualified owner"
-
-                    let key = block.Id, site
-
-                    let planned =
-                        match executions.TryGetValue key with
-                        | true, planned -> planned
-                        | _ ->
-                            let planned = ResizeArray()
-                            executions[key] <- planned
-                            planned
-
-                    planned.Add
-                        { Cleanup = cleanupId
-                          Action = action
-                          Order = planned.Count }
-
-                block.Instructions
-                |> List.iteri (fun index instruction ->
-                    checkWork ()
-
-                    match instruction with
-                    | MirRegisterCleanup(cleanupId, action) -> stack <- (cleanupId, action) :: stack
-                    | MirRunCleanups cleanupIds when cleanupIds.Length <= stack.Length ->
-                        for cleanupId in cleanupIds do
-                            checkWork ()
-
-                            if disarmed.Contains cleanupId then
-                                disarmed <- Set.remove cleanupId disarmed
-                            else
-                                match stack with
-                                | (registered, action) :: rest when registered = cleanupId ->
-                                    stack <- rest
-                                    execute (DeferSite.RunAt index) cleanupId action
-                                | _ -> problem <- Some "MIR049 defer run is not exact LIFO"
-                    | MirRunCleanups cleanupIds ->
-                        problem <-
-                            Some(
-                                $"MIR049 cleanup run exceeds active stack in bb{BlockId.value block.Id}: requested {cleanupIds}, active {stack}, terminator {block.Terminator}"
-                            )
-                    | MirSnapshotLocal(_, value)
-                    | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
-                    | MirStoreField(_, _, value)
-                    | MirEvaluate value ->
-                        let precommit = stack
-                        stack <- walkPosition block.Id index value stack
-
-                        if awaits value then
-                            awaitSites[(block.Id, index)] <- precommit
-                    | _ -> ())
-
-                let precommit = stack
-                let terminatorPosition = block.Instructions.Length
-
-                let next, rejection =
-                    match block.Terminator with
-                    | Some(MirSmallListAdd(receiver, value, _, failure)) ->
-                        let prefix = walkPosition block.Id terminatorPosition receiver stack
-                        walkPosition block.Id terminatorPosition value prefix, Some(failure, prefix)
-                    | Some(MirSmallListSet(receiver, index, value, _, failure)) ->
-                        let prefix = walkPosition block.Id terminatorPosition receiver stack
-                        let prefix = walkPosition block.Id terminatorPosition index prefix
-                        walkPosition block.Id terminatorPosition value prefix, Some(failure, prefix)
-                    | terminator -> walkTerminator block.Id terminatorPosition stack terminator, None
-
-                stack <- next
-
-                if
-                    block.Terminator
-                    |> Option.map MirTerminator.values
-                    |> Option.defaultValue []
-                    |> List.exists awaits
-                then
-                    awaitSites[(block.Id, terminatorPosition)] <- precommit
-
-                terminators[block.Id] <- { Before = precommit; After = stack }
-
-                match block.Terminator with
-                | Some(MirReturn _) when not stack.IsEmpty -> problem <- Some "MIR049 return bypasses active defer"
-                | Some(MirFail _)
-                | Some MirPanic ->
-                    while not stack.IsEmpty do
-                        checkWork ()
-                        let cleanupId, action = stack.Head
-                        stack <- stack.Tail
-                        execute DeferSite.Unwind cleanupId action
-                | _ -> ()
-
-                for target in successors block.Terminator do
-                    match rejection with
-                    | Some(failure, prefix) when target = failure -> merge target prefix
-                    | _ -> merge target stack
+        let state =
+            { CheckWork = checkWork
+              Blocks = function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+              Incoming = Dictionary()
+              Queue = Queue()
+              Executions = Dictionary()
+              AwaitSites = Dictionary()
+              Closures = Dictionary()
+              Terminators = Dictionary()
+              Rewrites = HashSet()
+              Ordinals = Dictionary()
+              Problem = None }
 
         match function'.Blocks with
         | [] -> ()
         | head :: _ ->
-            processSeed head.Id
+            processSeed state head.Id
 
             for block in function'.Blocks do
                 checkWork ()
-                processSeed block.Id
+                processSeed state block.Id
 
         { Executions =
-            executions
+            state.Executions
             |> Seq.map (fun entry -> entry.Key, List.ofSeq entry.Value)
             |> Map.ofSeq
-          AwaitSites = awaitSites |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
-          Closures = closures |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
-          Terminators = terminators |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
-          Rewrites = Set.ofSeq rewrites
-          Problem = problem }
+          AwaitSites = state.AwaitSites |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
+          Closures = state.Closures |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
+          Terminators = state.Terminators |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
+          Rewrites = Set.ofSeq state.Rewrites
+          Problem = state.Problem }

@@ -578,6 +578,120 @@ module internal MirFacts =
           Entries = entries
           Terminators = terminators }
 
+    // The planned points of one site: fresh ids after the graph's largest, keyed
+    // (block, -1 - ordinal) in the block's planned order, so no (block, index) key moves.
+    let private plannedChain
+        first
+        (points: Dictionary<BlockId * int, PointId>)
+        (ordinals: Dictionary<BlockId, int>)
+        (locations: Dictionary<BlockId * int, BlockId * int>)
+        ((block, _) as site: BlockId * int)
+        (instructions: MirInstruction list)
+        =
+        instructions
+        |> List.map (fun instruction ->
+            let ordinal =
+                match ordinals.TryGetValue block with
+                | true, ordinal -> ordinal
+                | _ -> 0
+
+            ordinals[block] <- ordinal + 1
+            let point = PointId.create (first + locations.Count)
+            points[(block, -1 - ordinal)] <- point
+            locations[(block, -1 - ordinal)] <- site
+            point, instruction)
+
+    // Each planned point flows to the next; the last flows to its site.
+    let private plannedEdges (chains: Map<PointId, (PointId * MirInstruction) list>) =
+        [ for KeyValue(site, chain) in chains do
+              let points = List.map fst chain
+              yield! List.pairwise points
+              yield List.last points, site ]
+
+    /// PERF-VERIFY-001 T3.2 (ruling R39): the graph the borrow solve reads for a body
+    /// before Primitive. Each planned instruction (Primitive's form of one planned
+    /// execution or reclaim) gets its own point, in Primitive's order, immediately
+    /// before its site's point: every edge into the site enters the site's first planned
+    /// point, and the last one flows to the site. Planned points are keyed
+    /// (block, -1 - ordinal) in the point table; the returned map gives each one's site,
+    /// where diagnostics locate it. The base graph, which every other consumer reads,
+    /// is unchanged.
+    let withPlannedPoints (graph: MirFunctionGraph) (planned: ((BlockId * int) * MirInstruction list) list) =
+        let points = Dictionary<BlockId * int, PointId>()
+
+        for KeyValue(key, point) in graph.PointIds do
+            points[key] <- point
+
+        let ordinals = Dictionary<BlockId, int>()
+        let locations = Dictionary<BlockId * int, BlockId * int>()
+
+        let first =
+            (graph.PointIds.Values
+             |> Seq.fold (fun top point -> max top (PointId.value point)) -1)
+            + 1
+
+        let chains =
+            planned
+            |> List.filter (snd >> List.isEmpty >> not)
+            |> List.map (fun (site, instructions) ->
+                graph.PointIds[site], plannedChain first points ordinals locations site instructions)
+            |> Map.ofList
+
+        let retarget point =
+            match Map.tryFind point chains with
+            | Some chain -> fst chain.Head
+            | None -> point
+
+        let flowEntries =
+            [ for at, after, instruction, values in graph.FlowEntries do
+                  match Map.tryFind at chains with
+                  | Some chain ->
+                      let successors = (List.tail chain |> List.map fst) @ [ at ]
+
+                      for (point, planned), successor in List.zip chain successors do
+                          yield point, Some successor, Some planned, MirInstruction.values planned
+                  | None -> ()
+
+                  yield at, Option.map retarget after, instruction, values ]
+
+        let flowEdges =
+            (graph.FlowEdges |> List.map (fun (source, target) -> source, retarget target))
+            @ plannedEdges chains
+
+        let predecessors =
+            chains
+            |> Map.fold
+                (fun (state: Map<PointId, PointId list>) site chain ->
+                    let incoming =
+                        match Map.tryFind site graph.Predecessors with
+                        | Some sources -> Map.add (fst chain.Head) sources state
+                        | None -> state
+
+                    List.pairwise (List.map fst chain)
+                    |> List.fold (fun state (source, target) -> Map.add target [ source ] state) incoming
+                    |> Map.add site [ fst (List.last chain) ])
+                graph.Predecessors
+
+        { graph with
+            PointIds = ReadOnlyDictionary<BlockId * int, PointId>(points)
+            FlowEntries = flowEntries
+            FlowEdges = flowEdges
+            FlowSuccessors = flowEdges |> List.groupBy fst |> Map.ofList |> Map.map (fun _ -> List.map snd)
+            FlowPredecessors = flowEdges |> List.groupBy snd |> Map.ofList |> Map.map (fun _ -> List.map fst)
+            Entry = retarget graph.Entry
+            Predecessors = predecessors
+            Entries =
+                chains
+                |> Map.fold
+                    (fun entries _ chain ->
+                        chain
+                        |> List.fold
+                            (fun entries (point, planned) ->
+                                Map.add point (Some planned, MirInstruction.values planned) entries)
+                            entries)
+                    graph.Entries },
+        locations |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+
     let private functionCfg (blocks: MirBlock list) =
         let instructions = blocks |> List.collect _.Instructions
 

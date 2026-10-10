@@ -390,6 +390,9 @@ module internal MirBorrow =
               Conformances = program.Conformances
               CallReadings = callReadings () }
 
+        let boundaryFacts, plannedLocations =
+            BorrowAccesses.withPlannedPoints program boundaryFacts function'
+
         let recoveryProblem: BorrowRecoveryProblem = { Problem = None; Rule = None }
 
         let scopeBodyCaptures =
@@ -421,8 +424,7 @@ module internal MirBorrow =
         let pointIds = graph.PointIds
         let affine = graph.Affine
         let affineFacts = collectAffineFacts blocks affine pointIds function'
-
-        let entries = BorrowAccesses.withPlannedExecutions program graph
+        let entries = graph.FlowEntries
 
         let originFacts: BorrowOriginFacts =
             { Boundary = boundaryFacts
@@ -513,6 +515,7 @@ module internal MirBorrow =
                 "MIR067 a write token reached through shared access lends no write authority")
 
         solveAccesses originFacts recoveryFacts collectedLoans accessFacts entries
+        |> BorrowAccesses.relocatePlanned plannedLocations
 
     let internal verifyBoundaryLoansWithReuse
         (reuse: BorrowReuse option)

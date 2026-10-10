@@ -2448,26 +2448,28 @@ module internal BorrowAccesses =
     // Access construction consumes completed loan/export facts once, in the original
     // pass order: reservations and kills, loan uses, structured children, then the
     // accesses and demands of every entry and their stable owners.
-    // PERF-VERIFY-001 T3.2 (rulings R29, R31, R32): a body before Primitive still registers its
-    // cleanups, so every borrow stage sees each execution MirDeferPlan plans in the form
-    // Primitive MIR evaluates it (MirDeferPlan.callForm, with the action's contract), as a value
-    // evaluated at its site's point: the `MirRunCleanups` instruction, or the fail or panic
-    // terminator that unwinds (Primitive evaluates it before the terminator's own values). A body
-    // whose plan has a problem gets none: defer expansion rejects it in every mode.
-    let internal withPlannedExecutions (program: BoundaryLoanProgram) (graph: BorrowStoreGraph) =
-        let function' = graph.FunctionBody
-        let entries = graph.FlowEntries
-        let blocks = graph.BlocksById
-        let pointIds = graph.PointIds
-
+    // PERF-VERIFY-001 T3.2 (rulings R29, R31, R32, R39): a body before Primitive still
+    // registers its cleanups, so every borrow stage sees each execution MirDeferPlan plans in
+    // the form Primitive MIR evaluates it (MirDeferPlan.callForm, with the action's contract),
+    // at its own point (MirFacts.withPlannedPoints): in plan order before the `MirRunCleanups`
+    // instruction it replaces, or before the fail or panic terminator that unwinds (Primitive
+    // evaluates it before the terminator's own values). The boundary facts returned give this
+    // body that graph; the map locates each planned point at its site. A body whose plan has a
+    // problem gets none: defer expansion rejects it in every mode.
+    let internal withPlannedPoints
+        (program: BoundaryLoanProgram)
+        (boundary: BorrowBoundaryFacts)
+        (function': MirFunction)
+        =
         match program.PlannedEvents with
         | Some facts when MirDeferPlan.registersCleanups function' ->
             let plan = MirDeferPlan.plan facts.CheckWork function'
 
             if plan.Problem.IsSome || plan.Executions.IsEmpty then
-                entries
+                boundary, Map.empty
             else
                 let storageOwner = facts.StorageOwnerTypes.Value.Contains
+                let structure = boundary.StructureFor function'
 
                 let planned =
                     plan.Executions
@@ -2476,21 +2478,65 @@ module internal BorrowAccesses =
                         let index =
                             match site with
                             | MirDeferPlan.DeferSite.RunAt index -> index
-                            | MirDeferPlan.DeferSite.Unwind -> blocks[blockId].Instructions.Length
+                            | MirDeferPlan.DeferSite.Unwind -> structure.BlocksById[blockId].Instructions.Length
 
-                        pointIds[(blockId, index)],
+                        (blockId, index),
                         executions
                         |> List.choose (fun execution ->
-                            MirDeferPlan.callForm program.Builtins.Unit storageOwner execution.Action))
-                    |> Map.ofList
+                            facts.CheckWork()
 
-                entries
-                |> List.map (fun ((pointId, after, instruction, roots) as entry) ->
-                    match Map.tryFind pointId planned with
-                    | Some values -> pointId, after, instruction, values @ roots
-                    | None -> entry)
+                            MirDeferPlan.callForm program.Builtins.Unit storageOwner execution.Action
+                            |> Option.map MirEvaluate))
+
+                let graph, locations = MirFacts.withPlannedPoints structure.Cfg.Graph.Value planned
+
+                let plannedStructure =
+                    { structure with
+                        Cfg =
+                            { structure.Cfg with
+                                Graph = Lazy<MirFunctionGraph>.CreateFromValue graph } }
+
+                { boundary with
+                    StructureFor =
+                        fun body ->
+                            if body.FunctionId = function'.FunctionId then
+                                plannedStructure
+                            else
+                                boundary.StructureFor body },
+                locations
         | Some _
-        | None -> entries
+        | None -> boundary, Map.empty
+
+    /// Witnesses located at a planned point are reported at its site (withPlannedPoints).
+    let internal relocatePlanned
+        (locations: Map<BlockId * int, BlockId * int>)
+        (problem: string option, witnesses: BoundaryWitnesses)
+        =
+        if locations.IsEmpty then
+            problem, witnesses
+        else
+            let at location =
+                Map.tryFind location locations |> Option.defaultValue location
+
+            problem,
+            { witnesses with
+                Borrows =
+                    witnesses.Borrows
+                    |> List.map (fun conflict ->
+                        { conflict with
+                            IssuedLocation = at conflict.IssuedLocation
+                            WitnessUseLocation = Option.map at conflict.WitnessUseLocation
+                            ConflictLocation = at conflict.ConflictLocation })
+                Suspensions =
+                    witnesses.Suspensions
+                    |> List.map (fun conflict ->
+                        { conflict with
+                            Location = at conflict.Location })
+                Rules =
+                    witnesses.Rules
+                    |> List.map (fun rule ->
+                        { rule with
+                            Location = Option.map at rule.Location }) }
 
     let internal generateAccesses
         (origins: BorrowOriginFacts)

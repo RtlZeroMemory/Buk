@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// PERF-VERIFY-001 T3.2: two defers run at one scope exit; the later-registered one writes through the
+// alias first, then the earlier one reads it, each at its own point (no shared-point conflict).
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+func See(t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = UH { S: .A(Token { Value: 0 }) }; var seen: i32 = 0; if h.S is .A(t) { defer { seen = See(t); } defer { t.Value = 21; } } return seen + Read(h); }

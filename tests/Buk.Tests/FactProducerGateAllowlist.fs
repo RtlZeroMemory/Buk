@@ -259,6 +259,18 @@ module internal FactProducerGateAllowlist =
             [ "isStaticConstant", 1, absent
               "typeOperands", 1, absent
               "valueEffect", 1, absent ]
+        // PERF-VERIFY-001 T3.2: the cleanup-stack walk moved out of defer expansion
+        // (primitiveWithWork/expandDefers/processSeed and its nested arms at efbff990).
+        @ inFile
+            (mir "MirDeferPlan")
+            [ "successors", 1, successors
+              "walkValue", 1, leaves
+              "passArgument", 1, rejects
+              "passArgument/nestedCleanup", 1, absent
+              "walkRoots/stack", 1, rejects
+              "walkTerminator", 2, all [ leaves; delegates ]
+              "walkBlockTerminator/next", 1, delegates
+              "walkBlockTerminator", 1, absent ]
         @ inFile
             (mir "MirFacts")
             [ "validIntrinsicCleanup", 1, rejects
