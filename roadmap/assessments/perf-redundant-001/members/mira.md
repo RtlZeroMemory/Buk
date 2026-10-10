@@ -35,8 +35,8 @@ Dispositions: `open`, `implemented-unverified`, `done`, `killed`,
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| EV-MIR | `MirVerifierTests`, `SummaryProductionTests`, materialization and generics suites, `MirBorrowTests` | open | | |
-| EV-COR | Corpus `run/` and `fail/` reachable directories | open | | |
+| EV-MIR | `MirVerifierTests`, `SummaryProductionTests`, materialization and generics suites, `MirBorrowTests` | done at `06108ba5` | 793/793 passed with a harness evidence stamp (`MirVerifierTests`, `SummaryProductionTests`, `BorrowRelationTests`, `MirBorrowTests`, `BorrowRelationNativeTests`, `MaterializationParityTests`, `StructuralFingerprintTests`, `SharedWeakTests`, `GenericCopyBoundTests`, `GenericCallbackContextTests`, `SemanticFoundationGenericTests`, `FactProducerGateTests`, `NativeGenericTests`, `QueryTests`), TRX `.buk/test-results/4a4e764b.../..._09_57_33_net10.0.trx` | Rerun after any R15 change |
+| EV-COR | Corpus `run/` and `fail/` reachable directories | open | `Category=Corpus` 4,734/4,734 passed at the T1.5 state with the probe (before the T1.3 commit); not yet rerun at `06108ba5` | Run once more at the final member commit |
 | EV-PAR | Byte parity: bsum, Rift, Weave, Kernel-only program, every Std `.bki` | open | | |
 | EV-CHK | `pwsh ./tools/buk.ps1 check` | open | | |
 
