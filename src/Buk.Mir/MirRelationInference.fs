@@ -624,7 +624,7 @@ module internal MirRelationInference =
 
         partialTargets.Contains(point, local)
         || (values |> List.exists (mayChangeLocal local))
-        || (match Map.tryFind point graph.Terminators with
+        || (match DenseMap.tryFind point graph.Terminators with
             | Some(Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirCallableInvoke _)) ->
                 true
             | _ -> false)

@@ -500,8 +500,8 @@ module internal BorrowAffine =
     // use of the loan, the index no longer names the element the loan holds, so
     // the loan covers the whole indexed place (BR-04, AFFINE-INDEX-FACT-001).
     let internal freshenAffineIndices
-        (reachable: Map<PointId, PointId list> -> (PointId -> bool) -> PointId -> Set<PointId>)
-        (successorsByPoint: Map<PointId, PointId list>)
+        (reachable: DenseMap<PointId, PointId list> -> (PointId -> bool) -> PointId -> Set<PointId>)
+        (successorsByPoint: DenseMap<PointId, PointId list>)
         (scope: AffineScope)
         (state: BorrowCollectedLoans)
         (loanUses: (LoanId * PointId) list)
@@ -567,7 +567,7 @@ module internal BorrowAffine =
             let uses = Map.tryFind issue.Loan usesByLoan |> Option.defaultValue Set.empty
 
             changes
-            |> List.collect (fun change -> Map.tryFind change successorsByPoint |> Option.defaultValue [])
+            |> List.collect (fun change -> DenseMap.tryFind change successorsByPoint |> Option.defaultValue [])
             |> List.exists (fun next -> not (Set.intersect uses (reachable successorsByPoint blocked next)).IsEmpty)
 
         for index = 0 to issues.Count - 1 do

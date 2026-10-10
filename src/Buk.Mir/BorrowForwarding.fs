@@ -29,7 +29,7 @@ module internal BorrowForwarding =
           RepeatedAllocations: Dictionary<PointId, bool>
           Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
           Retentions: CallRetention list
-          InvokedEnvironments: Map<PointId, (FunctionId * MirValue list) list>
+          InvokedEnvironments: DenseMap<PointId, (FunctionId * MirValue list) list>
           // recursionCut's result per carrier place: a pure function of the context's local
           // types (State.LocalTypes) and boundary type facts (Origins.Boundary.Calls
           // .Definitions, Origins.Boundary.FixedArrays); a context is built once per body
@@ -1925,7 +1925,7 @@ module internal BorrowForwarding =
         let context = check.Context
         let recovery = context.Recovery
 
-        if Map.containsKey pointId context.InvokedEnvironments then
+        if DenseMap.containsKey pointId context.InvokedEnvironments then
             let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
 
             // A whole capture store re-points the creator's local (a view local stays a
@@ -1974,7 +1974,7 @@ module internal BorrowForwarding =
         repeatedAllocations
         entries
         (retentions: CallRetention list)
-        (invokedEnvironments: Map<PointId, (FunctionId * MirValue list) list>)
+        (invokedEnvironments: DenseMap<PointId, (FunctionId * MirValue list) list>)
         =
         let context: ForwardingContext =
             { Origins = origins

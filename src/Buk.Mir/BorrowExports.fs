@@ -241,7 +241,7 @@ module internal BorrowExports =
                         incoming))
 
             if instruction.IsNone then
-                Map.tryFind pointId terminators
+                DenseMap.tryFind pointId terminators
                 |> Option.bind terminatorCall
                 |> Option.iter (checkCall pointId)
 

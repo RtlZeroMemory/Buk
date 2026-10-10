@@ -420,7 +420,7 @@ module internal BorrowRecovery =
     let private graphEnvironments
         context
         initializers
-        (entries: Map<PointId, MirInstruction option * MirValue list>)
+        (entries: DenseMap<PointId, MirInstruction option * MirValue list>)
         terminators
         =
         let terminatorCall = terminatorCall context
@@ -446,7 +446,7 @@ module internal BorrowRecovery =
 
         lazy
             (entries
-             |> Map.map (fun at (_, roots) ->
+             |> DenseMap.map (fun at (_, roots) ->
                  let found = ResizeArray<FunctionId * MirValue list>()
                  let pending = Stack<MirValue>(roots)
 
@@ -463,7 +463,7 @@ module internal BorrowRecovery =
 
                      MirValue.children value |> List.iter pending.Push
 
-                 match Map.tryFind at terminators with
+                 match DenseMap.tryFind at terminators with
                  | Some(Some(MirCallableInvoke(callable, arguments, _, _, _))) ->
                      callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
                  | Some terminator ->
@@ -527,7 +527,7 @@ module internal BorrowRecovery =
         match after with
         | Some completed -> [ completed ]
         | None ->
-            match Map.tryFind at graph.FlowSuccessors with
+            match DenseMap.tryFind at graph.FlowSuccessors with
             | Some successors -> successors
             | None ->
                 match graph.Shape.ExitsByPredecessor.Value.TryGetValue at with
@@ -619,7 +619,7 @@ module internal BorrowRecovery =
 
         let unknownCaptures =
             List.exists containsCallableCall roots
-            || (Map.tryFind at graph.Terminators
+            || (DenseMap.tryFind at graph.Terminators
                 |> Option.flatten
                 |> Option.exists (function
                     | MirCallableInvoke _ -> true
@@ -656,7 +656,7 @@ module internal BorrowRecovery =
             roots
             |> List.collect (changedCallRootsInValue context.Boundary.Calls)
             |> List.append (
-                Map.tryFind at graph.Terminators
+                DenseMap.tryFind at graph.Terminators
                 |> Option.map (changedRootsAfterTerminator context.Boundary.Calls)
                 |> Option.defaultValue []
             )
@@ -713,7 +713,7 @@ module internal BorrowRecovery =
                 | _ -> None
 
         let callable =
-            match Map.tryFind at graph.Terminators with
+            match DenseMap.tryFind at graph.Terminators with
             | Some(Some(MirCallableInvoke(callable, _, _, _, _))) -> Some callable
             | _ ->
                 let _, roots = graph.Entries[at]
@@ -733,7 +733,7 @@ module internal BorrowRecovery =
             |> List.exists (fun parameter -> parameter.LocalId = local)
 
         let success =
-            match Map.tryFind at graph.Terminators with
+            match DenseMap.tryFind at graph.Terminators with
             | Some(Some(MirCallableInvoke(_, _, success, _, _))) -> graph.PointIds[success, 0] = next
             | _ -> true
 
@@ -792,7 +792,7 @@ module internal BorrowRecovery =
             if not direct then
                 None
             else
-                match completed, Map.tryFind at graph.Terminators with
+                match completed, DenseMap.tryFind at graph.Terminators with
                 | Some completed, Some(Some(MirCallableInvoke(_, _, success, failure, panic))) ->
                     if graph.PointIds[success, 0] = completed then
                         Some 0
@@ -1053,7 +1053,7 @@ module internal BorrowRecovery =
         | true, repeated -> repeated
         | _ ->
             let pending =
-                Queue<PointId>(Map.tryFind producer graph.Predecessors |> Option.defaultValue [])
+                Queue<PointId>(DenseMap.tryFind producer graph.Predecessors |> Option.defaultValue [])
 
             let visited = HashSet<PointId>()
             let mutable repeated = false
@@ -1073,7 +1073,7 @@ module internal BorrowRecovery =
                     if current = producer then
                         repeated <- true
                     elif visited.Add current then
-                        Map.tryFind current graph.Predecessors
+                        DenseMap.tryFind current graph.Predecessors
                         |> Option.defaultValue []
                         |> List.iter pending.Enqueue
 
@@ -1089,7 +1089,7 @@ module internal BorrowRecovery =
     // nested `let` outside a loop does at its scope end (EDGE-RECLAIM-001, BP-NESTED-STORAGE).
     let private retiredBeforeRepeat (recoveryProblem: BorrowRecoveryProblem) (graph: BorrowStoreGraph) producer owner =
         let ends point =
-            match Map.tryFind point graph.Entries with
+            match DenseMap.tryFind point graph.Entries with
             | Some(Some instruction, _) ->
                 MirInstruction.storageEnd instruction = Some owner
                 || (MirInstruction.declaration instruction
@@ -1097,7 +1097,7 @@ module internal BorrowRecovery =
             | _ -> false
 
         let pending =
-            Queue<PointId>(Map.tryFind producer graph.Predecessors |> Option.defaultValue [])
+            Queue<PointId>(DenseMap.tryFind producer graph.Predecessors |> Option.defaultValue [])
 
         let visited = HashSet<PointId>()
         let mutable repeated = false
@@ -1117,7 +1117,7 @@ module internal BorrowRecovery =
                 if current = producer then
                     repeated <- true
                 elif not (ends current) && visited.Add current then
-                    Map.tryFind current graph.Predecessors
+                    DenseMap.tryFind current graph.Predecessors
                     |> Option.defaultValue []
                     |> List.iter pending.Enqueue
 
@@ -2461,7 +2461,7 @@ module internal BorrowRecovery =
         let context = recovery.Facts
         let graph = recovery.Graph
         let instruction, roots = graph.Entries[mutationPoint]
-        let terminator = Map.tryFind mutationPoint graph.Terminators |> Option.flatten
+        let terminator = DenseMap.tryFind mutationPoint graph.Terminators |> Option.flatten
 
         let argumentPlace =
             retentionTargetPlace graph.BlocksById (place context.Boundary.Calls.Definitions [])
@@ -2521,7 +2521,7 @@ module internal BorrowRecovery =
 
         let namedOrigins = callbackNamedOrigins query
 
-        [ for target, captures in Map.tryFind mutationPoint graph.Environments |> Option.defaultValue [] do
+        [ for target, captures in DenseMap.tryFind mutationPoint graph.Environments |> Option.defaultValue [] do
               match context.Boundary.Calls.FunctionAt target with
               | Some callee when captures.Length <= callee.Parameters.Length ->
                   let parameters = List.take captures.Length callee.Parameters

@@ -33,7 +33,7 @@ module internal MirStoreRecovery =
                 if not (isParameter local) then
                     unknown <- true
 
-            match Map.tryFind at graph.Predecessors with
+            match DenseMap.tryFind at graph.Predecessors with
             | Some values -> values |> List.iter (fun previous -> pending.Push(previous, at))
             | None when at <> graph.Entry -> unknown <- true
             | None -> ()

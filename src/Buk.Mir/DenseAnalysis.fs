@@ -3,7 +3,8 @@
 // (flow, cleanup and relation verification, and the boundary borrow analyses).
 // What it does:
 // Gives graph analyses integer-indexed state: dense key positions, bitsets over them
-// (relation live sets) and strongly connected component order for reachability pruning.
+// (relation live sets), position-indexed read-only tables (a function graph's point
+// tables) and strongly connected component order for reachability pruning.
 // Why and how:
 // PERF-VERIFY-001 T3.7/T3.12 replace per-step persistent maps and repeated graph
 // walks by state indexed once per analysis. Nothing here selects an order, a
@@ -93,6 +94,99 @@ type internal DenseSet<'K when 'K: equality>(index: DenseIndex<'K>, words: uint6
         found
 
     member internal _.Words = words
+
+/// A read-only table over keys with dense integer positions (a function graph's points),
+/// values in arrays by position. It answers lookup, membership and iteration as an F#
+/// Map keyed by the same keys answers them when the keys' order is their position order
+/// (PointId's): iteration runs in ascending position. No equality: a table is never
+/// compared.
+[<Sealed; NoEquality; NoComparison>]
+type internal DenseMap<'K, 'V>(position: 'K -> int, keys: 'K[], values: 'V[], present: bool[]) =
+    member _.TryFind(key: 'K) =
+        let at = position key
+
+        if at >= 0 && at < present.Length && present[at] then
+            Some values[at]
+        else
+            None
+
+    member _.ContainsKey(key: 'K) =
+        let at = position key
+        at >= 0 && at < present.Length && present[at]
+
+    member _.Item
+        with get (key: 'K) =
+            let at = position key
+
+            if at >= 0 && at < present.Length && present[at] then
+                values[at]
+            else
+                raise (KeyNotFoundException())
+
+    /// The pairs in ascending position order.
+    member _.Pairs =
+        seq {
+            for at = 0 to present.Length - 1 do
+                if present[at] then
+                    yield keys[at], values[at]
+        }
+
+    member internal _.Map(mapping: 'K -> 'V -> 'U) =
+        let mapped = Array.zeroCreate<'U> values.Length
+
+        for at = 0 to present.Length - 1 do
+            if present[at] then
+                mapped[at] <- mapping keys[at] values[at]
+
+        DenseMap(position, keys, mapped, present)
+
+/// The Map functions over a DenseMap: a reader migrates `Map.f` to `DenseMap.f`.
+module internal DenseMap =
+    /// A table of `size` positions from pairs; a repeated key keeps its last value, as
+    /// Map.ofList/ofSeq do.
+    let ofSeq (position: 'K -> int) size (pairs: ('K * 'V) seq) =
+        let keys = Array.zeroCreate<'K> size
+        let values = Array.zeroCreate<'V> size
+        let present = Array.zeroCreate<bool> size
+
+        for key, value in pairs do
+            let at = position key
+            present[at] <- true
+            keys[at] <- key
+            values[at] <- value
+
+        DenseMap(position, keys, values, present)
+
+    /// Per key, its values in input order, for the keys that occur: what
+    /// `List.groupBy fst >> Map.ofList >> Map.map (fun _ -> List.map snd)` gives.
+    let group (position: 'K -> int) size (pairs: ('K * 'V) seq) =
+        let keys = Array.zeroCreate<'K> size
+        let buckets = Array.zeroCreate<ResizeArray<'V>> size
+
+        for key, value in pairs do
+            let at = position key
+
+            if isNull buckets[at] then
+                buckets[at] <- ResizeArray()
+                keys[at] <- key
+
+            buckets[at].Add value
+
+        DenseMap(
+            position,
+            keys,
+            buckets
+            |> Array.map (fun bucket -> if isNull bucket then [] else List.ofSeq bucket),
+            buckets |> Array.map (isNull >> not)
+        )
+
+    let tryFind key (table: DenseMap<'K, 'V>) = table.TryFind key
+    let find key (table: DenseMap<'K, 'V>) = table[key]
+    let containsKey key (table: DenseMap<'K, 'V>) = table.ContainsKey key
+    let toSeq (table: DenseMap<'K, 'V>) = table.Pairs
+    let toList (table: DenseMap<'K, 'V>) = List.ofSeq table.Pairs
+    let keys (table: DenseMap<'K, 'V>) = table.Pairs |> Seq.map fst
+    let map mapping (table: DenseMap<'K, 'V>) = table.Map mapping
 
 module internal DenseAnalysis =
     // Tarjan's components, iteratively, over `nodes` in the given order. Components are

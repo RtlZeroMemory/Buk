@@ -30,9 +30,9 @@ module internal BorrowAccesses =
             State: BorrowCollectedLoans
             AccessFacts: BorrowAccessFacts
             Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
-            SuccessorsByPoint: Map<PointId, PointId list>
-            PredecessorsByPoint: Map<PointId, PointId list>
-            TerminatorsByPoint: Map<PointId, MirTerminator option>
+            SuccessorsByPoint: DenseMap<PointId, PointId list>
+            PredecessorsByPoint: DenseMap<PointId, PointId list>
+            TerminatorsByPoint: DenseMap<PointId, MirTerminator option>
             Accesses: ResizeArray<Access>
             CrossingDemands: ResizeArray<CrossingDemand>
             /// The named places an owner creation takes as its payload, by creation point.
@@ -103,7 +103,7 @@ module internal BorrowAccesses =
                     RecoveryProblem.set recoveryProblem
                     <| Some $"MIR061 {pass} exceeds the bounded work limit"
                 elif not (stop current) then
-                    Map.tryFind current adjacency
+                    DenseMap.tryFind current adjacency
                     |> Option.defaultValue []
                     |> List.iter pending.Push
 
@@ -178,7 +178,7 @@ module internal BorrowAccesses =
                             if stored then
                                 roots |> List.forall (contains >> not)
                             else
-                                match Map.tryFind at terminatorsByPoint |> Option.flatten with
+                                match DenseMap.tryFind at terminatorsByPoint |> Option.flatten with
                                 | Some(MirCheckedBinary(left, MirFixedArrayIndex, right, _, _, _)) ->
                                     (place [] left |> Option.exists (fun source -> source.Root = carrier))
                                     && not (contains right)
@@ -264,7 +264,7 @@ module internal BorrowAccesses =
                     RecoveryProblem.set recoveryProblem
                     <| Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
                 elif visited.Add at then
-                    match Map.tryFind at terminatorsByPoint |> Option.flatten with
+                    match DenseMap.tryFind at terminatorsByPoint |> Option.flatten with
                     | Some(MirCheckedBinary(_, MirFixedArrayIndex, _, _, _, _)) ->
                         match Map.tryFind at childCarriersByPoint |> Option.defaultValue [] with
                         | [ child ] -> current <- Map.tryFind child consumersByCarrier
@@ -1420,7 +1420,7 @@ module internal BorrowAccesses =
 
     let private entryTerminator (accessPass: AccessPass) pointId (instruction: MirInstruction option) =
         if instruction.IsNone then
-            Map.tryFind pointId accessPass.TerminatorsByPoint |> Option.flatten
+            DenseMap.tryFind pointId accessPass.TerminatorsByPoint |> Option.flatten
         else
             None
 

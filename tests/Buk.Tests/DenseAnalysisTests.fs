@@ -158,7 +158,7 @@ type DenseAnalysisTests() =
                 let scanned =
                     graph.Exits
                     |> List.filter (fun exit ->
-                        Map.tryFind exit graph.Predecessors |> Option.exists (List.contains point))
+                        DenseMap.tryFind exit graph.Predecessors |> Option.exists (List.contains point))
 
                 let indexed =
                     match graph.ExitsByPredecessor.Value.TryGetValue point with
