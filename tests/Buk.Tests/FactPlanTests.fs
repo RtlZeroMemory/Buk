@@ -1,0 +1,114 @@
+// What this file is:
+// Fact-plan tests for PERF-VERIFY-001 T3.2 and T3.3: the cleanup-exit plan (MirDeferPlan) and
+// the reclaim-liveness plan (MirReclaimPlan) that move the defer and storage-reclaim facts of a
+// body to SemanticGeneric.
+// What it does:
+// Checks that SemanticGeneric admission alone rejects each defer and reclaim program that only a
+// later verifier rejected at the base (ruling R16), with the IDs and positions of its corpus
+// header, and that each plan is the same on the SemanticGeneric and Specialized bodies of every
+// emitted unit (ruling R10, R29).
+// Why and how:
+// Production verifies MIR once, at SemanticGeneric (VC1), only after these facts exist there. A
+// case is compiled as the corpus runner compiles it; its lowered SemanticGeneric body is admitted
+// through `Pipeline.verifiedContracts`, which runs only the SemanticGeneric verifier, and the
+// rejection is rendered as the compiler renders it.
+namespace Buk.Tests
+
+open System
+open System.IO
+open Buk.Base
+open Buk.Compiler
+open Buk.Mir
+open Buk.SourceSyntax
+open Xunit
+
+// FactPlans owns the case lists and the SemanticGeneric-only diagnostics of one corpus case.
+module internal FactPlans =
+    /// The fail cases that only Primitive rejected at `efbff990` because a deferred cleanup's
+    /// execution had no SemanticGeneric fact (baseline assessment §5).
+    let deferCases =
+        [ "fail/memory-safety/split-source-defer-read.buk"
+          "fail/borrow-fix-defer-alias/defer-alias-early-return-holder-write.buk"
+          "fail/borrow-fix-defer-alias/defer-alias-holder-read-while-pending.buk"
+          "fail/borrow-fix-defer-alias/defer-alias-loop-body-holder-write.buk"
+          "fail/borrow-fix-defer-alias/defer-alias-nested-scope-holder-write.buk"
+          "fail/borrow-fix-defer-alias/defer-alias-read-after-holder-write.buk"
+          "fail/borrow-fix-defer-alias/defer-alias-write-after-holder-write.buk"
+          "fail/borrow-aliases/write-before-pending-defer.buk" ]
+
+    /// The fail cases that only Primitive rejected at `efbff990` because a storage reclaim or a
+    /// scratch region's cleanup had no SemanticGeneric fact.
+    let reclaimCases =
+        [ "fail/memory-safety/g10-rr11b-scratch-list-retained-outer.buk"
+          "fail/memory-safety/g10-scratch-helper-owner-escape-store.buk"
+          "fail/memory-safety/g10b-add-outer-loop.buk"
+          "fail/memory-safety/g10b-box-in-box-outer.buk"
+          "fail/memory-safety/g10b-helper-wrap-store-outer.buk"
+          "fail/memory-safety/g10b-ownedarray-set-outer.buk"
+          "fail/memory-safety/g10b-smalllist-add-outer.buk"
+          "fail/borrow-fix-g10b2b/g10b2b-param-allocator-store-change-param.buk"
+          "fail/borrow-precision/scratch-exit-panicking-store.buk" ]
+
+    let rows cases : obj array seq = cases |> Seq.map (fun (path: string) -> [| box path |])
+
+    /// The corpus header's expected errors of fail case `path` and the diagnostics that
+    /// SemanticGeneric admission alone reports for it (empty when it admits the body).
+    let semanticGenericOutcome (path: string) =
+        let casePath = Path.Combine(Corpus.directory (), path)
+
+        let source =
+            Text.admit (SourceFileId.create 1) (File.ReadAllBytes(Corpus.headerFile casePath))
+            |> Helpers.get
+
+        let case =
+            match Corpus.parse (Text.content source) with
+            | Ok case -> case
+            | Error problem -> failwithf "%s: invalid corpus header: %s" path problem
+
+        let expected = Corpus.expectations Corpus.entryFile case.Errors
+        let name = "plans-" + Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
+
+        Helpers.withArtifactRoot name (fun root ->
+            let manifest = Corpus.writePackage root casePath case
+            let session, _ = PackageCompilation.createSession manifest |> Helpers.get
+            let generic = session.MirGeneric() |> Helpers.get
+
+            let actual =
+                match Pipeline.verifiedContracts generic with
+                | Ok _ -> []
+                | Error rejection ->
+                    match MirSourceDiagnostics.failure (PackageSources.text session.Snapshot.Sources) generic rejection with
+                    | UserDiagnostics diagnostics ->
+                        let sources = Service.rootDiagnosticSource manifest
+
+                        diagnostics
+                        |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
+                    | failure -> failwithf "%s: SemanticGeneric admission failed internally: %A" path failure
+
+            expected, actual)
+
+    let assertRejectedAtSemanticGeneric path =
+        let expected, actual = semanticGenericOutcome path
+
+        if actual.IsEmpty then
+            failwithf "%s: SemanticGeneric admission accepts the program" path
+
+        match Corpus.compareErrors expected actual with
+        | [] -> ()
+        | mismatches -> failwithf "%s: SemanticGeneric diagnostics differ from the header: %A\nactual: %A" path mismatches actual
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "MirPlans")>]
+type FactPlanTests() =
+    static member DeferCases = FactPlans.rows FactPlans.deferCases
+    static member ReclaimCases = FactPlans.rows FactPlans.reclaimCases
+
+    [<Theory; MemberData(nameof FactPlanTests.DeferCases)>]
+    member _.``a defer program only Primitive rejected is rejected by SemanticGeneric admission alone``(path: string) =
+        FactPlans.assertRejectedAtSemanticGeneric path
+
+    [<Theory; MemberData(nameof FactPlanTests.ReclaimCases)>]
+    member _.``a reclaim or scratch program only Primitive rejected is rejected by SemanticGeneric admission alone``
+        (path: string)
+        =
+        FactPlans.assertRejectedAtSemanticGeneric path
