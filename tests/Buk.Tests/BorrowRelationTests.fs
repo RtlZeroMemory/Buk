@@ -1831,8 +1831,8 @@ type BorrowRelationTests() =
             |> Relations.solve
 
         Assert.Empty solved.Errors
-        Assert.Contains((borrowed, point 1), solved.LiveLoans)
-        Assert.DoesNotContain((borrowed, point 3), solved.LiveLoans)
+        Assert.Contains((borrowed, point 1), solved.LoanStates.Value.LiveLoans)
+        Assert.DoesNotContain((borrowed, point 3), solved.LoanStates.Value.LiveLoans)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``mutually exclusive branch loans remain exclusive at their join``() =
@@ -2725,8 +2725,8 @@ type BorrowRelationTests() =
                 []
             |> Relations.solve
 
-        Assert.Contains((change, point 1), solved.ReservedChanges)
-        Assert.Contains((change, point 2), solved.ActiveChanges)
+        Assert.Contains((change, point 1), solved.LoanStates.Value.ReservedChanges)
+        Assert.Contains((change, point 2), solved.LoanStates.Value.ActiveChanges)
         Assert.True(solved.Errors = [ ConflictingAccess(point 2, change, ReadAccess) ])
 
     [<Fact; Trait("Category", "BorrowCore")>]
@@ -4157,7 +4157,11 @@ type BorrowRelationTests() =
         let multiBacking = solveMultiBacking [ root, first; root, second ]
         let reversedBacking = solveMultiBacking [ root, second; root, first ]
         Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, second), multiBacking.Errors)
-        Assert.Equal(multiBacking, reversedBacking)
+        // The whole solution, its on-demand loan states forced.
+        let solution (solved: RelationSolution) =
+            solved.LoanStates.Value, solved.ConflictWitnesses, solved.Errors, solved.Telemetry
+
+        Assert.Equal(solution multiBacking, solution reversedBacking)
 
         let duplicateFacts =
             [ { Backing = first
@@ -4173,7 +4177,7 @@ type BorrowRelationTests() =
         let forward = solveDuplicate duplicateFacts
         let reverse = solveDuplicate (List.rev duplicateFacts)
         Assert.Contains(DuplicateBacking first, forward.Errors)
-        Assert.Equal(forward, reverse)
+        Assert.Equal(solution forward, solution reverse)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``arena reset and rewind invalidate descendant generation backing``() =
