@@ -897,6 +897,45 @@ type CompilerCliTests() =
             Assert.Equal(64, code)
             Assert.Contains("session edits require", error)
 
+    // PERF-REDUNDANT-001 T1.1: both measurement producers (the native/ordinary build report and
+    // the session sample) write schema buk.measure.v2 with the process's absolute JIT and GC
+    // counters. A collection of a higher generation also counts for every lower one.
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``measurement reports carry absolute JIT and GC process counters``() =
+        let root = Helpers.tempPackage 42
+        let manifest = Path.Combine(root, "buk.toml")
+        let buildReport = Path.Combine(root, "build-report.json")
+        let sessionReport = Path.Combine(root, "session-report.json")
+
+        let built, _, builtError =
+            runCompilerIn
+                root
+                [ "build"
+                  manifest
+                  "--out"
+                  Path.Combine(root, "out")
+                  "--report"
+                  buildReport ]
+
+        Assert.True((built = 0), builtError)
+
+        let measured, _, measuredError =
+            runCompilerIn root [ "measure"; "session"; manifest; "--out"; sessionReport ]
+
+        Assert.True((measured = 0), measuredError)
+
+        for path in [ buildReport; sessionReport ] do
+            use document = JsonDocument.Parse(File.ReadAllText path)
+            let report = document.RootElement
+            Assert.Equal("buk.measure.v2", report.GetProperty("schemaVersion").GetString())
+            Assert.True(report.GetProperty("jitCompiledMethods").GetInt64() > 0L, path)
+            Assert.True(report.GetProperty("jitMilliseconds").GetDouble() > 0.0, path)
+            Assert.True(report.GetProperty("gcPauseMilliseconds").GetDouble() >= 0.0, path)
+            let gen0 = report.GetProperty("gcGen0Collections").GetInt32()
+            let gen1 = report.GetProperty("gcGen1Collections").GetInt32()
+            let gen2 = report.GetProperty("gcGen2Collections").GetInt32()
+            Assert.True(gen0 >= gen1 && gen1 >= gen2 && gen2 >= 0, $"{path}: {gen0} {gen1} {gen2}")
+
     // COMPILE-SCALE-001: `measure native` splits the root package compile into one span per
     // phase (sf-*), each entered once for a package without dependency libraries, and a
     // plain build of the same package produces the same object bytes.

@@ -827,6 +827,12 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         distinctWork.Clear()
         appliedQueryWork.Clear()
 
+    /// The current request's accumulated work of one limit (0 when nothing was charged).
+    member _.RequestWorkTotal(limit: string) =
+        match requestWork.TryGetValue limit with
+        | true, value -> value
+        | false, _ -> 0L
+
     member _.Statistics() =
         { Evaluations = evaluations
           ExecutedQueries = executedQueries

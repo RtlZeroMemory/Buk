@@ -1145,6 +1145,7 @@ module internal PackageCompilation =
                     LibraryCompilationMemo.obtain
                         memo
                         work
+                        (snapshot.Manifest.Name, snapshot.Target.Triple)
                         key
                         admitStored
                         (authorityBracketed authorityInputs authority compileLibrary)

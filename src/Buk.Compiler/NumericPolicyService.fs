@@ -176,13 +176,31 @@ module internal NumericPolicyService =
                         |> Option.exists (fun kind ->
                             List.contains kind [ "diagnostics"; "infrastructure"; "cancelled"; "capacity" ])))
 
+        let package (value: NumericPolicyPackageV1) =
+            text value.Package
+            && text value.Target
+            && value.OwnMirWork >= 0L
+            && value.ReplayedMirWork >= 0L
+            && value.Charges >= 1L
+
+        // One row per (package, target), in ordinal order; the rows partition mirWork.
+        let packagesPartitionMirWork () =
+            let keys = report.Packages |> List.map (fun value -> value.Package, value.Target)
+
+            keys = (keys |> List.distinct |> List.sortWith compare)
+            && report.Packages
+               |> List.sumBy (fun value -> value.OwnMirWork + value.ReplayedMirWork) = report.MirWork
+            && report.DistinctMirWork = (report.Packages |> List.sumBy _.OwnMirWork)
+
         present report
-        && report.SchemaVersion = "buk.numeric-policy.v2"
+        && report.SchemaVersion = "buk.numeric-policy.v3"
         && text report.Root
         && hash report.InventoryIdentity
         && report.Violations >= 0
         && report.MirWork >= 0L
         && report.ImportedBytes >= 0L
+        && values package report.Packages
+        && packagesPartitionMirWork ()
         && values input report.Inputs
         && values file report.Files
         && values qualification report.Qualifications
@@ -520,11 +538,26 @@ module internal NumericPolicyService =
 
                         match terminalFailure with
                         | Some failure -> Error failure
+                        | None when not work.Attribution.Exact ->
+                            Error(
+                                CompilerInvariantFailure
+                                    "numeric-policy mir-work attribution replayed other than its retained shares"
+                            )
                         | None ->
                             let statistics = work.Queries.Statistics()
 
+                            let packages =
+                                work.Attribution.Rows()
+                                |> List.map (fun row ->
+                                    ({ Package = row.Package
+                                       Target = row.Target
+                                       OwnMirWork = row.OwnMirWork
+                                       ReplayedMirWork = row.ReplayedMirWork
+                                       Charges = row.Charges }
+                                    : NumericPolicyPackageV1))
+
                             let report =
-                                { SchemaVersion = "buk.numeric-policy.v2"
+                                { SchemaVersion = "buk.numeric-policy.v3"
                                   Root = inventory.Root
                                   InventoryIdentity = ContentHash.value inventory.Identity
                                   Strict = strict
@@ -535,8 +568,10 @@ module internal NumericPolicyService =
                                     && unqualified.IsEmpty
                                   Violations = violations
                                   MirWork = statistics.RequestWork |> Map.tryFind "mir-work" |> Option.defaultValue 0L
+                                  DistinctMirWork = packages |> List.sumBy _.OwnMirWork
                                   ImportedBytes =
                                     statistics.RequestWork |> Map.tryFind "imported-bytes" |> Option.defaultValue 0L
+                                  Packages = packages
                                   Inputs = numericPolicyInventoryInputs inventory
                                   Files = files
                                   Qualifications = qualifications

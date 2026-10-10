@@ -186,12 +186,12 @@ type NumericPolicyTests() =
         Assert.Equal<string list>([ "5"; "3" ], reported)
 
     [<Fact>]
-    member _.``numeric policy report reader rejects a well-formed v1 schema``() =
+    member _.``numeric policy report reader rejects the superseded v2 schema``() =
         let hash = String.replicate 64 "a"
 
         let json =
             sprintf
-                """{"schemaVersion":"buk.numeric-policy.v1","root":"C:/policy-root","inventoryIdentity":"%s","strict":false,"compliant":true,"violations":0,"mirWork":0,"importedBytes":0,"inputs":[],"files":[],"qualifications":[],"unqualifiedSources":[]}"""
+                """{"schemaVersion":"buk.numeric-policy.v2","root":"C:/policy-root","inventoryIdentity":"%s","strict":false,"compliant":true,"violations":0,"mirWork":0,"importedBytes":0,"inputs":[],"files":[],"qualifications":[],"unqualifiedSources":[]}"""
                 hash
 
         let path = Path.Combine(temporaryInventory (), "report.json")
@@ -460,6 +460,87 @@ type NumericPolicyTests() =
                 value.Path = source
                 && value.Sha256 = (File.ReadAllBytes source |> ContentHash.ofBytes |> ContentHash.value)
         )
+
+    // MW1: the package table partitions mirWork by compiled (package, target). A dependency
+    // is compiled once per target (own) and replayed into each dependent's qualification.
+    [<Fact>]
+    member _.``numeric policy package table sums to mirWork with own work counted once``() =
+        let root = temporaryInventory ()
+
+        createPackage root "numbers" "src" "module Numbers; export const Answer: i32 = 42;"
+        |> ignore
+
+        let manifest, _ =
+            createPackage
+                root
+                "consumer"
+                "src"
+                "module Consumer; import Numbers.{Answer}; export func Read(): i32 { return Answer; }"
+
+        File.AppendAllText(manifest, "[dependencies]\nnumbers = { path = \"../numbers\" }\n")
+        let report = Service.numericPolicy root true |> Helpers.get
+        Assert.True(report.Compliant, sprintf "%A" report.Qualifications)
+        Assert.True(report.MirWork > 0L)
+
+        let targets =
+            report.Qualifications |> List.map _.Target |> List.distinct |> List.sort
+
+        Assert.Equal(2, targets.Length)
+
+        Assert.Equal<(string * string) list>(
+            [ for package in [ "consumer"; "numbers" ] do
+                  for target in targets -> package, target ],
+            report.Packages |> List.map (fun row -> row.Package, row.Target)
+        )
+
+        Assert.Equal(report.MirWork, report.Packages |> List.sumBy (fun row -> row.OwnMirWork + row.ReplayedMirWork))
+        Assert.Equal(report.DistinctMirWork, report.Packages |> List.sumBy _.OwnMirWork)
+        Assert.All(report.Packages, fun row -> Assert.True(row.OwnMirWork > 0L, sprintf "%A" row))
+
+        for row in report.Packages do
+            if row.Package = "numbers" then
+                // Its own qualification compiles it; the consumer's replays the retained trace.
+                Assert.Equal(2L, row.Charges)
+                Assert.Equal(row.OwnMirWork, row.ReplayedMirWork)
+            else
+                Assert.Equal(1L, row.Charges)
+                Assert.Equal(0L, row.ReplayedMirWork)
+
+    [<Theory>]
+    [<InlineData("own")>]
+    [<InlineData("distinct")>]
+    [<InlineData("duplicate")>]
+    [<InlineData("charges")>]
+    member _.``numeric policy report reader rejects a package table that does not partition mirWork``(change: string) =
+        let root = temporaryInventory ()
+
+        createPackage root "library" "src" "module Library; const Answer = 42;"
+        |> ignore
+
+        let report = Service.numericPolicy root true |> Helpers.get
+        let output = Path.Combine(temporaryInventory (), "report.json")
+        Service.writeNumericPolicyReport output report |> Helpers.get |> ignore
+        Service.readNumericPolicyReport output |> Helpers.get |> ignore
+        let node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText output)
+        let packages = node["packages"].AsArray()
+        let first = packages[0]
+
+        match change with
+        | "own" ->
+            first["ownMirWork"] <- System.Text.Json.Nodes.JsonValue.Create(first["ownMirWork"].GetValue<int64>() + 1L)
+        | "distinct" ->
+            node["distinctMirWork"] <-
+                System.Text.Json.Nodes.JsonValue.Create(node["distinctMirWork"].GetValue<int64>() + 1L)
+        | "duplicate" ->
+            // Sums still hold; only the repeated (package, target) key is wrong.
+            let copy = first.DeepClone()
+            copy["ownMirWork"] <- System.Text.Json.Nodes.JsonValue.Create(0L)
+            copy["replayedMirWork"] <- System.Text.Json.Nodes.JsonValue.Create(0L)
+            packages.Add copy
+        | _ -> first["charges"] <- System.Text.Json.Nodes.JsonValue.Create(0L)
+
+        File.WriteAllText(output, node.ToJsonString())
+        Assert.True(Service.readNumericPolicyReport output |> Result.isError)
 
     [<Fact>]
     member _.``numeric policy qualifies canonical usize range Start zero end to end``() =

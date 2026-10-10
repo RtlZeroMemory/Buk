@@ -9,7 +9,7 @@ param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'build', 'test', 'format', 'check',
         'validate', 'land', 'publish', 'slot', 'grants', 'locks', 'scalars', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
-        'measure', 'scale', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train')]
+        'measure', 'scale', 'trx-summary', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train')]
     [string] $Command = 'help',
     [switch] $Check,            # format/numeric-policy: verify only
     [switch] $Locked,           # restore: lock-file mode
@@ -45,7 +45,9 @@ param(
     [switch] $OrdinaryBuilds,   # scale: time the actual build command, without LLVM dumps/runtime
     [switch] $Trace,            # measure/scale: diagnostic profiles only, never speed ratios
     [string] $BaselineCompiler, # scale: historical compiler, interleaved with the verified candidate
-    [ValidateSet('scale', 'bsum', 'rift', 'weave')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
+    [ValidateRange(1, 1000000)] [int[]] $PathologyStatements,   # scale pathology: let statements per function (default 8000)
+    [string] $Trx,              # trx-summary: the xUnit TRX to summarize
     [string] $Step,             # profile-step (internal)
     [string] $Profile,          # validate/profile-step: a profile of development/agent-workflow-profiles.json
     [string] $Output,
@@ -103,7 +105,8 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>' }
-    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; supplementary generated Buk/Rust scaling and edited retained sessions. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave] [-Sizes 1000,5000] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum (std); pathology fixtures (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-Sizes 1000,5000] [-PathologyStatements 1000,8000] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'trx-summary'; text = 'Summarize an xUnit TRX: wall, test-seconds, concurrency per minute, classes, corpus by mode (plan §6 M4).'; example = 'trx-summary -Trx <run.trx> -Output <summary.json>' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
     @{ group = 'other'; command = 'help'; text = 'Show this command list (default).'; example = 'help' }
@@ -1229,6 +1232,7 @@ function Invoke-Scale {
     $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
     $directory = if ($Output) { [IO.Path]::GetFullPath($Output, $script:RepositoryRoot) } else { Join-Path $script:RepositoryRoot ('.buk/scale/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')) }
     $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds }
+    if ($PathologyStatements) { $parameters.PathologyStatements = $PathologyStatements }
     if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
     if ($Optimization) { $parameters.Optimization = $Optimization }
     $parameters.BaselineOptimization = $BaselineOptimization
@@ -2174,7 +2178,8 @@ function Test-ScaleGenerator {
             [IO.File]::WriteAllText($speedscopeFixture, $truncated)
             Assert-HarnessRejects 'truncated profiler conversion' '' { Assert-BukMeasurementTrace $traceCommand }
         }
-        . (Join-Path $PSScriptRoot 'compile-scale.ps1') -SelfTest -Optimization DeVeLoPmEnT -BaselineOptimization BASELINE
+        . (Join-Path $PSScriptRoot 'compile-scale.ps1') -SelfTest -Optimization DeVeLoPmEnT -BaselineOptimization BASELINE -RepositoryRoot $script:RepositoryRoot
+        & (Join-Path $PSScriptRoot 'perf/trx-summary.ps1') -SelfTest
     }
     finally { Remove-GeneratedDirectory $root 'buk-harness-scale-*' }
 }
@@ -3176,6 +3181,10 @@ try {
         }
         'measure' { Invoke-Measure }
         'scale' { Invoke-Scale }
+        'trx-summary' {
+            if (-not $Trx -or -not $Output) { throw 'trx-summary requires -Trx <run.trx> -Output <summary.json>' }
+            & (Join-Path $PSScriptRoot 'perf/trx-summary.ps1') -Trx ([IO.Path]::GetFullPath($Trx, $script:RepositoryRoot)) -Output ([IO.Path]::GetFullPath($Output, $script:RepositoryRoot))
+        }
         'numeric-policy' {
             $root = Join-Path $script:RepositoryRoot 'lib'
             if ($Check) {

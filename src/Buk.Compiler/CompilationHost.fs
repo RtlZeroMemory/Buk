@@ -29,6 +29,145 @@ open Buk.SourceSyntax
 
 module internal CompilationHost =
 
+    /// The aggregate mir-work of one compiled (package, target) inside a retained compilation:
+    /// the amount charged for it and how many times it was charged.
+    type WorkAttributionShare =
+        { Package: string
+          Target: string
+          MirWork: int64
+          Charges: int64 }
+
+    /// One (package, target) row of a session's aggregate mir-work: the work of compiling it
+    /// (own) and the work replayed for it from retained compilations, with the charge count.
+    type WorkAttributionRow =
+        { Package: string
+          Target: string
+          OwnMirWork: int64
+          ReplayedMirWork: int64
+          Charges: int64 }
+
+    // An open compilation of one owner: the counter at entry, the work of nested
+    // compilations and replays, and their shares (merged into the owner's retained shares).
+    type private WorkAttributionFrame =
+        { Owner: struct (string * string)
+          Start: int64
+          mutable Nested: int64
+          Shares: Dictionary<struct (string * string), struct (int64 * int64)> }
+
+    /// Attributes the aggregate mir-work counter to the (package, target) whose compilation
+    /// charged it. The library memo opens a frame around each fresh compilation (own work is
+    /// its counter delta minus nested frames and replays) and re-enters the retained shares of
+    /// a replayed compilation, so own + replayed over all rows equals every charge made inside
+    /// the memo. Caller-serialized like the QueryExecutor it observes.
+    [<Sealed>]
+    type WorkAttribution() =
+        let rows = Dictionary<struct (string * string), struct (int64 * int64 * int64)>()
+
+        let frames = Stack<WorkAttributionFrame>()
+        let mutable exact = true
+
+        let add (shares: Dictionary<_, _>) owner amount charges =
+            let struct (previousAmount, previousCharges) =
+                match shares.TryGetValue owner with
+                | true, value -> value
+                | false, _ -> struct (0L, 0L)
+
+            shares[owner] <- struct (previousAmount + amount, previousCharges + charges)
+
+        let row owner own replayed charges =
+            let struct (previousOwn, previousReplayed, previousCharges) =
+                match rows.TryGetValue owner with
+                | true, value -> value
+                | false, _ -> struct (0L, 0L, 0L)
+
+            rows[owner] <- struct (previousOwn + own, previousReplayed + replayed, previousCharges + charges)
+
+        let nest inclusive (shares: WorkAttributionShare list) =
+            if frames.Count > 0 then
+                let parent = frames.Peek()
+                parent.Nested <- parent.Nested + inclusive
+
+                for share in shares do
+                    add parent.Shares (struct (share.Package, share.Target)) share.MirWork share.Charges
+
+        let leave (current: unit -> int64) frame =
+            frames.Pop() |> ignore
+            let inclusive = current () - frame.Start
+            let own = inclusive - frame.Nested
+            row frame.Owner own 0L 1L
+            add frame.Shares frame.Owner own 1L
+
+            let shares =
+                frame.Shares
+                |> Seq.map (fun pair ->
+                    let struct (package, target) = pair.Key
+                    let struct (amount, charges) = pair.Value
+
+                    ({ Package = package
+                       Target = target
+                       MirWork = amount
+                       Charges = charges }
+                    : WorkAttributionShare))
+                |> Seq.sortBy (fun share -> share.Package, share.Target)
+                |> Seq.toList
+
+            nest inclusive shares
+            shares
+
+        /// Runs one fresh compilation of (package, target) and returns its value with the
+        /// shares a later replay of its retained trace re-enters.
+        member _.Compile(package: string, target: string, current: unit -> int64, compute: unit -> 'T) =
+            let frame =
+                { Owner = struct (package, target)
+                  Start = current ()
+                  Nested = 0L
+                  Shares = Dictionary() }
+
+            frames.Push frame
+            let mutable left = false
+
+            try
+                let value = compute ()
+                left <- true
+                value, leave current frame
+            finally
+                if not left then
+                    leave current frame |> ignore
+
+        /// Runs the replay of a retained compilation and charges its shares as replayed work.
+        /// A replay that charged other than its shares (a capacity stop) makes the table inexact.
+        member _.Replay(shares: WorkAttributionShare list, current: unit -> int64, compute: unit -> 'T) =
+            let start = current ()
+            let value = compute ()
+            let inclusive = current () - start
+
+            if inclusive <> (shares |> List.sumBy _.MirWork) then
+                exact <- false
+
+            for share in shares do
+                row (struct (share.Package, share.Target)) 0L share.MirWork share.Charges
+
+            nest inclusive shares
+            value
+
+        /// False when some replay charged other than its retained shares.
+        member _.Exact = exact
+
+        member _.Rows() : WorkAttributionRow list =
+            rows
+            |> Seq.map (fun pair ->
+                let struct (package, target) = pair.Key
+                let struct (own, replayed, charges) = pair.Value
+
+                ({ Package = package
+                   Target = target
+                   OwnMirWork = own
+                   ReplayedMirWork = replayed
+                   Charges = charges }
+                : WorkAttributionRow))
+            |> Seq.sortBy (fun row -> row.Package, row.Target)
+            |> Seq.toList
+
     type CompilationWork =
         {
             Cancellation: System.Threading.CancellationToken
@@ -36,13 +175,16 @@ module internal CompilationHost =
             BoundAggregateWork: bool
             /// Bundles admitted in this session; each is admitted once and shared by its consumers.
             Imports: ImportAdmission.Session
+            /// Per-(package, target) attribution of aggregate mir-work (aggregate sessions only).
+            Attribution: WorkAttribution
         }
 
     let compilationWorkMeasured cancellation limits measure =
         { Cancellation = cancellation
           Queries = QueryExecutor(limits, measure = measure)
           BoundAggregateWork = false
-          Imports = ImportAdmission.create () }
+          Imports = ImportAdmission.create ()
+          Attribution = WorkAttribution() }
 
     let compilationWork cancellation limits =
         compilationWorkMeasured cancellation limits false
@@ -646,6 +788,23 @@ module internal CompilationHost =
         values
         |> List.map (fun (name, value) -> { Name = name; Value = value })
         |> List.toArray
+
+    /// JIT and GC counters of this process since it started (absolute values, not deltas).
+    type ProcessRuntimeCounters =
+        { JitCompiledMethods: int64
+          JitMilliseconds: float
+          GcGen0Collections: int
+          GcGen1Collections: int
+          GcGen2Collections: int
+          GcPauseMilliseconds: float }
+
+    let processRuntimeCounters () : ProcessRuntimeCounters =
+        { JitCompiledMethods = System.Runtime.JitInfo.GetCompiledMethodCount false
+          JitMilliseconds = (System.Runtime.JitInfo.GetCompilationTime false).TotalMilliseconds
+          GcGen0Collections = GC.CollectionCount 0
+          GcGen1Collections = GC.CollectionCount 1
+          GcGen2Collections = GC.CollectionCount 2
+          GcPauseMilliseconds = GC.GetTotalPauseDuration().TotalMilliseconds }
 
     let writeMeasureSample (path: string) (sample: MeasureSampleV1) =
         let directory = Path.GetDirectoryName path
