@@ -189,4 +189,4 @@ attribute. Each cut names the bytes it removes; KILL per cut.
 | --- | --- | --- | --- | --- |
 | R.1 | `Slice=architecture`, FactProducerGate, primitive inventory, PerfParity | done | at edbbce8e within the 1957/1957 selection of 10.6 (also 252/252 at a63efcce) | |
 | R.2 | Whole corpus (`Category=Corpus`) | done | edbbce8e 4746/4746 (TRX 4bf30154…/00_27_27); 48d94284 4746/4746; Paranoid build 4746/4746 (9.13) | |
-| R.3 | `pwsh ./tools/buk.ps1 check` | open | | |
+| R.3 | `pwsh ./tools/buk.ps1 check` | done | PASS at cb3c8b7b (truth, links, format -Check, build, architecture gate, locks, scalars, diff-check) and at this commit | |
