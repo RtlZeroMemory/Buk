@@ -242,7 +242,9 @@ function Get-SourceLines([string] $Directory, [string] $Pattern) {
     return $total
 }
 
-# The Buk packages a manifest depends on, transitively, by path dependency.
+# The Buk packages a manifest depends on, transitively, by path dependency. A
+# dependency path is relative to its manifest's directory or absolute (the
+# generated programs name lib/ absolutely).
 function Get-DependencyClosure([string] $Manifest) {
     $seen = [Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $pending = [Collections.Generic.Queue[string]]::new()
@@ -250,7 +252,7 @@ function Get-DependencyClosure([string] $Manifest) {
     while ($pending.Count) {
         $current = $pending.Dequeue()
         foreach ($match in [regex]::Matches([IO.File]::ReadAllText($current), 'path\s*=\s*"(?<path>[^"]+)"')) {
-            $dependency = [IO.Path]::GetFullPath((Join-Path (Join-Path (Split-Path -Parent $current) $match.Groups['path'].Value) 'buk.toml'))
+            $dependency = [IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path -Parent $current), $match.Groups['path'].Value, 'buk.toml'))
             if ($seen.Add($dependency)) { $pending.Enqueue($dependency) }
         }
     }
@@ -1016,6 +1018,18 @@ function Invoke-SelfTest {
         try { $null = ConvertTo-AdmittedGrant $hostile $manifest } catch { $refused = $_.Exception.Message -like 'refused grant command*' }
         if (-not $refused) { throw "grant admission accepted: $hostile" }
     }
+    # Dependency closure over relative and absolute path dependencies.
+    $closureRoot = New-GeneratedDirectory 'buk-scale-closure-'
+    try {
+        foreach ($name in @('app', 'a', 'b')) { $null = New-Item -ItemType Directory -Force -Path (Join-Path $closureRoot $name) }
+        $absolute = (Join-Path $closureRoot 'b').Replace('\', '/')
+        [IO.File]::WriteAllText((Join-Path $closureRoot 'app/buk.toml'), "[dependencies]`na = { path = `"../a`" }`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $closureRoot 'a/buk.toml'), "[dependencies]`nb = { path = `"$absolute`" }`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $closureRoot 'b/buk.toml'), "[package]`n", $utf8)
+        $closure = @(Get-DependencyClosure (Join-Path $closureRoot 'app/buk.toml') | ForEach-Object { [IO.Path]::GetRelativePath($closureRoot, $_).Replace('\', '/') })
+        if (($closure -join ',') -cne 'a/buk.toml,b/buk.toml') { throw "dependency closure $($closure -join ',')" }
+    }
+    finally { Remove-GeneratedDirectory $closureRoot 'buk-scale-closure-*' }
     foreach ($case in @(@{ values = @(3.0); median = 3.0 }, @{ values = @(4.0, 1.0); median = 2.5 }, @{ values = @(5.0, 1.0, 3.0); median = 3.0 }, @{ values = @(8.0, 2.0, 6.0, 4.0); median = 5.0 })) {
         if ((Get-Median $case.values) -ne $case.median) { throw "median of $($case.values -join ',') is not $($case.median)" }
     }
