@@ -298,7 +298,8 @@ function Get-ScenarioPremise([string] $Scenario) {
 # and a root edit misses both memory and store. A one-shot candidate also misses on
 # cold, dependency-warm and prepared. Compile spans prove the work: a root edit, and a
 # dependency-warm row whose root missed, carry the root's spans; the std edit carries
-# the dependency compile's spans (its library split, exactly Kernel missing, is
+# the dependency compile's spans, `leaf-*` for a package without dependencies such as
+# Kernel and `sf-*` otherwise (its library split, exactly Kernel missing, is
 # Assert-CacheSplit's). A memory hit replays only work charges, never these spans.
 function Assert-ScenarioWork([string] $Id, [string] $Scenario, $Phases, [string] $Route, [switch] $Candidate) {
     $calls = { param($name) if ($Phases.Contains($name)) { $Phases[$name].calls } else { 0 } }
@@ -312,11 +313,12 @@ function Assert-ScenarioWork([string] $Id, [string] $Scenario, $Phases, [string]
             throw "$Id has invalid executable cache counts for a $premise row: $memoryHits memory hits, $storeHits store hits, $misses misses"
         }
     }
-    $required = if ($Scenario -ceq 'std-private-edit') { @('sf-bind', 'sf-mir-lower', 'llvm-emit') }
+    # Each requirement names alternative spans, one of which must have run.
+    $required = if ($Scenario -ceq 'std-private-edit') { @('library-store-miss', 'sf-bind|leaf-parse-bind', 'sf-mir-lower|leaf-mir-lower', 'llvm-emit') }
         elseif ($premise -ceq 'edit' -or ($Scenario -ceq 'dependency-warm' -and -not $memoryHits)) { @('compile-consumer', 'sf-bind', 'sf-hir-lower', 'sf-mir-lower', 'llvm-emit') }
         else { @() }
-    foreach ($name in $required) {
-        if ((& $calls $name) -le 0) { throw "$Id did no compile work: $Scenario omitted $name" }
+    foreach ($names in $required) {
+        if (-not @($names.Split('|') | Where-Object { (& $calls $_) -gt 0 }).Count) { throw "$Id did no compile work: $Scenario omitted $names" }
     }
 }
 
@@ -699,6 +701,7 @@ function Assert-DogfoodOutput($Program, $Sample) {
 # between rounds (Assert-DistinctEdits, PERF-VERIFY-001 T3.16).
 function Set-ProgramSource($Program, [switch] $Edited, [ValidateSet('base', 'private', 'public')] [string] $State = 'base', [int] $Round = -1) {
     $changes = [ordered]@{}
+    $resolved = $State
     if ($Program.PSObject.Properties['real']) {
         foreach ($path in $Program.baseFiles.Keys) { [IO.File]::WriteAllText($path, $Program.baseFiles[$path], $utf8) }
         if ($State -cne 'base') {
@@ -708,7 +711,7 @@ function Set-ProgramSource($Program, [switch] $Edited, [ValidateSet('base', 'pri
         foreach ($path in $changes.Keys) { [IO.File]::WriteAllText($path, $changes[$path], $utf8) }
     }
     else {
-        $State = if ($Edited) { 'edit' } else { 'base' }
+        $resolved = if ($Edited) { 'edit' } else { 'base' }
         $path = Join-Path $Program.directory $Program.editPath
         if ($Edited) {
             if ($Round -lt 0) { throw 'an edit needs its round' }
@@ -716,9 +719,9 @@ function Set-ProgramSource($Program, [switch] $Edited, [ValidateSet('base', 'pri
         }
         [IO.File]::WriteAllText($path, $(if ($Edited) { $changes[$path] } else { $Program.base }), $utf8)
     }
-    $Program.state = $State
-    $Program.round = if ($State -ceq 'base') { $null } else { $Round }
-    $Program.editIdentity = if ($State -ceq 'base') { $null } else { Get-EditIdentity $changes }
+    $Program.state = $resolved
+    $Program.round = if ($resolved -ceq 'base') { $null } else { $Round }
+    $Program.editIdentity = if ($resolved -ceq 'base') { $null } else { Get-EditIdentity $changes }
 }
 
 # SHA-256 over edited files (run-relative path, then content, in path order).
@@ -1525,6 +1528,14 @@ function Invoke-SelfTest {
                 $words = @($rounds | ForEach-Object { $program.privateWords[$_] })
                 if ($name -cne 'std' -and @($words | Where-Object { $_ } | Sort-Object -Unique -CaseSensitive).Count -ne $rounds.Count) { throw "$name private oracle words repeat across rounds" }
                 if ($program.publicAffected.Count -lt 1) { throw "$name edit invalidates no package" }
+                foreach ($state in @('private', 'public')) {
+                    if ($state -ceq 'public' -and $name -ceq 'std') { continue }
+                    Set-ProgramSource $program -State $state -Round 2
+                    $changes = if ($state -ceq 'private') { $program.privateFiles[2] } else { $program.publicFiles[2] }
+                    if ((Get-FixtureKey $program) -cne "$state-r2" -or $program.editIdentity -cne (Get-EditIdentity $changes) -or @($changes.Keys | Where-Object { [IO.File]::ReadAllText($_) -cne $changes[$_] }).Count) { throw "$name $state edit of round 2 was not applied" }
+                }
+                Set-ProgramSource $program
+                if ((Get-FixtureKey $program) -cne 'base' -or @($program.baseFiles.Keys | Where-Object { [IO.File]::ReadAllText($_) -cne $program.baseFiles[$_] }).Count) { throw "$name base was not restored" }
             }
             # The generated program: one edit variant per round, each with its own output.
             $generated = Join-Path $runDirectory 'generated'
@@ -1534,6 +1545,15 @@ function Invoke-SelfTest {
             $texts = @($description.edits | ForEach-Object { [IO.File]::ReadAllText((Join-Path $generated $_.replacement)) }) + @([IO.File]::ReadAllText((Join-Path $generated $description.editPath)))
             $outputs = @($description.edits | ForEach-Object { $_.expectedStdout }) + @($description.expectedStdout)
             if ($description.edits.Count -ne 4 -or @($texts | Sort-Object -Unique -CaseSensitive).Count -ne 5 -or @($outputs | Sort-Object -Unique -CaseSensitive).Count -ne 5) { throw 'generated edit variants are not distinct from each other and the base' }
+            # Set-ProgramSource writes round r's variant and records its identity, then restores the base.
+            $program = [pscustomobject]@{ directory = $generated; editPath = $description.editPath; edits = @($description.edits); base = $texts[-1]; state = 'base'; round = $null; editIdentity = $null }
+            $identities = @(foreach ($round in 0..3) {
+                Set-ProgramSource $program -Edited -Round $round
+                if ((Get-FixtureKey $program) -cne "edit-r$round" -or [IO.File]::ReadAllText((Join-Path $generated $description.editPath)) -cne $texts[$round]) { throw "generated edit round $round was not applied" }
+                $program.editIdentity
+            })
+            Set-ProgramSource $program
+            if ((Get-FixtureKey $program) -cne 'base' -or $null -ne $program.editIdentity -or [IO.File]::ReadAllText((Join-Path $generated $description.editPath)) -cne $texts[-1] -or @($identities | Sort-Object -Unique -CaseSensitive).Count -ne 4) { throw 'generated edit identities repeat or the base was not restored' }
             $PathologyStatements = @(5, 2, 2)
             $fixtures = @(New-PathologyPrograms)
             if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
@@ -1566,13 +1586,13 @@ function Test-HostEditRoute {
     $accepted = @(
         @('cold', 'host', $memory), @('dependency-warm', 'host', $memory), @('prepared', 'host', $memory), @('dependency-warm', 'host', $compiled),
         @('unchanged', 'host', $memory), @('missing-output', 'host', @('executable-store-hit')), @('edit', 'host', $compiled), @('private-edit', 'host', $compiled),
-        @('public-dependent', 'host', $compiled), @('std-private-edit', 'host', @('executable-cache-hit', 'sf-bind', 'sf-mir-lower', 'llvm-emit')),
+        @('public-dependent', 'host', $compiled), @('std-private-edit', 'host', @('executable-cache-hit', 'library-store-miss', 'leaf-parse-bind', 'leaf-mir-lower', 'llvm-emit')), @('std-private-edit', 'host', @('executable-store-hit', 'library-store-miss', 'sf-bind', 'sf-mir-lower', 'llvm-emit')),
         @('cold', 'client', $compiled), @('dependency-warm', 'client', $compiled), @('unchanged', 'client', @('executable-store-hit')), @('edit', 'client', $compiled),
-        @('std-private-edit', 'client', @('executable-store-hit', 'sf-bind', 'sf-mir-lower', 'llvm-emit')))
+        @('std-private-edit', 'client', @('executable-store-hit', 'library-store-miss', 'leaf-parse-bind', 'leaf-mir-lower', 'llvm-emit')))
     foreach ($case in $accepted) { Assert-ScenarioWork 'self-test' $case[0] (New-Phases $case[2]) $case[1] -Candidate }
     $rejected = @(
         @('edit', 'host', $memory), @('private-edit', 'host', $memory), @('public-dependent', 'host', $memory), @('private-edit', 'host', (@('executable-store-hit') + $root)),
-        @('private-edit', 'host', @('executable-store-miss')), @('std-private-edit', 'host', @('executable-cache-hit')), @('dependency-warm', 'host', @('executable-store-miss')),
+        @('private-edit', 'host', @('executable-store-miss')), @('std-private-edit', 'host', @('executable-cache-hit')), @('std-private-edit', 'host', @('executable-cache-hit', 'library-cache-hit', 'llvm-emit')), @('dependency-warm', 'host', @('executable-store-miss')),
         @('unchanged', 'host', @('executable-store-miss')), @('cold', 'client', $memory), @('cold', 'client', @('executable-store-hit')), @('edit', 'client', @('executable-store-miss')))
     foreach ($case in $rejected) {
         $refused = $false
