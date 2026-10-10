@@ -315,7 +315,6 @@ module HirVerification =
               FunctionApplicationsById = functionApplicationsById
               GenericParameterTypes = genericParameterTypes
               ImportedBodyIds = importedBodyIds
-              LoopDepth = 0
               ImportedFunctionsById = importedFunctionsById
               ImportedGenericBodyIds = importedGenericBodyIds
               InterfaceMethods = interfaceMethods

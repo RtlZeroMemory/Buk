@@ -304,7 +304,7 @@ module internal HirOwnershipVerification =
             borrowedNonCopyParameters: Set<LocalId>,
             changeNonCopyParameters: Set<LocalId>,
             ownershipState: HirOwnershipState,
-            usedUnsafeCalls: HashSet<HirUnsafeCallSite>,
+            expressionScope: HirExpressionScope,
             verifyingBody: HirBody option
         )
         deferred
@@ -373,7 +373,7 @@ module internal HirOwnershipVerification =
                 borrowedNonCopyParameters,
                 changeNonCopyParameters,
                 ownershipState,
-                usedUnsafeCalls,
+                expressionScope,
                 verifyingBody
             )
 
@@ -444,7 +444,7 @@ module internal HirOwnershipVerification =
             borrowedNonCopyParameters: Set<LocalId>,
             changeNonCopyParameters: Set<LocalId>,
             ownershipState: HirOwnershipState,
-            usedUnsafeCalls: HashSet<HirUnsafeCallSite>,
+            expressionScope: HirExpressionScope,
             verifyingBody: HirBody option
         )
         (deferred: Set<LocalId>)
@@ -488,7 +488,7 @@ module internal HirOwnershipVerification =
                 borrowedNonCopyParameters,
                 changeNonCopyParameters,
                 ownershipState,
-                usedUnsafeCalls,
+                expressionScope,
                 verifyingBody
             )
 
@@ -501,13 +501,9 @@ module internal HirOwnershipVerification =
             retireOwnedLocalWithFacts (borrowedOwnershipLocals, verifyingBody)
 
         let verifyCondition =
-            HirExpressionVerification.verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
+            HirExpressionVerification.verifyConditionWithFacts expressionScope
 
-        let verifyPattern =
-            HirExpressionVerification.verifyPatternWithFacts
-                context
-                (HirExpressionVerification.importedBodyWithFacts context verifyingBody)
-                (HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody)
+        let verifyPattern = expressionScope.BodyFacts.VerifyPattern
 
         let exitRequired = Set.difference required deferred
 
@@ -667,7 +663,7 @@ module internal HirOwnershipVerification =
                  borrowedNonCopyParameters,
                  changeNonCopyParameters,
                  ownershipState,
-                 usedUnsafeCalls,
+                 expressionScope,
                  verifyingBody)
                 deferred
                 required
@@ -1557,7 +1553,7 @@ module internal HirOwnershipVerification =
             borrowedNonCopyParameters: Set<LocalId>,
             changeNonCopyParameters: Set<LocalId>,
             ownershipState: HirOwnershipState,
-            usedUnsafeCalls: HashSet<HirUnsafeCallSite>,
+            expressionScope: HirExpressionScope,
             verifyingBody: HirBody option
         )
         deferred
@@ -1583,7 +1579,7 @@ module internal HirOwnershipVerification =
                 borrowedNonCopyParameters,
                 changeNonCopyParameters,
                 ownershipState,
-                usedUnsafeCalls,
+                expressionScope,
                 verifyingBody
             )
 
@@ -1631,7 +1627,7 @@ module internal HirOwnershipVerification =
             retireOwnedLocalWithFacts (borrowedOwnershipLocals, verifyingBody)
 
         let verifyCondition =
-            HirExpressionVerification.verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
+            HirExpressionVerification.verifyConditionWithFacts expressionScope
 
         let verifyOwnershipStatements =
             verifyOwnershipStatementsWithFacts (
@@ -1639,7 +1635,7 @@ module internal HirOwnershipVerification =
                 borrowedNonCopyParameters,
                 changeNonCopyParameters,
                 ownershipState,
-                usedUnsafeCalls,
+                expressionScope,
                 verifyingBody
             )
 
@@ -2336,6 +2332,9 @@ module internal HirOwnershipVerification =
 
         let usedUnsafeCalls = HashSet<HirUnsafeCallSite>()
 
+        let expressionScope =
+            HirExpressionVerification.expressionScope context usedUnsafeCalls verifyingBody
+
         let ownershipState: HirOwnershipState =
             { FailureStates = None
               CapturedRequired = Set.empty }
@@ -2376,12 +2375,12 @@ module internal HirOwnershipVerification =
                 borrowedNonCopyParameters,
                 changeNonCopyParameters,
                 ownershipState,
-                usedUnsafeCalls,
+                expressionScope,
                 verifyingBody
             )
 
         let verifyStatements =
-            HirExpressionVerification.verifyStatementsWithFacts (context, usedUnsafeCalls, verifyingBody)
+            HirExpressionVerification.verifyStatementsWithFacts expressionScope
 
 
         if

@@ -12,14 +12,14 @@ open Buk.Base
 type internal HirExpressionFacts =
     { CrossingState: CrossingState<TypeId> }
 
-// Body check inputs and invocation-local traversal state; never retained by VerifiedHir.
+// Program-wide body check inputs and invocation-local caches; never retained by VerifiedHir.
+// Per-body traversal state (the loop depth) lives in HirExpressionScope.
 // Body origin sets freeze the three distinct classifications for this normalized program.
 type internal HirBodyVerificationContext =
     { ActiveAssociatedSubstitutions: HirSubstitutionState
       AllocatorConstrainedTypes: Set<TypeId>
       CopyBoundTypes: CopyBounds<TypeId>
       TypeParameters: Set<TypeId>
-      LoopDepth: int
       ApplicationTemplates: Map<FunctionId, HirFunctionTemplate>
       Applications: Map<TypeId, HirTypeApplication>
       ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
@@ -70,6 +70,59 @@ type internal HirBodyVerificationContext =
       TypeDefinitions: Map<TypeId, HirTypeDefinition>
       UserTypes: Set<TypeId>
       ViewTypes: Set<TypeId> }
+
+// T1.9: the body-level bindings of the HIR expression verifier (HirExpressionVerification
+// expressionBodyFactsWithFacts), derived once per body.
+type internal HirExpressionBodyFacts =
+    { ImportedBody: bool
+      LocalGenericBody: bool
+      OpaqueReceiverMode: TypeId -> OpaqueReceiverMode
+      OpaqueAccessAllowed: TypeId -> bool
+      ImportedOpaqueOperationAllowed: TypeId -> FieldId -> OpaqueReceiverMode -> BoundaryAccessKind -> bool
+      OpaqueFieldAccessAllowed: TypeId -> FieldId -> OpaqueReceiverMode -> BoundaryAccessKind -> bool
+      SealedExternal: TypeId -> bool
+      TagOnly: TypeId -> bool
+      FlagsType: TypeId -> bool
+      BodyExitSafe: bool -> bool -> Set<FunctionId> -> FunctionId -> bool
+      BodyNonBlocking: Set<FunctionId> -> FunctionId -> bool
+      CapturedFailure: HirExpression -> TypeId option
+      InfallibleBody: Set<FunctionId> -> FunctionId -> bool
+      DispositionCopy: TypeId -> bool
+      ObligationClassTakeCapture: HirExpression -> bool
+      DrainBodySafe: Set<FunctionId> -> FunctionId -> bool
+      EffectBodySafe: bool -> Set<FunctionId> -> FunctionId -> bool
+      FunctionEffectFacts: FunctionId -> EffectFacts
+      HasConcurrencySignature:
+          FunctionId -> ConcurrencyPrimitive -> PassingMode list -> TypeId list -> TypeId -> TypeId option -> bool
+      IsAllocatorImplementation: Set<TypeId> -> TypeId -> bool
+      IsBox: TypeId -> bool
+      BoxJoinAdmitted: HirExpression -> HirExpression list -> bool
+      SelectExactConformance: TypeId -> InterfaceId -> TypeId list -> (HirConformance * Map<TypeId, TypeId>) option
+      ValidDischargeTarget: TypeId -> InterfaceId -> TypeId -> FunctionId -> bool
+      Sendable: Set<TypeId> -> TypeId -> bool
+      SubstituteType: Map<TypeId, TypeId> -> TypeId -> TypeId
+      ValidConversion: TypeId -> TypeId -> HirFailureConversion -> bool
+      ValidOptionApplication: TypeId -> TypeId -> bool
+      ValidResultApplication: TypeId -> bool
+      ValidSourceConversion: TypeId -> HirFailureConversion -> bool
+      ValidType: TypeId -> bool
+      ValidUnsafeCall: bool -> HirUnsafeCallTarget -> HirExpression -> bool
+      ValidUnsafeEvidence: HirExpression -> UnsafeReconstructionEvidence -> bool
+      DeclaredFailureMatches: TypeId option -> TypeId option -> bool
+      VerifyPattern: TypeId -> Map<LocalId, TypeId * bool> -> HirPattern -> Result<Map<LocalId, TypeId * bool>, string>
+      SingleFieldOwner: HirExpression -> bool
+      TakeProjectionAllowed: HirExpression -> Result<unit, string>
+      CallableSlotAdmits: TypeId -> TypeId -> bool
+      CallableTypeSatisfies: TypeId -> TypeId -> bool
+      ClosedThunkFields: (FieldId * HirExpression) list -> bool }
+
+// One body's expression verification scope: the program context, the body, the loop depth
+// of the enclosing statement sequence and the body's derived facts.
+type internal HirExpressionScope =
+    { BodyContext: HirBodyVerificationContext
+      VerifyingBody: HirBody option
+      LoopDepth: int
+      BodyFacts: HirExpressionBodyFacts }
 
 module internal HirExpressionVerification =
     open HirFacts
@@ -825,11 +878,12 @@ module internal HirExpressionVerification =
 
         HirCallContracts.cleanupActionSafe infallible effectSafe exitSafe functionId
 
-    let rec verifyExpressionWithFacts
-        (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
-        (locals: Map<LocalId, TypeId * bool>)
-        (expression: HirExpression)
-        =
+    // T1.9: every binding of the expression verifier that depends only on the body (the
+    // program context, the verifying body and its one set of used unsafe calls), derived once
+    // per body instead of once per expression node. Bindings that read an expression's locals
+    // (mutablePlace, verifyObserved, verifyPassed) or the loop depth stay per expression.
+    let private expressionBodyFactsWithFacts
+        (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option) : HirExpressionBodyFacts =
         let associatedSlots = context.AssociatedSlots
         let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
         let allocatorConstrainedTypes = context.AllocatorConstrainedTypes
@@ -839,29 +893,21 @@ module internal HirExpressionVerification =
         let bodiesById = context.BodiesById
         let bodyExitSafeCache = context.BodyExitSafeCache
         let bodyNonBlockingCache = context.BodyNonBlockingCache
-        let bodyRoles = context.BodyRoles
         let boundaryApplicationTemplates = context.BoundaryApplicationTemplates
         let builtins = context.Builtins
-        let callExecutions = context.CallExecutions
-        let callRuntimeHostEntries = context.CallRuntimeHostEntries
         let callSignatures = context.CallSignatures
-        let callUnsafeObligations = context.CallUnsafeObligations
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
-        let cases = context.Cases
         let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
         let constructors = context.Constructors
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
         let effectBodySafeCache = context.EffectBodySafeCache
-        let erasedByType = context.ErasedByType
         let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let fixedArraysByKey = context.FixedArraysByKey
         let functionApplicationsById = context.FunctionApplicationsById
         let importedFunctionsById = context.ImportedFunctionsById
         let interfaceMethods = context.InterfaceMethods
-        let opaqueByType = context.OpaqueByType
-        let primitiveRows = context.PrimitiveRows
         let program = context.Program
         let templates = context.Templates
         let tupleTypesById = context.TupleTypesById
@@ -1017,7 +1063,6 @@ module internal HirExpressionVerification =
                 typeDefinitions
             )
 
-        let callableExecutionSatisfies = HirCallContracts.callableExecutionSatisfies
         let capturedFailure = capturedFailureWithFacts (context)
 
         let infallibleBody =
@@ -1220,7 +1265,6 @@ module internal HirExpressionVerification =
         let validOptionApplication =
             HirTypes.validOptionApplicationWithFacts (applications, program, typeDefinitions)
 
-        let validOrigin = HirCallContracts.validOrigin
 
         let validResultApplication =
             HirTypes.validResultApplicationWithFacts (applications, program, templates)
@@ -1239,21 +1283,7 @@ module internal HirExpressionVerification =
             declared = actual
             || (actual.IsNone && declared |> Option.exists (isNeverType context))
 
-        let verifyCondition =
-            verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
-
-        let verifyExpression =
-            verifyExpressionWithFacts (context, usedUnsafeCalls, verifyingBody)
-
         let verifyPattern = verifyPatternWithFacts context importedBody importedGenericBody
-
-        let rec placeRoot (candidate: HirExpression) =
-            match candidate.Kind with
-            | HirLocal local -> Some local
-            | HirField(receiver, _)
-            | HirBinary(receiver, HirFixedArrayIndex, _)
-            | HirUnary(HirViewRead, receiver) -> placeRoot receiver
-            | _ -> None
 
         let singleFieldOwner (candidate: HirExpression) =
             match candidate.Kind with
@@ -1267,28 +1297,6 @@ module internal HirExpressionVerification =
                         |> List.filter (fun candidate -> candidate.FieldId <> field)
                         |> List.forall (fun candidate -> dispositionCopy candidate.Type)))
             | _ -> false
-
-        let rec mutablePlace (candidate: HirExpression) =
-            match candidate.Kind with
-            | HirField(receiver, _) ->
-                match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
-                | Some(HirMutView _) -> true
-                | Some(HirView _) -> false
-                | _ -> mutablePlace receiver
-            | HirUnary(HirViewRead, operand) ->
-                Map.tryFind operand.Type typeDefinitions
-                |> Option.exists (fun definition -> definition.Kind = HirMutView candidate.Type)
-            | HirUnary((HirFixedArrayAsMutableSpan | HirListAsMutableSpan | HirSmallListAsMutableSpan), operand) ->
-                mutablePlace operand
-            | _ ->
-                placeRoot candidate
-                |> Option.exists (fun local -> Map.tryFind local locals |> Option.exists snd)
-
-        let mutablePlaceOrScopedCallable candidate =
-            mutablePlace candidate
-            || (match candidate.Kind, Map.tryFind candidate.Type typeDefinitions with
-                | (HirClosedThunk _ | HirFunctionAddress _), Some { Kind = HirCallable contract } -> contract.Scoped
-                | _ -> false)
 
         let rec takeProjectionAllowed (candidate: HirExpression) =
             match candidate.Kind with
@@ -1317,20 +1325,6 @@ module internal HirExpressionVerification =
                 | _ -> takeProjectionAllowed receiver
             | _ -> Ok()
 
-        // A storage owner behind a View (a shared view, or the MutView of a BA10 exclusive
-        // field alias) is used in place: its read-only queries and span constructions, and
-        // (through a MutView, which mutablePlace requires) its mutations, take the owner the
-        // view refers to as their receiver, as a Look or Change argument does. No owner
-        // value is read out of the view.
-        let verifyObserved (observed: HirExpression) =
-            match observed.Kind with
-            | HirUnary(HirViewRead, view) ->
-                match Map.tryFind view.Type typeDefinitions with
-                | Some { Kind = HirView payload }
-                | Some { Kind = HirMutView payload } when payload = observed.Type -> verifyExpression locals view
-                | _ -> verifyExpression locals observed
-            | _ -> verifyExpression locals observed
-
         let callableSlotAdmits requiredType actualType =
             match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
             | Some { Kind = HirCallable required }, Some { Kind = HirCallable actual } ->
@@ -1345,32 +1339,6 @@ module internal HirExpressionVerification =
                     required
                     actual
             | _ -> true
-
-        let verifyPassed mode expectedType (passed: HirExpression) =
-            let checkedSlot slot =
-                if slot |> Option.exists (callableSlotAdmits expectedType >> not) then
-                    Error "HIR010 invalid callable Change slot refinement"
-                else
-                    verifyExpression locals passed
-
-            match mode, passed.Kind with
-            | Take, _ ->
-                takeProjectionAllowed passed
-                |> Result.bind (fun () -> verifyExpression locals passed)
-            | Change, HirLocal local -> checkedSlot (Map.tryFind local locals |> Option.map fst)
-            | Change, HirField(_, field) -> checkedSlot (Map.tryFind field fields |> Option.map snd)
-            | Change, HirUnary(HirViewRead, operand) ->
-                match Map.tryFind operand.Type typeDefinitions with
-                | Some { Kind = HirMutView payload } when not (callableSlotAdmits expectedType payload) ->
-                    Error "HIR010 invalid callable Change slot refinement"
-                | Some { Kind = HirMutView payload } when payload = expectedType -> verifyExpression locals operand
-                | _ -> verifyExpression locals passed
-            | Look, HirUnary(HirViewRead, operand) ->
-                match Map.tryFind operand.Type typeDefinitions with
-                | Some { Kind = HirView payload }
-                | Some { Kind = HirMutView payload } when payload = expectedType -> verifyExpression locals operand
-                | _ -> verifyExpression locals passed
-            | _ -> verifyExpression locals passed
 
         let borrowClassifier =
             HirTypeDefinition.borrowClassifier builtins.StringView context.TypeParameters typeDefinitions fixedArrays
@@ -1415,6 +1383,200 @@ module internal HirExpressionVerification =
                                                                                                                     capture) ->
                                                                                                                    field,
                                                                                                                    capture.Type))))
+
+        { ImportedBody = importedBody
+          LocalGenericBody = localGenericBody
+          OpaqueReceiverMode = opaqueReceiverMode
+          OpaqueAccessAllowed = opaqueAccessAllowed
+          ImportedOpaqueOperationAllowed = importedOpaqueOperationAllowed
+          OpaqueFieldAccessAllowed = opaqueFieldAccessAllowed
+          SealedExternal = sealedExternal
+          TagOnly = tagOnly
+          FlagsType = flagsType
+          BodyExitSafe = bodyExitSafe
+          BodyNonBlocking = bodyNonBlocking
+          CapturedFailure = capturedFailure
+          InfallibleBody = infallibleBody
+          DispositionCopy = dispositionCopy
+          ObligationClassTakeCapture = obligationClassTakeCapture
+          DrainBodySafe = drainBodySafe
+          EffectBodySafe = effectBodySafe
+          FunctionEffectFacts = functionEffectFacts
+          HasConcurrencySignature = hasConcurrencySignature
+          IsAllocatorImplementation = isAllocatorImplementation
+          IsBox = isBox
+          BoxJoinAdmitted = boxJoinAdmitted
+          SelectExactConformance = selectExactConformance
+          ValidDischargeTarget = validDischargeTarget
+          Sendable = sendable
+          SubstituteType = substitute
+          ValidConversion = validConversion
+          ValidOptionApplication = validOptionApplication
+          ValidResultApplication = validResultApplication
+          ValidSourceConversion = validSourceConversion
+          ValidType = validType
+          ValidUnsafeCall = validUnsafeCall
+          ValidUnsafeEvidence = validUnsafeEvidence
+          DeclaredFailureMatches = declaredFailureMatches
+          VerifyPattern = verifyPattern
+          SingleFieldOwner = singleFieldOwner
+          TakeProjectionAllowed = takeProjectionAllowed
+          CallableSlotAdmits = callableSlotAdmits
+          CallableTypeSatisfies = callableTypeSatisfies
+          ClosedThunkFields = closedThunkFields }
+
+    /// The expression verification scope of one body, built once per body. `usedUnsafeCalls`
+    /// collects the unsafe call sites the body's expressions use.
+    let expressionScope context usedUnsafeCalls verifyingBody : HirExpressionScope =
+        { BodyContext = context
+          VerifyingBody = verifyingBody
+          LoopDepth = 0
+          BodyFacts = expressionBodyFactsWithFacts (context, usedUnsafeCalls, verifyingBody) }
+
+    let rec verifyExpressionWithFacts
+        (expressionScope: HirExpressionScope)
+        (locals: Map<LocalId, TypeId * bool>)
+        (expression: HirExpression)
+        =
+        let context = expressionScope.BodyContext
+        let verifyingBody = expressionScope.VerifyingBody
+        let facts = expressionScope.BodyFacts
+        let applications = context.Applications
+        let applicationsByKey = context.ApplicationsByKey
+        let bodyRoles = context.BodyRoles
+        let builtins = context.Builtins
+        let callExecutions = context.CallExecutions
+        let callRuntimeHostEntries = context.CallRuntimeHostEntries
+        let callSignatures = context.CallSignatures
+        let callUnsafeObligations = context.CallUnsafeObligations
+        let cases = context.Cases
+        let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
+        let erasedByType = context.ErasedByType
+        let fields = context.Fields
+        let fixedArrays = context.FixedArrays
+        let functionApplicationsById = context.FunctionApplicationsById
+        let interfaceMethods = context.InterfaceMethods
+        let opaqueByType = context.OpaqueByType
+        let primitiveRows = context.PrimitiveRows
+        let program = context.Program
+        let typeDefinitions = context.TypeDefinitions
+
+        let importedBody = facts.ImportedBody
+        let localGenericBody = facts.LocalGenericBody
+        let opaqueReceiverMode = facts.OpaqueReceiverMode
+        let opaqueAccessAllowed = facts.OpaqueAccessAllowed
+        let importedOpaqueOperationAllowed = facts.ImportedOpaqueOperationAllowed
+        let opaqueFieldAccessAllowed = facts.OpaqueFieldAccessAllowed
+        let sealedExternal = facts.SealedExternal
+        let tagOnly = facts.TagOnly
+        let flagsType = facts.FlagsType
+        let bodyExitSafe = facts.BodyExitSafe
+        let bodyNonBlocking = facts.BodyNonBlocking
+        let capturedFailure = facts.CapturedFailure
+        let infallibleBody = facts.InfallibleBody
+        let dispositionCopy = facts.DispositionCopy
+        let obligationClassTakeCapture = facts.ObligationClassTakeCapture
+        let drainBodySafe = facts.DrainBodySafe
+        let effectBodySafe = facts.EffectBodySafe
+        let functionEffectFacts = facts.FunctionEffectFacts
+        let hasConcurrencySignature = facts.HasConcurrencySignature
+        let isAllocatorImplementation = facts.IsAllocatorImplementation
+        let isBox = facts.IsBox
+        let boxJoinAdmitted = facts.BoxJoinAdmitted
+        let selectExactConformance = facts.SelectExactConformance
+        let validDischargeTarget = facts.ValidDischargeTarget
+        let sendable = facts.Sendable
+        let substitute = facts.SubstituteType
+        let validConversion = facts.ValidConversion
+        let validOptionApplication = facts.ValidOptionApplication
+        let validResultApplication = facts.ValidResultApplication
+        let validSourceConversion = facts.ValidSourceConversion
+        let validType = facts.ValidType
+        let validUnsafeCall = facts.ValidUnsafeCall
+        let validUnsafeEvidence = facts.ValidUnsafeEvidence
+        let declaredFailureMatches = facts.DeclaredFailureMatches
+        let verifyPattern = facts.VerifyPattern
+        let singleFieldOwner = facts.SingleFieldOwner
+        let takeProjectionAllowed = facts.TakeProjectionAllowed
+        let callableSlotAdmits = facts.CallableSlotAdmits
+        let callableTypeSatisfies = facts.CallableTypeSatisfies
+        let closedThunkFields = facts.ClosedThunkFields
+        let callableExecutionSatisfies = HirCallContracts.callableExecutionSatisfies
+        let validOrigin = HirCallContracts.validOrigin
+
+        let verifyCondition = verifyConditionWithFacts expressionScope
+
+        let verifyExpression = verifyExpressionWithFacts expressionScope
+
+        let rec placeRoot (candidate: HirExpression) =
+            match candidate.Kind with
+            | HirLocal local -> Some local
+            | HirField(receiver, _)
+            | HirBinary(receiver, HirFixedArrayIndex, _)
+            | HirUnary(HirViewRead, receiver) -> placeRoot receiver
+            | _ -> None
+
+        let rec mutablePlace (candidate: HirExpression) =
+            match candidate.Kind with
+            | HirField(receiver, _) ->
+                match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
+                | Some(HirMutView _) -> true
+                | Some(HirView _) -> false
+                | _ -> mutablePlace receiver
+            | HirUnary(HirViewRead, operand) ->
+                Map.tryFind operand.Type typeDefinitions
+                |> Option.exists (fun definition -> definition.Kind = HirMutView candidate.Type)
+            | HirUnary((HirFixedArrayAsMutableSpan | HirListAsMutableSpan | HirSmallListAsMutableSpan), operand) ->
+                mutablePlace operand
+            | _ ->
+                placeRoot candidate
+                |> Option.exists (fun local -> Map.tryFind local locals |> Option.exists snd)
+
+        let mutablePlaceOrScopedCallable candidate =
+            mutablePlace candidate
+            || (match candidate.Kind, Map.tryFind candidate.Type typeDefinitions with
+                | (HirClosedThunk _ | HirFunctionAddress _), Some { Kind = HirCallable contract } -> contract.Scoped
+                | _ -> false)
+
+        // A storage owner behind a View (a shared view, or the MutView of a BA10 exclusive
+        // field alias) is used in place: its read-only queries and span constructions, and
+        // (through a MutView, which mutablePlace requires) its mutations, take the owner the
+        // view refers to as their receiver, as a Look or Change argument does. No owner
+        // value is read out of the view.
+        let verifyObserved (observed: HirExpression) =
+            match observed.Kind with
+            | HirUnary(HirViewRead, view) ->
+                match Map.tryFind view.Type typeDefinitions with
+                | Some { Kind = HirView payload }
+                | Some { Kind = HirMutView payload } when payload = observed.Type -> verifyExpression locals view
+                | _ -> verifyExpression locals observed
+            | _ -> verifyExpression locals observed
+
+        let verifyPassed mode expectedType (passed: HirExpression) =
+            let checkedSlot slot =
+                if slot |> Option.exists (callableSlotAdmits expectedType >> not) then
+                    Error "HIR010 invalid callable Change slot refinement"
+                else
+                    verifyExpression locals passed
+
+            match mode, passed.Kind with
+            | Take, _ ->
+                takeProjectionAllowed passed
+                |> Result.bind (fun () -> verifyExpression locals passed)
+            | Change, HirLocal local -> checkedSlot (Map.tryFind local locals |> Option.map fst)
+            | Change, HirField(_, field) -> checkedSlot (Map.tryFind field fields |> Option.map snd)
+            | Change, HirUnary(HirViewRead, operand) ->
+                match Map.tryFind operand.Type typeDefinitions with
+                | Some { Kind = HirMutView payload } when not (callableSlotAdmits expectedType payload) ->
+                    Error "HIR010 invalid callable Change slot refinement"
+                | Some { Kind = HirMutView payload } when payload = expectedType -> verifyExpression locals operand
+                | _ -> verifyExpression locals passed
+            | Look, HirUnary(HirViewRead, operand) ->
+                match Map.tryFind operand.Type typeDefinitions with
+                | Some { Kind = HirView payload }
+                | Some { Kind = HirMutView payload } when payload = expectedType -> verifyExpression locals operand
+                | _ -> verifyExpression locals passed
+            | _ -> verifyExpression locals passed
 
         if not (validType expression.Type) then
             Error "HIR001 invalid or unsupported type identity"
@@ -3307,11 +3469,11 @@ module internal HirExpressionVerification =
                 | None -> Error "HIR004 value block requires an enclosing body"
                 | Some body ->
                     verifyStatementsWithFacts
-                        (context, usedUnsafeCalls, verifyingBody)
+                        expressionScope
                         body.ResultType
                         body.FailureType
                         locals
-                        context.LoopDepth
+                        expressionScope.LoopDepth
                         statements
                     |> Result.bind (fun inner ->
                         if
@@ -3796,19 +3958,13 @@ module internal HirExpressionVerification =
         | None -> Set.empty
         | Some body -> (context.BorrowedLocals body).Ownership
 
-    and verifyConditionWithFacts
-        (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
-        locals
-        (condition: HirExpression)
-        =
+    and verifyConditionWithFacts (expressionScope: HirExpressionScope) locals (condition: HirExpression) =
+        let context = expressionScope.BodyContext
+        let verifyingBody = expressionScope.VerifyingBody
+        let facts = expressionScope.BodyFacts
         let builtins = context.Builtins
-        let typeDefinitions = context.TypeDefinitions
-        let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
-
-        let dispositionCopy typeId =
-            HirTypes.dispositionCopyUnderWithFacts
-                (context.Builtins, context.FixedArrays, context.TypeDefinitions, context.CopyBoundTypes)
-                typeId
+        let isBox = facts.IsBox
+        let dispositionCopy = facts.DispositionCopy
 
         let isBorrowedType typeId =
             match Map.tryFind typeId context.TypeDefinitions |> Option.map _.Kind with
@@ -3816,17 +3972,9 @@ module internal HirExpressionVerification =
             | Some(HirMutView _) -> true
             | _ -> not (dispositionCopy typeId)
 
-        let verifyCondition =
-            verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
-
-        let verifyExpression =
-            verifyExpressionWithFacts (context, usedUnsafeCalls, verifyingBody)
-
-        let verifyPattern =
-            verifyPatternWithFacts
-                context
-                (importedBodyWithFacts context verifyingBody)
-                (importedGenericBodyWithFacts context verifyingBody)
+        let verifyCondition = verifyConditionWithFacts expressionScope
+        let verifyExpression = verifyExpressionWithFacts expressionScope
+        let verifyPattern = facts.VerifyPattern
 
         let rec subjectRoot (candidate: HirExpression) =
             match candidate with
@@ -3871,13 +4019,15 @@ module internal HirExpressionVerification =
 
 
     and verifyStatementsWithFacts
-        (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
+        (expressionScope: HirExpressionScope)
         (resultType: TypeId)
         (failureType: TypeId option)
         (locals: Map<LocalId, TypeId * bool>)
         (loopDepth: int)
         (statements: HirStatement list)
         =
+        let context = expressionScope.BodyContext
+        let verifyingBody = expressionScope.VerifyingBody
         let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
         let applicationTemplates = context.ApplicationTemplates
         let applications = context.Applications
@@ -3944,14 +4094,13 @@ module internal HirExpressionVerification =
 
         let sequenceDiverges = sequenceDivergesWithFacts isNeverType
 
-        let verifyCondition =
-            verifyConditionWithFacts ({ context with LoopDepth = loopDepth }, usedUnsafeCalls, verifyingBody)
+        let nestedScope =
+            { expressionScope with
+                LoopDepth = loopDepth }
 
-        let verifyExpression =
-            verifyExpressionWithFacts ({ context with LoopDepth = loopDepth }, usedUnsafeCalls, verifyingBody)
-
-        let verifyStatements =
-            verifyStatementsWithFacts ({ context with LoopDepth = loopDepth }, usedUnsafeCalls, verifyingBody)
+        let verifyCondition = verifyConditionWithFacts nestedScope
+        let verifyExpression = verifyExpressionWithFacts nestedScope
+        let verifyStatements = verifyStatementsWithFacts nestedScope
 
         let rec containsLocalIn (locals: Map<LocalId, TypeId * bool>) (expression: HirExpression) =
             let any values =
