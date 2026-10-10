@@ -163,7 +163,7 @@ the names come from the same directory. Run 4 measured the fixed path.
 | A.1 | Byte parity: `t1-*`, `int-*`, `t2-1` | done | NativeOutputParityTests and ImportFactsTests in TRX b4bc221e (354/354) and, after the replay fix, TRX 73763707 (455/455, adds SemanticExplanationTests) | |
 | A.2 | Corpus test-seconds fall ≥ 800 | measured-short | parent 2,492 vs task 2,582 (noise); removed work about 60 test-s (instrumented) | remaining owners: the T2.1b attribution and the per-root rows above (PERF-IDENTITY-001) |
 | A.3 | mirWork unchanged | done | 6,983,797 at the parent and at the task | |
-| A.4 | Focused READY selections and `check` | open | | |
+| A.4 | Focused READY selections and `check` | done | at a7a49039: focused TRX 73763707 455/455 (ImportAdmission, Projection*, LibraryCompilationMemo, LibraryArtifactCache, NativeOutputParity, InterfaceRequest, CapsuleDispatch, SemanticExplanation, ImportFacts); corpus 4,745/4,745 TRX 3ffaa0b6 (2,627 test-s, `.buk/perf/corpus-final.json`, noise as in A.2); `check` PASS | |
 | K.1 | KILL: a consumer result depending on per-consumer state inside a shared fact | done (no KILL) | triple and cohort are key fields; observations replayed exactly (row 1.6) | |
 | D.1 | Documentation | done | e12ec401: `compiler/incremental-compilation.md` paragraph; `status/compiler-architecture.json` file entry and lifetime sentence | |
 
