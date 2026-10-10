@@ -223,13 +223,18 @@ consumer's own observation set, so a consumer observes exactly what it would
 have computed. The target admission check, authority, grants, the merge of the
 root's dependency overlays, catalog rehydration and preparation, declaration
 preparation, the generic inventory and the wire receipt stay per compile, in
-their existing order. The products and import-facts tables are separate
+their existing order. The products, import-facts and selection-index tables are separate
 instances of one single-flight LRU (`SingleFlightLru`) under the memo's entry
 limit: concurrent requests for one key compute once, only successes are
 published, and failures, exceptions and cancelled waits retain nothing.
 Capacity zero and diagnostic verification disable the role; a bundle verified
 outside admission has no admission identity and computes per compile.
-`bukc measure native` reports `import-facts-hit`, `-miss` and `-wait` spans.
+The role also retains each admission's selection indexes (templates, opaque
+representations, represented declarations, applications by key and template,
+members and cleanups by owner, fixed arrays), keyed by admission identity and
+compiler build, which every closure round of every consumer reads instead of
+rebuilding them. `bukc measure native` reports `import-facts-hit`, `-miss` and
+`-wait` and `import-index-hit`, `-miss` and `-wait` spans.
 
 The persistent package store (COMPILER-CACHE-001, decisions OD4 and PC1–PC5,
 extended by CP1) is implemented by the same `LibraryArtifactStore` owner.
