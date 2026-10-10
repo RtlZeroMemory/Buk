@@ -324,6 +324,16 @@ void Start(void) {
 
 open ClientFixture
 
+// The HostLaunch recorder is a freestanding Win32 helper. Elsewhere the fact is reported as
+// skipped, never as a vacuous pass (the WindowsOnlyTheory convention of TestHelpers).
+type WindowsHostLaunchFactAttribute() as this =
+    inherit FactAttribute()
+
+    do
+        if not (OperatingSystem.IsWindows()) then
+            this.Skip <-
+                "Windows-only scenario: the recorder is a Win32 helper; the Linux setsid start runs in the integration's Linux lane"
+
 [<Trait("Slice", "client"); Trait("Category", "CompilerClient")>]
 type CompilerClientTests() =
 
@@ -663,9 +673,9 @@ type CompilerClientTests() =
     // (it sleeps 4 s as `host`, exits 7 otherwise). The host must run in the image directory
     // with server GC and no standard handles, and the client's output must end while the host
     // still runs (no inherited pipe). The Linux start runs with the integration's Linux lane.
-    [<Fact>]
+    [<WindowsHostLaunchFact; Trait("Category", "Native")>]
     member _.``HostLaunch starts the host detached in the image directory with server GC``() =
-        if OperatingSystem.IsWindows() then
+        do
             let directory, client = clientBeside (shell ())
             File.Delete(PipeIdentity.hostExecutable directory)
 

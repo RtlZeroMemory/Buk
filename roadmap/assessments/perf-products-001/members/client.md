@@ -259,6 +259,8 @@ Report `F:/Buk-worktrees/perf-products-001/.buk/reviews/perf-products-001/client
 | V.10 | F10 (P3): user store in CompilerClientTests | done | the compiler runs of `BUK_HOST=0 passes exit codes ...` use private `BUK_CACHE_DIR`/`BUK_CACHE_KEY_DIR`; the parity theory already did | |
 | V.11 | F11 (P3): comment placement | done | `standingPlace` sits above the FR1 B1 comment of `valueViews` | |
 | V.12 | Reruns | done | Slice=client 16/16, TRX `5c2163ea` (`8529c655`); `harness-test -WithCompiler` all PASS; BorrowMatrixToolTests, CapsuleDispatchTests, CompilerCliTests, LibraryArtifactCacheTests, NativeExecutionTests, NumericPolicyTests, OptimizationTests, FactProducerGateTests and the client: 461/461, TRX `6894da2a`; `check` at the fix commit (IMPLEMENTED event) | |
+| V.13 | Round 2 (report `client-r2.md`, clear) N1: the HostLaunch test passed vacuously on Linux | done | `WindowsHostLaunchFact` reports it skipped off Windows (the `WindowsOnlyTheory` convention); `Trait("Category", "Native")` added (it needs clang, llvm-dlltool, lld-link): Slice=client 16/16, TRX `c061b04e` | the Linux setsid start runs in the integration's Linux lane |
+| V.14 | Round 2 N2: a setsid without `--wait` would disable the host route | implemented-unverified | `HostLaunch.startUnix`: a setsid that exits within 100 ms with any code but 2 (pipe already served) is replaced by a direct host start; header notes it | Linux lane at integration |
 
 ## READY evidence
 
