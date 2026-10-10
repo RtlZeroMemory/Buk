@@ -27,7 +27,7 @@ open System.Threading.Tasks
 open Buk.Client
 open Xunit
 
-module private ClientFixture =
+module internal ClientFixture =
     /// A `.bki` archive without its signing fields. Every compiler process signs with its own
     /// ephemeral key, which changes only the manifest's `authority` and `signature` lines (and
     /// with them the manifest's index hash), so route parity compares the other manifest lines

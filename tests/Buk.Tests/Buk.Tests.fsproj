@@ -150,5 +150,6 @@
     <Compile Include="BorrowMatrixArtifact.fs" />
     <Compile Include="BorrowMatrixToolTests.fs" />
     <Compile Include="CompilerClientTests.fs" />
+    <Compile Include="ClientHostEndToEndTests.fs" />
   </ItemGroup>
 </Project>

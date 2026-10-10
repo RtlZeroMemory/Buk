@@ -10,6 +10,7 @@
 // Artifact roots live under .buk/test-artifacts; the first root of a process prunes
 // roots older than the retention window, and withArtifactRoot deletes a root whose
 // lifetime ends with its body, so repeated runs do not accumulate native outputs.
+// Every spawned compiler inherits a private store of the test run (ruling R36).
 namespace Buk.Tests
 
 open System
@@ -262,33 +263,6 @@ module internal Helpers =
             else
                 repositoryRoot parent.FullName
 
-    /// The harness selects an exact ReadyToRun image for CLI subprocesses. Direct
-    /// in-process test hosts retain their own IL build and can select its apphost.
-    let compilerPath () =
-        match Environment.GetEnvironmentVariable "BUK_COMPILER_PATH" with
-        | value when not (String.IsNullOrWhiteSpace value) ->
-            if not (Path.IsPathRooted value) || not (File.Exists value) then
-                invalidOp "BUK_COMPILER_PATH must name the harness's existing compiler image"
-
-            value
-        | _ ->
-            Path.Combine(
-                repositoryRoot AppContext.BaseDirectory,
-                "src",
-                "Buk.Compiler",
-                "bin",
-                "Release",
-                "net10.0",
-                (if OperatingSystem.IsWindows() then
-                     "win-x64"
-                 else
-                     "linux-x64"),
-                (if OperatingSystem.IsWindows() then
-                     "bukc-host.exe"
-                 else
-                     "bukc-host")
-            )
-
     // Best-effort recursive deletion for test-owned trees. A reparse point (symlink or
     // junction) is removed as a link and never entered, so deletion cannot escape the
     // tree. Locked or vanished entries are left for a later prune: artifact cleanup must
@@ -395,6 +369,51 @@ module internal Helpers =
             tryDeleteTree (DirectoryInfo root)
 
         result
+
+    // Ruling R36: every compiler a test spawns runs with a private persistent store and key
+    // directory, so tests never publish into or evict from the user's store. Before the first
+    // compiler path is handed out, the test process sets BUK_CACHE_DIR and BUK_CACHE_KEY_DIR to
+    // one fresh artifact root of this run, which every child inherits unless the test names its
+    // own; the root is removed when the process exits (kept with BUK_KEEP_TEST_ARTIFACTS=1).
+    // In-process builds are unaffected: their requests (BuildRequest.ofProcess) use no store.
+    let private privateCompilerStore =
+        lazy
+            let root = testArtifactRoot "compiler-store"
+            Environment.SetEnvironmentVariable("BUK_CACHE_DIR", Path.Combine(root, "cache"))
+            Environment.SetEnvironmentVariable("BUK_CACHE_KEY_DIR", Path.Combine(root, "keys"))
+
+            AppDomain.CurrentDomain.ProcessExit.Add(fun _ ->
+                if Environment.GetEnvironmentVariable "BUK_KEEP_TEST_ARTIFACTS" <> "1" then
+                    tryDeleteTree (DirectoryInfo root))
+
+    /// The harness selects an exact ReadyToRun image for CLI subprocesses. Direct
+    /// in-process test hosts retain their own IL build and can select its apphost.
+    let compilerPath () =
+        privateCompilerStore.Force()
+
+        match Environment.GetEnvironmentVariable "BUK_COMPILER_PATH" with
+        | value when not (String.IsNullOrWhiteSpace value) ->
+            if not (Path.IsPathRooted value) || not (File.Exists value) then
+                invalidOp "BUK_COMPILER_PATH must name the harness's existing compiler image"
+
+            value
+        | _ ->
+            Path.Combine(
+                repositoryRoot AppContext.BaseDirectory,
+                "src",
+                "Buk.Compiler",
+                "bin",
+                "Release",
+                "net10.0",
+                (if OperatingSystem.IsWindows() then
+                     "win-x64"
+                 else
+                     "linux-x64"),
+                (if OperatingSystem.IsWindows() then
+                     "bukc-host.exe"
+                 else
+                     "bukc-host")
+            )
 
     /// The source files of a package root (every .buk under src), in ordinal path order.
     let packageSourceFiles (packageRoot: string) =
