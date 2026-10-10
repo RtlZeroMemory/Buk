@@ -16,6 +16,7 @@ lives in the [member matrices](members/).
 | 1 | FRONT (T1.7, T1.9, T1.10(a)(c)) | `af7db346` (tree `46a463f0`) | `4cf46a02` | none (first merge onto the base; merge tree equals the cleared tree `46a463f0`) | see [FRONT merge](#1-front) |
 | 2 | BORROW (T1.8(a)-(e), T1.10a-BORROW, T1.10c-BORROW, R28 fixes) | `1cd7f8d9` (tree `23d07d52`) | `f15488b8` | none (no file shared with FRONT) | see [BORROW merge](#2-borrow) |
 | 3 | MIRA (T1.2, T1.3, T1.5, T1.10c-MIRA-flow, T1.10c-MIRA-instantiate, r1 fixes) | `c0cde872` (tree `6562d3a4`) | `91759cfb` | none textual; one semantic (FRONT T1.7 x base FB4 test pin; fixed in `e3e42934`, R30) | see [MIRA merge](#3-mira) |
+| 4 | NATIVE (T1.10(b) RA1, T1.11, T1.12 LK1/LK1a, T1.13, r1 fixes) | `d7df5442` (tree `7ca87068`) | `7492cb57` | none textual; golden composition (RA1 x FB4-OBJ) and one payload hash, `5e25ca70`; LK1a wording `de135d86` | see [NATIVE merge](#4-native) |
 
 ## 1. FRONT
 
@@ -198,3 +199,44 @@ merge (coordinator, R32).
   final tree (after MIRB); at FRONT+BORROW+MIRA it takes 23.0 s. Longer chains
   stay covered by BORROW's 100,000-local chain/ring unit regressions and
   FRONT's HIR/MIR command-stack tests, and by the gate's pathology workload.
+
+## 4. NATIVE
+
+- Merge `7492cb57` = `b671647d` + `d7df5442`; textual conflicts: none
+  (`decision-log.md` LK1/LK1a/RA1 rows beside FB4-OBJ; affinity and fsproj
+  rows of all members kept).
+- Build: full Release rebuild, exit 0 (101 s); `grants`: PASS.
+- Golden composition (the two decided object deltas meet here). Before
+  composition, 3 of 28 parity rows failed, exactly where they had to:
+  - NATIVE's chain (`t1-11`, `t1-10b`) on the two corpus cases that load
+    `Buk.Std.Memory`: `Buk.Std.Memory.obj` became T1.7's accepted hash
+    `7ab5b103` (its `#parent` `745f5bc3` = the chain's value), and the two
+    executables linking it changed;
+  - FRONT's `t1-7` all-Std test: `Buk.Std.Kernel.obj`, `Buk.Std.Sys.Console.obj`
+    and `Buk.Std.Sys.Files.obj` became exactly the RA1 hashes `t1-10b` gives
+    the same objects with the same `t1-11` parent hash.
+  No other key moved (comparison of a scratch `BUK_PARITY_CAPTURE` run against
+  the composed expectation: 0 mismatches).
+- Resolution `5e25ca70`:
+  - `tests/fixtures/perf-parity/int-t1-7-over-t1-11.json` (FB4-OBJ over the
+    T1.11 chain) and `int-t1-10b-over-t1-7.json` (RA1 over T1.7's Std golden),
+    each with a `#decided-delta` note. The object values are derived from the
+    member goldens; the two executable values are the combined tree's (an
+    executable links the case's objects, every one of which equals the composed
+    expectation, so its only changed input is `Buk.Std.Memory.obj`).
+  - New test `NativeOutputParityTests` "integration deltas are exactly the
+    decided RA1 and FB4-OBJ deltas": recomputes both deltas from `t1-11`,
+    `t1-10b` and `t1-7` and requires them equal (exact and complete); an
+    executable may change only in a case whose linked object changed.
+  - Chains: native `[t1-11; t1-10b; int-t1-7-over-t1-11]`, T1.7
+    `[t1-7; int-t1-10b-over-t1-7]`; `goldenChain` skips `#` note keys.
+  - One payload hash: `InterfaceRequestTests` now uses
+    `NativeOutputParity.payloadHash` and `goldenChain` (its compile entry moves
+    after `NativeOutputParityTests.fs`); FRONT's duplicate helper is deleted.
+- LK1a decision row reworded per NATIVE review N1 (`de135d86`).
+- Focused selection (after the resolution):
+  `FullyQualifiedName~NativeOutputParityTests|ToolchainFileLeaseTests|BackendTests|LibraryArtifactCacheTests|ImportAdmissionTests|InterfaceRequestTests|CheckedArithmeticNativeTests`
+  262/262 (TRX `.buk/test-results/114f5cfae74d4b379ffa7917814c26ce`, includes
+  the composition test and all 4 InterfaceRequestTests);
+  `Category=Corpus&(DisplayName~repeat-arrays/|DisplayName~fixed-array)` 40/40
+  (TRX `.buk/test-results/337c7ad781f5445198a2717983ed6bc0`).
