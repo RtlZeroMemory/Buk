@@ -1955,6 +1955,110 @@ module internal MirTransforms =
             retirementFacts
             function'
 
+    // Reclaim liveness: a local is live after an instruction when a later instruction or
+    // terminator reads it before declaring it again. Each instruction's and terminator's read
+    // set is built once (one charge per value node) and each block folds them into a gen/kill
+    // transfer, live-in = gen ∪ (live-out − kill), equal to folding the block's reads backward
+    // from live-out. The fixpoint visits every block once in reverse order and again only when a
+    // successor's live-in changed (one charge per block visit). The transfer is monotone and
+    // every live-in starts empty, so any such fair iteration reaches the one least fixpoint that
+    // re-folding every block round after round reached. One backward sweep per block then
+    // records the live set after every scope end.
+    let private scopeEndLiveness checkWork (function': MirFunction) =
+        let rec reads (value: MirValue) =
+            checkWork ()
+
+            match value.Kind with
+            | MirLoadLocal local -> Set.singleton local
+            | _ -> MirValue.children value |> List.map reads |> Set.unionMany
+
+        let readBefore live (declared: LocalId option, read: Set<LocalId>) =
+            let live =
+                match declared with
+                | Some local -> Set.remove local live
+                | None -> live
+
+            Set.union read live
+
+        let summaries =
+            function'.Blocks
+            |> List.map (fun block ->
+                let instructions = Array.ofList block.Instructions
+
+                let instructionReads =
+                    instructions
+                    |> Array.map (fun instruction ->
+                        MirInstruction.declaration instruction
+                        |> Option.map (fun (local, _, _) -> local),
+                        MirInstruction.values instruction |> List.map reads |> Set.unionMany)
+
+                let terminatorReads =
+                    MirTerminator.blockValues block.Terminator |> List.map reads |> Set.unionMany
+
+                let gen =
+                    Array.foldBack (fun read live -> readBefore live read) instructionReads terminatorReads
+
+                let kill = instructionReads |> Array.choose fst |> Set.ofArray
+                block, instructions, instructionReads, terminatorReads, gen, kill)
+
+        let liveIn = Dictionary<BlockId, Set<LocalId>>()
+
+        let liveOut (block: MirBlock) =
+            MirTerminator.blockSuccessors block.Terminator
+            |> List.choose (fun target ->
+                match liveIn.TryGetValue target with
+                | true, live -> Some live
+                | _ -> None)
+            |> Set.unionMany
+
+        let predecessors = Dictionary<BlockId, ResizeArray<int>>()
+
+        let summaries = Array.ofList summaries
+
+        summaries
+        |> Array.iteri (fun index (block, _, _, _, _, _) ->
+            for target in MirTerminator.blockSuccessors block.Terminator do
+                match predecessors.TryGetValue target with
+                | true, sources -> sources.Add index
+                | _ -> predecessors[target] <- ResizeArray [ index ])
+
+        // Every block is visited once in reverse order; a block is visited again only when the
+        // live-in of a successor changed after its last visit.
+        let pending = Queue<int>([ summaries.Length - 1 .. -1 .. 0 ])
+        let queued = HashSet<int>(pending)
+
+        while pending.Count > 0 do
+            let index = pending.Dequeue()
+            queued.Remove index |> ignore
+            let block, _, _, _, gen, kill = summaries[index]
+            checkWork ()
+            let live = Set.union gen (Set.difference (liveOut block) kill)
+
+            match liveIn.TryGetValue block.Id with
+            | true, known when known = live -> ()
+            | _ ->
+                liveIn[block.Id] <- live
+
+                match predecessors.TryGetValue block.Id with
+                | true, sources ->
+                    for source in sources do
+                        if queued.Add source then
+                            pending.Enqueue source
+                | _ -> ()
+
+        let liveAfter = Dictionary<BlockId * int, Set<LocalId>>()
+
+        for block, instructions, instructionReads, terminatorReads, _, _ in summaries do
+            let mutable live = Set.union (liveOut block) terminatorReads
+
+            for index in instructions.Length - 1 .. -1 .. 0 do
+                if (MirInstruction.storageEnd instructions[index]).IsSome then
+                    liveAfter[(block.Id, index)] <- live
+
+                live <- readBefore live instructionReads[index]
+
+        liveAfter
+
     let primitiveWithWork (checkWork: unit -> unit) builtins (body: UncheckedMir) =
         let definitions =
             body.Types
@@ -3185,67 +3289,10 @@ module internal MirTransforms =
             // local before it is declared again: an owner whose cleanup runs after its
             // scope end (a `for` loop's iterator, dropped at the function's exit) is
             // retired by that cleanup instead.
-            let rec reads (value: MirValue) =
-                checkWork ()
-
-                match value.Kind with
-                | MirLoadLocal local -> Set.singleton local
-                | _ -> MirValue.children value |> List.map reads |> Set.unionMany
-
-            let readBefore live instruction =
-                let live =
-                    match MirInstruction.declaration instruction with
-                    | Some(local, _, _) -> Set.remove local live
-                    | None -> live
-
-                MirInstruction.values instruction
-                |> List.map reads
-                |> Set.unionMany
-                |> Set.union live
-
-            let terminatorReads (block: MirBlock) =
-                MirTerminator.blockValues block.Terminator |> List.map reads |> Set.unionMany
-
-            let blocksById =
-                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-
-            let liveIn = Dictionary<BlockId, Set<LocalId>>()
-            let mutable liveChanged = true
-
-            let liveOut (block: MirBlock) =
-                MirTerminator.blockSuccessors block.Terminator
-                |> List.choose (fun target ->
-                    match liveIn.TryGetValue target with
-                    | true, live -> Some live
-                    | _ -> None)
-                |> Set.unionMany
-
-            while liveChanged do
-                liveChanged <- false
-
-                for block in List.rev function'.Blocks do
-                    checkWork ()
-
-                    let live =
-                        block.Instructions
-                        |> List.rev
-                        |> List.fold readBefore (Set.union (liveOut block) (terminatorReads block))
-
-                    match liveIn.TryGetValue block.Id with
-                    | true, known when known = live -> ()
-                    | _ ->
-                        liveIn[block.Id] <- live
-                        liveChanged <- true
+            let liveAfterScopeEnd = scopeEndLiveness checkWork function'
 
             let reclaimedAtScopeEnd (blockId: BlockId) index local =
-                let block = blocksById[blockId]
-
-                block.Instructions
-                |> List.skip (index + 1)
-                |> List.rev
-                |> List.fold readBefore (Set.union (liveOut block) (terminatorReads block))
-                |> Set.contains local
-                |> not
+                not (liveAfterScopeEnd[(blockId, index)].Contains local)
 
             let incoming = Dictionary<BlockId, Set<LocalId>>()
             let beforeTerminator = Dictionary<BlockId, Set<LocalId>>()

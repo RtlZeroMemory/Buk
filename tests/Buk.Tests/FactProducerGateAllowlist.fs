@@ -563,11 +563,11 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/processSeed/successors", 1, successors
               "primitiveWithWork/addReclaims/localTypes", 1, selects
               "primitiveWithWork/addReclaims/order", 1, selects
-              "primitiveWithWork/addReclaims/reads", 1, delegates
               "primitiveWithWork/addReclaims/retiredByTerminator", 1, accepts
               "primitiveWithWork/addReclaims", 2, absent
               "primitiveWithWork/addReclaims/block", 2, absent
               "cancellationStorageReclaims/semanticReclaims", 1, absent
+              "scopeEndLiveness/reads", 1, delegates
               "primitiveWithWork/addReclaims/available", 1, accepts
               "primitiveWithWork/validateDisjointTerminator", 1, accepts
               "primitiveWithWork/specializedFunctions", 1, leaves
