@@ -45,7 +45,7 @@ uncommitted (ruling R5'); raw data under the worktree's ignored `.buk/perf/`.
 | --- | --- | --- |
 | Identical outputs (diagnostics, `.bki`, objects) except RA1 programs | done | Golden chain `t1-11.json` + `t1-10b.json` (rows T1.11-inv, T1.10(b)-kill): `.bki` payloads 86/86 equal; objects, executables and texts equal except the 55 RA1 keys; `NativeOutputParityTests` 23/23 in TRX `403a8c6c...`. No task touches MIR or diagnostics: `numeric-policy -Strict` at `c541e4e4` mirWork 9,655,514 twice (`.buk/perf/np-c541e4e4.json`, `np-c541e4e4-r2.json`) = baseline 9,655,514 (delta 0) |
 | `BackendTests`, `LibraryArtifactCacheTests`, native and link suites, `ImportAdmissionTests`, corpus `run/` sample | done (corpus `run/` sample: repeat-arrays, fixed-array and the 19 parity cases) | With the fixes: 969/969 (TRX `.buk/test-results/403a8c6c586641b19c538f459b8449fb`) over AsyncExecution, BorrowRelationNative, CheckedArithmeticNative, NativeCollection, NativeConcurrency, OptimizationConsumer, PrimitiveMemory, SemanticClosure, SemanticFoundationOwnership, SharedWeak, NativeResidualPayload, Ffi, ToolchainFileLease, Backend, LibraryArtifactCache, LibraryCompilationMemo, ImportAdmission, NativeOutputParity, OptimizationTests, FiniteScalarNative, CompilerPrimitiveInventory, CompilerCli, CapsuleDispatch |
-| `pwsh ./tools/buk.ps1 check` | open | |
+| `pwsh ./tools/buk.ps1 check` | done | Passed at `4556c807` (truth, format, build, architecture with 33/33 gate tests, locks, scalars, diff-check; log `.buk/perf/check-4556c807.log`) and again at the matrix commit that records it |
 
 ## Failed hypotheses
 
