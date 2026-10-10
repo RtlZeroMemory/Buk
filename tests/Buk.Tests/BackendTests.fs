@@ -300,7 +300,7 @@ type BackendTests() =
                 "module Main; func Empty() { return; } func Value(value: Unit): i32 { return 42; } export func Main(): i32 { return Value(Empty()); }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -379,7 +379,7 @@ type BackendTests() =
                 $"module Main; struct Cell {{ Value: i32; }} export func Main(): i32 {{ let bytes: [u8; {length}] = [{item}; {length}]; let integers: [i32; {length}] = [{item}; {length}]; let nested: [[i32; 2]; {compositeLength}] = [[{item}; 2]; {compositeLength}]; let cells: [Cell; {compositeLength}] = [Cell {{ Value: {item} }}; {compositeLength}]; {access} return 42; }}"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -401,7 +401,7 @@ type BackendTests() =
                 $"module Main; export func Main(): i32 {{ let values: [[i32; 0]; {length}] = [[]; {length}]; if values.Count() != {length} {{ return 1; }} return 42; }}"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -617,7 +617,7 @@ type BackendTests() =
                 "module Main; type Work = func take(): i32; export func Main(): i32 { let w: Work = || 41; return 42; }"
 
         let artifact =
-            Service.buildWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "o2"))
+            Service.buildInspectedWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "o2"))
             |> Helpers.get
 
         let raw = artifact.RawLlvmText.Value |> Helpers.get

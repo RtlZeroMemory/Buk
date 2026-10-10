@@ -32,7 +32,7 @@ type OptimizationConsumerTests() =
                 OptimizationProfiles.candidates
                 |> List.map (fun profile ->
                     let artifact =
-                        Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
+                        Service.buildInspectedWithOptimization profile manifest (Path.Combine(root, profile))
                         |> Helpers.get
 
                     let exitCode = run artifact

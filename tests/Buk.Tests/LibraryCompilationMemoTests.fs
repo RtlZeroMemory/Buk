@@ -100,6 +100,7 @@ module private LibraryMemoFixture =
     let buildWith memo refreshLock manifestPath output =
         NativeBuild.buildWithSessionMeasured
             memo
+            { Inspect = false }
             (PackageCompilation.createSessionWithPolicyMeasured
                 CancellationToken.None
                 QueryLimits.defaults
@@ -170,7 +171,13 @@ type LibraryCompilationMemoTests() =
             |> Helpers.get
 
         let cold, coldQueries =
-            NativeBuild.buildWithSessionMeasured memo (Ok(session, linker)) true (Path.Combine(root, "cold")) true
+            NativeBuild.buildWithSessionMeasured
+                memo
+                { Inspect = false }
+                (Ok(session, linker))
+                true
+                (Path.Combine(root, "cold"))
+                true
             |> Helpers.get
 
         Assert.Equal(2L, LibraryMemoFixture.misses coldQueries)

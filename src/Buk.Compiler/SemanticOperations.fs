@@ -1322,7 +1322,7 @@ module internal SemanticOperations =
                     Path.Combine(Path.GetTempPath(), "buk-concurrency-" + Guid.NewGuid().ToString("N"))
 
                 try
-                    buildWithSession (Ok resolved) false output
+                    buildWithSession { Inspect = false } (Ok resolved) false output
                     |> Result.bind (fun artifact ->
                         artifact.Bound.Value
                         |> Result.map (fun bound ->
@@ -1338,7 +1338,7 @@ module internal SemanticOperations =
                     if Directory.Exists output then
                         Directory.Delete(output, true))
 
-    let emitResolved manifestPath single select =
+    let emitResolved options manifestPath single select =
         createSession manifestPath
         |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Dependencies.IsEmpty then
@@ -1348,16 +1348,18 @@ module internal SemanticOperations =
                     Path.Combine(Path.GetTempPath(), "buk-emit-" + Guid.NewGuid().ToString("N"))
 
                 try
-                    buildWithSession (Ok resolved) false output |> Result.bind select
+                    buildWithSession options (Ok resolved) false output |> Result.bind select
                 finally
                     if Directory.Exists output then
                         Directory.Delete(output, true))
 
     let emitHir manifestPath =
-        emitResolved manifestPath emitHirSingle (fun artifact -> artifact.HirText.Value)
+        emitResolved { Inspect = false } manifestPath emitHirSingle (fun artifact -> artifact.HirText.Value)
 
     let emitMir manifestPath =
-        emitResolved manifestPath emitMirSingle (fun artifact -> artifact.MirText.Value)
+        emitResolved { Inspect = false } manifestPath emitMirSingle (fun artifact -> artifact.MirText.Value)
 
     let emitLlvm manifestPath =
-        emitResolved manifestPath emitLlvmSingle (fun artifact -> artifact.LlvmText.Value)
+        emitResolved { Inspect = true } manifestPath emitLlvmSingle (fun artifact ->
+            artifact.LlvmText
+            |> Option.defaultValue (Error(CompilerInvariantFailure "an inspected build carries no LLVM text")))

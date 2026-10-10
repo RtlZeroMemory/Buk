@@ -117,7 +117,7 @@ type NativeOutputParityTests() =
         |> ignore
 
         let output = Path.Combine(Path.GetDirectoryName manifest, "out")
-        let artifact = Service.build manifest output |> Helpers.get
+        let artifact = Service.buildInspected manifest output |> Helpers.get
         NativeOutputParity.check (repository ()) "t1-11" package (NativeOutputParity.hashes package output artifact)
 
     [<Theory; MemberData(nameof NativeOutputParityTests.CorpusSample); Trait("Category", "Native")>]
@@ -134,5 +134,5 @@ type NativeOutputParityTests() =
         Helpers.withArtifactRoot "parity-corpus" (fun root ->
             let manifest = Corpus.writePackage root casePath case
             let output = Path.Combine(root, "out")
-            let artifact = Service.build manifest output |> Helpers.get
+            let artifact = Service.buildInspected manifest output |> Helpers.get
             NativeOutputParity.check (repository ()) "t1-11" key (NativeOutputParity.hashes key output artifact))

@@ -212,7 +212,7 @@ type OptimizationTests() =
         let root = Helpers.tempSourcePackage Helpers.canonical
 
         let artifact =
-            Service.buildWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "o2"))
+            Service.buildInspectedWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "o2"))
             |> Helpers.get
 
         Assert.Contains("o2|", artifact.CodegenIdentity)
@@ -255,7 +255,7 @@ type OptimizationTests() =
 
         for profile, pipeline in expected do
             let artifact =
-                Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
+                Service.buildInspectedWithOptimization profile manifest (Path.Combine(root, profile))
                 |> Helpers.get
 
             Assert.Contains($"{profile}|", artifact.CodegenIdentity)
@@ -432,11 +432,11 @@ type OptimizationTests() =
         let manifest = Path.Combine(root, "buk.toml")
 
         let baseline =
-            Service.buildWithOptimization "baseline" manifest (Path.Combine(root, "baseline"))
+            Service.buildInspectedWithOptimization "baseline" manifest (Path.Combine(root, "baseline"))
             |> Helpers.get
 
         let o2 =
-            Service.buildWithOptimization "o2" manifest (Path.Combine(root, "o2"))
+            Service.buildInspectedWithOptimization "o2" manifest (Path.Combine(root, "o2"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run baseline.ExecutablePath)
@@ -558,7 +558,7 @@ type OptimizationTests() =
             OptimizationProfiles.candidates
             |> List.map (fun profile ->
                 let artifact =
-                    Service.buildWithOptimization profile manifest (Path.Combine(root, $"{mode}-{profile}"))
+                    Service.buildInspectedWithOptimization profile manifest (Path.Combine(root, $"{mode}-{profile}"))
                     |> Helpers.get
 
                 let evidence =

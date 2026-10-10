@@ -276,6 +276,7 @@ module internal SourceFreeCompilationHost =
         loaderProfile
         toolchainObservation
         requireExecutable
+        inspect
         package
         target
         (sources: PackageSources)
@@ -377,22 +378,17 @@ module internal SourceFreeCompilationHost =
                     match mismatch with
                     | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
                     | None when requireExecutable ->
-                        work.Queries.Measure(
-                            "llvm-emit",
-                            fun () ->
-                                Backend.emitVerifiedObjectWithAsyncAbiAnchors targetOverlay.AsyncAbiAnchors verified
-                        )
+                        // An inspected build renders both texts in this one emission.
+                        let emit =
+                            if inspect then
+                                Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                            else
+                                Backend.emitVerifiedObjectWithAsyncAbiAnchors
+
+                        work.Queries.Measure("llvm-emit", fun () -> emit targetOverlay.AsyncAbiAnchors verified)
                         |> Result.map (fun artifact ->
                             work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
-
-                            let inspection =
-                                lazy
-                                    (Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
-                                        targetOverlay.AsyncAbiAnchors
-                                        verified
-                                     |> Result.map (fun emitted -> emitted.Inspection.Value))
-
-                            artifact, Map.empty, unit, inspection)
+                            artifact, Map.empty, unit)
                     | None ->
                         let provided =
                             package
@@ -424,30 +420,21 @@ module internal SourceFreeCompilationHost =
                             )
                             |> Result.mapError (sprintf "%A")
                             |> Result.bind (fun (_, symbols) ->
+                                let emit =
+                                    if inspect then
+                                        Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+                                    else
+                                        Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
+
                                 work.Queries.Measure(
                                     "llvm-emit",
-                                    fun () ->
-                                        Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
-                                            symbols
-                                            provided
-                                            targetOverlay.AsyncAbiAnchors
-                                            verified
+                                    fun () -> emit symbols provided targetOverlay.AsyncAbiAnchors verified
                                 )
                                 |> Result.map (fun artifact ->
                                     work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
-
-                                    let inspection =
-                                        lazy
-                                            (Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
-                                                symbols
-                                                provided
-                                                targetOverlay.AsyncAbiAnchors
-                                                verified
-                                             |> Result.map (fun emitted -> emitted.Inspection.Value))
-
-                                    artifact, symbols, unit, inspection)))
+                                    artifact, symbols, unit)))
                 |> Result.mapError ConsumerVerification
-                |> Result.map (fun (artifact, symbols, codegenUnit, inspection) ->
+                |> Result.map (fun (artifact, symbols, codegenUnit) ->
                     { Bound = bound
                       FunctionSymbols = symbols
                       ProjectionBound = projectionBound
@@ -461,8 +448,7 @@ module internal SourceFreeCompilationHost =
                       Contracts = Pipeline.contracts generic
                       Mir = mir
                       Abi = codegenUnit
-                      Artifact = artifact
-                      NativeInspection = inspection })))
+                      Artifact = artifact })))
 
     // All source-free compilation demands enter one preparation owner. A native physical
     // receipt can defer this demand only under exact admitted dependency-content identity.
@@ -492,6 +478,7 @@ module internal SourceFreeCompilationHost =
                 loaderProfile
                 toolchainObservation
                 requireExecutable
+                false
                 package
                 target
                 sources

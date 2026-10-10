@@ -55,9 +55,15 @@ type BuildArtifact =
       Bound: Lazy<Result<BoundModule, CompilerFailure>>
       HirText: Lazy<Result<string, CompilerFailure>>
       MirText: Lazy<Result<string, CompilerFailure>>
-      RawLlvmText: Lazy<Result<string, CompilerFailure>>
-      LlvmText: Lazy<Result<string, CompilerFailure>>
+      // Present exactly for a build with Inspect: both texts of its one emission.
+      RawLlvmText: Result<string, CompilerFailure> option
+      LlvmText: Result<string, CompilerFailure> option
       CodegenIdentity: string }
+
+/// Native build options. Inspect renders the raw and optimized LLVM texts during the build's one
+/// emission (on an executable-store hit, during its one inspection compile); without it no LLVM
+/// text is rendered.
+type BuildOptions = { Inspect: bool }
 
 type MeasurePhaseV1 =
     { Name: string
@@ -323,9 +329,8 @@ type SourceFreeConsumerCompilation =
       Contracts: ContractTable
       Mir: VerifiedCodegenReady
       Abi: CodegenUnit
-      Artifact: BackendArtifact
-      // Captures only the sealed managed plan and exact symbol/anchor inputs.
-      NativeInspection: Lazy<Result<BackendInspection, string>> }
+      // Carries both LLVM texts exactly when the compile was asked to inspect.
+      Artifact: BackendArtifact }
 
 type SourceFreeDependency =
     private

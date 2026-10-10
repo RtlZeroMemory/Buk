@@ -228,7 +228,7 @@ type SharedWeakTests() =
                 "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Run(in storage: Allocator): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = try Shared[Resource].Create(take resource); let result = owner.Get().Value; owner.Release(); return result; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            Service.buildInspected (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)

@@ -6,6 +6,8 @@
 // Uses one build implementation, deterministic package ordering and existing staging/process cleanup behavior.
 // Authenticated unchanged-root reuse requires full immutable import-content identity and replays
 // completed preparation/physical work; authority brackets and linking remain ordinary, and semantic inspections share a captured lazy compilation.
+// BuildOptions.Inspect asks for both LLVM texts up front: the build's one emission renders them (on an
+// executable-store hit the captured inspection compile is that emission); without it no text is rendered.
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess.
 // Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
@@ -54,6 +56,7 @@ module internal NativeBuild =
     // LibraryCompilationMemo.shared; an isolated memo changes reuse, never the build result.
     let private buildRootMeasured
         libraries
+        (options: BuildOptions)
         (session: Result<CompilerSession * string, CompilerFailure>)
         refreshLock
         outputDirectory
@@ -141,6 +144,7 @@ module internal NativeBuild =
                                         session.Snapshot.Profile
                                         (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
                                         true
+                                        options.Inspect
                                         None
                                         session.Snapshot.Target
                                         session.Snapshot.Sources
@@ -238,11 +242,24 @@ module internal NativeBuild =
                                      | :? OperationCanceledException -> Error CompilationCancelled
                                      | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
 
-                        let nativeInspection =
-                            lazy
-                                (inspection.Value
-                                 |> Result.bind (fun compilation ->
-                                     compilation.NativeInspection.Value |> Result.mapError InfrastructureFailure))
+                        // Both texts come from the one inspecting emission: the physical compile's,
+                        // or on an executable-store hit the inspection compile's.
+                        let rawLlvmText, llvmText =
+                            if options.Inspect then
+                                let texts =
+                                    inspection.Value
+                                    |> Result.bind (fun compilation ->
+                                        match compilation.Artifact.Inspection with
+                                        | Some texts -> Ok texts
+                                        | None ->
+                                            Error(
+                                                CompilerInvariantFailure
+                                                    "an inspected compilation carries no LLVM text"
+                                            ))
+
+                                Some(texts |> Result.map _.RawLlvmText), Some(texts |> Result.map _.LlvmText)
+                            else
+                                None, None
 
                         let dependencyObjects =
                             compiled.Values
@@ -356,8 +373,8 @@ module internal NativeBuild =
                                       Bound = lazy (inspection.Value |> Result.map _.ProjectionBound)
                                       HirText = hirText
                                       MirText = mirText
-                                      RawLlvmText = lazy (nativeInspection.Value |> Result.map _.RawLlvmText)
-                                      LlvmText = lazy (nativeInspection.Value |> Result.map _.LlvmText)
+                                      RawLlvmText = rawLlvmText
+                                      LlvmText = llvmText
                                       CodegenIdentity = artifact.CodegenIdentity },
                                     work.Queries))
 
@@ -367,21 +384,30 @@ module internal NativeBuild =
             | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
 
     // Root failures leave the build in the root package's member-file coordinates.
-    let buildWithSessionMeasured libraries session refreshLock outputDirectory measure =
-        buildRootMeasured libraries session refreshLock outputDirectory measure
+    let buildWithSessionMeasured libraries options session refreshLock outputDirectory measure =
+        buildRootMeasured libraries options session refreshLock outputDirectory measure
         |> Result.mapError (fun failure ->
             match session with
             | Ok(root: CompilerSession, _) -> CompilerFailure.localize root.Snapshot.Sources failure
             | Error _ -> failure)
 
-    let buildWithSession (session: Result<CompilerSession * string, CompilerFailure>) refreshLock outputDirectory =
-        buildWithSessionMeasured LibraryCompilationMemo.shared session refreshLock outputDirectory false
+    let buildWithSession
+        options
+        (session: Result<CompilerSession * string, CompilerFailure>)
+        refreshLock
+        outputDirectory
+        =
+        buildWithSessionMeasured LibraryCompilationMemo.shared options session refreshLock outputDirectory false
         |> Result.map fst
 
-    let buildWithOptimization profile manifestPath outputDirectory =
+    let private ordinary = { Inspect = false }
+
+    // The one native build entry: plain and inspected builds differ only in `options`.
+    let buildWithOptions options profile manifestPath outputDirectory =
         loaderProfile profile
         |> Result.bind (fun selected ->
             buildWithSession
+                options
                 (createSessionWithLoaderProfile
                     System.Threading.CancellationToken.None
                     QueryLimits.defaults
@@ -390,8 +416,17 @@ module internal NativeBuild =
                 true
                 outputDirectory)
 
+    let buildWithOptimization profile manifestPath outputDirectory =
+        buildWithOptions ordinary profile manifestPath outputDirectory
+
     let build manifestPath outputDirectory =
         buildWithOptimization "baseline" manifestPath outputDirectory
+
+    let buildInspectedWithOptimization profile manifestPath outputDirectory =
+        buildWithOptions { Inspect = true } profile manifestPath outputDirectory
+
+    let buildInspected manifestPath outputDirectory =
+        buildInspectedWithOptimization "baseline" manifestPath outputDirectory
 
     let resolvePackagesWithOptimization profile manifestPath =
         loaderProfile profile
@@ -430,7 +465,7 @@ module internal NativeBuild =
 
     let buildLockedWithOptimization profile manifestPath outputDirectory =
         lockedSession profile manifestPath
-        |> Result.bind (fun (resolved, _) -> buildWithSession (Ok resolved) false outputDirectory)
+        |> Result.bind (fun (resolved, _) -> buildWithSession ordinary (Ok resolved) false outputDirectory)
 
     let buildLocked manifestPath outputDirectory =
         buildLockedWithOptimization "baseline" manifestPath outputDirectory
@@ -452,7 +487,7 @@ module internal NativeBuild =
 
                 try
                     try
-                        buildWithSession (Ok resolved) true staging
+                        buildWithSession ordinary (Ok resolved) true staging
                         |> Result.bind (fun artifact ->
                             let output = Path.GetFullPath archivePath
                             let directory = Path.GetDirectoryName output
@@ -641,6 +676,7 @@ module internal NativeBuild =
             match
                 buildWithSessionMeasured
                     LibraryCompilationMemo.shared
+                    { Inspect = not ordinary }
                     (Ok resolved)
                     (ordinary && not locked)
                     outputDirectory
@@ -657,12 +693,11 @@ module internal NativeBuild =
                 observedExecutableBytes <- FileInfo(artifact.ExecutablePath).Length
 
                 let inspected =
-                    if ordinary then
-                        Ok None
-                    else
-                        artifact.RawLlvmText.Value
-                        |> Result.bind (fun raw ->
-                            artifact.LlvmText.Value |> Result.map (fun optimized -> Some(raw, optimized)))
+                    match artifact.RawLlvmText, artifact.LlvmText with
+                    | Some raw, Some optimized ->
+                        raw
+                        |> Result.bind (fun raw -> optimized |> Result.map (fun optimized -> Some(raw, optimized)))
+                    | _ -> Ok None
 
                 inspected
                 |> Result.mapError (fun failure ->

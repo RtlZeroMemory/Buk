@@ -82,6 +82,7 @@ module private CacheFixture =
     let buildWith memo cancellation limits root output =
         NativeBuild.buildWithSessionMeasured
             memo
+            { Inspect = false }
             (PackageCompilation.createSessionWithPolicyMeasured cancellation limits (manifest root) true)
             true
             (Path.Combine(root, output))
@@ -1557,7 +1558,13 @@ type LibraryArtifactCacheTests() =
                     (QueryExecutor(limits, measure = true))
                     snapshot
 
-            NativeBuild.buildWithSessionMeasured memo (Ok(request, linker)) false (Path.Combine(root, name)) true
+            NativeBuild.buildWithSessionMeasured
+                memo
+                { Inspect = false }
+                (Ok(request, linker))
+                false
+                (Path.Combine(root, name))
+                true
             |> function
                 | Error(InfrastructureFailure problem) ->
                     Assert.Contains("BKI501", problem)
@@ -1596,7 +1603,13 @@ type LibraryArtifactCacheTests() =
             cancellation.Cancel()
 
             match
-                NativeBuild.buildWithSessionMeasured memo (Ok session) true (Path.Combine(root, "cancelled")) true
+                NativeBuild.buildWithSessionMeasured
+                    memo
+                    { Inspect = false }
+                    (Ok session)
+                    true
+                    (Path.Combine(root, "cancelled"))
+                    true
             with
             | Error CompilationCancelled -> ()
             | other -> failwithf "cancelled native root changed failure category: %A" other
@@ -1853,9 +1866,10 @@ name = "{sdkName}"
     member this.``a retained executable demands one captured inspection after its files change``() =
         let root = create ()
 
-        let build memo output =
+        let build memo inspect output =
             NativeBuild.buildWithSessionMeasured
                 memo
+                { Inspect = inspect }
                 (PackageCompilation.createSessionWithPolicyMeasured
                     CancellationToken.None
                     QueryLimits.defaults
@@ -1867,28 +1881,44 @@ name = "{sdkName}"
             |> Helpers.get
 
         let coldMemo, _ = this.MemoWithStore root
-        let cold, coldQueries = build coldMemo (Path.Combine(root, "cold"))
+        let cold, coldQueries = build coldMemo true (Path.Combine(root, "cold"))
         Assert.True(calls "sf-import-prepare" coldQueries > 0L)
+        // The inspected cold build rendered both texts once, in the root's one emission.
+        Assert.Equal(
+            2L,
+            coldQueries.Counters()
+            |> List.sumBy (fun (name, value) -> if name = "llvm-text-renders" then value else 0L)
+        )
+
         let expectedHir = cold.HirText.Value |> Helpers.get
         let expectedMir = cold.MirText.Value |> Helpers.get
         let expectedRawLlvm = cold.RawLlvmText.Value |> Helpers.get
         let expectedLlvm = cold.LlvmText.Value |> Helpers.get
+        // A build without Inspect renders no LLVM text.
+        let plainMemo, _ = this.MemoWithStore root
+        let plain, plainQueries = build plainMemo false (Path.Combine(root, "plain"))
+        Assert.Equal(1L, calls "executable-store-hit" plainQueries)
+        Assert.True(plain.RawLlvmText.IsNone)
+        Assert.True(plain.LlvmText.IsNone)
         let freshMemo, _ = this.MemoWithStore root
-        let warm, queries = build freshMemo (Path.Combine(root, "warm"))
+        let warm, queries = build freshMemo true (Path.Combine(root, "warm"))
 
         let calls name =
             queries.PhaseRecords()
             |> List.filter (fun phase -> phase.Name = name)
             |> List.sumBy _.CallCount
 
+        // On a store hit the build itself compiles nothing; its one captured inspection
+        // compile (fresh counters) produced both texts.
         Assert.Equal(1L, calls "executable-store-hit")
         Assert.Equal(0L, calls "sf-import-prepare")
         Assert.Equal(0L, calls "compile-consumer")
+        Assert.Equal(0L, calls "llvm-emit")
+        Assert.Equal(expectedRawLlvm, warm.RawLlvmText.Value |> Helpers.get)
+        Assert.Equal(expectedLlvm, warm.LlvmText.Value |> Helpers.get)
         Assert.False(warm.Bound.IsValueCreated)
         Assert.False(warm.HirText.IsValueCreated)
         Assert.False(warm.MirText.IsValueCreated)
-        Assert.False(warm.RawLlvmText.IsValueCreated)
-        Assert.False(warm.LlvmText.IsValueCreated)
         write root "app/src/main.buk" "this is not Buk"
         let staging = Path.GetFullPath(Path.Combine(root, "warm"))
 
@@ -1902,12 +1932,8 @@ name = "{sdkName}"
         let hir = Task.Run(fun () -> warm.HirText.Value |> Helpers.get)
         let mir = Task.Run(fun () -> warm.MirText.Value |> Helpers.get)
         let bound = Task.Run(fun () -> warm.Bound.Value |> Helpers.get)
-        let raw = Task.Run(fun () -> warm.RawLlvmText.Value |> Helpers.get)
-        let llvm = Task.Run(fun () -> warm.LlvmText.Value |> Helpers.get)
         Assert.Equal(expectedHir, hir.GetAwaiter().GetResult())
         Assert.Equal(expectedMir, mir.GetAwaiter().GetResult())
-        Assert.Equal(expectedRawLlvm, raw.GetAwaiter().GetResult())
-        Assert.Equal(expectedLlvm, llvm.GetAwaiter().GetResult())
 
         Assert.Equal<FunctionId list>(
             (cold.Bound.Value |> Helpers.get).Functions |> List.map _.FunctionId,

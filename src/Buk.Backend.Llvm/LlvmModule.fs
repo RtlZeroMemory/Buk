@@ -1,18 +1,22 @@
 // What this file is:
 // LlvmModule is the native context, module and object-emission lifetime owner.
 // What it does:
-// Lowers an admitted unit once, verifies LLVM IR and renders it or reads object bytes.
+// Lowers an admitted unit once, verifies LLVM IR and renders it or emits object bytes in memory.
 // Why and how:
 // Nested cleanup scopes keep handles alive through their consumers and preserve an
 // existing failure during disposal. Native failures stay distinct from admission.
-// The whole module is verified before and after an optimization pipeline. Per-pass
-// verification multiplies optimized-build time, so it is opt-in: set the environment
+// The whole module is verified before any pipeline and again after an optimization pipeline
+// when one ran; without a pipeline the module is the verified one, so it is not verified twice.
+// Per-pass verification multiplies optimized-build time, so it is opt-in: set the environment
 // variable BUK_LLVM_VERIFY_EACH=1 to verify after every pass while diagnosing a pass bug.
+// Objects are emitted into an LLVM memory buffer and copied out (no temporary file); a caller
+// that asks for inspection receives both texts from that same emission.
 #nowarn "9" // LLVMSharp's pass-builder/error pointers are the declared C API boundary.
 namespace Buk.Backend.Llvm
 
 open System
 open System.IO
+open System.Runtime.InteropServices
 open Microsoft.FSharp.NativeInterop
 open LLVMSharp.Interop
 open Buk.Codegen
@@ -187,24 +191,26 @@ module internal LlvmModule =
                         let pipeline = (Abi.value unit).Policy.PassPipeline
 
                         let run machine =
-                            let passes =
-                                match pipeline with
-                                | None -> Ok()
-                                | Some value -> optimize llvmModule machine value
+                            let act () =
+                                action llvmModule machine rawLlvmText renderText (fun () -> renderCount)
 
-                            passes
-                            |> Result.bind (fun () ->
-                                let mutable postVerificationError = ""
+                            match pipeline with
+                            // No pass ran: the module is exactly the one verified above.
+                            | None -> act ()
+                            | Some value ->
+                                optimize llvmModule machine value
+                                |> Result.bind (fun () ->
+                                    let mutable postVerificationError = ""
 
-                                if
-                                    llvmModule.TryVerify(
-                                        LLVMVerifierFailureAction.LLVMReturnStatusAction,
-                                        &postVerificationError
-                                    )
-                                then
-                                    action llvmModule machine rawLlvmText renderText (fun () -> renderCount)
-                                else
-                                    Error $"LLVM004 post-pass verification: {postVerificationError}")
+                                    if
+                                        llvmModule.TryVerify(
+                                            LLVMVerifierFailureAction.LLVMReturnStatusAction,
+                                            &postVerificationError
+                                        )
+                                    then
+                                        act ()
+                                    else
+                                        Error $"LLVM004 post-pass verification: {postVerificationError}")
 
                         if needsTargetMachine || pipeline.IsSome then
                             targetMachine unit
@@ -264,6 +270,56 @@ module internal LlvmModule =
         withModule (Abi.value unit).CExports true None required false false unit (fun _ _ _ renderText _ ->
             Ok(renderText ()))
 
+    // Emits the object into an LLVM memory buffer, copies it into managed bytes and disposes
+    // the buffer; no native handle or temporary file escapes.
+    let private emitObjectBytes (llvmModule: LLVMModuleRef) (machine: LLVMTargetMachineRef) =
+        // Out slots on this frame; LLVM writes the message or the buffer handle into them.
+        let messageSlot = NativePtr.stackalloc<nativeptr<sbyte>> 1
+        let bufferSlot = NativePtr.stackalloc<nativeptr<LLVMOpaqueMemoryBuffer>> 1
+        NativePtr.write messageSlot NativePtr.nullPtr
+        NativePtr.write bufferSlot NativePtr.nullPtr
+
+        let failed =
+            LLVM.TargetMachineEmitToMemoryBuffer(
+                LLVMTargetMachineRef.op_Implicit machine,
+                LLVMModuleRef.op_Implicit llvmModule,
+                LLVMCodeGenFileType.LLVMObjectFile,
+                messageSlot,
+                bufferSlot
+            )
+
+        let message = NativePtr.read messageSlot
+        let buffer = NativePtr.read bufferSlot
+
+        if failed <> 0 then
+            let detail =
+                if NativePtr.isNullPtr message then
+                    "unknown LLVM object emission error"
+                else
+                    SpanExtensions.AsString message
+
+            if not (NativePtr.isNullPtr message) then
+                LLVM.DisposeMessage message
+
+            Error $"LLVM005 native object emission: {detail}"
+        elif NativePtr.isNullPtr buffer then
+            Error "LLVM005 native object emission returned no buffer"
+        else
+            try
+                let size = LLVM.GetBufferSize buffer
+
+                if size > unativeint Int32.MaxValue then
+                    Error $"LLVM005 native object of {size} bytes exceeds a managed array"
+                else
+                    let bytes = Array.zeroCreate<byte> (int size)
+
+                    if bytes.Length > 0 then
+                        Marshal.Copy(NativePtr.toNativeInt (LLVM.GetBufferStart buffer), bytes, 0, bytes.Length)
+
+                    Ok bytes
+            finally
+                LLVM.DisposeMemoryBuffer buffer
+
     let private emitObjectWith captureInspection functionSymbols emitStartup provided required unit =
         withModule
             functionSymbols
@@ -274,49 +330,20 @@ module internal LlvmModule =
             captureInspection
             unit
             (fun llvmModule machine rawLlvmText renderText renderCount ->
-                let root =
-                    Path.Combine(Path.GetTempPath(), "buk-object-" + Guid.NewGuid().ToString("N"))
+                emitObjectBytes llvmModule machine
+                |> Result.map (fun objectBytes ->
+                    // Code generation may rewrite the module, so the optimized text is rendered
+                    // after the object, from the same module the object came from.
+                    let inspection =
+                        rawLlvmText
+                        |> Option.map (fun raw ->
+                            { RawLlvmText = raw
+                              LlvmText = renderText () })
 
-                let path = Path.Combine(root, "module.obj")
-
-                let tempPrefix =
-                    Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar)
-                    + string Path.DirectorySeparatorChar
-
-                let resolved = Path.GetFullPath root
-
-                let cleanupDirectory () =
-                    if
-                        resolved.StartsWith(tempPrefix, StringComparison.OrdinalIgnoreCase)
-                        && Path.GetFileName(resolved).StartsWith("buk-object-", StringComparison.Ordinal)
-                        && Directory.Exists resolved
-                    then
-                        Directory.Delete(resolved, true)
-
-                // Establish cleanup before creation: a partial directory creation or a
-                // later target lookup/machine failure must still leave this scope.
-                withCleanup cleanupDirectory (fun () ->
-                    Directory.CreateDirectory root |> ignore
-                    let mutable emissionError = ""
-
-                    if
-                        machine.TryEmitToFile(llvmModule, path, LLVMCodeGenFileType.LLVMObjectFile, &emissionError)
-                    then
-                        // Copy native output while module/machine/directory are all live;
-                        // no native handle escapes in this result.
-                        let inspection =
-                            rawLlvmText
-                            |> Option.map (fun raw ->
-                                { RawLlvmText = raw
-                                  LlvmText = renderText () })
-
-                        Ok
-                            { Inspection = inspection
-                              LlvmTextRenderCount = renderCount ()
-                              CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
-                              ObjectBytes = File.ReadAllBytes path }
-                    else
-                        Error $"LLVM005 native object emission: {emissionError}"))
+                    { Inspection = inspection
+                      LlvmTextRenderCount = renderCount ()
+                      CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
+                      ObjectBytes = objectBytes }))
 
     let emitObject (unit: VerifiedCodegenUnit) =
         emitObjectWith false (Abi.value unit).CExports true None [] unit

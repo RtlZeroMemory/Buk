@@ -44,6 +44,9 @@ module Service =
     let cleanLibraryCache = LibraryArtifactStore.cleanConfigured
     let build = NativeBuild.build
     let buildWithOptimization = NativeBuild.buildWithOptimization
+    // Inspected builds also return both LLVM texts of the build's one emission.
+    let buildInspected = NativeBuild.buildInspected
+    let buildInspectedWithOptimization = NativeBuild.buildInspectedWithOptimization
     let buildReported = NativeBuild.buildReported
     let resolvePackages = NativeBuild.resolvePackages
     let resolvePackagesWithOptimization = NativeBuild.resolvePackagesWithOptimization
