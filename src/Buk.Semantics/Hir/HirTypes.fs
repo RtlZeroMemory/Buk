@@ -566,97 +566,100 @@ module internal HirTypes =
         (interfaceArguments: TypeId list)
         =
         let matchConformance subject interfaceId (interfaceArguments: TypeId list) (conformance: HirConformance) =
-            let parameters = conformance.Parameters |> List.map _.TypeId |> Set.ofList
-
-            let rec matchType visiting bindings expected found =
-                if parameters.Contains expected then
-                    match Map.tryFind expected bindings with
-                    | Some bound when bound = found -> Some bindings
-                    | Some _ -> None
-                    | None -> Some(Map.add expected found bindings)
-                // An identical pair still binds the parameters it contains to
-                // themselves (SemanticTypeGraph.tryMatchPairs has the same rule).
-                elif Set.contains (expected, found) visiting then
-                    Some bindings
-                else
-                    let visiting = Set.add (expected, found) visiting
-
-                    match
-                        Map.tryFind expected constructors,
-                        Map.tryFind found constructors,
-                        Map.tryFind expected applications,
-                        Map.tryFind found applications
-                    with
-                    | Some left, Some right, _, _ when
-                        left.TemplateTypeId = right.TemplateTypeId
-                        && left.Arguments.Length = right.Arguments.Length
-                        ->
-                        List.zip left.Arguments right.Arguments
-                        |> List.fold
-                            (fun state (left, right) ->
-                                state
-                                |> Option.bind (fun current ->
-                                    match left, right with
-                                    | None, None -> Some current
-                                    | Some left, Some right -> matchType visiting current left right
-                                    | _ -> None))
-                            (Some bindings)
-                    | _, _, Some left, Some right when
-                        left.TemplateTypeId = right.TemplateTypeId
-                        && left.Arguments.Length = right.Arguments.Length
-                        ->
-                        List.zip left.Arguments right.Arguments
-                        |> List.fold
-                            (fun state (left, right) ->
-                                state |> Option.bind (fun current -> matchType visiting current left right))
-                            (Some bindings)
-                    | _ ->
-                        match Map.tryFind expected typeDefinitions, Map.tryFind found typeDefinitions with
-                        | Some { Kind = HirTuple left }, Some { Kind = HirTuple right } when left.Length = right.Length ->
-                            List.zip left right
-                            |> List.fold
-                                (fun state (left, right) ->
-                                    state |> Option.bind (fun current -> matchType visiting current left right))
-                                (Some bindings)
-                        | Some { Kind = HirCallable left }, Some { Kind = HirCallable right } when
-                            left.UnsafeCallerObligation = right.UnsafeCallerObligation
-                            && left.Scoped = right.Scoped
-                            && left.Escaping = right.Escaping
-                            && left.MustDrop = right.MustDrop
-                            && left.NoAlloc = right.NoAlloc
-                            && left.NonBlocking = right.NonBlocking
-                            && left.Effects = right.Effects
-                            && left.Blocking = right.Blocking
-                            && left.NoPanic = right.NoPanic
-                            && left.NoTrap = right.NoTrap
-                            && left.Invocation = right.Invocation
-                            && left.ParameterModes = right.ParameterModes
-                            && left.Execution = right.Execution
-                            && left.ParameterTypes.Length = right.ParameterTypes.Length
-                            ->
-                            (Some bindings,
-                             (left.ResultType, right.ResultType)
-                             :: List.zip left.ParameterTypes right.ParameterTypes)
-                            ||> List.fold (fun state (left, right) ->
-                                state |> Option.bind (fun current -> matchType visiting current left right))
-                            |> Option.bind (fun current ->
-                                match left.FailureType, right.FailureType with
-                                | None, None -> Some current
-                                | Some left, Some right -> matchType visiting current left right
-                                | _ -> None)
-                        | _ ->
-                            match Map.tryFind expected fixedArrays, Map.tryFind found fixedArrays with
-                            | Some(left: HirFixedArray), Some(right: HirFixedArray) when left.Length = right.Length ->
-                                matchType visiting bindings left.ElementTypeId right.ElementTypeId
-                            | _ when expected = found -> Some bindings
-                            | _ -> None
-
+            // The interface and its arity reject most candidates; nothing is built for them (T3.10).
             if
                 conformance.InterfaceId <> interfaceId
                 || conformance.InterfaceArguments.Length <> interfaceArguments.Length
             then
                 None
             else
+                let parameters = conformance.Parameters |> List.map _.TypeId |> Set.ofList
+
+                let rec matchType visiting bindings expected found =
+                    if parameters.Contains expected then
+                        match Map.tryFind expected bindings with
+                        | Some bound when bound = found -> Some bindings
+                        | Some _ -> None
+                        | None -> Some(Map.add expected found bindings)
+                    // An identical pair still binds the parameters it contains to
+                    // themselves (SemanticTypeGraph.tryMatchPairs has the same rule).
+                    elif Set.contains (expected, found) visiting then
+                        Some bindings
+                    else
+                        let visiting = Set.add (expected, found) visiting
+
+                        match
+                            Map.tryFind expected constructors,
+                            Map.tryFind found constructors,
+                            Map.tryFind expected applications,
+                            Map.tryFind found applications
+                        with
+                        | Some left, Some right, _, _ when
+                            left.TemplateTypeId = right.TemplateTypeId
+                            && left.Arguments.Length = right.Arguments.Length
+                            ->
+                            List.zip left.Arguments right.Arguments
+                            |> List.fold
+                                (fun state (left, right) ->
+                                    state
+                                    |> Option.bind (fun current ->
+                                        match left, right with
+                                        | None, None -> Some current
+                                        | Some left, Some right -> matchType visiting current left right
+                                        | _ -> None))
+                                (Some bindings)
+                        | _, _, Some left, Some right when
+                            left.TemplateTypeId = right.TemplateTypeId
+                            && left.Arguments.Length = right.Arguments.Length
+                            ->
+                            List.zip left.Arguments right.Arguments
+                            |> List.fold
+                                (fun state (left, right) ->
+                                    state |> Option.bind (fun current -> matchType visiting current left right))
+                                (Some bindings)
+                        | _ ->
+                            match Map.tryFind expected typeDefinitions, Map.tryFind found typeDefinitions with
+                            | Some { Kind = HirTuple left }, Some { Kind = HirTuple right } when
+                                left.Length = right.Length
+                                ->
+                                List.zip left right
+                                |> List.fold
+                                    (fun state (left, right) ->
+                                        state |> Option.bind (fun current -> matchType visiting current left right))
+                                    (Some bindings)
+                            | Some { Kind = HirCallable left }, Some { Kind = HirCallable right } when
+                                left.UnsafeCallerObligation = right.UnsafeCallerObligation
+                                && left.Scoped = right.Scoped
+                                && left.Escaping = right.Escaping
+                                && left.MustDrop = right.MustDrop
+                                && left.NoAlloc = right.NoAlloc
+                                && left.NonBlocking = right.NonBlocking
+                                && left.Effects = right.Effects
+                                && left.Blocking = right.Blocking
+                                && left.NoPanic = right.NoPanic
+                                && left.NoTrap = right.NoTrap
+                                && left.Invocation = right.Invocation
+                                && left.ParameterModes = right.ParameterModes
+                                && left.Execution = right.Execution
+                                && left.ParameterTypes.Length = right.ParameterTypes.Length
+                                ->
+                                (Some bindings,
+                                 (left.ResultType, right.ResultType)
+                                 :: List.zip left.ParameterTypes right.ParameterTypes)
+                                ||> List.fold (fun state (left, right) ->
+                                    state |> Option.bind (fun current -> matchType visiting current left right))
+                                |> Option.bind (fun current ->
+                                    match left.FailureType, right.FailureType with
+                                    | None, None -> Some current
+                                    | Some left, Some right -> matchType visiting current left right
+                                    | _ -> None)
+                            | _ ->
+                                match Map.tryFind expected fixedArrays, Map.tryFind found fixedArrays with
+                                | Some(left: HirFixedArray), Some(right: HirFixedArray) when left.Length = right.Length ->
+                                    matchType visiting bindings left.ElementTypeId right.ElementTypeId
+                                | _ when expected = found -> Some bindings
+                                | _ -> None
+
                 (Some Map.empty,
                  (conformance.TargetTypeId, subject)
                  :: List.zip conformance.InterfaceArguments interfaceArguments)
@@ -1339,6 +1342,20 @@ module internal HirTypes =
         || (FfiBinding.tryScalar builtins type' |> Option.isSome)
         || userTypes.Contains type'
 
+
+    // The first view (or mutable view) definition of each payload in TypeId order: exactly
+    // what a scan of the definitions in key order finds first.
+    let firstViewByPayload mutable' (typeDefinitions: Map<TypeId, HirTypeDefinition>) =
+        typeDefinitions
+        |> Map.fold
+            (fun views _ definition ->
+                match definition.Kind with
+                | HirView payload when not mutable' && not (Map.containsKey payload views) ->
+                    Map.add payload definition.TypeId views
+                | HirMutView payload when mutable' && not (Map.containsKey payload views) ->
+                    Map.add payload definition.TypeId views
+                | _ -> views)
+            Map.empty
 
     let isNeverWithFacts (program: HirProgram, typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
         Map.tryFind NeverType program.AuthenticatedTypes = Some typeId

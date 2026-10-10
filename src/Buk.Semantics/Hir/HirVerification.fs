@@ -331,7 +331,9 @@ module HirVerification =
               TupleTypesByShape = tupleTypesByShape
               TypeDefinitions = typeDefinitions
               UserTypes = userTypes
-              ViewTypes = viewTypes }
+              ViewTypes = viewTypes
+              ViewsByPayload = HirTypes.firstViewByPayload false typeDefinitions
+              MutViewsByPayload = HirTypes.firstViewByPayload true typeDefinitions }
 
         let containsBox = HirTypes.containsBoxWithFacts (boxReachableTypes)
 

@@ -67,7 +67,11 @@ type internal HirBodyVerificationContext =
       TupleTypesByShape: Map<TypeId list, TypeId>
       TypeDefinitions: Map<TypeId, HirTypeDefinition>
       UserTypes: Set<TypeId>
-      ViewTypes: Set<TypeId> }
+      ViewTypes: Set<TypeId>
+      // The first `HirView`/`HirMutView` definition (in TypeId order) of each payload, the
+      // Span/MutableSpan Next result payload (T3.10: one index instead of a scan per use).
+      ViewsByPayload: Map<TypeId, TypeId>
+      MutViewsByPayload: Map<TypeId, TypeId> }
 
 // T1.9: the body-level bindings of the HIR expression verifier (HirExpressionVerification
 // expressionBodyFactsWithFacts), derived once per body.
@@ -2234,16 +2238,9 @@ module internal HirExpressionVerification =
             | HirUnary((HirSpanNext | HirMutableSpanNext as operation), operand) ->
                 let expectedPayload =
                     match Map.tryFind operand.Type typeDefinitions, operation with
-                    | Some { Kind = HirSpan payload }, HirSpanNext ->
-                        typeDefinitions
-                        |> Map.values
-                        |> Seq.tryFind (fun definition -> definition.Kind = HirView payload)
-                        |> Option.map _.TypeId
+                    | Some { Kind = HirSpan payload }, HirSpanNext -> Map.tryFind payload context.ViewsByPayload
                     | Some { Kind = HirMutableSpan payload }, HirMutableSpanNext ->
-                        typeDefinitions
-                        |> Map.values
-                        |> Seq.tryFind (fun definition -> definition.Kind = HirMutView payload)
-                        |> Option.map _.TypeId
+                        Map.tryFind payload context.MutViewsByPayload
                     | _ -> None
 
                 match expectedPayload, Map.tryFind expression.Type typeDefinitions with
