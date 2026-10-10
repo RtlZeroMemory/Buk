@@ -157,3 +157,44 @@ lives in the [member matrices](members/).
   (chain 8,000: 354.7 s -> 66.1 s). `sf-mir-instantiate` stays superlinear in
   the chained shape (16.0 s -> 54.2 s per doubling, exponent ~1.76); it is the
   remaining obstacle to the 3 s pathology gate.
+
+## Chained-8000 `sf-mir-instantiate` attribution (FRONT+BORROW+MIRA tree)
+
+One bounded trace (coordinator order after R32): this tree's `bukc build` of the
+chain-8000 package, cold private cache, `dotnet-trace collect --profile
+dotnet-sampled-thread-time --clrevents gc+jit+loader`, analysed with the
+baseline's `traceanalyze` (local analysis tool of
+`.buk/analysis/compiler-performance-2026-10-09/tools/`). Build 69.3 s under the
+tracer, 33,113 busy samples, 24.4 GB allocated, 379 GCs (3.76 s pause).
+
+| Inclusive share of busy samples | Owner |
+| ---: | --- |
+| 85.3% | `MirAdmission.instantiateWithWork` -> `MirVerification.verifyUncheckedWithStructures` -> `MirFlowVerification.verifyFunction` (the post-instantiation verification, not the transform) |
+| 80.8% | `MirBorrow.deriveBoundaryLoans` (inside flow verification) |
+| 66.6% | `BorrowRecovery.valueCompletions` closure (`@533`, per `PointId`); 15.3% exclusive in the closure itself, the rest in its F# `Map.tryFind`, generic comparison and type-cast helpers (15.4% `MapTree.tryGetValue`, 18.8% `CastHelpers`, 15.6% generic compare, exclusive leaves) |
+| 23.1% | `BorrowIssue.collectLoans` -> `callRetentions` -> `issueCallbackStoredViews` -> `BorrowForwarding.forwardLoans` / `propagateCarriers` / `invokedCaptureStores` |
+| 11.7% | `BorrowAffine.affineScope` (`settle`, `stale`, `reachableAfter`; `reachableAfter` 2.9% exclusive) |
+| 4.1% | `primitiveWithWork` (`MirTransforms.addReclaims` 2.8%; MIRB T1.4 owns it) |
+| 2.5% | `inferContract` / `inferRetentions` |
+
+Reading: after MIRA's flow fix, the chained shape's remaining superlinear work
+is the borrow recovery's per-point value completions (`valueCompletions`,
+which BORROW's T1.10c-BORROW pricing saw at 1.24% at N=2,000) and, second, the
+affine scope's reachability. Both are BORROW-owned mechanisms (R15); the
+decision whether they become a carried PERF-VERIFY-001 task waits for the MIRB
+merge (coordinator, R32).
+
+## Long-function corpus cases (integration item 3, ruling R32)
+
+- Committed: `tests/corpus/run/statements/chain-1000.buk` (1,000 chained
+  `let v{i}: i32 = v{i-1} + 1;`, returns `v999 - 957`, exit 42) beside FRONT's
+  independent `straight-line-8000.buk`. Failing before: the base compiler
+  overflows the 1.5 MB CLI command stack in `MirLowering` for chained 500 and
+  1,000 (FRONT matrix row 10a.1). On this tree:
+  `Category=Corpus&(DisplayName~statements/chain-1000|DisplayName~straight-line)`
+  2/2 (TRX `.buk/test-results/4079421ab71547cbac9cee7b02fb767b`, 6.3 s and
+  6.4 s in-process).
+- A chained 4,000 case is added only if it compiles in at most 5 s on the
+  final tree (after MIRB); at FRONT+BORROW+MIRA it takes 23.0 s. Longer chains
+  stay covered by BORROW's 100,000-local chain/ring unit regressions and
+  FRONT's HIR/MIR command-stack tests, and by the gate's pathology workload.
