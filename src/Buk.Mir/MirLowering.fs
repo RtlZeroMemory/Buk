@@ -4646,414 +4646,423 @@ module internal MirLowering =
 
             outcome, (if onSuccess then List.ofSeq bound else []) @ List.ofSeq copyArguments
 
+        // A statement sequence is one loop over its statements: the current block and the
+        // active cleanups are the loop state, so the stack depth does not grow with the
+        // statement count (T1.10). Each statement sees the expression control of its own
+        // active cleanups; nested scopes set and restore their own, and the caller's is
+        // restored when the sequence ends, normally or by an exception.
         and lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
             let previous = expressionControl
-            expressionControl <- breakTarget, continueTarget, scopeDepth, active
+            let mutable current = current
+            let mutable active = active
+            let mutable remaining = statements
+            let mutable ending = None
 
             try
-                lowerStatementSequence current breakTarget continueTarget scopeDepth active statements
+                while ending.IsNone do
+                    expressionControl <- breakTarget, continueTarget, scopeDepth, active
+
+                    match current, remaining with
+                    | Some block, [] -> ending <- Some(Some block, runDefers block scopeDepth active)
+                    | None, _ -> ending <- Some(None, active)
+                    | Some block, statement :: rest ->
+                        let next, nextActive =
+                            lowerStatement block breakTarget continueTarget active statement
+
+                        current <- next
+                        active <- nextActive
+                        remaining <- rest
+
+                ending.Value
             finally
                 expressionControl <- previous
 
-        and lowerStatementSequence
-            (current: BlockDraft option)
+        // One statement of a sequence, lowered into `block`: the block that continues
+        // after it (None when it ends control flow) and the cleanups active after it.
+        and lowerStatement
+            (block: BlockDraft)
             breakTarget
             continueTarget
-            scopeDepth
             active
-            statements
-            =
-            match current, statements with
-            | Some block, [] -> Some block, runDefers block scopeDepth active
-            | None, _ -> None, active
-            | Some block, statement :: rest ->
-                let next, nextActive =
-                    match statement with
-                    | HirLocalDeclaration(local, mutable', expression, origin) ->
-                        let nextActive = afterExpression active expression
-                        beginStatement ()
-                        let block, value = lowerExpression block expression
+            (statement: HirStatement)
+            : BlockDraft option * CleanupId list =
+            match statement with
+            | HirLocalDeclaration(local, mutable', expression, origin) ->
+                let nextActive = afterExpression active expression
+                beginStatement ()
+                let block, value = lowerExpression block expression
 
-                        if block.Terminator.IsSome then
-                            endStatement origin None
-                            None, nextActive
+                if block.Terminator.IsSome then
+                    endStatement origin None
+                    None, nextActive
+                else
+                    // A local bound to a borrowed root is its borrowed alias (D-4,
+                    // GC4): the store reads the root instead of retiring it. A
+                    // local that is borrowed only through a later assignment
+                    // (`var w = <owned token>; w = h.Slot`) still moves an owned
+                    // initializer local in: only a borrowed source stays in place.
+                    addSourceInstruction origin block (MirDeclareLocal(local, mutable', value.Type))
+                    addSourceInstruction origin block (MirInitializeLocal(local, transferOwnedLocal value))
+                    endStatement origin (Some block)
+                    declareInScope local
+
+                    // A Never initializer never produced a value: the rest is dead.
+                    if isNeverType value.Type then
+                        block.Terminator <- Some MirUnreachable
+                        None, nextActive
+                    else
+                        Some block, nextActive
+            | HirAssignment(local, expression, origin) ->
+                let nextActive = afterExpression active expression
+                beginStatement ()
+                let block, value = lowerExpression block expression
+
+                if block.Terminator.IsSome then
+                    endStatement origin None
+                    None, nextActive
+                else
+                    let value =
+                        completedStoreValue origin block (Set.singleton local) (transferOwnedLocal value)
+
+                    let write =
+                        if blockResultLocals.Contains local then
+                            MirInitializeLocal(local, value)
                         else
-                            // A local bound to a borrowed root is its borrowed alias (D-4,
-                            // GC4): the store reads the root instead of retiring it. A
-                            // local that is borrowed only through a later assignment
-                            // (`var w = <owned token>; w = h.Slot`) still moves an owned
-                            // initializer local in: only a borrowed source stays in place.
-                            addSourceInstruction origin block (MirDeclareLocal(local, mutable', value.Type))
-                            addSourceInstruction origin block (MirInitializeLocal(local, transferOwnedLocal value))
-                            endStatement origin (Some block)
-                            declareInScope local
+                            MirStoreLocal(local, value)
 
-                            // A Never initializer never produced a value: the rest is dead.
-                            if isNeverType value.Type then
-                                block.Terminator <- Some MirUnreachable
-                                None, nextActive
-                            else
-                                Some block, nextActive
-                    | HirAssignment(local, expression, origin) ->
-                        let nextActive = afterExpression active expression
-                        beginStatement ()
-                        let block, value = lowerExpression block expression
+                    addSourceInstruction origin block write
+                    endStatement origin (Some block)
+                    Some block, nextActive
+            | HirFieldAssignment(target, expression, origin) ->
+                // Prepare checked addresses before the RHS. Static fields
+                // remain paths; an indexed root is retained as its MutView
+                // local, whose empty store path means the exact payload.
+                let isMutView typeId =
+                    (Map.tryFind typeId typeDefinitions
+                     |> Option.exists (fun definition ->
+                         match definition.Kind with
+                         | HirMutView _ -> true
+                         | _ -> false))
+                    || (Map.tryFind typeId typeApplications
+                        |> Option.exists (fun application -> application.TemplateTypeId = builtins.MutView))
 
-                        if block.Terminator.IsSome then
-                            endStatement origin None
-                            None, nextActive
-                        else
-                            let value =
-                                completedStoreValue origin block (Set.singleton local) (transferOwnedLocal value)
+                // A MutView the store path reads through is materialized as the
+                // store's root carrier (an empty store path means its payload).
+                let carrier (block: BlockDraft) (address: HirExpression) =
+                    let block, address = lowerExpression block address
 
-                            let write =
-                                if blockResultLocals.Contains local then
-                                    MirInitializeLocal(local, value)
-                                else
-                                    MirStoreLocal(local, value)
+                    if block.Terminator.IsSome then
+                        block, None
+                    else
+                        let local = allocateLocal ()
+                        addSourceInstruction origin block (MirDeclareLocal(local, false, address.Type))
 
-                            addSourceInstruction origin block write
-                            endStatement origin (Some block)
-                            Some block, nextActive
-                    | HirFieldAssignment(target, expression, origin) ->
-                        // Prepare checked addresses before the RHS. Static fields
-                        // remain paths; an indexed root is retained as its MutView
-                        // local, whose empty store path means the exact payload.
-                        let isMutView typeId =
-                            (Map.tryFind typeId typeDefinitions
-                             |> Option.exists (fun definition ->
-                                 match definition.Kind with
-                                 | HirMutView _ -> true
-                                 | _ -> false))
-                            || (Map.tryFind typeId typeApplications
-                                |> Option.exists (fun application -> application.TemplateTypeId = builtins.MutView))
+                        addSourceInstruction origin block (MirInitializeLocal(local, transferOwnedLocal address))
 
-                        // A MutView the store path reads through is materialized as the
-                        // store's root carrier (an empty store path means its payload).
-                        let carrier (block: BlockDraft) (address: HirExpression) =
-                            let block, address = lowerExpression block address
+                        block, Some local
 
-                            if block.Terminator.IsSome then
-                                block, None
-                            else
-                                let local = allocateLocal ()
-                                addSourceInstruction origin block (MirDeclareLocal(local, false, address.Type))
+                // A store through a MutView writes its referent: a MutView read out
+                // of any holder (not only a MutView local) is the store's root, so
+                // the write is a use of that token (OD2b).
+                let rec place (block: BlockDraft) path (target: HirExpression) =
+                    match target.Kind with
+                    | HirLocal local -> block, Some(local, path)
+                    | HirField(receiver, field) when
+                        isMutView receiver.Type
+                        && (match receiver.Kind with
+                            | HirLocal _ -> false
+                            | _ -> true)
+                        ->
+                        let block, root = carrier block receiver
+                        block, root |> Option.map (fun local -> local, (receiver.Type, field) :: path)
+                    | HirField(receiver, field) -> place block ((receiver.Type, field) :: path) receiver
+                    | _ when isMutView target.Type ->
+                        let block, root = carrier block target
+                        block, root |> Option.map (fun local -> local, path)
+                    | _ -> block, None
 
-                                addSourceInstruction
-                                    origin
-                                    block
-                                    (MirInitializeLocal(local, transferOwnedLocal address))
+                let afterTarget = afterExpression active target
+                beginStatement ()
+                let block, destination = place block [] target
+                let nextActive = afterExpression afterTarget expression
 
-                                block, Some local
+                let block, value =
+                    if block.Terminator.IsSome then
+                        block,
+                        { Kind = MirUnitConstant
+                          Type = builtins.Unit }
+                    else
+                        lowerExpression block expression
 
-                        // A store through a MutView writes its referent: a MutView read out
-                        // of any holder (not only a MutView local) is the store's root, so
-                        // the write is a use of that token (OD2b).
-                        let rec place (block: BlockDraft) path (target: HirExpression) =
-                            match target.Kind with
-                            | HirLocal local -> block, Some(local, path)
-                            | HirField(receiver, field) when
-                                isMutView receiver.Type
-                                && (match receiver.Kind with
-                                    | HirLocal _ -> false
-                                    | _ -> true)
-                                ->
-                                let block, root = carrier block receiver
-                                block, root |> Option.map (fun local -> local, (receiver.Type, field) :: path)
-                            | HirField(receiver, field) -> place block ((receiver.Type, field) :: path) receiver
-                            | _ when isMutView target.Type ->
-                                let block, root = carrier block target
-                                block, root |> Option.map (fun local -> local, path)
-                            | _ -> block, None
+                match block.Terminator, destination with
+                | Some _, _ ->
+                    endStatement origin None
+                    None, nextActive
+                | None, Some(local, path) ->
+                    let value =
+                        completedStoreValue
+                            origin
+                            block
+                            (mentionedLocals target |> Set.add local)
+                            (transferOwnedLocal value)
 
-                        let afterTarget = afterExpression active target
-                        beginStatement ()
-                        let block, destination = place block [] target
-                        let nextActive = afterExpression afterTarget expression
+                    addSourceInstruction origin block (MirStoreField(local, path, value))
+                    endStatement origin (Some block)
+                    Some block, nextActive
+                | None, None -> invalidOp "verified HIR field assignment has no local place root"
+            | HirExpressionStatement(expression, origin) ->
+                let nextActive = afterExpression active expression
+                beginStatement ()
+                let block, value = lowerExpression block expression
 
-                        let block, value =
-                            if block.Terminator.IsSome then
-                                block,
-                                { Kind = MirUnitConstant
-                                  Type = builtins.Unit }
-                            else
-                                lowerExpression block expression
+                if block.Terminator.IsSome then
+                    endStatement origin None
+                    None, nextActive
+                else
+                    match expression.Kind with
+                    | HirTransfer(true, None, { Kind = HirLocal local }) ->
+                        addSourceInstruction origin block (MirRetireLocal(local, expression.Type))
+                    | _ ->
+                        // A discarded owned temporary is stored in the statement's hidden
+                        // local and reclaimed where the statement ends, like an observed
+                        // one: a generic result that is a storage owner only in this
+                        // instance (decision BF-G3: an unbounded T carries no cleanup
+                        // obligation, so its discard is an implicit drop). The binder
+                        // rejects every discard whose obligation no scope end discharges.
+                        match materializeOwnedTemporary false origin block value with
+                        | Some _ -> ()
+                        | None -> addSourceInstruction origin block (MirEvaluate value)
 
-                        match block.Terminator, destination with
-                        | Some _, _ ->
-                            endStatement origin None
-                            None, nextActive
-                        | None, Some(local, path) ->
-                            let value =
-                                completedStoreValue
-                                    origin
-                                    block
-                                    (mentionedLocals target |> Set.add local)
-                                    (transferOwnedLocal value)
+                    endStatement origin (Some block)
 
-                            addSourceInstruction origin block (MirStoreField(local, path, value))
-                            endStatement origin (Some block)
-                            Some block, nextActive
-                        | None, None -> invalidOp "verified HIR field assignment has no local place root"
-                    | HirExpressionStatement(expression, origin) ->
-                        let nextActive = afterExpression active expression
-                        beginStatement ()
-                        let block, value = lowerExpression block expression
+                    // A statement of type Never (a call that does not return, or a
+                    // match whose arms all diverge) ends its block: the code after
+                    // it is unreachable, as the binder and HIR already treat it.
+                    if isNeverType expression.Type then
+                        block.Terminator <- Some MirUnreachable
+                        None, nextActive
+                    else
+                        Some block, nextActive
+            | HirReturn(returnLocal, expression, origin) ->
+                let nextActive = afterExpression active expression
+                beginStatement ()
+                let block, value = lowerExpression block expression
 
-                        if block.Terminator.IsSome then
-                            endStatement origin None
-                            None, nextActive
-                        else
-                            match expression.Kind with
-                            | HirTransfer(true, None, { Kind = HirLocal local }) ->
-                                addSourceInstruction origin block (MirRetireLocal(local, expression.Type))
-                            | _ ->
-                                // A discarded owned temporary is stored in the statement's hidden
-                                // local and reclaimed where the statement ends, like an observed
-                                // one: a generic result that is a storage owner only in this
-                                // instance (decision BF-G3: an unbounded T carries no cleanup
-                                // obligation, so its discard is an implicit drop). The binder
-                                // rejects every discard whose obligation no scope end discharges.
-                                match materializeOwnedTemporary false origin block value with
-                                | Some _ -> ()
-                                | None -> addSourceInstruction origin block (MirEvaluate value)
+                if block.Terminator.IsSome then
+                    endStatement origin None
+                // A materialized token must reach the return spill before its
+                // statement frame ends; a direct view return has no such locals.
+                else if
+                    carriesView value.Type
+                    && nextActive.IsEmpty
+                    && scopes[scopes.Count - 1].Count = 0
+                then
+                    endStatement origin (Some block)
+                    block.Terminator <- Some(MirReturn value)
+                    addSourcePoint origin block
+                else
+                    addSourceInstruction origin block (MirDeclareLocal(returnLocal, false, value.Type))
 
-                            endStatement origin (Some block)
+                    addSourceInstruction origin block (MirInitializeLocal(returnLocal, transferOwnedLocal value))
+                    // Only cleanups follow the return spill (MIR056); the statement's
+                    // temporaries are reclaimed on this exit like every scope's.
+                    endStatement origin None
+                    runDefers block 0 nextActive |> ignore
 
-                            // A statement of type Never (a call that does not return, or a
-                            // match whose arms all diverge) ends its block: the code after
-                            // it is unreachable, as the binder and HIR already treat it.
-                            if isNeverType expression.Type then
-                                block.Terminator <- Some MirUnreachable
-                                None, nextActive
-                            else
-                                Some block, nextActive
-                    | HirReturn(returnLocal, expression, origin) ->
-                        let nextActive = afterExpression active expression
-                        beginStatement ()
-                        let block, value = lowerExpression block expression
+                    block.Terminator <-
+                        Some(
+                            MirReturn
+                                { Kind = MirLoadLocal returnLocal
+                                  Type = value.Type }
+                        )
 
-                        if block.Terminator.IsSome then
-                            endStatement origin None
-                        // A materialized token must reach the return spill before its
-                        // statement frame ends; a direct view return has no such locals.
-                        else if
-                            carriesView value.Type
-                            && nextActive.IsEmpty
-                            && scopes[scopes.Count - 1].Count = 0
-                        then
-                            endStatement origin (Some block)
-                            block.Terminator <- Some(MirReturn value)
-                            addSourcePoint origin block
-                        else
-                            addSourceInstruction origin block (MirDeclareLocal(returnLocal, false, value.Type))
+                    addSourcePoint origin block
 
-                            addSourceInstruction
-                                origin
-                                block
-                                (MirInitializeLocal(returnLocal, transferOwnedLocal value))
-                            // Only cleanups follow the return spill (MIR056); the statement's
-                            // temporaries are reclaimed on this exit like every scope's.
-                            endStatement origin None
-                            runDefers block 0 nextActive |> ignore
+                None, active
+            | HirIf(condition, whenTrue, whenFalse, ifOrigin) ->
+                let conditionExpression = condition
+                let conditionActive = afterExpression active conditionExpression
 
-                            block.Terminator <-
-                                Some(
-                                    MirReturn
-                                        { Kind = MirLoadLocal returnLocal
-                                          Type = value.Type }
-                                )
+                let trueBlock, falseBlock, joinBlock =
+                    createBlock (), createBlock (), createBlock ()
 
-                            addSourcePoint origin block
+                let (mayTrue, mayFalse), guardBound =
+                    lowerGuard false block conditionExpression trueBlock falseBlock
 
-                        None, active
-                    | HirIf(condition, whenTrue, whenFalse, ifOrigin) ->
-                        let conditionExpression = condition
-                        let conditionActive = afterExpression active conditionExpression
+                if not mayTrue then
+                    trueBlock.Terminator <- Some MirUnreachable
 
-                        let trueBlock, falseBlock, joinBlock =
-                            createBlock (), createBlock (), createBlock ()
+                if not mayFalse then
+                    falseBlock.Terminator <- Some MirUnreachable
 
-                        let (mayTrue, mayFalse), guardBound =
-                            lowerGuard false block conditionExpression trueBlock falseBlock
+                if not mayTrue && not mayFalse then
+                    trueBlock.Terminator <- Some MirUnreachable
+                    falseBlock.Terminator <- Some MirUnreachable
+                    joinBlock.Terminator <- Some MirUnreachable
+                    None, active
+                else
+                    let trueEnd, _ =
+                        lowerScopeWith
+                            guardBound
+                            ifOrigin
+                            (if mayTrue then Some trueBlock else None)
+                            breakTarget
+                            continueTarget
+                            conditionActive.Length
+                            conditionActive
+                            whenTrue
 
-                        if not mayTrue then
-                            trueBlock.Terminator <- Some MirUnreachable
+                    let falseEnd, _ =
+                        lowerScope
+                            ifOrigin
+                            (if mayFalse then Some falseBlock else None)
+                            breakTarget
+                            continueTarget
+                            conditionActive.Length
+                            conditionActive
+                            whenFalse
 
-                        if not mayFalse then
-                            falseBlock.Terminator <- Some MirUnreachable
-
-                        if not mayTrue && not mayFalse then
-                            trueBlock.Terminator <- Some MirUnreachable
-                            falseBlock.Terminator <- Some MirUnreachable
-                            joinBlock.Terminator <- Some MirUnreachable
-                            None, active
-                        else
-                            let trueEnd, _ =
-                                lowerScopeWith
-                                    guardBound
-                                    ifOrigin
-                                    (if mayTrue then Some trueBlock else None)
-                                    breakTarget
-                                    continueTarget
-                                    conditionActive.Length
-                                    conditionActive
-                                    whenTrue
-
-                            let falseEnd, _ =
-                                lowerScope
-                                    ifOrigin
-                                    (if mayFalse then Some falseBlock else None)
-                                    breakTarget
-                                    continueTarget
-                                    conditionActive.Length
-                                    conditionActive
-                                    whenFalse
-
-                            for ending in [ trueEnd; falseEnd ] do
-                                match ending with
-                                | Some value -> value.Terminator <- Some(MirGoto joinBlock.Id)
-                                | None -> ()
-
-                            if trueEnd.IsNone && falseEnd.IsNone then
-                                joinBlock.Terminator <- Some MirUnreachable
-                                None, conditionActive
-                            else
-                                Some joinBlock, conditionActive
-                    | HirWhile(condition, body, whileOrigin) ->
-                        let conditionExpression = condition
-
-                        let conditionBlock, bodyBlock, exitBlock =
-                            createBlock (), createBlock (), createBlock ()
-
-                        block.Terminator <- Some(MirGoto conditionBlock.Id)
-
-                        let (mayTrue, mayFalse), guardBound =
-                            match conditionExpression.Kind with
-                            | HirBooleanConstant true ->
-                                // Match binding's terminal-while rule without pruning
-                                // Boolean expression or conditional effect paths.
-                                conditionBlock.Terminator <- Some(MirGoto bodyBlock.Id)
-                                (true, false), []
-                            | _ ->
-                                // The condition's own exit edge, apart from the breaks that
-                                // also reach the loop's exit, ends its temporaries.
-                                let conditionExit = createBlock ()
-
-                                let guard =
-                                    lowerGuard true conditionBlock conditionExpression bodyBlock conditionExit
-
-                                let (_, mayFalse), _ = guard
-
-                                conditionExit.Terminator <-
-                                    Some(if mayFalse then MirGoto exitBlock.Id else MirUnreachable)
-
-                                guard
-
-                        if not mayTrue then
-                            bodyBlock.Terminator <- Some MirUnreachable
-
-                        let mayExit = mayFalse || (mayTrue && List.exists containsBreakForCurrentLoop body)
-
-                        if not mayExit then
-                            exitBlock.Terminator <- Some MirUnreachable
-
-                        if not mayTrue && not mayFalse then
-                            bodyBlock.Terminator <- Some MirUnreachable
-                            exitBlock.Terminator <- Some MirUnreachable
-                            None, active
-                        else
-                            match
-                                lowerScopeWith
-                                    guardBound
-                                    whileOrigin
-                                    (if mayTrue then Some bodyBlock else None)
-                                    (Some(exitBlock.Id, active.Length, scopes.Count))
-                                    (Some(conditionBlock.Id, active.Length, scopes.Count))
-                                    active.Length
-                                    active
-                                    body
-                                |> fst
-                            with
-                            | Some ending -> ending.Terminator <- Some(MirGoto conditionBlock.Id)
-                            | None -> ()
-
-                            (if mayExit then Some exitBlock else None), active
-                    | HirLoop(body, loopOrigin) ->
-                        let bodyBlock, exitBlock = createBlock (), createBlock ()
-                        let exits = body |> List.exists containsBreakForCurrentLoop
-                        block.Terminator <- Some(MirGoto bodyBlock.Id)
-
-                        match
-                            lowerScope
-                                loopOrigin
-                                (Some bodyBlock)
-                                (Some(exitBlock.Id, active.Length, scopes.Count))
-                                (Some(bodyBlock.Id, active.Length, scopes.Count))
-                                active.Length
-                                active
-                                body
-                            |> fst
-                        with
-                        | Some ending -> ending.Terminator <- Some(MirGoto bodyBlock.Id)
+                    for ending in [ trueEnd; falseEnd ] do
+                        match ending with
+                        | Some value -> value.Terminator <- Some(MirGoto joinBlock.Id)
                         | None -> ()
 
-                        if exits then
-                            Some exitBlock, active
-                        else
-                            exitBlock.Terminator <- Some MirUnreachable
-                            None, active
-                    | HirBreak origin ->
-                        match breakTarget with
-                        | Some(target, targetDepth, targetScopes) ->
-                            runDefers block targetDepth active |> ignore
-                            endScopes origin block targetScopes
-                            block.Terminator <- Some(MirGoto target)
-                            None, active
-                        | None -> None, active
-                    | HirContinue origin ->
-                        match continueTarget with
-                        | Some(target, targetDepth, targetScopes) ->
-                            runDefers block targetDepth active |> ignore
-                            endScopes origin block targetScopes
-                            block.Terminator <- Some(MirGoto target)
-                            None, active
-                        | None -> None, active
-                    | HirDefer(cleanupId, target, captures, _) ->
-                        block.Instructions.Add(MirRegisterCleanup(cleanupId, MirDeferredThunk(target, captures)))
-                        Some block, cleanupId :: active
-                    | HirUse(cleanupId, local, target, expression, origin) ->
-                        let nextActive = afterExpression active expression
-                        beginStatement ()
-                        let actionBlock, value = lowerExpression block expression
+                    if trueEnd.IsNone && falseEnd.IsNone then
+                        joinBlock.Terminator <- Some MirUnreachable
+                        None, conditionActive
+                    else
+                        Some joinBlock, conditionActive
+            | HirWhile(condition, body, whileOrigin) ->
+                let conditionExpression = condition
 
-                        if actionBlock.Terminator.IsSome then
-                            endStatement origin None
-                            None, nextActive
-                        else
-                            actionBlock.Instructions.Add(MirDeclareLocal(local, true, value.Type))
-                            actionBlock.Instructions.Add(MirInitializeLocal(local, transferOwnedLocal value))
+                let conditionBlock, bodyBlock, exitBlock =
+                    createBlock (), createBlock (), createBlock ()
 
-                            let cleanup =
-                                match target with
-                                | CallableEnvironmentCleanupTarget typeId -> MirCallableCleanup(local, typeId)
-                                | StaticCleanupTarget target ->
-                                    intrinsicCleanup Set.empty value.Type
-                                    |> Option.map (fun operation -> MirIntrinsicCleanup(local, value.Type, operation))
-                                    |> Option.defaultValue (MirStaticCleanup(local, value.Type, target))
+                block.Terminator <- Some(MirGoto conditionBlock.Id)
 
-                            // The cleanup registers right after the store (MIR025 provenance);
-                            // the statement's temporaries end after it.
-                            actionBlock.Instructions.Add(MirRegisterCleanup(cleanupId, cleanup))
-                            endStatement origin (Some actionBlock)
-                            declareInScope local
+                let (mayTrue, mayFalse), guardBound =
+                    match conditionExpression.Kind with
+                    | HirBooleanConstant true ->
+                        // Match binding's terminal-while rule without pruning
+                        // Boolean expression or conditional effect paths.
+                        conditionBlock.Terminator <- Some(MirGoto bodyBlock.Id)
+                        (true, false), []
+                    | _ ->
+                        // The condition's own exit edge, apart from the breaks that
+                        // also reach the loop's exit, ends its temporaries.
+                        let conditionExit = createBlock ()
 
-                            Some actionBlock, cleanupId :: nextActive
-                    | HirAwaitFor(statements, origin)
-                    | HirBlock(statements, origin) ->
-                        lowerScope origin (Some block) breakTarget continueTarget active.Length active statements
+                        let guard =
+                            lowerGuard true conditionBlock conditionExpression bodyBlock conditionExit
 
-                lowerStatements next breakTarget continueTarget scopeDepth nextActive rest
+                        let (_, mayFalse), _ = guard
+
+                        conditionExit.Terminator <- Some(if mayFalse then MirGoto exitBlock.Id else MirUnreachable)
+
+                        guard
+
+                if not mayTrue then
+                    bodyBlock.Terminator <- Some MirUnreachable
+
+                let mayExit = mayFalse || (mayTrue && List.exists containsBreakForCurrentLoop body)
+
+                if not mayExit then
+                    exitBlock.Terminator <- Some MirUnreachable
+
+                if not mayTrue && not mayFalse then
+                    bodyBlock.Terminator <- Some MirUnreachable
+                    exitBlock.Terminator <- Some MirUnreachable
+                    None, active
+                else
+                    match
+                        lowerScopeWith
+                            guardBound
+                            whileOrigin
+                            (if mayTrue then Some bodyBlock else None)
+                            (Some(exitBlock.Id, active.Length, scopes.Count))
+                            (Some(conditionBlock.Id, active.Length, scopes.Count))
+                            active.Length
+                            active
+                            body
+                        |> fst
+                    with
+                    | Some ending -> ending.Terminator <- Some(MirGoto conditionBlock.Id)
+                    | None -> ()
+
+                    (if mayExit then Some exitBlock else None), active
+            | HirLoop(body, loopOrigin) ->
+                let bodyBlock, exitBlock = createBlock (), createBlock ()
+                let exits = body |> List.exists containsBreakForCurrentLoop
+                block.Terminator <- Some(MirGoto bodyBlock.Id)
+
+                match
+                    lowerScope
+                        loopOrigin
+                        (Some bodyBlock)
+                        (Some(exitBlock.Id, active.Length, scopes.Count))
+                        (Some(bodyBlock.Id, active.Length, scopes.Count))
+                        active.Length
+                        active
+                        body
+                    |> fst
+                with
+                | Some ending -> ending.Terminator <- Some(MirGoto bodyBlock.Id)
+                | None -> ()
+
+                if exits then
+                    Some exitBlock, active
+                else
+                    exitBlock.Terminator <- Some MirUnreachable
+                    None, active
+            | HirBreak origin ->
+                match breakTarget with
+                | Some(target, targetDepth, targetScopes) ->
+                    runDefers block targetDepth active |> ignore
+                    endScopes origin block targetScopes
+                    block.Terminator <- Some(MirGoto target)
+                    None, active
+                | None -> None, active
+            | HirContinue origin ->
+                match continueTarget with
+                | Some(target, targetDepth, targetScopes) ->
+                    runDefers block targetDepth active |> ignore
+                    endScopes origin block targetScopes
+                    block.Terminator <- Some(MirGoto target)
+                    None, active
+                | None -> None, active
+            | HirDefer(cleanupId, target, captures, _) ->
+                block.Instructions.Add(MirRegisterCleanup(cleanupId, MirDeferredThunk(target, captures)))
+                Some block, cleanupId :: active
+            | HirUse(cleanupId, local, target, expression, origin) ->
+                let nextActive = afterExpression active expression
+                beginStatement ()
+                let actionBlock, value = lowerExpression block expression
+
+                if actionBlock.Terminator.IsSome then
+                    endStatement origin None
+                    None, nextActive
+                else
+                    actionBlock.Instructions.Add(MirDeclareLocal(local, true, value.Type))
+                    actionBlock.Instructions.Add(MirInitializeLocal(local, transferOwnedLocal value))
+
+                    let cleanup =
+                        match target with
+                        | CallableEnvironmentCleanupTarget typeId -> MirCallableCleanup(local, typeId)
+                        | StaticCleanupTarget target ->
+                            intrinsicCleanup Set.empty value.Type
+                            |> Option.map (fun operation -> MirIntrinsicCleanup(local, value.Type, operation))
+                            |> Option.defaultValue (MirStaticCleanup(local, value.Type, target))
+
+                    // The cleanup registers right after the store (MIR025 provenance);
+                    // the statement's temporaries end after it.
+                    actionBlock.Instructions.Add(MirRegisterCleanup(cleanupId, cleanup))
+                    endStatement origin (Some actionBlock)
+                    declareInScope local
+
+                    Some actionBlock, cleanupId :: nextActive
+            | HirAwaitFor(statements, origin)
+            | HirBlock(statements, origin) ->
+                lowerScope origin (Some block) breakTarget continueTarget active.Length active statements
 
         and lowerScope origin current breakTarget continueTarget scopeDepth active statements =
             lowerScopeWith [] origin current breakTarget continueTarget scopeDepth active statements

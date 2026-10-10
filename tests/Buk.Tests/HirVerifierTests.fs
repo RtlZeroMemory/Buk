@@ -95,6 +95,34 @@ type HirVerifierTests() =
         | Error problem -> failwith $"a long valid statement sequence was rejected: {problem}"
 
     [<Theory;
+      InlineData("independent", 2000);
+      InlineData("chained", 500);
+      InlineData("chained", 900);
+      Trait("Category", "MIR")>]
+    member _.``MIR lowering of a long statement sequence runs on the command stack``(shape: string, count: int) =
+        // The base compiler overflowed the command stack in MirLowering's statement
+        // sequence at 500 independent statements and at 500 (sometimes) to 900 chained ones.
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let verified =
+            StatementSequences.onLargeStack (fun () ->
+                Helpers.parse (StatementSequences.source shape count)
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Helpers.lowerHir
+                |> Hir.verify builtins
+                |> Helpers.get)
+
+        let instantiated =
+            StatementSequences.onCommandStack (fun () -> Pipeline.lower builtins verified |> Pipeline.instantiate)
+
+        match instantiated with
+        | Ok _ -> ()
+        | Error problem -> failwith $"a long valid statement sequence was rejected: {problem}"
+
+    [<Theory;
       InlineData("high-bits");
       InlineData("arity");
       InlineData("mixed-width");
