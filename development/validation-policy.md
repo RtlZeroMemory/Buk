@@ -97,6 +97,9 @@ Std-dependent graphs need:
 - S3 requires deterministic builds. A grant binds the compiler assemblies'
   identity, so the S3 rebuild must reproduce the granted build byte for byte.
   For this reason F# parallel compilation is off (decision HS3).
+  The assemblies do not embed the source revision, so equal compiler sources
+  reproduce the granted build at any commit and grants issued before
+  `validate` survive its rebuild (decisions HS4, HS5).
 
 Profiles live in `development/agent-workflow-profiles.json`: `docs` for a
 candidate whose every changed path is docs-eligible ([docs profile](#docs-profile));
