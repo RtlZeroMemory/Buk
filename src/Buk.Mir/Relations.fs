@@ -463,8 +463,12 @@ module Relations =
             add successors source target
             add predecessors target source)
 
+        // Point sets are bitsets over the points in ascending order (DenseAnalysis), so
+        // their iteration is the ascending order the F# sets they replace had.
+        let pointIndex = DenseIndex(Set.toArray points)
+
         let reachable (table: Dictionary<PointId, ResizeArray<PointId>>) starts blocked =
-            let reached = HashSet<PointId>()
+            let reached = DenseSet pointIndex
             let pending = Queue<PointId>()
             starts |> Seq.iter pending.Enqueue
 
@@ -472,12 +476,12 @@ module Relations =
                 charge 1
                 let point = pending.Dequeue()
 
-                if points.Contains point && reached.Add point && not (blocked point) then
+                if reached.Add point && not (blocked point) then
                     match table.TryGetValue point with
                     | true, next -> next |> Seq.iter pending.Enqueue
                     | _ -> ()
 
-            reached |> Set.ofSeq
+            reached
 
         let loanIds = input.Loans |> List.map _.Loan
         let reservationIds = input.ChangeReservations |> List.map _.Loan
@@ -603,7 +607,7 @@ module Relations =
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd >> Set.ofList)
 
-        let live = Dictionary<LoanId, Set<PointId>>()
+        let live = Dictionary<LoanId, DenseSet<PointId>>()
         let kinds = Dictionary<LoanId, LoanKind * Place>()
 
         // A loan is live where issue-reachability meets use-reachability backwards.
@@ -618,7 +622,7 @@ module Relations =
             let uses = Map.tryFind issue.Loan usesByLoan |> Option.defaultValue Set.empty
             let forward = reachable successors [ issue.Point ] kills.Contains
             let backward = reachable predecessors uses kills.Contains
-            let livePoints = Set.difference (Set.intersect forward backward) kills
+            let livePoints = (forward.Intersect backward).ExceptKeys kills
             charge livePoints.Count
             live[issue.Loan] <- livePoints
             kinds[issue.Loan] <- issue.Kind, issue.Place
@@ -627,8 +631,8 @@ module Relations =
             |> Set.filter (forward.Contains >> not)
             |> Set.iter (fun point -> errors.Add(DeadLoanUse(issue.Loan, point))))
 
-        let reserved = Dictionary<LoanId, Set<PointId>>()
-        let active = Dictionary<LoanId, Set<PointId>>()
+        let reserved = Dictionary<LoanId, DenseSet<PointId>>()
+        let active = Dictionary<LoanId, DenseSet<PointId>>()
 
         // Reservation permits a pre-activation interval distinct from exclusive use.
         // Completion cuts both intervals; reachability checks reject an activation or
@@ -664,7 +668,7 @@ module Relations =
             let activationReach =
                 reservation.ActivatedAt
                 |> Option.map (fun point -> reachable successors [ point ] stops.Contains)
-                |> Option.defaultValue Set.empty
+                |> Option.defaultValue (DenseSet pointIndex)
 
             match reservation.ActivatedAt with
             | Some activation when not (reservationReach.Contains activation) || kills.Contains activation ->
@@ -676,11 +680,9 @@ module Relations =
                 errors.Add(CompletionWithoutActivation reservation.Loan)
             | _ -> ()
 
-            let reservedPoints =
-                Set.difference (Set.difference reservationReach activationReach) stops
-
-            let activePoints = Set.difference activationReach stops
-            let livePoints = Set.difference reservationReach stops
+            let reservedPoints = (reservationReach.Except activationReach).ExceptKeys stops
+            let activePoints = activationReach.ExceptKeys stops
+            let livePoints = reservationReach.ExceptKeys stops
 
             Map.tryFind reservation.Loan usesByLoan
             |> Option.defaultValue Set.empty
@@ -715,7 +717,7 @@ module Relations =
             @ (validReservations |> List.map (fun loan -> loan.Loan, loan.ReservedAt))
             |> Map.ofList
 
-        let reachableFrom = Dictionary<PointId, Set<PointId>>()
+        let reachableFrom = Dictionary<PointId, DenseSet<PointId>>()
 
         let reaches source target =
             let reached =
@@ -826,8 +828,10 @@ module Relations =
         let claimState = Dictionary<PointId, Set<SharedClaimId>>()
         let claimOut = Dictionary<PointId, Set<SharedClaimId>>()
 
-        reachablePoints
-        |> Set.iter (fun point ->
+        let reachableOrder = reachablePoints.Keys
+
+        reachableOrder
+        |> Seq.iter (fun point ->
             claimState[point] <- if entryPoints.Contains point then Set.empty else allClaims
             claimOut[point] <- if entryPoints.Contains point then Set.empty else allClaims)
 
@@ -840,7 +844,7 @@ module Relations =
         while claimsChanged do
             claimsChanged <- false
 
-            for point in reachablePoints do
+            for point in reachableOrder do
                 charge 1
 
                 let incomingClaims =
@@ -1035,11 +1039,11 @@ module Relations =
                         && not (sameAuthority left right)
                         && canCoexist left right
                     then
-                        let coexistence = Set.intersect live[left] live[right]
+                        let coexistence = live[left].Intersect live[right]
                         charge coexistence.Count
 
-                        coexistence
-                        |> Set.iter (fun point ->
+                        coexistence.Keys
+                        |> Seq.iter (fun point ->
                             if placeOverlapsAt point leftPlace rightPlace then
                                 let leftReserved, leftActive = state left point
                                 let rightReserved, rightActive = state right point
@@ -1364,9 +1368,9 @@ module Relations =
 
                 invalidate rewind.Point invalidated)
 
-        let pairs (table: Dictionary<LoanId, Set<PointId>>) =
+        let pairs (table: Dictionary<LoanId, DenseSet<PointId>>) =
             table
-            |> Seq.collect (fun pair -> pair.Value |> Seq.map (fun point -> pair.Key, point))
+            |> Seq.collect (fun pair -> pair.Value.Keys |> Seq.map (fun point -> pair.Key, point))
             |> Seq.sortBy (fun (loan, point) -> LoanId.value loan, PointId.value point)
             |> Seq.toList
 

@@ -208,6 +208,34 @@ module internal BorrowAffine =
            | MirReleaseArgument _
            | MirStorageReclaim _ -> [])
 
+    // The points reachable from the successors of `starts` without passing `blocked`.
+    let private reachablePointsAfter
+        (successorPoints: Dictionary<PointId, PointId list>)
+        (starts: PointId seq)
+        blocked
+        =
+        let reached = HashSet<PointId>()
+        let pending = Stack<PointId>()
+
+        for start in starts do
+            for next in successorPoints[start] do
+                pending.Push next
+
+        while pending.Count > 0 do
+            let point = pending.Pop()
+
+            if point <> blocked && reached.Add point then
+                successorPoints[point] |> List.iter pending.Push
+
+        reached
+
+    // A store can follow `point` only when its component index is at most point's
+    // (DenseAnalysis.componentIndex), so the walk runs only for such candidates.
+    let private mayFollow (components: Dictionary<PointId, int>) point candidate =
+        match components.TryGetValue point, components.TryGetValue candidate with
+        | (true, pointIndex), (true, candidateIndex) -> candidateIndex <= pointIndex
+        | _ -> true
+
     // The one owner of affine index eligibility (see AffineScope). Stores are the only
     // changes of an eligible local; each has a point that ends the facts naming it.
     let internal affineScope
@@ -290,21 +318,10 @@ module internal BorrowAffine =
             |> Seq.map (fun (KeyValue(local, entries)) -> local, entries |> Seq.map fst |> Seq.toList)
             |> Map.ofSeq
 
-        let reachableAfter (starts: PointId seq) blocked =
-            let reached = HashSet<PointId>()
-            let pending = Stack<PointId>()
+        let reachableAfter = reachablePointsAfter successorPoints
 
-            for start in starts do
-                for next in successorPoints[start] do
-                    pending.Push next
-
-            while pending.Count > 0 do
-                let point = pending.Pop()
-
-                if point <> blocked && reached.Add point then
-                    successorPoints[point] |> List.iter pending.Push
-
-            reached
+        let components =
+            lazy (DenseAnalysis.componentIndex successorPoints.Keys (fun point -> successorPoints[point]))
 
         let singleStores =
             stores
@@ -332,12 +349,16 @@ module internal BorrowAffine =
                     match BorrowPlaces.affineInitializerValue scope.Resolution local with
                     | Some(AffineLocal leaf)
                     | Some(AffineLocalPlusConstant(leaf, _)) ->
-                        let between = reachableAfter [ storePoint ] storePoint
-
                         let changes =
-                            Map.tryFind leaf storePoints
-                            |> Option.defaultValue []
-                            |> List.filter between.Contains
+                            match
+                                Map.tryFind leaf storePoints
+                                |> Option.defaultValue []
+                                |> List.filter (fun candidate -> mayFollow components.Value storePoint candidate)
+                            with
+                            | [] -> []
+                            | candidates ->
+                                let between = reachableAfter [ storePoint ] storePoint
+                                candidates |> List.filter between.Contains
 
                         not changes.IsEmpty
                         && (match loads.TryGetValue local with
@@ -479,8 +500,8 @@ module internal BorrowAffine =
     // use of the loan, the index no longer names the element the loan holds, so
     // the loan covers the whole indexed place (BR-04, AFFINE-INDEX-FACT-001).
     let internal freshenAffineIndices
-        (reachable: Map<PointId, PointId list> -> (PointId -> bool) -> PointId -> Set<PointId>)
-        (successorsByPoint: Map<PointId, PointId list>)
+        (reachable: DenseMap<PointId, PointId list> -> (PointId -> bool) -> PointId -> Set<PointId>)
+        (successorsByPoint: DenseMap<PointId, PointId list>)
         (scope: AffineScope)
         (state: BorrowCollectedLoans)
         (loanUses: (LoanId * PointId) list)
@@ -546,7 +567,7 @@ module internal BorrowAffine =
             let uses = Map.tryFind issue.Loan usesByLoan |> Option.defaultValue Set.empty
 
             changes
-            |> List.collect (fun change -> Map.tryFind change successorsByPoint |> Option.defaultValue [])
+            |> List.collect (fun change -> DenseMap.tryFind change successorsByPoint |> Option.defaultValue [])
             |> List.exists (fun next -> not (Set.intersect uses (reachable successorsByPoint blocked next)).IsEmpty)
 
         for index = 0 to issues.Count - 1 do

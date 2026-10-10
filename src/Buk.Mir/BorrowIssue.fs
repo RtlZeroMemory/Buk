@@ -2496,7 +2496,7 @@ module internal BorrowIssue =
         let scratchLocals = (MirFacts.functionStructures () recovery.Function).ScratchLocals
 
         let instructionAt point =
-            match Map.tryFind point graph.Entries with
+            match DenseMap.tryFind point graph.Entries with
             | Some(instruction, _) -> instruction
             | None -> None
 
@@ -2508,7 +2508,7 @@ module internal BorrowIssue =
             let mutable work = 0
 
             for start in starts do
-                for next in Map.tryFind start graph.FlowSuccessors |> Option.defaultValue [] do
+                for next in DenseMap.tryFind start graph.FlowSuccessors |> Option.defaultValue [] do
                     pending.Enqueue next
 
             while pending.Count > 0 do
@@ -2523,14 +2523,14 @@ module internal BorrowIssue =
                     let current = pending.Dequeue()
 
                     if not (blocks current) && seen.Add current then
-                        for next in Map.tryFind current graph.FlowSuccessors |> Option.defaultValue [] do
+                        for next in DenseMap.tryFind current graph.FlowSuccessors |> Option.defaultValue [] do
                             pending.Enqueue next
 
             seen
 
         let declarationPoints local =
             graph.Entries
-            |> Map.toSeq
+            |> DenseMap.toSeq
             |> Seq.choose (fun (point, (instruction, _)) ->
                 instruction
                 |> Option.bind MirInstruction.declaration
@@ -2565,7 +2565,7 @@ module internal BorrowIssue =
                 let insideRegion local =
                     declarationPoints local |> List.exists region.Contains
 
-                let regionEnds = graph.Entries |> Map.keys |> Seq.filter ends |> Seq.toList
+                let regionEnds = graph.Entries |> DenseMap.keys |> Seq.filter ends |> Seq.toList
 
                 // Every (holder, held points) pair of the region's backing loans on holders
                 // declared outside it: the holder keeps the stored value until it is wholly

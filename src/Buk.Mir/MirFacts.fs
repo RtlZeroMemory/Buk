@@ -33,14 +33,16 @@ type internal MirFunctionGraph =
     { PointIds: IReadOnlyDictionary<BlockId * int, PointId>
       FlowEntries: (PointId * PointId option * MirInstruction option * MirValue list) list
       FlowEdges: (PointId * PointId) list
-      FlowSuccessors: Map<PointId, PointId list>
-      FlowPredecessors: Map<PointId, PointId list>
+      FlowSuccessors: DenseMap<PointId, PointId list>
+      FlowPredecessors: DenseMap<PointId, PointId list>
       Initializers: Map<LocalId, MirValue>
       Entry: PointId
       Exits: PointId list
-      Predecessors: Map<PointId, PointId list>
-      Entries: Map<PointId, MirInstruction option * MirValue list>
-      Terminators: Map<PointId, MirTerminator option> }
+      Predecessors: DenseMap<PointId, PointId list>
+      // Per point, the exits it precedes, in `Exits` order (each occurrence once).
+      ExitsByPredecessor: Lazy<IReadOnlyDictionary<PointId, PointId list>>
+      Entries: DenseMap<PointId, MirInstruction option * MirValue list>
+      Terminators: DenseMap<PointId, MirTerminator option> }
 
 type internal MirFunctionCfg =
     { BlocksById: Map<BlockId, MirBlock>
@@ -518,9 +520,34 @@ module internal MirFacts =
                   | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint, true
                   | _ -> () ]
 
+    // For each exit occurrence in order, every distinct predecessor gains that exit:
+    // the list a scan of `exits` filtered by "precedes" would return, built once.
+    let internal exitsByPredecessor (exits: PointId list) (predecessors: DenseMap<PointId, PointId list>) =
+        let index = Dictionary<PointId, ResizeArray<PointId>>()
+
+        for exit in exits do
+            for predecessor in DenseMap.tryFind exit predecessors |> Option.defaultValue [] |> List.distinct do
+                match index.TryGetValue predecessor with
+                | true, found -> found.Add exit
+                | _ -> index.Add(predecessor, ResizeArray [ exit ])
+
+        let frozen = Dictionary<PointId, PointId list>()
+
+        for KeyValue(predecessor, found) in index do
+            frozen.Add(predecessor, List.ofSeq found)
+
+        ReadOnlyDictionary<PointId, PointId list>(frozen) :> IReadOnlyDictionary<PointId, PointId list>
+
+    // The point-keyed tables are DenseMaps over PointId values (PERF-VERIFY-001 R46): the
+    // same lookups and ascending iteration as the F# Maps they replace, built in one pass.
     let private createGraph (blocks: MirBlock list) initializers =
         let points = pointIds blocks
         let point block index = points[(block, index)]
+
+        let size =
+            (points.Values |> Seq.fold (fun largest at -> max largest (PointId.value at)) -1)
+            + 1
+
         let orderedEntries = orderedGraphEntries blocks point
 
         let flowEntries =
@@ -530,13 +557,13 @@ module internal MirFacts =
 
         let entries =
             orderedEntries
-            |> List.map (fun (at, _, instruction, values, _) -> at, (instruction, values))
-            |> Map.ofList
+            |> Seq.map (fun (at, _, instruction, values, _) -> at, (instruction, values))
+            |> DenseMap.ofSeq PointId.value size
 
         let terminators =
             blocks
-            |> List.map (fun block -> point block.Id block.Instructions.Length, block.Terminator)
-            |> Map.ofList
+            |> Seq.map (fun block -> point block.Id block.Instructions.Length, block.Terminator)
+            |> DenseMap.ofSeq PointId.value size
 
         let orderedEdges = orderedGraphEdges blocks points point
 
@@ -546,25 +573,10 @@ module internal MirFacts =
 
         let predecessors =
             orderedEdges
-            |> List.map (fun (source, target, _) -> source, target)
-            |> List.groupBy snd
-            |> List.map (fun (target, values) -> target, List.map fst values)
-            |> Map.ofList
+            |> Seq.map (fun (source, target, _) -> target, source)
+            |> DenseMap.group PointId.value size
 
-        { PointIds = points
-          FlowEntries = flowEntries
-          FlowEdges = flowEdges
-          FlowSuccessors = flowEdges |> List.groupBy fst |> Map.ofList |> Map.map (fun _ -> List.map snd)
-          FlowPredecessors = flowEdges |> List.groupBy snd |> Map.ofList |> Map.map (fun _ -> List.map fst)
-          Initializers =
-            initializers
-            |> Map.toList
-            |> List.choose (function
-                | local, [ value ] -> Some(local, value)
-                | _ -> None)
-            |> Map.ofList
-          Entry = point blocks.Head.Id 0
-          Exits =
+        let exits =
             blocks
             |> List.choose (fun block ->
                 if
@@ -574,7 +586,26 @@ module internal MirFacts =
                     Some(point block.Id (block.Instructions.Length + 1))
                 else
                     None)
+
+        { PointIds = points
+          FlowEntries = flowEntries
+          FlowEdges = flowEdges
+          FlowSuccessors = flowEdges |> DenseMap.group PointId.value size
+          FlowPredecessors =
+            flowEdges
+            |> Seq.map (fun (source, target) -> target, source)
+            |> DenseMap.group PointId.value size
+          Initializers =
+            initializers
+            |> Map.toList
+            |> List.choose (function
+                | local, [ value ] -> Some(local, value)
+                | _ -> None)
+            |> Map.ofList
+          Entry = point blocks.Head.Id 0
+          Exits = exits
           Predecessors = predecessors
+          ExitsByPredecessor = lazy (exitsByPredecessor exits predecessors)
           Entries = entries
           Terminators = terminators }
 

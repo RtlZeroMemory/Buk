@@ -71,6 +71,7 @@
     <Compile Include="HirVerifierTests.fs" />
     <Compile Include="HirCallSummaryTests.fs" />
     <Compile Include="MirVerifierTests.fs" />
+    <Compile Include="DenseAnalysisTests.fs" />
     <Compile Include="BorrowStructureTests.fs" />
     <Compile Include="SummaryProductionTests.fs" />
     <Compile Include="MirBorrowTests.fs" />
@@ -147,6 +148,7 @@
     <Compile Include="WireClosureParityTests.fs" />
     <Compile Include="ToolchainFileLeaseTests.fs" />
     <Compile Include="PrimitiveParityTests.fs" />
+    <Compile Include="DenseParityTests.fs" />
     <Compile Include="SpecializationResidualTests.fs" />
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />

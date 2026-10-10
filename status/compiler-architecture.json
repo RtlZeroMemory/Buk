@@ -942,6 +942,7 @@
         "mir"
       ],
       "files": [
+        "src/Buk.Mir/DenseAnalysis.fs",
         "src/Buk.Mir/MirDisjointness.fs",
         "src/Buk.Mir/Relations.fs",
         "src/Buk.Mir/MirModel.fs",

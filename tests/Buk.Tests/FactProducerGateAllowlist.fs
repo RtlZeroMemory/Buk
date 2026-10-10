@@ -101,8 +101,8 @@ module internal FactProducerGateAllowlist =
               "carriedFacts/resultCarrier/createdResult", 1, delegates
               "createdFacts/borrowingCallTemporary/holds", 1, fallsBack
               "lentPlace/evaluated", 1, fallsBack
-              "transientFacts/nested/direct", 1, absent
-              "transientFacts/nested/children", 1, delegates
+              "transientPass", 1, absent
+              "transientChildren", 1, delegates
               "lentFacts", 1, absent
               "callFacts/modes", 1, absent
               "callFacts/passed", 1, fallsBack ]

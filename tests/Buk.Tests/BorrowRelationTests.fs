@@ -957,7 +957,12 @@ type BorrowRelationTests() =
         Assert.Equal<PointId list>([ point 9 ], graph.Exits)
         Assert.True(graph.Entries.ContainsKey(point 9))
         Assert.False(graph.Entries.ContainsKey(point 13))
-        Assert.Equal<PointId list>([ 6; 8; 10; 12 ] |> List.map point, graph.Terminators |> Map.toList |> List.map fst)
+
+        Assert.Equal<PointId list>(
+            [ 6; 8; 10; 12 ] |> List.map point,
+            graph.Terminators |> DenseMap.toList |> List.map fst
+        )
+
         Assert.Equal(2, graph.StoreCounts[a])
         Assert.Equal(1, graph.StoreCounts[b])
         Assert.False(graph.StoreCounts.ContainsKey c)
@@ -2056,9 +2061,9 @@ type BorrowRelationTests() =
               State = Unchecked.defaultof<_>
               AccessFacts = Unchecked.defaultof<_>
               Entries = []
-              SuccessorsByPoint = Map.empty
-              PredecessorsByPoint = Map.empty
-              TerminatorsByPoint = Map.empty
+              SuccessorsByPoint = DenseMap.ofSeq PointId.value 0 []
+              PredecessorsByPoint = DenseMap.ofSeq PointId.value 0 []
+              TerminatorsByPoint = DenseMap.ofSeq PointId.value 0 []
               Accesses = accesses
               CrossingDemands = ResizeArray<CrossingDemand>()
               OwnerCreationPayloads = System.Collections.Generic.HashSet<PointId * Place>()

@@ -8,7 +8,8 @@
 # rebuild; then (candidate only) it prepares bsum's Std closure into a fresh
 # store with `bukc prepare` as setup and times bsum's first build (prepared). The pathology workload builds the `[42; 4096]` repeat program and, per
 # -PathologyStatements value N, one function of N chained and one of N independent
-# `let` statements; it reports each outcome (ok, compile-error, crash, timeout,
+# `let` statements and one chained generic function with `use`, defers and
+# panic-capable interface calls; it reports each outcome (ok, compile-error, crash, timeout,
 # wrong-exit), wall time and exclusive phase spans without failing the run, and,
 # over two or more counts (-PathologyGrowth runs 1000/2000/4000/8000), the
 # least-squares growth exponent of wall time and of each phase per shape.
@@ -1037,20 +1038,42 @@ function Get-StatementsProgram([int] $Count, [string] $Shape) {
             for ($index = 0; $index -lt $Count; $index++) { $null = $builder.Append("    let v$($index): i32 = $($index % 100);`n") }
             $null = $builder.Append("    return v$last - $($last % 100) + 42;`n}`n")
         }
+        'chained-generic' { return Get-ChainedGenericProgram $Count }
         default { throw "unknown statement shape '$Shape'" }
     }
     return $builder.ToString()
 }
 
+# The chained generic shape of PERF-REDUNDANT-001's final review (ADV-1 F1): a
+# generic body with a `use` owner, a fixed array, $Count chained `let`s where every
+# 100th calls a panic-capable interface method, a `defer` every 250th and a scoped
+# closure at the end. Every step adds one, so the result is 42.
+function Get-ChainedGenericProgram([int] $Count) {
+    $builder = [Text.StringBuilder]::new()
+    $null = $builder.Append("module Main;`n`ninterface Step { func Next(self, value: i32): i32; }`nstruct Counter { Limit: i32; }`n")
+    $null = $builder.Append("conform Counter to Step { func Next(self, value: i32): i32 { if value > self.Limit { panic; } return value + 1; } }`n")
+    $null = $builder.Append("@must_drop struct Res { Value: i32; @cleanup func Close(take self) { return; } }`nfunc Note(value: i32) { return; }`n`n")
+    $null = $builder.Append("func Run[T](s: T): i32 requires T: Step`n{`n    use r = Res { Value: 1 };`n    var a: [i32; 4] = [0; 4];`n    let v0: i32 = r.Value - 1;`n")
+    for ($index = 1; $index -lt $Count; $index++) {
+        $value = if ($index % 100 -eq 0) { "s.Next(v$($index - 1))" } else { "v$($index - 1) + 1" }
+        $null = $builder.Append("    let v$($index): i32 = $value;`n")
+        if ($index % 250 -eq 0) { $null = $builder.Append("    defer { Note(v$index); }`n") }
+    }
+    $last = $Count - 1
+    $null = $builder.Append("    a[1] = v$last;`n    let read: scoped func(): i32 = || a[1];`n    return read() - $last + 42;`n}`n`n")
+    $null = $builder.Append("export func Main(): i32 { return Run(Counter { Limit: 1000000000 }); }`n")
+    return $builder.ToString()
+}
+
 # The plan's M5 fixtures: the one-line `[42; 4096]` program of BackendTests'
-# repeat test (length 4096, item 42) and, per statement count, one chained and one
-# independent function. None depends on Std, so none needs a grant.
+# repeat test (length 4096, item 42) and, per statement count, one chained, one
+# independent and one chained generic function. None depends on Std, so none needs a grant.
 function New-PathologyPrograms {
     $sources = [ordered]@{
         'repeat-4096' = 'module Main; struct Cell { Value: i32; } export func Main(): i32 { let bytes: [u8; 4096] = [42; 4096]; let integers: [i32; 4096] = [42; 4096]; let nested: [[i32; 2]; 3] = [[42; 2]; 3]; let cells: [Cell; 3] = [Cell { Value: 42 }; 3]; if bytes[4095] != 42 { return 1; } if integers[4095] != 42 { return 2; } if nested[2][1] != 42 { return 3; } if cells[2].Value != 42 { return 4; } return 42; }'
     }
     $shapes = @{ 'repeat-4096' = $null }; $counts = @{ 'repeat-4096' = $null }
-    foreach ($shape in @('chained', 'independent')) {
+    foreach ($shape in @('chained', 'independent', 'chained-generic')) {
         foreach ($count in @($PathologyStatements | Sort-Object -Unique)) {
             $name = "$shape-$count"
             $sources[$name] = Get-StatementsProgram $count $shape
@@ -1079,6 +1102,27 @@ function Get-GrowthExponent([double[]] $X, [double[]] $Y) {
     $covariance = 0.0; $variance = 0.0
     foreach ($point in $points) { $covariance += ($point[0] - $meanX) * ($point[1] - $meanY); $variance += ($point[0] - $meanX) * ($point[0] - $meanX) }
     return $covariance / $variance
+}
+
+# Growth per statement shape and compiler over the counts whose every sample built
+# and ran (`ok`): wall time and each exclusive phase span against the count. Every
+# shape the pathology cells carry is fitted (the generator's shapes, in fixture
+# order), so a newly generated shape cannot be left without a fit.
+function Get-PathologyGrowthFits([object[]] $Cells) {
+    foreach ($shape in @($Cells | Where-Object { $_.shape } | ForEach-Object { $_.shape } | Select-Object -Unique)) {
+        foreach ($tool in @($Cells | Where-Object { $_.shape -ceq $shape } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
+            $series = @($Cells | Where-Object { $_.shape -ceq $shape -and $_.tool -ceq $tool -and -not @($_.outcomes | Where-Object { $_ -cne 'ok' }).Count } | Sort-Object { $_.statements })
+            if (@($series | ForEach-Object { $_.statements } | Sort-Object -Unique).Count -lt 2) { continue }
+            $counts = @($series | ForEach-Object { [double]$_.statements })
+            $phases = [ordered]@{}; $largest = [ordered]@{}
+            foreach ($name in @($series | ForEach-Object { $_.medianExclusivePhaseMilliseconds.Keys } | Sort-Object -Unique)) {
+                $spans = @($series | ForEach-Object { if ($_.medianExclusivePhaseMilliseconds.Contains($name)) { [double]$_.medianExclusivePhaseMilliseconds[$name] } else { 0.0 } })
+                $phases[$name] = Get-GrowthExponent $counts $spans
+                $largest[$name] = ($spans | Measure-Object -Maximum).Maximum
+            }
+            [ordered]@{ shape = $shape; tool = $tool; statements = @($series | ForEach-Object { $_.statements }); wallExponent = Get-GrowthExponent $counts @($series | ForEach-Object { [double]$_.medianMilliseconds }); phaseExponents = $phases; phaseLargestMilliseconds = $largest }
+        }
+    }
 }
 
 # Classifies one pathology build: a timeout, a compiler crash (any exit other than
@@ -1358,6 +1402,11 @@ function Invoke-SelfTest {
         if (-not $independent.Contains("`n$line`n")) { throw "independent statement fixture lost '$line'" }
     }
     if (-not $independent.StartsWith("module Main;`n`nexport func Main(): i32`n{`n    let v0: i32 = 0;`n") -or ($independent.Split("`n").Count -ne 109)) { throw 'independent statement fixture changed shape' }
+    $generic = Get-StatementsProgram 501 'chained-generic'
+    foreach ($line in @('    use r = Res { Value: 1 };', '    let v100: i32 = s.Next(v99);', '    defer { Note(v250); }', '    let v500: i32 = s.Next(v499);', '    return read() - 500 + 42;')) {
+        if (-not $generic.Contains("`n$line`n")) { throw "chained generic fixture lost '$line'" }
+    }
+    if (-not $generic.Contains('    defer { Note(v500); }') -or ($generic.Split("`n").Count -ne 522)) { throw 'chained generic fixture changed shape' }
     $refused = $false
     try { $null = Get-StatementsProgram 3 'nested' } catch { $refused = $true }
     if (-not $refused) { throw 'unknown statement shape accepted' }
@@ -1387,8 +1436,19 @@ function Invoke-SelfTest {
             }
             $PathologyStatements = @(5, 2, 2)
             $fixtures = @(New-PathologyPrograms)
-            if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
+            if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5,chained-generic-2,chained-generic-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $fixtures[6].shape -cne 'chained-generic' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
             if (-not [IO.File]::ReadAllText((Join-Path $fixtures[0].directory 'src/main.buk')).Contains('[42; 4096]')) { throw 'repeat fixture lost its repeat' }
+            # Every generated statement shape gets a growth fit (ms = count^1.5).
+            $syntheticCells = @(foreach ($fixture in $fixtures) {
+                $milliseconds = if ($fixture.shape) { [Math]::Pow($fixture.statements, 1.5) } else { 7.0 }
+                [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; tool = 'buk'; samples = 1; outcomes = @('ok'); medianMilliseconds = $milliseconds; medianExclusivePhaseMilliseconds = [ordered]@{ 'mir-borrow' = $milliseconds } }
+            })
+            $fits = @(Get-PathologyGrowthFits $syntheticCells)
+            $generatedShapes = @($fixtures | Where-Object { $_.shape } | ForEach-Object { $_.shape } | Select-Object -Unique)
+            if (($fits.shape -join ',') -cne ($generatedShapes -join ',') -or $generatedShapes -cnotcontains 'chained-generic') { throw "pathology growth fits cover '$($fits.shape -join ',')', not every generated shape" }
+            if (@($fits | Where-Object { [Math]::Abs($_.wallExponent - 1.5) -gt 1e-9 -or [Math]::Abs($_.phaseExponents['mir-borrow'] - 1.5) -gt 1e-9 }).Count) { throw 'pathology growth exponent' }
+            $syntheticCells[-1].outcomes = @('crash')
+            if ((@(Get-PathologyGrowthFits $syntheticCells).shape -join ',') -cne 'chained,independent') { throw 'pathology growth fit over a refused count' }
         }
         finally { Remove-GeneratedDirectory $runDirectory 'buk-scale-recipes-*' }
     }
@@ -1771,22 +1831,7 @@ try {
             [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; medianExclusivePhaseMilliseconds = $phases }
         }
     })
-    # Growth per statement shape and compiler over the counts whose every sample built
-    # and ran (`ok`): wall time and each exclusive phase span against the count.
-    $growthFits = @(foreach ($shape in @('chained', 'independent')) {
-        foreach ($tool in @($pathologyCells | Where-Object { $_.shape -ceq $shape } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
-            $series = @($pathologyCells | Where-Object { $_.shape -ceq $shape -and $_.tool -ceq $tool -and -not @($_.outcomes | Where-Object { $_ -cne 'ok' }).Count } | Sort-Object { $_.statements })
-            if (@($series | ForEach-Object { $_.statements } | Sort-Object -Unique).Count -lt 2) { continue }
-            $counts = @($series | ForEach-Object { [double]$_.statements })
-            $phases = [ordered]@{}; $largest = [ordered]@{}
-            foreach ($name in @($series | ForEach-Object { $_.medianExclusivePhaseMilliseconds.Keys } | Sort-Object -Unique)) {
-                $spans = @($series | ForEach-Object { if ($_.medianExclusivePhaseMilliseconds.Contains($name)) { [double]$_.medianExclusivePhaseMilliseconds[$name] } else { 0.0 } })
-                $phases[$name] = Get-GrowthExponent $counts $spans
-                $largest[$name] = ($spans | Measure-Object -Maximum).Maximum
-            }
-            [ordered]@{ shape = $shape; tool = $tool; statements = @($series | ForEach-Object { $_.statements }); wallExponent = Get-GrowthExponent $counts @($series | ForEach-Object { [double]$_.medianMilliseconds }); phaseExponents = $phases; phaseLargestMilliseconds = $largest }
-        }
-    })
+    $growthFits = @(Get-PathologyGrowthFits $pathologyCells)
     $result = [ordered]@{
         schemaVersion = 'buk.compile-scale.v2'
         seed = $Seed; repeat = $Repeat; sizes = if ('scale' -cin $Workloads) { @($Sizes) } else { @() }; requestedWorkloads = $requestedWorkloads; workloads = $Workloads
