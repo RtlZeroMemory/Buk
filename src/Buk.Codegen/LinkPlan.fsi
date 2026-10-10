@@ -60,4 +60,7 @@ module LinkPlan =
             Result<LinkPlan, string>
 
     val matchesToolchainIdentity: string -> LinkPlan -> bool
+    /// True when every file the linker reads is an explicit, identified plan input (the msvc
+    /// plan); only such a plan's completed link may be reused (decision XR1, ruling R17).
+    val closed: LinkPlan -> bool
     val value: VerifiedLinkPlan -> LinkPlan

@@ -257,7 +257,7 @@ Only the bukc host attaches the store. In-process hosts and aggregate sessions
 `library-store-lookup`, `-hit`, `-miss`, `-rejected`, `-disabled`, `-admit` and
 `-publish` spans and reason counters; executable receipts use the corresponding
 `executable-*` names. Library receipts are bounded at 16 MiB, executable receipts
-at 1 KiB, objects at 256 MiB and work traces at 4 MiB. Exact encoded UTF-8 and
+at 1 KiB, completed-link receipts at 64 KiB, objects at 256 MiB and work traces at 4 MiB. Exact encoded UTF-8 and
 length-prefix sizes are checked before encoding allocates a receipt. The version-3 store reads no prior schema. Historical LLVM texts are not
 retained or serialized in ordinary compilation receipts.
 
@@ -274,8 +274,35 @@ Grant and generated-receipt images are captured once with request bounds;
 keys, binding, import admission and diagnostic coverage use that same authenticated
 graph. A grant that disappears and returns during a request cannot mix an
 ungranted key with granted compilation. Only a successful ordinary compilation produces a receipt. A hit replays
-its ordered request-work trace, writes fresh staged object bytes and performs
-fresh link-plan verification, linking and requested executable validation.
+its ordered request-work trace and writes fresh staged object bytes; the link
+then follows the completed-link rule below.
+
+A completed-link receipt (decision XR1, PERF-PRODUCTS-001 T2.5) lets an
+unchanged build skip link-plan verification, the linker process and runtime
+payload copies. It applies only when executable reuse applies (an attached
+enabled store, no aggregate work, no diagnostic verification) and the link plan
+is closed (`LinkPlan.closed`: every file the linker reads is an explicit,
+identified plan input, which is the msvc plan with `/nodefaultlib`; a clang
+driver plan on Linux also reads the driver's own implicit inputs, so Linux
+always links). Dependency admission, the authority brackets and the physical
+compile or executable-store hit run first, exactly as without it, and the
+objects and interfaces are published by the same write-if-changed step. The
+plan is then created with the link's lease, and its receipt key binds the
+compiler identity, the executable key, the target, the linker path and its
+recorded and current leased identities, every argument, each linked object's
+path and SHA-256, the system and SDK libraries with their identities, every
+native input with its recorded and current identity, the native order, every
+runtime payload with its recorded and current source identity, the output path
+and the complete environment the linker is launched with. The store entry
+(role `link`, file prefix `link-`, bounded at 64 KiB) holds the executable's
+SHA-256 and each payload destination with its SHA-256, authenticated like every
+entry; it certifies outputs only and never makes a bundle or object trusted. On
+a hit whose executable and payloads still hash equal, the build returns the
+same result the full route returns; a miss, a rejected entry or a changed or
+missing output links, copies payloads and then publishes the receipt. Counters
+`link-store-hit`, `-miss`, `-outputs-changed`, `-rejected:<reason>`,
+`-open-plan` and `-publish-failed:<reason>` and spans `link-store-lookup`,
+`link-receipt-key` and `link-store-publish` record the disposition.
 
 The receipt contains no reusable dense semantic handles. Returned Bound, HIR,
 MIR and LLVM inspection values share one lazy ordinary compilation of captured

@@ -1,8 +1,10 @@
 // What this file is:
-// LibraryArtifactStore, the persistent per-user store of tagged library and executable compilations.
+// LibraryArtifactStore, the persistent per-user store of tagged library and executable compilations
+// and completed-link receipts.
 // What it does:
-// Keeps one file per complete compilation key holding a library .bki or executable physical-policy receipt,
-// backend object bytes and request-work trace, authenticated as one unit by the per-user cache key.
+// Keeps one file per complete key holding a library .bki, an executable physical-policy receipt or a
+// completed-link receipt (decision XR1: the executable and payload hashes a link left), backend object
+// bytes and request-work trace, authenticated as one unit by the per-user cache key.
 // Looks entries up with one bounded read into a private image, publishes them by atomic rename,
 // evicts whole entries least recently used first under a size cap, and cleans the store.
 // Why and how:
@@ -33,19 +35,30 @@ module internal LibraryArtifactStore =
     type Role =
         | Library
         | Executable
+        | Link
 
     // Executable receipts certify physical compilation only. They carry no
     // imported semantic authority or snapshot-local HIR/MIR identities.
     type ExecutableReceipt = { CodegenIdentity: string }
 
+    // A completed-link receipt (decision XR1) records what one successful link left in its
+    // output directory: the executable's SHA-256 and each runtime payload's destination
+    // (relative to the output directory) and SHA-256. It certifies outputs only; it never
+    // makes a bundle or an object trusted.
+    type LinkReceipt =
+        { Executable: ContentHash
+          Payloads: (string * ContentHash) list }
+
     type Receipt =
         | LibraryInterface of byte array
         | ExecutableCompilation of ExecutableReceipt
+        | LinkCompletion of LinkReceipt
 
     let role =
         function
         | LibraryInterface _ -> Library
         | ExecutableCompilation _ -> Executable
+        | LinkCompletion _ -> Link
 
     /// One stored compilation: exactly what the producer verified and emitted.
     type Entry =
@@ -92,7 +105,11 @@ module internal LibraryArtifactStore =
     // Only the exact physical policy is stored; inspection text is never a cache input.
     let maxExecutableReceiptBytes = 1024
 
-    let private maxReceiptBytes = max (maxBundleBytes + 1) maxExecutableReceiptBytes
+    // A link receipt holds hashes and payload destinations only.
+    let maxLinkReceiptBytes = 64 * 1024
+
+    let private maxReceiptBytes =
+        max (maxBundleBytes + 1) (max maxExecutableReceiptBytes maxLinkReceiptBytes)
 
     let maxObjectBytes = 256 * 1024 * 1024
 
@@ -202,11 +219,19 @@ module internal LibraryArtifactStore =
         function
         | LibraryInterface bundle -> 1L + int64 bundle.Length
         | ExecutableCompilation receipt -> 1L + encodedStringBytes receipt.CodegenIdentity
+        | LinkCompletion receipt ->
+            1L
+            + encodedStringBytes (ContentHash.value receipt.Executable)
+            + 4L
+            + (receipt.Payloads
+               |> List.sumBy (fun (destination, hash) ->
+                   encodedStringBytes destination + encodedStringBytes (ContentHash.value hash)))
 
     let private receiptWithinBound receipt =
         match receipt with
         | LibraryInterface bundle -> bundle.Length <= maxBundleBytes
         | ExecutableCompilation _ -> receiptEncodedBytes receipt <= int64 maxExecutableReceiptBytes
+        | LinkCompletion _ -> receiptEncodedBytes receipt <= int64 maxLinkReceiptBytes
 
     let private traceEncodedBytes charges =
         4L
@@ -227,6 +252,14 @@ module internal LibraryArtifactStore =
         | ExecutableCompilation receipt ->
             writer.Write 1uy
             writer.Write receipt.CodegenIdentity
+        | LinkCompletion receipt ->
+            writer.Write 2uy
+            writer.Write(ContentHash.value receipt.Executable)
+            writer.Write(List.length receipt.Payloads)
+
+            for destination, hash in receipt.Payloads do
+                writer.Write destination
+                writer.Write(ContentHash.value hash)
 
         writer.Flush()
         stream.ToArray()
@@ -240,6 +273,26 @@ module internal LibraryArtifactStore =
                 match reader.ReadByte() with
                 | 0uy -> Some(LibraryInterface(reader.ReadBytes(bytes.Length - 1)))
                 | 1uy -> Some(ExecutableCompilation { CodegenIdentity = reader.ReadString() })
+                | 2uy ->
+                    let executable = ContentHash.tryParse (reader.ReadString())
+                    let count = reader.ReadInt32()
+
+                    if count < 0 || count > bytes.Length then
+                        None
+                    else
+                        let payloads =
+                            List.init count (fun _ ->
+                                let destination = reader.ReadString()
+                                destination, ContentHash.tryParse (reader.ReadString()))
+
+                        match executable with
+                        | Some executable when payloads |> List.forall (snd >> Option.isSome) ->
+                            Some(
+                                LinkCompletion
+                                    { Executable = executable
+                                      Payloads = payloads |> List.map (fun (path, hash) -> path, Option.get hash) }
+                            )
+                        | _ -> None
                 | _ -> None
 
             if stream.Position = stream.Length then
@@ -440,7 +493,12 @@ module internal LibraryArtifactStore =
     // ---- Reading ----------------------------------------------------------------------------
 
     let private entryPath store role (key: ContentHash) =
-        let prefix = if role = Executable then "executable-" else ""
+        let prefix =
+            match role with
+            | Library -> ""
+            | Executable -> "executable-"
+            | Link -> "link-"
+
         Path.Combine(store.Directory, prefix + libraryKeyText key + entryExtension)
 
     // Only a plain file is an entry. A directory, link, device or pipe under an entry name is

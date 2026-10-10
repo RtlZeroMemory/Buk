@@ -648,7 +648,9 @@ type LibraryArtifactCacheTests() =
             bukcIn environment [ "cache"; "clean"; "--rotate-key" ]
 
         Assert.True((exitCode = 0), error)
-        Assert.Contains("removed 3 compilation cache entries", output)
+        // Two libraries, the root receipt and the completed-link receipts of the three
+        // output directories (PERF-PRODUCTS-001 T2.5).
+        Assert.Contains("removed 6 compilation cache entries", output)
         Assert.Contains("deleted the cache key", output)
         Assert.Empty(entries environment)
         Assert.False(File.Exists(Path.Combine(environment.Keys, "library-cache.key")))
@@ -1020,8 +1022,9 @@ type LibraryArtifactCacheTests() =
         let sizes =
             allEntries measureEnvironment |> Array.map (fun path -> FileInfo(path).Length)
 
-        // Both roles share the cap. The compact root receipt now fits and is
-        // published last, so it displaces the older library entries.
+        // Every role shares the cap. The compact root receipt and the completed-link
+        // receipt (PERF-PRODUCTS-001 T2.5) fit together and are published last, so they
+        // displace the older library entries.
         let capped =
             { environment root with
                 Cache = Path.Combine(root, "capped") }
@@ -1033,13 +1036,18 @@ type LibraryArtifactCacheTests() =
         // Windows may defer the deletion of a retired file another process still has open.
         let settled = Stopwatch.StartNew()
 
-        while (allEntries capped).Length > 1 && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
+        while (allEntries capped).Length > 2 && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
             Thread.Sleep 50
 
-        let kept = allEntries capped
-        Assert.Equal(1, kept.Length)
+        let kept = allEntries capped |> Array.sort
+        Assert.Equal(2, kept.Length)
         Assert.StartsWith("executable-", Path.GetFileName kept[0])
-        Assert.True(FileInfo(kept[0]).Length <= Array.max sizes + 1L)
+        Assert.StartsWith("link-", Path.GetFileName kept[1])
+
+        Assert.True(
+            (kept |> Array.sumBy (fun path -> FileInfo(path).Length))
+            <= Array.max sizes + 1L
+        )
 
         // The exact complete root survives; both displaced libraries rebuild.
         let roomy =
