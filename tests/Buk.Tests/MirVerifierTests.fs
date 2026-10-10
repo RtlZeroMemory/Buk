@@ -222,7 +222,7 @@ type MirVerifierTests() =
             let failures = ResizeArray<Diagnostic>()
 
             let functions, _, _, _ =
-                MirMaterialization.materializeFunctionsWithWork ignore builtins failures false selection body
+                MirMaterialization.materializeFunctionsWithWork ignore builtins failures false selection None body
 
             Assert.Empty failures
             functions

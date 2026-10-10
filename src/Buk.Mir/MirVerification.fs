@@ -140,14 +140,16 @@ module internal MirVerification =
         elif body.ModuleName = "" then
             Error(InvariantViolation "MIR008 module has no name")
         else
-            let materializedTypes, materializedApplications =
+            let materialized =
                 if expectedPhase = SemanticGeneric then
-                    let materializedTypes, materializedApplications, _ =
-                        materializeApplicationsWithWork checkWork builtins constantFailures false body
-
-                    materializedTypes, materializedApplications
+                    Some(materializedApplicationsWithWork checkWork builtins constantFailures false body)
                 else
-                    [], []
+                    None
+
+            let materializedTypes, materializedApplications =
+                match materialized with
+                | Some materialized -> materialized.Types, materialized.Applications
+                | None -> [], []
 
             let effectiveTypes = body.Types @ materializedTypes
 
@@ -234,6 +236,7 @@ module internal MirVerification =
                             constantFailures
                             false
                             (ReachableApplications(roots, targets))
+                            materialized
                             body
 
                     generatedTypeApplications <- internedApplications

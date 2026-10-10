@@ -94,6 +94,7 @@
     <Compile Include="RuntimeCancellationTests.fs" />
     <Compile Include="QueryTests.fs" />
     <Compile Include="StructuralFingerprintTests.fs" />
+    <Compile Include="MaterializationParityTests.fs" />
     <Compile Include="CheckedArithmeticNativeTests.fs" />
     <Compile Include="FiniteScalarNativeTests.fs" />
     <Compile Include="PublishedExitNativeTests.fs" />
