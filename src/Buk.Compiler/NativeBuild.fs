@@ -521,18 +521,22 @@ module internal NativeBuild =
                         // Ruling R39: with a receipt store, one per-output lock spans the object
                         // writes, the receipt check, the link, the payload copies and the receipt
                         // publication, so a concurrent build of the same output can neither change
-                        // what this link reads nor what this receipt records. A build that cannot
-                        // obtain it links without a receipt (no lookup, no publication).
+                        // what this link reads nor what this receipt records. A held lock is waited
+                        // for (cancellable, ruling R44); only a lock file that cannot be created at
+                        // all leaves the build linking without a receipt.
                         let receiptStore =
                             match LibraryCompilationMemo.linkStore libraries work, executableKey with
                             | Some store, Some executableKey ->
                                 match
-                                    LibraryArtifactStore.tryHoldOutput store executablePath (fun () ->
-                                        linkHook "output-lock-contended" executablePath)
+                                    LibraryArtifactStore.tryHoldOutput
+                                        store
+                                        executablePath
+                                        work.Cancellation
+                                        (fun () -> linkHook "output-lock-contended" executablePath)
                                 with
                                 | Some held -> Some(store, executableKey, held)
                                 | None ->
-                                    work.Queries.Count "link-store-output-busy"
+                                    work.Queries.Count "link-store-output-lock-unavailable"
                                     None
                             | _ -> None
 

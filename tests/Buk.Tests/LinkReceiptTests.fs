@@ -681,6 +681,60 @@ type LinkReceiptTests() =
                 NativeBuild.linkHook <- fun _ _ -> ()
 
     [<Fact; Trait("Category", "Native")>]
+    member _.``a held output lock makes the build wait; cancelling it ends cleanly without writing``() =
+        if OperatingSystem.IsWindows() then
+            let root = create ()
+            let output = Path.Combine(root, "out")
+            let executable = Path.Combine(output, "receipt-app.exe")
+            let store = store (environment root)
+
+            let buildIn (cancellation: CancellationToken) =
+                let memo = LibraryCompilationMemo.create 8
+                LibraryCompilationMemo.attachStore memo (lazy (LibraryArtifactStore.Enabled store))
+
+                NativeBuild.buildWithSessionMeasured
+                    memo
+                    { Inspect = false }
+                    (PackageCompilation.createSessionWithPolicyMeasured
+                        cancellation
+                        QueryLimits.defaults
+                        (manifest root)
+                        true)
+                    true
+                    output
+                    true
+
+            use cancellation = new CancellationTokenSource()
+
+            NativeBuild.linkHook <-
+                fun event path ->
+                    if
+                        event = "output-lock-contended"
+                        && String.Equals(path, executable, StringComparison.OrdinalIgnoreCase)
+                    then
+                        cancellation.Cancel()
+
+            try
+                let waited =
+                    using
+                        (LibraryArtifactStore.tryHoldOutput store executable CancellationToken.None ignore
+                         |> Option.get)
+                        (fun _ -> buildIn cancellation.Token)
+
+                match waited with
+                | Error CompilationCancelled -> ()
+                | other -> failwithf "expected a cancelled build, got %A" other
+
+                // Nothing was written into the held output.
+                Assert.Empty(Directory.GetFiles output)
+            finally
+                NativeBuild.linkHook <- fun _ _ -> ()
+
+            // Released, the same build links normally.
+            buildIn CancellationToken.None |> Helpers.get |> ignore
+            Assert.Equal(42, run executable)
+
+    [<Fact; Trait("Category", "Native")>]
     member _.``concurrent bukc processes keep the shared store index exact``() =
         if OperatingSystem.IsWindows() then
             let root = create ()

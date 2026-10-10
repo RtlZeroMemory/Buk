@@ -897,6 +897,39 @@ module internal LibraryArtifactStore =
             | :? IOException
             | :? UnauthorizedAccessException -> ()
 
+    // Opens path exclusively; None while another holder has it (or it vanished meanwhile).
+    let private tryOpenExclusive (path: string) (options: FileOptions) =
+        try
+            Some(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, options))
+        with
+        | :? FileNotFoundException
+        | :? DirectoryNotFoundException -> reraise ()
+        | :? IOException -> None
+
+    // Output locks: one zero-byte file per canonical output path under the store, never in the
+    // user's output directory (ruling R39). They are not entries; sweeps and `cache clean`
+    // delete the unheld ones.
+    let private outputLocksName = "locks"
+
+    // Deletes the lock files under `directory`/locks that no build holds (opened exclusively with
+    // DeleteOnClose) and, with `before`, that were created before it; failures are skipped. Runs
+    // under the store's index lock, which every output-lock attempt takes too (ruling R44).
+    let private removeUnheldLocks (directory: string) (before: DateTime option) =
+        let locks = DirectoryInfo(Path.Combine(directory, outputLocksName))
+
+        if locks.Exists then
+            Threading.Interlocked.Increment scans |> ignore
+
+            for file in locks.GetFiles "*.lock" do
+                if before |> Option.forall (fun limit -> file.LastWriteTimeUtc < limit) then
+                    try
+                        if File.Exists file.FullName then
+                            tryOpenExclusive file.FullName FileOptions.DeleteOnClose
+                            |> Option.iter _.Dispose()
+                    with
+                    | :? IOException
+                    | :? UnauthorizedAccessException -> ()
+
     // The one store-wide pass (ruling R40): one enumeration removes the stale temporaries of
     // interrupted writers and reconciles the journal's live entries (`known`) with the listing.
     // Listed entries the journal knows keep their recency; listed entries it does not know (a
@@ -907,6 +940,7 @@ module internal LibraryArtifactStore =
         let now = index.Store.Clock()
         let stale = now - staleTemporaryAge
         let listing = files index.Store "*"
+        removeUnheldLocks index.Store.Directory (Some(now - sweepInterval))
 
         for file in listing do
             if
@@ -1014,22 +1048,15 @@ module internal LibraryArtifactStore =
 
     // Opens lockPath exclusively (FileShare.None; the OS releases it when the process dies),
     // retrying while another holder has it. None when it stayed held for the whole wait.
-    // `contended` runs once, when the first attempt finds the lock held.
-    let private acquire (lockPath: string) (wait: TimeSpan) (contended: unit -> unit) =
+    let private acquire (lockPath: string) (wait: TimeSpan) =
         let waited = Diagnostics.Stopwatch.StartNew()
         let mutable held = None
         let mutable pause = 1
 
         while held.IsNone && waited.Elapsed < wait do
-            try
-                held <- Some(new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-            with
-            | :? FileNotFoundException
-            | :? DirectoryNotFoundException -> reraise ()
-            | :? IOException ->
-                if pause = 1 then
-                    contended ()
-
+            match tryOpenExclusive lockPath FileOptions.None with
+            | Some gate -> held <- Some gate
+            | None ->
                 Threading.Thread.Sleep pause
                 pause <- min 50 (pause * 2)
 
@@ -1038,7 +1065,7 @@ module internal LibraryArtifactStore =
     // Runs action under the exclusive lock file of the store directory. None when another
     // process held the lock for the whole wait.
     let private withLock directory (action: unit -> 'T) =
-        match acquire (Path.Combine(directory, lockName)) lockWait ignore with
+        match acquire (Path.Combine(directory, lockName)) lockWait with
         | None -> None
         | Some gate ->
             try
@@ -1057,19 +1084,22 @@ module internal LibraryArtifactStore =
             )
             |> ignore
 
-    // Output locks: one zero-byte file per canonical output path under the store, never in the
-    // user's output directory (ruling R39). They are not entries and are never enumerated.
-    let private outputLocksName = "locks"
-
-    // A link of a large program can take a while; a writer that waits longer links without a receipt.
-    let private outputLockWait = TimeSpan.FromMinutes 2.0
-
     /// Holds the exclusive per-output lock of `outputPath` in this store: a completed-link
     /// receipt is checked, the link and payload copies run and the receipt is published under
-    /// it, so a receipt records only the outputs its own link left (ruling R39). None when
-    /// another build held it for the whole wait or the lock directory is unusable; `contended`
-    /// runs once when the lock is found held (a test observes the wait through it).
-    let tryHoldOutput store (outputPath: string) (contended: unit -> unit) : IDisposable option =
+    /// it, so a receipt records only the outputs its own link left (ruling R39). A held lock is
+    /// waited for without a bound (ruling R44: the OS releases a dead holder's lock, so the wait
+    /// cannot deadlock); `cancellation` ends the wait with OperationCanceledException, before
+    /// anything is written. Each attempt opens the lock file under the store's index lock, the
+    /// lock under which sweeps and `cache clean` delete unheld lock files, so no attempt can
+    /// lock a file that a deletion has already unlinked. `contended` runs once when the lock is
+    /// found held (a test observes the wait through it). None only when the lock file cannot be
+    /// created at all (no build can hold it then).
+    let tryHoldOutput
+        store
+        (outputPath: string)
+        (cancellation: Threading.CancellationToken)
+        (contended: unit -> unit)
+        : IDisposable option =
         let canonical = Path.GetFullPath outputPath
 
         let canonical =
@@ -1080,17 +1110,30 @@ module internal LibraryArtifactStore =
 
         let directory = Path.Combine(store.Directory, outputLocksName)
 
+        let lockPath =
+            Path.Combine(directory, ContentHash.value (ContentHash.ofString canonical) + ".lock")
+
         try
             createDirectory store
             Directory.CreateDirectory directory |> ignore
+            let mutable held = None
+            let mutable pause = 1
 
-            acquire
-                (Path.Combine(directory, (ContentHash.value (ContentHash.ofString canonical)) + ".lock"))
-                outputLockWait
-                contended
-            |> Option.map (fun gate -> gate :> IDisposable)
+            while held.IsNone do
+                cancellation.ThrowIfCancellationRequested()
+
+                match withLock store.Directory (fun () -> tryOpenExclusive lockPath FileOptions.None) with
+                | Some(Some gate) -> held <- Some gate
+                | _ ->
+                    if pause = 1 then
+                        contended ()
+
+                    cancellation.WaitHandle.WaitOne pause |> ignore
+                    pause <- min 50 (pause * 2)
+
+            held |> Option.map (fun gate -> gate :> IDisposable)
         with
-        | :? IOException
+        | :? DirectoryNotFoundException
         | :? UnauthorizedAccessException -> None
 
     // Runs action with the store's index open under its exclusive lock file.
@@ -1249,7 +1292,7 @@ module internal LibraryArtifactStore =
 
     // ---- Clean ------------------------------------------------------------------------------
 
-    /// Removes every entry and temporary file of the store rooted at root; returns the
+    /// Removes every entry, temporary file and unheld output lock of the store rooted at root; returns the
     /// number of entries and bytes removed.
     let cleanRoot root =
         let directory = entriesDirectory root
@@ -1278,6 +1321,8 @@ module internal LibraryArtifactStore =
 
                         for file in info.GetFiles("*" + temporaryExtension) do
                             tryDelete file |> ignore
+
+                        removeUnheldLocks directory None
 
                         // The next publication rebuilds the index of the emptied store.
                         tryDelete (FileInfo(Path.Combine(directory, indexName))) |> ignore)

@@ -251,7 +251,8 @@ The current store is `%LOCALAPPDATA%\Buk\cache\package-v4` (Linux:
 `$XDG_CACHE_HOME/buk`), overridable with `BUK_CACHE_DIR`; `BUK_CACHE_KEY_DIR`
 overrides the key directory. `BUK_CACHE_MAX_BYTES` caps its size (default
 2 GiB, least recently used whole entries evicted; `0` turns it off).
-`bukc cache clean [--rotate-key]` removes every entry and optionally the key;
+`bukc cache clean [--rotate-key]` removes every entry, every unheld per-output
+lock file and optionally the key;
 while another build holds the store's lock file for the whole wait (10 s) it
 removes nothing and fails with "in use by another build".
 An index file beside the entries (PERF-PRODUCTS-001 T2.6) keeps the accounting
@@ -334,10 +335,14 @@ missing output links, copies payloads and then publishes the receipt. One
 per-output lock (`locks/<SHA-256 of the canonical output path>.lock` under the
 store, exclusive; ruling R39) spans the object writes, the receipt check, the
 link, the payload copies and the publication, so a concurrent build of the same
-output waits and a receipt records only its own link; a build that cannot obtain
-it within two minutes links without a receipt (`link-store-output-busy`). Counters
+output waits, without a bound but cancellable (ruling R44; the OS releases a
+dead holder's lock), and a receipt records only its own link. Only a lock file
+that cannot be created at all leaves the build linking without a receipt
+(`link-store-output-lock-unavailable`). Every lock attempt opens the file under
+the store's index lock, under which sweeps (lock files unheld for a sweep
+interval) and `cache clean` (every unheld lock file) delete them. Counters
 `link-store-hit`, `-miss`, `-outputs-changed`, `-rejected:<reason>`,
-`-open-plan`, `-output-busy` and `-publish-failed:<reason>` and spans `link-store-lookup`,
+`-open-plan`, `-output-lock-unavailable` and `-publish-failed:<reason>` and spans `link-store-lookup`,
 `link-receipt-key` and `link-store-publish` record the disposition.
 
 The receipt contains no reusable dense semantic handles. Returned Bound, HIR,

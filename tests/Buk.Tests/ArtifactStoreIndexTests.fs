@@ -311,6 +311,52 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
         Assert.False(File.Exists third)
         exact ()
 
+    [<Fact>]
+    member _.``unheld output locks are deleted by a sweep and by cache clean; held ones stay``() =
+        let root = Helpers.testArtifactRoot "store-index-locks"
+        let directory = LibraryArtifactStore.entriesDirectory root
+
+        let store =
+            LibraryArtifactStore.open' directory (key root) LibraryArtifactStore.defaultMaxBytes
+
+        let locks () =
+            Directory.GetFiles(Path.Combine(directory, "locks"), "*.lock") |> Array.sort
+
+        let hold name =
+            LibraryArtifactStore.tryHoldOutput
+                store
+                (Path.Combine(root, name, "app.exe"))
+                Threading.CancellationToken.None
+                ignore
+            |> Option.get
+
+        use held = hold "held"
+        let heldFile = locks () |> Array.exactlyOne
+        (hold "released").Dispose()
+        Assert.Equal(2, (locks ()).Length)
+
+        // Within the sweep interval nothing is deleted; once it elapsed, the next sweep deletes the
+        // unheld lock file and keeps the held one.
+        LibraryArtifactStore.publish store (entryKey 0) (entry 0uy) |> Helpers.get
+        Assert.Equal(2, (locks ()).Length)
+
+        LibraryArtifactStore.publish
+            (LibraryArtifactStore.withClock (fun () -> DateTime.UtcNow.AddHours 2.0) store)
+            (entryKey 1)
+            (entry 1uy)
+        |> Helpers.get
+
+        Assert.Equal<string array>([| heldFile |], locks ())
+
+        // cache clean deletes every unheld lock file at once.
+        (hold "again").Dispose()
+        Assert.Equal(2, (locks ()).Length)
+        LibraryArtifactStore.cleanRoot root |> Helpers.get |> ignore
+        Assert.Equal<string array>([| heldFile |], locks ())
+        held.Dispose()
+        LibraryArtifactStore.cleanRoot root |> Helpers.get |> ignore
+        Assert.Empty(locks ())
+
     // Plan §10.3 T2.6: the median publish at 10,000 entries is at most 1.2x the median at 100.
     [<Fact; Trait("Category", "Measurement")>]
     member _.``publish cost is independent of store size (100 versus 10,000 entries, 20 runs)``() =
