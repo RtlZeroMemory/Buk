@@ -88,7 +88,7 @@ module private PreparedFixture =
         spans |> Map.tryFind name |> Option.defaultValue 0L
 
     let entries root =
-        let directory = Path.Combine(root, "cache", "package-v3")
+        let directory = LibraryArtifactStore.entriesDirectory (Path.Combine(root, "cache"))
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.entry") |> Array.sort
