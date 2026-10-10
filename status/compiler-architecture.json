@@ -1097,6 +1097,8 @@
         "src/Buk.Compiler/SemanticOperations.fs",
         "src/Buk.Compiler/Service.fs",
         "src/Buk.Compiler/CommandLine.fs",
+        "src/Buk.Compiler/CompileHostProtocol.fs",
+        "src/Buk.Compiler/CompileHost.fs",
         "src/Buk.Compiler/Program.fs"
       ],
       "uses": [

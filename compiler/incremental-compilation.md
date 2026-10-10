@@ -368,6 +368,65 @@ flag). No build reads ambient process state, so a cache sees every input it read
 - Linker discovery reads the request's directory and `PATH`; the Linux `which
   clang` memo is keyed by both and retains no failure.
 
+## Compile host
+
+`bukc host [--pipe <name>] [--idle-timeout <seconds>] [--heap-ceiling <bytes>]`
+serves bukc commands for one user from one long-lived compiler process (decision
+HOST1). Each request runs through the same `Program.execute` as the one-shot CLI,
+as its own `BuildRequest`, so its stdout, stderr, exit code and output files equal
+the one-shot command run in the client's directory with the client's environment.
+What survives between requests is what a one-shot process would recompute
+identically: `LibraryCompilationMemo.shared` (successful library and executable
+products, admissions, the wire closure), the toolchain file leases and the
+content-keyed authority-fact cache. Authority, grants and target checks run fresh
+in every request (OC12); failures, cancellations and capacity outcomes are never
+retained.
+
+- **Pipe.** The default name is `buk-<user SID (Windows) or effective uid
+  (Linux)>-<identity>`, where the identity is the first 16 lowercase hex digits of
+  SHA-256 over the exact bytes of `ready-to-run.json` in the host executable's
+  directory, or, without that file, over UTF-8 lines
+  `<file name>:<lowercase hex SHA-256 of the file>\n` for the directory's top-level
+  `*.dll` and `*.json` files (ordinal, case-sensitive extensions) and the host
+  executable (`bukc-host` or `bukc-host.exe`), in ordinal file-name order
+  (decision R5, rulings R23 and R31). The pipe is created `CurrentUserOnly`, so
+  only the creating user can connect and a client can check the server's owner;
+  its first instance is also `FirstPipeInstance`, so a pre-existing pipe of that
+  name (a second host or a squatter) makes `bukc host` exit 2. A host on one
+  machine cannot be tested against another user's client; the ACL test checks
+  that the pipe's access rules name only the current user.
+- **Framing.** One request per connection. A frame is a 4-byte little-endian
+  unsigned length `N` (1 to 16,777,216) followed by `N` bytes of UTF-8 JSON (one
+  object, no BOM). The client sends exactly one frame,
+  `{"argv":[...],"cwd":"<absolute>","env":{"NAME":"value",...}}`: `argv`
+  excludes the program name, `cwd` is fully qualified and `env` is the client's
+  whole environment block (names unique under the platform comparer); nothing
+  else is sent (no standard input). The host answers with zero or more
+  `{"stream":"stdout"|"stderr","data":"<text>"}` frames in write order, then
+  exactly one `{"exit":<int32>}`, and closes. `data` is the exact UTF-16 text the
+  command wrote, at most 1,048,576 code units per frame and never split inside a
+  surrogate pair; the client writes it through its console writers, so the bytes
+  equal a one-shot process in the same console. A malformed request, a request
+  whose `argv` holds a Windows drive-relative path (`D:x`, ruling R27) and a
+  request for `host` itself get one stderr frame
+  `bukc host: malformed request: <reason>\n` and `{"exit":2}`. A connection that
+  ends before its exit frame is a host failure; the client then runs the command
+  one-shot (ruling R22).
+- **Scheduling.** The host runs one request at a time in arrival order; requests
+  for other workspaces queue. A client that disconnects (or sends anything after
+  its request) cancels its request; a cancelled request that is still queued never
+  runs. A client must send its request within 10 seconds of connecting.
+- **Lifecycle.** The host exits 0 after `--idle-timeout` seconds (default 600)
+  with no running or waiting request; after a request that leaves the managed
+  heap (`GC.GetTotalMemory`) above `--heap-ceiling` bytes (default 4 GiB); and
+  after `cache clean`, which also drops its memory (ruling R28). Queued requests
+  are served before it exits; the next client starts a new host. A request that
+  ends in an unhandled exception closes its connection without an exit frame,
+  drops the queued connections the same way (their clients run one-shot) and the
+  host rethrows the exception. `BUK_LIBRARY_CACHE_ENTRIES` is read from the host's
+  own start environment (ruling R28). The runtime configuration stays workstation
+  GC; the client starts the host with `DOTNET_gcServer=1` (ruling R8).
+
 ## Meta request dependencies
 
 The [Meta owner](meta-evaluation.md) separates executable/input identity,

@@ -61,6 +61,8 @@
     <Compile Include="SemanticOperations.fs" />
     <Compile Include="Service.fs" />
     <Compile Include="CommandLine.fs" />
+    <Compile Include="CompileHostProtocol.fs" />
+    <Compile Include="CompileHost.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 </Project>

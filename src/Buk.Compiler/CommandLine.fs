@@ -69,6 +69,9 @@ module CommandLine =
         | Requests
         | EditMember
         | EditSource
+        | Pipe
+        | IdleTimeout
+        | HeapCeiling
         | Help
 
     let spelling flag =
@@ -89,6 +92,9 @@ module CommandLine =
         | Flag.Requests -> "--requests"
         | Flag.EditMember -> "--edit-member"
         | Flag.EditSource -> "--edit-source"
+        | Flag.Pipe -> "--pipe"
+        | Flag.IdleTimeout -> "--idle-timeout"
+        | Flag.HeapCeiling -> "--heap-ceiling"
         | Flag.Help -> "--help"
 
     /// Whether a parsed invocation carries the switch.
@@ -130,7 +136,10 @@ module CommandLine =
         | Flag.Target
         | Flag.Diagnostics -> true
         | Flag.EditMember
-        | Flag.EditSource -> true
+        | Flag.EditSource
+        | Flag.Pipe
+        | Flag.IdleTimeout
+        | Flag.HeapCeiling -> true
         | Flag.Locked
         | Flag.Strict
         | Flag.Raw
@@ -183,6 +192,7 @@ module CommandLine =
           command [ "concurrency-map" ] 1 (Some 1) [] [] []
           command [ "facts" ] 2 (Some 2) [] [] []
           command [ "cache"; "clean" ] 0 (Some 0) [] [] [ "--rotate-key" ]
+          command [ "host" ] 0 (Some 0) [ "--pipe"; "--idle-timeout"; "--heap-ceiling" ] [] []
           command [ "help" ] 0 None [] [] [] ]
 
     let private profiles = "baseline|development|o2|o3|size|size-aggressive"
@@ -210,6 +220,7 @@ module CommandLine =
               "  bukc concurrency-map <buk.toml>"
               "  bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
               "  bukc cache clean [--rotate-key]"
+              "  bukc host [--pipe <name>] [--idle-timeout <seconds>] [--heap-ceiling <bytes>]"
               "  bukc help | bukc --help"
               ""
               "Flags may appear in any order. Every command also accepts --diagnostics human|json"
@@ -219,7 +230,11 @@ module CommandLine =
               ""
               "Builds reuse compiled dependency libraries from the per-user persistent cache, whose"
               "entries a per-user key authenticates. BUK_CACHE_MAX_BYTES sets its size cap (default"
-              "2 GiB; 0 turns it off), BUK_CACHE_DIR its location and BUK_CACHE_KEY_DIR its key directory." ]
+              "2 GiB; 0 turns it off), BUK_CACHE_DIR its location and BUK_CACHE_KEY_DIR its key directory."
+              ""
+              "`bukc host` serves commands for the current user over a pipe named for this compiler image"
+              "(default idle timeout 600 s, managed-heap ceiling 4294967296 bytes); it exits when idle,"
+              "after a request leaves the heap above the ceiling, or after `cache clean`." ]
 
     // Tokens that begin with "--" are flags; a value flag consumes the next token verbatim.
     // An error also returns the options read before it, which select the error's format.

@@ -18,7 +18,8 @@
 // one-shot CLI builds it from this process (`main`) and the compile host from its client, and
 // every command reads its directory, environment and writers from the request and passes it to
 // the request-taking (`...For`) operations; path arguments are made absolute against the
-// request directory before dispatch (CommandLine.resolvePaths).
+// request directory before dispatch (CommandLine.resolvePaths). `bukc host` hands `execute` to
+// CompileHost, which runs each client request through it.
 namespace Buk.Compiler
 
 open System
@@ -233,7 +234,14 @@ module Program =
 
                 if strict && not report.Compliant then 1 else 0
 
-    let private run (request: BuildRequest) (parsed: CommandLine.Invocation) =
+    // A positive whole number of `--idle-timeout` seconds or `--heap-ceiling` bytes.
+    let private positive (text: string) =
+        match Int64.TryParse(text, Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture) with
+        | true, value when value > 0L -> Some value
+        | _ -> None
+
+    // `execute` runs one command; the compile host runs each of its requests through it.
+    let private run execute (request: BuildRequest) (parsed: CommandLine.Invocation) =
         let invocation = CommandLine.resolvePaths (BuildRequest.resolvePath request) parsed
 
         let option flag = CommandLine.tryOption flag invocation
@@ -462,6 +470,35 @@ module Program =
                 request.Output.WriteLine summary
                 0
             | Error message -> failFor None (InfrastructureFailure $"CACHE001 {message}")
+        | [ "host" ], [] ->
+            let setting flag fallback =
+                match option flag with
+                | None -> Ok fallback
+                | Some text ->
+                    positive text
+                    |> Option.map Ok
+                    |> Option.defaultValue (
+                        Error $"'{CommandLine.spelling flag}' must be a positive whole number, not '{text}'"
+                    )
+
+            match
+                setting CommandLine.Flag.IdleTimeout (int64 CompileHost.defaultIdleTimeout.TotalSeconds),
+                setting CommandLine.Flag.HeapCeiling CompileHost.DefaultHeapCeilingBytes
+            with
+            | Ok seconds, Ok ceiling ->
+                let pipe =
+                    option CommandLine.Flag.Pipe
+                    |> Option.defaultWith (fun () ->
+                        CompileHostProtocol.pipeName (Path.GetDirectoryName Environment.ProcessPath))
+
+                CompileHost.serve
+                    request
+                    { Pipe = pipe
+                      IdleTimeout = TimeSpan.FromSeconds(float seconds)
+                      HeapCeilingBytes = ceiling }
+                    execute
+            | Error message, _
+            | _, Error message -> usageError format message
         | path, _ ->
             let name = String.concat " " path
             invalidOp $"command table admits '{name}' without a dispatch route"
@@ -473,17 +510,17 @@ module Program =
     [<Literal>]
     let CommandStackBytes = 1572864
 
-    let private dispatch (request: BuildRequest) =
+    let private dispatch execute (request: BuildRequest) =
         match CommandLine.parse (Array.ofList request.Arguments) with
         | CommandLine.Help ->
             request.Output.WriteLine CommandLine.usage
             0
         | CommandLine.UsageError(message, format) -> usageError request format message
-        | CommandLine.Run invocation -> run request invocation
+        | CommandLine.Run invocation -> run execute request invocation
 
     /// Runs one command as `request` on a thread of CommandStackBytes and returns its exit code,
     /// or the exception that left it.
-    let execute (request: BuildRequest) =
+    let rec execute (request: BuildRequest) =
         let status = ref (Ok 0)
 
         let command =
@@ -491,7 +528,7 @@ module Program =
                 (fun () ->
                     status.Value <-
                         try
-                            Ok(dispatch request)
+                            Ok(dispatch execute request)
                         with error ->
                             Error(Runtime.ExceptionServices.ExceptionDispatchInfo.Capture error)),
                 CommandStackBytes

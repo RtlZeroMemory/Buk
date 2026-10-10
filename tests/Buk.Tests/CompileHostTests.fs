@@ -1,0 +1,687 @@
+namespace Buk.Tests
+
+open System
+open System.Collections.Generic
+open System.Diagnostics
+open System.IO
+open System.IO.Pipes
+open System.Security.Cryptography
+open System.Text
+open System.Text.Json
+open System.Threading.Tasks
+open Buk.Compiler
+open Buk.Semantics
+open Xunit
+
+/// An in-test protocol client and host processes for CompileHostTests (the NativeAOT client
+/// and the client-host end-to-end tests are CLIENT's and the integration's).
+module internal HostClient =
+    /// What a command produced: exit code, stdout text and stderr text.
+    type Outcome =
+        { Exit: int option
+          Stdout: string
+          Stderr: string }
+
+    let private sha (bytes: byte array) =
+        Convert.ToHexString(SHA256.HashData bytes).ToLowerInvariant()
+
+    /// A private environment for one test root: this process's variables with a private store.
+    let environment (root: string) =
+        let variables = Dictionary<string, string>(BuildRequest.environmentComparer)
+
+        for entry in BuildRequest.ofProcess().Environment do
+            variables[entry.Key] <- entry.Value
+
+        variables["BUK_CACHE_DIR"] <- Path.Combine(root, "cache")
+        variables["BUK_CACHE_KEY_DIR"] <- Path.Combine(root, "keys")
+        variables.Remove "BUK_CACHE_MAX_BYTES" |> ignore
+        variables
+
+    let withVariable name value (variables: Dictionary<string, string>) =
+        let copy = Dictionary<string, string>(variables, BuildRequest.environmentComparer)
+
+        copy[name] <- value
+        copy
+
+    let private pairs (variables: Dictionary<string, string>) =
+        variables |> Seq.map (fun entry -> entry.Key, entry.Value) |> List.ofSeq
+
+    let private start (arguments: string list) directory (variables: Dictionary<string, string>) =
+        let info =
+            ProcessStartInfo(
+                Helpers.compilerPath (),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = UTF8Encoding false,
+                StandardErrorEncoding = UTF8Encoding false,
+                WorkingDirectory = directory
+            )
+
+        arguments |> List.iter info.ArgumentList.Add
+        info.Environment.Clear()
+
+        for entry in variables do
+            info.Environment[entry.Key] <- entry.Value
+
+        Process.Start info
+
+    /// The one-shot command with exactly `variables` in `directory`.
+    let oneShot (arguments: string list) directory variables =
+        use child = start arguments directory variables
+        child.StandardInput.Close()
+        let output = child.StandardOutput.ReadToEndAsync()
+        let error = child.StandardError.ReadToEndAsync()
+        child.WaitForExit()
+
+        { Exit = Some child.ExitCode
+          Stdout = output.Result
+          Stderr = error.Result }
+
+    /// A running `bukc host` on a private pipe; Dispose kills it if it is still running.
+    type Host(pipe: string, process': Process) =
+        let output = process'.StandardOutput.ReadToEndAsync()
+        let error = process'.StandardError.ReadToEndAsync()
+        member _.Pipe = pipe
+        member _.Process = process'
+
+        /// Waits for the host to exit; its exit code, stdout and stderr.
+        member _.Exited(timeout: TimeSpan) =
+            if process'.WaitForExit timeout then
+                Some(process'.ExitCode, output.Result, error.Result)
+            else
+                None
+
+        interface IDisposable with
+            member _.Dispose() =
+                if not process'.HasExited then
+                    process'.Kill true
+                    process'.WaitForExit()
+
+                process'.Dispose()
+
+    let host (root: string) (settings: string list) variables =
+        let pipe = "buk-test-" + Guid.NewGuid().ToString("N")
+        let child = start ([ "host"; "--pipe"; pipe ] @ settings) root variables
+        child.StandardInput.Close()
+        new Host(pipe, child)
+
+    /// A connected client of `pipe` (retrying while the host starts).
+    let connect (pipe: string) =
+        let client =
+            new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.CurrentUserOnly)
+
+        client.Connect 30000
+        client
+
+    /// Reads frames until the exit frame or the end of the stream.
+    let receive (stream: Stream) =
+        let stdout = StringBuilder()
+        let stderr = StringBuilder()
+
+        let rec loop () =
+            match CompileHostProtocol.readFrame stream with
+            | Ok None -> None
+            | Error problem -> failwithf "malformed host frame: %s" problem
+            | Ok(Some payload) ->
+                use document = JsonDocument.Parse payload
+                let root = document.RootElement
+
+                match root.TryGetProperty "exit" with
+                | true, code -> Some(code.GetInt32())
+                | false, _ ->
+                    let data = root.GetProperty("data").GetString()
+
+                    match root.GetProperty("stream").GetString() with
+                    | "stdout" -> stdout.Append data |> ignore
+                    | "stderr" -> stderr.Append data |> ignore
+                    | other -> failwithf "unknown stream %s" other
+
+                    loop ()
+
+        let exit = loop ()
+
+        { Exit = exit
+          Stdout = stdout.ToString()
+          Stderr = stderr.ToString() }
+
+    /// Sends one request frame and returns the host's answer.
+    let sendFrame pipe (payload: byte array) =
+        use client = connect pipe
+        CompileHostProtocol.writeFrame client payload
+        receive client
+
+    /// The command through the host with exactly `variables` in `directory`.
+    let hosted (host: Host) (arguments: string list) directory variables =
+        sendFrame host.Pipe (CompileHostProtocol.requestFrame arguments directory (pairs variables))
+
+    // Every process signs the interfaces it writes with its own ephemeral projection signer, so
+    // two one-shot builds already differ in each .bki's signing authority. Interfaces are compared
+    // after resealing them with one signer: every section and the public contract stay exact.
+    let private signer = fst (ProjectionAuthority.createEphemeral ())
+
+    let private comparable (path: string) =
+        if path.EndsWith(".bki", StringComparison.Ordinal) then
+            Projection.readImage path
+            |> Result.bind (Projection.reseal signer)
+            |> Result.map Projection.imageBytes
+            |> Result.mapError (sprintf "%s: %A" path)
+            |> Helpers.get
+        else
+            File.ReadAllBytes path
+
+    /// SHA-256 of every file under `directory` by relative path (empty when it does not exist).
+    let contents (directory: string) =
+        if Directory.Exists directory then
+            Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
+            |> Array.map (fun path -> Path.GetRelativePath(directory, path), sha (comparable path))
+            |> Array.sortBy fst
+            |> List.ofArray
+        else
+            []
+
+    /// Runs `arguments` one-shot, then through the host, with the same directory, environment and
+    /// output directory, and asserts equal exit codes, stdout, stderr and output bytes.
+    let assertParity (host: Host) label (arguments: string list) directory variables (output: string option) =
+        let clean () =
+            output
+            |> Option.iter (fun path ->
+                if Directory.Exists path then
+                    Directory.Delete(path, true))
+
+        clean ()
+        let expected = oneShot arguments directory variables
+        let expectedFiles = output |> Option.map contents
+        clean ()
+        let actual = hosted host arguments directory variables
+        let actualFiles = output |> Option.map contents
+
+        Assert.True(
+            (expected = actual),
+            $"{label}: host differs from one-shot\none-shot: %A{expected}\nhost: %A{actual}"
+        )
+
+        Assert.True((expectedFiles = actualFiles), $"{label}: output bytes differ")
+        actual
+
+[<Trait("Slice", "cli"); Trait("Category", "CompileHost")>]
+type CompileHostTests() =
+    static let file (directory: string) (name: string) (bytes: byte array) =
+        let path = Path.Combine(directory, name)
+        Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+        File.WriteAllBytes(path, bytes)
+
+    static let ascii (text: string) = Encoding.ASCII.GetBytes text
+
+    // A package whose build needs a linker and nothing else.
+    static let package root name (body: string) =
+        let directory = Path.Combine(root, name)
+        Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(directory, "buk.toml"),
+            $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+        )
+
+        File.WriteAllText(Path.Combine(directory, "src", "main.buk"), body)
+        directory
+
+    [<Fact>]
+    member _.``the pipe identity follows the R31 fixtures``() =
+        let root = Helpers.testArtifactRoot "host-identity"
+        let r2r = Path.Combine(root, "r2r")
+        file r2r "ready-to-run.json" (ascii "{\"schemaVersion\":1,\"fixture\":\"r2r\"}")
+        file r2r "bukc-host.exe" (ascii "H")
+        Assert.Equal("47041f529ec5b874", CompileHostProtocol.imageIdentity r2r)
+
+        let il = Path.Combine(root, "il")
+
+        for name, text in
+            [ "a.dll", "A"
+              "B.dll", "B"
+              "c.json", "{}"
+              "bukc-host.exe", "H"
+              "notes.txt", "X"
+              Path.Combine("sub", "d.dll"), "D" ] do
+            file il name (ascii text)
+
+        Assert.Equal("70c8e2005999ef28", CompileHostProtocol.imageIdentity il)
+
+        Assert.Equal($"buk-{CompileHostProtocol.userIdentity ()}-47041f529ec5b874", CompileHostProtocol.pipeName r2r)
+
+        if OperatingSystem.IsWindows() then
+            Assert.StartsWith("S-1-5-", CompileHostProtocol.userIdentity ())
+
+    [<Fact>]
+    member _.``requests and frames decode exactly``() =
+        let variables = [ "PATH", "p"; "BUK_X", "ü" ]
+        let cwd = Path.GetFullPath "."
+
+        let decoded =
+            CompileHostProtocol.requestFrame [ "build"; "a b"; "--out"; "o" ] cwd variables
+            |> CompileHostProtocol.decodeRequest
+            |> Helpers.get
+
+        Assert.Equal<string list>([ "build"; "a b"; "--out"; "o" ], decoded.Arguments)
+        Assert.Equal(cwd, decoded.WorkingDirectory)
+        Assert.Equal("ü", decoded.Environment["BUK_X"])
+
+        let rejected (text: string) =
+            Assert.True(Result.isError (CompileHostProtocol.decodeRequest (Encoding.UTF8.GetBytes text)), text)
+
+        let cwdJson = JsonSerializer.Serialize cwd
+        rejected "[]"
+        rejected "{"
+        rejected $"{{\"argv\":[],\"cwd\":{cwdJson}}}"
+        rejected $"{{\"argv\":[1],\"cwd\":{cwdJson},\"env\":{{}}}}"
+        rejected "{\"argv\":[],\"cwd\":\"relative\",\"env\":{}}"
+        rejected $"{{\"argv\":[],\"cwd\":{cwdJson},\"env\":{{}},\"stdin\":\"\"}}"
+        rejected $"{{\"argv\":[],\"cwd\":{cwdJson},\"env\":{{\"A\":1}}}}"
+
+        if OperatingSystem.IsWindows() then
+            rejected $"{{\"argv\":[],\"cwd\":{cwdJson},\"env\":{{\"Path\":\"a\",\"PATH\":\"b\"}}}}"
+
+        // Frame lengths: 0 and above 16 MiB are refused; a short stream is an error.
+        let frame (length: uint32) =
+            let header = Array.zeroCreate<byte> 4
+            Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(), length)
+            new MemoryStream(header)
+
+        Assert.True(Result.isError (CompileHostProtocol.readFrame (frame 0u)))
+        Assert.True(Result.isError (CompileHostProtocol.readFrame (frame 16777217u)))
+        Assert.True(Result.isError (CompileHostProtocol.readFrame (frame 5u)))
+        Assert.Equal(Ok None, CompileHostProtocol.readFrame (new MemoryStream()))
+
+        // Output keeps write order, joins one stream's consecutive writes and never splits a
+        // surrogate pair across frames.
+        let output = HostOutput()
+        let out = output.Writer "stdout"
+        let err = output.Writer "stderr"
+        out.Write "a"
+        out.WriteLine "b"
+        err.Write 'c'
+        out.Write(String('x', CompileHostProtocol.MaximumDataChars - 1) + "😀" + "y")
+
+        let frames =
+            output.Frames()
+            |> List.map (fun payload ->
+                use document = JsonDocument.Parse(payload: byte array)
+
+                document.RootElement.GetProperty("stream").GetString(),
+                document.RootElement.GetProperty("data").GetString())
+
+        Assert.Equal(4, frames.Length)
+        Assert.Equal(("stdout", "ab" + Environment.NewLine), frames[0])
+        Assert.Equal(("stderr", "c"), frames[1])
+        Assert.Equal(CompileHostProtocol.MaximumDataChars - 1, (snd frames[2]).Length)
+        Assert.Equal("😀y", snd frames[3])
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Corpus")>]
+    member _.``the host equals one-shot over corpus cases and the CLI surface``() =
+        let root = Helpers.testArtifactRoot "host-parity"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+
+        let cases =
+            [ "run/", 8; "fail/", 8; "check/", 4 ]
+            |> List.collect (fun (prefix, count) ->
+                let matching =
+                    Corpus.discover ()
+                    |> List.filter (fun case -> case.StartsWith(prefix, StringComparison.Ordinal))
+
+                let stride = max 1 (matching.Length / count)
+
+                matching
+                |> List.indexed
+                |> List.filter (fun (index, _) -> index % stride = 0)
+                |> List.truncate count
+                |> List.map snd)
+
+        Assert.Equal(20, cases.Length)
+
+        for path in cases do
+            let casePath = Path.Combine(Corpus.directory (), path)
+
+            let case =
+                Corpus.headerFile casePath
+                |> File.ReadAllText
+                |> Corpus.parse
+                |> Result.mapError (failwithf "%s: %s" path)
+                |> Helpers.get
+
+            let directory =
+                Path.Combine(root, "cases", path.Replace('/', '-').Replace(".buk", ""))
+
+            Directory.CreateDirectory directory |> ignore
+            Corpus.writePackage directory casePath case |> ignore
+            let output = Path.Combine(directory, "out")
+
+            HostClient.assertParity host path [ "build"; "buk.toml"; "--out"; "out" ] directory variables (Some output)
+            |> ignore
+
+            match case.Mode with
+            | Corpus.Fail ->
+                HostClient.assertParity
+                    host
+                    path
+                    [ "build"; "buk.toml"; "--out"; "out"; "--diagnostics"; "json" ]
+                    directory
+                    variables
+                    (Some output)
+                |> ignore
+            | Corpus.Check ->
+                HostClient.assertParity host path [ "facts"; "check"; "buk.toml" ] directory variables None
+                |> ignore
+            | Corpus.Run -> ()
+
+        // CLI surface outside builds: help, usage errors, emit and explain.
+        let plain =
+            package root "surface" "module Main; export func Main(): i32 { return 42; }"
+
+        for arguments in
+            [ [ "--help" ]
+              [ "build"; "buk.toml" ]
+              [ "explain"; "ownership"; "a"; "b"; "c" ]
+              [ "emit"; "hir"; "buk.toml" ]
+              [ "emit"; "llvm"; "buk.toml" ]
+              [ "explain"; "ownership"; "buk.toml" ]
+              [ "resolve"; "buk.toml" ]
+              [ "build"; "missing.toml"; "--out"; "out" ] ] do
+            HostClient.assertParity host (String.concat " " arguments) arguments plain variables None
+            |> ignore
+
+        Assert.Equal(None, host.Exited TimeSpan.Zero)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
+    member _.``the host equals one-shot for bsum, Rift and Weave``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root = Helpers.testArtifactRoot "host-dogfood"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+
+        for package in [ "dogfood/bsum"; "dogfood/Rift"; "dogfood/Weave" ] do
+            let manifest = TrackedPackages.copy repository package
+
+            Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+            |> Helpers.get
+            |> ignore
+
+            let directory = Path.GetDirectoryName manifest
+            let output = Path.Combine(directory, "out")
+
+            // Cold for the host, then warm (the second request reuses the host's memory).
+            for _ in 1..2 do
+                let outcome =
+                    HostClient.assertParity
+                        host
+                        package
+                        [ "build"; "buk.toml"; "--out"; "out" ]
+                        directory
+                        variables
+                        (Some output)
+
+                Assert.True((outcome.Exit = Some 0), outcome.Stderr)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a disconnected request is cancelled and a retry equals one-shot``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root = Helpers.testArtifactRoot "host-cancel"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+        let manifest = TrackedPackages.copy repository "dogfood/bsum"
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let bsum = Path.GetDirectoryName manifest
+
+        let queued =
+            package root "queued" "module Main; export func Main(): i32 { return 42; }"
+
+        let build output =
+            [ "build"; "buk.toml"; "--out"; output ]
+
+        let abandon arguments directory =
+            use client = HostClient.connect host.Pipe
+
+            CompileHostProtocol.requestFrame
+                arguments
+                directory
+                (variables |> Seq.map (fun entry -> entry.Key, entry.Value))
+            |> CompileHostProtocol.writeFrame client
+
+        // A request that disconnects while an earlier one (a cold bsum build) runs never runs.
+        let first =
+            Task.Run(fun () -> HostClient.hosted host (build "first") bsum variables)
+
+        Threading.Thread.Sleep 500
+        abandon (build "out") queued
+        Assert.Equal(Some 0, first.Result.Exit)
+        Assert.False(Directory.Exists(Path.Combine(queued, "out")))
+
+        // A running request that disconnects is cancelled; the host keeps serving, and the retry
+        // equals one-shot.
+        abandon (build "out") bsum
+        // Requests run one at a time, so this answer follows the abandoned request's end.
+        Assert.Equal(Some 0, (HostClient.hosted host [ "--help" ] bsum variables).Exit)
+
+        let outcome =
+            HostClient.assertParity host "retry" (build "out") bsum variables (Some(Path.Combine(bsum, "out")))
+
+        Assert.Equal(Some 0, outcome.Exit)
+        Assert.Equal(None, host.Exited TimeSpan.Zero)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``requests for two workspaces queue and both equal one-shot``() =
+        let root = Helpers.testArtifactRoot "host-workspaces"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+
+        let workspaces =
+            [ package root "first" "module Main; export func Main(): i32 { return 1; }"
+              package root "second" "module Main; export func Main(): i32 { return 2; }" ]
+
+        let arguments = [ "build"; "buk.toml"; "--out"; "out" ]
+
+        let expected =
+            workspaces
+            |> List.map (fun directory -> HostClient.oneShot arguments directory variables)
+
+        for directory in workspaces do
+            Directory.Delete(Path.Combine(directory, "out"), true)
+
+        let actual =
+            workspaces
+            |> List.map (fun directory -> Task.Run(fun () -> HostClient.hosted host arguments directory variables))
+            |> List.map _.Result
+
+        Assert.Equal<HostClient.Outcome list>(expected, actual)
+
+        for directory, exit in List.zip workspaces [ 1; 2 ] do
+            Assert.Equal(
+                exit,
+                Helpers.run (Directory.GetFiles(Path.Combine(directory, "out"), "*.exe") |> Array.exactlyOne)
+            )
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a grant revoked between requests fails the second request``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root = Helpers.testArtifactRoot "host-grant"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+        let manifest = TrackedPackages.copy repository "dogfood/bsum"
+        let directory = Path.GetDirectoryName manifest
+
+        let grant =
+            Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+            |> Helpers.get
+
+        let arguments = [ "build"; "buk.toml"; "--out"; "out" ]
+        let output = Some(Path.Combine(directory, "out"))
+
+        let granted =
+            HostClient.assertParity host "granted" arguments directory variables output
+
+        Assert.Equal(Some 0, granted.Exit)
+        File.Delete grant
+
+        let revoked =
+            HostClient.assertParity host "revoked" arguments directory variables output
+
+        Assert.Equal(Some 1, revoked.Exit)
+        Assert.Contains("PRJ032", revoked.Stderr)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``each request finds its linker on its own PATH``() =
+        let root = Helpers.testArtifactRoot "host-path"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+
+        let directory =
+            package root "linked" "module Main; export func Main(): i32 { return 42; }"
+
+        let arguments = [ "build"; "buk.toml"; "--out"; "out" ]
+        let output = Some(Path.Combine(directory, "out"))
+        Assert.Equal(Some 0, (HostClient.assertParity host "found" arguments directory variables output).Exit)
+
+        // A PATH whose first lld-link.exe is another program: the request links with that one.
+        let tools = Path.Combine(root, "tools")
+        Directory.CreateDirectory tools |> ignore
+
+        let other =
+            if OperatingSystem.IsWindows() then
+                File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), Path.Combine(tools, "lld-link.exe"))
+                HostClient.withVariable "PATH" (tools + ";" + Environment.SystemDirectory) variables
+            else
+                HostClient.withVariable "PATH" tools variables
+
+        let substituted =
+            HostClient.assertParity host "substituted" arguments directory other output
+
+        Assert.NotEqual(Some 0, substituted.Exit)
+        Assert.Equal(Some 0, (HostClient.assertParity host "restored" arguments directory variables output).Exit)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``the host exits after a request above its heap ceiling``() =
+        let root = Helpers.testArtifactRoot "host-ceiling"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [ "--heap-ceiling"; "1" ] variables
+
+        let directory =
+            package root "ceiling" "module Main; export func Main(): i32 { return 42; }"
+
+        let outcome =
+            HostClient.hosted host [ "build"; "buk.toml"; "--out"; "out" ] directory variables
+
+        Assert.Equal(Some 0, outcome.Exit)
+
+        match host.Exited(TimeSpan.FromSeconds 30.0) with
+        | Some(code, _, _) -> Assert.Equal(0, code)
+        | None -> failwith "the host kept running above its heap ceiling"
+
+    [<Fact>]
+    member _.``host settings must be positive whole numbers``() =
+        for flag, value in [ "--idle-timeout", "0"; "--heap-ceiling", "-1"; "--idle-timeout", "1.5" ] do
+            use output = new StringWriter()
+            use error = new StringWriter()
+
+            let request =
+                { BuildRequest.ofProcess () with
+                    Arguments = [ "host"; flag; value ]
+                    Output = output
+                    Error = error
+                    Warnings = RequestWarnings error }
+
+            Assert.Equal(Ok Program.UsageExitCode, Program.execute request |> Result.mapError string)
+            Assert.StartsWith($"bukc: '{flag}' must be a positive whole number, not '{value}'", error.ToString())
+            Assert.Equal("", output.ToString())
+
+    [<Fact>]
+    member _.``an idle host exits``() =
+        let root = Helpers.testArtifactRoot "host-idle"
+
+        use host =
+            HostClient.host root [ "--idle-timeout"; "1" ] (HostClient.environment root)
+
+        match host.Exited(TimeSpan.FromSeconds 30.0) with
+        | Some(code, _, _) -> Assert.Equal(0, code)
+        | None -> failwith "the idle host kept running"
+
+    [<Fact>]
+    member _.``cache clean through the host clears the store and ends the host``() =
+        let root = Helpers.testArtifactRoot "host-clean"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+        let entries = Path.Combine(root, "cache", "package-v3")
+        Directory.CreateDirectory entries |> ignore
+        File.WriteAllText(Path.Combine(entries, "stale.entry"), "x")
+        let outcome = HostClient.hosted host [ "cache"; "clean" ] root variables
+        Assert.Equal(Some 0, outcome.Exit)
+        Assert.Empty(Directory.GetFiles(entries, "*.entry"))
+
+        match host.Exited(TimeSpan.FromSeconds 30.0) with
+        | Some(code, _, _) -> Assert.Equal(0, code)
+        | None -> failwith "the host kept its memory after cache clean"
+
+    [<Fact>]
+    member _.``malformed, drive-relative and host requests are refused``() =
+        let root = Helpers.testArtifactRoot "host-refusal"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+
+        let refused (outcome: HostClient.Outcome) =
+            Assert.Equal(Some 2, outcome.Exit)
+            Assert.StartsWith("bukc host: malformed request: ", outcome.Stderr)
+            Assert.EndsWith("\n", outcome.Stderr)
+            Assert.Equal("", outcome.Stdout)
+
+        refused (HostClient.sendFrame host.Pipe (Encoding.UTF8.GetBytes "{\"argv\":[]}"))
+        refused (HostClient.hosted host [ "host" ] root variables)
+
+        if OperatingSystem.IsWindows() then
+            refused (HostClient.hosted host [ "build"; "D:buk.toml"; "--out"; "out" ] root variables)
+
+        // The host still serves well-formed requests.
+        Assert.Equal(Some 0, (HostClient.hosted host [ "--help" ] root variables).Exit)
+
+    [<Fact>]
+    member _.``the pipe belongs to the current user and an existing pipe stops a second host``() =
+        let root = Helpers.testArtifactRoot "host-pipe"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+
+        do
+            use client = HostClient.connect host.Pipe
+
+            if OperatingSystem.IsWindows() then
+                let security = PipesAclExtensions.GetAccessControl client
+                use user = Security.Principal.WindowsIdentity.GetCurrent()
+
+                let identities =
+                    security.GetAccessRules(true, true, typeof<Security.Principal.SecurityIdentifier>)
+                    |> Seq.cast<Security.AccessControl.AuthorizationRule>
+                    |> Seq.map (fun rule -> rule.IdentityReference.Value)
+                    |> Seq.distinct
+                    |> List.ofSeq
+
+                Assert.Equal<string list>([ user.User.Value ], identities)
+
+        // A second host for the same pipe name (a squatter, or a host already serving) fails.
+        let child =
+            Process.Start(
+                ProcessStartInfo(
+                    Helpers.compilerPath (),
+                    $"host --pipe {host.Pipe}",
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true
+                )
+            )
+
+        let error = child.StandardError.ReadToEnd()
+        Assert.True(child.WaitForExit 30000)
+        Assert.Equal(CompileHost.PipeUnavailableExitCode, child.ExitCode)
+        Assert.Contains(host.Pipe, error)
