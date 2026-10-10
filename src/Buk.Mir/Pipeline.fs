@@ -36,7 +36,7 @@ module Pipeline =
 
     /// The capture parameters of each closure body that only closure thunks call.
     let closureCaptureParameters (body: UncheckedMir) =
-        MirFacts.closureCaptureParameters ignore body body.Functions
+        MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) body body.Functions
 
     let fingerprint = MirAdmission.fingerprint
     let verifiedFingerprint = MirAdmission.verifiedFingerprint

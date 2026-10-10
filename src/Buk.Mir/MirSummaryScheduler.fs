@@ -129,7 +129,7 @@ module internal MirSummaryScheduler =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function)
 
         let recoveryCaptures =
-            MirFacts.closureCaptureParameters ignore body recoveryFunctions
+            MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) body recoveryFunctions
 
         let recoveryScopeBodies =
             MirFacts.structuredScopeBodies

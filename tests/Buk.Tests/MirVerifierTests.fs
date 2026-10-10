@@ -7059,6 +7059,141 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         | Error error -> Assert.StartsWith("MIR015 initialization requires fresh local storage", error)
         | Ok _ -> failwith "an overwrite marked as an initializer was admitted"
 
+    // PERF-REDUNDANT-001 T1.3: the closure-capture walk is MIR verification's one value
+    // walk. Its callback order is the former recipe walk's: each function in list order,
+    // its block values pushed in order and popped depth first, one charge per value.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``the closure-capture walk visits each value once in the former recipe-walk order``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Apply(f: func(i32): i32, value: i32): i32 { return f(value); } func Twice(value: i32): i32 { let offset = value; return Apply(|x| x + offset, value); } export func Main(): i32 { return Twice(21); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let body =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> MirLowering.lower builtins
+
+        let functions = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+
+        let expected =
+            [ for function' in functions do
+                  yield Choice1Of2 function'.FunctionId
+                  let pending = System.Collections.Generic.Stack<MirValue>()
+
+                  for block in function'.Blocks do
+                      block.Instructions
+                      |> List.collect MirInstruction.values
+                      |> List.iter pending.Push
+
+                      MirTerminator.blockValues block.Terminator |> List.iter pending.Push
+
+                  while pending.Count > 0 do
+                      let value = pending.Pop()
+                      yield Choice2Of2 value
+                      MirValue.children value |> List.iter pending.Push ]
+
+        let visited = ResizeArray<Choice<FunctionId, MirValue>>()
+        let mutable charges = 0
+
+        let captures =
+            MirFacts.closureCaptureParameters
+                (fun () -> charges <- charges + 1)
+                (fun function' ->
+                    visited.Add(Choice1Of2 function'.FunctionId)
+                    fun value -> visited.Add(Choice2Of2 value))
+                body
+                functions
+
+        Assert.True((expected = List.ofSeq visited), "the walk order differs from the former recipe walk")
+        Assert.Equal(expected.Length - functions.Length, charges)
+
+        // The capture map does not depend on the callback: each closure body receives the
+        // captured fields in its leading parameters.
+        Assert.Equal<Map<FunctionId, Set<LocalId>>>(
+            captures,
+            MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) body functions
+        )
+
+        let closures =
+            expected
+            |> List.choose (function
+                | Choice2Of2 { Kind = MirClosedThunk(target, fields, _, _, _) } -> Some(target, fields.Length)
+                | _ -> None)
+
+        Assert.NotEmpty closures
+
+        let pinned =
+            closures
+            |> List.map (fun (target, count) ->
+                let closure =
+                    functions |> List.find (fun function' -> function'.FunctionId = target)
+
+                target, closure.Parameters |> List.take count |> List.map _.LocalId |> Set.ofList)
+            |> Map.ofList
+
+        Assert.Equal<Map<FunctionId, Set<LocalId>>>(pinned, captures)
+
+    // PERF-REDUNDANT-001 T1.3: recipe failures are reported in walk order and only when
+    // no function problem is reported first. The expected texts were observed before the
+    // two value walks were fused.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR recipe failures keep their order behind a function problem``() =
+        let bound =
+            Helpers.bind
+                "module Main; func A(): i32 { var value: i32 = 1; value = 2; return value; } func B(): i32 { return 3; } export func Main(): i32 { return A() + B(); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let recipe (value: MirValue) =
+            { value with
+                Kind =
+                    MirScalarConstantRecipe
+                        { ValueType = value.Type
+                          Expression = ScalarParameter(TypeId.create 99999) } }
+
+        let forge initializer (raw: UncheckedMir) =
+            { raw with
+                Functions =
+                    raw.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) when initializer ->
+                                                    MirInitializeLocal(local, value)
+                                                | instruction -> instruction)
+                                        Terminator =
+                                            block.Terminator
+                                            |> Option.map (function
+                                                | MirReturn value when value.Type = builtins.I32 ->
+                                                    MirReturn(recipe value)
+                                                | terminator -> terminator) }) }) }
+
+        let outcome initializer =
+            match Pipeline.tryAdmitSemanticGenericUnchecked (forge initializer) generic with
+            | Error error -> error
+            | Ok _ -> failwith "a forged recipe was admitted"
+
+        // One failure per forged return (A, B, Main), each value visited once.
+        let missing =
+            "MIR015 scalar recipe lacks its owning parameter or associated constraint evidence"
+
+        Assert.Equal(String.concat "\n" [ missing; missing; missing ], outcome false)
+        Assert.Equal("MIR015 initialization requires fresh local storage", outcome true)
+
     [<Fact; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
     member _.``MIR initializer rejects storage initialized on one incoming path``() =
         let bound =

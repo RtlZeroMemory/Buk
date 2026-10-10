@@ -611,7 +611,9 @@ module internal MirBorrow =
             body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
         let crossingState = createCrossingFacts builtins typeDefinitions fixedArrays
-        let closureCaptures = closureCaptureParameters checkWork body functions
+
+        let closureCaptures =
+            closureCaptureParameters checkWork (fun _ _ -> ()) body functions
 
         let program =
             lazy

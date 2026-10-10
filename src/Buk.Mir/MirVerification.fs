@@ -680,100 +680,96 @@ module internal MirVerification =
             // Scalar executable recipes are legal only in an owning generic
             // body, with its own parameters and constraint evidence. Structural
             // value verification remains separate from these semantic demands.
-            for function' in effectiveFunctions do
-                let parameters, constraints =
-                    evidenceByBody[(function'.FunctionId, function'.BodyId)]
+            // The recipe check is the per-value callback of the closure-capture walk, so
+            // each value is visited (and charged) once (PERF-REDUNDANT-001 T1.3).
+            let closureCaptures =
+                closureCaptureParameters
+                    checkWork
+                    (fun function' ->
+                        let parameters, constraints =
+                            evidenceByBody[(function'.FunctionId, function'.BodyId)]
 
-                if
-                    not (
-                        validSignatureConstants
-                            substitutionCatalog
-                            parameters
-                            constraints
-                            (function'.ResultType
-                             :: ((function'.Parameters |> List.map _.Type) @ Option.toList function'.FailureType))
-                    )
-                then
-                    constantFailures.Add
-                        { Id = "MIR015"
-                          Category = Semantic
-                          Stage = "MIR"
-                          FileId = None
-                          Range = None
-                          Message = "signature scalar recipe lacks its owning constraint evidence"
-                          Related = []
-                          Notes = [] }
-
-                let owned =
-                    parameters
-                    |> List.map (fun parameter -> parameter.TypeId, parameter.Kind)
-                    |> Map.ofList
-
-                let pending = Stack<MirValue>()
-
-                for block in function'.Blocks do
-                    block.Instructions
-                    |> List.collect MirInstruction.values
-                    |> List.iter pending.Push
-
-                    MirTerminator.blockValues block.Terminator |> List.iter pending.Push
-
-                while pending.Count > 0 do
-                    checkWork ()
-                    let value = pending.Pop()
-
-                    match value.Kind with
-                    | MirScalarConstantRecipe term ->
-                        let mutable valid = expectedPhase = SemanticGeneric && term.ValueType = value.Type
-                        let terms = Stack<ScalarConstantTerm>()
-                        terms.Push term
-
-                        while valid && terms.Count > 0 do
-                            checkWork ()
-
-                            if not (Meta.trySpendConstantWork substitutionCatalog.ConstantBudget 1) then
-                                valid <- false
-
-                            let current = terms.Pop()
-
-                            match current.Expression with
-                            | ScalarValue _ -> ()
-                            | ScalarParameter parameter ->
-                                valid <- valid && Map.tryFind parameter owned = Some(ConstKind current.ValueType)
-                            | ScalarAssociatedConstant selection ->
-                                valid <-
-                                    valid
-                                    && validConstantSelection
-                                        substitutionCatalog
-                                        parameters
-                                        constraints
-                                        selection
-                                        current.ValueType
-                            | ScalarUnary(_, nested) -> terms.Push nested
-                            | ScalarBinary(left, _, right) ->
-                                terms.Push left
-                                terms.Push right
-
-                        if valid then
-                            match normalizeConstant substitutionCatalog Map.empty term with
-                            | Ok normalized -> valid <- normalized = term
-                            | Error problem ->
-                                constantFailures.Add problem
-                                valid <- false
-
-                        if not valid then
+                        if
+                            not (
+                                validSignatureConstants
+                                    substitutionCatalog
+                                    parameters
+                                    constraints
+                                    (function'.ResultType
+                                     :: ((function'.Parameters |> List.map _.Type)
+                                         @ Option.toList function'.FailureType))
+                            )
+                        then
                             constantFailures.Add
                                 { Id = "MIR015"
                                   Category = Semantic
                                   Stage = "MIR"
                                   FileId = None
                                   Range = None
-                                  Message = "scalar recipe lacks its owning parameter or associated constraint evidence"
+                                  Message = "signature scalar recipe lacks its owning constraint evidence"
                                   Related = []
                                   Notes = [] }
-                    | _ -> ()
 
-                    MirValue.children value |> List.iter pending.Push
+                        let owned =
+                            parameters
+                            |> List.map (fun parameter -> parameter.TypeId, parameter.Kind)
+                            |> Map.ofList
+
+                        fun value ->
+                            match value.Kind with
+                            | MirScalarConstantRecipe term ->
+                                let mutable valid = expectedPhase = SemanticGeneric && term.ValueType = value.Type
+                                let terms = Stack<ScalarConstantTerm>()
+                                terms.Push term
+
+                                while valid && terms.Count > 0 do
+                                    checkWork ()
+
+                                    if not (Meta.trySpendConstantWork substitutionCatalog.ConstantBudget 1) then
+                                        valid <- false
+
+                                    let current = terms.Pop()
+
+                                    match current.Expression with
+                                    | ScalarValue _ -> ()
+                                    | ScalarParameter parameter ->
+                                        valid <-
+                                            valid && Map.tryFind parameter owned = Some(ConstKind current.ValueType)
+                                    | ScalarAssociatedConstant selection ->
+                                        valid <-
+                                            valid
+                                            && validConstantSelection
+                                                substitutionCatalog
+                                                parameters
+                                                constraints
+                                                selection
+                                                current.ValueType
+                                    | ScalarUnary(_, nested) -> terms.Push nested
+                                    | ScalarBinary(left, _, right) ->
+                                        terms.Push left
+                                        terms.Push right
+
+                                if valid then
+                                    match normalizeConstant substitutionCatalog Map.empty term with
+                                    | Ok normalized -> valid <- normalized = term
+                                    | Error problem ->
+                                        constantFailures.Add problem
+                                        valid <- false
+
+                                if not valid then
+                                    constantFailures.Add
+                                        { Id = "MIR015"
+                                          Category = Semantic
+                                          Stage = "MIR"
+                                          FileId = None
+                                          Range = None
+                                          Message =
+                                            "scalar recipe lacks its owning parameter or associated constraint evidence"
+                                          Related = []
+                                          Notes = [] }
+                            | _ -> ())
+                    body
+                    effectiveFunctions
 
             let validTypes = MirFacts.validTypeInventory builtins body effectiveTypes
 
@@ -911,8 +907,6 @@ module internal MirVerification =
 
             let compilerPrimitives =
                 functionsById |> Map.map (fun _ function' -> function'.CompilerPrimitive)
-
-            let closureCaptures = closureCaptureParameters checkWork body effectiveFunctions
 
             let invalidSourceMetadata =
                 MirContracts.invalidSourceMetadata
