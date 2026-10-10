@@ -19,7 +19,7 @@ into `slice/perf-products-001`.
 
 ## Sprint gate (plan §6)
 
-Measured on the landed commit `f5ba5310` on 10 October 2026 in a detached worktree on a quiet machine (N = 5; raw data in the coordination directory `perf-s2/gate-s2/`); M1 mirWork 6,983,797 in all three runs. Under decision GT2 (ruling R56, on the owner's instructions), the timing gates
+Measured on the landed commit `f5ba5310` on 10 October 2026 in a detached worktree on a quiet machine (before the run: S3 slot free, CPU 9%, 18.9 GB free commit; the measurement script aborted at M3 before writing its environment record; N = 5; raw data in the coordination directory `perf-s2/gate-s2/`); M1 mirWork 6,983,797 in all three runs. Under decision GT2 (ruling R56, on the owner's instructions), the timing gates
 M1, M2, M3 and M5 are measured on the landed commit in the first quiet-machine
 window at the plan's N (≥ 5), as Sprint 1's were under GT1, and M4 comes from
 this sprint's S3 TRX; a missed gate goes through plan §5.9. On the owner's
@@ -32,16 +32,16 @@ machine.
 
 | # | Gate | Baseline (`8c1767cb`) | Sprint 1 (GT1) | Sprint 2 target | Sprint 2 result |
 | --- | --- | ---: | ---: | ---: | --- |
-| 1a | Host: bsum unchanged | — | — | ≤ 60 ms | not measured to protocol: `scale -ViaHost` cannot yet measure bsum (PERF-VERIFY-001 T3.16); indicative first-round samples 94 and 82 ms (N = 2) |
-| 1b | Host: bsum private edit | — | — | ≤ 1.3 s | not measured to protocol (T3.16); indicative first-time edit 1.02 s (N = 1) |
-| 1c | Host: 50k private edit | — | — | ≤ 45 s | not measured to protocol: the `-ViaHost` edit repeats one edit, which the host serves from memory after round 0 (0.60 s, invalid as an edit); T3.16. CLI one-shot 50k edit is 36.35 s (row 2e) |
+| 1a | Host: bsum unchanged | — | — | ≤ 60 ms | not measured to protocol: `scale -ViaHost` cannot yet measure bsum (PERF-VERIFY-001 T3.16); indicative samples from the warm-up round and the first timed round, 94 and 82 ms (N = 2) |
+| 1b | Host: bsum private edit | — | — | ≤ 1.3 s | not measured to protocol (T3.16); indicative first-time edit in the warm-up round 1.02 s (N = 1) |
+| 1c | Host: 50k private edit | — | — | ≤ 45 s | not measured to protocol: the `-ViaHost` edit repeats one edit, which the host serves from memory after round 0 (0.60 s, invalid as an edit); indicative warm-up-round edit 32.3 s (N = 1, not a gate value); T3.16. CLI one-shot 50k edit is 36.35 s (row 2e) |
 | 1d | Host: Std.Kernel private edit → bsum | — | — | ≤ 3.0 s | not measured (T3.16); CLI one-shot already 3.39 s (row 2d) |
 | 2a | CLI one-shot: bsum unchanged | 0.85 s | 0.702 s | ≤ 0.60 s | **missed**: 0.707 s [0.677–0.784] (client, `BUK_HOST=0`); direct `bukc-host` 0.645 s [0.627–0.666] |
 | 2b | CLI one-shot: bsum private edit | 3.78 s | 3.153 s | ≤ 2.9 s | **missed**: 3.140 s [3.040–3.175]; direct 3.055 s |
 | 2c | CLI one-shot: first build with prepared Std | — (cold, Std from source: 10.17 s) | — (cold: 8.11 s) | ≤ 2.9 s | **missed narrowly**: 2.962 s [2.959–3.371]; cold with Std from source 7.03 s |
 | 2d | CLI one-shot: Std.Kernel private edit → bsum | 9.94 s | 7.89 s | ≤ 4.0 s | **met**: 3.391 s [3.353–3.462] |
 | 2e | CLI one-shot: 50k private edit / cold (informative) | 67.4 / 56.2 s | 46.59 / 51.76 s | — | 36.35 s [36.21–36.63] / 39.39 s; managed allocation 41.6 GB; peak 2.24 GB (server GC, SGC1) |
-| 2f | Pathology (M5, informative; owner PERF-VERIFY-001 T3.12) | — | 0.96 / 3.59 / 44.57 s | — | `[42; 4096]` 0.99 s; independent 8,000 3.57 s; chained 8,000 41.62 s |
+| 2f | Pathology (M5, informative; owner PERF-VERIFY-001 T3.12) | — | 0.96 / 3.59 / 44.57 s | — | `[42; 4096]` 0.99 s [0.99–1.05] (+0.03 s, overlapping Sprint 1's range: not a regression); independent 8,000 3.57 s; chained 8,000 41.62 s (both improved) |
 | 3a | S3 end to end | 31.5 min | not measured (no S3 receipt; quiet full suite 14.9 min, not like for like) | ≤ 22 min | **met**: 11.1 min end to end (receipt `startedUtc` to `completedUtc`); test step 545 s wall, 6,172 test-seconds, 9,441 tests (M4) |
 | 3b | mirWork | 9,655,514 | 6,983,797 | unchanged or lower | met: 6,983,797 on the combined tree (`numeric-policy -Strict`, compliant, 0 violations) |
 | 4 | Parity: host = one-shot = clean build (outputs, diagnostics) | — | — | equal | met on the combined tree: every `t1-*`/`t2-1` parity golden passes unchanged (`Category=PerfParity`); host equals one-shot over bsum, Rift, Weave (`CompileHostTests`) and through the real client over bsum and three corpus cases (`ClientHostEndToEndTests`); `BUK_HOST=0` equals `bukc-host` directly (`CompilerClientTests`) |
@@ -110,7 +110,7 @@ Every test-spawned compiler now uses a private store (R36).
   fresh process: the `dependency-warm` oracle requires root compile phases the
   host serves from memory, and every round repeats one edit, which the host
   serves from memory after the first round. The 50k `-ViaHost` rows (cold 0.61 s,
-  edit 0.60 s) are memory hits, not edits; only the unchanged row (0.189 s
+  edit 0.60 s) are memory hits, not edits; only the `warm` (unchanged) row (0.189 s
   [0.153–0.221]) is valid. Rows 1a–1d move to PERF-VERIFY-001 T3.16 (per-round
   edits and host-aware oracles, then M3). The host stayed under its memory
   ceiling on the 50k program (peak working set 2.43 GB against the 4 GB
@@ -119,8 +119,9 @@ Every test-spawned compiler now uses a private store (R36).
   M2 workstation rows (same quiet machine, not interleaved): cold −4.4%,
   dependency-warm −0.9%, unchanged +2.4%, missing-output +4.3%, private edit
   −0.3%, public-dependent −6.0%; peak 0.83–1.32×. Two scenarios exceed the
-  adoption rule's 2%, so the one-shot part of SGC1 reverts unless an interleaved
-  A/B (PERF-VERIFY-001 T3.16) shows otherwise; the host keeps server GC.
+  adoption rule's 2%, so by the rule the one-shot part of SGC1 reverts;
+  PERF-VERIFY-001 T3.16(b) performs the revert, and an interleaved quiet A/B may
+  re-adopt it under the same rule. The host keeps server GC.
 - **Missed CLI rows.** 2a and 2b are about Sprint 1's values: the one-shot no-op
   still re-admits Std store hits, starts the runtime and JITs (the host removes
   these), and the client adds about 60 ms over direct `bukc-host`. 2c misses by

@@ -490,12 +490,19 @@ change (M3).
   `DOTNET_gcServer=1`; if any scenario regresses by more than 2% or peak reaches
   1.5×, the client stops setting `DOTNET_gcServer` for the one-shot child and
   the forwarded request (the host start keeps it), and the SGC1 row records the
-  outcome.
+  outcome. The non-interleaved post-landing re-check already fired the rule, so
+  the revert is the default; only an interleaved A/B within the rule re-adopts.
+  PERF-PRODUCTS-001's gate was measured under GT2 except rows 1a–1d, which this
+  task completes; the sprint's non-timing work may start before it (plan §5.1
+  entry, coordinator ruling recorded in the sprint record).
 - **WHY.** The post-landing gate found that `-ViaHost` measures memory hits as
   edits (50k edit 0.60 s) and fails its own oracles on bsum; the non-interleaved
   SGC1 re-check showed unchanged +2.4% and missing-output +4.3%.
-- **ACCEPTANCE.** M3 runs for bsum, std and 50k with every edit row a real edit;
-  the SGC1 outcome is recorded by the rule.
+- **ACCEPTANCE.** A `-ViaHost` self-test pins per-round distinct edits and the
+  host-aware oracles; M3 runs for bsum, std and 50k with every edit row a real
+  edit; rows 1a–1d of the PERF-PRODUCTS-001 gate are recorded with met or missed
+  verdicts, and misses go through plan §5.9; the SGC1 outcome is recorded by the
+  rule.
 - **DEPENDS / TIER / SURFACES.** none / A (measurement tool) and B (client) /
   harness.
 
