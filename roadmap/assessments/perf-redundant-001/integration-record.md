@@ -15,6 +15,7 @@ lives in the [member matrices](members/).
 | --- | --- | --- | --- | --- | --- |
 | 1 | FRONT (T1.7, T1.9, T1.10(a)(c)) | `af7db346` (tree `46a463f0`) | `4cf46a02` | none (first merge onto the base; merge tree equals the cleared tree `46a463f0`) | see [FRONT merge](#1-front) |
 | 2 | BORROW (T1.8(a)-(e), T1.10a-BORROW, T1.10c-BORROW, R28 fixes) | `1cd7f8d9` (tree `23d07d52`) | `f15488b8` | none (no file shared with FRONT) | see [BORROW merge](#2-borrow) |
+| 3 | MIRA (T1.2, T1.3, T1.5, T1.10c-MIRA-flow, T1.10c-MIRA-instantiate, r1 fixes) | `c0cde872` (tree `6562d3a4`) | `91759cfb` | none textual; one semantic (FRONT T1.7 x base FB4 test pin; fixed in `e3e42934`, R30) | see [MIRA merge](#3-mira) |
 
 ## 1. FRONT
 
@@ -85,3 +86,74 @@ lives in the [member matrices](members/).
   HirOwnershipVerification / MirLowering / BorrowPlaces). The chained shape is
   still quadratic in the MIR verification phases (4,000 -> 8,000: ~4x), which
   MIRA's flow fix addresses; the cases are not committed until MIRA is merged.
+
+## 3. MIRA
+
+- Merge `91759cfb` = `77bfadc6` + `c0cde872`; textual conflicts: none.
+- Shared files reconciled at their owners (all merged without textual
+  conflict; checked by reading both sides):
+  - `MirSummaryScheduler.fs`: BORROW's `callOrigins` affine record (new
+    `Resolution` field) and MIRA's T1.2 classification / T1.3 callback edit
+    disjoint hunks; MIRA's `closureCaptureParameters ignore (fun _ _ -> ())`
+    signature reaches every call site, including the two in BORROW's
+    `BorrowRelationTests` (lines BORROW only moved).
+  - `MirFlowVerification.fs`: BORROW's one call site (`Provenance.verify` with
+    `SourceObservations` from `StructureFor`) and MIRA's candidate sets and
+    T1.10c-MIRA-flow index; `MirFacts.SourceObservations` is unchanged by MIRA.
+  - `development/test-affinity.json`: FRONT's `InterfaceRequestTests` ->
+    `Slice=projection` and MIRA's `MaterializationParityTests` -> `Slice=mir`
+    both kept.
+  - `tests/Buk.Tests/Buk.Tests.fsproj`: both new test files kept in place.
+  - `FactProducerGateAllowlist.fs`: MIRA's removal of `declaredLater` only;
+    BORROW and FRONT did not edit it.
+- Build: full Release rebuild, exit 0 (90 s). `grants`: PASS.
+- Focused selections:
+  - `FullyQualifiedName~MirVerifierTests|FullyQualifiedName~SummaryProductionTests|FullyQualifiedName~MaterializationParityTests|FullyQualifiedName~MirBorrowTests|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~FactProducerGateTests`:
+    454/455 (TRX `.buk/test-results/2fbca26a68c24cee9b146cc00d767755`). The
+    failure is a FRONT x base interaction, see below.
+  - `Category=Corpus&(DisplayName~/borrow-|DisplayName~/memory-safety|DisplayName~straight-line)`:
+    3118/3118.
+- Semantic interaction found: `MirVerifierTests` "reachable materialization is
+  the needed subset of every application" (base commit `d3d2403e`, FB4)
+  asserts `every.Length > reachable.Length` because the binder's eager
+  candidate requests for `A.Put`/`B.Put` at `Use`'s own `W` are not targeted.
+  FRONT T1.7 removes exactly those requests (FRONT's own requested-set test
+  shows them gone), so `every` = `reachable` for this program; the subset,
+  order and block-count equalities still pass. Neither member caught it: FRONT
+  ran `Slice=mir` only before T1.7. Resolution (ruling R30): a bounded search
+  for programs where `ReachableApplications` still excludes an application
+  after T1.7, by an uncommitted probe that ran the test's materialization
+  comparison over every single-module `tests/corpus/run` case containing `[`.
+  14 cases still give a strict subset, all of one class: interface default
+  members (or generic-head defaults) in a generic-head conformance
+  `conform[T] X[T] to I`, whose application at the conformance's own parameter
+  no body targets (for example `members-generic-head-default-method.buk`
+  every=2 reachable=1; `generics/default-generic-conformance-specialization.buk`
+  every=10 reachable=6; five `borrow-fix-g2b1` generic-next cases). The test now
+  uses the smallest of them (`members-generic-head-default-method`, inlined),
+  keeps the subset, order and block-count properties and the strict
+  `every.Length > reachable.Length`, and adds that every excluded function is a
+  non-concrete application. The selection therefore still filters; no
+  PERF-VERIFY-001 item is needed (R30 (2) not triggered). Fix commit `e3e42934`;
+  rerun of the same selection: 455/455 (TRX
+  `.buk/test-results/0a03cd5ad8ab48e6972ec4cf9a77c26a`).
+- mirWork (`numeric-policy -Strict -Output .buk/perf/np-int-front-borrow-mira.json`):
+  **8,184,969**. Member deltas from 9,655,514: FRONT −64,512 (T1.7), BORROW 0,
+  MIRA −1,406,411; additive expectation 8,184,591. The combined cut is 378
+  units smaller than the sum: MIRA's per-application cuts (T1.2, T1.3, T1.5)
+  also applied to the eager applications that FRONT T1.7 removes, so that
+  share cannot be counted twice. The base reports carry no per-package table,
+  so the split is attributed after MEAS's table (T1.1) merges.
+- Chained long functions on the FRONT+BORROW+MIRA tree (same sources and
+  command; MIRB's T1.4 not merged; times informative):
+
+  | Case | Build | Exit | Wall | Managed alloc | Top exclusive phases (ms) |
+  | --- | --- | ---: | ---: | ---: | --- |
+  | chain 4,000 | ok | 42 | 23.0 s | 8.2 GB | instantiate 16,040; primitive 1,302; mir-lower 1,247; llvm-emit 916 |
+  | independent 4,000 | ok | 42 | 4.5 s | 1.5 GB | instantiate 1,234; bind 462; mir-lower 444 |
+  | chain 8,000 | ok | 42 | 66.1 s | 24.2 GB | instantiate 54,216; primitive 2,612; mir-lower 2,449; bind 1,495 |
+
+  MIRA's flow fix removes the codegen-ready/primitive/specialize quadratics
+  (chain 8,000: 354.7 s -> 66.1 s). `sf-mir-instantiate` stays superlinear in
+  the chained shape (16.0 s -> 54.2 s per doubling, exponent ~1.76); it is the
+  remaining obstacle to the 3 s pathology gate.
