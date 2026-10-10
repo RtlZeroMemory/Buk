@@ -238,3 +238,15 @@ lives in the [member matrices](members/).
   `PreparedStd`, `LibraryArtifactCache`, `NumericPolicy`) and the HOST, LINK,
   KEYS and IMPORTS selections of the HOST merge: 1,411/1,411 passed (TRX
   `.buk/test-results/b36cfde71035435ab8e06ed438944ceb`).
+
+## 6. Combined-tree items (ruling R52)
+
+| Item | Commit | Evidence |
+| --- | --- | --- |
+| Client↔host end to end: the same pipe name for the real image; bsum, `run/basic-exit.buk`, `run/callable-helper-dispatch.buk` and `fail/borrow-structure-array-overlap.buk` through a real host equal `BUK_HOST=0` (stdout, stderr, exit, outputs; the host's processor time rises on every served build); the client falls back when the host is killed mid-request | `d420a084` (`ClientHostEndToEndTests`, `Slice=client`, `Category=ClientHost`) | `Category=ClientHost` 4/4 (TRX `4524edd2`); no `bukc-host` process left afterwards |
+| R36: every test-spawned compiler uses the test run's private `BUK_CACHE_DIR`/`BUK_CACHE_KEY_DIR` (set by `Helpers.compilerPath`, removed at process exit); a test asserts that a spawned compiler publishes into it | `d420a084` | same TRX |
+| Final selection: the CLIENT merge's selection plus `Category=ClientHost` | `d420a084` | 1,415/1,415 (TRX `6c7a6d5f`) |
+| mirWork | `d420a084` | 6,983,797, distinct 1,217,271, compliant, 0 violations (`.buk/perf/np-int.json`) |
+| Parity goldens (R7) | — | every `t1-*` and `t2-1` golden passes unchanged in the selections above; none re-captured |
+| Records | this commit | sprint README, coordinator decisions (the coordinator's draft), spec status, PERF-VERIFY-001 T3.13–T3.15, PERF-IDENTITY-001 T4.10, stub [LINK-RECEIPT-LINUX-001](../../slices/LINK-RECEIPT-LINUX-001.md), roadmap and CONTEXT; the status ledgers need no change (`compiler-architecture.json` carries every member's files) |
+| Skipped under R52 | — | the Linux lane (carried: PERF-VERIFY-001 T3.15), the `-ViaHost` smoke run and the 50k host-memory check (post-landing gate) |

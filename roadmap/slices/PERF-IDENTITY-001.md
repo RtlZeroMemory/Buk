@@ -264,6 +264,25 @@ graph.
 - **ACCEPTANCE.** Sprint gate below.
 - **DEPENDS / TIER / SURFACES.** T4.7, T4.8 / C / host.
 
+### T4.10 Per-root import preparation and body-level reuse (carried from PERF-PRODUCTS-001)
+
+- **WHERE.** Per-root import preparation that PERF-PRODUCTS-001 T2.1 left per
+  root (IMPORTS attribution over the corpus at `9a180efa`, summed test-s): wire
+  merge `combineSourceFreeCompilations` 45.4, `ImportedDeclarations.prepare`
+  27.4, `ImportedTypeCatalog.prepare` 14.1, catalog `rehydrate` 3.9
+  ([IMPORTS matrix](../assessments/perf-products-001/members/imports.md)). Also
+  the edit rows the host and early cutoff left: the 50k private edit through the
+  host is the root's own compile of every module (HOST T2.7(b)), and a Kernel
+  private edit recompiles all of Kernel (KEYS T2.3; PERF-VERIFY-001 T3.14 takes
+  the verification share).
+- **WHAT.** Inputs to T4.7/T4.8: price these rows again after T4.7 and T4.8, and
+  remove what query families keyed by declaration and body identity make
+  reusable (per-root preparation over unchanged imports; unchanged functions of
+  an edited package).
+- **ACCEPTANCE.** Contributes to gates 1 and 2 below; each removed row is named
+  with its measured share.
+- **DEPENDS / TIER / SURFACES.** T4.7, T4.8 / C / query families.
+
 ## Acceptance (sprint gate)
 
 1. Comparator passes on every pinned program and edit script.

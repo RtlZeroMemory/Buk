@@ -10,7 +10,7 @@
 | Unblocks | PERF-VERIFY-001 |
 | Decisions | XR1, ECUT1, HOST1, SGC1 (decided; CC1a not adopted, so T2.2 is the lazy projection signer: see plan §10.3) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [compiler performance plan](../compiler-performance-plan.md); read its §10 rulings first) |
+| Status | landed (Sprint 2 of the [compiler performance plan](../compiler-performance-plan.md); five members integrated on one branch; landing commit recorded after land; [sprint record](../assessments/perf-products-001/README.md)) |
 
 Line numbers are those of `8c1767cb`; re-anchor by function name.
 

@@ -40,6 +40,8 @@ change (M3).
 - **M2 (fact producers):** T3.2–T3.4. Adversarial pre-review after M2.
 - **M3 (policy):** T3.5–T3.6 and T3.11 (verifier ordering).
 - **M4 (dense analyses, checked contracts and HIR allocation):** T3.7–T3.10 and T3.12.
+- **Carried from PERF-PRODUCTS-001:** T3.13 (after T3.5), T3.14 (measured after M3 and M4)
+  and T3.15 (first candidate).
 
 ## Tasks
 
@@ -408,6 +410,70 @@ change (M3).
 - **KILL.** Any fact or diagnostic difference: keep the old structure for that
   analysis and report it.
 - **DEPENDS / TIER / SURFACES.** T3.7 / C / borrow analyses.
+
+### T3.13 Incremental wire closure (priced; carried from PERF-PRODUCTS-001, ruling R41)
+
+- **WHERE.** `SourceFreeDependencies.selectSourceFree` inside the wire closure
+  (`compileSourceFreeClosureCore`): `invalidConformance` re-verifies every
+  selected conformance in every closure round
+  (`Projection.verifyConformanceSemanticsIndexed`), and the identity/canonical
+  admission tail runs over the whole selection each round.
+- **WHAT.** An incremental closure: each round verifies only the conformances
+  it newly selected and runs identity admission over the round's delta, with
+  the previous rounds' verified set carried as an immutable value.
+- **WHY.** IMPORTS' T2.1b pricing over the corpus (2,492 test-s at
+  `9a180efa`) attributes 377 s to 4,744 wire closures (3.2 rounds each):
+  conformance re-verification 169.8 s and the identity tail about 133 s, about
+  303 test-s together. The exact index cuts of T2.1b reach only about 40–50 s
+  and were not implemented (R41;
+  [IMPORTS matrix](../assessments/perf-products-001/members/imports.md)).
+- **INVARIANTS.** The same selected declarations, conformances and capsules in
+  the same order; identical rejections, first problems and diagnostics; every
+  imported conformance still verified once per closure before use.
+- **TESTS.** `ImportFactsTests`, `ImportAdmissionTests`, the projection and
+  hostile suites, the parity goldens, the corpus; a per-round comparison of the
+  incremental and the full selection over every corpus closure (local
+  experiment).
+- **ACCEPTANCE.** Corpus wire-closure time falls by at least 200 test-s against
+  the T2.1b attribution, measured by `trx-summary` at the parent and the task
+  commit.
+- **KILL.** Any selection, rejection or diagnostic difference: keep full
+  verification for that round kind and report it.
+- **DEPENDS / TIER / SURFACES.** T3.5 (verification policy) / C / projection
+  admission.
+
+### T3.14 Kernel private edit remainder (carried from PERF-PRODUCTS-001 T2.3)
+
+- **WHERE.** A private `Std.Kernel` edit under bsum after early cutoff (ECUT1):
+  only Kernel recompiles and the dependents hit, but Kernel's own pipeline
+  remains: the `dependencies` group was 3.61 s of 5.72 s (KEYS 3.A1, shared
+  machine, indicative), mostly its MIR phases and verification.
+- **WHAT.** No separate mechanism: this sprint's verification and dense
+  analysis tasks (T3.5, T3.7, T3.11) apply to Kernel's own compile. Measure the
+  row after M3 and M4 and attribute what remains; body-level reuse of Kernel's
+  unchanged functions is PERF-IDENTITY-001's.
+- **ACCEPTANCE.** CLI Kernel private edit → bsum ≤4.0 s (PERF-PRODUCTS-001
+  gate 2) and host ≤3.0 s (gate 1), measured at the quiet post-landing gate; a
+  remainder is recorded with its owner.
+- **DEPENDS / TIER / SURFACES.** T3.5, T3.7 / B / measurement.
+
+### T3.15 Linux verification of PERF-PRODUCTS-001's paths (carried, ruling R52)
+
+- **WHERE.** PERF-PRODUCTS-001's Linux code paths that the sprint did not run
+  (the owner skipped its Linux lane, R52): the client's uid pipe name and
+  `setsid` host start, the host's Unix-domain pipe and `CurrentUserOnly`
+  checks, the Linux cache-key policy in the cached store identity (R51), the
+  `fstat` toolchain lease, the per-output lock on Linux, and `bukc prepare`
+  and `grants` in the container.
+- **WHAT.** Run `linux-test -Slice native` and the client, host, store and
+  link-receipt classes (`Slice=client`, `Category=CompileHost`,
+  `Category=RequestInputs`, `Category=LinkReceipt`, `Category=StoreIndex`,
+  `Category=LibraryCache`, `Category=PreparedStd`) in the pinned container on
+  this sprint's first candidate. Every failure that is not in the base set gets
+  a fix at its owner or a bug slice.
+- **ACCEPTANCE.** The Linux lane's failures equal the base set, with the
+  classes above passing or recorded per test.
+- **DEPENDS / TIER / SURFACES.** none / B / Linux evidence.
 
 ## Acceptance (sprint gate)
 
