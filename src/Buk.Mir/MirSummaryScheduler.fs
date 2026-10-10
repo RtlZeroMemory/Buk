@@ -1661,18 +1661,22 @@ module internal MirSummaryScheduler =
     let internal produceWithWork checkWork builtins body =
         produceWithBudgetAndWork checkWork (fun places -> places * places + 1) builtins body
 
-    /// P6 at SemanticGeneric: every body-bearing function and template has exactly one
-    /// contract state, and a Verified relation or access contract equals its body's
-    /// re-derivation against the admitted contracts. Error names the first violation (MIR062: a producer
-    /// or a forged contract, never the source program). An Unavailable contract is
-    /// rejected by the export check (BorrowExports), after the body's own source rules.
-    let internal verifyVerifiedWithWork
+    // P6 at SemanticGeneric. Every policy checks that every body-bearing function and template
+    // has exactly one contract state, that no access contract is Unavailable and that an imported
+    // capsule template's published access contract covers its body (imported data). `rederive`
+    // instead checks that a Verified relation or access contract, which the summary scheduler
+    // produced in this compile, equals its body's re-derivation against the admitted contracts
+    // (decision VC1-R: Paranoid and Shadow only). Error names the first violation (MIR062: a
+    // producer or a forged contract, never the source program). An Unavailable contract is
+    // rejected by the export check (BorrowExports), after the body's own source rules.
+    let private checkContractsWithWork
+        rederive
         checkWork
         builtins
         (states: Map<FunctionId, MirContractStates>)
         (body: UncheckedMir)
         =
-        let program = relationProgram builtins body
+        let program = lazy (relationProgram builtins body)
 
         let owned = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
 
@@ -1699,7 +1703,7 @@ module internal MirSummaryScheduler =
         let ownedIds = owned |> List.map _.FunctionId |> Set.ofList
         let stateIds = states |> Map.keys |> Set.ofSeq
 
-        let slots =
+        let slots () =
             slotContracts
                 (body.Interfaces
                  |> List.map (fun interface' -> interface'.InterfaceId, interface')
@@ -1709,7 +1713,7 @@ module internal MirSummaryScheduler =
                  |> Map.ofList)
                 body.Conformances
 
-        let accesses = accessProgram program body
+        let accesses = lazy (accessProgram program.Value body)
 
         // P6 for access: a Verified summary equals its body's re-derivation; a capsule's
         // published summary covers the consumer's derivation, or the imported fact is
@@ -1718,16 +1722,18 @@ module internal MirSummaryScheduler =
             let name = $"function#{FunctionId.value function'.FunctionId}"
 
             match (Map.find function'.FunctionId states).AccessState with
-            | Verified when inferAccess accesses function' <> function'.AccessSummary ->
+            | Verified when rederive && inferAccess accesses.Value function' <> function'.AccessSummary ->
                 Some $"MIR062 verified access contract of {name} differs from its body"
             | Explicit when
-                body.ImportedFunctionTemplateIds.Contains function'.FunctionId
-                && not (AccessSummary.refines function'.AccessSummary (inferAccess accesses function'))
+                not rederive
+                && body.ImportedFunctionTemplateIds.Contains function'.FunctionId
+                && not (AccessSummary.refines function'.AccessSummary (inferAccess accesses.Value function'))
                 ->
                 Some $"MIR062 published access contract of capsule template {name} does not cover its body"
-            | Unavailable -> Some $"MIR062 access contract of {name} was not produced"
+            | Unavailable when not rederive -> Some $"MIR062 access contract of {name} was not produced"
             | Verified
-            | Explicit -> None
+            | Explicit
+            | Unavailable -> None
 
         if ownedIds <> stateIds then
             Error "MIR062 contract states do not cover exactly the body-bearing functions"
@@ -1738,10 +1744,11 @@ module internal MirSummaryScheduler =
                 // A member whose slot relation P3b derived after the member was final
                 // did not adopt it: either derivation is its body's.
                 | Verified when
-                    [ slots; Map.empty ]
-                    |> List.forall (fun slots ->
-                        inferContract checkWork program slots functions body.Conformances function'
-                        <> Some function'.Relations)
+                    rederive
+                    && [ slots (); Map.empty ]
+                       |> List.forall (fun slots ->
+                           inferContract checkWork program.Value slots functions body.Conformances function'
+                           <> Some function'.Relations)
                     ->
                     Some
                         $"MIR062 verified relation contract of function#{FunctionId.value function'.FunctionId} differs from its body"
@@ -1749,6 +1756,16 @@ module internal MirSummaryScheduler =
             |> function
                 | Some problem -> Error problem
                 | None -> Ok()
+
+    /// P6 at SemanticGeneric in every policy: contract-state coverage, no Unavailable access
+    /// contract, and imported capsule templates' published access contracts cover their bodies.
+    let internal verifyContractStatesWithWork checkWork builtins states body =
+        checkContractsWithWork false checkWork builtins states body
+
+    /// P6's re-derivation of the Verified contracts this compile produced (decision VC1-R):
+    /// Paranoid and Shadow only.
+    let internal verifyRederivationWithWork checkWork builtins states body =
+        checkContractsWithWork true checkWork builtins states body
 
     // Presentation reads the same canonical refinement predicate as admission.
     // Removing retention atoms isolates the result contract; it does not change

@@ -248,6 +248,19 @@ test outputs are checked again after execution; drift refuses the evidence.
 Compile-only acceptance cannot replace execution, and an exit code alone never
 relabels a failure as success.
 
+**The verification policy of the `tests` step.** The compiler verifies
+SemanticGeneric in Production and trusts the admitted transforms after it
+(decision VC1). The `tests` step of every building profile therefore runs the
+full suite with `BUK_VERIFY=shadow-assert` (decision CORPUS1): every in-process
+and subprocess compilation takes Production's route and also runs, fresh, the
+checks Production skips (the Instantiated, Specialized, Primitive and
+CodegenReady verifiers and P6 re-derivation, VC1-R). A rejection only those
+checks make fails the test that compiled it with `CompilerInvariantFailure`
+`shadow-assert: <records>`, whatever that test expected, so S3 refuses a
+Production-only unsoundness. Inner-loop runs use the process's own setting
+(Production when unset); `test -Filter <f> -VerifyShadow <out.json>` records the
+same findings without failing (`BUK_VERIFY=shadow`).
+
 **The borrow-matrix sample.** Every full suite, and so the `tests` step of every
 building profile, runs the four shard classes `BorrowMatrixSampleShard0Tests`
 to `BorrowMatrixSampleShard3Tests` of one bounded, deterministic

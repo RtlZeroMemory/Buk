@@ -514,22 +514,28 @@ type LibraryArtifactCacheTests() =
         Assert.Equal(43, edited.ExitCode)
 
     [<Fact; Trait("Category", "Native")>]
-    member _.``diagnostic pass verification executes without either artifact cache``() =
+    member _.``Paranoid products are keyed apart from Production's and reused under Paranoid``() =
+        // The verification policy is one more key field (ruling R6): a Paranoid build never reuses a
+        // Production product, its own products are stored and reused, and its outputs are identical.
         let root = create ()
         let environment = environment root
-        measure environment (manifest root) (Path.Combine(root, "cold")) |> ignore
+        let cold = measure environment (manifest root) (Path.Combine(root, "cold"))
+        let paranoid = withSetting "BUK_VERIFY" "paranoid" environment
+        let first = measure paranoid (manifest root) (Path.Combine(root, "paranoid-first"))
 
-        let diagnosing =
-            measure
-                (withSetting "BUK_LLVM_VERIFY_EACH" "1" environment)
-                (manifest root)
-                (Path.Combine(root, "diagnosing"))
+        Assert.Equal(0L, span "library-store-hit" first)
+        Assert.Equal(0L, span "executable-store-hit" first)
+        Assert.Equal(1L, span "compile-consumer" first)
+        Assert.True(compiledLibraries first > 0L)
+        Assert.Equal<byte>(cold.Executable, first.Executable)
 
-        Assert.Equal(0L, span "library-store-hit" diagnosing)
-        Assert.Equal(0L, span "library-cache-hit" diagnosing)
-        Assert.Equal(0L, span "executable-store-hit" diagnosing)
-        Assert.Equal(1L, span "compile-consumer" diagnosing)
-        Assert.True(compiledLibraries diagnosing > 0L)
+        let second =
+            measure paranoid (manifest root) (Path.Combine(root, "paranoid-second"))
+
+        Assert.Equal(2L, span "library-store-hit" second)
+        Assert.Equal(1L, span "executable-store-hit" second)
+        Assert.Equal(0L, compiledLibraries second)
+        Assert.Equal<byte>(cold.Executable, second.Executable)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``damaged or truncated entries are rejected with a reason and rebuilt``() =

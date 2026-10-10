@@ -8,8 +8,8 @@
 // The whole module is verified before any pipeline and again after an optimization pipeline
 // when one ran; without a pipeline the module is the verified one, so it is not verified twice.
 // Per-pass verification multiplies optimized-build time, so it is opt-in: every entry takes
-// verifyEachPass, which the compiler derives from its request (BUK_LLVM_VERIFY_EACH=1) to verify
-// after every pass while diagnosing a pass bug; this assembly reads no environment.
+// verifyEachPass, which the compiler derives from its request's verification policy (Paranoid,
+// BUK_VERIFY=paranoid, decision VC1) to verify after every pass; this assembly reads no environment.
 // Objects are emitted into an LLVM memory buffer and copied out (no temporary file); a caller
 // that asks for inspection receives both texts from that same emission.
 #nowarn "9" // LLVMSharp's pass-builder/error pointers are the declared C API boundary.
@@ -105,7 +105,7 @@ module internal LlvmModule =
                 else
                     Ok machine)
 
-    // verifyEachPass is the caller's request input (BUK_LLVM_VERIFY_EACH=1 in its environment).
+    // verifyEachPass is the caller's request input (its Paranoid verification policy).
     let private optimize verifyEachPass llvmModule machine pipeline =
         let options = LLVM.CreatePassBuilderOptions()
 

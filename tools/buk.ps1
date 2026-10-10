@@ -1904,6 +1904,18 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
 
 # ---- Validation profiles (S3) ----
 
+# The S3 tests step runs the full suite under BUK_VERIFY=shadow-assert (decision CORPUS1, ruling
+# R8): every in-process and subprocess compilation of the run takes Production's route plus the
+# checks Production skips, and a rejection only those checks make fails the test that compiled it.
+function Invoke-ShadowAssertTests {
+    $priorVerify = $env:BUK_VERIFY
+    try {
+        $env:BUK_VERIFY = 'shadow-assert'
+        Invoke-Tests -FullSuite
+    }
+    finally { $env:BUK_VERIFY = $priorVerify }
+}
+
 function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
     switch ($Step) {
         'doctor' { Invoke-Doctor }
@@ -1911,7 +1923,7 @@ function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
         'harness-self-test' { Test-Harness }
         'format-check' { Invoke-Format -Check }
         'release-build' { Invoke-FullReleaseBuild }
-        'tests' { Invoke-Tests -FullSuite }
+        'tests' { Invoke-ShadowAssertTests }
         'architecture' { Test-Architecture; Test-ArchitectureSelfTest }
         'native-run' { Invoke-NativeRun }
         'numeric-policy' { Invoke-NumericPolicyReport $NumericPolicyMode }

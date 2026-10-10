@@ -150,6 +150,10 @@ type internal CompilerSession
     let checkMirWork () =
         queries.CheckWork(cancellation, "mir-work", queries.Limits.MaxMirWork)
 
+    // The checks Production skips charge their own counter (ruling R7).
+    let checkVerifyWork () =
+        queries.CheckWork(cancellation, "verify-work", queries.Limits.MaxMirWork)
+
     // MIR supplies the conflicts and their source ranges; MirSourceDiagnostics names them.
     // Source names only improve display and never change borrow admission.
     let borrowDiagnostics checkWork body =
@@ -189,6 +193,7 @@ type internal CompilerSession
                      RetainedPhases(queries, cancellation, ":Main"),
                      builtins,
                      checkMirWork,
+                     checkVerifyWork,
                      verification,
                      mirFailure,
                      (fun () -> this.Hir()),
@@ -423,7 +428,7 @@ type internal CompilerSession
             (fun () ->
                 this.VerifiedCodegenUnit()
                 |> Result.bind (
-                    Backend.emitVerifiedObject (BuildRequest.verifyEachPass request)
+                    Backend.emitVerifiedObject (BuildRequest.verifiesEachLlvmPass request)
                     >> Result.mapError InfrastructureFailure
                 ))
             (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
@@ -441,8 +446,10 @@ type internal CompilerSession
                         |> Result.bind (fun hir ->
                             let generic = Pipeline.lowerWithWork checkMirWork builtins hir
 
-                            Pipeline.checkedContracts generic
-                            |> Result.mapError (mirFailure generic)
+                            verification
+                            |> Result.bind (fun verification ->
+                                Pipeline.checkedContracts verification.Policy generic
+                                |> Result.mapError (mirFailure generic))
                             |> Result.bind (fun contracts ->
                                 StableKey.create snapshot.Manifest.Name
                                 |> Result.mapError InfrastructureFailure
@@ -537,6 +544,7 @@ type internal CompilerSession
                                     |> Result.bind (fun verification ->
                                         Pipeline.suspensionConflictsWithWork
                                             verification.Policy
+                                            checkVerifyWork
                                             checkMirWork
                                             generic
                                         |> Result.mapError (mirFailure generic)))

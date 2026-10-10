@@ -45,13 +45,18 @@ module internal PackageCompilation =
         Projection.projectModule package cohort builtins boundModule verified contracts targets tooling native
 
     // An interface-only projection lowers to MIR for the body-derived contracts, which
-    // SemanticGeneric admission verifies before they are published (P6, P8).
-    let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
-        Hir.lower { Module = boundModule; Main = None }
-        |> Hir.verifyLibrary builtins
+    // SemanticGeneric admission verifies before they are published (P6, P8), under the request's
+    // verification policy (decision VC1).
+    let projectPackageInterface request package cohort builtins (boundModule: BoundModule) targets tooling native =
+        BuildRequest.verification request
         |> Result.mapError VerificationFailed
-        |> Result.bind (fun verified ->
-            Pipeline.verifiedContracts (Pipeline.lower builtins verified)
+        |> Result.bind (fun policy ->
+            Hir.lower { Module = boundModule; Main = None }
+            |> Hir.verifyLibrary builtins
+            |> Result.mapError VerificationFailed
+            |> Result.map (fun verified -> policy, verified))
+        |> Result.bind (fun (policy, verified) ->
+            Pipeline.verifiedContracts policy (Pipeline.lower builtins verified)
             |> Result.mapError (MirRejection.message >> VerificationFailed)
             |> Result.bind (fun contracts ->
                 projectPackageInterfaceFromAdmitted
@@ -90,8 +95,8 @@ module internal PackageCompilation =
             native
         |> Result.bind (fun input -> Projection.emit trustKey path input)
 
-    let emitPackageInterface trustKey path package cohort builtins boundModule targets tooling native =
-        projectPackageInterface package cohort builtins boundModule targets tooling native
+    let emitPackageInterface request trustKey path package cohort builtins boundModule targets tooling native =
+        projectPackageInterface request package cohort builtins boundModule targets tooling native
         |> Result.bind (fun input -> Projection.emit trustKey path input)
 
     let ffiNativeCompanionWithContracts package (boundModule: BoundModule) contracts =
@@ -580,6 +585,7 @@ module internal PackageCompilation =
                                         PhysicalPhases(work.Queries, "leaf-"),
                                         builtins,
                                         checkMirWork work,
+                                        checkVerifyWork work,
                                         verification,
                                         (fun generic ->
                                             MirSourceDiagnostics.failure
@@ -631,7 +637,7 @@ module internal PackageCompilation =
                                     "llvm-emit",
                                     fun () ->
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
-                                            (BuildRequest.verifyEachPass work.Request)
+                                            (BuildRequest.verifiesEachLlvmPass work.Request)
                                             symbols
                                             (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
                                             []
@@ -1149,7 +1155,7 @@ module internal PackageCompilation =
                                 loadDependencyClosure dependencies
                                 |> Result.bind (
                                     compileDependentLibrary
-                                        (LibraryCompilationMemo.importReuse memo work.Request)
+                                        (LibraryCompilationMemo.importReuse memo)
                                         work
                                         root
                                         authorities
@@ -1272,7 +1278,7 @@ module internal PackageCompilation =
                     )
                     |> Result.bind (fun imports ->
                         prepareConsumerImports
-                            (LibraryCompilationMemo.importReuse libraries request)
+                            (LibraryCompilationMemo.importReuse libraries)
                             request.Cancellation
                             queries
                             snapshot.Target

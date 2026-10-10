@@ -21,7 +21,7 @@
 // is published to a request store that lacks it (PERF-PRODUCTS-001 R53). Enabled stores
 // are remembered by their configuration key, never by the first request. Aggregate-work sessions
 // never use it, because their traces name admission identities that depend on the producing
-// process's trust. Diagnostic verification and the store are read from each work's request.
+// process's trust. The verification policy (a key field) and the store are read from each work's request.
 // Executable reuse additionally requires an enabled store and exact physical policy;
 // NativeBuild prepares current consumer imports and retains ordinary lazy semantic inspection.
 // Its role `import-facts` retains the per-bundle import facts (SourceFreeCompilationHost.BundleImportFacts)
@@ -143,6 +143,13 @@ module internal LibraryCompilationMemo =
           canonical |> Option.map Ffi.canonicalStdScope ]
         |> List.map (Option.defaultValue "none")
 
+    // The request's verification policy as a key field: products of different policies never
+    // share an entry (ruling R6); an invalid setting keys apart and is refused by its driver.
+    let private verificationName (work: CompilationWork) =
+        match BuildRequest.verification work.Request with
+        | Ok policy -> VerificationPolicy.name policy
+        | Error _ -> "invalid"
+
     /// Content-addresses one dependency library compilation from every input it reads.
     ///
     /// snapshot.OwnIdentity covers the manifest and entry-source bytes, dependency aliases,
@@ -171,7 +178,7 @@ module internal LibraryCompilationMemo =
             text.Append(name).Append('=').Append(value.Length).Append(':').Append(value).Append('\n')
             |> ignore
 
-        field "schema" "buk.library-memo.v4"
+        field "schema" "buk.library-memo.v5"
         field "compiler" CompilerBuildIdentity.value.Value
         field "compiler-image" CompilerBuildIdentity.physicalImage.Value
         field "host-dependencies" CompilerBuildIdentity.hostDependencies.Value
@@ -189,11 +196,7 @@ module internal LibraryCompilationMemo =
         field "limits" (StructuralFingerprint.ofValue work.Queries.Limits |> ContentHash.value)
         field "aggregate-work" (string work.BoundAggregateWork)
 
-        field
-            "llvm-verify-each"
-            (BuildRequest.variable "BUK_LLVM_VERIFY_EACH" work.Request
-             |> Option.ofObj
-             |> Option.defaultValue "")
+        field "verification" (verificationName work)
 
         for closureMember in closure do
             let vector = closureMember.Vector
@@ -283,23 +286,15 @@ module internal LibraryCompilationMemo =
          | LibraryArtifactStore.Link -> "link-")
         + suffix
 
-    // Diagnostic pass verification must execute, including on a reused dependency.
-    let private diagnosticVerification (request: BuildRequest) = BuildRequest.verifyEachPass request
-
-    /// Each work owns its outcomes and handles; only exact immutable admissions are shared.
-    /// Diagnostic verification bypasses process reuse through the same policy as products.
+    /// Each work owns its outcomes and handles; only exact immutable admissions are shared
+    /// (CC1). The verification policy does not bypass them: Paranoid bypasses MIR reuse facts and
+    /// certificates only, and its products are keyed by the policy (ruling R6).
     let attachAdmissions memo (work: CompilationWork) =
-        ImportAdmission.attachCache
-            work.Imports
-            (if diagnosticVerification work.Request then
-                 None
-             else
-                 Some memo.Admissions)
+        ImportAdmission.attachCache work.Imports (Some memo.Admissions)
 
-    /// Stable wire and per-bundle import-fact reuse follow the host's existing
-    /// retention/diagnostic policy; diagnostic verification is read from the request.
-    let importReuse memo (request: BuildRequest) : SourceFreeCompilationHost.ImportReuse =
-        if memo.Capacity = 0 || diagnosticVerification request then
+    /// Stable wire and per-bundle import-fact reuse follow the host's retention policy.
+    let importReuse memo : SourceFreeCompilationHost.ImportReuse =
+        if memo.Capacity = 0 then
             SourceFreeCompilationHost.noImportReuse
         else
             { Wires = Some memo.Wires
@@ -359,7 +354,7 @@ module internal LibraryCompilationMemo =
             let artifact = retain product charges shares
 
             match store with
-            | Some store when not (diagnosticVerification work.Request) -> publish work role key store artifact
+            | Some store -> publish work role key store artifact
             | _ -> ()
 
             artifact)
@@ -459,12 +454,7 @@ module internal LibraryCompilationMemo =
         prepare
         (compile: 'prepared -> Result<PackageProduct, CompilerFailure>)
         =
-        if diagnosticVerification work.Request then
-            work.Queries.Measure(
-                (telemetry role "cache-disabled"),
-                fun () -> compileAndPublish work role owner key None runQuery prepare compile
-            )
-        elif memo.Capacity = 0 then
+        if memo.Capacity = 0 then
             work.Queries.Measure(
                 (telemetry role "cache-disabled"),
                 fun () -> produce memo work role owner key admitStored runQuery prepare compile
@@ -515,15 +505,15 @@ module internal LibraryCompilationMemo =
     /// semantic test hosts and aggregate sessions retain the ordinary compilation route.
     let executableReuseEnabled memo work =
         match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled _) when not (diagnosticVerification work.Request) -> true
+        | Some(LibraryArtifactStore.Enabled _) -> true
         | _ -> false
 
     /// The persistent store that completed-link receipts (decision XR1) use: the same enabled
-    /// store and policy as executable reuse, so in-process hosts, aggregate sessions and
-    /// diagnostic verification always link.
+    /// store and policy as executable reuse, so in-process hosts and aggregate sessions always
+    /// link.
     let linkStore memo work =
         match storeFor memo work with
-        | Some(LibraryArtifactStore.Enabled store) when not (diagnosticVerification work.Request) -> Some store
+        | Some(LibraryArtifactStore.Enabled store) -> Some store
         | _ -> None
 
     /// An executable object's startup and physical policy differ from a library's. The closure's
@@ -533,19 +523,8 @@ module internal LibraryCompilationMemo =
         let complete =
             key root work root authorities closure |> keyValue |> ContentHash.value
 
-        let diagnosticVerification =
-            BuildRequest.variable "BUK_LLVM_VERIFY_EACH" work.Request
-
-        LibraryKey(
-            ContentHash.ofString (
-                "buk.executable-memo.v4\n"
-                + complete
-                + "\n"
-                + codegenIdentity
-                + "\n"
-                + diagnosticVerification
-            )
-        )
+        // The complete key already binds the verification policy.
+        LibraryKey(ContentHash.ofString ("buk.executable-memo.v5\n" + complete + "\n" + codegenIdentity))
 
     let obtainExecutable memo work key codegenIdentity prepare compile =
         let runQuery compute =

@@ -32,8 +32,29 @@ module Service =
     let compilePublishedSourceFreeWithOptimization =
         SourceFreeCompilationHost.compilePublishedSourceFreeWithOptimization
 
-    let projectPackageInterface = PackageCompilation.projectPackageInterface
-    let emitPackageInterface = PackageCompilation.emitPackageInterface
+    let projectPackageInterface package cohort builtins boundModule targets tooling native =
+        PackageCompilation.projectPackageInterface
+            (BuildRequest.ofProcess ())
+            package
+            cohort
+            builtins
+            boundModule
+            targets
+            tooling
+            native
+
+    let emitPackageInterface trustKey path package cohort builtins boundModule targets tooling native =
+        PackageCompilation.emitPackageInterface
+            (BuildRequest.ofProcess ())
+            trustKey
+            path
+            package
+            cohort
+            builtins
+            boundModule
+            targets
+            tooling
+            native
 
     let verifyNumericPolicyInputsWithPolicy =
         NumericPolicyService.verifyNumericPolicyInputsWithPolicy

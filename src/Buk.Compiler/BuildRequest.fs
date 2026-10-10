@@ -142,14 +142,16 @@ module BuildRequest =
         | true, value -> value
         | false, _ -> null
 
-    /// BUK_LLVM_VERIFY_EACH=1: per-pass LLVM verification while diagnosing a pass bug.
-    let verifyEachPass request =
-        variable "BUK_LLVM_VERIFY_EACH" request = "1"
-
     /// The request's verification policy (BUK_VERIFY; decisions VC1, CORPUS1). An unknown value
     /// is an error: a mistyped setting never selects a weaker policy.
     let verification request =
         Buk.Base.VerificationPolicy.ofSetting (variable "BUK_VERIFY" request)
+
+    /// Whether LLVM verifies the module after every optimization pass: Paranoid only (decision VC1).
+    let verifiesEachLlvmPass request =
+        match verification request with
+        | Ok policy -> Buk.Base.VerificationPolicy.verifiesEachLlvmPass policy
+        | Error _ -> false
 
     /// The directory a Shadow compilation appends its records to (BUK_VERIFY_SHADOW_DIR), or
     /// None when the request does not name one.

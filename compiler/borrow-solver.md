@@ -579,9 +579,14 @@ keep their complete immutable meaning guards and contain no classification cache
   conflict (SEM202), and the callee reads the value the argument had when it
   was evaluated (G11, RR-06/RR-07). Passing is therefore final at lowering and
   P4 does not exist; `AbiPlan` reads the final contract.
-- **P6.** At SemanticGeneric, `MirSummaryScheduler.verifyVerified` re-derives
-  every Verified contract (MIR062 when it differs; a member whose slot relation
-  P3b derived after the member was final may equal either derivation), and
+- **P6.** At SemanticGeneric, every verification policy checks contract-state
+  coverage, rejects an Unavailable access contract and requires an imported
+  capsule template's published access contract to cover its body
+  (`MirSummaryScheduler.verifyContractStatesWithWork`). Under Paranoid and
+  Shadow, `verifyRederivationWithWork` also re-derives every Verified contract
+  this compile produced (MIR062 when it differs; a member whose slot relation
+  P3b derived after the member was final may equal either derivation;
+  decision VC1-R: Production trusts the summary scheduler's own output), and
   `refinementViolations` reports SEM356 at a conformance member or default
   body that does not refine its interface method, and SEM359 at a function
   coercion's MIR point (the statement or argument that holds it) or at the
@@ -600,10 +605,11 @@ keep their complete immutable meaning guards and contain no classification cache
   compilation reads it after instantiation verified SemanticGeneric;
   `PackageCompilation.projectPackageInterface` (interface publication without
   compilation) takes `MirAdmission.verifiedContracts`, the full SemanticGeneric
-  admission; the session's public view (`CompilerSession.PublicProjection`, read
-  by explanation and API comparison of modules whose bodies may still hold loan
-  errors) takes `MirAdmission.checkedContracts`, P6's contract checks alone
-  (re-derivation, SEM356/SEM359), and publishes nothing.
+  admission under the request's verification policy; the session's public view
+  (`CompilerSession.PublicProjection`, read by explanation and API comparison of
+  modules whose bodies may still hold loan errors) takes
+  `MirAdmission.checkedContracts`, P6's contract checks alone (state coverage,
+  re-derivation under Paranoid, SEM356/SEM359), and publishes nothing.
 - **Local values in inference (G2a).** `MirRelationInference.inferFrom` reads
   every local through one per-local join (RE1, an upper bound over every path):
   the origins and facts of all its whole stores (a parameter written in the
@@ -664,13 +670,14 @@ keep their complete immutable meaning guards and contain no classification cache
   and its state, and projection publishes it; BKI225 also rejects an
   Unavailable access state and a stated ceiling published as anything else.
   HIR bodies carry only stated summaries.
-- **P6 for access.** `verifyVerified` re-derives every Verified summary
-  (MIR062 when it differs) and requires a capsule's published summary to
-  cover the consumer's derivation (MIR062: an invalid imported fact). At
-  SemanticGeneric admission the order is: authority, refinement (the SEM
-  rules below), the structural verifier, then re-derivation, since inference
-  presumes a well-formed body; an accepted body passes all four, so the order
-  only decides which invariant a forged body reports first.
+- **P6 for access.** In every policy a capsule's published summary must cover
+  the consumer's derivation (MIR062: an invalid imported fact); under Paranoid
+  and Shadow every Verified summary is also re-derived (MIR062 when it
+  differs). At SemanticGeneric admission the order is: authority, refinement
+  (the SEM rules below), the structural verifier, the contract-state checks,
+  then re-derivation, since inference presumes a well-formed body; an accepted
+  body passes all of them, so the order only decides which invariant a forged
+  body reports first.
   `refinementViolations` reports SEM201 at the first access outside a stated
   ceiling (`AccessOutsideStatedSummary`, located at its MIR point), SEM356
   when a conformance member's summary exceeds its interface method's stated
@@ -720,9 +727,28 @@ verified-empty.
 One package compilation (hosted by `PackageCompilation.compileLeafLibrary`,
 `SourceFreeCompilation` and `CompilerSession`) runs these phases in order.
 Phases P2 to P6 run inside `MirAdmission.lower` and the SemanticGeneric
-verification that `MirAdmission.instantiateWithWork` starts with
-(`MirAdmission.fs:48-56`), so only the admission owner constructs Verified
-contracts (BA4).
+verification that `MirAdmission.instantiateWithWork` starts with, so only the
+admission owner constructs Verified contracts (BA4).
+
+**Verification policy (decision VC1, amending WB3).** Every `MirAdmission`
+transition takes the request's `VerificationPolicy` (`BUK_VERIFY`, read only by
+`BuildRequest`) as an explicit parameter, passed by `CompilationDriver`.
+Production verifies SemanticGeneric (authority, refinement, structure, borrow,
+flow, cleanup, P6 contract states) and trusts the admitted transforms after it:
+a Production `VerifiedCodegenReady` was produced by admitted transforms from a
+verified SemanticGeneric body. Paranoid also runs, fresh and without reuse
+facts or certificates, the Instantiated, Specialized, Primitive and
+CodegenReady verifiers, P6 re-derivation and per-pass LLVM verification. Shadow
+runs Production's route plus those MIR checks and records their rejections
+(`buk.ps1 test -VerifyShadow`); `shadow-assert`, which the S3 `tests` step uses
+(decision CORPUS1), fails the request on one. The checks Production skips charge
+their own counter `verify-work` (capped at `MaxMirWork`), so mir-work and
+capacity outcomes are identical across policies. The async planner's
+suspension conflicts at Specialized are transform output and are reported in
+every policy. Only SemanticGeneric admission reuses the previous candidate's
+borrow and flow certificates (never under Paranoid); the `.bki` import is always
+fully verified. Forged-input entries (`tryAdmit<Phase>Unchecked`) verify every
+phase fresh in every policy.
 
 | Phase | Work | Summaries it reads |
 | --- | --- | --- |

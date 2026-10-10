@@ -904,7 +904,7 @@ module internal SemanticOperations =
         createSessionFor request manifestPath
         |> Result.bind (fun (session, _) -> session.VerifiedCodegenUnit())
         |> Result.bind (
-            Backend.renderVerified (BuildRequest.verifyEachPass request)
+            Backend.renderVerified (BuildRequest.verifiesEachLlvmPass request)
             >> Result.mapError InfrastructureFailure
         )
 
@@ -918,7 +918,7 @@ module internal SemanticOperations =
         |> Result.bind (fun (session, _) ->
             session.VerifiedCodegenUnit()
             |> Result.bind (
-                Backend.emitVerifiedInspectedObject (BuildRequest.verifyEachPass request)
+                Backend.emitVerifiedInspectedObject (BuildRequest.verifiesEachLlvmPass request)
                 >> Result.mapError InfrastructureFailure
             )
             |> Result.map (fun artifact ->

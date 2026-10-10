@@ -87,25 +87,16 @@ type QueryTests() =
         Assert.Equal<Map<string, int64>>(cold.Queries.Statistics().RequestWork, seeded.Queries.Statistics().RequestWork)
         let counts = seeded.Queries.Counters() |> Map.ofList
 
-        for phase in [ "instantiated-generic"; "instantiated"; "specialized"; "primitive" ] do
-            Assert.True(counts[phase + "-borrow-hits"] > 0L, phase)
-            Assert.True(counts[phase + "-flow-hits"] > 0L, phase)
+        // Only SemanticGeneric admission reuses proofs (decision VC1).
+        Assert.True(counts["instantiated-generic-borrow-hits"] > 0L)
+        Assert.True(counts["instantiated-generic-flow-hits"] > 0L)
 
         Assert.Equal(4, (Pipeline.value seededReady).Functions.Length)
-        Assert.Equal(4L, counts["codegen-ready-flow-attempts"])
-        Assert.Equal(3L, counts["codegen-ready-flow-hits"])
         Assert.Equal(4L, counts["instantiated-lowering-attempts"])
         Assert.Equal(3L, counts["instantiated-lowering-hits"])
 
-        // Each phase's first solver-reaching root prepares shared state normally.
-        for phase in
-            [ "instantiated-generic"
-              "instantiated"
-              "specialized"
-              "primitive"
-              "codegen-ready" ] do
-            Assert.True(counts[phase + "-flow-attempts"] > counts[phase + "-flow-hits"], phase)
-
+        // The first solver-reaching root prepares shared state normally.
+        Assert.True(counts["instantiated-generic-flow-attempts"] > counts["instantiated-generic-flow-hits"])
         Assert.True(counts["instantiated-generic-borrow-attempts"] > counts["instantiated-generic-borrow-hits"])
         Pipeline.tryAdmitCodegenReadyUnchecked id seededReady |> Helpers.get
 
@@ -182,7 +173,7 @@ type QueryTests() =
             repeatedCounts["instantiated-generic-borrow-hits"]
         )
 
-        Assert.True(repeatedCounts["codegen-ready-flow-hits"] > 0L)
+        Assert.True(repeatedCounts["instantiated-generic-flow-hits"] > 0L)
 
         seeded.Queries.Release()
         let released = seeded.Candidate(snapshot, QueryExecutor(measure = true))
@@ -265,9 +256,9 @@ type QueryTests() =
             |> Pipeline.codegenReady
             |> Helpers.get
 
-        let original = Pipeline.lowerWithReuse None builtins hir |> finish
+        let original = Pipeline.lowerWithReuse Production None builtins hir |> finish
         let seed = Pipeline.verifiedReuseFacts original
-        let repeatedGeneric = Pipeline.lowerWithReuse seed builtins hir
+        let repeatedGeneric = Pipeline.lowerWithReuse Production seed builtins hir
         let repeatedCounts = Pipeline.reuseCounts repeatedGeneric |> Map.ofList
 
         let total =
@@ -301,8 +292,8 @@ type QueryTests() =
             |> Hir.verify builtins
             |> Helpers.get
 
-        let movedFresh = Pipeline.lowerWithReuse None builtins moved
-        let movedReused = Pipeline.lowerWithReuse seed builtins moved
+        let movedFresh = Pipeline.lowerWithReuse Production None builtins moved
+        let movedReused = Pipeline.lowerWithReuse Production seed builtins moved
         let movedCounts = Pipeline.reuseCounts movedReused |> Map.ofList
         Assert.True(movedCounts["lowering-hits"] > 0L)
         Assert.True(movedCounts["lowering-hits"] < total)
@@ -340,8 +331,8 @@ type QueryTests() =
             ((Hir.value fewerTemps).Bodies |> List.find (fun body -> body.Name = "Later"))
         )
 
-        let fewerFresh = Pipeline.lowerWithReuse None builtins fewerTemps
-        let fewerReused = Pipeline.lowerWithReuse seed builtins fewerTemps
+        let fewerFresh = Pipeline.lowerWithReuse Production None builtins fewerTemps
+        let fewerReused = Pipeline.lowerWithReuse Production seed builtins fewerTemps
         let fewerCounts = Pipeline.reuseCounts fewerReused |> Map.ofList
         Assert.True(fewerCounts["lowering-hits"] > 0L)
         Assert.True(fewerCounts["lowering-hits"] <= total - 2L)
@@ -365,8 +356,8 @@ type QueryTests() =
             |> Hir.verify builtins
             |> Helpers.get
 
-        let originFresh = Pipeline.lowerWithReuse None builtins movedOrigin
-        let originReused = Pipeline.lowerWithReuse seed builtins movedOrigin
+        let originFresh = Pipeline.lowerWithReuse Production None builtins movedOrigin
+        let originReused = Pipeline.lowerWithReuse Production seed builtins movedOrigin
         Assert.Equal(total - 1L, (Pipeline.reuseCounts originReused |> Map.ofList)["lowering-hits"])
         Assert.Equal(Pipeline.fingerprint originFresh, Pipeline.fingerprint originReused)
         let originFreshReady = finish originFresh
@@ -392,36 +383,43 @@ type QueryTests() =
             let builtins = Helpers.builtins bound.Module.Context
             let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
 
-            Pipeline.lowerWithReuse previous builtins hir
-            |> Pipeline.instantiate
-            |> Helpers.get
-            |> Pipeline.specialize
-            |> Helpers.get
-            |> Pipeline.primitive
-            |> Helpers.get
-            |> Pipeline.codegenReady
-            |> Helpers.get
+            // SemanticGeneric admission is the one phase that reuses proofs (decision VC1).
+            let instantiated =
+                Pipeline.lowerWithReuse Production previous builtins hir
+                |> Pipeline.instantiateWithWork Production ignore ignore
+                |> Helpers.get
 
-        let original = compile None source
+            let ready =
+                instantiated
+                |> Pipeline.specialize
+                |> Helpers.get
+                |> Pipeline.primitive
+                |> Helpers.get
+                |> Pipeline.codegenReady
+                |> Helpers.get
+
+            Pipeline.reuseCounts instantiated |> Map.ofList, ready
+
+        let _, original = compile None source
         let seed = Pipeline.verifiedReuseFacts original
-        let repeated = compile seed source
-        Assert.True((Pipeline.verifiedReuseCounts repeated |> Map.ofList)["flow-hits"] > 0L)
+        let repeatedCounts, _ = compile seed source
+        Assert.True(repeatedCounts["generic-flow-hits"] > 0L)
 
         for edited, loweringHits in
             [ source.Replace("Value: i32", "Value: bool"), 0L
               source.Replace("First(value: i32): i32", "First(value: i64): i64"), 2L
               source.Replace("First(value: i32)", "First(take value: i32)"), 0L
               source.Replace("First(value: i32)", "First(change value: i32)"), 0L ] do
-            let fresh = compile None edited
-            let reused = compile seed edited
+            let _, fresh = compile None edited
+            let reusedCounts, reused = compile seed edited
             Assert.Equal(Pipeline.verifiedFingerprint fresh, Pipeline.verifiedFingerprint reused)
-            Assert.Equal(0L, (Pipeline.verifiedReuseCounts reused |> Map.ofList)["flow-hits"])
+            Assert.Equal(0L, reusedCounts["generic-flow-hits"])
             Pipeline.tryAdmitCodegenReadyUnchecked id reused |> Helpers.get
 
             let bound = Helpers.bind edited |> Helpers.get
             let builtins = Helpers.builtins bound.Module.Context
             let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
-            let generic = Pipeline.lowerWithReuse seed builtins hir
+            let generic = Pipeline.lowerWithReuse Production seed builtins hir
             let actualHits = (Pipeline.reuseCounts generic |> Map.ofList)["lowering-hits"]
 
             Assert.True(
@@ -438,23 +436,28 @@ type QueryTests() =
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
 
+        // SemanticGeneric admission is the one phase that reuses proofs (decision VC1).
         let compile previous =
-            Pipeline.lowerWithReuse previous builtins hir
-            |> Pipeline.instantiate
-            |> Helpers.get
-            |> Pipeline.specialize
-            |> Helpers.get
-            |> Pipeline.primitive
-            |> Helpers.get
-            |> Pipeline.codegenReady
-            |> Helpers.get
+            let instantiated =
+                Pipeline.lowerWithReuse Production previous builtins hir
+                |> Pipeline.instantiateWithWork Production ignore ignore
+                |> Helpers.get
 
-        let original = compile None
-        let repeated = compile (Pipeline.verifiedReuseFacts original)
-        let counts = Pipeline.verifiedReuseCounts repeated |> Map.ofList
-        Assert.True(counts["flow-hits"] > 0L)
-        Assert.True(counts["borrow-crossing"] >= 2L)
-        Assert.True(counts["flow-attempts"] - counts["flow-hits"] >= 2L)
+            let ready =
+                instantiated
+                |> Pipeline.specialize
+                |> Helpers.get
+                |> Pipeline.primitive
+                |> Helpers.get
+                |> Pipeline.codegenReady
+                |> Helpers.get
+
+            Pipeline.reuseCounts instantiated |> Map.ofList, ready
+
+        let _, original = compile None
+        let counts, repeated = compile (Pipeline.verifiedReuseFacts original)
+        Assert.True(counts["generic-flow-hits"] > 0L)
+        Assert.True(counts["generic-flow-attempts"] - counts["generic-flow-hits"] >= 2L)
         Assert.Equal(Pipeline.verifiedFingerprint original, Pipeline.verifiedFingerprint repeated)
         Pipeline.tryAdmitCodegenReadyUnchecked id repeated |> Helpers.get
 
@@ -467,7 +470,7 @@ type QueryTests() =
 
         let hir = session.Hir() |> Helpers.get
         let builtins = Helpers.builtins (Hir.value hir).Context
-        let generic = Pipeline.lowerWithReuse None builtins hir
+        let generic = Pipeline.lowerWithReuse Production None builtins hir
         let queries = QueryExecutor()
         use cancellation = new CancellationTokenSource()
 
@@ -494,6 +497,7 @@ type QueryTests() =
             CompilationDriver(
                 RetainedPhases(queries, CancellationToken.None, ":Main"),
                 builtins,
+                ignore,
                 ignore,
                 { Policy = Production
                   Case = ""
@@ -1122,6 +1126,7 @@ type QueryTests() =
                     (fun () ->
                         Buk.Mir.Pipeline.instantiateWithWork
                             Production
+                            ignore
                             (fun () -> measured.CheckWork(CancellationToken.None, "mir-work", maximum))
                             generic),
                     Buk.Mir.Pipeline.fingerprint
@@ -1143,13 +1148,13 @@ type QueryTests() =
             [ (fun check ->
                   successful
                   |> Helpers.get
-                  |> Buk.Mir.Pipeline.specializeWithWork Production check
+                  |> Buk.Mir.Pipeline.specializeWithWork Production check check
                   |> Result.map Buk.Mir.Pipeline.fingerprint)
               (fun check ->
-                  Buk.Mir.Pipeline.primitiveWithWork Production check specialized
+                  Buk.Mir.Pipeline.primitiveWithWork Production check check specialized
                   |> Result.map Buk.Mir.Pipeline.fingerprint)
               (fun check ->
-                  Buk.Mir.Pipeline.codegenReadyWithWork Production check primitive
+                  Buk.Mir.Pipeline.codegenReadyWithWork Production check check primitive
                   |> Result.map Buk.Mir.Pipeline.verifiedFingerprint) ] do
             let stageQueries = QueryExecutor()
 
@@ -1316,7 +1321,9 @@ type QueryTests() =
 
         for explain in
             [ (fun check -> Buk.Mir.Pipeline.borrowConflictsWithWork check generic |> ignore)
-              (fun check -> Buk.Mir.Pipeline.suspensionConflictsWithWork Production check generic |> ignore) ] do
+              (fun check ->
+                  Buk.Mir.Pipeline.suspensionConflictsWithWork Production check check generic
+                  |> ignore) ] do
             let explanationQueries = QueryExecutor()
 
             match
@@ -1350,7 +1357,7 @@ type QueryTests() =
             cancellable.Evaluate(
                 QueryKey.create "instantiate-cancel",
                 cancelled.Token,
-                (fun () -> Buk.Mir.Pipeline.instantiateWithWork Production checkWork generic),
+                (fun () -> Buk.Mir.Pipeline.instantiateWithWork Production ignore checkWork generic),
                 Buk.Mir.Pipeline.fingerprint
             )
         with

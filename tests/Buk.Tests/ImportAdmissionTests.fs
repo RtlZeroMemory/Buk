@@ -430,8 +430,7 @@ type ImportAdmissionTests() =
             Assert.Equal(1L, run required |> snd)
 
             Assert.True(
-                (LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0) (BuildRequest.ofProcess ()))
-                    .Wires
+                (LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0)).Wires
                 |> Option.isNone
             )
 
@@ -597,7 +596,7 @@ type ImportAdmissionTests() =
                 Assert.NotSame(Projection.admission (request ()), Projection.admission (request ())))
 
     [<Fact; Trait("Category", "Projection")>]
-    member _.``process admission reuse honors the host diagnostic verification policy``() =
+    member _.``process admission reuse is shared under every verification policy``() =
         ProjectionFixture.withBundle (fun _ path ->
             let memo = LibraryCompilationMemo.create 2
 
@@ -615,24 +614,10 @@ type ImportAdmissionTests() =
             let first, _ = request ()
             let second, queries = request ()
 
-            if Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1" then
-                Assert.True(
-                    (LibraryCompilationMemo.importReuse memo (BuildRequest.ofProcess ())).Wires
-                    |> Option.isNone
-                )
-
-                Assert.NotSame(Projection.admission first, Projection.admission second)
-                Assert.Equal(1L, ImportAdmissionFixture.misses queries)
-                Assert.Equal(0L, ImportAdmissionFixture.sharedHits queries)
-            else
-                Assert.True(
-                    (LibraryCompilationMemo.importReuse memo (BuildRequest.ofProcess ())).Wires
-                    |> Option.isSome
-                )
-
-                Assert.Same(Projection.admission first, Projection.admission second)
-                Assert.Equal(0L, ImportAdmissionFixture.misses queries)
-                Assert.Equal(1L, ImportAdmissionFixture.sharedHits queries))
+            Assert.True((LibraryCompilationMemo.importReuse memo).Wires |> Option.isSome)
+            Assert.Same(Projection.admission first, Projection.admission second)
+            Assert.Equal(0L, ImportAdmissionFixture.misses queries)
+            Assert.Equal(1L, ImportAdmissionFixture.sharedHits queries))
 
     [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
     member _.``a warm process hit charges before lookup and refuses the exact current crossing``() =

@@ -246,3 +246,166 @@ type VerificationPolicyTests() =
             Assert.NotEmpty(VerificationFixture.records assertDirectory)
         | other when records.IsEmpty -> Assert.Equal<string list>(production, VerificationFixture.outcome other)
         | other -> failwithf "expected a shadow-assert failure for %d records, got %A" records.Length other
+
+    [<Fact>]
+    member _.``skipped checks charge verify-work only, so mir-work and capacity outcomes match across policies``() =
+        let source =
+            "module Main; struct Pair { Left: i32; Right: i32; } func Sum(pair: Pair): i32 { return pair.Left + pair.Right; } func Twice[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Twice(Sum(Pair { Left: 20, Right: 22 })); }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let run policy maximumMir maximumVerify =
+            let queries = QueryExecutor()
+
+            let charge name maximum () =
+                queries.CheckWork(Threading.CancellationToken.None, name, maximum)
+
+            let verify = charge "verify-work" maximumVerify
+            let mir = charge "mir-work" maximumMir
+
+            let result =
+                queries.Evaluate(
+                    QueryKey.create "admitted-mir",
+                    Threading.CancellationToken.None,
+                    (fun () ->
+                        Buk.Mir.Pipeline.lower builtins hir
+                        |> Buk.Mir.Pipeline.instantiateWithWork policy verify mir
+                        |> Result.bind (Buk.Mir.Pipeline.specializeWithWork policy verify mir)
+                        |> Result.bind (Buk.Mir.Pipeline.primitiveWithWork policy verify mir)
+                        |> Result.bind (Buk.Mir.Pipeline.codegenReadyWithWork policy verify mir)
+                        |> Result.map Buk.Mir.Pipeline.verifiedFingerprint),
+                    (fun result -> sprintf "%A" result |> ContentHash.ofString)
+                )
+
+            let work = queries.Statistics().RequestWork
+
+            let total name =
+                work |> Map.tryFind name |> Option.defaultValue 0L
+
+            result, total "mir-work", total "verify-work"
+
+        let unlimited = QueryLimits.defaults.MaxMirWork
+        let production, productionMir, productionVerify = run Production unlimited unlimited
+        let paranoid, paranoidMir, paranoidVerify = run Paranoid unlimited unlimited
+        Assert.Equal(production, paranoid)
+        Assert.True(productionMir > 1L)
+        Assert.Equal(productionMir, paranoidMir)
+        Assert.Equal(0L, productionVerify)
+        Assert.True(paranoidVerify > 1L)
+
+        // One short of the program's mir-work: both policies fail with the same capacity.
+        let capacity policy =
+            match run policy (int productionMir - 1) unlimited with
+            | Error(QueryError.Capacity capacity), _, _ -> capacity
+            | other, _, _ -> failwithf "expected mir-work capacity under %A, got %A" policy other
+
+        Assert.Equal(capacity Production, capacity Paranoid)
+        Assert.Equal("mir-work", (capacity Production).Limit)
+
+        // The skipped checks are bounded by their own counter, capped like mir-work.
+        match run Paranoid unlimited (int paranoidVerify - 1) with
+        | Error(QueryError.Capacity capacity), mir, _ ->
+            Assert.Equal("verify-work", capacity.Limit)
+            Assert.Equal(paranoidVerify, capacity.Observed)
+            Assert.True(mir <= productionMir)
+        | other -> failwithf "expected verify-work capacity, got %A" other
+
+        let production, _, _ = run Production unlimited 0
+        Assert.True(Result.isOk production)
+
+    [<Fact>]
+    member _.``forged bodies are rejected by every phase's verifier in every policy``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Add(left: i32, right: i32): i32 { return left + right; } export func Main(): i32 { return Add(20, 22); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        // A function whose declared result no longer matches what it returns.
+        let forge (body: Buk.Mir.UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.ResultType = builtins.I32 then
+                            { function' with
+                                ResultType = builtins.Bool }
+                        else
+                            function') }
+
+        for policy in [ Production; Paranoid ] do
+            let generic = Buk.Mir.Pipeline.lower builtins hir
+
+            let instantiated =
+                Buk.Mir.Pipeline.instantiateWithWork policy ignore ignore generic |> Helpers.get
+
+            let specialized =
+                Buk.Mir.Pipeline.specializeWithWork policy ignore ignore instantiated
+                |> Helpers.get
+
+            let primitive =
+                Buk.Mir.Pipeline.primitiveWithWork policy ignore ignore specialized
+                |> Helpers.get
+
+            let ready =
+                Buk.Mir.Pipeline.codegenReadyWithWork policy ignore ignore primitive
+                |> Helpers.get
+
+            let admissions =
+                [ "SemanticGeneric", (fun forge -> Buk.Mir.Pipeline.tryAdmitSemanticGenericUnchecked forge generic)
+                  "Instantiated", (fun forge -> Buk.Mir.Pipeline.tryAdmitInstantiatedUnchecked forge instantiated)
+                  "Specialized", (fun forge -> Buk.Mir.Pipeline.tryAdmitSpecializedUnchecked forge specialized)
+                  "Primitive", (fun forge -> Buk.Mir.Pipeline.tryAdmitPrimitiveUnchecked forge primitive)
+                  "CodegenReady", (fun forge -> Buk.Mir.Pipeline.tryAdmitCodegenReadyUnchecked forge ready) ]
+
+            for phase, admit in admissions do
+                Assert.Equal(Ok(), admit id)
+
+                match admit forge with
+                | Error problem -> Assert.StartsWith("MIR", problem)
+                | Ok() -> failwithf "a forged %s body was admitted under %A" phase policy
+
+    [<Fact; Trait("Slice", "architecture")>]
+    member _.``no compiler source calls a policy-less MIR transition``() =
+        // The policy-less transitions are Paranoid conveniences for tests and tools; production
+        // callers pass the request's policy explicitly (ruling R26).
+        let convenience =
+            Text.RegularExpressions.Regex(
+                @"\b(Pipeline|MirAdmission)\.(instantiate|specialize|primitive|codegenReady)\b(?!WithWork)",
+                Text.RegularExpressions.RegexOptions.CultureInvariant
+            )
+
+        Assert.Matches(convenience, "let ready = Pipeline.codegenReady primitive")
+        Assert.DoesNotMatch(convenience, "Pipeline.codegenReadyWithWork policy verify check primitive")
+
+        let root = Helpers.repositoryRoot AppContext.BaseDirectory
+        let source = Path.Combine(root, "src")
+        let separator = string Path.DirectorySeparatorChar
+
+        // The two files that define the conveniences.
+        let owners =
+            [ Path.Combine(source, "Buk.Mir", "MirAdmission.fs")
+              Path.Combine(source, "Buk.Mir", "Pipeline.fs") ]
+
+        let found =
+            Directory.EnumerateFiles(source, "*.fs*", SearchOption.AllDirectories)
+            |> Seq.filter (fun path ->
+                (path.EndsWith ".fs" || path.EndsWith ".fsi")
+                && not (path.Contains(separator + "obj" + separator))
+                && not (path.Contains(separator + "bin" + separator))
+                && not (
+                    owners
+                    |> List.exists (fun owner -> String.Equals(owner, path, StringComparison.OrdinalIgnoreCase))
+                ))
+            |> Seq.collect (fun path ->
+                File.ReadAllLines path
+                |> Seq.mapi (fun index line -> index + 1, line)
+                |> Seq.filter (fun (_, line) -> convenience.IsMatch line)
+                |> Seq.map (fun (number, _) -> $"{Path.GetRelativePath(root, path)}:{number}"))
+            |> List.ofSeq
+
+        Assert.True(found.IsEmpty, String.concat Environment.NewLine found)

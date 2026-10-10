@@ -12,7 +12,7 @@ open Buk.Codegen
 [<RequireQualifiedAccess>]
 module Backend =
     // The verified family is the compiler's route: its caller passes per-pass verification
-    // (BUK_LLVM_VERIFY_EACH=1) from its request. Raw supplied plans are test inputs and run
+    // (the request's Paranoid verification policy) from its request. Raw supplied plans are test inputs and run
     // without per-pass verification.
     let renderVerified verifyEachPass unit = LlvmModule.render verifyEachPass unit
 

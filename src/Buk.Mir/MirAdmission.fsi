@@ -17,19 +17,37 @@ type MirReuseFacts
 module internal MirAdmission =
     val lowerWithWork: (unit -> unit) -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
     val lower: BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
-    val lowerWithReuse: MirReuseFacts option -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
+
+    /// Lowering that retains its products for the next candidate and reuses the previous
+    /// candidate's, except under Paranoid, which lowers and verifies fresh (decision VC1).
+    val lowerWithReuse:
+        VerificationPolicy -> MirReuseFacts option -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
 
     val lowerWithReuseWithWork:
-        (unit -> unit) -> MirReuseFacts option -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
+        VerificationPolicy ->
+        (unit -> unit) ->
+        MirReuseFacts option ->
+        BuiltinTypes ->
+        VerifiedHir ->
+            MirBody<SemanticGenericState>
 
     val contracts: MirBody<SemanticGenericState> -> ContractTable
-    val verifiedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
-    val checkedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
 
-    /// The transitions under an explicit verification policy (decision VC1). The policy-less
-    /// forms below are for tests and tools: they verify every phase (Paranoid) and charge no work.
+    /// SemanticGeneric admission's contract table; P6 re-derivation runs under Paranoid only.
+    val verifiedContracts: VerificationPolicy -> MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
+
+    /// P6's contract checks alone; re-derivation runs under Paranoid only.
+    val checkedContracts: VerificationPolicy -> MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
+
+    /// The transitions under an explicit verification policy (decision VC1): the first work
+    /// callback charges the checks Production skips (`verify-work`), the second the compilation's
+    /// own work (`mir-work`). Production verifies SemanticGeneric only; Paranoid also runs every
+    /// later phase's verifier and P6 re-derivation, fresh; Shadow runs them and records their
+    /// rejections. The policy-less forms below are for tests and tools: they verify every phase
+    /// (Paranoid) and charge no work.
     val instantiateWithWork:
         VerificationPolicy ->
+        (unit -> unit) ->
         (unit -> unit) ->
         MirBody<SemanticGenericState> ->
             Result<MirBody<InstantiatedState>, MirRejection>
@@ -39,6 +57,7 @@ module internal MirAdmission =
     val specializeWithWork:
         VerificationPolicy ->
         (unit -> unit) ->
+        (unit -> unit) ->
         MirBody<InstantiatedState> ->
             Result<MirBody<SpecializedState>, MirRejection>
 
@@ -47,13 +66,18 @@ module internal MirAdmission =
     val primitiveWithWork:
         VerificationPolicy ->
         (unit -> unit) ->
+        (unit -> unit) ->
         MirBody<SpecializedState> ->
             Result<MirBody<PrimitiveState>, MirRejection>
 
     val primitive: MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, MirRejection>
 
     val codegenReadyWithWork:
-        VerificationPolicy -> (unit -> unit) -> MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
+        VerificationPolicy ->
+        (unit -> unit) ->
+        (unit -> unit) ->
+        MirBody<PrimitiveState> ->
+            Result<VerifiedCodegenReady, MirRejection>
 
     val codegenReady: MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
     val value: VerifiedCodegenReady -> UncheckedMir
@@ -77,6 +101,7 @@ module internal MirAdmission =
     val suspensionConflictsWithWork:
         VerificationPolicy ->
         (unit -> unit) ->
+        (unit -> unit) ->
         MirBody<SemanticGenericState> ->
             Result<SourcedSuspensionConflict list, MirRejection>
 
@@ -90,5 +115,10 @@ module internal MirAdmission =
 
     val tryAdmitInstantiatedUnchecked:
         (UncheckedMir -> UncheckedMir) -> MirBody<InstantiatedState> -> Result<unit, string>
+
+    val tryAdmitSpecializedUnchecked:
+        (UncheckedMir -> UncheckedMir) -> MirBody<SpecializedState> -> Result<unit, string>
+
+    val tryAdmitPrimitiveUnchecked: (UncheckedMir -> UncheckedMir) -> MirBody<PrimitiveState> -> Result<unit, string>
 
     val tryAdmitCodegenReadyUnchecked: (UncheckedMir -> UncheckedMir) -> VerifiedCodegenReady -> Result<unit, string>

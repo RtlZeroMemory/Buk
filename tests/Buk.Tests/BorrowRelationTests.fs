@@ -175,7 +175,7 @@ type BorrowRelationTests() =
             structures row
 
         let program = boundaryProgram builtins produced.Body produced.States structureFor
-        let collected = MirBorrow.borrowReuse true None
+        let collected = MirBorrow.borrowReuse None
 
         let expected =
             MirBorrow.verifyBoundaryLoansWithReuse (Some collected) program None Set.empty caller
@@ -209,7 +209,7 @@ type BorrowRelationTests() =
                     |> Map.add sharedFirst.FunctionId sharedFirst
                     |> Map.add sharedSecond.FunctionId sharedSecond }
 
-        let sharedReuse = MirBorrow.borrowReuse true None
+        let sharedReuse = MirBorrow.borrowReuse None
 
         for root in [ sharedFirst; sharedSecond ] do
             let problem, _ =
@@ -222,7 +222,7 @@ type BorrowRelationTests() =
 
         for root in [ sharedFirst; sharedSecond ] do
             derived <- 0
-            let currentReuse = MirBorrow.borrowReuse false sharedCertificates
+            let currentReuse = MirBorrow.borrowReuse sharedCertificates
 
             MirBorrow.verifyBoundaryLoansWithReuse (Some currentReuse) sharedProgram None Set.empty root
             |> ignore
@@ -236,7 +236,7 @@ type BorrowRelationTests() =
 
         for root in [ sharedFirst; sharedSecond ] do
             derived <- 0
-            let currentReuse = MirBorrow.borrowReuse false sharedCertificates
+            let currentReuse = MirBorrow.borrowReuse sharedCertificates
 
             let actual =
                 MirBorrow.verifyBoundaryLoansWithReuse (Some currentReuse) filled None Set.empty root
@@ -249,7 +249,7 @@ type BorrowRelationTests() =
 
         let run current canonical mutableLocals currentCaller =
             derived <- 0
-            let reuse = MirBorrow.borrowReuse false certificates
+            let reuse = MirBorrow.borrowReuse certificates
 
             let actual =
                 MirBorrow.verifyBoundaryLoansWithReuse (Some reuse) current canonical mutableLocals currentCaller
@@ -340,7 +340,7 @@ type BorrowRelationTests() =
             { program with
                 Functions = Map.remove leaf.FunctionId program.Functions }
 
-        let absentReuse = MirBorrow.borrowReuse true None
+        let absentReuse = MirBorrow.borrowReuse None
 
         let absentResult =
             MirBorrow.verifyBoundaryLoansWithReuse (Some absentReuse) absent None Set.empty caller
@@ -349,7 +349,7 @@ type BorrowRelationTests() =
         let absentCertificates = MirBorrow.borrowCertificates absentReuse
         Assert.True(absentCertificates.IsSome)
         derived <- 0
-        let restored = MirBorrow.borrowReuse false absentCertificates
+        let restored = MirBorrow.borrowReuse absentCertificates
 
         MirBorrow.verifyBoundaryLoansWithReuse (Some restored) program None Set.empty caller
         |> ignore
@@ -426,7 +426,7 @@ type BorrowRelationTests() =
                     |> Map.add callee.FunctionId callee }
 
         let baseline = withRows caller callee
-        let reuse = MirBorrow.borrowReuse true None
+        let reuse = MirBorrow.borrowReuse None
 
         let expected =
             MirBorrow.verifyBoundaryLoansWithReuse (Some reuse) baseline None Set.empty caller
@@ -437,7 +437,7 @@ type BorrowRelationTests() =
 
         let run caller callee =
             let current = withRows caller callee
-            let reuse = MirBorrow.borrowReuse true certificates
+            let reuse = MirBorrow.borrowReuse certificates
             derived <- 0
 
             let actual =
@@ -463,12 +463,12 @@ type BorrowRelationTests() =
 
         // The reverse change must also miss; a one-way reference map would accept it.
         let splitProgram = withRows splitCaller splitCallee
-        let splitReuse = MirBorrow.borrowReuse true None
+        let splitReuse = MirBorrow.borrowReuse None
 
         MirBorrow.verifyBoundaryLoansWithReuse (Some splitReuse) splitProgram None Set.empty splitCaller
         |> ignore
 
-        let reverse = MirBorrow.borrowReuse false (MirBorrow.borrowCertificates splitReuse)
+        let reverse = MirBorrow.borrowReuse (MirBorrow.borrowCertificates splitReuse)
         derived <- 0
 
         MirBorrow.verifyBoundaryLoansWithReuse (Some reverse) baseline None Set.empty caller
@@ -477,7 +477,7 @@ type BorrowRelationTests() =
         Assert.True(derived > 0)
         // A new generation's proof contains current rows: its exact-reference hit survives.
         let current = withRows freshCaller freshCallee
-        let next = MirBorrow.borrowReuse false rebound
+        let next = MirBorrow.borrowReuse rebound
         derived <- 0
 
         MirBorrow.verifyBoundaryLoansWithReuse (Some next) current None Set.empty freshCaller
@@ -522,13 +522,12 @@ type BorrowRelationTests() =
             boundaryProgram builtins originalBody produced.States structureFor
 
         let changedTypes = boundaryProgram builtins changedBody produced.States structureFor
-        let typedReuse = MirBorrow.borrowReuse true None
+        let typedReuse = MirBorrow.borrowReuse None
 
         MirBorrow.verifyBoundaryLoansWithReuse (Some typedReuse) originalTypes None Set.empty main
         |> ignore
 
-        let currentReuse =
-            MirBorrow.borrowReuse false (MirBorrow.borrowCertificates typedReuse)
+        let currentReuse = MirBorrow.borrowReuse (MirBorrow.borrowCertificates typedReuse)
 
         derived <- 0
 
@@ -545,7 +544,11 @@ type BorrowRelationTests() =
       InlineData("module Main; func Peek(items: [u8; 2]): Span[u8] { return items.AsSpan(); } export func Main(): i32 { return 42; }");
       InlineData("module Main; @move_only struct Pair[T] { Left: T; Right: T; } func Add(left: i32, right: i32): i32 { return left + right; } func Consume(take pair: Pair[i32]): i32 { return match pair { Pair { Left: left, Right: right } => Add(left, right), }; } export func Main(): i32 { return Consume(take Pair[i32] { Left: 20, Right: 22 }); }");
       InlineData("module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } func Again(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }")>]
-    member _.``borrow certificate pipeline agrees with full raw codegen admission``(source: string) =
+    member _.``admitted pipeline agrees with full raw codegen admission and never certifies crossing roots``
+        (source: string)
+        =
+        // Only SemanticGeneric admission reuses borrow certificates (decision VC1); the later
+        // phases are verified fresh under Paranoid, which the policy-less forms are.
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
@@ -561,16 +564,8 @@ type BorrowRelationTests() =
             |> Helpers.get
 
         let ready = Pipeline.codegenReady primitive |> Helpers.get
-        let primitiveCounts = Pipeline.reuseCounts primitive |> Map.ofList
-        let readyCounts = Pipeline.verifiedReuseCounts ready |> Map.ofList
-        Assert.True(primitiveCounts["borrow-captured"] + primitiveCounts["borrow-hits"] > 0L)
-        Assert.True(readyCounts["borrow-hits"] > 0L)
-        Assert.Equal(0L, readyCounts["borrow-captured"])
 
         if source.Contains("func Pause") then
-            Assert.True(primitiveCounts["borrow-crossing"] >= 2L)
-            Assert.True(readyCounts["borrow-crossing"] >= 2L)
-
             let states =
                 (Pipeline.contracts generic).Functions
                 |> Map.map (fun _ contract ->
@@ -591,7 +586,7 @@ type BorrowRelationTests() =
             Assert.Equal(None, fst full)
             Assert.True(program.Crossing.Queries > before)
             let warmed = program.Crossing.Queries
-            let reuse = MirBorrow.borrowReuse true None
+            let reuse = MirBorrow.borrowReuse None
 
             let repeated =
                 MirBorrow.verifyBoundaryLoansWithReuse (Some reuse) program None Set.empty pause
@@ -601,13 +596,9 @@ type BorrowRelationTests() =
             Assert.Equal(1L, (MirBorrow.borrowReuseCounts reuse |> Map.ofList)["borrow-crossing"])
             Assert.True((MirBorrow.borrowCertificates reuse).IsNone)
 
-        if source.Contains("struct Pair") then
-            Assert.True(readyCounts["borrow-attempts"] > readyCounts["borrow-hits"])
-
         Pipeline.tryAdmitCodegenReadyUnchecked id ready |> Helpers.get
         let repeated = Pipeline.codegenReady primitive |> Helpers.get
         Assert.Equal(Pipeline.verifiedFingerprint ready, Pipeline.verifiedFingerprint repeated)
-        Assert.Equal<(string * int64) list>(Pipeline.verifiedReuseCounts ready, Pipeline.verifiedReuseCounts repeated)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``shared raw function facts retain duplicates precedence and call occurrence order``() =

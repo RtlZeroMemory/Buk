@@ -1650,11 +1650,6 @@ type CompilerCliTests() =
 
         Assert.Equal("released", (Array.last operations).GetProperty("label").GetString())
 
-        let hits =
-            operations[8].GetProperty("counters").EnumerateArray()
-            |> Seq.find (fun counter -> counter.GetProperty("name").GetString() = "codegen-ready-borrow-hits")
-
-        Assert.True(hits.GetProperty("value").GetInt64() > 0L)
         Assert.NotEqual<string>("not-emitted", document.RootElement.GetProperty("codegenIdentity").GetString())
         File.Copy(replacement, Path.Combine(root, "src", "main.buk"), true)
 
@@ -1694,7 +1689,11 @@ type CompilerCliTests() =
         let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
         unchanged.Mir() |> Helpers.get |> ignore
         let unchangedCounts = unchanged.Queries.Counters() |> Map.ofList
-        Assert.True(unchangedCounts["codegen-ready-borrow-hits"] > 0L, string unchangedCounts)
+        // Only SemanticGeneric admission reuses proofs (decision VC1). Its certificates do not hit
+        // for a Kernel-importing package yet (the TypeId environment differs between candidates;
+        // POLICY Q6, ruling R44: PERF-IDENTITY-001), so the premise here is that the unchanged candidate
+        // checked the caller's loans; the non-Kernel variant below tests the forced miss.
+        Assert.True(unchangedCounts["instantiated-generic-borrow-attempts"] > 0L, string unchangedCounts)
 
         // Only Choose changes: the live copied descriptor now makes the same write invalid.
         let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))
@@ -1710,4 +1709,60 @@ type CompilerCliTests() =
         let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
         let reusedDiagnostics = reused.Diagnostics() |> Helpers.get
         Assert.Contains(freshDiagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        Assert.Equal<Diagnostic list>(freshDiagnostics, reusedDiagnostics)
+
+    [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
+    member _.``changed Copy descriptor callee forces a miss of the unchanged caller loan proof it reused``() =
+        // The non-Kernel variant, where SemanticGeneric certificates hit (POLICY Q6, ruling R44).
+        let source =
+            "module Main; view struct H { S: Span[u8]; } func Choose(change left: H, change right: H): H { return left; } func Get[T](change slot: T): T requires T: Copy { return slot; } export func Main(): i32 { let a: [u8; 2] = [42; 2]; var b: [u8; 2] = [1; 2]; var l = H { S: a.AsSpan() }; var r = H { S: b.AsSpan() }; var chosen = Choose(change l, change r); let copied = Get(change chosen); b[0] = 7; if copied.S.Count() == 2 { return 42; } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let snapshotOf (text: string) =
+            let admitted =
+                Text.admit (Text.fileId (PackageSources.text session.Snapshot.Sources)) (Encoding.UTF8.GetBytes text)
+                |> Helpers.get
+
+            let sources =
+                PackageSources.replace
+                    (PackageSources.primary session.Snapshot.Sources).RelativePath
+                    admitted
+                    session.Snapshot.Sources
+                |> Helpers.get
+
+            { session.Snapshot with
+                Sources = sources
+                Identity = Text.hash admitted }
+
+        session.CodegenUnit() |> Helpers.get |> ignore
+        let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
+        unchanged.Mir() |> Helpers.get |> ignore
+        let unchangedCounts = unchanged.Queries.Counters() |> Map.ofList
+        // The unchanged candidate reuses every SemanticGeneric loan proof, Main's included.
+        Assert.True(unchangedCounts["instantiated-generic-borrow-hits"] > 0L, string unchangedCounts)
+
+        Assert.Equal(
+            unchangedCounts["instantiated-generic-borrow-attempts"],
+            unchangedCounts["instantiated-generic-borrow-hits"]
+        )
+
+        // Only Choose changes: the live copied descriptor now makes the same write invalid.
+        let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))
+
+        let fresh =
+            PackageCompilation.sessionFromSnapshot
+                LibraryCompilationMemo.shared
+                (BuildRequest.ofProcess ())
+                (QueryExecutor())
+                edited
+
+        let reused = session.Candidate(edited, QueryExecutor())
+        let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
+        let reusedDiagnostics = reused.Diagnostics() |> Helpers.get
+        Assert.Contains(freshDiagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        // A reused proof of Main would accept it: the seeded candidate's rejection is the forced miss.
         Assert.Equal<Diagnostic list>(freshDiagnostics, reusedDiagnostics)

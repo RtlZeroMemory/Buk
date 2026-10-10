@@ -204,6 +204,15 @@ module internal CompilationHost =
         else
             work.Cancellation.ThrowIfCancellationRequested()
 
+    /// The work of the checks Production skips (decision VC1): charged to its own counter
+    /// `verify-work`, capped at MaxMirWork, so a verification policy never changes mir-work or a
+    /// capacity outcome (ruling R7). Mirrors checkMirWork's aggregate rule.
+    let checkVerifyWork work () =
+        if work.BoundAggregateWork then
+            work.Queries.CheckWork(work.Cancellation, "verify-work", work.Queries.Limits.MaxMirWork)
+        else
+            work.Cancellation.ThrowIfCancellationRequested()
+
     let checkInferenceWork work () =
         work.Queries.CheckWork(work.Cancellation, "inference-work", work.Queries.Limits.MaxInferenceWork)
 

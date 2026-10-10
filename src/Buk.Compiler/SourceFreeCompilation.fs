@@ -426,6 +426,7 @@ module internal SourceFreeCompilationHost =
                     PhysicalPhases(work.Queries, "sf-"),
                     builtins,
                     checkMirWork work,
+                    checkVerifyWork work,
                     verification,
                     MirSourceDiagnostics.failure text,
                     fun () -> Ok hir
@@ -478,7 +479,7 @@ module internal SourceFreeCompilationHost =
                                  Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
                              else
                                  Backend.emitVerifiedObjectWithAsyncAbiAnchors) (
-                                BuildRequest.verifyEachPass work.Request
+                                BuildRequest.verifiesEachLlvmPass work.Request
                             )
 
                         work.Queries.Measure("llvm-emit", fun () -> emit targetOverlay.AsyncAbiAnchors verified)
@@ -521,7 +522,7 @@ module internal SourceFreeCompilationHost =
                                          Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
                                      else
                                          Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors) (
-                                        BuildRequest.verifyEachPass work.Request
+                                        BuildRequest.verifiesEachLlvmPass work.Request
                                     )
 
                                 work.Queries.Measure(

@@ -238,8 +238,10 @@ type FfiTests() =
         let badFunctions = (MirLowering.lower builtins bad).Functions
         Assert.Equal<MirFunction list>(goodFunctions, badFunctions)
         Assert.True(MirBorrow.sameFunctions (List.zip goodFunctions badFunctions))
-        let originalGeneric = Pipeline.lowerWithReuse None builtins good
-        let originalInstantiated = Pipeline.instantiate originalGeneric |> Helpers.get
+        // SemanticGeneric reuse is Production's (decision VC1): Paranoid verifies fresh.
+        let instantiate = Pipeline.instantiateWithWork Production ignore ignore
+        let originalGeneric = Pipeline.lowerWithReuse Production None builtins good
+        let originalInstantiated = instantiate originalGeneric |> Helpers.get
 
         // Prepare reaches the shared preparation owner first; Rebuild must be
         // an actual eligible receipt before testing its metadata invalidation.
@@ -256,16 +258,16 @@ type FfiTests() =
         Assert.True(seed.IsSome)
 
         let repeated =
-            Pipeline.lowerWithReuse seed builtins good
-            |> Pipeline.instantiate
+            Pipeline.lowerWithReuse Production seed builtins good
+            |> instantiate
             |> Helpers.get
 
         Assert.Equal(2L, (Pipeline.reuseCounts repeated |> Map.ofList)["generic-flow-hits"])
 
         let reject previous =
-            let generic = Pipeline.lowerWithReuse previous builtins bad
+            let generic = Pipeline.lowerWithReuse Production previous builtins bad
 
-            match Pipeline.instantiate generic with
+            match instantiate generic with
             | Error(SourceViolation violation as rejection) ->
                 Assert.Equal("MIR083 raw reconstruction is missing provenance", violation.VerifierProblem)
                 let located = Pipeline.locateSourceViolation generic violation
