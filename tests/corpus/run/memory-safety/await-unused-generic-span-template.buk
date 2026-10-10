@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// An unused generic body that keeps a Span parameter across an await is accepted: a
+// template's suspension demands depend on its substituted types, so its materialized
+// applications carry them (PERF-VERIFY-001 T3.4, ruling R35). Pair:
+// fail/memory-safety/await-applied-generic-span-template.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func SumLater[C](runtime: Runtime[C], s: Span[u32]): i32 { await runtime.Yield(); if s.Count() == 1 { return 21; } return 0; }
+func Later[C](runtime: Runtime[C], n: i32): i32 { await runtime.Yield(); return n; }
+func Serve[C](runtime: Runtime[C]): i32 fails i32 { return await Later(runtime, 42); }
+export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage) catch { _ => 0, }; }

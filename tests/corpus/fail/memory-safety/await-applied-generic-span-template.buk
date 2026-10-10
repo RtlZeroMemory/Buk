@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM349 @ 10:60
+// The same generic body applied: its application keeps the Span parameter across the
+// await and is rejected at SemanticGeneric (PERF-VERIFY-001 T3.4, ruling R35). Pair:
+// run/memory-safety/await-unused-generic-span-template.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func SumLater[C](runtime: Runtime[C], s: Span[u32]): i32 { await runtime.Yield(); if s.Count() == 1 { return 21; } return 0; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32 { let l = Mk(); return (await SumLater(runtime, l.AsSpan())) * 2; }
+export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| try await Serve(runtime, in: storage), in: storage) catch { _ => 0, }; }
