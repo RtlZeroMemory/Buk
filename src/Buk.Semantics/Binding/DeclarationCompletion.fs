@@ -6140,9 +6140,7 @@ module internal DeclarationCompletion =
         (methodArguments: MemberBinding.InterfaceMethodArguments)
         =
         let tree = state.Tree
-        let errors = state.Errors
         let builtins = state.Builtins
-        let headers = state.Headers
         let authenticatedTypes = state.Names.AuthenticatedTypes
 
         let selectedInterface =
@@ -6310,29 +6308,7 @@ module internal DeclarationCompletion =
                         supplied
                     |> Result.bind (fun _ ->
                         (requestInterfaceFunctionApplication state bindInitializer) (Some name.Range) method' supplied
-                        |> Result.map (fun functionId ->
-                            for candidate, implementationArguments, conformanceConstraints in
-                                MemberBinding.interfaceImplementationRequests
-                                    state.ConformanceDeclarations
-                                    headers
-                                    interface'.InterfaceId
-                                    method'.Name
-                                    supplied do
-                                // The conformance's parameters remain symbolic here. Its
-                                // prerequisites are the implementation's local assumptions;
-                                // the caller supplies the method arguments' evidence.
-                                match
-                                    requestFunctionApplicationWithConstraints
-                                        state
-                                        bindInitializer
-                                        (conformanceConstraints @ header.Constraints)
-                                        candidate
-                                        implementationArguments
-                                with
-                                | Ok _ -> ()
-                                | Error problem -> errors.Add problem
-
-                            functionId, applied supplied template)))
+                        |> Result.map (fun functionId -> functionId, applied supplied template)))
             |> Result.map (fun (functionId, contract) ->
                 ((interface'.InterfaceId,
                   arguments,
