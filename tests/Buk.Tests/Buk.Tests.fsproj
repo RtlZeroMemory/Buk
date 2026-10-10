@@ -135,6 +135,7 @@
     <Compile Include="CorpusTests.fs" />
     <Compile Include="NativeOutputParityTests.fs" />
     <Compile Include="InterfaceRequestTests.fs" />
+    <Compile Include="ImportFactsTests.fs" />
     <Compile Include="ToolchainFileLeaseTests.fs" />
     <Compile Include="PrimitiveParityTests.fs" />
     <Compile Include="SpecializationResidualTests.fs" />
