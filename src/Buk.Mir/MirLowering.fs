@@ -366,6 +366,10 @@ module internal MirLowering =
         =
         let drafts = ResizeArray<BlockDraft>()
         let sourcePoints = ResizeArray<MirSourcePoint>()
+        // The position of the first source point at each (block, instruction index), so
+        // recording a point is a lookup rather than a scan of every earlier point (T1.10).
+        // Rebuilt whenever sourcePoints is rewritten.
+        let sourcePointAt = Dictionary<BlockId * int, int>(HashIdentity.Structural)
 
         // A builtin application lowered without a definition, by its template's identity;
         // its first type argument is its payload (the SmallList capacity is not a member).
@@ -617,18 +621,17 @@ module internal MirLowering =
         let addSourcePoint origin (block: BlockDraft) =
             let index = block.Instructions.Count
 
-            match
-                sourcePoints
-                |> Seq.tryFindIndex (fun point -> point.BlockId = block.Id && point.Index = index)
-            with
-            | Some existing when body.UnsafeCalls |> List.exists (fun site -> site.Origin = origin) ->
+            match sourcePointAt.TryGetValue((block.Id, index)) with
+            | true, existing when body.UnsafeCalls |> List.exists (fun site -> site.Origin = origin) ->
                 sourcePoints[existing] <-
                     { FunctionId = body.FunctionId
                       BlockId = block.Id
                       Index = index
                       Origin = origin }
-            | Some _ -> ()
-            | None ->
+            | true, _ -> ()
+            | false, _ ->
+                sourcePointAt[(block.Id, index)] <- sourcePoints.Count
+
                 sourcePoints.Add
                     { FunctionId = body.FunctionId
                       BlockId = block.Id
@@ -659,6 +662,11 @@ module internal MirLowering =
 
             sourcePoints.Clear()
             sourcePoints.AddRange shifted
+            sourcePointAt.Clear()
+
+            shifted
+            |> Array.iteri (fun position point ->
+                sourcePointAt.TryAdd((point.BlockId, point.Index), position) |> ignore)
 
         // A join result local (of a match or catch) is declared before its arms are
         // lowered; when no arm reaches the join, the local is never stored, so its
