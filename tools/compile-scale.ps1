@@ -1415,7 +1415,7 @@ function Invoke-SelfTest {
             }
             $PathologyStatements = @(5, 2, 2)
             $fixtures = @(New-PathologyPrograms)
-            if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
+            if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5,chained-generic-2,chained-generic-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $fixtures[6].shape -cne 'chained-generic' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
             if (-not [IO.File]::ReadAllText((Join-Path $fixtures[0].directory 'src/main.buk')).Contains('[42; 4096]')) { throw 'repeat fixture lost its repeat' }
         }
         finally { Remove-GeneratedDirectory $runDirectory 'buk-scale-recipes-*' }
