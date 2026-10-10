@@ -1554,6 +1554,10 @@ module internal MirSummaryScheduler =
 
             let mutable changed = not inferred.IsEmpty
             let mutable passes = 0
+            // Each member's inference in the latest pass. A pass that changes nothing read
+            // the same contracts, slots and conformances it leaves behind, so its results
+            // classify the component (re-inferring would repeat them exactly).
+            let latest = Dictionary<FunctionId, RelationDescriptor option>()
 
             while changed && passes <= budget do
                 changed <- false
@@ -1563,8 +1567,10 @@ module internal MirSummaryScheduler =
 
                 for id in inferred do
                     let function' = Map.find id current
+                    let result = inferContract checkWork program slots functions conformances function'
+                    latest[id] <- result
 
-                    match inferContract checkWork program slots functions conformances function' with
+                    match result with
                     | Some relations when relations <> function'.Relations ->
                         setCurrent id { function' with Relations = relations }
                         changed <- true
@@ -1580,15 +1586,16 @@ module internal MirSummaryScheduler =
                         states[id] <- Explicit
                     | Error _ -> states[id] <- Unavailable
             else
-                let functions = functionsNow ()
-                let slots = slotsNow ()
+                // The former confirming pass also visited the applications, which spends
+                // the shared constant budget of a budget-sensitive catalog. Retain that
+                // visit, as deriveReadyConformances does; it charges no MIR work.
+                if not constantFreeCatalog then
+                    functionsNow () |> ignore
 
                 for id in inferred do
-                    let function' = Map.find id current
-
                     states[id] <-
-                        match inferContract checkWork program slots functions conformances function' with
-                        | Some relations when relations = function'.Relations -> Verified
+                        match latest[id] with
+                        | Some relations when relations = (Map.find id current).Relations -> Verified
                         | _ -> Unavailable
 
             for id in members do
