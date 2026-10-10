@@ -1,9 +1,9 @@
 // What this file is:
 // BorrowPlaces owns the MIR value-to-place extraction and place projections of the borrow checker.
 // What it does:
-// Maps a MIR value to the place it names, appends named projections, resolves the type at a place, selects carrier paths and stored view paths, and walks a value with its nested values.
+// Maps a MIR value to the place it names, appends named projections, resolves the type at a place, selects carrier paths and stored view paths, walks a value with its nested values, and evaluates affine index values through single-store initializers.
 // Why and how:
-// One place algebra for every borrow stage (D3 module 2): loans, accesses, exports and diagnostics compare places built by the same functions, and nested values come from the canonical MirValue.children view.
+// One place algebra for every borrow stage (D3 module 2): loans, accesses, exports and diagnostics compare places built by the same functions, and nested values come from the canonical MirValue.children view. Affine evaluation keeps one AffineResolution per body: the load graph's strongly connected components and each local's initializer value, which is exact on every path that enters the local's component, so chains resolve once and every walk uses explicit stacks.
 namespace Buk.Mir
 
 open System.Collections.Generic

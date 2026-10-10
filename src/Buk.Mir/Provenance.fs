@@ -2,10 +2,15 @@
 // Provenance verifies raw-pointer reconstruction facts within one MIR function.
 // What it does:
 // Tracks backing, extent, access, initialization and alignment through stores and CFG joins.
+// The entry point verify runs that fixpoint only for a body with a raw reconstruction
+// (MirViewFromRaw, MirMutViewFromRaw, MirSpanFromRaw, MirMutableSpanFromRaw) or without
+// blocks, and accepts every other body without it.
 // Why and how:
 // Only identical incoming provenance facts survive a join; lost-place evidence
 // unions there. Reconstruction uses derived facts or explicit unsafe proof classes,
-// and still needs live backing. Each verifyFunction call owns fresh work state.
+// and still needs live backing. Only a raw reconstruction is ever rejected and the
+// fixpoint charges no work, so skipping it elsewhere changes no result or work count.
+// Each verifyFunction call owns fresh work state.
 namespace Buk.Mir
 
 open System.Collections.Generic
