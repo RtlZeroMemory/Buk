@@ -23,12 +23,20 @@
 // routes. When the request is cancelled (a host client that disconnects) the wait ends, the
 // child's whole process tree is killed and OperationCanceledException leaves `run`, so a program
 // that never ends cannot hold a compile host (PERF-PRODUCTS-001 R55).
+// On Linux `start` retries a start that fails with ETXTBSY ("Text file busy"): a just-written
+// executable is busy while any child forked during the write still holds an inherited writer
+// descriptor until its own exec, and the compiler writes outputs in process while other threads
+// fork (PERF-VERIFY-001 R48/R49). No child exists after that failure, so a retry has no side
+// effect; it is bounded (`StartAttempts` attempts, `StartRetryDelay` doubling up to
+// `StartRetryDelayCap`, about 1.6 s in all) and every other start failure propagates at once.
 namespace Buk.Compiler
 
 open System
 open System.ComponentModel
 open System.Diagnostics
 open System.IO
+open System.Threading
+open System.Threading.Tasks
 
 type internal CapturedProcess =
     { ExitCode: int
@@ -107,28 +115,70 @@ module internal ChildProcess =
             $"An error occurred trying to start process '{fileName}' with working directory '{workingDirectory}'. {Win32Exception(code).Message}"
         )
 
-    /// Runs `start` for `request` with an empty standard input and both output streams
+    /// Linux ETXTBSY: the start's executable is open for writing somewhere.
+    [<Literal>]
+    let TextFileBusy = 26
+
+    [<Literal>]
+    let StartAttempts = 8
+
+    let StartRetryDelay = TimeSpan.FromMilliseconds 25.0
+    let StartRetryDelayCap = TimeSpan.FromMilliseconds 400.0
+
+    /// Whether a start failure is the transient ETXTBSY of a just-written executable. Windows
+    /// reports Win32 codes, where 26 means something else, so it never retries there.
+    let textFileBusy (windows: bool) (failure: exn) =
+        match failure with
+        | :? Win32Exception as error -> not windows && error.NativeErrorCode = TextFileBusy
+        | _ -> false
+
+    /// Process.Start with the bounded ETXTBSY retry; the one spawn owner for tests too.
+    let start (cancellation: CancellationToken) (info: ProcessStartInfo) =
+        let windows = OperatingSystem.IsWindows()
+
+        let rec attempt number (delay: TimeSpan) =
+            let started =
+                try
+                    Ok(Process.Start info)
+                with failure when number < StartAttempts && textFileBusy windows failure ->
+                    Error()
+
+            match started with
+            | Ok child -> child
+            | Error() ->
+                Task.Delay(delay, cancellation).GetAwaiter().GetResult()
+
+                attempt
+                    (number + 1)
+                    (if delay * 2.0 < StartRetryDelayCap then
+                         delay * 2.0
+                     else
+                         StartRetryDelayCap)
+
+        attempt 1 StartRetryDelay
+
+    /// Runs `info` for `request` with an empty standard input and both output streams
     /// redirected, and returns after the child exits and both pipes reach end of stream. A
     /// cancelled request kills the child's process tree and raises OperationCanceledException.
-    let run (request: BuildRequest) (start: ProcessStartInfo) =
-        start.UseShellExecute <- false
-        start.RedirectStandardInput <- true
-        start.RedirectStandardOutput <- true
-        start.RedirectStandardError <- true
+    let run (request: BuildRequest) (info: ProcessStartInfo) =
+        info.UseShellExecute <- false
+        info.RedirectStandardInput <- true
+        info.RedirectStandardOutput <- true
+        info.RedirectStandardError <- true
 
-        if String.IsNullOrEmpty start.WorkingDirectory then
-            start.WorkingDirectory <- request.WorkingDirectory
+        if String.IsNullOrEmpty info.WorkingDirectory then
+            info.WorkingDirectory <- request.WorkingDirectory
 
-        start.Environment.Clear()
+        info.Environment.Clear()
 
         for variable in request.Environment do
-            start.Environment[variable.Key] <- variable.Value
+            info.Environment[variable.Key] <- variable.Value
 
-        match resolve request start.FileName with
-        | Some program -> start.FileName <- program
-        | None -> raise (notFound start.FileName start.WorkingDirectory)
+        match resolve request info.FileName with
+        | Some program -> info.FileName <- program
+        | None -> raise (notFound info.FileName info.WorkingDirectory)
 
-        use child = Process.Start start
+        use child = start request.Cancellation info
 
         let processorTime () =
             try

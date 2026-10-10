@@ -387,7 +387,9 @@ export func Main(in storage: Allocator): i32
             let start =
                 ProcessStartInfo(executable, UseShellExecute = false, WorkingDirectory = root)
 
-            use launched = Process.Start start
+            use launched =
+                Buk.Compiler.ChildProcess.start System.Threading.CancellationToken.None start
+
             launched.WaitForExit()
             Assert.Equal(42, launched.ExitCode)
 

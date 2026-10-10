@@ -542,7 +542,9 @@ module internal Helpers =
 
     let run executable =
         use childProcess =
-            Process.Start(ProcessStartInfo(executable, UseShellExecute = false))
+            Buk.Compiler.ChildProcess.start
+                System.Threading.CancellationToken.None
+                (ProcessStartInfo(executable, UseShellExecute = false))
 
         childProcess.WaitForExit()
         childProcess.ExitCode
