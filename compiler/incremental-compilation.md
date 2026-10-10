@@ -262,6 +262,21 @@ fails admission, is rejected with a recorded reason and rebuilt. The authority
 bracket around a compilation fails closed, so a library compiled while grants
 changed is neither retained nor published.
 
+**Prepared Std** (PERF-PRODUCTS-001 T2.4). Library keys hold no root identity:
+the root profile and toolchain read by dependent compilation equal every
+package's own in one load, and grant scopes name only a package and its granted
+rows. `bukc prepare [--profile <p>] <buk.toml>...` compiles each named library
+package and its dependency closure through the ordinary dependency route, in one
+process and memo, and writes no output; the attached store publishes every
+compiled library. It reads authority fresh and reports ordinary diagnostics
+(PRJ032 without the package's own grant; PRP001 for a non-library manifest).
+`pwsh ./tools/buk.ps1 grants`, after the lib grants pass, runs it over every
+`lib/*` manifest for the host target and the `baseline` profile, so a new
+application's first build is served Std from the user's store when its grant
+scopes equal the lib roots' (every consumer still admits the entries and applies
+its own authority). `scale`'s `std` workload measures that first build
+(`prepared`) separately from an empty store.
+
 The current store is `%LOCALAPPDATA%\Buk\cache\package-v3` (Linux:
 `$XDG_CACHE_HOME/buk`), overridable with `BUK_CACHE_DIR`; `BUK_CACHE_KEY_DIR`
 overrides the key directory. `BUK_CACHE_MAX_BYTES` caps its size (default

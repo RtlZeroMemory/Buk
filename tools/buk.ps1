@@ -99,14 +99,14 @@ $script:CommandHelp = @(
     @{ group = 'gates'; command = 'slot'; text = "Show who holds this clone's S3 slot (validate of a building profile waits for it)."; example = 'slot' }
     @{ group = 'gates'; command = 'locks'; text = 'Verify every tracked buk.lock against its resolved graph (-Apply regenerates stale ones).'; example = 'locks [-Apply]' }
     @{ group = 'gates'; command = 'scalars'; text = 'Verify lib/Std.Kernel/src/scalars.buk against tools/generate-scalars.ps1 (-Apply regenerates it).'; example = 'scalars [-Apply]' }
-    @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy) or one tracked manifest.'; example = 'grants [-Manifest dogfood/Rift/buk.toml]' }
+    @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy), then prepare every lib package into the library store; or grant one tracked manifest.'; example = 'grants [-Manifest dogfood/Rift/buk.toml]' }
     @{ group = 'maintenance'; command = 'truth'; text = 'Check status ledgers, profiles and Markdown links/anchors.'; example = 'truth' }
     @{ group = 'maintenance'; command = 'doctor'; text = 'Check PowerShell, SDK pin, NuGet sources, git and linker.'; example = 'doctor' }
     @{ group = 'maintenance'; command = 'clean'; text = 'List (-Apply: delete) old generated test and Linux lane directories.'; example = 'clean [-Apply] [-RetentionHours 72] [-Measure]' }
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>' }
-    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum (std); pathology fixtures: repeat-4096 plus chained and independent let-statement functions, with growth exponents (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum and its first build with prepared Std (std); pathology fixtures: repeat-4096 plus chained and independent let-statement functions, with growth exponents (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
     @{ group = 'tools'; command = 'trx-summary'; text = 'Summarize an xUnit TRX: wall, test-seconds, concurrency per minute, classes, corpus by mode (plan §6 M4).'; example = 'trx-summary -Trx <run.trx> -Output <summary.json>' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
@@ -1156,15 +1156,34 @@ function Get-PendingGrants([string] $Manifest) {
     finally { if (Test-Path -LiteralPath $report) { Remove-Item -LiteralPath $report } }
 }
 
+# Publishes every tracked lib package, compiled for the host target and the
+# baseline profile, into the user's library store (prepared Std, PERF-PRODUCTS-001
+# T2.4): one `bukc prepare` process over every lib manifest, after the grants
+# passed, so a new application's first build is served Std from the store. Library
+# keys hold no root identity, so any root with equal grant scopes hits; each build
+# still admits the entries and checks its own authority.
+function Publish-PreparedStd($Tracked) {
+    [string[]] $manifests = @($Tracked | Where-Object { $_ -cmatch '\Alib/[^/]+/buk\.toml\z' } | ForEach-Object { [IO.Path]::GetFullPath($_, $script:RepositoryRoot) })
+    if (-not $manifests.Count) { return }
+    [Array]::Sort($manifests, [StringComparer]::Ordinal)
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    try { Invoke-BukCompiler (@('prepare') + $manifests) } catch { throw "grants: preparing Std failed: $($_.Exception.Message)" }
+    Write-Host ("PREPARED {0} lib package(s) into the library store in {1:0.0} s" -f $manifests.Count, $timer.Elapsed.TotalSeconds)
+}
+
 # Issues the PRJ032 grants until none is pending, at most $MaxPasses grant passes.
 # PASS means the checked route succeeded with nothing pending; a pass that also
 # reports diagnostics no grant resolves issues its grants, then fails naming them.
+# Without $Manifest, a PASS also publishes prepared Std (Publish-PreparedStd).
 function Invoke-Grants([string] $Manifest, [int] $MaxPasses = 3) {
     $tracked = New-OrdinalSet (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))
     $scope = if ($Manifest) { $Manifest } else { 'the strict numeric policy over lib' }
     for ($pass = 0; ; $pass++) {
         $pending = Get-PendingGrants $Manifest
-        if ($pending.satisfied -and @($pending.commands).Count -eq 0 -and -not $pending.remaining) { Write-Host "PASS grants: $scope needs no further grant after $pass grant pass(es)"; return $pass }
+        if ($pending.satisfied -and @($pending.commands).Count -eq 0 -and -not $pending.remaining) {
+            if (-not $Manifest) { Publish-PreparedStd $tracked }
+            Write-Host "PASS grants: $scope needs no further grant after $pass grant pass(es)"; return $pass
+        }
         if (@($pending.commands).Count -eq 0) { throw "grants: $(if ($pending.remaining) { $pending.remaining } else { "$scope is not satisfied and names no grant" })" }
         if ($pass -ge $MaxPasses) { throw "grants: $scope still names grants after $MaxPasses passes: $($pending.commands -join '; ')" }
         foreach ($command in $pending.commands) {
@@ -2466,7 +2485,10 @@ function Test-Grants {
     $originalRoot = $script:RepositoryRoot; $fixture = $script:HarnessFixture
     $grantLog = [Collections.Generic.List[string]]::new()
     $grantScript = [Collections.Generic.Queue[object]]::new()
+    $prepareLog = [Collections.Generic.List[string]]::new()
+    $prepareFails = $false
     function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
+        if ($Arguments[0] -ceq 'prepare') { $prepareLog.Add(($Arguments -join ' ')); if ($prepareFails) { throw 'bukc prepare failed with exit 1' }; return }
         if ($Arguments[0] -ceq 'authority') { $grantLog.Add(($Arguments -join ' ')); if ($Arguments[-1] -ceq 'Buk.Std.Fail') { throw 'fixture grant failure' }; return }
         if ($Arguments[0] -cne 'numeric-policy' -or $Arguments[2] -cne '--out' -or $Arguments[4] -cne '--strict' -or -not $AllowFailure) { throw "unexpected compiler call: $($Arguments -join ' ')" }
         $next = $grantScript.Dequeue()
@@ -2525,9 +2547,10 @@ function Test-Grants {
 
         $needed = "package 'Buk.Std.A' requires a resolved-authority grant for this build graph; run: bukc authority grant $(& $spell $lib) Buk.Std.A"
         foreach ($case in @(
-            @{ name = 'compliant'; script = @(@{ compliant = $true }); passes = 0; grants = 0 },
-            @{ name = 'two passes'; script = @(@{ compliant = $false; failures = @($needed) }, @{ compliant = $false; failures = @($needed.Replace('Buk.Std.A', 'Buk.Std.B')) }, @{ compliant = $true }); passes = 2; grants = 2 },
-            @{ name = 'one pass'; script = @(@{ compliant = $false; failures = @($needed, $needed) }, @{ compliant = $true }); passes = 1; grants = 1 },
+            @{ name = 'compliant'; script = @(@{ compliant = $true }); passes = 0; grants = 0; prepares = 1 },
+            @{ name = 'two passes'; script = @(@{ compliant = $false; failures = @($needed) }, @{ compliant = $false; failures = @($needed.Replace('Buk.Std.A', 'Buk.Std.B')) }, @{ compliant = $true }); passes = 2; grants = 2; prepares = 1 },
+            @{ name = 'one pass'; script = @(@{ compliant = $false; failures = @($needed, $needed) }, @{ compliant = $true }); passes = 1; grants = 1; prepares = 1 },
+            @{ name = 'failing prepare'; script = @(@{ compliant = $true }); prepareFails = $true; expected = 'preparing Std failed: bukc prepare failed with exit 1'; grants = 0; prepares = 1 },
             @{ name = 'never compliant'; script = @(1..4 | ForEach-Object { @{ compliant = $false; failures = @($needed) } }); expected = 'still names grants after 3 passes'; grants = 3 },
             @{ name = 'no grant named'; script = @(@{ compliant = $false; failures = @('a numeric literal violation') }); expected = 'names no grant'; grants = 0 },
             @{ name = 'refused command'; script = @(@{ compliant = $false; failures = @("x; run: bukc authority grant $(& $spell $outside) Buk.Std.A") }); expected = 'tracked buk.toml'; grants = 0 },
@@ -2536,11 +2559,14 @@ function Test-Grants {
             @{ name = 'malformed numeric-policy report'; script = @(@{ report = '{"compliant": tr' }); expected = 'Malformed JSON'; grants = 0 },
             @{ name = 'compliant report with a failing exit'; script = @(@{ compliant = $true; exitCode = 1 }); expected = 'compliant report with a failing exit 1'; grants = 0 }
         )) {
-            $grantLog.Clear(); $grantScript.Clear()
+            $grantLog.Clear(); $grantScript.Clear(); $prepareLog.Clear(); $prepareFails = [bool] $case.prepareFails
             foreach ($entry in $case.script) { $grantScript.Enqueue([pscustomobject]$entry) }
             if ($case.expected) { Assert-HarnessRejects "grants $($case.name)" $case.expected { Invoke-Grants } }
             elseif ((Invoke-Grants) -ne $case.passes) { throw "grants $($case.name) took the wrong number of passes" }
             if ($grantLog.Count -ne $case.grants -or $grantScript.Count) { throw "grants $($case.name) issued $($grantLog.Count) grant(s) with $($grantScript.Count) unused compiler result(s)" }
+            # Only a passing lib route prepares, once, over exactly the tracked lib manifests.
+            $expectedPrepare = "prepare $([IO.Path]::GetFullPath($lib))"
+            if ($prepareLog.Count -ne [int] $case.prepares -or ($prepareLog.Count -and $prepareLog[0] -cne $expectedPrepare)) { throw "grants $($case.name) prepared $($prepareLog.Count) time(s): $($prepareLog -join '; ')" }
         }
 
         # -Manifest: PASS only for a build that succeeds; everything else fails naming
@@ -2570,13 +2596,14 @@ function Test-Grants {
             @{ name = 'failure without output'; script = @(@{ exitCode = 5; stderr = '' }); expected = 'failed with exit 5 and wrote no diagnostics document'; grants = 0 },
             @{ name = 'success with stray output'; script = @(@{ exitCode = 0; stderr = 'warning: odd' }); expected = 'exited 0 with output that is not a diagnostics document'; grants = 0 }
         )) {
-            $grantLog.Clear(); $grantScript.Clear(); $buildOuts.Clear()
+            $grantLog.Clear(); $grantScript.Clear(); $buildOuts.Clear(); $prepareLog.Clear(); $prepareFails = $false
             foreach ($entry in $case.script) { $grantScript.Enqueue([pscustomobject]$entry) }
             $trackedBefore = Get-TrackedContentDigest (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))
             $statusBefore = Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all', '--', '.', ':(exclude).buk')
             if ($case.expected) { Assert-HarnessRejects "grants -Manifest $($case.name)" $case.expected { Invoke-Grants $manifest } }
             elseif ((Invoke-Grants $manifest) -ne $case.passes) { throw "grants -Manifest $($case.name) took the wrong number of passes" }
             if ($grantLog.Count -ne $case.grants -or $grantScript.Count) { throw "grants -Manifest $($case.name) issued $($grantLog.Count) grant(s) with $($grantScript.Count) unused compiler result(s)" }
+            if ($prepareLog.Count) { throw "grants -Manifest $($case.name) prepared Std" }
             if (@($buildOuts | Where-Object { Test-Path -LiteralPath $_ }).Count) { throw "grants -Manifest $($case.name) left its build output behind" }
             # The route is `build --locked` (checked by the stub): no pass, grant or failure writes a tracked file.
             if ((Get-TrackedContentDigest (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))) -cne $trackedBefore -or

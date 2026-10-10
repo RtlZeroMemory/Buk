@@ -345,6 +345,18 @@ module Program =
             | Some profile -> Service.packageWithOptimization profile manifest (required CommandLine.Flag.Out)
             | None -> Service.package manifest (required CommandLine.Flag.Out)
             |> printLine (Some manifest)
+        // Each library graph in turn through this process's one memo; the first failure stops.
+        | [ "prepare" ], manifests ->
+            let profile = option CommandLine.Flag.Profile |> Option.defaultValue "baseline"
+
+            manifests
+            |> List.fold
+                (fun code manifest ->
+                    if code <> 0 then
+                        code
+                    else
+                        Service.prepareWithOptimization profile manifest |> printLine (Some manifest))
+                0
         | [ "emit"; "hir" ], [ manifest ] -> Service.emitHir manifest |> printText (Some manifest)
         | [ "emit"; "mir" ], [ manifest ] -> Service.emitMir manifest |> printText (Some manifest)
         | [ "emit"; "c-header" ], [ manifest ] -> Service.emitCHeader manifest |> printText (Some manifest)

@@ -599,6 +599,42 @@ module internal NativeBuild =
     let package manifestPath archivePath =
         packageWithOptimization "baseline" manifestPath archivePath
 
+    /// Compiles one library package and its dependency closure through the ordinary dependency
+    /// route and writes no output. The process memo retains every compiled library and a host
+    /// with an attached persistent store publishes it, so a later build of any root whose keys
+    /// match (equal profile, toolchain, grant scopes and closure images) is served from the store
+    /// (prepared Std, PERF-PRODUCTS-001 T2.4). Authority and admission run as in any build.
+    let prepareWithOptimization profile manifestPath =
+        loaderProfile profile
+        |> Result.bind (fun selected ->
+            createSessionWithLoaderProfile
+                System.Threading.CancellationToken.None
+                QueryLimits.defaults
+                manifestPath
+                selected)
+        |> Result.bind (fun (session, _) ->
+            if session.Snapshot.Manifest.Kind <> "library" then
+                Error(InfrastructureFailure "PRP001 only library packages can be prepared")
+            else
+                let staging =
+                    Path.Combine(Path.GetTempPath(), "buk-prepare-" + Guid.NewGuid().ToString("N"))
+
+                Directory.CreateDirectory staging |> ignore
+
+                try
+                    let work = compilationWork session.Cancellation session.Queries.Limits
+
+                    let _, _, compile, _ =
+                        libraryCompiler LibraryCompilationMemo.shared work session.Snapshot staging
+
+                    compile session.Snapshot
+                    |> Result.map (fun _ -> $"prepared {session.Snapshot.Manifest.Name}")
+                finally
+                    try
+                        Directory.Delete(staging, true)
+                    with _ ->
+                        ())
+
     // Reports observe the same native build owner. Ordinary builds neither render
     // diagnostic text nor execute the program; the harness runs its oracle later.
     let private reportBuild (profile: string) ordinary locked manifestPath outputDirectory jsonPath =
