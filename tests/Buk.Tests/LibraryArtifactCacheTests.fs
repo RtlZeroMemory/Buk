@@ -283,6 +283,60 @@ type LibraryArtifactCacheTests() =
         Assert.NotEqual<string>(first, second)
         Assert.Equal(authority, CompilerBuildIdentity.value.Value)
 
+    // PERF-VERIFY-001 R48: the host joins APP_CONTEXT_DEPS_FILES with ';' on every platform.
+    // Splitting on Path.PathSeparator made every Linux process's library key unique.
+    [<Fact>]
+    member _.``host dependency manifests are listed by the host's semicolon separator on every platform``() =
+        let listed =
+            CompilerBuildIdentity.depsFiles (box "/fx/Microsoft.NETCore.App.deps.json;;/app/bukc.deps.json;")
+
+        Assert.Equal<string array>([| "/app/bukc.deps.json"; "/fx/Microsoft.NETCore.App.deps.json" |], listed)
+
+        Assert.Empty(CompilerBuildIdentity.depsFiles null)
+        Assert.Empty(CompilerBuildIdentity.depsFiles (box 42))
+
+    [<Fact>]
+    member _.``readable host dependency manifests yield a stable identity and unobservable ones fail closed``() =
+        let root = Directory.CreateTempSubdirectory "buk-host-deps-"
+
+        try
+            let first = Path.Combine(root.FullName, "app.deps.json")
+            let second = Path.Combine(root.FullName, "fx.deps.json")
+            File.WriteAllText(first, "{\"app\": 1}")
+            File.WriteAllText(second, "{\"fx\": 2}")
+
+            let listed = CompilerBuildIdentity.depsFiles (box (second + ";" + first))
+
+            let identity = CompilerBuildIdentity.hostDependenciesOf listed
+            Assert.DoesNotContain("unavailable:", identity)
+            Assert.Equal(identity, CompilerBuildIdentity.hostDependenciesOf listed)
+
+            File.WriteAllText(second, "{\"fx\": 3}")
+            Assert.NotEqual<string>(identity, CompilerBuildIdentity.hostDependenciesOf listed)
+
+            let missing = [| first; Path.Combine(root.FullName, "absent.deps.json") |]
+            let unreadable = CompilerBuildIdentity.hostDependenciesOf missing
+            Assert.StartsWith("unavailable:", unreadable)
+            Assert.NotEqual<string>(unreadable, CompilerBuildIdentity.hostDependenciesOf missing)
+
+            let unlisted = CompilerBuildIdentity.hostDependenciesOf [||]
+            Assert.StartsWith("unavailable:", unlisted)
+            Assert.NotEqual<string>(unlisted, CompilerBuildIdentity.hostDependenciesOf [||])
+        finally
+            root.Delete true
+
+    // The Linux regression: under the real .NET host (here the test host) the listed
+    // manifests are readable, so the process's host identity is a content identity.
+    [<Fact>]
+    member _.``the running host's dependency manifests yield a content identity``() =
+        let listed =
+            CompilerBuildIdentity.depsFiles (AppContext.GetData "APP_CONTEXT_DEPS_FILES")
+
+        Assert.NotEmpty listed
+        Assert.All(listed, fun path -> Assert.True(File.Exists path, path))
+        Assert.DoesNotContain("unavailable:", CompilerBuildIdentity.hostDependencies.Value)
+        Assert.Equal(CompilerBuildIdentity.hostDependenciesOf listed, CompilerBuildIdentity.hostDependencies.Value)
+
     [<Fact; Trait("Category", "Native")>]
     member _.``ReadyToRun preserves IL module identity but isolates physical compilation caches``() =
         let root = create ()
