@@ -38,7 +38,7 @@ type private ProvenanceState =
 // rejects missing proof at its use. Per-function fact interning keeps equality
 // stable when a block is revisited; it does not authenticate an FFI contract.
 module internal Provenance =
-    let verifyFunction
+    let private verifyFunction
         (builtins: BuiltinTypes)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
@@ -568,3 +568,28 @@ module internal Provenance =
                             Location = Some(blockId, index)
                             SourceLocal = None } ] }
             )
+
+    // Only a raw reconstruction (MirViewFromRaw, MirMutViewFromRaw, MirSpanFromRaw,
+    // MirMutableSpanFromRaw) is ever rejected above, and the fixpoint charges no work, so
+    // a body with none of them is accepted without it. `reconstructions` are the body's
+    // source observations (MirFacts), which visit every instruction and terminator value
+    // the fixpoint validates. A body without blocks still runs it, unchanged.
+    let verify
+        (builtins: BuiltinTypes)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (importedFunctions: Map<FunctionId, MirImportedFunction>)
+        (exactConversionFunctions: Set<FunctionId>)
+        (reconstructions: (BlockId * int * UnsafeReconstructionEvidence) list)
+        (function': MirFunction)
+        =
+        if reconstructions.IsEmpty && not function'.Blocks.IsEmpty then
+            Ok()
+        else
+            verifyFunction
+                builtins
+                typeDefinitions
+                typeApplications
+                importedFunctions
+                exactConversionFunctions
+                function'
