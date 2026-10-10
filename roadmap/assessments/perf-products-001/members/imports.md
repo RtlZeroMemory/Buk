@@ -45,9 +45,12 @@ of the admitted bundle bytes, the triple and the expected cohort only.
   have none and compute per compile, as today.
 - A miss computes on a fresh handle (`Projection.consume` of the shared
   admission), so `Observed` is exactly what the computation read; hit and miss
-  both replay `Observed` into the consumer handle (`Projection.observeSections`,
-  which only records names of existing directory entries). Failures replay too
-  and are never retained.
+  both replay `Observed` into the consumer handle. Since r1 (F1) `Observed` is an
+  opaque `SectionObservation` made only by `Projection.observation` and carrying
+  the admission identity; `Projection.replay` accepts it only into a handle whose
+  admission identity is equal (an O(1) check), so no caller can record arbitrary
+  names. Routes without the role compute on the consumer's own handle and replay
+  nothing. Failures replay too and are never retained.
 - Storage: `LibraryCompilationMemo.LibraryMemo` gains a second table `Facts`
   beside `Admissions` and `Wires`, created with the memo's capacity (default 64,
   `0` disables). Single flight and LRU: the memo's slot gate (`Slot`, `enter`,
@@ -166,6 +169,21 @@ the names come from the same directory. Run 4 measured the fixed path.
 | A.4 | Focused READY selections and `check` | done | at a7a49039: focused TRX 73763707 455/455 (ImportAdmission, Projection*, LibraryCompilationMemo, LibraryArtifactCache, NativeOutputParity, InterfaceRequest, CapsuleDispatch, SemanticExplanation, ImportFacts); corpus 4,745/4,745 TRX 3ffaa0b6 (2,627 test-s, `.buk/perf/corpus-final.json`, noise as in A.2); `check` PASS | |
 | K.1 | KILL: a consumer result depending on per-consumer state inside a shared fact | done (no KILL) | triple and cohort are key fields; observations replayed exactly (row 1.6) | |
 | D.1 | Documentation | done | e12ec401: `compiler/incremental-compilation.md` paragraph; `status/compiler-architecture.json` file entry and lifetime sentence | |
+
+## Review r1 findings (R45)
+
+Review `imports-r1.md` (clear, four P3). Fixed by IMPORTS generation 2 on `266785f4`.
+
+| Finding | Fix | Disposition | Evidence |
+| --- | --- | --- | --- |
+| F1 `observeSections` accepted any name; the matrix claimed otherwise | `ProjectionBundle.SectionObservation` is opaque: only `observation` makes one and it carries the admission identity. `replay` checks identity equality (O(1)) and refuses an unidentified or foreign admission. `BundleImportFacts.Observed` holds the observation. Routes without the role compute on the consumer's own handle and replay nothing. Design note and `compiler/incremental-compilation.md` corrected | done | ImportFacts TRX `605b680b` 42/42 (observation equality rows unchanged and passing) |
+| F2 no call-site key rows | Two rows. "one import-facts table keys each overlay by the requested triple": host triple, then another triple on one table gives BKI501 and a miss. "one selection-index table keys each admission by its identity": base and variant through one `Indexes` table give one index miss each, two entries and selections equal to the no-reuse route; a repeat consumer hits | done | ImportFacts TRX `605b680b` 42/42 |
+| F3 headers omit the selection indexes | One sentence each in `SourceFreeDependencies.fs` and `SingleFlightLru.fs` | done | diff; `check` |
+| F4 indexes table bounded by entry count only | `status/compiler-architecture.json` `stateLifetime` names the entry-count-only bound (no byte cap; it may outlive a byte-evicted admission); integration host-memory check (R8) covers it | done | diff; `check` |
+
+Focused selection after the fixes (ImportAdmission, Projection*, LibraryCompilationMemo,
+LibraryArtifactCache, NativeOutputParity, InterfaceRequest, CapsuleDispatch): TRX
+`a2af8e1a` 344/344.
 
 ## T2.1b rows (R34, R41)
 

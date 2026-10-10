@@ -218,9 +218,10 @@ width and the async ABI set of every projected and capsule-private suspending
 function) and the bundle sections that computation read. The key binds the
 admission identity, the compiler build, the triple and the expected cohort, the
 only inputs the computation reads; a miss computes on a fresh handle of the
-shared admission, and hit and miss both record the read sections in the
+shared admission, and hit and miss both replay its observation into the
 consumer's own observation set, so a consumer observes exactly what it would
-have computed. The target admission check, authority, grants, the merge of the
+have computed. The observation is opaque and carries the admission identity;
+replay accepts it only into a handle of the same admission. The target admission check, authority, grants, the merge of the
 root's dependency overlays, catalog rehydration and preparation, declaration
 preparation, the generic inventory and the wire receipt stay per compile, in
 their existing order. The products, import-facts and selection-index tables are separate
@@ -228,7 +229,8 @@ instances of one single-flight LRU (`SingleFlightLru`) under the memo's entry
 limit: concurrent requests for one key compute once, only successes are
 published, and failures, exceptions and cancelled waits retain nothing.
 Capacity zero and diagnostic verification disable the role; a bundle verified
-outside admission has no admission identity and computes per compile.
+outside admission has no admission identity and computes per compile, on the
+consumer's own handle.
 The role also retains each admission's selection indexes (templates, opaque
 representations, represented declarations, applications by key and template,
 members and cleanups by owner, fixed arrays), keyed by admission identity and

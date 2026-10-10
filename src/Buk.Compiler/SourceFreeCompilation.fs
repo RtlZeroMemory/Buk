@@ -61,11 +61,11 @@ module internal SourceFreeCompilationHost =
     /// the verified target overlay (the triple's target section, decoded and checked against
     /// fixed-array realization, the public ABI type keys, the pointer width and the async ABI set of
     /// every projected and capsule-private suspending function) and the bundle sections that
-    /// computation observed. A function of the admitted bytes, the triple and the cohort only: it
-    /// holds no consumer handle, demand or request state.
+    /// computation observed, bound to the admission identity. A function of the admitted bytes, the
+    /// triple and the cohort only: it holds no consumer handle, demand or request state.
     type BundleImportFacts =
         { Overlay: TargetOverlay
-          Observed: string list }
+          Observed: SectionObservation }
 
     /// Process reuse that one consumer's import preparation may use, owned by LibraryCompilationMemo:
     /// the demand-keyed wire closure and the per-bundle import facts and selection indexes (role
@@ -180,13 +180,13 @@ module internal SourceFreeCompilationHost =
         | Ok overlay ->
             Ok
                 { Overlay = overlay
-                  Observed = Projection.loadedSections handle }
-        | Error problem -> Error(problem, Projection.loadedSections handle)
+                  Observed = Projection.observation handle }
+        | Error problem -> Error(problem, Projection.observation handle)
 
     /// One dependency's verified target overlay for this consumer. The target admission check runs
     /// per compile; the per-bundle facts come from the import-facts role when the dependency is an
-    /// admission made by admit, otherwise they are computed here. Either way the consumer's handle
-    /// records the sections the computation observed, and only a success is retained.
+    /// admission made by admit, and the consumer's handle replays the sections their computation
+    /// observed. Otherwise they are computed on the consumer's own handle. Only a success is retained.
     let dependencyOverlay
         (facts: SingleFlightLru.Table<BundleImportFacts> option)
         cancellation
@@ -199,12 +199,12 @@ module internal SourceFreeCompilationHost =
         else
             let admitted = Projection.admission dependency.Bundle
 
-            let compute () =
-                bundleFacts target.Triple dependency.Cohort admitted
+            match facts, Projection.admittedIdentity admitted with
+            | Some table, Some identity ->
+                let compute () =
+                    bundleFacts target.Triple dependency.Cohort admitted
 
-            let outcome =
-                match facts, Projection.admittedIdentity admitted with
-                | Some table, Some identity ->
+                match
                     SingleFlightLru.obtain
                         table
                         cancellation
@@ -212,15 +212,14 @@ module internal SourceFreeCompilationHost =
                         (importFactsKey CompilerBuildIdentity.value.Value identity target.Triple dependency.Cohort)
                         (fun facts -> queries.Measure("import-facts-hit", fun () -> Ok facts))
                         (fun () -> queries.Measure("import-facts-miss", compute))
-                | _ -> compute ()
-
-            match outcome with
-            | Ok facts ->
-                Projection.observeSections facts.Observed dependency.Bundle
-                Ok facts.Overlay
-            | Error(problem, observed) ->
-                Projection.observeSections observed dependency.Bundle
-                Error problem
+                with
+                | Ok facts ->
+                    Projection.replay facts.Observed dependency.Bundle
+                    Ok facts.Overlay
+                | Error(problem, observed) ->
+                    Projection.replay observed dependency.Bundle
+                    Error problem
+            | _ -> bundleOverlay target.Triple dependency.Cohort dependency.Bundle
 
     let combinedOverlay facts cancellation queries target dependencies =
         dependencies

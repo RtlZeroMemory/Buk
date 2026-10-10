@@ -5,8 +5,8 @@
 // serialize on that key's gate, so the first computes while later ones wait (cancellably) and
 // then hit; only a successful value is published.
 // Why and how:
-// LibraryCompilationMemo shares several roles (package products, per-bundle import facts) under
-// one retention policy. Each role is its own table of this one mechanism, so a failure,
+// LibraryCompilationMemo shares several roles (package products, per-bundle import facts and
+// per-admission selection indexes) under one retention policy. Each role is its own table of this one mechanism, so a failure,
 // cancellation, exception or capacity outcome belongs to its own request and the next caller
 // computes again. A slot counts its users between enter and leave; an unfilled slot is removed
 // by its last user, a filled slot stays until LRU eviction. Every mutable field changes under the

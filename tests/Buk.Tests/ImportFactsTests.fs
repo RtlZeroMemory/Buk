@@ -6,8 +6,9 @@
 // and loaded generic capsules, every published `.bki` payload, object and executable, and a failing
 // case's rendered diagnostics with the golden `tests/fixtures/perf-parity/t2-1.json`. Drives the
 // import-facts role directly: warm hits and replayed observations, concurrent consumers with different
-// demands, key sensitivity, failures and cancellations that retain nothing, the single-flight table's
-// bounds, the capacity/diagnostic bypass, and a build served from the role.
+// demands, key sensitivity (also through one table across triples and across admissions), failures
+// and cancellations that retain nothing, the single-flight table's bounds, the capacity/diagnostic
+// bypass, and a build served from the role.
 // Why and how:
 // Sharing per-bundle import facts across the compiles of a process must not change a byte (plan
 // section 5, ruling R7). The golden was captured at the parent commit with this same test:
@@ -458,6 +459,100 @@ type ImportFactsTests() =
             Assert.Equal(1L, run variant)
             Assert.Equal(0L, run admitted)
             Assert.Equal(2, SingleFlightLru.count table))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``one import-facts table keys each overlay by the requested triple``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admitted = ImportFactsFixture.admit path
+            let table = ImportFactsFixture.table ()
+
+            let run target =
+                let queries = ImportFactsFixture.queries ()
+
+                let outcome =
+                    ImportFactsFixture.overlay
+                        (Some table)
+                        CancellationToken.None
+                        queries
+                        target
+                        (ImportFactsFixture.consumer admitted)
+
+                outcome, ImportFactsFixture.misses queries, ImportFactsFixture.hits queries
+
+            // The host overlay is retained first; the other triple must not reach it.
+            let hostOverlay, hostMisses, _ = run (ImportFactsFixture.host ())
+            hostOverlay |> Helpers.get |> ignore
+            Assert.Equal(1L, hostMisses)
+            Assert.Equal(1, SingleFlightLru.count table)
+            let otherOverlay, otherMisses, otherHits = run (ImportFactsFixture.otherTarget ())
+
+            match otherOverlay with
+            | Error(WrongTarget message) -> Assert.Contains("BKI501", message)
+            | outcome -> failwithf "unexpected overlay %A" outcome
+
+            Assert.Equal(1L, otherMisses)
+            Assert.Equal(0L, otherHits)
+            Assert.Equal(1, SingleFlightLru.count table))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``one selection-index table keys each admission by its identity``() =
+        ProjectionFixture.withBundle (fun root path ->
+            let variantPath = Path.Combine(root, "variant.bki")
+            ImportFactsFixture.emitVariant variantPath
+
+            let admissions =
+                [ ImportFactsFixture.admit path; ImportFactsFixture.admit variantPath ]
+
+            let target = ImportFactsFixture.host ()
+
+            let names =
+                { ImportedNameSelection.empty with
+                    MemberDemand =
+                        { ImportedNameSelection.empty.MemberDemand with
+                            Names = Set.ofList [ "Next" ] } }
+
+            let prepare reuse admitted =
+                let dependency = ImportFactsFixture.consumer admitted
+                let queries = ImportFactsFixture.queries ()
+
+                let prepared =
+                    SourceFreeCompilationHost.prepareConsumerImports
+                        reuse
+                        CancellationToken.None
+                        queries
+                        target
+                        ([ [ ProjectionFixture.map; ProjectionFixture.cell ], dependency ], names)
+                    |> Helpers.get
+
+                let wires =
+                    { prepared.Compilation with
+                        GenericAuthorities = [] }
+
+                (prepared.TargetOverlay, wires, ImportFactsFixture.sections dependency), queries
+
+            let expected =
+                admissions |> List.map (prepare SourceFreeCompilationHost.noImportReuse >> fst)
+
+            let table: SingleFlightLru.Table<SourceFreeDependencies.BundleSelectionIndex> =
+                SingleFlightLru.create 4
+
+            let reuse =
+                { SourceFreeCompilationHost.noImportReuse with
+                    Indexes = Some table }
+
+            let actual = admissions |> List.map (prepare reuse)
+
+            for index, (selected, queries) in List.indexed actual do
+                Assert.Equal(expected[index], selected)
+                Assert.Equal(1L, ImportFactsFixture.indexMisses queries)
+
+            Assert.Equal(2, SingleFlightLru.count table)
+
+            // A second consumer of the first admission is served from its own entry.
+            let again, queries = prepare reuse admissions[0]
+            Assert.Equal(expected[0], again)
+            Assert.Equal(0L, ImportFactsFixture.indexMisses queries)
+            Assert.True(ImportFactsFixture.indexHits queries >= 1L))
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``failed and cancelled import-facts computations are never retained``() =

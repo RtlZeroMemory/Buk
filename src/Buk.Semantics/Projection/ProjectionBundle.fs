@@ -87,6 +87,14 @@ type VerifiedBundle =
         { Admitted: AdmittedBundle
           Loaded: HashSet<string> }
 
+// The sections one handle observed, bound to the admission identity of its admission. Only
+// observation makes one, and replay accepts it only into a handle of an admission with the same
+// identity, so a handle's record holds nothing its own image's directory could not have produced.
+type SectionObservation =
+    private
+        { Admission: ContentHash option
+          Sections: string array }
+
 // These handles retain the admitted graph and its original public/reference association.
 type VerifiedGenericCapsule =
     private
@@ -1039,11 +1047,24 @@ module internal ProjectionBundle =
     /// The admission identity of an admission made by admit (None for one verified outside it).
     let admittedIdentity (admitted: AdmittedBundle) = admitted.Identity
 
+    /// The sections this handle has observed so far, bound to its admission identity.
+    let observation (verified: VerifiedBundle) =
+        { Admission = verified.Admitted.Identity
+          Sections = Seq.toArray verified.Loaded }
+
     /// Records in a consumer handle the sections another handle of an admission with the same
     /// admission identity observed (the same image, so the same directory), so a consumer that
-    /// reuses that handle's per-bundle facts observes exactly what computing them would have.
-    /// Observations are a record of reads only: they authorize and verify nothing.
-    let observeSections (names: string list) (verified: VerifiedBundle) = verified.Loaded.UnionWith names
+    /// reuses that handle's per-bundle facts observes exactly what computing them would have. The
+    /// identity check is O(1); an observation of another or an unidentified admission is a caller
+    /// defect. Observations are a record of reads only: they authorize and verify nothing.
+    let replay (observation: SectionObservation) (verified: VerifiedBundle) =
+        if
+            observation.Admission.IsNone
+            || observation.Admission <> verified.Admitted.Identity
+        then
+            invalidOp "a section observation replays only into a handle of the same identified admission"
+
+        verified.Loaded.UnionWith observation.Sections
 
     let declarations (verified: VerifiedBundle) = verified.Admitted.Declarations
     let modules (verified: VerifiedBundle) = verified.Admitted.Modules

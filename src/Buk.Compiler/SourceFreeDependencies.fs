@@ -9,6 +9,9 @@
 // lazy relation reads keep their own charged route.
 // A bounded successful wire receipt skips repeated pure closure/merge solving;
 // every hit replays the original section loads against current consumer handles.
+// Each admission's selection index (BundleSelectionIndex: its declarations, representations,
+// applications and fixed arrays by key) is shared across the compiles of a process through the
+// memo's import-facts role, keyed by admission identity and compiler build (selectionIndex).
 namespace Buk.Compiler
 
 open System
