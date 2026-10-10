@@ -1431,7 +1431,7 @@ function Test-ClassifySelf([scriptblock] $Check) {
         & $Check 'classify: a run without engine.json is refused' $threw
         $compiler = Join-Path $run 'compiler'
         New-Item -ItemType Directory -Force -Path $compiler | Out-Null
-        foreach ($assembly in Get-CompilerAssemblyNames) { [IO.File]::WriteAllText((Join-Path $compiler $assembly), $assembly, $utf8) }
+        foreach ($assembly in Get-CompilerAssemblyNames) { [IO.File]::WriteAllText((Join-Path $compiler $assembly), [IO.Path]::GetFileNameWithoutExtension($assembly), $utf8) }
         [IO.File]::WriteAllText((Join-Path $compiler 'engine.dll'), 'synthetic engine', $utf8)
         Save-ExecutionIdentity $run (Get-CompilerIdentity 'selftest' $compiler)
         [IO.File]::WriteAllText((Join-Path $run 'engine.json'), ([ordered]@{ engine = 'selftest'; compiler = $compiler } | ConvertTo-Json), $utf8)
