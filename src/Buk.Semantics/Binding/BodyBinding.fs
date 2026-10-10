@@ -12873,37 +12873,42 @@ module internal BodyBinding =
                         continued
 
                     Some(BoundLoop(bound, range))
+                // One arm with nested decisions (decision HS6): guarded or-patterns compiled to a
+                // match-failure node that embeds the checkout path.
                 | BreakStatement range
-                | ContinueStatement range when loopDepth = whileConditionDepth.Value ->
-                    bodyState.Errors.Add(
-                        diagnostic
-                            "SEM398"
-                            bodyTree
-                            range
-                            "break and continue cannot leave a loop from a while condition; move the exit into the loop body"
-                    )
-
-                    None
-                | BreakStatement range when loopDepth > 0 ->
-                    let outer =
-                        bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
-
-                    validatePatternExit (Set.difference bodyState.PatternOwners outer) None range
-                    BodyState.recordLoopExit bodyState
-                    Some(BoundBreak range)
-                | ContinueStatement range when loopDepth > 0 ->
-                    let outer =
-                        bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
-
-                    validatePatternExit (Set.difference bodyState.PatternOwners outer) None range
-                    BodyState.recordLoopExit bodyState
-                    Some(BoundContinue range)
-                | BreakStatement range ->
-                    bodyState.Errors.Add(diagnostic "SEM028" bodyTree range "break is only valid inside a loop")
-                    None
                 | ContinueStatement range ->
-                    bodyState.Errors.Add(diagnostic "SEM029" bodyTree range "continue is only valid inside a loop")
-                    None
+                    let isBreak =
+                        match statement with
+                        | BreakStatement _ -> true
+                        | _ -> false
+
+                    if loopDepth = whileConditionDepth.Value then
+                        bodyState.Errors.Add(
+                            diagnostic
+                                "SEM398"
+                                bodyTree
+                                range
+                                "break and continue cannot leave a loop from a while condition; move the exit into the loop body"
+                        )
+
+                        None
+                    elif loopDepth > 0 then
+                        let outer =
+                            bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
+
+                        validatePatternExit (Set.difference bodyState.PatternOwners outer) None range
+                        BodyState.recordLoopExit bodyState
+
+                        if isBreak then
+                            Some(BoundBreak range)
+                        else
+                            Some(BoundContinue range)
+                    elif isBreak then
+                        bodyState.Errors.Add(diagnostic "SEM028" bodyTree range "break is only valid inside a loop")
+                        None
+                    else
+                        bodyState.Errors.Add(diagnostic "SEM029" bodyTree range "continue is only valid inside a loop")
+                        None
                 | DeferStatement(actions, range) ->
                     let outerNames = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     // Outer identities are fixed before the actions bind, so an inner

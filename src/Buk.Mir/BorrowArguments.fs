@@ -290,10 +290,15 @@ module internal BorrowArguments =
                 | MirProduct(_, fields) -> fields |> List.collect (snd >> component')
                 | MirFixedArrayValue items
                 | MirSumCase(_, _, items) -> items |> List.collect component'
-                | MirLoadLocal local when isTemporary context local ->
-                    temporaryValue context followed local
-                    |> Option.map created
-                    |> Option.defaultValue []
+                // Guards live inside unguarded arms (decision HS6): a guarded arm over this
+                // exhaustive list compiled to a match-failure node that embeds the checkout path.
+                | MirLoadLocal local ->
+                    if isTemporary context local then
+                        temporaryValue context followed local
+                        |> Option.map created
+                        |> Option.defaultValue []
+                    else
+                        createdByCall value
                 | MirClosedThunk _ -> captured value
                 // A component of a value created here keeps the borrows that value created
                 // (`TwoS(MkH(change b).Span, change b)`): which component of a borrowing
@@ -303,10 +308,11 @@ module internal BorrowArguments =
                 // named local's loans are carried facts (carriedFacts), and a compiler-known
                 // view's payload is lent as that view's own use (lentPlace).
                 | MirField(receiver, _)
-                | MirCasePayload(receiver, _, _, _) when
-                    not (context.IsCopy value.Type) && borrowingCallTemporary receiver
-                    ->
-                    created receiver @ captured value |> List.distinct
+                | MirCasePayload(receiver, _, _, _) ->
+                    if not (context.IsCopy value.Type) && borrowingCallTemporary receiver then
+                        created receiver @ captured value |> List.distinct
+                    else
+                        createdByCall value
                 | MirConstantParameter _
                 | MirScalarConstantRecipe _
                 | MirFloatConstant _
@@ -316,7 +322,6 @@ module internal BorrowArguments =
                 | MirStringConstant _
                 | MirBooleanConstant _
                 | MirUnitConstant
-                | MirLoadLocal _
                 | MirFunctionAddress _
                 | MirInterfaceMethodAddress _
                 | MirCall _
@@ -328,9 +333,7 @@ module internal BorrowArguments =
                 | MirFloatOperation _
                 | MirIntegerNamed _
                 | MirStructuredCallbackScope _
-                | MirField _
                 | MirCaseTest _
-                | MirCasePayload _
                 | MirInvokeSuccess _
                 | MirInvokeFailure _
                 | MirAwait _

@@ -975,6 +975,23 @@ type CompilerCliTests() =
                 let name = reader.GetString(reader.GetDocument(handle).Name)
                 Assert.True(mapped name, $"{assembly.GetName().Name}: {name}")
 
+            // fsc does not apply --pathmap to the source path of a match-failure node, so a match
+            // it cannot prove complete embeds the checkout path as an IL string literal.
+            let metadata = Reflection.Metadata.PEReaderExtensions.GetMetadataReader image
+            let mutable handle = Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle 1
+
+            while not handle.IsNil do
+                let text = metadata.GetUserString handle
+
+                Assert.False(
+                    text.Contains(repository.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase),
+                    $"{assembly.GetName().Name} embeds the checkout path in the string \"{text}\": an fsc "
+                    + "match-failure node embeds the source path (pathmap does not apply to it); make that "
+                    + "match complete without a failure node (nested match or if instead of guarded or-patterns)"
+                )
+
+                handle <- Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetNextHandle(metadata, handle)
+
     // PERF-REDUNDANT-001 T1.1: both measurement producers (the native/ordinary build report and
     // the session sample) write schema buk.measure.v2 with the process's absolute JIT and GC
     // counters. A collection of a higher generation also counts for every lower one.
