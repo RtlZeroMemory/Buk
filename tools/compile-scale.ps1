@@ -8,7 +8,8 @@
 # rebuild; then (candidate only) it prepares bsum's Std closure into a fresh
 # store with `bukc prepare` as setup and times bsum's first build (prepared). The pathology workload builds the `[42; 4096]` repeat program and, per
 # -PathologyStatements value N, one function of N chained and one of N independent
-# `let` statements; it reports each outcome (ok, compile-error, crash, timeout,
+# `let` statements and one chained generic function with `use`, defers and
+# panic-capable interface calls; it reports each outcome (ok, compile-error, crash, timeout,
 # wrong-exit), wall time and exclusive phase spans without failing the run, and,
 # over two or more counts (-PathologyGrowth runs 1000/2000/4000/8000), the
 # least-squares growth exponent of wall time and of each phase per shape.
@@ -1037,20 +1038,42 @@ function Get-StatementsProgram([int] $Count, [string] $Shape) {
             for ($index = 0; $index -lt $Count; $index++) { $null = $builder.Append("    let v$($index): i32 = $($index % 100);`n") }
             $null = $builder.Append("    return v$last - $($last % 100) + 42;`n}`n")
         }
+        'chained-generic' { return Get-ChainedGenericProgram $Count }
         default { throw "unknown statement shape '$Shape'" }
     }
     return $builder.ToString()
 }
 
+# The chained generic shape of PERF-REDUNDANT-001's final review (ADV-1 F1): a
+# generic body with a `use` owner, a fixed array, $Count chained `let`s where every
+# 100th calls a panic-capable interface method, a `defer` every 250th and a scoped
+# closure at the end. Every step adds one, so the result is 42.
+function Get-ChainedGenericProgram([int] $Count) {
+    $builder = [Text.StringBuilder]::new()
+    $null = $builder.Append("module Main;`n`ninterface Step { func Next(self, value: i32): i32; }`nstruct Counter { Limit: i32; }`n")
+    $null = $builder.Append("conform Counter to Step { func Next(self, value: i32): i32 { if value > self.Limit { panic; } return value + 1; } }`n")
+    $null = $builder.Append("@must_drop struct Res { Value: i32; @cleanup func Close(take self) { return; } }`nfunc Note(value: i32) { return; }`n`n")
+    $null = $builder.Append("func Run[T](s: T): i32 requires T: Step`n{`n    use r = Res { Value: 1 };`n    var a: [i32; 4] = [0; 4];`n    let v0: i32 = r.Value - 1;`n")
+    for ($index = 1; $index -lt $Count; $index++) {
+        $value = if ($index % 100 -eq 0) { "s.Next(v$($index - 1))" } else { "v$($index - 1) + 1" }
+        $null = $builder.Append("    let v$($index): i32 = $value;`n")
+        if ($index % 250 -eq 0) { $null = $builder.Append("    defer { Note(v$index); }`n") }
+    }
+    $last = $Count - 1
+    $null = $builder.Append("    a[1] = v$last;`n    let read: scoped func(): i32 = || a[1];`n    return read() - $last + 42;`n}`n`n")
+    $null = $builder.Append("export func Main(): i32 { return Run(Counter { Limit: 1000000000 }); }`n")
+    return $builder.ToString()
+}
+
 # The plan's M5 fixtures: the one-line `[42; 4096]` program of BackendTests'
-# repeat test (length 4096, item 42) and, per statement count, one chained and one
-# independent function. None depends on Std, so none needs a grant.
+# repeat test (length 4096, item 42) and, per statement count, one chained, one
+# independent and one chained generic function. None depends on Std, so none needs a grant.
 function New-PathologyPrograms {
     $sources = [ordered]@{
         'repeat-4096' = 'module Main; struct Cell { Value: i32; } export func Main(): i32 { let bytes: [u8; 4096] = [42; 4096]; let integers: [i32; 4096] = [42; 4096]; let nested: [[i32; 2]; 3] = [[42; 2]; 3]; let cells: [Cell; 3] = [Cell { Value: 42 }; 3]; if bytes[4095] != 42 { return 1; } if integers[4095] != 42 { return 2; } if nested[2][1] != 42 { return 3; } if cells[2].Value != 42 { return 4; } return 42; }'
     }
     $shapes = @{ 'repeat-4096' = $null }; $counts = @{ 'repeat-4096' = $null }
-    foreach ($shape in @('chained', 'independent')) {
+    foreach ($shape in @('chained', 'independent', 'chained-generic')) {
         foreach ($count in @($PathologyStatements | Sort-Object -Unique)) {
             $name = "$shape-$count"
             $sources[$name] = Get-StatementsProgram $count $shape
@@ -1358,6 +1381,11 @@ function Invoke-SelfTest {
         if (-not $independent.Contains("`n$line`n")) { throw "independent statement fixture lost '$line'" }
     }
     if (-not $independent.StartsWith("module Main;`n`nexport func Main(): i32`n{`n    let v0: i32 = 0;`n") -or ($independent.Split("`n").Count -ne 109)) { throw 'independent statement fixture changed shape' }
+    $generic = Get-StatementsProgram 501 'chained-generic'
+    foreach ($line in @('    use r = Res { Value: 1 };', '    let v100: i32 = s.Next(v99);', '    defer { Note(v250); }', '    let v500: i32 = s.Next(v499);', '    return read() - 500 + 42;')) {
+        if (-not $generic.Contains("`n$line`n")) { throw "chained generic fixture lost '$line'" }
+    }
+    if (-not $generic.Contains('    defer { Note(v500); }') -or ($generic.Split("`n").Count -ne 522)) { throw 'chained generic fixture changed shape' }
     $refused = $false
     try { $null = Get-StatementsProgram 3 'nested' } catch { $refused = $true }
     if (-not $refused) { throw 'unknown statement shape accepted' }

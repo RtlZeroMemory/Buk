@@ -39,6 +39,8 @@ type internal MirFunctionGraph =
       Entry: PointId
       Exits: PointId list
       Predecessors: Map<PointId, PointId list>
+      // Per point, the exits it precedes, in `Exits` order (each occurrence once).
+      ExitsByPredecessor: Lazy<IReadOnlyDictionary<PointId, PointId list>>
       Entries: Map<PointId, MirInstruction option * MirValue list>
       Terminators: Map<PointId, MirTerminator option> }
 
@@ -518,6 +520,24 @@ module internal MirFacts =
                   | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint, true
                   | _ -> () ]
 
+    // For each exit occurrence in order, every distinct predecessor gains that exit:
+    // the list a scan of `exits` filtered by "precedes" would return, built once.
+    let private exitsByPredecessor (exits: PointId list) (predecessors: Map<PointId, PointId list>) =
+        let index = Dictionary<PointId, ResizeArray<PointId>>()
+
+        for exit in exits do
+            for predecessor in Map.tryFind exit predecessors |> Option.defaultValue [] |> List.distinct do
+                match index.TryGetValue predecessor with
+                | true, found -> found.Add exit
+                | _ -> index.Add(predecessor, ResizeArray [ exit ])
+
+        let frozen = Dictionary<PointId, PointId list>()
+
+        for KeyValue(predecessor, found) in index do
+            frozen.Add(predecessor, List.ofSeq found)
+
+        ReadOnlyDictionary<PointId, PointId list>(frozen) :> IReadOnlyDictionary<PointId, PointId list>
+
     let private createGraph (blocks: MirBlock list) initializers =
         let points = pointIds blocks
         let point block index = points[(block, index)]
@@ -551,6 +571,17 @@ module internal MirFacts =
             |> List.map (fun (target, values) -> target, List.map fst values)
             |> Map.ofList
 
+        let exits =
+            blocks
+            |> List.choose (fun block ->
+                if
+                    block.Terminator.IsSome
+                    && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
+                then
+                    Some(point block.Id (block.Instructions.Length + 1))
+                else
+                    None)
+
         { PointIds = points
           FlowEntries = flowEntries
           FlowEdges = flowEdges
@@ -564,17 +595,9 @@ module internal MirFacts =
                 | _ -> None)
             |> Map.ofList
           Entry = point blocks.Head.Id 0
-          Exits =
-            blocks
-            |> List.choose (fun block ->
-                if
-                    block.Terminator.IsSome
-                    && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
-                then
-                    Some(point block.Id (block.Instructions.Length + 1))
-                else
-                    None)
+          Exits = exits
           Predecessors = predecessors
+          ExitsByPredecessor = lazy (exitsByPredecessor exits predecessors)
           Entries = entries
           Terminators = terminators }
 

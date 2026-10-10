@@ -70,6 +70,7 @@
     <Compile Include="IteratorTests.fs" />
     <Compile Include="HirVerifierTests.fs" />
     <Compile Include="MirVerifierTests.fs" />
+    <Compile Include="DenseAnalysisTests.fs" />
     <Compile Include="BorrowStructureTests.fs" />
     <Compile Include="SummaryProductionTests.fs" />
     <Compile Include="MirBorrowTests.fs" />

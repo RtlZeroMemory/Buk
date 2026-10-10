@@ -529,8 +529,9 @@ module internal BorrowRecovery =
             match Map.tryFind at graph.FlowSuccessors with
             | Some successors -> successors
             | None ->
-                graph.Exits
-                |> List.filter (fun exit -> Map.tryFind exit graph.Predecessors |> Option.exists (List.contains at))
+                match graph.Shape.ExitsByPredecessor.Value.TryGetValue at with
+                | true, exits -> exits
+                | _ -> []
 
     // P3 and P6 build the same current-contract recovery facts. Mutable caches
     // belong to this function and contract snapshot; only raw CFG products share.

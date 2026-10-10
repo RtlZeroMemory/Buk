@@ -6,6 +6,7 @@
     <InternalsVisibleTo Include="Buk.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="DenseAnalysis.fs" />
     <Compile Include="MirDisjointness.fs" />
     <Compile Include="Relations.fs" />
     <Compile Include="MirModel.fs" />

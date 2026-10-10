@@ -306,6 +306,16 @@ module internal BorrowAffine =
 
             reached
 
+        // A store can follow `point` only when its component index is at most point's
+        // (DenseAnalysis.componentIndex), so the walk runs only for such candidates.
+        let components =
+            lazy (DenseAnalysis.componentIndex successorPoints.Keys (fun point -> successorPoints[point]))
+
+        let mayFollow point candidate =
+            match components.Value.TryGetValue point, components.Value.TryGetValue candidate with
+            | (true, pointIndex), (true, candidateIndex) -> candidateIndex <= pointIndex
+            | _ -> true
+
         let singleStores =
             stores
             |> Seq.choose (fun (KeyValue(local, entries)) ->
@@ -332,12 +342,16 @@ module internal BorrowAffine =
                     match BorrowPlaces.affineInitializerValue scope.Resolution local with
                     | Some(AffineLocal leaf)
                     | Some(AffineLocalPlusConstant(leaf, _)) ->
-                        let between = reachableAfter [ storePoint ] storePoint
-
                         let changes =
-                            Map.tryFind leaf storePoints
-                            |> Option.defaultValue []
-                            |> List.filter between.Contains
+                            match
+                                Map.tryFind leaf storePoints
+                                |> Option.defaultValue []
+                                |> List.filter (mayFollow storePoint)
+                            with
+                            | [] -> []
+                            | candidates ->
+                                let between = reachableAfter [ storePoint ] storePoint
+                                candidates |> List.filter between.Contains
 
                         not changes.IsEmpty
                         && (match loads.TryGetValue local with
