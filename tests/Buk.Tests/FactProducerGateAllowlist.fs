@@ -523,12 +523,13 @@ module internal FactProducerGateAllowlist =
               "verifyValue/verify/arithmetic", 1, absent ]
         @ inFile
             (mir "MirTransforms")
-            [ "resolveInterfaceCalls/value", 1, leaves
-              "resolveInterfaceCalls/instruction", 1, leaves
-              "resolveInterfaceCalls/terminator", 1, leaves
-              "resolveInterfaceCalls/blocks/terminator", 1, leaves
-              "resolveInterfaceCalls/blockPanics", 1, absent
-              "resolveInterfaceCalls/reachesPanic", 1, absent
+            [ "interfaceRewriter/value", 1, leaves
+              "interfaceRewriter/instruction", 1, leaves
+              "interfaceRewriter/terminator", 1, leaves
+              "panicReachingFunctions/blockPanics", 1, absent
+              "panicReachingFunctions/reachesPanic", 1, absent
+              "prunePanicExits/blocks/terminator", 1, leaves
+              "functionHoldsResidualSite/instructionHoldsSite", 1, fallsBack
               "instantiateWithWork/instantiated/concreteValue", 1, accepts
               "instantiateWithWork/instantiated/concreteInstruction", 1, accepts
               "instantiateWithWork/instantiated/concreteTerminator", 1, accepts
@@ -756,9 +757,9 @@ module internal FactProducerGateAllowlist =
         @ oversizedIn (mir "MirValueVerification") [ "verifyValue"; "verifyValue/verify" ]
         @ oversizedIn
             (mir "MirTransforms")
-            [ "resolveInterfaceCalls"
-              "resolveInterfaceCalls/value"
-              "resolveInterfaceCalls/terminator"
+            [ "interfaceRewriter"
+              "interfaceRewriter/value"
+              "interfaceRewriter/terminator"
               "instantiateWithWork"
               "instantiateWithWork/instantiated"
               "primitiveWithWork"

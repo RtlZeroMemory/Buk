@@ -34,6 +34,7 @@
     { "pattern": "^tests/Buk\\.Tests/FfiTests\\.fs$", "filters": ["Slice=ffi"] },
     { "pattern": "^tests/Buk\\.Tests/(BorrowStructure|HirVerifier|MirAsync|MirBorrow|MirVerifier)Tests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/PrimitiveParityTests\\.fs$", "filters": ["Slice=mir"] },
+    { "pattern": "^tests/Buk\\.Tests/SpecializationResidualTests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/(NativeConcurrency|ProjectionConcurrency)Tests\\.fs$", "filters": ["Slice=concurrency"] },
     { "pattern": "^tests/Buk\\.Tests/(NativeDogfood|NativeStd)Tests\\.fs$", "filters": ["Slice=stdlib"] },
     { "pattern": "^tests/Buk\\.Tests/Optimization(Consumer)?Tests\\.fs$", "filters": ["Slice=optimization"] },

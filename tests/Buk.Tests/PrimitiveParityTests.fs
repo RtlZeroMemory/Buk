@@ -38,9 +38,9 @@ module internal PrimitiveParity =
         |> Seq.map (fun entry -> entry.Key, entry.Value)
         |> Map.ofSeq
 
-    /// The StructuralFingerprint of corpus case `path`'s root Primitive body, built as the corpus
-    /// runner builds it (same package, dependencies and authority grant).
-    let primitiveFingerprint (path: string) =
+    /// Runs `body` over the retained session of corpus case `path`, built as the corpus runner
+    /// builds it (same package, dependencies and authority grant), under a fresh artifact root.
+    let caseSession (prefix: string) (path: string) (body: CompilerSession -> 'T) =
         let casePath = Path.Combine(Corpus.directory (), path)
 
         let source =
@@ -52,12 +52,16 @@ module internal PrimitiveParity =
             | Ok case -> case
             | Error problem -> failwithf "%s: invalid corpus header: %s" path problem
 
-        let name = "parity-" + Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
+        let name = prefix + "-" + Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
 
         Helpers.withArtifactRoot name (fun root ->
             let manifest = Corpus.writePackage root casePath case
             let session, _ = PackageCompilation.createSession manifest |> Helpers.get
+            body session)
 
+    /// The StructuralFingerprint of corpus case `path`'s root Primitive body.
+    let primitiveFingerprint path =
+        caseSession "parity" path (fun session ->
             session.PrimitiveMir()
             |> Helpers.get
             |> Pipeline.fingerprint
