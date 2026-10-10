@@ -583,6 +583,63 @@ type CompileHostTests() =
         | None -> failwith "the host kept running above its heap ceiling"
 
     [<Fact>]
+    member _.``an unhandled exception ends its connection without an exit frame and leaves the host``() =
+        let pipe = "buk-test-" + Guid.NewGuid().ToString("N")
+        let cwd = Path.GetFullPath(Helpers.testArtifactRoot "host-crash")
+
+        // The server with a stand-in for Program.execute: one request writes and succeeds, the
+        // other leaves with an exception.
+        let execute (request: BuildRequest) =
+            match request.Arguments with
+            | [ "crash" ] ->
+                request.Output.Write "partial"
+                Error(Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(InvalidOperationException "boom"))
+            | _ ->
+                request.Output.Write "ok"
+                Ok 0
+
+        use error = new StringWriter()
+
+        let options =
+            { Pipe = pipe
+              IdleTimeout = TimeSpan.FromMinutes 1.0
+              HeapCeilingBytes = Int64.MaxValue }
+
+        let served =
+            Task.Run(fun () ->
+                try
+                    Ok(
+                        CompileHost.serve
+                            { BuildRequest.ofProcess () with
+                                Error = error }
+                            options
+                            execute
+                    )
+                with problem ->
+                    Error problem)
+
+        let send arguments =
+            HostClient.sendFrame pipe (CompileHostProtocol.requestFrame arguments cwd [])
+
+        Assert.Equal(
+            { HostClient.Exit = Some 0
+              HostClient.Stdout = "ok"
+              HostClient.Stderr = "" },
+            send [ "first" ]
+        )
+        // No frame of the failed request reaches its client, which then runs the command one-shot.
+        Assert.Equal(
+            { HostClient.Exit = None
+              HostClient.Stdout = ""
+              HostClient.Stderr = "" },
+            send [ "crash" ]
+        )
+
+        match served.Result with
+        | Error(:? InvalidOperationException as problem) -> Assert.Equal("boom", problem.Message)
+        | other -> failwithf "the host survived an unhandled exception: %A" other
+
+    [<Fact>]
     member _.``host settings must be positive whole numbers``() =
         for flag, value in [ "--idle-timeout", "0"; "--heap-ceiling", "-1"; "--idle-timeout", "1.5" ] do
             use output = new StringWriter()
