@@ -2,8 +2,9 @@
 // Tests of the dense-state toolkit (DenseAnalysis) and of the analyses PERF-VERIFY-001 T3.7
 // and T3.12 moved onto it. `DenseAnalysisTests` is one xUnit collection of the MIR domain.
 // What it does:
-// Checks component order against brute-force reachability, the precomputed exits of a
-// function graph against the per-point exit scan it replaced, and the affine initializers
+// Checks dense sets against F# sets, component order against brute-force reachability,
+// the precomputed exits of a function graph against the per-point exit scan it replaced,
+// and the affine initializers
 // that survive the stale-store filter (pruned by component order) on pinned bodies, and
 // that a call's transient argument facts over a long temporary chain fit bukc's command
 // stack (R43).
@@ -73,6 +74,46 @@ type DenseAnalysisTests() =
                         || (reached.Contains target && (reachableFrom known target).Contains source)
 
                     Assert.Equal(mutual, index[target] = index[source])
+
+    [<Fact>]
+    member _.``dense sets answer as the F# sets they replace, in ascending order``() =
+        let random = Random(20261011)
+
+        for _ in 1..200 do
+            let universe =
+                [ for _ in 1 .. random.Next(0, 150) -> random.Next(0, 400) ] |> Set.ofList
+
+            let index = DenseIndex(Set.toArray universe)
+
+            let sample () =
+                [ for _ in 1 .. random.Next(0, 120) -> random.Next(-5, 405) ] |> Set.ofList
+
+            let dense (members: Set<int>) =
+                let set = DenseSet index
+                members |> Set.iter (set.Add >> ignore)
+                set
+
+            let left, right, removed = sample (), sample (), sample ()
+            let leftKnown = Set.intersect left universe
+            let rightKnown = Set.intersect right universe
+
+            let check (expected: Set<int>) (actual: DenseSet<int>) =
+                Assert.Equal<int list>(Set.toList expected, List.ofSeq actual.Keys)
+                Assert.Equal(expected.Count, actual.Count)
+
+                for probe in -5 .. 405 do
+                    Assert.Equal(expected.Contains probe, actual.Contains probe)
+
+            check leftKnown (dense left)
+            check (Set.intersect leftKnown rightKnown) ((dense left).Intersect(dense right))
+            check (Set.difference leftKnown rightKnown) ((dense left).Except(dense right))
+            check (Set.difference leftKnown removed) ((dense left).ExceptKeys removed)
+
+            let fresh = DenseSet index
+
+            for key in left do
+                Assert.Equal(universe.Contains key, fresh.Add key)
+                Assert.False(fresh.Add key)
 
     [<Fact>]
     member _.``component order of a 100,000-node chain and ring needs no recursion``() =

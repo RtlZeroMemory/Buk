@@ -2,8 +2,8 @@
 // DenseAnalysis is the one dense-state toolkit of the per-function MIR analyses
 // (flow, cleanup and relation verification, and the boundary borrow analyses).
 // What it does:
-// Gives graph analyses integer-indexed state: strongly connected component order
-// for reachability pruning.
+// Gives graph analyses integer-indexed state: dense key positions, bitsets over them
+// (relation live sets) and strongly connected component order for reachability pruning.
 // Why and how:
 // PERF-VERIFY-001 T3.7/T3.12 replace per-step persistent maps and repeated graph
 // walks by state indexed once per analysis. Nothing here selects an order, a
@@ -13,6 +13,86 @@
 namespace Buk.Mir
 
 open System.Collections.Generic
+open System.Numerics
+
+/// Dense positions of an analysis' keys, in the order given (callers that iterated an
+/// F# Set give ascending key order, so ascending positions iterate as the Set did).
+[<Sealed; AllowNullLiteral>]
+type internal DenseIndex<'K when 'K: equality>(keys: 'K[]) =
+    let positions =
+        let positions = Dictionary<'K, int>(keys.Length, HashIdentity.Structural)
+
+        for position = 0 to keys.Length - 1 do
+            positions[keys[position]] <- position
+
+        positions
+
+    member _.Count = keys.Length
+    member _.Key position = keys[position]
+
+    member _.TryPosition(key: 'K, position: byref<int>) = positions.TryGetValue(key, &position)
+
+/// A set of keys of one DenseIndex as a bitset: membership by position, ascending
+/// iteration, count by population. A key outside the index is never a member.
+[<Sealed>]
+type internal DenseSet<'K when 'K: equality>(index: DenseIndex<'K>, words: uint64[]) =
+    new(index: DenseIndex<'K>) = DenseSet(index, Array.zeroCreate ((index.Count + 63) / 64))
+
+    member _.Contains(key: 'K) =
+        let mutable position = 0
+
+        index.TryPosition(key, &position)
+        && (words[position >>> 6] &&& (1UL <<< (position &&& 63))) <> 0UL
+
+    /// Adds a key of the index; false for a member or an unknown key.
+    member _.Add(key: 'K) =
+        let mutable position = 0
+
+        if index.TryPosition(key, &position) then
+            let bit = 1UL <<< (position &&& 63)
+            let word = words[position >>> 6]
+            words[position >>> 6] <- word ||| bit
+            word &&& bit = 0UL
+        else
+            false
+
+    member _.Count =
+        let mutable count = 0
+
+        for word in words do
+            count <- count + BitOperations.PopCount word
+
+        count
+
+    member _.Intersect(other: DenseSet<'K>) =
+        DenseSet(index, Array.map2 (fun left right -> left &&& right) words other.Words)
+
+    member _.Except(other: DenseSet<'K>) =
+        DenseSet(index, Array.map2 (fun left right -> left &&& ~~~right) words other.Words)
+
+    /// The members except the given keys (keys outside the index are ignored).
+    member this.ExceptKeys(keys: 'K seq) =
+        let removed = DenseSet(index)
+
+        for key in keys do
+            removed.Add key |> ignore
+
+        this.Except removed
+
+    /// The members in ascending position order.
+    member _.Keys =
+        let found = ResizeArray<'K>()
+
+        for wordIndex = 0 to words.Length - 1 do
+            let mutable word = words[wordIndex]
+
+            while word <> 0UL do
+                found.Add(index.Key((wordIndex <<< 6) + BitOperations.TrailingZeroCount word))
+                word <- word &&& (word - 1UL)
+
+        found
+
+    member internal _.Words = words
 
 module internal DenseAnalysis =
     // Tarjan's components, iteratively, over `nodes` in the given order. Components are
