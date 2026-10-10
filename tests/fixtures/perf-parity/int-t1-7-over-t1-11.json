@@ -1,0 +1,7 @@
+{
+  "#decided-delta": "FB4-OBJ (T1.7, R27') over T1.11's chain: Buk.Std.Memory.obj takes T1.7's accepted hash wherever the chain holds its #parent hash; the executables of exactly those cases link the changed object, so their hashes are the combined tree's (all their other inputs equal the chain).",
+  "corpus/io-lines/capacity-plus-one-grows.buk/Buk.Std.Memory.obj": "7ab5b103617b76e95099b75082168abec943fc822370516a5e8f486c65584ebf",
+  "corpus/io-lines/capacity-plus-one-grows.buk/corpus.exe": "6a1e3fdea73c4ccd6a97bea11ac25b50866ac25f4ed1e3d63ba1fdfa891468e5",
+  "corpus/text/display-owned-string.buk/Buk.Std.Memory.obj": "7ab5b103617b76e95099b75082168abec943fc822370516a5e8f486c65584ebf",
+  "corpus/text/display-owned-string.buk/corpus.exe": "66e8f2124b4ddad5e80f16d9f6bb988697172727eae230a4354c279de9fa973b"
+}

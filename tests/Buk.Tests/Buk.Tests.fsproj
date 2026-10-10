@@ -113,7 +113,6 @@
     <Compile Include="NativeCallableTests.fs" />
     <Compile Include="NativeGenericTests.fs" />
     <Compile Include="CapsuleDispatchTests.fs" />
-    <Compile Include="InterfaceRequestTests.fs" />
     <Compile Include="CallableIdentityTests.fs" />
     <Compile Include="BorrowDiagnosticTests.fs" />
     <Compile Include="GenericCopyBoundTests.fs" />
@@ -135,6 +134,7 @@
     <Compile Include="MemberResolutionTests.fs" />
     <Compile Include="CorpusTests.fs" />
     <Compile Include="NativeOutputParityTests.fs" />
+    <Compile Include="InterfaceRequestTests.fs" />
     <Compile Include="ToolchainFileLeaseTests.fs" />
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />

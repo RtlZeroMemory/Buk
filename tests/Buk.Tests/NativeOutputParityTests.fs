@@ -20,6 +20,10 @@
 // module holding a repeat of more than 64 elements: Std.Kernel's float text buffers,
 // Std.Sys.Files's find-data names, bsum's and Rift's read buffers, a root that instantiates
 // Kernel float formatting, and every executable linking one of them). A delta never adds a key.
+// The integration branch composes the sprint's two decided object deltas: `int-t1-7-over-t1-11`
+// applies FB4-OBJ (T1.7's `Buk.Std.Memory.obj` and the executables linking it) to this chain, and
+// `int-t1-10b-over-t1-7` applies RA1 to T1.7's Std golden; a test proves both deltas are exactly
+// the decided ones, derived from the member goldens, never captured.
 namespace Buk.Tests
 
 open System
@@ -41,9 +45,10 @@ module internal NativeOutputParity =
 
     let private textHash (text: string) = sha256 (Encoding.UTF8.GetBytes text)
 
-    // The signature-free projection payload of a `.bki` this process signed: the manifest without
-    // its `Authority` and `Signature` fields, plus every section's actual bytes.
-    let private payloadHash (path: string) =
+    /// The signature-free projection payload of a `.bki` this process signed: the manifest without
+    /// its `Authority` and `Signature` fields, plus every section's actual bytes. The one payload
+    /// hash of the performance parity goldens (InterfaceRequestTests uses it too).
+    let payloadHash (path: string) =
         let package =
             StableKey.create (Path.GetFileNameWithoutExtension path) |> Helpers.get
 
@@ -92,14 +97,18 @@ module internal NativeOutputParity =
             let values = golden repository parent
 
             for delta in deltas do
-                for entry in golden repository delta do
+                // `#` keys are a delta's notes, not outputs.
+                for entry in
+                    golden repository delta
+                    |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#')) do
                     Assert.True(values.ContainsKey entry.Key, $"golden delta {delta} adds {entry.Key}")
                     values[entry.Key] <- entry.Value
 
             values
 
-    /// The golden chain of the native outputs at this commit.
-    let tasks = [ "t1-11"; "t1-10b" ]
+    /// The golden chain of the native outputs at this commit: T1.11's parent golden, RA1's delta
+    /// and FB4-OBJ's delta over these keys (`int-t1-7-over-t1-11`, composed at integration).
+    let tasks = [ "t1-11"; "t1-10b"; "int-t1-7-over-t1-11" ]
 
     /// Compares one case's hashes with the task golden, or writes them under BUK_PARITY_CAPTURE.
     let check repository case (actual: (string * string) array) =
@@ -131,6 +140,97 @@ module internal NativeOutputParity =
 type NativeOutputParityTests() =
     static let repository () =
         Helpers.repositoryRoot AppContext.BaseDirectory
+
+    // The integration deltas are derived from the member goldens, never captured: RA1 over T1.7's
+    // Std golden gives an object exactly the hash t1-10b gives the same object with the same T1.11
+    // parent hash; FB4-OBJ over the T1.11 chain gives `Buk.Std.Memory.obj` T1.7's accepted hash
+    // exactly where the chain holds T1.7's parent hash, and changes an executable only in a case
+    // whose linked object changed. Both are complete: no other key carries a decided delta.
+    [<Fact>]
+    member _.``integration deltas are exactly the decided RA1 and FB4-OBJ deltas``() =
+        let repository = repository ()
+
+        let notes (values: Dictionary<string, string>) =
+            values |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
+
+        let fileName (key: string) = key.Substring(key.LastIndexOf '/' + 1)
+        let caseOf (key: string) = key.Substring(0, key.LastIndexOf '/')
+        let parent = NativeOutputParity.golden repository "t1-11"
+        let ra1 = NativeOutputParity.golden repository "t1-10b"
+        let frontGolden = NativeOutputParity.golden repository "t1-7"
+
+        let ra1Of key hash =
+            ra1
+            |> Seq.filter (fun entry -> fileName entry.Key = fileName key && parent[entry.Key] = hash)
+            |> Seq.map _.Value
+            |> Seq.distinct
+            |> Seq.toList
+
+        let expectedRa1 =
+            notes frontGolden
+            |> Seq.filter (fun entry ->
+                entry.Key.StartsWith("std/", StringComparison.Ordinal)
+                && not (entry.Key.Contains '#'))
+            |> Seq.choose (fun entry ->
+                match ra1Of entry.Key entry.Value with
+                | [] -> None
+                | [ hash ] -> Some(entry.Key, hash)
+                | hashes -> failwith $"RA1 gives {entry.Key} several hashes: {hashes}")
+            |> Seq.sort
+            |> Seq.toList
+
+        let actualRa1 =
+            notes (NativeOutputParity.golden repository "int-t1-10b-over-t1-7")
+            |> Seq.map (fun entry -> entry.Key, entry.Value)
+            |> Seq.sort
+            |> Seq.toList
+
+        Assert.NotEmpty expectedRa1
+        Assert.Equal<(string * string) list>(expectedRa1, actualRa1)
+
+        let chain = NativeOutputParity.goldenChain repository [ "t1-11"; "t1-10b" ]
+
+        let fb4 =
+            NativeOutputParity.golden repository "int-t1-7-over-t1-11"
+            |> notes
+            |> Seq.toList
+
+        let expectedObjects =
+            chain
+            |> Seq.choose (fun entry ->
+                match frontGolden.TryGetValue("std/" + fileName entry.Key + "#parent") with
+                | true, parentHash when parentHash = entry.Value ->
+                    Some(entry.Key, frontGolden["std/" + fileName entry.Key])
+                | _ -> None)
+            |> Seq.sort
+            |> Seq.toList
+
+        let objects, executables =
+            fb4
+            |> List.partition (fun entry -> not (entry.Key.EndsWith(".exe", StringComparison.Ordinal)))
+
+        Assert.NotEmpty expectedObjects
+
+        Assert.Equal<(string * string) list>(
+            expectedObjects,
+            objects |> List.map (fun entry -> entry.Key, entry.Value) |> List.sort
+        )
+
+        let changedCases = objects |> List.map (fun entry -> caseOf entry.Key) |> Set.ofList
+
+        let expectedExecutables =
+            chain
+            |> Seq.filter (fun entry ->
+                entry.Key.EndsWith(".exe", StringComparison.Ordinal)
+                && changedCases.Contains(caseOf entry.Key))
+            |> Seq.map _.Key
+            |> Seq.sort
+            |> Seq.toList
+
+        Assert.Equal<string list>(expectedExecutables, executables |> List.map _.Key |> List.sort)
+
+        for entry in executables do
+            Assert.NotEqual<string>(chain[entry.Key], entry.Value)
 
     static member Dogfood: obj array seq =
         [ "dogfood/bsum"; "dogfood/Rift"; "dogfood/Weave" ]

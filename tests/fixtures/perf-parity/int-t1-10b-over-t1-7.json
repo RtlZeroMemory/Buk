@@ -1,0 +1,6 @@
+{
+  "#decided-delta": "RA1 (T1.10(b)) over T1.7's Std golden: each object takes the RA1 hash that t1-10b.json gives the same object with the same t1-11.json parent hash; derived from the member goldens at integration.",
+  "std/Buk.Std.Kernel.obj": "a60c3983add12c43f97c9a4634b7d55561dc3f76f58e7a93819a5ad1bf557b38",
+  "std/Buk.Std.Sys.Console.obj": "8c13357ccd43ed64fa214b4dc9dd85e15a46fc1b9fafce09a04a35bc9bdbe600",
+  "std/Buk.Std.Sys.Files.obj": "71ca5aa0f93728a75361eaf576e83a6693145814e15a61119484f51f531c7940"
+}

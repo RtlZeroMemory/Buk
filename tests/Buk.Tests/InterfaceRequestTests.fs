@@ -16,8 +16,11 @@
 // their bytes. The golden holds the parent commit's hashes; an object whose private
 // assembler-local function labels (`.Lbuk_fn_N`) the removal renumbers keeps the parent hash
 // under `<name>#parent` and the current hash under `<name>`, with the reason under
-// `#accepted-delta` (decision FB4-OBJ). BUK_PARITY_CAPTURE=<directory> writes the hashes (and a
-// copy of every hashed file) there instead of comparing; that is how a golden is produced.
+// `#accepted-delta` (decision FB4-OBJ). The expectation is the golden chain `t1-7` followed by
+// RA1's delta over its Std objects (`int-t1-10b-over-t1-7`, see NativeOutputParityTests), and
+// `.bki` payloads use NativeOutputParity.payloadHash. BUK_PARITY_CAPTURE=<directory> writes the
+// hashes (and a copy of every hashed file) there instead of comparing; that is how a golden is
+// produced.
 namespace Buk.Tests
 
 open System
@@ -25,28 +28,12 @@ open System.Collections.Generic
 open System.IO
 open System.Security.Cryptography
 open System.Text.Json
-open System.Threading
 open Buk.Base
 open Buk.Compiler
 open Buk.Semantics
 open Xunit
 
 module internal InterfaceRequestParity =
-    // The signature-free projection payload of a `.bki` this process signed: the manifest without
-    // its `authority` and `signature` rows, plus every section's bytes.
-    let payloadHash (path: string) =
-        let package =
-            StableKey.create (Path.GetFileNameWithoutExtension path) |> Helpers.get
-
-        Projection.readImage path
-        |> Result.bind (fun image ->
-            Projection.admissionInputs CompilationHost.localProjectionTrust package ProjectionCohort.current image
-            |> Projection.admit)
-        |> Helpers.get
-        |> Projection.consume
-        |> Projection.physicalContentIdentity CancellationToken.None
-        |> ContentHash.value
-
     let private fileHash (path: string) =
         Convert.ToHexString(SHA256.HashData(File.ReadAllBytes path)).ToLowerInvariant()
 
@@ -61,13 +48,13 @@ module internal InterfaceRequestParity =
             let name = prefix + Path.GetFileName path
 
             if Path.GetExtension path = ".bki" then
-                name, path, payloadHash path
+                name, path, NativeOutputParity.payloadHash path
             else
                 name, path, fileHash path)
         |> Array.sortWith (fun (left, _, _) (right, _, _) -> String.CompareOrdinal(left, right))
 
-    let private goldenPath (repository: string) =
-        Path.Combine(repository, "tests", "fixtures", "perf-parity", "t1-7.json")
+    /// T1.7's parent golden, then RA1's delta over its Std objects (composed at integration).
+    let tasks = [ "t1-7"; "int-t1-10b-over-t1-7" ]
 
     /// Compares `actual` with the golden's entries under `prefix` (keys without `#`), or writes
     /// them, with a copy of each hashed file, under BUK_PARITY_CAPTURE.
@@ -76,7 +63,7 @@ module internal InterfaceRequestParity =
         | null
         | "" ->
             let expected =
-                JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(goldenPath repository))
+                NativeOutputParity.goldenChain repository tasks
                 |> Seq.filter (fun entry ->
                     entry.Key.StartsWith(prefix, StringComparison.Ordinal)
                     && not (entry.Key.Contains '#'))
