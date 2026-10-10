@@ -1571,6 +1571,26 @@ type BorrowRelationTests() =
     // the values the recursive walk gives, and a cycle still cuts at the load in progress.
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``affine evaluation resolves long initializer chains without recursion per local``() =
+        // On a thread with bukc's command stack (Program.CommandStackBytes), the production limit.
+        let mutable failure = None
+
+        let thread =
+            Threading.Thread(
+                (fun () ->
+                    try
+                        BorrowRelationTests.AffineChains()
+                    with error ->
+                        failure <- Some error),
+                Program.CommandStackBytes
+            )
+
+        thread.Start()
+        thread.Join()
+
+        failure
+        |> Option.iter (fun error -> Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw())
+
+    static member private AffineChains() =
         let indexType = TypeId.create 7
         let local index = LocalId.create index
 
