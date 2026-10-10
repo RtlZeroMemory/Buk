@@ -1136,8 +1136,9 @@ module FfiBindgen =
                 Ok(child.StandardOutput, child.StandardError)
             else
                 Error $"clang failed ({child.ExitCode}): {child.StandardError}"
-        with problem ->
-            Error $"Clang is unavailable: {problem.Message}"
+        with
+        | :? OperationCanceledException -> reraise ()
+        | problem -> Error $"Clang is unavailable: {problem.Message}"
 
     let private canonicalType (typeNode: JsonElement) =
         text typeNode "qualType"

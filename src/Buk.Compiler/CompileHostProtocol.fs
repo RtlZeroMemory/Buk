@@ -1,7 +1,7 @@
 // What this file is:
 // CompileHostProtocol, the wire format and pipe identity shared by the compile host and its client.
 // What it does:
-// Names the host's pipe (user and compiler-image identity, decision R5), reads and writes the
+// Names the host's pipe (user and compiler-image identity, PERF-PRODUCTS-001 R5), reads and writes the
 // length-prefixed JSON frames of one request, decodes a client's request into argv, directory and
 // environment, and collects a request's output as ordered stdout/stderr frames.
 // Why and how:
@@ -9,16 +9,18 @@
 // binds both: `buk-<SID or uid>-<identity>`, where the identity is the first 16 lowercase hex
 // digits of SHA-256 over the image's `ready-to-run.json` bytes, or, for an image without one,
 // over UTF-8 lines `<file name>:<lowercase hex SHA-256>\n` of its top-level `*.dll`, `*.json`
-// and host executable in ordinal name order (rulings R23, R31). The framing is fixed (R30; the
+// and host executable in ordinal name order (PERF-PRODUCTS-001 R23, R31). The framing is fixed (R30; the
 // text is in compiler/incremental-compilation.md): a frame is a 4-byte little-endian length of
 // 1 to 16 MiB followed by that many bytes of UTF-8 JSON. The client sends one request
 // `{argv, cwd, env}`; the host answers with `{stream, data}` frames in write order and one
-// `{exit}`. `data` is base64 of the UTF-16LE code units the command wrote (ruling R46): exact for
+// `{exit}`. `data` is base64 of the UTF-16LE code units the command wrote (PERF-PRODUCTS-001 R46): exact for
 // every string, including an unpaired surrogate that a JSON string cannot carry. A frame holds at
 // most 1,048,576 code units and never splits a surrogate pair, so the client's console writers
 // produce the bytes a one-shot process would. A request is refused (malformed) unless it is valid
 // UTF-8 JSON with each member once and every argv, cwd and environment string valid UTF-16; such
-// a command line or environment runs one-shot. JSON is read with JsonDocument and written with
+// a command line or environment runs one-shot. A refusal is no answer: the host closes the
+// connection without an exit frame and the client reruns the command one-shot
+// (PERF-PRODUCTS-001 R30 as amended by R55). JSON is read with JsonDocument and written with
 // Utf8JsonWriter (no reflection serialization).
 namespace Buk.Compiler
 

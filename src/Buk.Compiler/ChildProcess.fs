@@ -1,9 +1,9 @@
 // What this file is:
 // ChildProcess, the host owner for running a tool and capturing both output pipes.
 // What it does:
-// Starts a configured process for one request, drains stdout and stderr concurrently, waits for
-// exit and returns the exit code, both captured texts and the child's processor time where the
-// platform still reports it after exit.
+// Starts a configured process for one request with an empty, closed standard input, drains
+// stdout and stderr concurrently, waits for exit (cancellably) and returns the exit code, both
+// captured texts and the child's processor time where the platform still reports it after exit.
 // Why and how:
 // Reading one redirected pipe to completion before the other deadlocks when the child
 // fills the unread pipe's buffer and blocks writing (a linker or Clang emitting many
@@ -17,7 +17,12 @@
 // request's instead, in the platform's order (Windows CreateProcess: the image directory, the
 // working directory, the system directories, then PATH, appending `.exe` to a name without an
 // extension; Linux .NET: the image directory, the working directory, then executable PATH
-// entries). A name found nowhere fails with the message Process.Start gives for it.
+// entries). A name found nowhere fails with the message Process.Start gives for it. A child never
+// reads the compiler's standard input: a compile host has none and a one-shot compiler's would
+// make a measured program's result depend on the route, so every child gets an empty one on both
+// routes. When the request is cancelled (a host client that disconnects) the wait ends, the
+// child's whole process tree is killed and OperationCanceledException leaves `run`, so a program
+// that never ends cannot hold a compile host (PERF-PRODUCTS-001 R55).
 namespace Buk.Compiler
 
 open System
@@ -102,10 +107,12 @@ module internal ChildProcess =
             $"An error occurred trying to start process '{fileName}' with working directory '{workingDirectory}'. {Win32Exception(code).Message}"
         )
 
-    /// Runs `start` for `request` with both standard streams redirected and returns after the
-    /// child exits and both pipes reach end of stream.
+    /// Runs `start` for `request` with an empty standard input and both output streams
+    /// redirected, and returns after the child exits and both pipes reach end of stream. A
+    /// cancelled request kills the child's process tree and raises OperationCanceledException.
     let run (request: BuildRequest) (start: ProcessStartInfo) =
         start.UseShellExecute <- false
+        start.RedirectStandardInput <- true
         start.RedirectStandardOutput <- true
         start.RedirectStandardError <- true
 
@@ -129,8 +136,23 @@ module internal ChildProcess =
             with :? System.InvalidOperationException ->
                 None
 
+        child.StandardInput.Close()
         let standardOutput = child.StandardOutput.ReadToEndAsync()
         let standardError = child.StandardError.ReadToEndAsync()
+
+        try
+            child.WaitForExitAsync(request.Cancellation).GetAwaiter().GetResult()
+        with :? OperationCanceledException ->
+            try
+                child.Kill true
+            with
+            | :? InvalidOperationException
+            | :? Win32Exception -> ()
+
+            child.WaitForExit()
+            reraise ()
+
+        // The asynchronous wait ends with the process; this one also waits for its output.
         child.WaitForExit()
 
         { ExitCode = child.ExitCode

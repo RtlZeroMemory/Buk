@@ -13,14 +13,17 @@
 // console or temporary path (plan section 4.5): every such value is a request input and is
 // passed explicitly (CompilationWork.Request, CompilerSession.Request, entry parameters). The
 // environment is an immutable snapshot whose names compare as the platform compares them
-// (case-insensitively on Windows). The temporary directory follows the platform rule that
+// (case-insensitively on Windows); a process block that holds one name more than once under that
+// comparer (`Path` and `PATH`) contributes, for each distinct name, the value the OS lookup
+// returns (the first entry in the block) under the ordinally first spelling, so the snapshot
+// never depends on enumeration order (PERF-PRODUCTS-001 R55). The temporary directory follows the platform rule that
 // Path.GetTempPath applies to its own process (Windows: TMP, TEMP, USERPROFILE, then the
 // Windows directory; Linux: TMPDIR, then /tmp/), applied to the request's environment and
 // directory, so the in-process value equals Path.GetTempPath. Argument paths are joined to
 // the request directory without normalization, so every later GetFullPath sees the path a
 // process running in that directory would; a Windows drive-relative path (`D:x`) depends on a
 // per-drive directory that no environment block carries and stays as written (the host refuses
-// such a request, ruling R27).
+// such a request, PERF-PRODUCTS-001 R27).
 namespace Buk.Compiler
 
 open System
@@ -88,15 +91,23 @@ module BuildRequest =
             (Ok())
         |> Result.map (fun () -> values.ToFrozenDictionary(environmentComparer) :> IReadOnlyDictionary<string, string>)
 
-    // The process block is unique under the platform comparer; were it not, the first name wins.
-    let private processEnvironment () =
-        let block = Environment.GetEnvironmentVariables()
+    /// The snapshot of a block with these names, `lookup` being the OS lookup (the first entry
+    /// of a name under the platform comparer): each distinct name once, spelled as its ordinally
+    /// first spelling, with the looked-up value; independent of the order of `names`.
+    let internal snapshotOf (names: string seq) (lookup: string -> string) =
         let values = Dictionary<string, string>(environmentComparer)
 
-        for key in block.Keys do
-            values.TryAdd(string key, string block[key]) |> ignore
+        for name in names |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right)) do
+            if not (values.ContainsKey name) then
+                match lookup name with
+                | null -> ()
+                | value -> values.Add(name, value)
 
         values.ToFrozenDictionary(environmentComparer) :> IReadOnlyDictionary<string, string>
+
+    // Hashtable enumeration order is randomized per process; the OS lookup is not.
+    let private processEnvironment () =
+        snapshotOf (Environment.GetEnvironmentVariables().Keys |> Seq.cast<string>) Environment.GetEnvironmentVariable
 
     /// A request run in this process with no command line of its own (in-process hosts).
     let ofProcess () =

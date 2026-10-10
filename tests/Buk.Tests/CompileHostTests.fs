@@ -94,6 +94,14 @@ module internal HostClient =
             else
                 None
 
+        /// Stops the host and returns what it wrote to its own standard error.
+        member _.StopAndReadError() =
+            if not process'.HasExited then
+                process'.Kill true
+                process'.WaitForExit()
+
+            error.Result
+
         interface IDisposable with
             member _.Dispose() =
                 if not process'.HasExited then
@@ -667,6 +675,61 @@ type CompileHostTests() =
         Assert.Equal(Some 0, prepared.Exit)
         Assert.Equal<string array>(libraries "one-shot", libraries "prepared")
 
+    // PERF-PRODUCTS-001 R55: a request whose client disconnects while its child runs (a measured
+    // program that never ends) kills the child's process tree, so the host is free for the next
+    // request within a bound.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a cancelled request ends its running child and frees the host``() =
+        let root = Helpers.testArtifactRoot "host-child-cancel"
+        let variables = HostClient.environment root
+        use host = HostClient.host root [] variables
+        let name = "hang" + Guid.NewGuid().ToString("N").Substring(0, 12)
+
+        let directory =
+            package
+                root
+                name
+                "module Main; export func Main(): i32 { let i = 0; var j = 0; while i < 1 { j = j + 1; if j > 1000 { j = 0; } } return i; }"
+
+        let running () =
+            let found = Process.GetProcessesByName name
+            let count = found.Length
+
+            for item in found do
+                item.Dispose()
+
+            count
+
+        do
+            use client = HostClient.connect host.Pipe
+
+            CompileHostProtocol.requestFrame
+                [ "measure"; "native"; "buk.toml"; "--out"; "sample.json" ]
+                directory
+                (variables |> Seq.map (fun entry -> entry.Key, entry.Value))
+            |> CompileHostProtocol.writeFrame client
+
+            let deadline = DateTime.UtcNow.AddMinutes 2.0
+
+            while running () = 0 && DateTime.UtcNow < deadline do
+                Threading.Thread.Sleep 50
+
+            Assert.True(running () > 0, "the measured program never started")
+
+        // The client is gone: the next request is answered and the program has ended.
+        let next =
+            HostClient.sendFrameWithin
+                (TimeSpan.FromSeconds 60.0)
+                host.Pipe
+                (CompileHostProtocol.requestFrame
+                    [ "--help" ]
+                    root
+                    (variables |> Seq.map (fun entry -> entry.Key, entry.Value)))
+
+        Assert.Equal(Some 0, next.Exit)
+        Assert.Equal(0, running ())
+        Assert.Equal(None, host.Exited TimeSpan.Zero)
+
     [<Fact; Trait("Category", "Native")>]
     member _.``the host exits after a request above its heap ceiling``() =
         let root = Helpers.testArtifactRoot "host-ceiling"
@@ -797,6 +860,9 @@ type CompileHostTests() =
         | Some(code, _, _) -> Assert.Equal(0, code)
         | None -> failwith "the host kept its memory after cache clean"
 
+    // PERF-PRODUCTS-001 R30 as amended by R55: a refusal is no answer. The host closes the
+    // connection without an exit frame (the client reruns the command one-shot) and writes the
+    // reason to its own standard error.
     [<Fact>]
     member _.``malformed, drive-relative and host requests are refused``() =
         let root = Helpers.testArtifactRoot "host-refusal"
@@ -804,9 +870,8 @@ type CompileHostTests() =
         use host = HostClient.host root [] variables
 
         let refused (outcome: HostClient.Outcome) =
-            Assert.Equal(Some 2, outcome.Exit)
-            Assert.StartsWith("bukc host: malformed request: ", outcome.Stderr)
-            Assert.EndsWith("\n", outcome.Stderr)
+            Assert.Equal(None, outcome.Exit)
+            Assert.Equal("", outcome.Stderr)
             Assert.Equal("", outcome.Stdout)
 
         refused (HostClient.sendFrame host.Pipe (Encoding.UTF8.GetBytes "{\"argv\":[]}"))
@@ -840,6 +905,9 @@ type CompileHostTests() =
 
         // The host still serves well-formed requests.
         Assert.Equal(Some 0, (HostClient.hosted host [ "--help" ] root variables).Exit)
+        let diagnostics = host.StopAndReadError()
+        Assert.Contains("bukc host: refused request: a compile host does not serve 'host'", diagnostics)
+        Assert.Contains("bukc host: refused request: ", diagnostics)
 
     [<Fact>]
     member _.``the pipe belongs to the current user and an existing pipe stops a second host``() =

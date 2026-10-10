@@ -9,12 +9,14 @@
 // Why and how:
 // Process-lifetime products (LibraryCompilationMemo.shared, toolchain leases, content-keyed
 // caches) survive between requests; everything else is a request input (BuildRequest), so a
-// request served here equals the one-shot command (decision HOST1, rulings R26-R30). The pipe is
+// request served here equals the one-shot command (decision HOST1, PERF-PRODUCTS-001 R26-R30). The pipe is
 // created CurrentUserOnly and, for its first instance, FirstPipeInstance, so a pre-existing pipe
 // of that name (another host or a squatter) makes startup fail with exit 2. A new listening
 // instance exists before a connected one is handed off, so the name never disappears while the
-// host runs. Requests whose argv holds a Windows drive-relative path (R27) or the `host` command
-// are refused with the malformed-request reply; the client runs such commands one-shot. A
+// host runs. A malformed request, or one whose argv holds a Windows drive-relative path (R27) or
+// the `host` command, is refused: the host writes the reason to its own standard error and ends
+// the connection without an exit frame, so the client runs the command one-shot and never
+// reports a refusal as its result (PERF-PRODUCTS-001 R30 as amended by R55). A
 // cancelled, failed or capacity-limited request leaves nothing behind (the memo retains only
 // successes). An unhandled exception closes its connection without an exit frame (the client
 // reruns the command one-shot, R22), drops the queued connections the same way, and rethrows.
@@ -91,9 +93,6 @@ module CompileHost =
         | :? IOException
         | :? ObjectDisposedException -> ()
 
-    let private malformed pipe (reason: string) =
-        reply pipe [ CompileHostProtocol.outputFrame "stderr" $"bukc host: malformed request: {reason}\n" ] 2
-
     // A well-formed request the host serves, or the reason it refuses it.
     let private refuse (request: HostRequest) =
         match request.Arguments |> List.tryFind BuildRequest.isDriveRelative with
@@ -138,6 +137,11 @@ module CompileHost =
                 Volatile.Write(&lastActivity.contents, Environment.TickCount64)
                 Interlocked.Decrement &outstanding.contents |> ignore
 
+            // A refused request: the reason goes to the host's own diagnostics; its connection
+            // closes without an exit frame, so the client reruns the command one-shot.
+            let refused (reason: string) =
+                lock host.Error (fun () -> host.Error.WriteLine $"bukc host: refused request: {reason}")
+
             let run (pending: Pending) =
                 if crash.Value.IsSome || pending.Cancellation.IsCancellationRequested then
                     close pending.Pipe
@@ -162,6 +166,13 @@ module CompileHost =
 
                         if pending.StopsHost || GC.GetTotalMemory false > options.HeapCeilingBytes then
                             stop.Cancel()
+                    // A command whose cancellation (its client left) surfaced as the exception
+                    // has nobody to answer and leaves nothing behind; the host keeps serving.
+                    | Error failure when
+                        pending.Cancellation.IsCancellationRequested
+                        && (failure.SourceException :? OperationCanceledException)
+                        ->
+                        close pending.Pipe
                     | Error failure ->
                         crash.Value <- Some failure
                         close pending.Pipe
@@ -188,12 +199,12 @@ module CompileHost =
                     match read.Result with
                     | Ok None -> false
                     | Error reason ->
-                        malformed pipe reason
+                        refused reason
                         false
                     | Ok(Some payload) ->
                         match CompileHostProtocol.decodeRequest payload |> Result.bind refuse with
                         | Error reason ->
-                            malformed pipe reason
+                            refused reason
                             false
                         | Ok request ->
                             let cancellation = new CancellationTokenSource()

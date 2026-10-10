@@ -219,6 +219,37 @@ type RequestInputTests() =
 
         Assert.Equal(OperatingSystem.IsWindows(), variables.ContainsKey "PATH")
 
+    // PERF-PRODUCTS-001 R55: a process block may hold `Path` and `PATH`; the snapshot keeps, for
+    // each name distinct under the platform comparer, the value the OS lookup returns (the first
+    // entry in the block) under the ordinally first spelling, whatever order the names come in.
+    [<Fact>]
+    member _.``the process snapshot follows the OS lookup whatever the enumeration order``() =
+        let block = [ "Path", "first"; "PATH", "second"; "Other", "x" ]
+
+        let lookup (name: string) =
+            block
+            |> List.tryFind (fun (candidate, _) -> BuildRequest.environmentComparer.Equals(candidate, name))
+            |> Option.map snd
+            |> Option.toObj
+
+        let snapshot names =
+            BuildRequest.snapshotOf names lookup
+            |> Seq.map (fun entry -> entry.Key, entry.Value)
+            |> Seq.sort
+            |> List.ofSeq
+
+        let expected =
+            if OperatingSystem.IsWindows() then
+                [ "Other", "x"; "PATH", "first" ]
+            else
+                [ "Other", "x"; "PATH", "second"; "Path", "first" ]
+
+        for names in
+            [ [ "Path"; "PATH"; "Other" ]
+              [ "PATH"; "Path"; "Other" ]
+              [ "Other"; "PATH"; "Path" ] ] do
+            Assert.Equal<(string * string) list>(expected, snapshot names)
+
     [<Fact>]
     member _.``path arguments join the request directory without normalization``() =
         if OperatingSystem.IsWindows() then
@@ -386,6 +417,24 @@ type RequestInputTests() =
         for name in [ "USERNAME"; "USER"; "HOME"; "USERPROFILE"; "TEMP"; "TMP" ] do
             if not (List.exists (fun (variable, _) -> variable = name) variables) then
                 Assert.DoesNotContain(name, names)
+
+    // PERF-PRODUCTS-001 R55: a child reads an empty, closed standard input on every route, never
+    // the compiler's own.
+    [<Fact>]
+    member _.``a child process reads an empty standard input``() =
+        let directory = Helpers.testArtifactRoot "request-stdin"
+
+        let start =
+            if OperatingSystem.IsWindows() then
+                ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sort.exe"))
+            else
+                ProcessStartInfo("/bin/cat")
+
+        let captured =
+            ChildProcess.run (request directory [ "PATH", Environment.GetEnvironmentVariable "PATH" ]) start
+
+        Assert.Equal(0, captured.ExitCode)
+        Assert.Equal("", captured.StandardOutput.Trim())
 
     [<Fact>]
     member _.``a bare program name is searched in the request PATH``() =

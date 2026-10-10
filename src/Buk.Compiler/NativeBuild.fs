@@ -1144,25 +1144,42 @@ module internal NativeBuild =
                         observedRawLlvmChars <- raw.Length
                         observedLlvmChars <- optimized.Length
 
-                    if not ordinary then
+                    // A cancelled request ends the measured program (ChildProcess.run kills its
+                    // tree) and fails as cancelled.
+                    let executed =
+                        if ordinary then
+                            Ok()
+                        else
+                            let start =
+                                ProcessStartInfo(
+                                    artifact.ExecutablePath,
+                                    WorkingDirectory =
+                                        Path.GetDirectoryName(Path.GetFullPath(manifestPath, request.WorkingDirectory))
+                                )
 
-                        let start =
-                            ProcessStartInfo(
-                                artifact.ExecutablePath,
-                                WorkingDirectory =
-                                    Path.GetDirectoryName(Path.GetFullPath(manifestPath, request.WorkingDirectory))
-                            )
+                            let runtimeWall = Stopwatch.StartNew()
 
-                        let runtimeWall = Stopwatch.StartNew()
-                        let child = ChildProcess.run request start
-                        runtimeWall.Stop()
-                        observedExitCode <- Some child.ExitCode
-                        observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
-                        observedRuntimeProcessCpuMilliseconds <- child.ProcessorTime |> Option.map _.TotalMilliseconds
-                        correctnessIdentity <- $"exit:{child.ExitCode}"
+                            try
+                                let child = ChildProcess.run request start
+                                runtimeWall.Stop()
+                                observedExitCode <- Some child.ExitCode
+                                observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
 
-                    write "ok" "" artifact.CodegenIdentity (Some queries)
-                    Ok artifact.ExecutablePath)
+                                observedRuntimeProcessCpuMilliseconds <-
+                                    child.ProcessorTime |> Option.map _.TotalMilliseconds
+
+                                correctnessIdentity <- $"exit:{child.ExitCode}"
+                                Ok()
+                            with :? OperationCanceledException ->
+                                Error CompilationCancelled
+
+                    match executed with
+                    | Ok() ->
+                        write "ok" "" artifact.CodegenIdentity (Some queries)
+                        Ok artifact.ExecutablePath
+                    | Error failure ->
+                        write "error" (compilerFailureText failure) artifact.CodegenIdentity (Some queries)
+                        Error failure)
             | Error failure ->
                 write "error" (compilerFailureText failure) "" None
                 Error failure
