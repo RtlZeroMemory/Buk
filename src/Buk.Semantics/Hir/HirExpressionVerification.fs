@@ -3953,8 +3953,9 @@ module internal HirExpressionVerification =
         let verifyStatements =
             verifyStatementsWithFacts ({ context with LoopDepth = loopDepth }, usedUnsafeCalls, verifyingBody)
 
-        let rec containsLocal (expression: HirExpression) =
-            let any values = values |> List.exists containsLocal
+        let rec containsLocalIn (locals: Map<LocalId, TypeId * bool>) (expression: HirExpression) =
+            let any values =
+                values |> List.exists (containsLocalIn locals)
 
             match expression.Kind with
             | HirLocal local -> Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId)
@@ -3970,23 +3971,24 @@ module internal HirExpressionVerification =
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _)
-            | HirIs(value, _, _, _, _) -> containsLocal value
-            | HirBinary(left, _, right) -> containsLocal left || containsLocal right
+            | HirIs(value, _, _, _, _) -> containsLocalIn locals value
+            | HirBinary(left, _, right) -> containsLocalIn locals left || containsLocalIn locals right
             | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> any
-            | HirProduct(_, fields) -> fields |> List.exists (snd >> containsLocal)
-            | HirFixedArray values -> values |> List.exists containsLocal
-            | HirFixedArrayRepeat(value, _) -> containsLocal value
+            | HirProduct(_, fields) -> fields |> List.exists (snd >> containsLocalIn locals)
+            | HirFixedArray values -> values |> List.exists (containsLocalIn locals)
+            | HirFixedArrayRepeat(value, _) -> containsLocalIn locals value
             | HirMatch(subject, _, arms, _) ->
-                containsLocal subject
+                containsLocalIn locals subject
                 || (arms
                     |> List.exists (fun arm ->
-                        (arm.Condition |> Option.exists containsLocal) || containsLocal arm.Value))
+                        (arm.Condition |> Option.exists (containsLocalIn locals))
+                        || containsLocalIn locals arm.Value))
             | HirFail(_, value, _, _)
             | HirTryResult(value, _, _, _, _, _, _, _)
-            | HirAttempt(value, _, _, _, _) -> containsLocal value
-            | HirCatch(value, _, handler, _) -> containsLocal value || containsLocal handler
-            | HirAwait(_, value) -> containsLocal value
-            | HirBlockValue(_, tail) -> containsLocal tail
+            | HirAttempt(value, _, _, _, _) -> containsLocalIn locals value
+            | HirCatch(value, _, handler, _) -> containsLocalIn locals value || containsLocalIn locals handler
+            | HirAwait(_, value) -> containsLocalIn locals value
+            | HirBlockValue(_, tail) -> containsLocalIn locals tail
             | _ -> false
 
         let rec fieldRoot (expression: HirExpression) =
@@ -4078,226 +4080,226 @@ module internal HirExpressionVerification =
                 |> Option.exists (fun definition -> definition.Sealed && not definition.ModuleOwned)
             | _ -> false
 
-        match statements with
-        | [] -> Ok locals
-        | statement :: rest ->
-            let next =
-                match statement with
-                | HirLocalDeclaration(_, _, { Kind = HirLocal _; Type = type' }, origin) when
-                    validOrigin origin && isBox type'
-                    ->
-                    Error "HIR043 Box owner requires fresh provenance"
-                | HirLocalDeclaration(_, _, value, origin) when validOrigin origin && isMustDrop value.Type ->
-                    Error "HIR044 MustDrop owner requires use provenance"
-                | HirLocalDeclaration(local, false, ({ Kind = HirScratchAllocator(owner, _) } as value), origin) when
-                    validOrigin origin && local = owner && not (Map.containsKey local locals)
-                    ->
-                    verifyExpression locals value
-                    |> Result.map (fun () -> Map.add local (value.Type, false) locals)
-                | HirLocalDeclaration(local, mutable', value, origin) when
-                    validOrigin origin
-                    && value.Type <> builtins.Allocator
-                    && not (Map.containsKey local locals)
-                    ->
-                    verifyExpression locals value
-                    |> Result.map (fun () -> Map.add local (value.Type, mutable') locals)
-                // A MustDrop place is assigned only when the value retires it, or when it is a lent
-                // Change parameter the body restores after moving it out (GC4, A41); the ownership
-                // pass requires the parameter to be moved out at that point.
-                | HirAssignment(local, value, origin) when
-                    validOrigin origin
-                    && isMustDrop value.Type
-                    && (retiresLocal local value
-                        || (verifyingBody
-                            |> Option.exists (fun body ->
-                                body.Parameters
-                                |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Change))))
-                    && (Map.tryFind local locals
-                        |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
-                    ->
-                    verifyExpression locals value |> Result.map (fun () -> locals)
-                | HirAssignment(_, value, origin) when validOrigin origin && isMustDrop value.Type ->
-                    Error "HIR044 MustDrop owner cannot be assigned"
-                | HirAssignment(local, value, origin) when
-                    validOrigin origin
-                    && value.Type <> builtins.Allocator
-                    && (Map.tryFind local locals
-                        |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
-                    ->
-                    verifyExpression locals value |> Result.map (fun () -> locals)
-                | HirFieldAssignment(({ Kind = HirBinary(_, HirFixedArrayIndex, _) } as target), value, origin) when
-                    validOrigin origin
-                    && value.Type <> builtins.Allocator
-                    && canImplicitlyRetire value.Type
-                    && (Map.tryFind target.Type typeDefinitions
-                        |> Option.exists (fun definition -> definition.Kind = HirMutView value.Type))
-                    ->
-                    verifyExpression locals target
-                    |> Result.bind (fun () -> verifyExpression locals value)
-                    |> Result.map (fun () -> locals)
-                | HirFieldAssignment(target, value, origin) when
-                    validOrigin origin
-                    && (match target.Kind with
-                        | HirField _ -> true
-                        | _ -> false)
-                    && not (externalOpaqueField target)
-                    && not (externalSealedField target)
-                    && fieldStorageType target = Some value.Type
-                    && value.Type <> builtins.Allocator
-                    && (canImplicitlyRetire value.Type || emptyCaseUpdateType value.Type)
-                    && (let rec writesThroughMutView (expression: HirExpression) =
-                            match expression.Kind with
-                            | HirField(receiver, _) ->
-                                match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
-                                | Some(HirMutView _) -> true
-                                | Some(HirView _) -> false
-                                | _ -> writesThroughMutView receiver
-                            | _ -> false
+        // One statement in the current scope: the scope after it.
+        let verifyStatement (locals: Map<LocalId, TypeId * bool>) statement =
+            let containsLocal = containsLocalIn locals
 
-                        let rec crossesSharedView (expression: HirExpression) =
-                            match expression.Kind with
-                            | HirField(receiver, _) ->
-                                match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
-                                | Some(HirView _) -> true
-                                | _ -> crossesSharedView receiver
-                            | _ -> false
+            match statement with
+            | HirLocalDeclaration(_, _, { Kind = HirLocal _; Type = type' }, origin) when
+                validOrigin origin && isBox type'
+                ->
+                Error "HIR043 Box owner requires fresh provenance"
+            | HirLocalDeclaration(_, _, value, origin) when validOrigin origin && isMustDrop value.Type ->
+                Error "HIR044 MustDrop owner requires use provenance"
+            | HirLocalDeclaration(local, false, ({ Kind = HirScratchAllocator(owner, _) } as value), origin) when
+                validOrigin origin && local = owner && not (Map.containsKey local locals)
+                ->
+                verifyExpression locals value
+                |> Result.map (fun () -> Map.add local (value.Type, false) locals)
+            | HirLocalDeclaration(local, mutable', value, origin) when
+                validOrigin origin
+                && value.Type <> builtins.Allocator
+                && not (Map.containsKey local locals)
+                ->
+                verifyExpression locals value
+                |> Result.map (fun () -> Map.add local (value.Type, mutable') locals)
+            // A MustDrop place is assigned only when the value retires it, or when it is a lent
+            // Change parameter the body restores after moving it out (GC4, A41); the ownership
+            // pass requires the parameter to be moved out at that point.
+            | HirAssignment(local, value, origin) when
+                validOrigin origin
+                && isMustDrop value.Type
+                && (retiresLocal local value
+                    || (verifyingBody
+                        |> Option.exists (fun body ->
+                            body.Parameters
+                            |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Change))))
+                && (Map.tryFind local locals
+                    |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
+                ->
+                verifyExpression locals value |> Result.map (fun () -> locals)
+            | HirAssignment(_, value, origin) when validOrigin origin && isMustDrop value.Type ->
+                Error "HIR044 MustDrop owner cannot be assigned"
+            | HirAssignment(local, value, origin) when
+                validOrigin origin
+                && value.Type <> builtins.Allocator
+                && (Map.tryFind local locals
+                    |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
+                ->
+                verifyExpression locals value |> Result.map (fun () -> locals)
+            | HirFieldAssignment(({ Kind = HirBinary(_, HirFixedArrayIndex, _) } as target), value, origin) when
+                validOrigin origin
+                && value.Type <> builtins.Allocator
+                && canImplicitlyRetire value.Type
+                && (Map.tryFind target.Type typeDefinitions
+                    |> Option.exists (fun definition -> definition.Kind = HirMutView value.Type))
+                ->
+                verifyExpression locals target
+                |> Result.bind (fun () -> verifyExpression locals value)
+                |> Result.map (fun () -> locals)
+            | HirFieldAssignment(target, value, origin) when
+                validOrigin origin
+                && (match target.Kind with
+                    | HirField _ -> true
+                    | _ -> false)
+                && not (externalOpaqueField target)
+                && not (externalSealedField target)
+                && fieldStorageType target = Some value.Type
+                && value.Type <> builtins.Allocator
+                && (canImplicitlyRetire value.Type || emptyCaseUpdateType value.Type)
+                && (let rec writesThroughMutView (expression: HirExpression) =
+                        match expression.Kind with
+                        | HirField(receiver, _) ->
+                            match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
+                            | Some(HirMutView _) -> true
+                            | Some(HirView _) -> false
+                            | _ -> writesThroughMutView receiver
+                        | _ -> false
 
-                        not (crossesSharedView target)
-                        && (writesThroughMutView target
-                            || (fieldRoot target
-                                |> Option.bind (fun local -> Map.tryFind local locals)
-                                |> Option.exists snd)))
-                    ->
-                    verifyExpression locals target
-                    |> Result.bind (fun () -> verifyExpression locals value)
-                    |> Result.map (fun () -> locals)
-                | HirExpressionStatement(value, origin) when validOrigin origin && expressionStops value ->
-                    verifyExpression locals value |> Result.map (fun () -> locals)
-                | HirExpressionStatement(value, origin) when
-                    validOrigin origin
-                    && (Map.tryFind value.Type typeDefinitions
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | HirBox _
-                            | HirList _
-                            | HirOwnedArray _
-                            | HirSmallList _ -> true
-                            | _ -> false))
-                    ->
-                    Error "HIR042 owned Box value cannot be discarded"
-                | HirExpressionStatement(value, origin) when validOrigin origin && isMustDrop value.Type ->
-                    Error "HIR044 MustDrop owner cannot be discarded"
-                | HirExpressionStatement(value, origin) when validOrigin origin ->
-                    verifyExpression locals value |> Result.map (fun () -> locals)
-                | HirReturn(local, value, origin) when
-                    validOrigin origin
-                    && value.Type = resultType
-                    && not (Map.containsKey local locals)
-                    ->
-                    verifyExpression locals value |> Result.map (fun () -> locals)
-                | HirIf(condition, whenTrue, whenFalse, origin) when
-                    validOrigin origin && condition.Type = builtins.Bool
-                    ->
-                    verifyCondition locals condition
-                    |> Result.bind (fun conditionLocals ->
-                        let negativePatternLocals =
-                            negatedPatternLocalsInExpression condition |> List.distinct
+                    let rec crossesSharedView (expression: HirExpression) =
+                        match expression.Kind with
+                        | HirField(receiver, _) ->
+                            match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
+                            | Some(HirView _) -> true
+                            | _ -> crossesSharedView receiver
+                        | _ -> false
 
-                        let directNegated =
-                            match condition.Kind with
-                            | HirIs(_, _, _, _, true) -> not negativePatternLocals.IsEmpty
-                            | _ -> false
+                    not (crossesSharedView target)
+                    && (writesThroughMutView target
+                        || (fieldRoot target
+                            |> Option.bind (fun local -> Map.tryFind local locals)
+                            |> Option.exists snd)))
+                ->
+                verifyExpression locals target
+                |> Result.bind (fun () -> verifyExpression locals value)
+                |> Result.map (fun () -> locals)
+            | HirExpressionStatement(value, origin) when validOrigin origin && expressionStops value ->
+                verifyExpression locals value |> Result.map (fun () -> locals)
+            | HirExpressionStatement(value, origin) when
+                validOrigin origin
+                && (Map.tryFind value.Type typeDefinitions
+                    |> Option.exists (fun definition ->
+                        match definition.Kind with
+                        | HirBox _
+                        | HirList _
+                        | HirOwnedArray _
+                        | HirSmallList _ -> true
+                        | _ -> false))
+                ->
+                Error "HIR042 owned Box value cannot be discarded"
+            | HirExpressionStatement(value, origin) when validOrigin origin && isMustDrop value.Type ->
+                Error "HIR044 MustDrop owner cannot be discarded"
+            | HirExpressionStatement(value, origin) when validOrigin origin ->
+                verifyExpression locals value |> Result.map (fun () -> locals)
+            | HirReturn(local, value, origin) when
+                validOrigin origin
+                && value.Type = resultType
+                && not (Map.containsKey local locals)
+                ->
+                verifyExpression locals value |> Result.map (fun () -> locals)
+            | HirIf(condition, whenTrue, whenFalse, origin) when validOrigin origin && condition.Type = builtins.Bool ->
+                verifyCondition locals condition
+                |> Result.bind (fun conditionLocals ->
+                    let negativePatternLocals =
+                        negatedPatternLocalsInExpression condition |> List.distinct
 
-                        if
-                            not negativePatternLocals.IsEmpty
-                            && (not directNegated || not whenFalse.IsEmpty)
-                        then
-                            Error "HIR019 negated is bindings require a standalone if without else"
-                        else
-                            let trueLocals = if directNegated then locals else conditionLocals
+                    let directNegated =
+                        match condition.Kind with
+                        | HirIs(_, _, _, _, true) -> not negativePatternLocals.IsEmpty
+                        | _ -> false
 
-                            verifyStatements resultType failureType trueLocals loopDepth whenTrue
-                            |> Result.bind (fun _ ->
-                                verifyStatements resultType failureType locals loopDepth whenFalse)
-                            |> Result.map (fun _ ->
-                                if directNegated && sequenceDiverges whenTrue then
-                                    conditionLocals
-                                else
-                                    locals))
-                | HirWhile(condition, body, origin) when validOrigin origin && condition.Type = builtins.Bool ->
-                    verifyCondition locals condition
-                    |> Result.bind (fun bodyLocals ->
-                        if not (negatedPatternLocalsInExpression condition |> List.distinct).IsEmpty then
-                            Error "HIR019 negated is bindings require a standalone if without else"
-                        else
-                            verifyStatements resultType failureType bodyLocals (loopDepth + 1) body
-                            |> Result.map (fun _ -> locals))
-                | HirLoop(body, origin) when validOrigin origin ->
-                    verifyStatements resultType failureType locals (loopDepth + 1) body
-                    |> Result.map (fun _ -> locals)
-                | HirAwaitFor(body, origin) when validOrigin origin ->
-                    verifyStatements resultType failureType locals loopDepth body
-                    |> Result.map (fun _ -> locals)
-                | HirBreak origin when validOrigin origin && loopDepth > 0 -> Ok locals
-                | HirContinue origin when validOrigin origin && loopDepth > 0 -> Ok locals
-                | HirDefer(_, target, captures, origin) when
-                    validOrigin origin
-                    && (effectiveBody target
-                        |> Option.exists (fun deferred ->
-                            not deferred.IsCleanup
-                            && deferred.ResultType = builtins.Unit
-                            && deferred.FailureType.IsNone
-                            && cleanupActionSafeWithFacts context target
-                            && deferred.Parameters.Length = captures.Length
-                            && List.forall2
-                                (fun parameter (_, mode, typeId, _) ->
-                                    parameter.Mode = mode && parameter.Type = typeId)
-                                deferred.Parameters
-                                captures))
-                    && (captures
-                        |> List.forall (fun (local, _, typeId, _) ->
-                            Map.tryFind local locals |> Option.exists (fun (actual, _) -> actual = typeId)))
-                    && (captures |> List.map (fun (local, _, _, _) -> local) |> Set.ofList |> Set.count) = captures.Length
-                    && (captures
-                        |> List.forall (fun (local, mode, _, cleanup) ->
-                            (mode <> Change || (Map.tryFind local locals |> Option.exists snd))
-                            && (mode = Take || cleanup.IsNone)))
-                    ->
-                    Ok locals
-                | HirUse(_, local, target, value, origin) when
-                    validOrigin origin
-                    && not (Map.containsKey local locals)
-                    && (not (containsLocal value) || freshUseInitializer isCopy containsLocal value)
-                    && (match target with
-                        | StaticCleanupTarget target ->
-                            isMustDrop value.Type
-                            && ((effectiveBody target
-                                 |> Option.exists (fun cleanup ->
-                                     cleanup.IsCleanup
-                                     && cleanup.OwnerTypeId = Some value.Type
-                                     && cleanup.Parameters.Length = 1
-                                     && cleanup.Parameters.Head.Mode = Take
-                                     && cleanup.Parameters.Head.Type = value.Type
-                                     && cleanup.ResultType = builtins.Unit
-                                     && cleanup.FailureType.IsNone))
-                                || importedCleanup value.Type target)
-                        | CallableEnvironmentCleanupTarget typeId ->
-                            typeId = value.Type
-                            && (Map.tryFind typeId typeDefinitions
-                                |> Option.exists (fun definition ->
-                                    match definition.Kind with
-                                    | HirCallable contract -> contract.Invocation = Take
-                                    | _ -> false)))
-                    ->
-                    verifyExpression locals value
-                    |> Result.map (fun () -> Map.add local (value.Type, true) locals)
-                | HirBlock(body, origin) when validOrigin origin ->
-                    verifyStatements resultType failureType locals loopDepth body
-                    |> Result.map (fun _ -> locals)
-                | _ -> Error "HIR004 malformed statement"
+                    if
+                        not negativePatternLocals.IsEmpty
+                        && (not directNegated || not whenFalse.IsEmpty)
+                    then
+                        Error "HIR019 negated is bindings require a standalone if without else"
+                    else
+                        let trueLocals = if directNegated then locals else conditionLocals
 
-            next
-            |> Result.bind (fun nextLocals -> verifyStatements resultType failureType nextLocals loopDepth rest)
+                        verifyStatements resultType failureType trueLocals loopDepth whenTrue
+                        |> Result.bind (fun _ -> verifyStatements resultType failureType locals loopDepth whenFalse)
+                        |> Result.map (fun _ ->
+                            if directNegated && sequenceDiverges whenTrue then
+                                conditionLocals
+                            else
+                                locals))
+            | HirWhile(condition, body, origin) when validOrigin origin && condition.Type = builtins.Bool ->
+                verifyCondition locals condition
+                |> Result.bind (fun bodyLocals ->
+                    if not (negatedPatternLocalsInExpression condition |> List.distinct).IsEmpty then
+                        Error "HIR019 negated is bindings require a standalone if without else"
+                    else
+                        verifyStatements resultType failureType bodyLocals (loopDepth + 1) body
+                        |> Result.map (fun _ -> locals))
+            | HirLoop(body, origin) when validOrigin origin ->
+                verifyStatements resultType failureType locals (loopDepth + 1) body
+                |> Result.map (fun _ -> locals)
+            | HirAwaitFor(body, origin) when validOrigin origin ->
+                verifyStatements resultType failureType locals loopDepth body
+                |> Result.map (fun _ -> locals)
+            | HirBreak origin when validOrigin origin && loopDepth > 0 -> Ok locals
+            | HirContinue origin when validOrigin origin && loopDepth > 0 -> Ok locals
+            | HirDefer(_, target, captures, origin) when
+                validOrigin origin
+                && (effectiveBody target
+                    |> Option.exists (fun deferred ->
+                        not deferred.IsCleanup
+                        && deferred.ResultType = builtins.Unit
+                        && deferred.FailureType.IsNone
+                        && cleanupActionSafeWithFacts context target
+                        && deferred.Parameters.Length = captures.Length
+                        && List.forall2
+                            (fun parameter (_, mode, typeId, _) -> parameter.Mode = mode && parameter.Type = typeId)
+                            deferred.Parameters
+                            captures))
+                && (captures
+                    |> List.forall (fun (local, _, typeId, _) ->
+                        Map.tryFind local locals |> Option.exists (fun (actual, _) -> actual = typeId)))
+                && (captures |> List.map (fun (local, _, _, _) -> local) |> Set.ofList |> Set.count) = captures.Length
+                && (captures
+                    |> List.forall (fun (local, mode, _, cleanup) ->
+                        (mode <> Change || (Map.tryFind local locals |> Option.exists snd))
+                        && (mode = Take || cleanup.IsNone)))
+                ->
+                Ok locals
+            | HirUse(_, local, target, value, origin) when
+                validOrigin origin
+                && not (Map.containsKey local locals)
+                && (not (containsLocal value) || freshUseInitializer isCopy containsLocal value)
+                && (match target with
+                    | StaticCleanupTarget target ->
+                        isMustDrop value.Type
+                        && ((effectiveBody target
+                             |> Option.exists (fun cleanup ->
+                                 cleanup.IsCleanup
+                                 && cleanup.OwnerTypeId = Some value.Type
+                                 && cleanup.Parameters.Length = 1
+                                 && cleanup.Parameters.Head.Mode = Take
+                                 && cleanup.Parameters.Head.Type = value.Type
+                                 && cleanup.ResultType = builtins.Unit
+                                 && cleanup.FailureType.IsNone))
+                            || importedCleanup value.Type target)
+                    | CallableEnvironmentCleanupTarget typeId ->
+                        typeId = value.Type
+                        && (Map.tryFind typeId typeDefinitions
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | HirCallable contract -> contract.Invocation = Take
+                                | _ -> false)))
+                ->
+                verifyExpression locals value
+                |> Result.map (fun () -> Map.add local (value.Type, true) locals)
+            | HirBlock(body, origin) when validOrigin origin ->
+                verifyStatements resultType failureType locals loopDepth body
+                |> Result.map (fun _ -> locals)
+            | _ -> Error "HIR004 malformed statement"
+
+        // One fold with the scope as its state (T1.10: constant stack per statement); the
+        // first error is kept for the remaining statements.
+        statements
+        |> List.fold
+            (fun outcome statement -> outcome |> Result.bind (fun locals -> verifyStatement locals statement))
+            (Ok locals)
 
 
     let rec verifyFailureExpressionWithFacts

@@ -12,8 +12,87 @@ open Buk.Mir
 open Buk.Semantics
 open Xunit
 
+// Long straight-line bodies (PERF-REDUNDANT-001 T1.10): the statement-sequence
+// walks of HIR verification and MIR lowering loop over the sequence, so their
+// stack depth does not grow with the statement count. The checks run on a thread
+// of bukc's command stack, where the recursive walks overflowed.
+module private StatementSequences =
+    /// `count` `let` statements and a return of 42: "independent" initializes each local
+    /// with a literal, "chained" each from the one before it.
+    let source (shape: string) (count: int) =
+        let initializer index =
+            match shape with
+            | "chained" when index > 0 -> $"v{index - 1} + 1"
+            | "chained" -> "1"
+            | _ -> $"{index % 100}"
+
+        let last =
+            match shape with
+            | "chained" -> count
+            | _ -> (count - 1) % 100
+
+        let statements =
+            [ 0 .. count - 1 ]
+            |> List.map (fun index -> $"let v{index}: i32 = {initializer index};")
+            |> String.concat " "
+
+        $"module Main; export func Main(): i32 {{ {statements} return v{count - 1} - {last} + 42; }}"
+
+    let private onThread (stackBytes: int) (work: unit -> 'T) : 'T =
+        let result = ref None
+
+        let thread =
+            System.Threading.Thread(
+                (fun () ->
+                    result.Value <-
+                        Some(
+                            try
+                                Ok(work ())
+                            with error ->
+                                Error error
+                        )),
+                stackBytes
+            )
+
+        thread.Start()
+        thread.Join()
+
+        match result.Value with
+        | Some(Ok value) -> value
+        | Some(Error error) ->
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw()
+            failwith "unreachable"
+        | None -> failwith "the statement-sequence thread ended without a result"
+
+    /// Runs `work` with exactly the stack of a bukc command.
+    let onCommandStack work =
+        onThread Buk.Compiler.Program.CommandStackBytes work
+
+    /// Runs `work` with a stack no statement sequence of these tests can exhaust, so a
+    /// test isolates the phase it runs on the command stack.
+    let onLargeStack work = onThread (256 * 1024 * 1024) work
+
 [<Trait("Slice", "mir")>]
 type HirVerifierTests() =
+
+    [<Theory; InlineData("independent", 4000); InlineData("chained", 900); Trait("Category", "HIR")>]
+    member _.``HIR verification of a long statement sequence runs on the command stack``(shape: string, count: int) =
+        // The base compiler overflowed the command stack in the cleanup and ownership
+        // sequence walks of HIR verification at 2,000 such statements.
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            StatementSequences.onLargeStack (fun () ->
+                Helpers.parse (StatementSequences.source shape count)
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Helpers.lowerHir)
+
+        match StatementSequences.onCommandStack (fun () -> Hir.verify builtins hir) with
+        | Ok _ -> ()
+        | Error problem -> failwith $"a long valid statement sequence was rejected: {problem}"
 
     [<Theory;
       InlineData("high-bits");
