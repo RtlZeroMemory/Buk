@@ -32,11 +32,37 @@ interleaved, N >= 5, medians and ranges. mirWork is exact.
 | T2.5-linux | Platform-neutral; Linux keeps relinking (R17) | done (Windows) / integration-only(Linux lane, R9) | `LinkPlan.closed` false for clang plans; counter `link-store-open-plan` | Carried follow-up (R17): lease the clang driver's implicit inputs or link with an explicit closed plan |
 | T2.5-acc | CLI bsum unchanged <= 0.60 s with T2.2 | measured-short | A/B parent R2R image vs `47810761` image, interleaved, N=5 (`.buk/perf/ab-t25/results.json`): unchanged 957 [827-996] -> 847 [716-951] ms (-11.5%); missing-output 918 -> 875; dependency-warm 3992 -> 3636 (receipt hit); link spans about 10 ms | Remaining (candidate compiler wall about 560 ms): `import-admission-miss` 161 ms and `library-store-admit` 62 ms (Std re-admission, OD4/CC1a: host T2.7), `library-cache-key` 38 ms (KEYS), about 290 ms process start/JIT/load (host) |
 | T2.6 | Size and LRU index, authenticated, updated at publish, read at eviction, rebuilt when missing or invalid | done | `679cd2e0`, `4ebe000f`: HMAC-chained append-only journal (add/touch/remove, running total and live count) under `index.lock`; hits append touch records (deleted: `SetLastAccessTimeUtc` touch, per-publish `evict` enumeration) | |
-| T2.6-inv | Policy and bounds unchanged | done | Whole entries, LRU by sequence, never the entry just published, exact cap | Timing change only: stale temporaries are removed by rebuild and compaction instead of every publication (test updated) |
+| T2.6-inv | Policy and bounds unchanged | done | Whole entries, LRU by sequence, never the entry just published, exact cap; generation 2: `package-v4` directory and the sweep reconcile entry files the journal does not know (F3) | Timing change only: stale temporaries and unindexed entries are handled by the sweep (at most hourly, or on journal growth, after a publish or hit) instead of every publication |
 | T2.6-churn | Key churn cause | done (no key fix) | Read-only listing: 107,200 entries, 2,147,479,353 B (at the 2 GiB cap), 98,120 executable entries (~20k/day); 372 entries of one size share one object, 17 in one minute: distinct test sources and compiler identities, published by test processes that spawn `bukc` without a private `BUK_CACHE_DIR` | Follow-up (test helpers, not LINK): private stores for spawned compilers |
 | T2.6-t1..t3 | Eviction with index; corrupted/truncated/foreign/missing index rebuilt; concurrent publishers | done | `ArtifactStoreIndexTests` 5/5 + compaction test (same TRX) | Also: publish/hit perform zero directory scans (counter) |
 | T2.6-acc | Median publish 10,000 vs 100 entries (20 runs) | done | `BUK_MEASURE=1`, filter `publish cost is independent`: 100 entries 2.718 ms [2.488-4.040], 10,000 entries 2.564 ms [2.405-3.053], ratio 0.943 | |
-| READY-ev | Evidence set and `check` | done | TRX `0ea7735c6afa43e18cfe0a23925cdf41` 303/303 (selection above); corpus shard `CorpusTests0` 295/295 (TRX `b668041de5444fa9b3c948956edbf2d6`); numeric policy strict mirWork 6,983,797 (unchanged; `.buk/perf/np-link.json`); `check` PASS at `4ebe000f` | |
+| READY-ev | Evidence set and `check` | done | TRX `0ea7735c6afa43e18cfe0a23925cdf41` 303/303 (selection above); corpus shard `CorpusTests0` 295/295 (TRX `b668041de5444fa9b3c948956edbf2d6`); numeric policy strict mirWork 6,983,797 (unchanged; `.buk/perf/np-link.json`); `check` PASS at `4ebe000f` | Generation 2 (review fixes): TRX `70221af79afa4de0be752bcca77edfbb` 310/310, mirWork 6,983,797, `check` at the fixes commit (see Review r1 findings) |
+
+## Review r1 findings (REV-LINK r1, `link-r1.md`; rulings R38-R40, R42)
+
+Generation 2 fixes on `fe564e37`. Evidence run (after the fixes): TRX
+`.buk/test-results/70221af79afa4de0be752bcca77edfbb` 310/310 passed
+(`LibraryArtifactCacheTests`, `LinkReceiptTests`, `ArtifactStoreIndexTests`,
+`LibraryCompilationMemoTests`, `ToolchainFileLeaseTests`,
+`NativeOutputParityTests`, `NativeAdmissionTests`, `ProjectionHostileTests`,
+`CompilerCliTests`); numeric policy strict mirWork 6,983,797 (unchanged,
+`.buk/perf/np-link-g2.json`). Fails-before-fix: with the three fixes disabled
+in one uncommitted build (LINK strip, output lock, unknown-entry accounting),
+TRX `.buk/test-results/57807cba0e9e4a118b4301a18529051f` failed 4/20: the `_LINK_` test (bytes
+differ from the variable-free link), the unindexed-entry test (entry not
+evicted), the rebuild test (unindexed foreign entry unaccounted) and the
+interleaving test (rebuild of the first inputs hit the receipt holding the
+second build's executable: `link-store-outputs-changed` 0, line 668; TRX `e82f1c4ecb06464d95d8969bd293294f`, 1/1 failed).
+
+| Finding | Disposition | Fix | Regression |
+| --- | --- | --- | --- |
+| F1 P1 `LINK`/`_LINK_` stale hit | done | `NativeBuild.linkerStart` removes `LINK` and `_LINK_` (case-insensitively) from the start environment on every route; the receipt key still hashes the environment passed (R16). Decision-log row LK1b. Docs (incremental-compilation, status, NativeBuild header) no longer claim "everything the linker reads": the key binds what the plan and leases bind and what the linker is told | `LinkReceiptTests` "LINK and _LINK_ never reach the linker, so a changed response file leaves the fresh-link bytes": `_LINK_=@extra.rsp`, `LINK=/version:2.0`; executable equals the variable-free link; rsp changed → reused, equal to a fresh link |
+| F2 P2 output race | done | `LibraryArtifactStore.tryHoldOutput`: `locks/<sha256 of the canonical output path>.lock` under the store, FileShare.None, held from the object writes (the linker reads those too) through the receipt check, link, payload copies and publication; a build that cannot obtain it in 2 min links without a receipt (`link-store-output-busy`) | `LinkReceiptTests` "a concurrent build of the same output waits for the receipt holder and never records its link": internal hook `NativeBuild.linkHook` starts the second build (other inputs, same output) between the first link and its publication; the second waits (`output-lock-contended`), the first inputs then relink (`link-store-outputs-changed` 1, exit 42, bytes equal a fresh link) |
+| F3 P2 unindexed entries break the cap | done | Store directory `package-v4`; index header carries the sweep time (`BUKIDX02`); one `sweep` (rebuild and compaction) enumerates once, removes stale temporaries and reconciles: known names keep journal recency, unknown entries enter least recent, missing ones drop; eviction follows | `ArtifactStoreIndexTests` "an entry the journal does not know is accounted and evicted by the next sweep or rebuild" (publish after an elapsed interval, hit after an elapsed interval, rebuild) |
+| F4 P3 temporaries/journal deferred to publish | done | `maintain` after every publish and hit: sweep when the journal exceeds 4·live+4096 records or the header's sweep time is ≥ 1 h old (or in the future); test clock via `LibraryArtifactStore.withClock` | Same test (hit path); compaction test now compacts on hits alone (no publication) |
+| F5 P3 touch resurrects a removed entry | done (no dedicated regression) | `lookup` appends `Touched` only if the entry file exists under the index lock (eviction runs under the same lock); `liveEntries` ignores a `Touched` for a non-live name | A deterministic regression needs a read/evict interleaving hook inside `lookup`; not added (R40 lists no test for F5) |
+| F6 P3 test gaps | done | | R16: `LinkReceiptTests` "a changed linker environment misses the receipt and relinks (ruling R16)" (bukc child env) and the unit row below; `LinkPlan.closed`: "only the msvc plan with nodefaultlib is a closed plan"; isolated current fields: "each current identity and the linker environment change the receipt key on their own" (synthetic plan, one leased identity changed at a time); cross-process: "concurrent bukc processes keep the shared store index exact" (3 processes, one store); matrix category wording `StoreIndex`; `cache clean` busy-lock behaviour documented in incremental-compilation.md |
+| R42 compile-scale | done | `tools/compile-scale.ps1` `Remove-ExecutableEntries` also cleans `package-v4` and removes `link-*.entry` (historical stores kept on purpose per the function's comment) | not run (measurement tool) |
 
 ## Design note (Phase A; implemented as described, except: eviction appends removal records and compaction is amortized; the T2.6 measurement is an opt-in `BUK_MEASURE=1` test)
 
@@ -124,9 +150,10 @@ interleaved, N >= 5, medians and ranges. mirWork is exact.
   when records exceed twice the live count plus a constant. Rebuild from one
   enumeration (recency from the files' access times, stale temporaries removed)
   only when the index is missing, foreign, malformed or fails authentication.
-  Stale-temporary cleanup moves from every publish to rebuild and compaction.
+  Stale-temporary cleanup moves from every publish to the sweep (generation 2,
+  ruling R40: hourly or on journal growth, after a publish or a hit).
 - Tests: new `tests/Buk.Tests/ArtifactStoreIndexTests.fs` (Slice native,
-  Category LibraryCache; affinity rule): eviction order with the index,
+  Category StoreIndex; affinity rule): eviction order with the index,
   corrupted/truncated/foreign index rebuilt, concurrent publishers (index total
   equals the entries' bytes, cap held), publish performs no enumeration (scan
   counter), the 100/10,000-entry publish medians (Q4). The existing LRU test

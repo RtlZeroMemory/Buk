@@ -9,11 +9,14 @@
 // BuildOptions.Inspect asks for both LLVM texts up front: the build's one emission renders them (on an
 // executable-store hit the captured inspection compile is that emission); without it no text is rendered.
 // Published objects, interfaces and runtime payloads are written only when their bytes change (length,
-// then SHA-256 of the existing file). A closed link plan (LinkPlan.closed) with an enabled store is
-// keyed by everything the linker reads or is told; when its completed-link receipt (decision XR1)
-// matches and the existing executable and payloads hash equal to it, verification, the linker and
-// the payload copies are skipped; any other build links and publishes the receipt. Admission,
-// authority brackets and the physical compile always precede the receipt check.
+// then SHA-256 of the existing file). The linker starts without LINK and _LINK_ (decision LK1b), so
+// its verified arguments are everything it is told. A closed link plan (LinkPlan.closed) with an
+// enabled store is keyed by every file the plan and its leases bind and everything the linker is
+// told; when its completed-link receipt (decision XR1) matches and the existing executable and
+// payloads hash equal to it, verification, the linker and the payload copies are skipped; any
+// other build links and publishes the receipt. One per-output store lock spans the object writes,
+// the receipt check, the link and the publication (ruling R39). Admission, authority brackets and
+// the physical compile always precede the receipt check.
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess.
 // Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
@@ -83,15 +86,33 @@ module internal NativeBuild =
     let private copyOutput (source: string) (destination: string) =
         copyHashedOutput source (fun () -> fileHash source) destination
 
-    // The one linker launch of a plan: its path and canonical arguments. The receipt key hashes
-    // this same start's environment, so it binds exactly what the linker receives.
-    let private linkerStart (plan: LinkPlan) =
+    // Variables the MSVC-compatible linker (lld-link, link.exe) prepends or appends to its
+    // command line, including `@response` files that no plan verification or lease observes.
+    let private linkerArgumentVariables = [ "LINK"; "_LINK_" ]
+
+    // The one linker launch of a plan: its path and canonical arguments, with the argument
+    // variables removed so the verified arguments (LNK006) are everything the linker is told
+    // (decision LK1b). The receipt key hashes this same start's environment (ruling R16).
+    let internal linkerStart (plan: LinkPlan) =
         let start = ProcessStartInfo(plan.LinkerPath)
 
         for argument in plan.Arguments do
             start.ArgumentList.Add argument
 
+        // The environment's key comparison follows the platform (case-insensitive on Windows).
+        for name in Seq.toArray start.Environment.Keys do
+            if
+                linkerArgumentVariables
+                |> List.exists (fun variable -> String.Equals(name, variable, StringComparison.OrdinalIgnoreCase))
+            then
+                start.Environment.Remove name |> ignore
+
         start
+
+    /// Test hook: called with an event and the executable path on the receipt route
+    /// ("output-lock-contended" when the per-output lock is found held, "linked" between a link
+    /// and its receipt publication), so a test can interleave two builds deterministically.
+    let mutable internal linkHook: string -> string -> unit = fun _ _ -> ()
 
     let private nativeKindName =
         function
@@ -102,12 +123,13 @@ module internal NativeBuild =
         | ObjectFile -> "object"
         | AppleFramework -> "framework"
 
-    /// The completed-link receipt key (decision XR1) of a closed plan: everything the linker
-    /// reads or is told. `identity` is the link scope's lease reader; the files the plan
+    /// The completed-link receipt key (decision XR1) of a closed plan: everything the plan and
+    /// the link scope's leases bind (every file a closed plan names) and everything the linker is
+    /// told (its arguments and start environment). `identity` is the link scope's lease reader; the files the plan
     /// recorded at load (linker, native inputs, payload sources) are bound both by their
     /// recorded and by their current leased identity, so a file changed since load (which
     /// verification would refuse) can never match a receipt published after a verified link.
-    let private linkReceiptKey
+    let internal linkReceiptKey
         (identity: string -> ContentHash)
         (executableKey: ContentHash)
         (plan: LinkPlan)
@@ -496,6 +518,29 @@ module internal NativeBuild =
                         let executablePath =
                             Path.Combine(outputRoot, stem + (if OperatingSystem.IsWindows() then ".exe" else ""))
 
+                        // Ruling R39: with a receipt store, one per-output lock spans the object
+                        // writes, the receipt check, the link, the payload copies and the receipt
+                        // publication, so a concurrent build of the same output can neither change
+                        // what this link reads nor what this receipt records. A build that cannot
+                        // obtain it links without a receipt (no lookup, no publication).
+                        let receiptStore =
+                            match LibraryCompilationMemo.linkStore libraries work, executableKey with
+                            | Some store, Some executableKey ->
+                                match
+                                    LibraryArtifactStore.tryHoldOutput store executablePath (fun () ->
+                                        linkHook "output-lock-contended" executablePath)
+                                with
+                                | Some held -> Some(store, executableKey, held)
+                                | None ->
+                                    work.Queries.Count "link-store-output-busy"
+                                    None
+                            | _ -> None
+
+                        use _outputLock =
+                            { new IDisposable with
+                                member _.Dispose() =
+                                    receiptStore |> Option.iter (fun (_, _, held) -> held.Dispose()) }
+
                         // Every linked object is hashed at most once: for its write-if-changed
                         // publication and, when a receipt applies, for the receipt key.
                         let objectHash = lazy (SHA256.HashData artifact.ObjectBytes)
@@ -607,8 +652,8 @@ module internal NativeBuild =
                                 // still hash equal replaces verification, linking and payload
                                 // copies; anything else links and then publishes its receipt.
                                 let receipt =
-                                    match LibraryCompilationMemo.linkStore libraries work, executableKey with
-                                    | Some store, Some executableKey when LinkPlan.closed plan ->
+                                    match receiptStore with
+                                    | Some(store, executableKey, _) when LinkPlan.closed plan ->
                                         let objects =
                                             linkedObjects |> List.map (fun (path, hash) -> path, hash.Value)
 
@@ -625,10 +670,10 @@ module internal NativeBuild =
                                             )
 
                                         Some(store, key)
-                                    | Some _, Some _ ->
+                                    | Some _ ->
                                         work.Queries.Count "link-store-open-plan"
                                         None
-                                    | _ -> None
+                                    | None -> None
 
                                 match receipt with
                                 | Some(store, key) when completedLink work store key outputRoot plan -> Ok()
@@ -637,6 +682,7 @@ module internal NativeBuild =
                                     |> Result.map (fun () ->
                                         receipt
                                         |> Option.iter (fun (store, key) ->
+                                            linkHook "linked" executablePath
                                             publishLinkReceipt work store key outputRoot plan)))
                             |> Result.map (fun () -> result ())
 

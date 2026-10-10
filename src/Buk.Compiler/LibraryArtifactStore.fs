@@ -8,7 +8,9 @@
 // Looks entries up with one bounded read into a private image, publishes them by atomic rename,
 // evicts whole entries least recently used first under a size cap, and cleans the store. An
 // authenticated append-only index (sizes, running total, recency) replaces directory enumeration:
-// a publish or hit appends one record under the store's lock file; eviction reads the index.
+// a publish or hit appends one record under the store's lock file; eviction reads the index. An
+// hourly (or journal-growth) sweep reconciles the index with the directory. Holds the per-output
+// locks under which NativeBuild checks, links and publishes a completed-link receipt.
 // Why and how:
 // Decision OD4. The entry's HMAC covers its schema, the key identifier, the complete library key
 // and every payload, so a flipped byte, a truncation, an interface or object taken from another
@@ -17,9 +19,11 @@
 // and clean never separate a receipt from its payloads. Writers build a private temporary file
 // in the store directory and rename it into place; readers never see a partial entry, and two
 // writers of one key both leave a complete entry. Orphaned temporary files of interrupted writers
-// are removed by later evictions, compactions or index rebuilds once they are stale. The index is
-// only accounting: it never makes an entry valid, and a damaged index is rebuilt from one
-// enumeration, so no index state can serve or retain a wrong entry. A hit is only a trust source: the
+// are removed by the next sweep once they are stale. The index is only accounting: it never makes
+// an entry valid, a damaged index is rebuilt from one enumeration and every sweep accounts entry
+// files the journal does not know, so no index state can serve or retain a wrong entry or escape
+// the size cap. The directory is versioned (package-v4) whenever this protocol changes, so a
+// compiler of another protocol never shares it (ruling R39). A hit is only a trust source: the
 // caller still admits library bundles through the ordinary route and checks current executable
 // consumer inputs before physical reuse (LibraryCompilationMemo, PackageCompilation, NativeBuild).
 // Store settings: BUK_CACHE_DIR (location), BUK_CACHE_MAX_BYTES (size cap;
@@ -70,12 +74,13 @@ module internal LibraryArtifactStore =
           Object: byte array
           Work: WorkCharge list }
 
-    /// An enabled store: its directory, key and size cap.
+    /// An enabled store: its directory, key, size cap and the clock its index sweeps read.
     type Store =
         private
             { Directory: string
               Key: LibraryCacheKey.CacheKey
-              MaxBytes: int64 }
+              MaxBytes: int64
+              Clock: unit -> DateTime }
 
     /// Whether this process may use the store, and why not.
     type Configuration =
@@ -424,7 +429,7 @@ module internal LibraryArtifactStore =
 
     // ---- Locations and configuration --------------------------------------------------------
 
-    let private storeDirectoryName = "package-v3"
+    let private storeDirectoryName = "package-v4"
 
     /// The store root: BUK_CACHE_DIR, else the platform's per-user cache directory.
     let root () =
@@ -472,7 +477,11 @@ module internal LibraryArtifactStore =
     let open' directory key maxBytes =
         { Directory = directory
           Key = key
-          MaxBytes = maxBytes }
+          MaxBytes = maxBytes
+          Clock = fun () -> DateTime.UtcNow }
+
+    /// The same store read through another UTC clock (tests: an elapsed sweep interval).
+    let withClock (clock: unit -> DateTime) store = { store with Clock = clock }
 
     /// The store this process may use, from BUK_CACHE_DIR, BUK_CACHE_MAX_BYTES and the key store.
     let configure () =
@@ -541,18 +550,22 @@ module internal LibraryArtifactStore =
         | :? UnauthorizedAccessException -> tryDelete file
 
     // The index is one append-only journal beside the entries, authenticated like them by the
-    // per-user cache key: a header (magic, key id, MAC) and fixed-size records, each MAC'd over
+    // per-user cache key: a header (magic, key id, sweep time, MAC) and fixed-size records, each MAC'd over
     // the previous record's MAC (the header's for the first) and its own body. A record adds,
     // touches (a hit: recency) or removes one entry and carries the store's running total bytes
     // and live entry count after it, so a publish reads only the last record and appends one.
     // Eviction reads the journal once and retires entries in least recent sequence order. Every
     // mutation runs under the store's lock file. A missing, foreign, malformed or unauthentic
-    // index is rebuilt from one enumeration (recency from the entries' access times).
+    // index is rebuilt from one enumeration (recency from the entries' access times); a sweep
+    // (journal growth, or an hour since the last one) reconciles a valid one with the listing.
     let private indexName = "index"
     let private lockName = "index.lock"
-    let private indexMagic = Encoding.ASCII.GetBytes "BUKIDX01"
-    let private indexPurpose = Encoding.UTF8.GetBytes "buk.package-cache-index.v1\n"
-    let private indexHeaderLength = indexMagic.Length + keyIdLength + macLength
+    let private indexMagic = Encoding.ASCII.GetBytes "BUKIDX02"
+    let private indexPurpose = Encoding.UTF8.GetBytes "buk.package-cache-index.v2\n"
+    // Magic, key id, the UTC ticks of the sweep that wrote the journal, MAC.
+    let private sweptLength = 8
+    let private indexHeaderBody = indexMagic.Length + keyIdLength + sweptLength
+    let private indexHeaderLength = indexHeaderBody + macLength
     let private recordBodyLength = 1 + 1 + 32 + 8 + 8 + 8 + 8
     let private recordLength = recordBodyLength + macLength
 
@@ -561,6 +574,10 @@ module internal LibraryArtifactStore =
     let private compactionSlack = 4096L
 
     let private lockWait = TimeSpan.FromSeconds 10.0
+
+    // A journal older than this is swept on the next publish or hit (ruling R40): stale
+    // temporaries are removed and the journal is reconciled with the directory listing.
+    let private sweepInterval = TimeSpan.FromHours 1.0
 
     type private Operation =
         | Added = 1uy
@@ -579,7 +596,8 @@ module internal LibraryArtifactStore =
 
     // The journal's tail: what a publish needs to append without reading the journal.
     type private IndexTail =
-        { Count: int64
+        { Swept: int64
+          Count: int64
           Sequence: int64
           Total: int64
           Live: int64
@@ -634,17 +652,34 @@ module internal LibraryArtifactStore =
     let private hmacOf store =
         IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, store.Key.Secret)
 
-    let private header store (hmac: IncrementalHash) =
-        let bytes = Array.zeroCreate<byte> indexHeaderLength
-        Buffer.BlockCopy(indexMagic, 0, bytes, 0, indexMagic.Length)
-        let keyId = LibraryCacheKey.keyId store.Key
-        Buffer.BlockCopy(keyId, 0, bytes, indexMagic.Length, keyIdLength)
+    // The header of this store's journal written by a sweep at `swept` (UTC ticks).
+    let private header store (hmac: IncrementalHash) (swept: int64) =
+        let body = Array.zeroCreate<byte> indexHeaderBody
+        Buffer.BlockCopy(indexMagic, 0, body, 0, indexMagic.Length)
+        Buffer.BlockCopy(LibraryCacheKey.keyId store.Key, 0, body, indexMagic.Length, keyIdLength)
+        BinaryPrimitives.WriteInt64LittleEndian(body.AsSpan(indexMagic.Length + keyIdLength, sweptLength), swept)
+        let headerMac = mac hmac [||] (ReadOnlySpan<byte>(body))
+        Array.append body headerMac, headerMac
 
-        let headerMac =
-            mac hmac [||] (ReadOnlySpan<byte>(bytes, 0, indexMagic.Length + keyIdLength))
+    // Authenticates the header at the start of bytes: this store's magic and key id, MAC'd
+    // with its sweep time. Some(swept, header MAC) when valid.
+    let private readHeader store (hmac: IncrementalHash) (bytes: byte array) =
+        let swept =
+            BinaryPrimitives.ReadInt64LittleEndian(
+                ReadOnlySpan<byte>(bytes, indexMagic.Length + keyIdLength, sweptLength)
+            )
 
-        Buffer.BlockCopy(headerMac, 0, bytes, indexMagic.Length + keyIdLength, macLength)
-        bytes, headerMac
+        let expected, headerMac = header store hmac swept
+
+        if
+            CryptographicOperations.FixedTimeEquals(
+                ReadOnlySpan<byte>(expected),
+                ReadOnlySpan<byte>(bytes, 0, indexHeaderLength)
+            )
+        then
+            Some(swept, headerMac)
+        else
+            None
 
     let private encodeRecord (hmac: IncrementalHash) (previous: byte array) (record: IndexRecord) =
         let bytes = Array.zeroCreate<byte> recordLength
@@ -714,26 +749,19 @@ module internal LibraryArtifactStore =
         then
             None
         else
-            let expectedHeader, headerMac = header store hmac
             let actualHeader = Array.zeroCreate<byte> indexHeaderLength
             journal.Position <- 0L
             journal.ReadExactly(actualHeader, 0, indexHeaderLength)
 
-            if
-                not (
-                    CryptographicOperations.FixedTimeEquals(
-                        ReadOnlySpan<byte>(expectedHeader),
-                        ReadOnlySpan<byte>(actualHeader)
-                    )
-                )
-            then
-                None
-            else
+            match readHeader store hmac actualHeader with
+            | None -> None
+            | Some(swept, headerMac) ->
                 let count = (length - int64 indexHeaderLength) / int64 recordLength
 
                 if count = 0L then
                     Some
-                        { Count = 0L
+                        { Swept = swept
+                          Count = 0L
                           Sequence = 0L
                           Total = 0L
                           Live = 0L
@@ -754,7 +782,8 @@ module internal LibraryArtifactStore =
                     decodeRecord hmac previous bytes offset
                     |> Option.filter (fun (record, _) -> record.Total >= 0L && record.Live >= 0L)
                     |> Option.map (fun (record, recordMac) ->
-                        { Count = count
+                        { Swept = swept
+                          Count = count
                           Sequence = record.Sequence
                           Total = record.Total
                           Live = record.Live
@@ -773,18 +802,10 @@ module internal LibraryArtifactStore =
             let bytes = Array.zeroCreate<byte> (int length)
             journal.Position <- 0L
             journal.ReadExactly(bytes, 0, bytes.Length)
-            let expectedHeader, headerMac = header store hmac
 
-            if
-                not (
-                    CryptographicOperations.FixedTimeEquals(
-                        ReadOnlySpan<byte>(expectedHeader),
-                        ReadOnlySpan<byte>(bytes, 0, indexHeaderLength)
-                    )
-                )
-            then
-                None
-            else
+            match readHeader store hmac bytes with
+            | None -> None
+            | Some(_, headerMac) ->
                 let records = ResizeArray<IndexRecord>()
                 let mutable previous = headerMac
                 let mutable offset = indexHeaderLength
@@ -810,17 +831,20 @@ module internal LibraryArtifactStore =
 
             match record.Operation with
             | Operation.Removed -> live.Remove name |> ignore
+            // A touch only refreshes a live entry; it never revives a removed one (ruling R40).
+            | Operation.Touched when not (live.ContainsKey name) -> ()
             | _ -> live[name] <- record
 
         live
 
-    // Replaces the journal with one Added record per live entry, in least recent first order.
-    // The new journal is written beside it and renamed into place under the lock.
-    let private writeJournal (index: Index) (entries: IndexRecord seq) =
+    // Replaces the journal with one Added record per entry of `entries` (least recent first),
+    // renumbered from 1 and stamped with this sweep's time. The new journal is written beside
+    // it and renamed into place under the lock.
+    let private writeJournal (index: Index) (swept: DateTime) (entries: IndexRecord seq) =
         let temporary =
             Path.Combine(index.Store.Directory, $"{indexName}.{Guid.NewGuid():N}{temporaryExtension}")
 
-        let headerBytes, headerMac = header index.Store index.Hmac
+        let headerBytes, headerMac = header index.Store index.Hmac swept.Ticks
         let mutable previous = headerMac
         let mutable total = 0L
         let mutable live = 0L
@@ -833,10 +857,10 @@ module internal LibraryArtifactStore =
 
                 output.Write headerBytes
 
-                for entry in entries |> Seq.sortBy _.Sequence do
+                for entry in entries do
                     total <- total + entry.Length
                     live <- live + 1L
-                    sequence <- entry.Sequence
+                    sequence <- sequence + 1L
 
                     let bytes, recordMac =
                         encodeRecord
@@ -844,6 +868,7 @@ module internal LibraryArtifactStore =
                             previous
                             { entry with
                                 Operation = Operation.Added
+                                Sequence = sequence
                                 Total = total
                                 Live = live }
 
@@ -858,7 +883,8 @@ module internal LibraryArtifactStore =
             index.Journal <- openJournal index.Store
 
             index.Tail <-
-                { Count = live
+                { Swept = swept.Ticks
+                  Count = live
                   Sequence = sequence
                   Total = total
                   Live = live
@@ -871,30 +897,56 @@ module internal LibraryArtifactStore =
             | :? IOException
             | :? UnauthorizedAccessException -> ()
 
-    let private removeStaleTemporaries store =
-        let stale = DateTime.UtcNow - staleTemporaryAge
+    // The one store-wide pass (ruling R40): one enumeration removes the stale temporaries of
+    // interrupted writers and reconciles the journal's live entries (`known`) with the listing.
+    // Listed entries the journal knows keep their recency; listed entries it does not know (a
+    // lost or invalid journal, an interrupted writer, a foreign copy) enter as least recent, by
+    // access time; journal entries no longer listed drop. Lengths come from the listing, so the
+    // running total is the directory's again and eviction bounds hold for every entry file.
+    let private sweep (index: Index) (known: Collections.Generic.Dictionary<string, IndexRecord>) =
+        let now = index.Store.Clock()
+        let stale = now - staleTemporaryAge
+        let listing = files index.Store "*"
 
-        for file in files store ("*" + temporaryExtension) do
-            if file.LastWriteTimeUtc < stale then
+        for file in listing do
+            if
+                file.Name.EndsWith(temporaryExtension, StringComparison.Ordinal)
+                && file.LastWriteTimeUtc < stale
+            then
                 tryDelete file |> ignore
 
-    // Rebuilds the journal from one enumeration of the entries; recency from access times.
-    let private rebuild (index: Index) =
-        let entries =
-            files index.Store ("*" + entryExtension)
-            |> Array.choose (fun file -> parseEntryName file.Name |> Option.map (fun (role, key) -> file, role, key))
-            |> Array.sortBy (fun (file, _, _) -> file.LastAccessTimeUtc, file.Name)
-            |> Array.mapi (fun position (file, role, key) ->
-                { Operation = Operation.Added
-                  Role = role
-                  EntryKey = key
-                  Length = file.Length
-                  Sequence = int64 position + 1L
-                  Total = 0L
-                  Live = 0L })
+        let unknown = ResizeArray()
+        let present = ResizeArray()
 
-        writeJournal index entries
-        removeStaleTemporaries index.Store
+        for file in listing do
+            match parseEntryName file.Name with
+            | None -> ()
+            | Some(role, key) ->
+                let record =
+                    { Operation = Operation.Added
+                      Role = role
+                      EntryKey = key
+                      Length = file.Length
+                      Sequence = 0L
+                      Total = 0L
+                      Live = 0L }
+
+                match known.TryGetValue file.Name with
+                | true, recorded ->
+                    present.Add
+                        { record with
+                            Sequence = recorded.Sequence }
+                | false, _ -> unknown.Add(file, record)
+
+        let unknown =
+            unknown
+            |> Seq.sortBy (fun (file: FileInfo, _) -> file.LastAccessTimeUtc, file.Name)
+            |> Seq.map snd
+
+        writeJournal index now (Seq.append unknown (present |> Seq.sortBy _.Sequence))
+
+    let private rebuild (index: Index) =
+        sweep index (Collections.Generic.Dictionary<string, IndexRecord>(StringComparer.Ordinal))
 
     // Opens the journal under the lock held by the caller with a valid tail, rebuilding a
     // missing or invalid one.
@@ -906,7 +958,8 @@ module internal LibraryArtifactStore =
               Hmac = hmac
               Journal = openJournal store
               Tail =
-                { Count = 0L
+                { Swept = 0L
+                  Count = 0L
                   Sequence = 0L
                   Total = 0L
                   Live = 0L
@@ -927,13 +980,6 @@ module internal LibraryArtifactStore =
 
             readRecords index.Store index.Hmac index.Journal
             |> Option.defaultWith (fun () -> ResizeArray())
-
-    // Rewrites the journal with its live entries only and removes stale temporary files of
-    // interrupted writers: the one store-wide pass besides a rebuild, amortized over the
-    // records appended since the last one.
-    let private compact (index: Index) =
-        writeJournal index (liveEntries (allRecords index)).Values
-        removeStaleTemporaries index.Store
 
     let private closeIndex (index: Index) =
         index.Journal.Dispose()
@@ -959,37 +1005,93 @@ module internal LibraryArtifactStore =
         index.Journal.Flush()
 
         index.Tail <-
-            { Count = index.Tail.Count + 1L
-              Sequence = sequence
-              Total = total
-              Live = live
-              Mac = recordMac }
+            { index.Tail with
+                Count = index.Tail.Count + 1L
+                Sequence = sequence
+                Total = total
+                Live = live
+                Mac = recordMac }
 
-    // Runs action under the exclusive lock file of the store directory. None when another
-    // process held the lock for the whole wait.
-    let private withLock directory (action: unit -> 'T) =
-        let lockPath = Path.Combine(directory, lockName)
+    // Opens lockPath exclusively (FileShare.None; the OS releases it when the process dies),
+    // retrying while another holder has it. None when it stayed held for the whole wait.
+    // `contended` runs once, when the first attempt finds the lock held.
+    let private acquire (lockPath: string) (wait: TimeSpan) (contended: unit -> unit) =
         let waited = Diagnostics.Stopwatch.StartNew()
         let mutable held = None
         let mutable pause = 1
 
-        while held.IsNone && waited.Elapsed < lockWait do
+        while held.IsNone && waited.Elapsed < wait do
             try
                 held <- Some(new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             with
             | :? FileNotFoundException
             | :? DirectoryNotFoundException -> reraise ()
             | :? IOException ->
+                if pause = 1 then
+                    contended ()
+
                 Threading.Thread.Sleep pause
                 pause <- min 50 (pause * 2)
 
-        match held with
+        held
+
+    // Runs action under the exclusive lock file of the store directory. None when another
+    // process held the lock for the whole wait.
+    let private withLock directory (action: unit -> 'T) =
+        match acquire (Path.Combine(directory, lockName)) lockWait ignore with
         | None -> None
         | Some gate ->
             try
                 Some(action ())
             finally
                 gate.Dispose()
+
+    // Entries are authenticated, not secret, but other users need not read them.
+    let private createDirectory store =
+        if OperatingSystem.IsWindows() then
+            Directory.CreateDirectory store.Directory |> ignore
+        else
+            Directory.CreateDirectory(
+                store.Directory,
+                UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute
+            )
+            |> ignore
+
+    // Output locks: one zero-byte file per canonical output path under the store, never in the
+    // user's output directory (ruling R39). They are not entries and are never enumerated.
+    let private outputLocksName = "locks"
+
+    // A link of a large program can take a while; a writer that waits longer links without a receipt.
+    let private outputLockWait = TimeSpan.FromMinutes 2.0
+
+    /// Holds the exclusive per-output lock of `outputPath` in this store: a completed-link
+    /// receipt is checked, the link and payload copies run and the receipt is published under
+    /// it, so a receipt records only the outputs its own link left (ruling R39). None when
+    /// another build held it for the whole wait or the lock directory is unusable; `contended`
+    /// runs once when the lock is found held (a test observes the wait through it).
+    let tryHoldOutput store (outputPath: string) (contended: unit -> unit) : IDisposable option =
+        let canonical = Path.GetFullPath outputPath
+
+        let canonical =
+            if OperatingSystem.IsWindows() then
+                canonical.ToUpperInvariant()
+            else
+                canonical
+
+        let directory = Path.Combine(store.Directory, outputLocksName)
+
+        try
+            createDirectory store
+            Directory.CreateDirectory directory |> ignore
+
+            acquire
+                (Path.Combine(directory, (ContentHash.value (ContentHash.ofString canonical)) + ".lock"))
+                outputLockWait
+                contended
+            |> Option.map (fun gate -> gate :> IDisposable)
+        with
+        | :? IOException
+        | :? UnauthorizedAccessException -> None
 
     // Runs action with the store's index open under its exclusive lock file.
     let private withIndex store (action: Index -> 'T) =
@@ -1026,6 +1128,25 @@ module internal LibraryArtifactStore =
                 total <- total - entry.Length
                 live <- live - 1L
                 append index Operation.Removed entry.Role entry.EntryKey entry.Length total live
+
+    // Sweeps when the journal grew past its compaction bound (amortized over the records
+    // appended since the last sweep) or its last sweep is older than the sweep interval (or in
+    // the future): called after every publish and hit, so neither a write-mostly nor a
+    // read-mostly store defers stale temporaries, unindexed entries or journal growth.
+    // Then evicts to the cap (a sweep can account entries the journal did not know), keeping
+    // `keep`, the entry just published or hit.
+    let private maintain (index: Index) (keep: string) =
+        let age = index.Store.Clock().Ticks - index.Tail.Swept
+
+        if
+            index.Tail.Count > compactionFactor * index.Tail.Live + compactionSlack
+            || age < 0L
+            || age >= sweepInterval.Ticks
+        then
+            sweep index (liveEntries (allRecords index))
+
+        if index.Tail.Total > index.Store.MaxBytes then
+            evict index keep
 
     // ---- Reading ----------------------------------------------------------------------------
 
@@ -1100,14 +1221,18 @@ module internal LibraryArtifactStore =
                     | Hit _ as hit ->
                         try
                             withIndex store (fun index ->
-                                append
-                                    index
-                                    Operation.Touched
-                                    expectedRole
-                                    (keyBytes key)
-                                    bytes.LongLength
-                                    index.Tail.Total
-                                    index.Tail.Live)
+                                // Under the lock no eviction runs: an entry still present is live.
+                                if File.Exists path then
+                                    append
+                                        index
+                                        Operation.Touched
+                                        expectedRole
+                                        (keyBytes key)
+                                        bytes.LongLength
+                                        index.Tail.Total
+                                        index.Tail.Live
+
+                                maintain index (Path.GetFileName path))
                             |> ignore
                         with
                         | :? IOException
@@ -1224,15 +1349,7 @@ module internal LibraryArtifactStore =
 
             try
                 try
-                    // Entries are authenticated, not secret, but other users need not read them.
-                    if OperatingSystem.IsWindows() then
-                        Directory.CreateDirectory store.Directory |> ignore
-                    else
-                        Directory.CreateDirectory(
-                            store.Directory,
-                            UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute
-                        )
-                        |> ignore
+                    createDirectory store
 
                     do
                         use stream =
@@ -1262,11 +1379,7 @@ module internal LibraryArtifactStore =
 
                             File.Move(temporary, path, true)
 
-                            if total > store.MaxBytes then
-                                evict index (Path.GetFileName path)
-
-                            if index.Tail.Count > compactionFactor * index.Tail.Live + compactionSlack then
-                                compact index)
+                            maintain index (Path.GetFileName path))
 
                     match recorded with
                     | Some() -> Ok()

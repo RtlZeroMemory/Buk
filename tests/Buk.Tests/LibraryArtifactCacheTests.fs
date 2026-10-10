@@ -112,7 +112,7 @@ module private CacheFixture =
             Settings = (name, value) :: (environment.Settings |> List.filter (fst >> (<>) name)) }
 
     let entries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "package-v3")
+        let directory = Path.Combine(environment.Cache, "package-v4")
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.entry")
@@ -127,7 +127,7 @@ module private CacheFixture =
         | _ -> failwith "expected a library receipt"
 
     let temporaries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "package-v3")
+        let directory = Path.Combine(environment.Cache, "package-v4")
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.tmp")
@@ -471,7 +471,7 @@ type LibraryArtifactCacheTests() =
         let cold = measure environment manifest (Path.Combine(root, "cold"))
 
         let entry =
-            Directory.GetFiles(Path.Combine(environment.Cache, "package-v3"), "executable-*.entry")
+            Directory.GetFiles(Path.Combine(environment.Cache, "package-v4"), "executable-*.entry")
             |> Array.exactlyOne
 
         flip entry headerLength
@@ -951,7 +951,7 @@ type LibraryArtifactCacheTests() =
         // one may belong to a live writer. Removing the index forces the rebuild.
         File.SetLastWriteTimeUtc(temporary, DateTime.UtcNow.AddHours -2.0)
         File.Delete entry
-        File.Delete(Path.Combine(environment.Cache, "package-v3", "index"))
+        File.Delete(Path.Combine(environment.Cache, "package-v4", "index"))
         measure environment manifest (Path.Combine(root, "cleanup")) |> ignore
         Assert.False(File.Exists temporary)
         Assert.Equal(2, (entries environment).Length)
@@ -1020,7 +1020,7 @@ type LibraryArtifactCacheTests() =
         measure measureEnvironment manifest (Path.Combine(root, "cold")) |> ignore
 
         let allEntries (environment: CacheFixture.Environment) =
-            Directory.GetFiles(Path.Combine(environment.Cache, "package-v3"), "*.entry")
+            Directory.GetFiles(Path.Combine(environment.Cache, "package-v4"), "*.entry")
 
         let sizes =
             allEntries measureEnvironment |> Array.map (fun path -> FileInfo(path).Length)

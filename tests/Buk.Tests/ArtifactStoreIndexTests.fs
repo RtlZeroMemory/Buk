@@ -4,8 +4,9 @@
 // Publishes synthetic entries into private LibraryArtifactStore directories and checks that the
 // authenticated size and recency index replaces directory enumeration on publish and lookup, keeps
 // least-recently-used eviction under the same cap, is rebuilt when corrupted, truncated, foreign or
-// missing, and stays exact under concurrent publishers. A measurement (explicit opt-in) compares the
-// median publish at 100 and 10,000 entries.
+// missing, and stays exact under concurrent publishers; an entry file the journal does not know is
+// accounted and evicted by the next rebuild or sweep (an elapsed sweep interval, on a publish or a
+// hit). A measurement (explicit opt-in) compares the median publish at 100 and 10,000 entries.
 // Why and how:
 // Eviction used to enumerate the store directory twice per publish. The index must change only that
 // cost: the policy (whole entries, least recently used first, never the entry just published, within
@@ -192,16 +193,20 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
         LibraryArtifactStore.publish store (entryKey 0) (entry 0uy) |> Helpers.get
         LibraryArtifactStore.publish store (entryKey 1) (entry 1uy) |> Helpers.get
 
-        // Past four records per live entry plus 4,096, the next publication compacts. The last
-        // hit makes entry 1 the most recently used, so entry 0 is the one evicted afterwards.
+        // Past four records per live entry plus 4,096, the next hit compacts (ruling R40): a
+        // read-mostly journal stays bounded without any publication. The last hit makes entry 1
+        // the most recently used, so entry 0 is the one evicted afterwards.
+        let mutable largest = 0L
+
         for _ in 1..2100 do
             hit store (entryKey 1)
             hit store (entryKey 0)
+            largest <- max largest (FileInfo(index).Length)
 
         hit store (entryKey 1)
-        let grown = FileInfo(index).Length
+        let compacted = FileInfo(index).Length
+        Assert.True(compacted < largest / 10L, $"index of {compacted} bytes after {largest}")
         LibraryArtifactStore.publish store (entryKey 2) (entry 2uy) |> Helpers.get
-        Assert.True(FileInfo(index).Length < grown / 100L, $"index of {FileInfo(index).Length} bytes after {grown}")
 
         Assert.Equal<string array>(
             [| entryKey 1; entryKey 2 |] |> Array.map ContentHash.value |> Array.sort,
@@ -242,6 +247,69 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
         Assert.Equal(40, (entryFiles directory).Length)
         Assert.Equal(Some(bytes, 40L), LibraryArtifactStore.indexTotals stores[0])
         Assert.Empty(Directory.GetFiles(directory, "*.tmp"))
+
+    [<Fact>]
+    member _.``an entry the journal does not know is accounted and evicted by the next sweep or rebuild``() =
+        let root = Helpers.testArtifactRoot "store-index-unindexed"
+        let directory = Path.Combine(root, "store")
+        let size = size root
+        let cap = 4L * size + 1L
+        let store = LibraryArtifactStore.open' directory (key root) cap
+
+        let later =
+            LibraryArtifactStore.withClock (fun () -> DateTime.UtcNow.AddHours 2.0) store
+
+        // A valid entry name no journal record knows (an interrupted or foreign writer), older than
+        // every indexed entry, holding three entries' bytes.
+        let unindexed number =
+            let file = path directory (entryKey number)
+            File.WriteAllBytes(file, Array.zeroCreate (int (3L * size)))
+            File.SetLastAccessTimeUtc(file, DateTime.UtcNow.AddDays -1.0)
+            file
+
+        let exact () =
+            Assert.True(storedBytes directory <= cap, $"{storedBytes directory} bytes exceed the cap {cap}")
+
+            Assert.Equal(
+                Some(storedBytes directory, int64 (entryFiles directory).Length),
+                LibraryArtifactStore.indexTotals store
+            )
+
+        for number in 0..1 do
+            LibraryArtifactStore.publish store (entryKey number) (entry (byte number))
+            |> Helpers.get
+
+        // Within the sweep interval the journal is not reconciled: the file escapes the accounting.
+        let first = unindexed 50
+        LibraryArtifactStore.publish store (entryKey 2) (entry 2uy) |> Helpers.get
+        Assert.True(File.Exists first)
+
+        // Once the interval elapsed, the next publication sweeps: the file enters as least recent
+        // and is the first one evicted.
+        let scans = LibraryArtifactStore.directoryScans ()
+        LibraryArtifactStore.publish later (entryKey 3) (entry 3uy) |> Helpers.get
+        Assert.True(LibraryArtifactStore.directoryScans () > scans)
+        Assert.False(File.Exists first)
+
+        Assert.Equal<string array>(
+            [| 0..3 |] |> Array.map (entryKey >> ContentHash.value) |> Array.sort,
+            present directory ([| 0..3 |] |> Array.map entryKey) |> Array.sort
+        )
+
+        exact ()
+
+        // A hit sweeps too, so a read-mostly store never defers it.
+        let second = unindexed 51
+        hit (LibraryArtifactStore.withClock (fun () -> DateTime.UtcNow.AddHours 4.0) store) (entryKey 3)
+        Assert.False(File.Exists second)
+        exact ()
+
+        // A rebuilt journal accounts every entry file, by access time.
+        let third = unindexed 52
+        File.Delete(Path.Combine(directory, "index"))
+        LibraryArtifactStore.publish store (entryKey 4) (entry 4uy) |> Helpers.get
+        Assert.False(File.Exists third)
+        exact ()
 
     // Plan §10.3 T2.6: the median publish at 10,000 entries is at most 1.2x the median at 100.
     [<Fact; Trait("Category", "Measurement")>]

@@ -4,7 +4,10 @@
 // Drives the real bukc host in separate processes against a private store and key directory per
 // test and checks that an unchanged build reuses its completed link (no verification, no linker
 // process) while a missing or changed executable or payload, a replaced linker, a revoked grant, a
-// substituted dependency entry and a corrupted receipt each take the ordinary route.
+// substituted dependency entry, a corrupted receipt and a changed linker environment each take the
+// ordinary route; LINK and _LINK_ never reach the linker; a concurrent build of the same output waits
+// for the receipt holder; concurrent processes keep the store index exact. Unit rows pin
+// `LinkPlan.closed` and each "current" identity field of the receipt key.
 // Why and how:
 // A receipt certifies outputs only: dependency admission and authority brackets run before it, and
 // every reuse must leave exactly the bytes a fresh link leaves. `bukc build --report` reports the
@@ -15,8 +18,12 @@ open System
 open System.Diagnostics
 open System.IO
 open System.Text.Json
+open System.Threading
+open System.Threading.Tasks
 open Buk.Base
+open Buk.Codegen
 open Buk.Compiler
+open Buk.Semantics
 open Xunit
 
 module private LinkReceiptFixture =
@@ -70,12 +77,12 @@ module private LinkReceiptFixture =
             |> Helpers.get
 
         LibraryArtifactStore.open'
-            (Path.Combine(environment.Cache, "package-v3"))
+            (Path.Combine(environment.Cache, "package-v4"))
             key
             LibraryArtifactStore.defaultMaxBytes
 
     let files (environment: Environment) pattern =
-        let directory = Path.Combine(environment.Cache, "package-v3")
+        let directory = Path.Combine(environment.Cache, "package-v4")
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, pattern) |> Array.sort
@@ -187,6 +194,52 @@ module private LinkReceiptFixture =
         let bytes = File.ReadAllBytes path
         bytes[offset] <- bytes[offset] ^^^ 0x5Auy
         File.WriteAllBytes(path, bytes)
+
+// A synthetic closed plan for the receipt key's unit rows; no file is read.
+module private LinkReceiptUnits =
+    let hash (text: string) = ContentHash.ofString text
+
+    let file name = Path.Combine(Path.GetTempPath(), name)
+
+    let plan triple arguments : LinkPlan =
+        { Target =
+            { Triple = triple
+              DataLayout = "layout"
+              LinkerKind = "lld-link" }
+          LinkerPath = file "lld-link.exe"
+          LinkerIdentity = Some(hash "linker")
+          ObjectPaths = [ file "app.obj" ]
+          OutputPath = file "app.exe"
+          EntrySymbol = "mainCRTStartup"
+          NativeInputs =
+            [ { Dependency = "app"
+                Id = "api"
+                Kind = ImportLibrary
+                Path = Some(file "input.lib")
+                SdkName = None
+                Identity = hash "input" } ]
+          NativeOrder = [ NativeInput "api" ]
+          Runtime =
+            { Payloads =
+                [ { Id = "payload"
+                    SourcePath = file "payload.dat"
+                    Destination = "payload.dat"
+                    Loader = "input.dll"
+                    Identity = hash "payload" } ] }
+          SystemLibraryPaths = []
+          SystemLibraryHashes = []
+          SdkLibraries = []
+          Arguments = arguments }
+
+    // The lease reader at plan time: every recorded file still has its recorded identity.
+    let recorded path =
+        if path = file "lld-link.exe" then hash "linker"
+        elif path = file "input.lib" then hash "input"
+        elif path = file "payload.dat" then hash "payload"
+        else failwithf "unexpected identity request for %s" path
+
+    let key identity (plan: LinkPlan) start =
+        NativeBuild.linkReceiptKey identity (hash "executable") plan [ file "app.obj", [| 1uy |] ] start
 
 open LinkReceiptFixture
 
@@ -443,3 +496,205 @@ type LinkReceiptTests() =
             let text = File.ReadAllText report
             Assert.DoesNotContain("link-store", text)
             Assert.DoesNotContain("link-execute", text)
+
+    [<Fact>]
+    member _.``only the msvc plan with nodefaultlib is a closed plan``() =
+        let closed triple arguments =
+            LinkPlan.closed (LinkReceiptUnits.plan triple arguments)
+
+        Assert.True(closed "x86_64-pc-windows-msvc" [ "/nodefaultlib"; "/out:app.exe" ])
+        Assert.False(closed "x86_64-pc-windows-msvc" [ "/out:app.exe" ])
+        Assert.False(closed "x86_64-unknown-linux-gnu" [ "/nodefaultlib"; "-o"; "app" ])
+
+    [<Fact>]
+    member _.``each current identity and the linker environment change the receipt key on their own``() =
+        let plan = LinkReceiptUnits.plan "x86_64-pc-windows-msvc" [ "/nodefaultlib" ]
+        let start () = NativeBuild.linkerStart plan
+        let original = LinkReceiptUnits.key LinkReceiptUnits.recorded plan (start ())
+        Assert.Equal(original, LinkReceiptUnits.key LinkReceiptUnits.recorded plan (start ()))
+
+        // The plan's recorded identities stay; only the lease's current reading of one file differs.
+        let changedCurrent name =
+            let changed = LinkReceiptUnits.file name
+
+            LinkReceiptUnits.key
+                (fun path ->
+                    if path = changed then
+                        LinkReceiptUnits.hash "changed"
+                    else
+                        LinkReceiptUnits.recorded path)
+                plan
+                (start ())
+
+        let keys =
+            [ original
+              changedCurrent "lld-link.exe"
+              changedCurrent "input.lib"
+              changedCurrent "payload.dat" ]
+
+        Assert.Equal(keys.Length, keys |> List.distinct |> List.length)
+
+        // Ruling R16: the complete start environment is bound.
+        let probe = start ()
+        probe.Environment["BUK_LINK_RECEIPT_PROBE"] <- "1"
+        Assert.NotEqual(original, LinkReceiptUnits.key LinkReceiptUnits.recorded plan probe)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``LINK and _LINK_ never reach the linker, so a changed response file leaves the fresh-link bytes``() =
+        if OperatingSystem.IsWindows() then
+            let root = create ()
+            let environment = environment root
+            let manifest = manifest root
+            let plain = build environment manifest (Path.Combine(root, "plain"))
+            linked plain
+
+            // lld-link reads LINK and _LINK_ and expands their @response files; neither is leased.
+            let response = Path.Combine(root, "extra.rsp")
+            File.WriteAllText(response, "/version:1.0")
+
+            let injected =
+                { environment with
+                    Settings = environment.Settings @ [ "_LINK_", "@" + response; "LINK", "/version:2.0" ] }
+
+            let output = Path.Combine(root, "out")
+            let cold = build injected manifest output
+            linked cold
+            Assert.Equal<byte>(plain.Bytes, cold.Bytes)
+
+            File.WriteAllText(response, "/version:7.3")
+            let changed = build injected manifest output
+            reused changed
+            Assert.Equal<byte>(plain.Bytes, changed.Bytes)
+
+            let fresh = build injected manifest (Path.Combine(root, "fresh"))
+            linked fresh
+            Assert.Equal<byte>(fresh.Bytes, changed.Bytes)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a changed linker environment misses the receipt and relinks (ruling R16)``() =
+        if OperatingSystem.IsWindows() then
+            let root = create ()
+            let environment = environment root
+            let manifest = manifest root
+            let output = Path.Combine(root, "out")
+            let cold = build environment manifest output
+            linked cold
+
+            let probe =
+                { environment with
+                    Settings = environment.Settings @ [ "BUK_LINK_RECEIPT_PROBE", "1" ] }
+
+            let changed = build probe manifest output
+            Assert.Equal(1L, counter "link-store-miss" changed)
+            linked changed
+            Assert.Equal<byte>(cold.Bytes, changed.Bytes)
+            reused (build probe manifest output)
+            reused (build environment manifest output)
+            Assert.Equal(2, (receipts environment).Length)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a concurrent build of the same output waits for the receipt holder and never records its link``() =
+        if OperatingSystem.IsWindows() then
+            let first = create ()
+            let second = create ()
+            write second "base/src/base.buk" (baseSource 50)
+            let output = Path.Combine(first, "shared")
+            let executable = Path.Combine(output, "receipt-app.exe")
+            let storeEnvironment = environment first
+            let store = store storeEnvironment
+
+            let memo () =
+                let memo = LibraryCompilationMemo.create 8
+                LibraryCompilationMemo.attachStore memo (lazy (LibraryArtifactStore.Enabled store))
+                memo
+
+            let buildIn root output =
+                NativeBuild.buildWithSessionMeasured
+                    (memo ())
+                    { Inspect = false }
+                    (PackageCompilation.createSessionWithPolicyMeasured
+                        CancellationToken.None
+                        QueryLimits.defaults
+                        (manifest root)
+                        true)
+                    true
+                    output
+                    true
+                |> Helpers.get
+                |> snd
+
+            let counted name (queries: QueryExecutor) =
+                queries.Counters()
+                |> List.filter (fun (counter, _) -> counter = name)
+                |> List.sumBy snd
+
+            let calls name (queries: QueryExecutor) =
+                queries.PhaseRecords()
+                |> List.filter (fun phase -> phase.Name = name)
+                |> List.sumBy _.CallCount
+
+            use contended = new ManualResetEventSlim(false)
+            let started = ref 0
+            let concurrent = ref Task.CompletedTask
+
+            // Between the first build's link and its receipt publication, the second build of the
+            // same output starts; the first continues once the second waits on the output lock
+            // (or, without that lock, has finished).
+            NativeBuild.linkHook <-
+                fun event path ->
+                    if String.Equals(path, executable, StringComparison.OrdinalIgnoreCase) then
+                        match event with
+                        | "output-lock-contended" -> contended.Set()
+                        | "linked" when Interlocked.Exchange(&started.contents, 1) = 0 ->
+                            concurrent.Value <- Task.Run(fun () -> buildIn second output |> ignore)
+
+                            WaitHandle.WaitAny(
+                                [| contended.WaitHandle; (concurrent.Value :> IAsyncResult).AsyncWaitHandle |],
+                                TimeSpan.FromMinutes 2.0
+                            )
+                            |> ignore
+                        | _ -> ()
+
+            try
+                let cold = buildIn first output
+                concurrent.Value.Wait()
+                Assert.Equal(1L, counted "link-store-miss" cold)
+                Assert.Equal(1L, calls "link-execute" cold)
+                // The second build linked last: its executable is the output now.
+                Assert.Equal(52, run executable)
+
+                // The first build's receipt records its own link, so its inputs relink.
+                let again = buildIn first output
+                Assert.Equal(1L, counted "link-store-outputs-changed" again)
+                Assert.Equal(1L, calls "link-execute" again)
+                Assert.Equal(42, run executable)
+                let fresh = buildIn first (Path.Combine(first, "fresh"))
+                Assert.Equal(1L, calls "link-execute" fresh)
+
+                Assert.Equal<byte>(
+                    File.ReadAllBytes(Path.Combine(first, "fresh", "receipt-app.exe")),
+                    File.ReadAllBytes executable
+                )
+
+                Assert.True(contended.IsSet, "the second build did not wait for the output lock")
+            finally
+                NativeBuild.linkHook <- fun _ _ -> ()
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``concurrent bukc processes keep the shared store index exact``() =
+        if OperatingSystem.IsWindows() then
+            let root = create ()
+            let environment = environment root
+            let manifest = manifest root
+
+            [| 1..3 |]
+            |> Array.map (fun item ->
+                Task.Run(fun () -> build environment manifest (Path.Combine(root, $"out{item}")) |> ignore))
+            |> Task.WaitAll
+
+            let entries = files environment "*.entry"
+            let bytes = entries |> Array.sumBy (fun path -> FileInfo(path).Length)
+
+            Assert.Equal(Some(bytes, int64 entries.Length), LibraryArtifactStore.indexTotals (store environment))
+
+            Assert.Empty(files environment "*.tmp")
