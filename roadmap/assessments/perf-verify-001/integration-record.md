@@ -39,6 +39,7 @@ other order is the coordinator's.
 | --- | --- | --- | --- | --- | --- |
 | 1 | REPEAT (T3.8 `skipped-ruling(R34)`, T3.13) | `95d8978c` (tree `15c9e113`) | `4275c8dc` | none (first merge) | 292/292 and 349/349, see [REPEAT merge](#1-repeat) |
 | 2 | HIR (T3.9, T3.10 `measured-short`) | `69a8b328` (tree `0f6dc7e2`) | `34acc8de` | none textual (`test-affinity.json`, `compiler-architecture.json`, `Buk.Tests.fsproj` auto-merged) | 2,062/2,062 and 292/292, see [HIR merge](#2-hir) |
+| 3 | DENSE (T3.7 re-scoped by R46, T3.12 `measured-short`, R43) | `fc335b86` (tree `c91684bb`) | `1516792d` | none textual (`test-affinity.json`, `compiler-architecture.json`, `Buk.Tests.fsproj` auto-merged) | 919/919 and corpus 4,746/4,746, see [DENSE merge](#3-dense) |
 
 ## 1. REPEAT
 
@@ -72,6 +73,34 @@ other order is the coordinator's.
   HIR's head: 1,957, without REPEAT's tests in the union).
 - REPEAT's selection (HIR touched `SourceFreeCompilation.fs`, REPEAT's closure
   region): 292/292 passed (TRX `.buk/test-results/e76693cd7a1b4b25946adec336afe99c`).
+
+## 3. DENSE
+
+- Merge `1516792d` = `7b83fbd9` + `fc335b86`; no textual conflict.
+  Auto-merged shared files, each a union of rows:
+  `development/test-affinity.json` (`DenseAnalysisTests` → `Slice=mir`,
+  `DenseParityTests` → `Category=PerfParity`), `status/compiler-architecture.json`
+  and `src/Buk.Mir/Buk.Mir.fsproj` (`DenseAnalysis.fs`; the fsproj had no
+  concurrent edit), `tests/Buk.Tests/Buk.Tests.fsproj` (the two test files).
+  `FactProducerGateAllowlist.fs` changed only on DENSE's side.
+- DENSE edited no HIR or REPEAT file (`MirRelationInference.fs` is REPEAT's
+  region for T3.8, which REPEAT did not commit, R34), so their selections were
+  not rerun; `Slice=architecture` and `Category=PerfParity` cover their parity
+  goldens.
+- Build passed (0 warnings, 0 errors); `grants` passed.
+- DENSE's READY selection on the combined tree:
+  `Category=DenseAnalysis|Category=PerfParity|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~MirBorrowTests|FullyQualifiedName~BorrowStructureTests|FullyQualifiedName~BorrowDiagnosticTests|FullyQualifiedName~NativeCollectionTests|FullyQualifiedName~HirVerifierTests|Category=BorrowMatrixSample|FullyQualifiedName~FactProducerGate|FullyQualifiedName~PrimitiveInventory|Slice=architecture|FullyQualifiedName~MirVerifierTests`
+  919/919 passed (TRX `.buk/test-results/46d589d7cf0540afb139174ddcbfbec7`).
+- Corpus (borrow analyses changed): `Category=Corpus` 4,746/4,746 passed
+  (TRX `.buk/test-results/ae0e9439de1f4a63b2c75e021a9f03e7`).
+- Carried to later merges (R46): DENSE's `a8093a05` turned
+  `MirFunctionGraph`'s five point maps (`Entries`, `Terminators`,
+  `Predecessors`, `FlowSuccessors`, `FlowPredecessors`) and
+  `BorrowStoreGraph.Environments` into `DenseMap`s. Its transformation rule
+  (matrix row T3.7-GRAPH) is re-applied to code PLANS (`MirFacts.withPlannedPoints`,
+  planned events) and AWAIT add. `DenseParityTests` (`t3-7.json`) hashes work and
+  diagnostic text; a later decided change that moves it is re-captured only
+  under a recorded delta (its header's rule).
 
 ## Integration-only work (once, after the last merge)
 
