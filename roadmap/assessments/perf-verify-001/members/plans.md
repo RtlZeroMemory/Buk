@@ -168,7 +168,7 @@ planned points), R40, R42. Commits: `0633b876` (goldens and tests at the parent)
 | 2.11 | Shadow list loses the defer cases | integration-only(shadow run on the combined tree) | | member evidence: 2.7 |
 | 2.12 | R33 relocation repaired (expandDefers, reclaim insertion and MirAsync origins composed in `MirTransforms.primitiveWithWork`) | done | PrimitiveOriginTests 2/2 at `ff94879d` | |
 | 2.13 | R31 lazy facts: charged or not | done | `PlannedEventFacts.CheckWork` charges every plan walk over a body; `StorageOwnerTypes` is catalog-level (type definitions), uncharged like `relationCatalog` | |
-| 2.14 | R23 producer `plannedUses` | open | | to expose from both plans (T3.3 adds reclaims) |
+| 2.14 | R23 producer `plannedUses` | done (row 3.13) | | one producer over both plans |
 | 2.15 | `fail/borrow-fix-g4a/rr24-copy-view-cannot-outlive-use-owner` second witness | done (R42) | header SEM202 @ 12:5 and @ 14:9 (the header grew by one line; same statements as 11:5 and 13:9 before); corpus 1/1 | see Multi-error first-error changes |
 
 ### Diagnostic corrections (VC1-L)
@@ -191,13 +191,14 @@ Commit: the T3.3 checkpoint (this matrix's commit); evidence at its tree.
 | 3.4 | R10 plan equality and exactness | done | `PlanEqualityTests`: SG plans = Specialized plans (defer and reclaim) 277/277; Specialized `beforeExpansion` plan = Primitive's inserted reclaims (origins-located) 277/277 | the SG side reads the Instantiated catalog (applied types), as SG verification's effective catalog does |
 | 3.5 | Primitive fingerprint parity | done | PerfParity 423/423 | |
 | 3.6 | The 9 reclaim/scratch cases rejected by SemanticGeneric alone with header IDs and positions | done | FactPlanTests reclaim theory 9/9 (0/9 at the parent and at f69c0140); `g10b-ownedarray-set-outer` gives 13:5 at SG (R40) | |
-| 3.7 | Run case: deferred thunk reads storage otherwise reclaimed | open | | |
+| 3.7 | Run case: deferred thunk reads storage otherwise reclaimed | done | `run/memory-safety/defer-reads-scratch-until-exit` corpus 1/1 (exit 42); `PlannedUsesTests` (the scratch List's only reclaims are end reclaims, after the deferred read on the return and on the unwinding fail; the thunk's call reads it before the `MirRunCleanups`); PlanEquality 2/2 on it (`414e6e3f`) | `scratch` is a keyword; the local is `notes` |
 | 3.8 | Storage-reclaim and MIR verifier suites | open | | |
 | 3.9 | No accepted program rejected: corpus, BorrowMatrixSample, dogfood | implemented-unverified | corpus 4738/4750: no accepted program rejected; 12 fail cases gain a SEM202 (row 3.12). Matrix sample: no false rejection; 12 wrong-diagnostic (the mirrors of the same cases). Dogfood not rerun at T3.3 | |
 | 3.10 | mirWork at parent and head | done | parent 6,983,797; T3.3 7,165,127 (`.buk/perf/np-t33.json`): +181,330 (+2.6%) | R22: SG, Instantiated and Specialized each plan executions and reclaims (plan walk, expanded values, reclaim plan) while Primitive still verifies in Production on this branch |
 | 3.11 | Shadow list loses the reclaim cases | integration-only(shadow run on the combined tree) | | member evidence: 3.6 |
-| 3.12 | 12 fail cases gain a SEM202 (statement-temporary reclaim) | open (QUESTION) | Primitive-only experiment (env-gated skip of every non-Primitive borrow verification, reverted) gives exactly the SG diagnostics for all 12 | `g3b1-v01/v02/v03`, `g3b3-x02..x06`, `box-element-access/{array-temporary-outlives,temporary-outlives-statement}`: SEM354 to SEM202 + SEM354 (same position); `g4b-y13` SEM202 x2 to x3; `g4b-y16` x1 to x2 |
-| 3.13 | R23 producer `plannedUses` | open | | |
+| 3.12 | 12 fail cases gain a SEM202 (statement-temporary reclaim) | done (R51) | headers updated at `414e6e3f`: corpus 12/12 (TRX below in Evidence at head); matrix mirrors `reject SEM354\|SEM202` | see Newly visible witnesses (R51); Primitive-only experiment (g2) gives exactly the SG diagnostics for all 12 |
+| 3.13 | R23 producer `plannedUses` | done | `BorrowAccesses.plannedUses program facts : MirFunction -> Map<BlockId * BlockId option, Set<LocalId>> * Map<BlockId * int, Set<LocalId>>`; `PlannedUsesTests` 2/2 (`414e6e3f`): the deferred-read case, and every reclaim of the 18 `run/edge-reclaim` cases is the use its site names (goto and branch edges present) | execution at `RunAt i` and reclaim `Before i` -> pointUses (b, i); unwinding executions and end reclaims at exits -> exitUses (b, None); end reclaims at a goto -> (b, Some target); branch-edge reclaims -> (b, Some yes/no). Reads: the locals each execution's Primitive call form loads (`MirReclaimPlan.valueReads`, moved out of `scopeEndLiveness`), a reclaim's root. Partially applied over the solve's `BoundaryLoanProgram` and `PlannedEventFacts`; integration wires it into `MirAsync.plan` |
+| 3.14 | R38 matrix-only cases | done (1 PLANS) / routed (2 to AWAIT) | experiment below | `g10b/g10b-sf-wrap-store-outer`: SG alone rejects with SEM329 @ 9:5, the full pipeline's diagnostic. `g2b2/rr15b-generic-iterator-pull`, `g2b2/rr15b-pull-item-kept-across-write`: SG alone accepts; no cleanup or storage owner in Main or Pull (no planned event); the witnesses are on `c` at Main's head and the awaited `Pull(change c)` result: the awaited result relation and suspension (AWAIT, R20/R28); QUESTION sent |
 
 ## Failed hypotheses
 
@@ -215,3 +216,47 @@ Commit: the T3.3 checkpoint (this matrix's commit); evidence at its tree.
 | Case | Before | After | Cause |
 | --- | --- | --- | --- |
 | `fail/borrow-fix-g4a/rr24-copy-view-cannot-outlive-use-owner` | SEM202 (11:5, the scope end) | SEM202 @ 12:5 and SEM202 @ 14:9 (header lines +1) | R42: a two-error program whose first error is unchanged; SG now also reports the true second witness, the `use` cleanup `Close(take self)` moving `owner` at its run site while `escaped` still borrows it. Primitive reports the same pair: a throwaway experiment (env-gated skip of every borrow verification except Primitive's, in `MirBorrow.verifyBoundaryLoansWithReuse`, built, run on the case, reverted before any commit) gave exactly SEM202 @ 11:5 and @ 13:9 from Primitive's relocated verifier; the gate was checked active (`split-source-defer-read` then admitted at SG) |
+
+## R38 routing experiment (row 3.14)
+
+Throwaway env gate in `MirBorrow.verifyBoundaryLoansWithReuse` returning no witness for every phase
+except SemanticGeneric, built at `414e6e3f`, `borrow-matrix.ps1 snapshot` over the three cases
+with and without the gate (run directories `.buk/plans-r38/{full,sgonly}`, ignored), then reverted
+and rebuilt; never committed.
+
+| Case | Full pipeline | SemanticGeneric alone |
+| --- | --- | --- |
+| `g10b/g10b-sf-wrap-store-outer` | SEM329 @ app/src/main.buk:9:5 | SEM329 @ 9:5 (same) |
+| `g2b2/rr15b-generic-iterator-pull` (known false-rejection) | SEM202 @ 30:1, 30:1, 34:17 | accepted |
+| `g2b2/rr15b-pull-item-kept-across-write` | SEM202 @ 26:1, 26:1, 30:17, 31:5 | accepted |
+
+## Newly visible witnesses (R51)
+
+Every case keeps its base diagnostics; each gains the SEM202 of the planned storage reclaim of a
+statement temporary (or owner) while a view lives, which SemanticGeneric now reports. The new
+diagnostic is listed first, so the first reported error changes from the base's to the new
+SEM202 (at the base's position except x06, y13, y16). Primitive-only experiment (g2, env-gated
+skip of every non-Primitive borrow solve, reverted): exactly the same diagnostics for all twelve.
+Positions are those of the file before the header grew; the headers now pin the new SEM202 one
+line lower.
+
+| Case (`tests/corpus/fail/`) | Before | After | Matrix mirror |
+| --- | --- | --- | --- |
+| `memory-safety/g3b1-v01-view-of-computed-arg-kept` | SEM354 @ 11:48 | SEM202 @ 11:48, SEM354 @ 11:48 | `g3b1/v01` |
+| `memory-safety/g3b1-v02-view-of-computed-aggregate-kept` | SEM354 @ 11:48 | SEM202 @ 11:48, SEM354 @ 11:48 | `g3b1/v02` |
+| `memory-safety/g3b1-v03-view-of-computed-field-kept` | SEM354 @ 11:48 | SEM202 @ 11:48, SEM354 @ 11:48 | `g3b1/v03` |
+| `memory-safety/g3b3-x02-view-temp-kept-in-tuple` | SEM354 @ 9:48 | SEM202 @ 9:48, SEM354 @ 9:48 | `g3b3/x02` |
+| `memory-safety/g3b3-x03-view-temp-kept-across-iterations` | SEM354 @ 14:19 | SEM202 @ 14:19, SEM354 @ 14:19 | `g3b3/x03` |
+| `memory-safety/g3b3-x04-view-temp-field-kept` | SEM354 @ 10:48 | SEM202 @ 10:48, SEM354 @ 10:48 | `g3b3/x04` |
+| `memory-safety/g3b3-x05-receiver-view-kept` | SEM354 @ 8:48 | SEM202 @ 8:48, SEM354 @ 8:48 | `g3b3/x05` |
+| `memory-safety/g3b3-x06-use-keeps-temp-view` | SEM354 @ 12:62 | SEM202 @ 12:48, SEM354 @ 12:62 | `g3b3/x06` |
+| `box-element-access/array-temporary-outlives` | SEM354 @ 9:5 | SEM202 @ 9:5, SEM354 @ 9:5 | `box-element-access/array-temporary-outlives` |
+| `box-element-access/temporary-outlives-statement` | SEM354 @ 9:5 | SEM202 @ 9:5, SEM354 @ 9:5 | `box-element-access/temporary-outlives-statement` |
+| `memory-safety/g4b-y13-option-is-take-read` | SEM202 @ 22:184 (out of scope), 22:203 (moved) | SEM202 @ 22:1 (moved; the planned reclaim, located at the function), 22:184, 22:203 | none |
+| `memory-safety/g4b-y16-option-conditional-store-drop-read` | SEM202 @ 24:209 | SEM202 @ 24:1 (moved; the planned reclaim), 24:209 | none |
+
+The matrix mirrors `g3b2/st03-view-temp-let-escapes` and `g3b2/st04-view-temp-assign-escapes`
+(no corpus twin among the twelve) gained the same SEM202; the twelve mirrors now expect
+`reject SEM354|SEM202`. Before positions of the SEM354 cases are those of the unchanged base
+diagnostic in the current output; y13/y16 "before" is the header's ID count with the new
+diagnostic identified by kind and site.
