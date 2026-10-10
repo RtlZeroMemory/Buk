@@ -262,7 +262,10 @@ function Get-DependencyClosure([string] $Manifest) {
 function New-GeneratedProgram([string] $Language, [int] $Lines) {
     $directory = Join-Path $runDirectory "programs/$Language-$Lines"
     $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $root 'tools/generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-OutputDirectory', $directory)
-    if ($Language -ceq 'buk') { $arguments += @('-StdRoot', (Join-Path $root 'lib')) }
+    # The run's own copy of lib/: the manifest names it relatively (a run directory on
+    # another drive than the checkout could not), and repository edits during the run
+    # cannot reach the measured program.
+    if ($Language -ceq 'buk') { $arguments += @('-StdRoot', (Join-Path $runDirectory 'programs/lib')) }
     $run = Invoke-Child (Get-Process -Id $PID).Path $arguments $root $null
     if ($run.exitCode -ne 0) { throw "generate-scale.ps1 failed for $Language $Lines`: $($run.stderr.Trim())" }
     $description = Get-Content -LiteralPath (Join-Path $directory 'scale.json') -Raw | ConvertFrom-Json
@@ -1243,7 +1246,7 @@ try {
     $rust = if ($hasRust) { Get-RustEnvironment } else { [pscustomobject]@{ environment = @{}; toolset = $null } }
     $programs = [Collections.Generic.List[object]]::new()
     $dogfood = @($Workloads | Where-Object { $_ -cnotin @('scale', 'pathology') -and -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
-    if ($dogfood.Count) {
+    if ($dogfood.Count -or 'scale' -cin $Workloads) {
         $files = (Invoke-Child 'git' @('-C', $root, 'ls-files', '--', 'lib') $root $null).stdout.Split("`n", [StringSplitOptions]::RemoveEmptyEntries)
         foreach ($relative in $files) {
             if ($relative.Trim().EndsWith('/buk.lock')) { continue }
@@ -1251,6 +1254,8 @@ try {
             $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
             Copy-Item -LiteralPath (Join-Path $root $relative.Trim()) -Destination $destination
         }
+    }
+    if ($dogfood.Count) {
         foreach ($name in $dogfood) {
             $program = New-DogfoodProgram $name
             New-DogfoodCases $program
@@ -1474,16 +1479,18 @@ try {
     })
     # Growth per statement shape and compiler over the counts whose every sample built
     # and ran (`ok`): wall time and each exclusive phase span against the count.
-    $pathologyGrowth = @(foreach ($shape in @('chained', 'independent')) {
+    $growthFits = @(foreach ($shape in @('chained', 'independent')) {
         foreach ($tool in @($pathologyCells | Where-Object { $_.shape -ceq $shape } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
             $series = @($pathologyCells | Where-Object { $_.shape -ceq $shape -and $_.tool -ceq $tool -and -not @($_.outcomes | Where-Object { $_ -cne 'ok' }).Count } | Sort-Object { $_.statements })
             if (@($series | ForEach-Object { $_.statements } | Sort-Object -Unique).Count -lt 2) { continue }
             $counts = @($series | ForEach-Object { [double]$_.statements })
-            $phases = [ordered]@{}
+            $phases = [ordered]@{}; $largest = [ordered]@{}
             foreach ($name in @($series | ForEach-Object { $_.medianExclusivePhaseMilliseconds.Keys } | Sort-Object -Unique)) {
-                $phases[$name] = Get-GrowthExponent $counts @($series | ForEach-Object { if ($_.medianExclusivePhaseMilliseconds.Contains($name)) { [double]$_.medianExclusivePhaseMilliseconds[$name] } else { 0.0 } })
+                $spans = @($series | ForEach-Object { if ($_.medianExclusivePhaseMilliseconds.Contains($name)) { [double]$_.medianExclusivePhaseMilliseconds[$name] } else { 0.0 } })
+                $phases[$name] = Get-GrowthExponent $counts $spans
+                $largest[$name] = ($spans | Measure-Object -Maximum).Maximum
             }
-            [ordered]@{ shape = $shape; tool = $tool; statements = @($series | ForEach-Object { $_.statements }); wallExponent = Get-GrowthExponent $counts @($series | ForEach-Object { [double]$_.medianMilliseconds }); phaseExponents = $phases }
+            [ordered]@{ shape = $shape; tool = $tool; statements = @($series | ForEach-Object { $_.statements }); wallExponent = Get-GrowthExponent $counts @($series | ForEach-Object { [double]$_.medianMilliseconds }); phaseExponents = $phases; phaseLargestMilliseconds = $largest }
         }
     })
     $result = [ordered]@{
@@ -1503,8 +1510,8 @@ try {
         sessionSamples = @($sessionSamples)
         pathologyPolicy = 'one cold ordinary build per fixture, compiler and round (private cache), then one run that must exit 42; outcomes are reported, never thrown; compiler timeout ' + $PathologyTimeoutSeconds + ' s'
         pathologyCells = @($pathologyCells)
-        pathologyGrowthPolicy = 'least-squares slope of log(median ms) over log(statement count), per shape and compiler, over counts whose every sample is ok; phases use median exclusive spans; points with a zero span are skipped'
-        pathologyGrowth = @($pathologyGrowth)
+        pathologyGrowthPolicy = 'least-squares slope of log(median ms) over log(statement count), per shape and compiler, over counts whose every sample is ok; phases use median exclusive spans; points with a zero span are skipped; summary.txt lists phases reaching 50 ms'
+        pathologyGrowth = @($growthFits)
         pathologySamples = @($pathologySamples)
     }
     Write-ScaleJson (Join-Path $runDirectory 'results.json') $result
@@ -1544,11 +1551,12 @@ try {
             if ($top.Count) { $null = $table.AppendLine(('{0,-22} exclusive ms: {1}' -f '', ($top -join ' '))) }
         }
     }
-    foreach ($growth in $pathologyGrowth) {
+    foreach ($growth in $growthFits) {
         $null = $table.AppendLine()
         $null = $table.AppendLine(('growth {0} {1} over {2}: wall exponent {3:0.00}' -f $growth.shape, $growth.tool.Replace('bukc-', ''), ($growth.statements -join '/'), $growth.wallExponent))
-        foreach ($phase in $growth.phaseExponents.GetEnumerator() | Where-Object { $null -ne $_.Value } | Sort-Object { -$_.Value }) {
-            $null = $table.AppendLine(('  {0,-40} {1,6:0.00}' -f $phase.Key, $phase.Value))
+        # Phases that reach 50 ms at some count; results.json keeps every exponent.
+        foreach ($phase in $growth.phaseExponents.GetEnumerator() | Where-Object { $null -ne $_.Value -and $growth.phaseLargestMilliseconds[$_.Key] -ge 50 } | Sort-Object { -$_.Value }) {
+            $null = $table.AppendLine(('  {0,-40} {1,6:0.00}  (max {2:0} ms)' -f $phase.Key, $phase.Value, $growth.phaseLargestMilliseconds[$phase.Key]))
         }
     }
     [IO.File]::WriteAllText((Join-Path $runDirectory 'summary.txt'), $table.ToString().Replace("`r`n", "`n"), $utf8)
