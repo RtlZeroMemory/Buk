@@ -28,6 +28,26 @@ type internal HirCleanupState =
 
 type internal HirOwnershipFacts = { GenericParameterTypes: Set<TypeId> }
 
+// One body's ownership verification inputs and the facts derived from them once per body
+// (T3.10), shared by every expression and statement sequence of that body.
+type internal HirOwnershipBody =
+    { Context: HirBodyVerificationContext
+      BorrowedNonCopyParameters: Set<LocalId>
+      ChangeNonCopyParameters: Set<LocalId>
+      OwnershipState: HirOwnershipState
+      ExpressionScope: HirExpressionScope
+      VerifyingBody: HirBody option
+      IsMustDrop: TypeId -> bool
+      IsCopy: TypeId -> bool
+      IsNever: TypeId -> bool
+      DispositionCopy: TypeId -> bool
+      ConsumesCompleteOwner: TypeId option -> TypeId -> HirPattern -> bool
+      CapturedFailure: HirExpression -> TypeId option
+      BorrowedOwnershipLocals: Set<LocalId>
+      CapsuleBody: bool
+      WriteToken: TypeId -> bool
+      VerifyCondition: Map<LocalId, TypeId * bool> -> HirExpression -> Result<Map<LocalId, TypeId * bool>, string> }
+
 module internal HirOwnershipVerification =
     open HirFacts
 
@@ -297,87 +317,60 @@ module internal HirOwnershipVerification =
         ownershipState.CapturedRequired <- previousRequired
         result, Seq.toList states
 
-
-    let rec ownershipExpressionWithFacts
-        (
-            context: HirBodyVerificationContext,
-            borrowedNonCopyParameters: Set<LocalId>,
-            changeNonCopyParameters: Set<LocalId>,
-            ownershipState: HirOwnershipState,
-            expressionScope: HirExpressionScope,
-            verifyingBody: HirBody option
-        )
-        deferred
-        required
-        locals
-        available
-        expression
-        =
-        let associatedSlots = context.AssociatedSlots
+    let ownershipBody
+        (context: HirBodyVerificationContext)
+        borrowedNonCopyParameters
+        changeNonCopyParameters
+        ownershipState
+        (expressionScope: HirExpressionScope)
+        verifyingBody
+        : HirOwnershipBody =
         let builtins = context.Builtins
-        let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let applicationTemplates = context.ApplicationTemplates
-        let applications = context.Applications
-        let applicationsByKey = context.ApplicationsByKey
-        let bodiesById = context.BodiesById
-        let bodyExitSafeCache = context.BodyExitSafeCache
-        let callableTypesById = context.CallableTypesById
-        let callableTypesByShape = context.CallableTypesByShape
-        let constructors = context.Constructors
-        let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
-        let fixedArraysByKey = context.FixedArraysByKey
-        let functionApplicationsById = context.FunctionApplicationsById
-        let importedFunctionsById = context.ImportedFunctionsById
-        let interfaceMethods = context.InterfaceMethods
-        let program = context.Program
-        let tupleTypesById = context.TupleTypesById
-        let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
 
-        let bodyExitSafe =
-            HirCallContracts.bodyExitSafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyExitSafeCache,
+        { Context = context
+          BorrowedNonCopyParameters = borrowedNonCopyParameters
+          ChangeNonCopyParameters = changeNonCopyParameters
+          OwnershipState = ownershipState
+          ExpressionScope = expressionScope
+          VerifyingBody = verifyingBody
+          IsMustDrop = HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
+          IsCopy = isCopyWithFacts context
+          IsNever = HirTypes.isNeverWithFacts (context.Program, typeDefinitions)
+          DispositionCopy =
+            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
+          ConsumesCompleteOwner =
+            HirTypes.consumesCompleteOwnerWithFacts (
                 builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
+                context.ExactCleanupOwners,
+                context.Fields,
                 fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
                 typeDefinitions
             )
+          CapturedFailure = HirExpressionVerification.capturedFailureWithFacts context
+          BorrowedOwnershipLocals =
+            Set.union
+                borrowedNonCopyParameters
+                (HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody)
+          CapsuleBody = HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody
+          WriteToken =
+            (HirTypeDefinition.borrowClassifier builtins.StringView context.TypeParameters typeDefinitions fixedArrays)
+                .WriteToken
+          VerifyCondition = HirExpressionVerification.verifyConditionWithFacts expressionScope }
 
-        let hasCapturedExit = hasCapturedExit
 
-        let isMustDrop =
-            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
+    let rec ownershipExpressionWithFacts (bodyFacts: HirOwnershipBody) deferred required locals available expression =
+        let context = bodyFacts.Context
+        let changeNonCopyParameters = bodyFacts.ChangeNonCopyParameters
+        let ownershipState = bodyFacts.OwnershipState
+        let fixedArrays = context.FixedArrays
+        let functionApplicationsById = context.FunctionApplicationsById
+        let interfaceMethods = context.InterfaceMethods
+        let typeDefinitions = context.TypeDefinitions
+        let isMustDrop = bodyFacts.IsMustDrop
 
-        let ownershipExpressionCore =
-            ownershipExpressionCoreWithFacts (
-                context,
-                borrowedNonCopyParameters,
-                changeNonCopyParameters,
-                ownershipState,
-                expressionScope,
-                verifyingBody
-            )
-
-        ownershipExpressionCore deferred required locals available expression
+        ownershipExpressionCoreWithFacts bodyFacts deferred required locals available expression
         |> Result.bind (fun after ->
             if hasCapturedExit expression then
                 ownershipState.FailureStates |> Option.iter (fun states -> states.Add after)
@@ -396,12 +389,16 @@ module internal HirOwnershipVerification =
                 | HirPanic -> true
                 | _ -> false
 
-            let escapingCapturedOwners =
+            // Built only where its answer is read (T3.10).
+            let escapingCapturedOwners () =
                 Set.difference (Set.difference required ownershipState.CapturedRequired) deferred
 
-            let mayPanic =
+            // The callee's checked published NoPanic: the binder's Panic-edge decision (MP1),
+            // shared with SEM170 (VERIFY-CONSOLIDATE-001 item 4). Asked only where a MustDrop
+            // owner is live, so every answer decides the outcome (T3.9).
+            let mayPanic () =
                 match expression.Kind with
-                | HirCall(target, _, _, _) -> not (bodyExitSafe true false Set.empty target)
+                | HirCall(target, _, _, _) -> not (context.CallSummaries.ExitSafe true false target)
                 | HirInterfaceCall(_, _, slot, _, _, _, _) ->
                     HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
                     |> Option.exists (fun (_, _, method') -> not method'.NoPanic)
@@ -420,17 +417,17 @@ module internal HirOwnershipVerification =
                         kind
                     |> Option.exists PrimitiveEffect.mayPanic
 
-            let liveMustDrop =
+            let liveMustDrop () =
                 Set.intersect (Set.difference required deferred) after
                 |> Set.exists (fun local ->
                     Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
             if
                 hasCapturedExit expression
-                && not (Set.intersect escapingCapturedOwners after |> Set.isEmpty)
+                && not (Set.intersect (escapingCapturedOwners ()) after |> Set.isEmpty)
             then
                 Error "HIR046 MustDrop payload escapes to an outer failure handler"
-            elif mayPanic && liveMustDrop then
+            elif liveMustDrop () && mayPanic () then
                 Error "HIR046 MustDrop owner escapes a Panic edge"
             elif propagates && not (Set.isSubset changeNonCopyParameters after) then
                 Error "HIR027 borrowed non-Copy parameter requires restoration before controlled exit"
@@ -439,22 +436,19 @@ module internal HirOwnershipVerification =
 
 
     and ownershipExpressionCoreWithFacts
-        (
-            context: HirBodyVerificationContext,
-            borrowedNonCopyParameters: Set<LocalId>,
-            changeNonCopyParameters: Set<LocalId>,
-            ownershipState: HirOwnershipState,
-            expressionScope: HirExpressionScope,
-            verifyingBody: HirBody option
-        )
+        (bodyFacts: HirOwnershipBody)
         (deferred: Set<LocalId>)
         (required: Set<LocalId>)
         (locals: Map<LocalId, TypeId * bool>)
         (available: Set<LocalId>)
         (expression: HirExpression)
         =
-        let builtins = context.Builtins
-        let exactCleanupOwners = context.ExactCleanupOwners
+        let context = bodyFacts.Context
+        let borrowedNonCopyParameters = bodyFacts.BorrowedNonCopyParameters
+        let changeNonCopyParameters = bodyFacts.ChangeNonCopyParameters
+        let ownershipState = bodyFacts.OwnershipState
+        let expressionScope = bodyFacts.ExpressionScope
+        let verifyingBody = bodyFacts.VerifyingBody
 
         // A place rooted at a borrowed (Look) or lent (Change) parameter.
         let borrowedRoot (place: HirExpression) =
@@ -462,53 +456,27 @@ module internal HirOwnershipVerification =
             |> Option.exists (fun root ->
                 borrowedNonCopyParameters.Contains root || changeNonCopyParameters.Contains root)
 
-        let fields = context.Fields
-        let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
-        let captureOwnership = captureOwnershipWithFacts (ownershipState)
-        let capturedFailure = HirExpressionVerification.capturedFailureWithFacts (context)
-
-        let consumesCompleteOwner =
-            HirTypes.consumesCompleteOwnerWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
-
-        let dispositionCopy =
-            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
-
+        let captureOwnership = captureOwnershipWithFacts ownershipState
+        let capturedFailure = bodyFacts.CapturedFailure
+        let consumesCompleteOwner = bodyFacts.ConsumesCompleteOwner
+        let dispositionCopy = bodyFacts.DispositionCopy
         let expressionRoot = HirExpressionVerification.expressionRoot
-        let isCopy = isCopyWithFacts (context)
-
-        let isMustDrop =
-            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
-
-        let joinOwnership = joinOwnership
-
-        let ownershipExpression =
-            ownershipExpressionWithFacts (
-                context,
-                borrowedNonCopyParameters,
-                changeNonCopyParameters,
-                ownershipState,
-                expressionScope,
-                verifyingBody
-            )
-
-        let borrowedOwnershipLocals =
-            Set.union
-                borrowedNonCopyParameters
-                (HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody)
+        let isCopy = bodyFacts.IsCopy
+        let isMustDrop = bodyFacts.IsMustDrop
+        let ownershipExpression = ownershipExpressionWithFacts bodyFacts
 
         let retireOwnedLocal =
-            retireOwnedLocalWithFacts (borrowedOwnershipLocals, verifyingBody)
+            retireOwnedLocalWithFacts (bodyFacts.BorrowedOwnershipLocals, verifyingBody)
 
-        let verifyCondition =
-            HirExpressionVerification.verifyConditionWithFacts expressionScope
-
+        let verifyCondition = bodyFacts.VerifyCondition
         let verifyPattern = expressionScope.BodyFacts.VerifyPattern
 
-        let exitRequired = Set.difference required deferred
+        // Built only where a branch reads them (T3.10).
+        let exitRequired () = Set.difference required deferred
 
-        let mustDropRequired =
-            exitRequired
+        let mustDropRequired () =
+            exitRequired ()
             |> Set.filter (fun local ->
                 Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
@@ -542,16 +510,8 @@ module internal HirOwnershipVerification =
         // whether the callee lends it). A conflict is an invalid imported fact and fails
         // closed (owner decision 9). Source HIR is left to MIR, whose BorrowArguments
         // reports the same rule, ArgumentAuthority, with every fact as a located SEM125.
-        let capsuleBody =
-            HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody
-
-        let writeToken =
-            (HirTypeDefinition.borrowClassifier
-                context.Builtins.StringView
-                context.TypeParameters
-                context.TypeDefinitions
-                context.FixedArrays)
-                .WriteToken
+        let capsuleBody = bodyFacts.CapsuleBody
+        let writeToken = bodyFacts.WriteToken
 
         let rec rootPlace (value: HirExpression) : (LocalId * ArgumentProjection list) option =
             match value.Kind with
@@ -658,19 +618,7 @@ module internal HirOwnershipVerification =
         | HirLocal local when available.Contains local -> Ok available
         | HirLocal _ -> Error "HIR027 use of retired local"
         | HirBlockValue(statements, tail) ->
-            verifyOwnershipStatementsWithFacts
-                (context,
-                 borrowedNonCopyParameters,
-                 changeNonCopyParameters,
-                 ownershipState,
-                 expressionScope,
-                 verifyingBody)
-                deferred
-                required
-                required
-                locals
-                available
-                statements
+            verifyOwnershipStatementsWithFacts bodyFacts deferred required required locals available statements
             |> Result.bind (fun (inner, available) -> ownershipExpression deferred required inner available tail)
             |> Result.map (Set.intersect (locals |> Map.keys |> Set.ofSeq))
         | HirTransfer(retires, _, operand) ->
@@ -701,14 +649,14 @@ module internal HirOwnershipVerification =
             arguments available values
             |> Result.bind (fun available ->
                 match failure with
-                | Some(HirPropagate _) when not (Set.intersect exitRequired available |> Set.isEmpty) ->
+                | Some(HirPropagate _) when not (Set.intersect (exitRequired ()) available |> Set.isEmpty) ->
                     Error "HIR046 fallible Take owner escapes call failure"
                 | _ -> Ok available)
         | HirCallableCall(callable, _, failure, values) ->
             arguments available (callable :: values)
             |> Result.bind (fun available ->
                 match failure with
-                | Some(HirPropagate _) when not (Set.intersect exitRequired available |> Set.isEmpty) ->
+                | Some(HirPropagate _) when not (Set.intersect (exitRequired ()) available |> Set.isEmpty) ->
                     Error "HIR046 fallible Take owner escapes callable failure"
                 | _ -> Ok available)
         | HirBoxCreate(_, failure, values) ->
@@ -719,7 +667,7 @@ module internal HirOwnershipVerification =
              | _ -> arguments available values)
             |> Result.bind (fun available ->
                 match failure with
-                | HirPropagate _ when not (Set.intersect exitRequired available |> Set.isEmpty) ->
+                | HirPropagate _ when not (Set.intersect (exitRequired ()) available |> Set.isEmpty) ->
                     Error "HIR046 fallible Take owner escapes allocation failure"
                 | _ -> Ok available)
         | HirListReserve(receiver, additional, _) ->
@@ -736,7 +684,7 @@ module internal HirOwnershipVerification =
             arguments available values
             |> Result.bind (fun available ->
                 match failure with
-                | Some(HirPropagate _) when not (Set.intersect exitRequired available |> Set.isEmpty) ->
+                | Some(HirPropagate _) when not (Set.intersect (exitRequired ()) available |> Set.isEmpty) ->
                     Error "HIR046 fallible Take owner escapes interface-call failure"
                 | _ -> Ok available)
         | HirUnary(HirOwnedArrayFromList, operand) -> arguments available [ operand ]
@@ -997,12 +945,15 @@ module internal HirOwnershipVerification =
                 | HirLocal local when not (isCopy value.Type) -> retireOwnedLocal after local
                 | _ -> Ok after)
             |> Result.bind (fun available ->
-                if failure = HirCapture || (Set.intersect exitRequired available |> Set.isEmpty) then
+                if
+                    failure = HirCapture
+                    || (Set.intersect (exitRequired ()) available |> Set.isEmpty)
+                then
                     Ok available
                 else
                     Error "HIR046 MustDrop parameter escapes failure")
         | HirPanic ->
-            if Set.intersect mustDropRequired available |> Set.isEmpty then
+            if Set.intersect (mustDropRequired ()) available |> Set.isEmpty then
                 Ok available
             else
                 Error "HIR046 MustDrop parameter escapes panic"
@@ -1553,14 +1504,7 @@ module internal HirOwnershipVerification =
 
 
     and verifyOwnershipStatementsWithFacts
-        (
-            context: HirBodyVerificationContext,
-            borrowedNonCopyParameters: Set<LocalId>,
-            changeNonCopyParameters: Set<LocalId>,
-            ownershipState: HirOwnershipState,
-            expressionScope: HirExpressionScope,
-            verifyingBody: HirBody option
-        )
+        (bodyFacts: HirOwnershipBody)
         deferred
         required
         loopRequired
@@ -1568,27 +1512,15 @@ module internal HirOwnershipVerification =
         available
         statements
         =
-        let fixedArrays = context.FixedArrays
-        let typeDefinitions = context.TypeDefinitions
-        let builtins = context.Builtins
-
-        let isMustDrop =
-            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
-
+        let context = bodyFacts.Context
+        let borrowedNonCopyParameters = bodyFacts.BorrowedNonCopyParameters
+        let changeNonCopyParameters = bodyFacts.ChangeNonCopyParameters
+        let verifyingBody = bodyFacts.VerifyingBody
+        let isMustDrop = bodyFacts.IsMustDrop
         let joinOwnership = joinOwnership
-        let isCopy = isCopyWithFacts context
-
-        let ownershipExpression =
-            ownershipExpressionWithFacts (
-                context,
-                borrowedNonCopyParameters,
-                changeNonCopyParameters,
-                ownershipState,
-                expressionScope,
-                verifyingBody
-            )
-
-        let isNever = HirTypes.isNeverWithFacts (context.Program, context.TypeDefinitions)
+        let isCopy = bodyFacts.IsCopy
+        let ownershipExpression = ownershipExpressionWithFacts bodyFacts
+        let isNever = bodyFacts.IsNever
         let expressionStops = expressionStopsWithFacts isNever
         let ownershipSequenceStops = sequenceDivergesWithFacts isNever
         let ownershipStops = statementDivergesWithFacts isNever
@@ -1623,26 +1555,11 @@ module internal HirOwnershipVerification =
 
             ownershipSequenceStops body && not (List.exists continues body)
 
-        let borrowedOwnershipLocals =
-            Set.union
-                borrowedNonCopyParameters
-                (HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody)
-
         let retireOwnedLocal =
-            retireOwnedLocalWithFacts (borrowedOwnershipLocals, verifyingBody)
+            retireOwnedLocalWithFacts (bodyFacts.BorrowedOwnershipLocals, verifyingBody)
 
-        let verifyCondition =
-            HirExpressionVerification.verifyConditionWithFacts expressionScope
-
-        let verifyOwnershipStatements =
-            verifyOwnershipStatementsWithFacts (
-                context,
-                borrowedNonCopyParameters,
-                changeNonCopyParameters,
-                ownershipState,
-                expressionScope,
-                verifyingBody
-            )
+        let verifyCondition = bodyFacts.VerifyCondition
+        let verifyOwnershipStatements = verifyOwnershipStatementsWithFacts bodyFacts
 
         let requiredOwners originalLocals nextLocals =
             Set.difference required (originalLocals |> Map.toSeq |> Seq.map fst |> Set.ofSeq)
@@ -1753,22 +1670,14 @@ module internal HirOwnershipVerification =
                         // A borrowed subject or a lent Change parameter (MIR's subjectBorrowed)
                         // is never retired.
                         | HirIs(({ Kind = HirLocal owner } as subject), _, pattern, _, negated) when
-                            not (borrowedOwnershipLocals.Contains owner)
+                            not (bodyFacts.BorrowedOwnershipLocals.Contains owner)
                             && not (changeNonCopyParameters.Contains owner)
-                            && HirTypes.consumesCompleteOwnerWithFacts
-                                (builtins,
-                                 context.ExactCleanupOwners,
-                                 context.Fields,
-                                 context.FixedArrays,
-                                 context.TypeDefinitions)
-                                None
-                                subject.Type
-                                pattern
+                            && bodyFacts.ConsumesCompleteOwner None subject.Type pattern
                             && (truth <> negated
                                 // MIR retires an unmatched local owner only for `is not`.
                                 || negated
                                    && HirTypes.patternResidueFreeWithFacts
-                                       builtins
+                                       context.Builtins
                                        context.TypeDefinitions
                                        isCopy
                                        subject.Type
@@ -2379,12 +2288,13 @@ module internal HirOwnershipVerification =
 
         let verifyOwnershipStatements =
             verifyOwnershipStatementsWithFacts (
-                context,
-                borrowedNonCopyParameters,
-                changeNonCopyParameters,
-                ownershipState,
-                expressionScope,
-                verifyingBody
+                ownershipBody
+                    context
+                    borrowedNonCopyParameters
+                    changeNonCopyParameters
+                    ownershipState
+                    expressionScope
+                    verifyingBody
             )
 
         let verifyStatements =

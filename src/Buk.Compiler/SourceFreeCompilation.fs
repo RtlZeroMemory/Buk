@@ -412,7 +412,15 @@ module internal SourceFreeCompilationHost =
             |> Result.bind (fun hir ->
                 work.Queries.Measure(
                     "sf-hir-verify",
-                    fun () -> (if requireExecutable then Hir.verify else Hir.verifyLibrary) builtins hir
+                    fun () ->
+                        ((if requireExecutable then
+                              HirVerification.verify
+                          else
+                              HirVerification.verifyLibrary)
+                            HirContractCheck.PublishedClaims
+                            builtins
+                            hir)
+                            .Result
                 )
                 |> Result.mapError ConsumerVerification)
             |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir))

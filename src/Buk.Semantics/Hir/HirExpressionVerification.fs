@@ -25,8 +25,6 @@ type internal HirBodyVerificationContext =
       ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
       AssociatedSlots: Map<TypeId, HirInterface * int>
       BodiesById: Map<FunctionId, HirBody>
-      BodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>
-      BodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>
       BodyRoles: Map<FunctionId, ParameterRole list>
       BoundaryApplicationTemplates: Map<TypeId, TypeId>
       BorrowedLocals: HirBody -> HirBorrowedLocals
@@ -38,12 +36,12 @@ type internal HirBodyVerificationContext =
       CallableTypesById: Map<TypeId, CallableContract>
       CallableTypesByShape: HirCallableIdentities
       Cases: Map<CaseId, TypeId * HirCaseDefinition>
-      InfallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>
+      // The checked published call contracts (T3.9), and their comparison in Paranoid/Shadow.
+      CallSummaries: HirCallSummaryOracle
       ConcurrencyPrimitiveRows: Map<FunctionId, ConcurrencyPrimitive>
       Constructors: Map<TypeId, SemanticTypeConstructor>
       CrossingState: CrossingState<TypeId>
       DeclaredTypeDefinitions: Map<TypeId, HirTypeDefinition>
-      EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
       ErasedByType: Map<TypeId, HirErasedInterface>
       ExactCleanupOwners: Set<TypeId>
       Fields: Map<FieldId, TypeId * TypeId>
@@ -69,7 +67,11 @@ type internal HirBodyVerificationContext =
       TupleTypesByShape: Map<TypeId list, TypeId>
       TypeDefinitions: Map<TypeId, HirTypeDefinition>
       UserTypes: Set<TypeId>
-      ViewTypes: Set<TypeId> }
+      ViewTypes: Set<TypeId>
+      // The first `HirView`/`HirMutView` definition (in TypeId order) of each payload, the
+      // Span/MutableSpan Next result payload (T3.10: one index instead of a scan per use).
+      ViewsByPayload: Map<TypeId, TypeId>
+      MutViewsByPayload: Map<TypeId, TypeId> }
 
 // T1.9: the body-level bindings of the HIR expression verifier (HirExpressionVerification
 // expressionBodyFactsWithFacts), derived once per body.
@@ -83,15 +85,9 @@ type internal HirExpressionBodyFacts =
       SealedExternal: TypeId -> bool
       TagOnly: TypeId -> bool
       FlagsType: TypeId -> bool
-      BodyExitSafe: bool -> bool -> Set<FunctionId> -> FunctionId -> bool
-      BodyNonBlocking: Set<FunctionId> -> FunctionId -> bool
       CapturedFailure: HirExpression -> TypeId option
-      InfallibleBody: Set<FunctionId> -> FunctionId -> bool
       DispositionCopy: TypeId -> bool
       ObligationClassTakeCapture: HirExpression -> bool
-      DrainBodySafe: Set<FunctionId> -> FunctionId -> bool
-      EffectBodySafe: bool -> Set<FunctionId> -> FunctionId -> bool
-      FunctionEffectFacts: FunctionId -> EffectFacts
       HasConcurrencySignature:
           FunctionId -> ConcurrencyPrimitive -> PassingMode list -> TypeId list -> TypeId -> TypeId option -> bool
       IsAllocatorImplementation: Set<TypeId> -> TypeId -> bool
@@ -326,8 +322,8 @@ module internal HirExpressionVerification =
 
 
     // A matching signature is not authority to convert a failure. Reconstruct the
-    // selected nominal edge, including its ordinary application recipe, then use
-    // independently solved body summaries (or admitted imported contracts).
+    // selected nominal edge, including its ordinary application recipe, then use the
+    // callee's checked published claims (or admitted imported contracts).
     let private selectedConversionWithFacts (context: HirBodyVerificationContext) source target functionId =
         let normalize =
             HirTypes.substituteWithFacts (
@@ -379,23 +375,10 @@ module internal HirExpressionVerification =
                 | _ -> None)
             |> Option.defaultValue false
 
-        let effectsSafe =
-            match context.EffectBodySafeCache.TryGetValue((true, functionId)) with
-            | true, safe -> safe
-            | _ ->
-                Map.tryFind functionId context.ImportedFunctionsById
-                |> Option.exists (fun imported -> imported.Pure && imported.NoAlloc)
-
-        let exitsSafe =
-            match context.BodyExitSafeCache.TryGetValue((true, true, functionId)) with
-            | true, safe -> safe
-            | _ ->
-                Map.tryFind functionId context.ImportedFunctionsById
-                |> Option.exists (fun imported -> not imported.MayPanic && not imported.MayTrap)
-
+        // Queried only for the selected conversion: every answer decides the outcome (T3.9).
         selected
-        && effectsSafe
-        && exitsSafe
+        && context.CallSummaries.EffectSafe true functionId
+        && context.CallSummaries.ExitSafe true true functionId
         && Map.tryFind functionId context.CallExecutions = Some Direct
         && Map.tryFind functionId context.CallUnsafeObligations = Some false
 
@@ -796,87 +779,10 @@ module internal HirExpressionVerification =
         | _ -> false
 
 
-    // The cleanup-action predicate (HirCallContracts.cleanupActionSafe) over this body's facts:
+    // The cleanup-action predicate over the checked published claims (HirCallSummaryOracle):
     // a defer action or `@cleanup` body is infallible, noalloc, no_panic and no_trap.
     let cleanupActionSafeWithFacts (context: HirBodyVerificationContext) functionId =
-        let infallible =
-            HirCallContracts.infallibleBodyWithFacts (
-                context.ActiveAssociatedSubstitutions,
-                context.ApplicationTemplates,
-                context.Applications,
-                context.ApplicationsByKey,
-                context.AssociatedSlots,
-                context.BodiesById,
-                context.Builtins,
-                context.CallableTypesById,
-                context.CallableTypesByShape,
-                context.InfallibleBodyCache,
-                context.Constructors,
-                context.DeclaredTypeDefinitions,
-                context.Fields,
-                context.FixedArrays,
-                context.FixedArraysByKey,
-                context.FunctionApplicationsById,
-                context.ImportedFunctionsById,
-                context.Program,
-                context.TupleTypesById,
-                context.TupleTypesByShape,
-                context.TypeDefinitions
-            )
-
-        let effectSafe =
-            HirCallContracts.effectBodySafeWithFacts (
-                context.ActiveAssociatedSubstitutions,
-                context.ApplicationTemplates,
-                context.Applications,
-                context.ApplicationsByKey,
-                context.AssociatedSlots,
-                context.BodiesById,
-                context.Builtins,
-                context.CallableTypesById,
-                context.CallableTypesByShape,
-                context.Constructors,
-                context.DeclaredTypeDefinitions,
-                context.EffectBodySafeCache,
-                context.Fields,
-                context.FixedArrays,
-                context.FixedArraysByKey,
-                context.FunctionApplicationsById,
-                context.ImportedFunctionsById,
-                context.InterfaceMethods,
-                context.Program,
-                context.TupleTypesById,
-                context.TupleTypesByShape,
-                context.TypeDefinitions
-            )
-
-        let exitSafe =
-            HirCallContracts.bodyExitSafeWithFacts (
-                context.ActiveAssociatedSubstitutions,
-                context.ApplicationTemplates,
-                context.Applications,
-                context.ApplicationsByKey,
-                context.AssociatedSlots,
-                context.BodiesById,
-                context.BodyExitSafeCache,
-                context.Builtins,
-                context.CallableTypesById,
-                context.CallableTypesByShape,
-                context.Constructors,
-                context.DeclaredTypeDefinitions,
-                context.Fields,
-                context.FixedArrays,
-                context.FixedArraysByKey,
-                context.FunctionApplicationsById,
-                context.ImportedFunctionsById,
-                context.InterfaceMethods,
-                context.Program,
-                context.TupleTypesById,
-                context.TupleTypesByShape,
-                context.TypeDefinitions
-            )
-
-        HirCallContracts.cleanupActionSafe infallible effectSafe exitSafe functionId
+        context.CallSummaries.CleanupActionSafe functionId
 
     // T1.9: every binding of the expression verifier that depends only on the body (the
     // program context, the verifying body and its one set of used unsafe calls), derived once
@@ -887,12 +793,8 @@ module internal HirExpressionVerification =
         let associatedSlots = context.AssociatedSlots
         let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
         let allocatorConstrainedTypes = context.AllocatorConstrainedTypes
-        let applicationTemplates = context.ApplicationTemplates
         let applications = context.Applications
         let applicationsByKey = context.ApplicationsByKey
-        let bodiesById = context.BodiesById
-        let bodyExitSafeCache = context.BodyExitSafeCache
-        let bodyNonBlockingCache = context.BodyNonBlockingCache
         let boundaryApplicationTemplates = context.BoundaryApplicationTemplates
         let builtins = context.Builtins
         let callSignatures = context.CallSignatures
@@ -901,12 +803,10 @@ module internal HirExpressionVerification =
         let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
         let constructors = context.Constructors
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let effectBodySafeCache = context.EffectBodySafeCache
         let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let fixedArraysByKey = context.FixedArraysByKey
         let functionApplicationsById = context.FunctionApplicationsById
-        let importedFunctionsById = context.ImportedFunctionsById
         let interfaceMethods = context.InterfaceMethods
         let program = context.Program
         let templates = context.Templates
@@ -1011,84 +911,7 @@ module internal HirExpressionVerification =
             | Some definition -> definition.Kind = HirFlagsEnum && definition.FiniteScalar.IsSome
             | None -> false
 
-        let bodyExitSafe =
-            HirCallContracts.bodyExitSafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyExitSafeCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let bodyNonBlocking =
-            HirCallContracts.bodyNonBlockingWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyNonBlockingCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
         let capturedFailure = capturedFailureWithFacts (context)
-
-        let infallibleBody =
-            HirCallContracts.infallibleBodyWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                context.InfallibleBodyCache,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
 
         // Copy under the body's proven bounds (GC4): the binder's and HIR ownership's one fact.
         let dispositionCopy typeId =
@@ -1105,81 +928,6 @@ module internal HirExpressionVerification =
             | HirPass(_, Take, _, _, _) ->
                 HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions) capture.Type
             | _ -> false
-
-        let drainBodySafe =
-            HirCallContracts.drainBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyExitSafeCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let effectBodySafe =
-            HirCallContracts.effectBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                effectBodySafeCache,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let functionEffectFacts =
-            HirCallContracts.functionEffectFactsWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
 
         let hasConcurrencySignature =
             HirCallContracts.hasConcurrencySignatureWithFacts (callSignatures, concurrencyPrimitiveRows)
@@ -1393,15 +1141,9 @@ module internal HirExpressionVerification =
           SealedExternal = sealedExternal
           TagOnly = tagOnly
           FlagsType = flagsType
-          BodyExitSafe = bodyExitSafe
-          BodyNonBlocking = bodyNonBlocking
           CapturedFailure = capturedFailure
-          InfallibleBody = infallibleBody
           DispositionCopy = dispositionCopy
           ObligationClassTakeCapture = obligationClassTakeCapture
-          DrainBodySafe = drainBodySafe
-          EffectBodySafe = effectBodySafe
-          FunctionEffectFacts = functionEffectFacts
           HasConcurrencySignature = hasConcurrencySignature
           IsAllocatorImplementation = isAllocatorImplementation
           IsBox = isBox
@@ -1470,15 +1212,10 @@ module internal HirExpressionVerification =
         let sealedExternal = facts.SealedExternal
         let tagOnly = facts.TagOnly
         let flagsType = facts.FlagsType
-        let bodyExitSafe = facts.BodyExitSafe
-        let bodyNonBlocking = facts.BodyNonBlocking
         let capturedFailure = facts.CapturedFailure
-        let infallibleBody = facts.InfallibleBody
         let dispositionCopy = facts.DispositionCopy
         let obligationClassTakeCapture = facts.ObligationClassTakeCapture
-        let drainBodySafe = facts.DrainBodySafe
-        let effectBodySafe = facts.EffectBodySafe
-        let functionEffectFacts = facts.FunctionEffectFacts
+        let callSummaries = context.CallSummaries
         let hasConcurrencySignature = facts.HasConcurrencySignature
         let isAllocatorImplementation = facts.IsAllocatorImplementation
         let isBox = facts.IsBox
@@ -1685,14 +1422,14 @@ module internal HirExpressionVerification =
                     && Map.tryFind target callRuntimeHostEntries = Some contract.EntersRuntimeHost
                     && (Map.tryFind target callExecutions
                         |> Option.exists (callableExecutionSatisfies contract.Execution))
-                    && (not contract.NoAlloc || effectBodySafe false Set.empty target)
-                    && (not contract.NonBlocking || bodyNonBlocking Set.empty target)
+                    && (not contract.NoAlloc || callSummaries.EffectSafe false target)
+                    && (not contract.NonBlocking || callSummaries.NonBlocking target)
                     && EffectFacts.within
                         { Domains = contract.Effects
                           Blocking = contract.Blocking }
-                        (functionEffectFacts target)
-                    && (not contract.NoPanic || bodyExitSafe true false Set.empty target)
-                    && (not contract.NoTrap || bodyExitSafe false true Set.empty target)
+                        (callSummaries.FunctionEffectFacts target)
+                    && (not contract.NoPanic || callSummaries.ExitSafe true false target)
+                    && (not contract.NoTrap || callSummaries.ExitSafe false true target)
                     ->
                     // Its relation and access refinement is P6's, on MIR (SEM359).
                     Ok()
@@ -1714,14 +1451,14 @@ module internal HirExpressionVerification =
                     && Map.tryFind target callRuntimeHostEntries = Some contract.EntersRuntimeHost
                     && (Map.tryFind target callExecutions
                         |> Option.exists (callableExecutionSatisfies contract.Execution))
-                    && (not contract.NoAlloc || effectBodySafe false Set.empty target)
-                    && (not contract.NonBlocking || bodyNonBlocking Set.empty target)
+                    && (not contract.NoAlloc || callSummaries.EffectSafe false target)
+                    && (not contract.NonBlocking || callSummaries.NonBlocking target)
                     && EffectFacts.within
                         { Domains = contract.Effects
                           Blocking = contract.Blocking }
-                        (functionEffectFacts target)
-                    && (not contract.NoPanic || bodyExitSafe true false Set.empty target)
-                    && (not contract.NoTrap || bodyExitSafe false true Set.empty target)
+                        (callSummaries.FunctionEffectFacts target)
+                    && (not contract.NoPanic || callSummaries.ExitSafe true false target)
+                    && (not contract.NoTrap || callSummaries.ExitSafe false true target)
                     && closedThunkFields captures
                     && parameterModes = ((captures
                                           |> List.map (
@@ -2501,16 +2238,9 @@ module internal HirExpressionVerification =
             | HirUnary((HirSpanNext | HirMutableSpanNext as operation), operand) ->
                 let expectedPayload =
                     match Map.tryFind operand.Type typeDefinitions, operation with
-                    | Some { Kind = HirSpan payload }, HirSpanNext ->
-                        typeDefinitions
-                        |> Map.values
-                        |> Seq.tryFind (fun definition -> definition.Kind = HirView payload)
-                        |> Option.map _.TypeId
+                    | Some { Kind = HirSpan payload }, HirSpanNext -> Map.tryFind payload context.ViewsByPayload
                     | Some { Kind = HirMutableSpan payload }, HirMutableSpanNext ->
-                        typeDefinitions
-                        |> Map.values
-                        |> Seq.tryFind (fun definition -> definition.Kind = HirMutView payload)
-                        |> Option.map _.TypeId
+                        Map.tryFind payload context.MutViewsByPayload
                     | _ -> None
 
                 match expectedPayload, Map.tryFind expression.Type typeDefinitions with
@@ -2599,7 +2329,7 @@ module internal HirExpressionVerification =
                                 && types = [ payload ]
                                 && result = builtins.Unit
                                 && failure.IsNone
-                                && HirCallContracts.cleanupActionSafe infallibleBody effectBodySafe bodyExitSafe target)
+                                && callSummaries.CleanupActionSafe target)
                         | HirInterfaceMethodAddress(subject, interfaceId, target, [ argument ]) ->
                             argument = payload && validDischargeTarget subject interfaceId payload target
                         | _ -> false)
@@ -2908,7 +2638,7 @@ module internal HirExpressionVerification =
                             && types = (captures |> List.map _.Type) @ [ payload ]
                             && result = builtins.Unit
                             && failure.IsNone
-                            && drainBodySafe Set.empty target))
+                            && callSummaries.ExitSafe true true target))
                     ->
                     verifyExpression locals left
                     |> Result.bind (fun () ->

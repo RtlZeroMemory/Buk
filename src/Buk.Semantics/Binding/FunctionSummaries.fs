@@ -1302,6 +1302,9 @@ module internal FunctionSummaries =
                 function'.NoAlloc
                 || effectSafe inputs.Effects false Set.empty function'.FunctionId
             NonBlocking = publishedBlocking = BlockingPolicy.NonBlocking
+            Infallible = infallible inputs.Effects.Cleanup Set.empty function'.FunctionId
+            NoPanic = bodyExitSafe inputs.Effects true false Set.empty function'.FunctionId
+            NoTrap = bodyExitSafe inputs.Effects false true Set.empty function'.FunctionId
             Effects = publishedEffects
             Blocking = publishedBlocking
             TakeFailureDispositions = dispositions }

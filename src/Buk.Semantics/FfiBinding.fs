@@ -12,35 +12,36 @@ open Buk.Base
 
 [<RequireQualifiedAccess>]
 module FfiBinding =
+    // The first matching row in table order; a chain allocates nothing per lookup (T3.10).
     let tryScalar (builtins: BuiltinTypes) typeId =
-        [ builtins.I8, CSChar
-          builtins.U8, CUChar
-          builtins.I16, CShort
-          builtins.U16, CUShort
-          builtins.I32, CInt
-          builtins.U32, CUInt
-          builtins.I64, CLongLong
-          builtins.U64, CULongLong
-          builtins.Unit, CVoid
-          builtins.CVoid, CVoid
-          builtins.CChar, CChar
-          builtins.CSChar, CSChar
-          builtins.CUChar, CUChar
-          builtins.CShort, CShort
-          builtins.CUShort, CUShort
-          builtins.CInt, CInt
-          builtins.CUInt, CUInt
-          builtins.CLong, CLong
-          builtins.CULong, CULong
-          builtins.CLongLong, CLongLong
-          builtins.CULongLong, CULongLong
-          builtins.CSize, CSize
-          builtins.CSSize, CSSize
-          builtins.CFloat, CFloat
-          builtins.CDouble, CDouble
-          builtins.CWChar, CWChar
-          builtins.CBool, CBool ]
-        |> List.tryPick (fun (candidate, scalar) -> if candidate = typeId then Some scalar else None)
+        if typeId = builtins.I8 then Some CSChar
+        elif typeId = builtins.U8 then Some CUChar
+        elif typeId = builtins.I16 then Some CShort
+        elif typeId = builtins.U16 then Some CUShort
+        elif typeId = builtins.I32 then Some CInt
+        elif typeId = builtins.U32 then Some CUInt
+        elif typeId = builtins.I64 then Some CLongLong
+        elif typeId = builtins.U64 then Some CULongLong
+        elif typeId = builtins.Unit then Some CVoid
+        elif typeId = builtins.CVoid then Some CVoid
+        elif typeId = builtins.CChar then Some CChar
+        elif typeId = builtins.CSChar then Some CSChar
+        elif typeId = builtins.CUChar then Some CUChar
+        elif typeId = builtins.CShort then Some CShort
+        elif typeId = builtins.CUShort then Some CUShort
+        elif typeId = builtins.CInt then Some CInt
+        elif typeId = builtins.CUInt then Some CUInt
+        elif typeId = builtins.CLong then Some CLong
+        elif typeId = builtins.CULong then Some CULong
+        elif typeId = builtins.CLongLong then Some CLongLong
+        elif typeId = builtins.CULongLong then Some CULongLong
+        elif typeId = builtins.CSize then Some CSize
+        elif typeId = builtins.CSSize then Some CSSize
+        elif typeId = builtins.CFloat then Some CFloat
+        elif typeId = builtins.CDouble then Some CDouble
+        elif typeId = builtins.CWChar then Some CWChar
+        elif typeId = builtins.CBool then Some CBool
+        else None
 
     let value
         (builtins: BuiltinTypes)

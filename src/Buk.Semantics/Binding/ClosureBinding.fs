@@ -1029,6 +1029,9 @@ module internal ClosureBinding =
                 requiredEffects
                 |> Option.map (fun facts -> facts.Blocking = BlockingPolicy.NonBlocking)
                 |> Option.defaultValue requireNonBlocking
+              Infallible = false
+              NoPanic = false
+              NoTrap = false
               Effects = requiredEffects |> Option.map _.Domains |> Option.defaultValue Set.empty
               Blocking =
                 requiredEffects
@@ -1406,6 +1409,9 @@ module internal ClosureBinding =
               Pure = false
               NoAlloc = true
               NonBlocking = false
+              Infallible = false
+              NoPanic = false
+              NoTrap = false
               Effects = Set.empty
               Blocking = BlockingUnknown
               ActualExecution = Direct

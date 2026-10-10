@@ -56,6 +56,7 @@
     { "pattern": "^tests/Buk\\.Tests/QueryTests\\.fs$", "filters": ["Slice=query"] },
     { "pattern": "^tests/Buk\\.Tests/CompilerCliTests\\.fs$", "filters": ["Slice=cli"] },
     { "pattern": "^tests/Buk\\.Tests/RequestInputTests\\.fs$", "filters": ["Category=RequestInputs"] },
+    { "pattern": "^tests/Buk\\.Tests/HirCallSummaryTests\\.fs$", "filters": ["Slice=semantics"] },
     { "pattern": "^tests/Buk\\.Tests/CompileHostTests\\.fs$", "filters": ["Category=CompileHost"] },
     { "pattern": "^tests/Buk\\.Tests/CompilerClientTests\\.fs$", "filters": ["Slice=client"] },
     { "pattern": "^tests/Buk\\.Tests/ClientHostEndToEndTests\\.fs$", "filters": ["Slice=client", "Category=ClientHost"] },

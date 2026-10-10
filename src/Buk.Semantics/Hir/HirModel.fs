@@ -631,6 +631,11 @@ type HirBody =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      // The binder's published exit and failure claims (FunctionSummaries.finalizeFunction);
+      // HirCallSummaries checks them against the body and its callees' claims (T3.9).
+      Infallible: bool
+      NoPanic: bool
+      NoTrap: bool
       Effects: Set<EffectDomain>
       Blocking: BlockingPolicy
       CompilerPrimitive: CompilerPrimitive option

@@ -69,6 +69,7 @@
     <Compile Include="BorrowRelationNativeTests.fs" />
     <Compile Include="IteratorTests.fs" />
     <Compile Include="HirVerifierTests.fs" />
+    <Compile Include="HirCallSummaryTests.fs" />
     <Compile Include="MirVerifierTests.fs" />
     <Compile Include="BorrowStructureTests.fs" />
     <Compile Include="SummaryProductionTests.fs" />
