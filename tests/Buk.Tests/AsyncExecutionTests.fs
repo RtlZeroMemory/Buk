@@ -940,7 +940,7 @@ type AsyncExecutionTests() =
 
         let ready = Helpers.codegenReadySource source |> Pipeline.value
         Assert.All(ready.Functions, fun function' -> Assert.Equal(Direct, function'.Execution))
-        Assert.All(ready.Functions, fun function' -> Assert.Null(function'.Frame |> Option.toObj))
+        Assert.All(ready.Functions, fun function' -> Assert.Empty(function'.AwaitPlan))
 
         let root = Helpers.tempSourcePackage source
 
@@ -1033,16 +1033,13 @@ type AsyncExecutionTests() =
                 Functions =
                     body.Functions
                     |> List.map (fun function' ->
-                        match function'.Frame with
-                        | Some frame when not frame.AwaitPoints.IsEmpty ->
+                        if function'.AwaitPlan.IsEmpty then
+                            function'
+                        else
                             { function' with
-                                Frame =
-                                    Some
-                                        { frame with
-                                            AwaitPoints =
-                                                frame.AwaitPoints
-                                                |> List.map (fun point -> { point with InvokeBlockId = None }) } }
-                        | _ -> function') }
+                                AwaitPlan =
+                                    function'.AwaitPlan
+                                    |> List.map (fun point -> { point with InvokeBlockId = None }) }) }
 
         match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
         | Error problem -> Assert.Equal("MIR051 invalid async phase metadata", problem)
@@ -1057,9 +1054,7 @@ type AsyncExecutionTests() =
         let body = Pipeline.value ready
 
         let target =
-            body.Functions
-            |> List.find (fun function' ->
-                function'.Frame |> Option.exists (fun frame -> not frame.AwaitPoints.IsEmpty))
+            body.Functions |> List.find (fun function' -> not function'.AwaitPlan.IsEmpty)
 
         let rewriteTarget rewrite =
             { body with
@@ -1127,11 +1122,9 @@ type AsyncExecutionTests() =
         let body = Pipeline.value ready
 
         let target =
-            body.Functions
-            |> List.find (fun function' ->
-                function'.Frame |> Option.exists (fun frame -> not frame.AwaitPoints.IsEmpty))
+            body.Functions |> List.find (fun function' -> not function'.AwaitPlan.IsEmpty)
 
-        let point = target.Frame.Value.AwaitPoints.Head
+        let point = target.AwaitPlan.Head
         let local = point.LiveLocals.Head
 
         let forged =
@@ -1143,17 +1136,14 @@ type AsyncExecutionTests() =
                             function'
                         else
                             { function' with
-                                Frame =
-                                    function'.Frame
-                                    |> Option.map (fun frame ->
-                                        { AwaitPoints =
-                                            frame.AwaitPoints
-                                            |> List.map (fun current ->
-                                                if current.Point = point.Point then
-                                                    { current with
-                                                        LiveLocals = local :: current.LiveLocals }
-                                                else
-                                                    current) })
+                                AwaitPlan =
+                                    function'.AwaitPlan
+                                    |> List.map (fun current ->
+                                        if current.Point = point.Point then
+                                            { current with
+                                                LiveLocals = local :: current.LiveLocals }
+                                        else
+                                            current)
                                 Blocks =
                                     function'.Blocks
                                     |> List.map (fun block ->
@@ -1204,7 +1194,7 @@ type AsyncExecutionTests() =
             |> Pipeline.value
 
         Assert.All(ready.Functions, fun function' -> Assert.Equal(Direct, function'.Execution))
-        Assert.All(ready.Functions, fun function' -> Assert.Null(function'.Frame |> Option.toObj))
+        Assert.All(ready.Functions, fun function' -> Assert.Empty(function'.AwaitPlan))
 
         let root = Helpers.tempKernelSourcePackage source
 

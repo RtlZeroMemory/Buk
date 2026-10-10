@@ -1910,6 +1910,9 @@ module internal MirTransforms =
                                     conformance.MethodBindings
                                     |> List.exists (_.Target >> (=) application.FunctionId)))) }
                 |> refreshUnsafeEvidence
+                // Instantiation rewrites bodies (argument windows, materialized applications):
+                // each function's await points are planned from its instantiated body.
+                |> MirAsync.withSemanticPlans
 
             if constantFailures.Count = 0 then
                 Ok instantiated

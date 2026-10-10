@@ -3532,7 +3532,7 @@ module internal MirMaterialization =
                           PublishedExecution = template.Function.PublishedExecution
                           // An instantiation is the instantiating package's own code.
                           PublishedPanic = false
-                          Frame = None
+                          AwaitPlan = []
                           Relations = application.Relations
                           AccessSummary = AccessSummary.instantiate lookWriteToken template.Function.AccessSummary
                           Parameters =

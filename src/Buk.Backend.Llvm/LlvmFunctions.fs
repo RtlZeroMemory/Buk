@@ -339,11 +339,7 @@ module internal LlvmFunctions =
                 let sites = MirClosureEnvironments.siteIndex function'
 
                 let frameSites =
-                    function'.Frame
-                    |> Option.map _.AwaitPoints
-                    |> Option.defaultValue []
-                    |> List.collect _.FrameClosureSites
-                    |> Set.ofList
+                    function'.AwaitPlan |> List.collect _.FrameClosureSites |> Set.ofList
 
                 let placements =
                     if sites.Count = 0 then

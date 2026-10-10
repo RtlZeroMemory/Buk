@@ -373,6 +373,20 @@ module internal MirBorrow =
         (mutableLocals: Set<LocalId>)
         (function': MirFunction)
         =
+        // The solver reads every awaited value as its awaited call (R20, R28): the form of the
+        // body once its awaits are lowered, at the same positions. A template's suspensions
+        // demand nothing of its own: which of its locals may cross a suspension depends on
+        // the substituted types, so the demands are its applications' (T3.4).
+        let function' =
+            let stripped = MirAsync.awaitStripped function'
+
+            if
+                not stripped.AwaitPlan.IsEmpty
+                && program.Templates.Contains function'.FunctionId
+            then
+                { stripped with AwaitPlan = [] }
+            else
+                stripped
 
         let callFacts =
             { FunctionAt = functionAt

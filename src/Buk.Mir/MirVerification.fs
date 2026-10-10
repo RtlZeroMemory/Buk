@@ -244,6 +244,16 @@ module internal MirVerification =
                     for application in applications do
                         generatedBodies.Add(application.FunctionId, application.BodyId) |> ignore
 
+                    // A materialized application's await points are planned from its own
+                    // body, over the type facts its frame check reads (T3.4).
+                    let awaitTypes = MirClosureEnvironments.types body.Types body.FixedArrays
+
+                    let applications =
+                        applications
+                        |> List.map (fun application ->
+                            { application with
+                                AwaitPlan = MirAsync.semanticPlan awaitTypes application })
+
                     body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ applications
                 else
                     body.Functions

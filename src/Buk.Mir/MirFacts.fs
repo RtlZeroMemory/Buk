@@ -2962,21 +2962,12 @@ module internal MirFacts =
                   | Committed target -> Some target
                   | _ -> None)
           yield!
-              function'.Frame
-              |> Option.toList
-              |> List.collect (fun frame ->
-                  frame.AwaitPoints
-                  |> List.collect (fun point ->
-                      cancellationFunctionTargets
-                          includeThreadCarrierIdentities
-                          definitions
-                          cleanups
-                          point.Cancellation
-                      @ (point.InvokeCancellation
-                         |> Option.map (
-                             cancellationFunctionTargets includeThreadCarrierIdentities definitions cleanups
-                         )
-                         |> Option.defaultValue []))) ]
+              function'.AwaitPlan
+              |> List.collect (fun point ->
+                  cancellationFunctionTargets includeThreadCarrierIdentities definitions cleanups point.Cancellation
+                  @ (point.InvokeCancellation
+                     |> Option.map (cancellationFunctionTargets includeThreadCarrierIdentities definitions cleanups)
+                     |> Option.defaultValue [])) ]
 
     let functionFunctionTargets checkWork definitions cleanups function' =
         functionFunctionTargetsWithCarrierIdentities true checkWork definitions cleanups function'

@@ -24,14 +24,14 @@ type MirAsyncTests() =
         let function' =
             (Pipeline.value ready).Functions
             |> List.find (fun function' ->
-                function'.Frame.IsSome
+                function'.Execution = Suspending
                 && (function'.Parameters |> List.exists (fun p -> p.Mode = Change)))
 
         let changed =
             function'.Parameters |> List.find (fun p -> p.Mode = Change) |> _.LocalId
 
         let taken = function'.Parameters |> List.find (fun p -> p.Mode = Take) |> _.LocalId
-        let points = function'.Frame.Value.AwaitPoints
+        let points = function'.AwaitPlan
         Assert.NotEmpty points
 
         for point in points do
@@ -138,7 +138,7 @@ type MirAsyncTests() =
                       { Id = BlockId.create 2
                         Instructions = [ MirEvaluate childD ]
                         Terminator = None } ]
-                Frame = Some { AwaitPoints = [ point 9 secondCancellation; point 1 firstCancellation ] } }
+                AwaitPlan = [ point 9 secondCancellation; point 1 firstCancellation ] }
 
         let inventory = (MirAsync.cleanupAuthority [ raw ])[raw.FunctionId]
         Assert.Equal<MirClosureCleanupPlan list>([ c; d; a; c; c; d ], inventory.Closures)
@@ -165,7 +165,7 @@ type MirAsyncTests() =
             (MirAsync.cleanupAuthority [ wrapped ] |> Map.find raw.FunctionId).Closures
         )
 
-        let empty = { raw with Blocks = []; Frame = None }
+        let empty = { raw with Blocks = []; AwaitPlan = [] }
         let replaced = MirAsync.cleanupAuthority [ raw; empty ] |> Map.find raw.FunctionId
         Assert.Empty replaced.Closures
         Assert.Empty replaced.Cancellations
@@ -236,7 +236,7 @@ type MirAsyncTests() =
         let function' =
             { template with
                 Execution = Direct
-                Frame = None
+                AwaitPlan = []
                 Parameters = []
                 CompilerPrimitive = None
                 ConcurrencyPrimitive = None
@@ -258,7 +258,7 @@ type MirAsyncTests() =
             Assert.Empty conflicts
             let selected = List.exactlyOne functions
             Assert.Equal(Direct, selected.Execution)
-            Assert.Equal(None, selected.Frame)
+            Assert.Empty selected.AwaitPlan
 
             match (List.exactlyOne types).Kind with
             | MirCallable selected -> Assert.Equal(Direct, selected.Execution)
@@ -861,7 +861,7 @@ type MirAsyncTests() =
             { HoldsClosure = (fun _ -> true)
               WritesThrough = (fun _ -> false) }
 
-        MirAsync.plan anyHolder { template with Blocks = blocks }
+        MirAsync.plan anyHolder Map.empty Map.empty { template with Blocks = blocks }
         |> Helpers.get
         |> ignore
 
@@ -907,9 +907,11 @@ type MirAsyncTests() =
                                     Type = template.ResultType }
                           ) } ] }
 
-        MirAsync.plan anyHolder (moveChain 12000) |> Helpers.get |> ignore
+        MirAsync.plan anyHolder Map.empty Map.empty (moveChain 12000)
+        |> Helpers.get
+        |> ignore
 
-        match MirAsync.plan anyHolder (moveChain 16385) with
+        match MirAsync.plan anyHolder Map.empty Map.empty (moveChain 16385) with
         | Error problem -> Assert.Equal("MIR065 closure planning exceeded its bounded graph budget", problem)
         | Ok _ -> failwith "closure-flow construction exceeded its node budget"
 
@@ -933,6 +935,8 @@ type MirAsyncTests() =
         match
             MirAsync.plan
                 anyHolder
+                Map.empty
+                Map.empty
                 { highFact with
                     Blocks =
                         { head with
@@ -949,13 +953,12 @@ type MirAsyncTests() =
                 "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Suspend(waiter: erased Waiter): i32 { let value = Atomic[i32].Create(await waiter.Wait()); return 0; } export func Main(): i32 { return 42; }"
             |> Pipeline.value
 
-        let containedFrame =
+        let containedPlan =
             contained.Functions
             |> List.find (fun function' -> function'.Execution = Suspending)
-            |> _.Frame
-            |> Option.get
+            |> _.AwaitPlan
 
-        Assert.Single(containedFrame.AwaitPoints) |> ignore
+        Assert.Single(containedPlan) |> ignore
 
         let live =
             Helpers.codegenReadySource
@@ -975,7 +978,7 @@ type MirAsyncTests() =
                     Some local
                 | _ -> None)
 
-        let point = suspend.Frame.Value.AwaitPoints |> List.exactlyOne
+        let point = suspend.AwaitPlan |> List.exactlyOne
         Assert.Contains(before, point.LiveLocals)
 
         let atomic =
@@ -1067,13 +1070,9 @@ type MirAsyncTests() =
                     body.Functions
                     |> List.map (fun function' ->
                         { function' with
-                            Frame =
-                                function'.Frame
-                                |> Option.map (fun frame ->
-                                    { frame with
-                                        AwaitPoints =
-                                            frame.AwaitPoints
-                                            |> List.map (fun point -> { point with FrameClosureSites = [] }) }) }) })
+                            AwaitPlan =
+                                function'.AwaitPlan
+                                |> List.map (fun point -> { point with FrameClosureSites = [] }) }) })
 
         // A capturing closure leaving a suspending function would outlive its frame slot.
         expectAsyncRejection "a returned capturing closure" (fun body ->
@@ -1083,10 +1082,8 @@ type MirAsyncTests() =
                     |> List.map (fun function' ->
                         if
                             function'.Execution = Suspending
-                            && function'.Frame
-                               |> Option.exists (fun frame ->
-                                   frame.AwaitPoints
-                                   |> List.exists (fun point -> not point.FrameClosureSites.IsEmpty))
+                            && function'.AwaitPlan
+                               |> List.exists (fun point -> not point.FrameClosureSites.IsEmpty)
                         then
                             { function' with
                                 Blocks =
@@ -1198,11 +1195,9 @@ type MirAsyncTests() =
         let body = Pipeline.value ready
 
         let run =
-            body.Functions
-            |> List.find (fun function' ->
-                function'.Frame |> Option.exists (fun frame -> not frame.AwaitPoints.IsEmpty))
+            body.Functions |> List.find (fun function' -> not function'.AwaitPlan.IsEmpty)
 
-        let point = run.Frame.Value.AwaitPoints |> List.exactlyOne
+        let point = run.AwaitPlan |> List.exactlyOne
 
         Assert.Equal(2, point.FrameClosureSites.Length)
 
@@ -1262,18 +1257,13 @@ type MirAsyncTests() =
         let run =
             body.Functions
             |> List.find (fun function' ->
-                function'.Frame
-                |> Option.exists (fun frame ->
-                    frame.AwaitPoints
-                    |> List.exists (fun point -> not point.FrameClosureSites.IsEmpty)))
+                function'.AwaitPlan
+                |> List.exists (fun point -> not point.FrameClosureSites.IsEmpty))
 
         // Each iteration's closure is used before the expression runs again: one frame slot.
         Assert.True(MirAsync.frameValid types CodegenReady run)
 
-        let site =
-            run.Frame.Value.AwaitPoints
-            |> List.collect _.FrameClosureSites
-            |> List.exactlyOne
+        let site = run.AwaitPlan |> List.collect _.FrameClosureSites |> List.exactlyOne
 
         let closureLocal, closureType =
             run.Blocks
@@ -1414,17 +1404,15 @@ type MirAsyncTests() =
         let target, plan =
             body.Functions
             |> List.pick (fun function' ->
-                function'.Frame
-                |> Option.bind (fun frame ->
-                    frame.AwaitPoints
-                    |> List.tryPick (fun point ->
-                        if
-                            point.Cancellation.Actions.Length >= 2
-                            && point.Cancellation.Reclaims.Length >= 2
-                        then
-                            Some(function'.FunctionId, point.Cancellation)
-                        else
-                            None)))
+                function'.AwaitPlan
+                |> List.tryPick (fun point ->
+                    if
+                        point.Cancellation.Actions.Length >= 2
+                        && point.Cancellation.Reclaims.Length >= 2
+                    then
+                        Some(function'.FunctionId, point.Cancellation)
+                    else
+                        None))
 
         let originalCleanupTarget, cleanupType =
             plan.Actions
@@ -1452,16 +1440,12 @@ type MirAsyncTests() =
                                 function'
                             else
                                 { function' with
-                                    Frame =
-                                        function'.Frame
-                                        |> Option.map (fun frame ->
-                                            { AwaitPoints =
-                                                frame.AwaitPoints
-                                                |> List.map (fun point ->
-                                                    { point with
-                                                        Cancellation = rewrite point.Cancellation
-                                                        InvokeCancellation =
-                                                            point.InvokeCancellation |> Option.map rewrite }) })
+                                    AwaitPlan =
+                                        function'.AwaitPlan
+                                        |> List.map (fun point ->
+                                            { point with
+                                                Cancellation = rewrite point.Cancellation
+                                                InvokeCancellation = point.InvokeCancellation |> Option.map rewrite })
                                     Blocks =
                                         function'.Blocks
                                         |> List.map (fun block ->
@@ -1555,20 +1539,18 @@ type MirAsyncTests() =
         let target, plan =
             body.Functions
             |> List.pick (fun function' ->
-                function'.Frame
-                |> Option.bind (fun frame ->
-                    frame.AwaitPoints
-                    |> List.tryPick (fun point ->
-                        let canonical =
-                            point.Cancellation.Origins
-                            |> List.choose (function
-                                | MirCanonicalLocalCleanup(local, typeId), action -> Some(local, typeId, action)
-                                | _ -> None)
+                function'.AwaitPlan
+                |> List.tryPick (fun point ->
+                    let canonical =
+                        point.Cancellation.Origins
+                        |> List.choose (function
+                            | MirCanonicalLocalCleanup(local, typeId), action -> Some(local, typeId, action)
+                            | _ -> None)
 
-                        if canonical.Length = 2 then
-                            Some(function'.FunctionId, point.Cancellation)
-                        else
-                            None)))
+                    if canonical.Length = 2 then
+                        Some(function'.FunctionId, point.Cancellation)
+                    else
+                        None))
 
         let forge rewrite =
             fun (current: UncheckedMir) ->
@@ -1580,14 +1562,11 @@ type MirAsyncTests() =
                                 function'
                             else
                                 { function' with
-                                    Frame =
-                                        function'.Frame
-                                        |> Option.map (fun frame ->
-                                            { AwaitPoints =
-                                                frame.AwaitPoints
-                                                |> List.map (fun point ->
-                                                    { point with
-                                                        Cancellation = rewrite point.Cancellation }) })
+                                    AwaitPlan =
+                                        function'.AwaitPlan
+                                        |> List.map (fun point ->
+                                            { point with
+                                                Cancellation = rewrite point.Cancellation })
                                     Blocks =
                                         function'.Blocks
                                         |> List.map (fun block ->
@@ -1704,17 +1683,15 @@ type MirAsyncTests() =
         let target, place =
             body.Functions
             |> List.pick (fun function' ->
-                function'.Frame
-                |> Option.bind (fun frame ->
-                    frame.AwaitPoints
-                    |> List.tryPick (fun point ->
-                        point.Cancellation.Origins
-                        |> List.tryPick (function
-                            | MirCanonicalPlaceCleanup place, MirStaticPlaceCleanup(actionPlace, _) when
-                                place = actionPlace
-                                ->
-                                Some(function'.FunctionId, place)
-                            | _ -> None))))
+                function'.AwaitPlan
+                |> List.tryPick (fun point ->
+                    point.Cancellation.Origins
+                    |> List.tryPick (function
+                        | MirCanonicalPlaceCleanup place, MirStaticPlaceCleanup(actionPlace, _) when
+                            place = actionPlace
+                            ->
+                            Some(function'.FunctionId, place)
+                        | _ -> None)))
 
         Assert.Single(place.FieldPath) |> ignore
 
@@ -1747,16 +1724,13 @@ type MirAsyncTests() =
                                 function'
                             else
                                 { function' with
-                                    Frame =
-                                        function'.Frame
-                                        |> Option.map (fun frame ->
-                                            { AwaitPoints =
-                                                frame.AwaitPoints
-                                                |> List.map (fun point ->
-                                                    { point with
-                                                        Cancellation = rewritePlan point.Cancellation
-                                                        InvokeCancellation =
-                                                            point.InvokeCancellation |> Option.map rewritePlan }) })
+                                    AwaitPlan =
+                                        function'.AwaitPlan
+                                        |> List.map (fun point ->
+                                            { point with
+                                                Cancellation = rewritePlan point.Cancellation
+                                                InvokeCancellation =
+                                                    point.InvokeCancellation |> Option.map rewritePlan })
                                     Blocks =
                                         function'.Blocks
                                         |> List.map (fun block ->
@@ -1806,12 +1780,10 @@ type MirAsyncTests() =
         let reclaim =
             body.Functions
             |> List.pick (fun function' ->
-                function'.Frame
-                |> Option.bind (fun frame ->
-                    frame.AwaitPoints
-                    |> List.tryPick (fun point ->
-                        point.Cancellation.Reclaims
-                        |> List.tryFind (fun place -> not place.FieldPath.IsEmpty))))
+                function'.AwaitPlan
+                |> List.tryPick (fun point ->
+                    point.Cancellation.Reclaims
+                    |> List.tryFind (fun place -> not place.FieldPath.IsEmpty)))
 
         Assert.Single(reclaim.FieldPath) |> ignore
 

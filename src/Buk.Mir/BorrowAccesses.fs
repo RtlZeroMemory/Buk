@@ -1353,6 +1353,8 @@ module internal BorrowAccesses =
 
         readValuePlaces
 
+    // The suspensions of a body whose awaits are not lowered yet: its AwaitPlan, from
+    // SemanticGeneric on (T3.4). After Primitive lowering the suspend markers carry them.
     let private plannedSuspensions (accessPass: AccessPass) =
         let function' = accessPass.Recovery.Function
         let pointIds = accessPass.Recovery.PointIds
@@ -1363,11 +1365,9 @@ module internal BorrowAccesses =
              |> List.exists (fun block ->
                  block.Instructions |> List.exists (MirInstruction.suspension >> Option.isSome))
          then
-             None
+             []
          else
-             function'.Frame)
-        |> Option.map _.AwaitPoints
-        |> Option.defaultValue []
+             function'.AwaitPlan)
         |> List.map (fun planned ->
             point planned.BlockId planned.InstructionIndex, planned.LiveLocals @ planned.PendingLiveLocals)
         |> Map.ofList

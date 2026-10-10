@@ -5146,7 +5146,7 @@ module internal MirLowering =
               Execution = body.ActualExecution
               PublishedExecution = body.PublishedExecution
               PublishedPanic = false
-              Frame = None
+              AwaitPlan = []
               Relations = body.Relations
               AccessSummary = body.AccessSummary
               Parameters =
@@ -6579,6 +6579,10 @@ module internal MirLowering =
               FunctionOrigins = functionOrigins
               LocalOrigins = sourceLocalOrigins
               Functions = loweredBodies |> List.map (fun (_, (function', _)) -> function') }
+
+        // Await points are a property of the body: plan them here, over the body's own type
+        // definitions, as SemanticGeneric verification re-plans them (T3.4, plan §10.4).
+        let lowered = MirAsync.withSemanticPlans lowered
 
         // Application snapshot locals are allocated while constructing the
         // record. Publish the completed frontier, not the earlier field value.
