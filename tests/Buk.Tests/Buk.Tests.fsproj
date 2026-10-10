@@ -122,6 +122,8 @@
     <Compile Include="LibraryArtifactCacheTests.fs" />
     <Compile Include="LinkReceiptTests.fs" />
     <Compile Include="ArtifactStoreIndexTests.fs" />
+    <Compile Include="EarlyCutoffTests.fs" />
+    <Compile Include="PreparedStdTests.fs" />
     <Compile Include="NativeDogfoodTests.fs" />
     <Compile Include="NativeExecutionTests.fs" />
     <Compile Include="NativePublishedReaderTests.fs" />

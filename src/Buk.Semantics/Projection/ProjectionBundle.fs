@@ -76,6 +76,8 @@ type AdmittedBundle =
           ConformanceIndex: ConformanceIndexEntry list
           PublicComparisons: ProjectionIndexVerify.PublicConformanceComparisons
           PublicCapsuleFacts: Lazy<ProjectionGenericVerify.PublicCapsuleFacts>
+          // A pure function of the admitted image, computed on first demand.
+          Vector: Lazy<InterfaceVector>
           AdmissionSections: string list
           // admissionIdentity of the inputs admit read; None for a bundle verified outside admit.
           Identity: ContentHash option }
@@ -581,6 +583,54 @@ module internal ProjectionBundle =
 
     let openBundle (path: string) = readImage path |> Result.bind openImage
 
+    // The channel hashes of one opened image (decision ECUT1). Each hashes the actual bytes of
+    // its sections with their names, lengths and expected hashes, in directory order; Implementation
+    // also covers the manifest without its Authority and Signature, so re-signing changes no
+    // channel. Hashing observes no lazy section and verifies none, so a dormant malformed section
+    // keeps its ordinary demand-time behavior. Companion holds relation and native companions,
+    // Codegen the per-target overlays and Tooling the tooling companion; v1 consumers bind all.
+    let private vectorOf (manifest: BundleManifest) (directory: BundleDirectory) =
+        let digest (header: string) (selected: string -> bool) =
+            use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
+            hash.AppendData(utf8.GetBytes header)
+
+            for KeyValue(name, entry) in directory.Entries do
+                if name <> "manifest" && selected name then
+                    hash.AppendData(
+                        utf8.GetBytes $"{name.Length}:{name}:{entry.Length}:{ContentHash.value entry.Hash}\n"
+                    )
+
+                    hash.AppendData(directory.Image, int entry.Offset, entry.Length)
+
+            ContentHash.tryParse (Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant())
+            |> Option.get
+
+        let unsigned =
+            { manifest with
+                Authority = ContentHash.ofString ""
+                Signature = "" }
+
+        let prefixed (prefixes: string list) (name: string) =
+            prefixes
+            |> List.exists (fun prefix -> name.StartsWith(prefix, StringComparison.Ordinal))
+
+        { PublicContract = manifest.PublicContract
+          Implementation =
+            digest
+                ("buk.bki-physical-content.v1\n"
+                 + ContentHash.value (StructuralFingerprint.ofValue unsigned))
+                (fun _ -> true)
+          Companion = digest "buk.bki-channel-companion.v1\n" (prefixed [ "relations/"; "native/" ])
+          Tooling = digest "buk.bki-channel-tooling.v1\n" (prefixed [ "tooling/" ])
+          Codegen = digest "buk.bki-channel-codegen.v1\n" (prefixed [ "targets/" ]) }
+
+    /// The interface vector of image bytes that an earlier admission in this process already
+    /// admitted (the library memo's retained images). It authenticates and verifies nothing; it
+    /// only opens the archive structure.
+    let imageInterfaceVector (image: BundleImage) =
+        openImage image
+        |> Result.map (fun parsed -> vectorOf parsed.Manifest parsed.Directory)
+
     // An image from bytes already held in memory: the same size bound as a file read, over a
     // private copy, so a caller that later changes its array cannot change the image.
     let imageOfBytes (bytes: byte array) =
@@ -995,6 +1045,8 @@ module internal ProjectionBundle =
                                                                         typeApplications
                                                                         fixedArrays
                                                                         conformances)
+                                                              Vector =
+                                                                lazy (vectorOf parsed.Manifest parsed.Directory)
                                                               AdmissionSections =
                                                                 parsed.Loaded |> Seq.sort |> Seq.toList
                                                               Identity = None }
@@ -1077,40 +1129,9 @@ module internal ProjectionBundle =
     let publicContract (verified: VerifiedBundle) =
         verified.Admitted.Manifest.PublicContract
 
-    // A physical receipt may replace preparation only for these exact admitted contents.
-    // Re-signing changes neither meaning nor payload; all other manifest fields, expected
-    // section hashes and actual bytes participate. Hashing observes no lazy section and
-    // verifies none: a dormant malformed section keeps its ordinary demand-time behavior.
-    let physicalContentIdentity (cancellation: Threading.CancellationToken) (verified: VerifiedBundle) =
-        cancellation.ThrowIfCancellationRequested()
-        let admitted = verified.Admitted
-
-        let manifest =
-            { admitted.Manifest with
-                Authority = ContentHash.ofString ""
-                Signature = "" }
-
-        use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
-        hash.AppendData(utf8.GetBytes "buk.bki-physical-content.v1\n")
-        hash.AppendData(utf8.GetBytes(ContentHash.value (StructuralFingerprint.ofValue manifest)))
-
-        for KeyValue(name, entry) in admitted.Directory.Entries do
-            if name <> "manifest" then
-                cancellation.ThrowIfCancellationRequested()
-                hash.AppendData(utf8.GetBytes $"{name.Length}:{name}:{entry.Length}:{ContentHash.value entry.Hash}\n")
-                let mutable offset = int entry.Offset
-                let finish = offset + entry.Length
-
-                while offset < finish do
-                    cancellation.ThrowIfCancellationRequested()
-                    let count = min 65536 (finish - offset)
-                    hash.AppendData(admitted.Directory.Image, offset, count)
-                    offset <- offset + count
-
-        cancellation.ThrowIfCancellationRequested()
-
-        ContentHash.tryParse (Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant())
-        |> Option.get
+    /// The admitted image's interface vector, computed once per admission. Executable keys bind
+    /// it, so a physical receipt replaces preparation only for these exact admitted contents.
+    let interfaceVector (verified: VerifiedBundle) = verified.Admitted.Vector.Value
 
     let package (verified: VerifiedBundle) = verified.Admitted.Manifest.Package
 

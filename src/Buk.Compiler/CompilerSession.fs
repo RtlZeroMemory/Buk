@@ -24,7 +24,6 @@ open Buk.SourceSyntax
 /// contents is the adapter's responsibility.
 type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits) =
     let gate = obj ()
-    let identity = ContentHash.value initial.Identity
     let fileId = Text.fileId (PackageSources.text initial.Sources)
     let mutable snapshot = initial
     let mutable version = System.Guid.NewGuid().ToString("N")
@@ -76,13 +75,7 @@ type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits)
                             with
                             | Error problem -> Error(InfrastructureFailure $"SVC017 {problem}")
                             | Ok sources ->
-                                snapshot <-
-                                    { snapshot with
-                                        Sources = sources
-                                        Identity =
-                                            ContentHash.ofString (
-                                                identity + ":document:" + ContentHash.value (Text.hash admitted)
-                                            ) }
+                                snapshot <- WorkspaceSnapshot.withSources sources snapshot
 
                                 version <- System.Guid.NewGuid().ToString("N")
                                 Ok(read ())))

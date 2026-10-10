@@ -12,7 +12,7 @@
 // conformance selection chooses. Removing the binder's former eager request of every local
 // conformance's same-named member (FB4) leaves every `.bki` payload unchanged; `.bki` files are
 // compared without the per-process signature envelope (the manifest's `authority` and `signature`
-// rows, which Projection.physicalContentIdentity excludes, ruling R17). Objects are compared by
+// rows, which the interface vector's Implementation channel excludes, ruling R17). Objects are compared by
 // their bytes. The golden holds the parent commit's hashes; an object whose private
 // assembler-local function labels (`.Lbuk_fn_N`) the removal renumbers keeps the parent hash
 // under `<name>#parent` and the current hash under `<name>`, with the reason under

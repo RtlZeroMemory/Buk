@@ -168,6 +168,7 @@ module CommandLine =
               [ "--requests" ]
           command [ "resolve" ] 1 (Some 1) [ "--profile" ] [] [ "--locked" ]
           command [ "package" ] 1 (Some 1) [ "--out"; "--profile" ] [ "--out" ] []
+          command [ "prepare" ] 1 None [ "--profile" ] [] []
           command [ "emit"; "hir" ] 1 (Some 1) [] [] []
           command [ "emit"; "mir" ] 1 (Some 1) [] [] []
           command [ "emit"; "llvm" ] 1 (Some 1) [ "--profile" ] [] [ "--raw" ]
@@ -195,6 +196,7 @@ module CommandLine =
               "  bukc measure session <buk.toml> --out <sample.json> [--requests [--edit-member <member> --edit-source <replacement>]]"
               $"  bukc resolve [--locked] <buk.toml> [--profile {profiles}]"
               $"  bukc package <buk.toml> --out <archive.zip> [--profile {profiles}]"
+              $"  bukc prepare <buk.toml>... [--profile {profiles}]"
               "  bukc emit <hir|mir|c-header> <buk.toml>"
               $"  bukc emit llvm <buk.toml> [--profile {profiles} [--raw]]"
               "  bukc ffi bindgen <header|buk.toml> --module <name> --link <dependency> --out <file>"

@@ -677,15 +677,7 @@ module internal SemanticOperations =
                             |> Result.mapError (fun problem -> InfrastructureFailure $"SVC017 {problem}")
                             |> Result.map (fun sources -> source, sources))
                         |> Result.bind (fun (source, sources) ->
-                            let candidateSnapshot =
-                                { snapshot with
-                                    Sources = sources
-                                    Identity =
-                                        ContentHash.ofString (
-                                            ContentHash.value snapshot.Identity
-                                            + ":repair:"
-                                            + ContentHash.value (Text.hash source)
-                                        ) }
+                            let candidateSnapshot = WorkspaceSnapshot.withSources sources snapshot
 
                             let candidate =
                                 session.Candidate(candidateSnapshot, QueryExecutor(session.Queries.Limits))
@@ -1226,14 +1218,7 @@ module internal SemanticOperations =
                                                 |> Result.mapError (fun problem ->
                                                     InfrastructureFailure $"SVC017 {problem}"))
                                         |> Result.map (fun sources ->
-                                            { session.Snapshot with
-                                                Sources = sources
-                                                Identity =
-                                                    ContentHash.ofString (
-                                                        ContentHash.value session.Snapshot.Identity
-                                                        + ":edit:"
-                                                        + ContentHash.value (PackageSources.identity sources)
-                                                    ) })
+                                            WorkspaceSnapshot.withSources sources session.Snapshot)
                              with error ->
                                  Error(InfrastructureFailure $"SVC017 {error.Message}"))
 

@@ -56,6 +56,7 @@ module Service =
     let buildLockedWithOptimization = NativeBuild.buildLockedWithOptimization
     let package = NativeBuild.package
     let packageWithOptimization = NativeBuild.packageWithOptimization
+    let prepareWithOptimization = NativeBuild.prepareWithOptimization
 
     let grantResolvedAuthorityForTarget =
         SemanticOperations.grantResolvedAuthorityForTarget

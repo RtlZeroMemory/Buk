@@ -346,6 +346,14 @@ nothing. `bukc measure native` never writes the lock. The
 deterministic JSON lock records package versions, manifest/source hashes,
 dependency identities, target, profile, and toolchain identity.
 
+`bukc prepare [--profile <p>] <buk.toml>...` compiles the named library
+packages and their dependencies through the ordinary dependency route and
+publishes them into the user's library store; it writes no outputs, refuses
+executable packages (PRP001), and reads authority fresh, so only a later build
+whose library keys match (equal profile, toolchain, grant scopes and closure
+images) is served from the store. `pwsh ./tools/buk.ps1 grants` prepares every
+tracked `lib/` package this way.
+
 `bukc package <buk.toml> --out <archive.zip>` uses the existing packaging writer
 and canonical resolver. Executable products contain `buk.toml`, `buk.lock`,
 the executable, verified runtime payloads and declared/license files; their

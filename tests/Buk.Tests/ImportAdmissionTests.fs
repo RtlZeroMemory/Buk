@@ -1147,7 +1147,7 @@ type ImportAdmissionTests() =
                     | other -> failwithf "second exact image did not cross current capacity: %A" other)
 
     [<Fact; Trait("Category", "Projection")>]
-    member _.``physical content identity binds dormant actual bytes without demanding them``() =
+    member _.``interface vectors bind dormant actual bytes without demanding them``() =
         ProjectionFixture.withBundle (fun _ path ->
             let admit () =
                 Projection.readImage path
@@ -1163,7 +1163,7 @@ type ImportAdmissionTests() =
 
             let original = admit ()
             let observed = Projection.loadedSections original
-            let identity = Projection.physicalContentIdentity CancellationToken.None original
+            let vector = Projection.interfaceVector original
             Assert.Equal<string list>(observed, Projection.loadedSections original)
             let name = $"tooling/{ContentHash.value ProjectionFixture.tooling.Hash}"
 
@@ -1180,20 +1180,30 @@ type ImportAdmissionTests() =
 
             let changed = admit ()
             Assert.Equal(Projection.publicContract original, Projection.publicContract changed)
-            Assert.NotEqual(identity, Projection.physicalContentIdentity CancellationToken.None changed)
-            Assert.Equal(identity, Projection.physicalContentIdentity CancellationToken.None original)
+            let changedVector = Projection.interfaceVector changed
+
+            // Only the channels holding the tooling section move; the bytes the archive
+            // directory still vouches for are bound by their actual content.
+            Assert.NotEqual(vector.Implementation, changedVector.Implementation)
+            Assert.NotEqual(vector.Tooling, changedVector.Tooling)
+            Assert.Equal(vector.PublicContract, changedVector.PublicContract)
+            Assert.Equal(vector.Companion, changedVector.Companion)
+            Assert.Equal(vector.Codegen, changedVector.Codegen)
+            Assert.Equal(vector, Projection.interfaceVector original)
+
+            // The image route over the same bytes computes the same vector.
+            Assert.Equal(
+                changedVector,
+                Projection.readImage path
+                |> Result.bind Projection.imageInterfaceVector
+                |> Helpers.get
+            )
+
             Assert.Equal<string list>(observed, Projection.loadedSections changed)
 
             match Projection.loadTooling ProjectionFixture.tooling.Hash changed with
             | Error(HashMismatch _) -> ()
-            | other -> failwithf "dormant payload lost its ordinary hash rejection: %A" other
-
-            use cancellation = new CancellationTokenSource()
-            cancellation.Cancel()
-
-            Assert.Throws<OperationCanceledException>(fun () ->
-                Projection.physicalContentIdentity cancellation.Token original |> ignore)
-            |> ignore)
+            | other -> failwithf "dormant payload lost its ordinary hash rejection: %A" other)
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``a session admits identical bytes once and gives each consumer its own handle``() =

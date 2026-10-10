@@ -670,44 +670,50 @@ type LibraryArtifactCacheTests() =
         let manifest = manifest root
         measure environment manifest (Path.Combine(root, "cold")) |> ignore
 
-        let expect name hits misses =
+        // A root executable compile binds its closure's admitted images, not their sources, so
+        // it hits whenever every dependency's image is unchanged (decision ECUT1); the build
+        // still relinks the fresh dependency objects.
+        let expect name hits misses rootHit =
             let sample = measure environment manifest (Path.Combine(root, name))
             Assert.True((hits = span "library-store-hit" sample), $"{name} hits: {sample.Spans}")
             Assert.True((misses = span "library-store-miss" sample), $"{name} misses: {sample.Spans}")
 
-            if name <> "unchanged" then
+            if rootHit then
+                Assert.Equal(1L, span "executable-store-hit" sample)
+                Assert.Equal(0L, span "compile-consumer" sample)
+            else
                 Assert.Equal(1L, span "executable-store-miss" sample)
                 Assert.Equal(0L, span "executable-store-hit" sample)
                 Assert.Equal(1L, span "compile-consumer" sample)
-            else
-                Assert.Equal(1L, span "executable-store-hit" sample)
-                Assert.Equal(0L, span "compile-consumer" sample)
 
             sample
 
-        // One source byte of the dependent library: the leaf still hits.
+        // One private source byte of the dependent library: the leaf hits, and so does the
+        // root, whose key binds the dependent's unchanged image.
         write
             root
             "mid/src/mid.buk"
             "module Cache.Mid; import Cache.Base.{Base}; export func Mid(): i32 { return Base() + 3; }"
 
-        Assert.Equal(43, (expect "mid-source" 1L 1L).ExitCode)
+        Assert.Equal(43, (expect "mid-source" 1L 1L true).ExitCode)
 
-        // One source byte of the leaf changes its key and, through it, the dependent's key.
+        // One private source byte of the leaf changes its own key only: its image, which is all
+        // the dependent's key binds of it, is unchanged (OC11 as amended by ECUT1: full source
+        // identity of the compiled package).
         write
             root
             "base/src/base.buk"
             "module Cache.Base; import Cache.Detail.{Offset}; func Keep[T](value: T): T requires T: Copy { return value; } export func Base(): i32 { return Keep(41) + Offset(); }"
 
-        Assert.Equal(44, (expect "base-source" 0L 2L).ExitCode)
+        Assert.Equal(44, (expect "base-source" 1L 1L true).ExitCode)
 
-        // A byte of the leaf's second member module (full source identity, OC11).
+        // A byte of the leaf's second member module.
         write root "base/src/detail.buk" "module Cache.Detail; internal func Offset(): i32 { return 1; }"
-        Assert.Equal(45, (expect "base-member" 0L 2L).ExitCode)
+        Assert.Equal(45, (expect "base-member" 1L 1L true).ExitCode)
 
         // A manifest byte (a comment) of the leaf.
         write root "base/buk.toml" "# edited\n[package]\nname = \"cache-base\"\nkind = \"library\"\nroot = \"src\"\n"
-        expect "base-manifest" 0L 2L |> ignore
+        expect "base-manifest" 1L 1L true |> ignore
 
         // A changed dependency edge: mid gains a second dependency on an identical copy.
         write root "extra/buk.toml" "[package]\nname = \"cache-extra\"\nkind = \"library\"\nroot = \"src\"\n"
@@ -718,7 +724,7 @@ type LibraryArtifactCacheTests() =
             "mid/buk.toml"
             "[package]\nname = \"cache-mid\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nbase = { path = \"../base\" }\nextra = { path = \"../extra\" }\n"
 
-        expect "mid-dependency" 1L 2L |> ignore
+        expect "mid-dependency" 1L 2L false |> ignore
 
         // Another optimization profile is another key for every library.
         for profile in [ "o2"; "development" ] do
@@ -783,7 +789,7 @@ type LibraryArtifactCacheTests() =
                     Assert.Equal<byte>(File.ReadAllBytes file, File.ReadAllBytes reused)
 
         // Unchanged inputs hit again, also with the in-process memo turned off.
-        expect "unchanged" 3L 0L |> ignore
+        expect "unchanged" 3L 0L true |> ignore
 
         let noMemo =
             measure
@@ -1290,8 +1296,8 @@ type LibraryArtifactCacheTests() =
         Assert.Equal(Projection.publicContract original, Projection.publicContract resigned)
 
         Assert.Equal(
-            Projection.physicalContentIdentity CancellationToken.None original,
-            Projection.physicalContentIdentity CancellationToken.None resigned
+            (Projection.interfaceVector original).Implementation,
+            (Projection.interfaceVector resigned).Implementation
         )
 
         match admitted (CompilationHost.projectionTrust ()) resealed with
@@ -1521,8 +1527,8 @@ type LibraryArtifactCacheTests() =
         Assert.Equal(Projection.publicContract original, Projection.publicContract changed)
 
         Assert.NotEqual(
-            Projection.physicalContentIdentity CancellationToken.None original,
-            Projection.physicalContentIdentity CancellationToken.None changed
+            (Projection.interfaceVector original).Implementation,
+            (Projection.interfaceVector changed).Implementation
         )
 
         // The local owner may authenticate a rewritten entry under the SAME library key.

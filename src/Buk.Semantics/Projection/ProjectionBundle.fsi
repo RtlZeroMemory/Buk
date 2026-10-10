@@ -33,6 +33,9 @@ module internal ProjectionBundle =
     /// means (the persistent library cache) may vouch for them this way.
     val reseal: ProjectionSigner -> BundleImage -> Result<BundleImage, BkiError>
     val openBundle: string -> Result<ParsedBundle, BkiError>
+    /// The channel hashes of image bytes an earlier admission in this process already admitted;
+    /// opens the archive structure only and authenticates nothing.
+    val imageInterfaceVector: BundleImage -> Result<InterfaceVector, BkiError>
     val authenticate: ProjectionTrust -> StableKey -> string -> ParsedBundle -> Result<AuthenticatedBundle, BkiError>
     val verify: AuthenticatedBundle -> Result<VerifiedBundle, BkiError>
     val admission: VerifiedBundle -> AdmittedBundle
@@ -55,9 +58,10 @@ module internal ProjectionBundle =
     /// The bundle's conformance index (decision MR5), verified against its conformances.
     val conformanceIndex: VerifiedBundle -> ConformanceIndexEntry list
     val publicContract: VerifiedBundle -> ContentHash
-    /// Exact admitted manifest/section contents, independent of ephemeral re-signing.
-    /// Hashes actual immutable bytes without loading or admitting lazy sections.
-    val physicalContentIdentity: System.Threading.CancellationToken -> VerifiedBundle -> ContentHash
+    /// The admitted image's channel hashes (decision ECUT1), computed once per admission:
+    /// exact manifest/section contents, independent of ephemeral re-signing. Hashes actual
+    /// immutable bytes without loading or admitting lazy sections.
+    val interfaceVector: VerifiedBundle -> InterfaceVector
     val package: VerifiedBundle -> StableKey
     val loadedSections: VerifiedBundle -> string list
     val targetHashes: VerifiedBundle -> ContentHash list

@@ -661,8 +661,10 @@ module internal PackageCompilation =
 
     // Why a module of a source dependency does not export a member: a declaration it declares
     // without `export` is reported with its declaring file.
-    let private unexportedMember (dependencySnapshot: WorkspaceSnapshot) (dependencyTree: SyntaxTree) =
+    let private unexportedMember (dependencySnapshot: WorkspaceSnapshot) (dependencyTree: Lazy<SyntaxTree>) =
         fun (path: string) (member': Token) ->
+            let dependencyTree = dependencyTree.Value
+
             let declaring =
                 dependencyTree.Modules
                 |> List.tryFind (fun module' -> DependencyImports.modulePathText module' = path)
@@ -748,8 +750,10 @@ module internal PackageCompilation =
             |> List.map (fun ((library: WorkspaceSnapshot), dependency) ->
                 let contracts = Projection.declarations dependency.Bundle
 
+                // Only SEM212's text reads the dependency's sources: parse them on that failure,
+                // never on the success path.
                 let libraryTree =
-                    work.Queries.Measure("import-parse", fun () -> Parser.parsePackage library.Sources)
+                    lazy (work.Queries.Measure("import-parse", fun () -> Parser.parsePackage library.Sources))
 
                 ({ Package = library.Manifest.Name
                    Contracts = contracts
@@ -972,12 +976,45 @@ module internal PackageCompilation =
                 else
                     Error(InfrastructureFailure "authority inputs changed during library compilation")))
 
-    /// One dependency materialized into a build's staging directory. Key is its memo
-    /// content address, which a dependent library's key includes.
+    /// One dependency materialized into a build's staging directory. Vector is the interface
+    /// vector of its admitted image, which the keys of its dependents bind (decision ECUT1).
     type CompiledLibrary =
         { BundlePath: string
           ObjectPath: string
-          Key: LibraryCompilationMemo.LibraryKey }
+          Vector: InterfaceVector }
+
+    /// A package's transitive dependency closure in load order: its direct dependencies in
+    /// declaration order, then breadth first every transitive one, each once by manifest path
+    /// under the alias that first reached it. A capsule is shared by its owner (decision CP2), so
+    /// a direct dependency's capsule may reference a capsule only its own dependency publishes.
+    /// Loading allocates each member after the preceding one, so this order also fixes the
+    /// imported catalogs' allocation order, which library and executable keys bind.
+    let dependencyClosure (dependencies: (string * WorkspaceSnapshot) list) =
+        let seen =
+            HashSet<string>(
+                if OperatingSystem.IsWindows() then
+                    StringComparer.OrdinalIgnoreCase
+                else
+                    StringComparer.Ordinal
+            )
+
+        let closure = ResizeArray<string * WorkspaceSnapshot>()
+
+        for alias, snapshot in dependencies do
+            if seen.Add snapshot.ManifestPath then
+                closure.Add((alias, snapshot))
+
+        let pending = Queue<WorkspaceSnapshot>(dependencies |> List.map snd)
+
+        while pending.Count > 0 do
+            let current = pending.Dequeue()
+
+            for alias, dependency in current.Dependencies do
+                if seen.Add dependency.ManifestPath then
+                    closure.Add((alias, dependency))
+                    pending.Enqueue dependency
+
+        closure |> Seq.toList
 
     let libraryCompiler memo work (root: WorkspaceSnapshot) staging =
         LibraryCompilationMemo.attachAdmissions memo work
@@ -1013,38 +1050,12 @@ module internal PackageCompilation =
                     StringComparer.Ordinal
             )
 
-        // A package loads its direct dependencies and, after them, every transitive one: a
-        // capsule is shared by its owner (decision CP2), so a direct dependency's capsule may
-        // reference a capsule only its own dependency publishes. Transitive dependencies
-        // serve no import path. Allocate each dependency after the preceding one in a single
-        // context. Rebase every catalog onto the final allocation frontier so later imports
-        // cannot allocate IDs that another dependency already owns.
+        // A package loads its dependency closure (transitive members serve no import path) in
+        // one context, each member after the preceding one. Rebase every catalog onto the final
+        // allocation frontier so later imports cannot allocate IDs that another dependency
+        // already owns.
         let loadDependencyClosure (dependencies: (string * WorkspaceSnapshot) list) =
-            let seen =
-                HashSet<string>(
-                    if OperatingSystem.IsWindows() then
-                        StringComparer.OrdinalIgnoreCase
-                    else
-                        StringComparer.Ordinal
-                )
-
-            let closure = ResizeArray<string * WorkspaceSnapshot>()
-
-            for alias, snapshot in dependencies do
-                if seen.Add snapshot.ManifestPath then
-                    closure.Add((alias, snapshot))
-
-            let pending = Queue<WorkspaceSnapshot>(dependencies |> List.map snd)
-
-            while pending.Count > 0 do
-                let current = pending.Dequeue()
-
-                for alias, dependency in current.Dependencies do
-                    if seen.Add dependency.ManifestPath then
-                        closure.Add((alias, dependency))
-                        pending.Enqueue dependency
-
-            let dependencies = closure |> Seq.toList
+            let dependencies = dependencyClosure dependencies
 
             let rec load context values remaining =
                 match remaining with
@@ -1075,10 +1086,11 @@ module internal PackageCompilation =
         let authorityInputs () =
             FfiBindgen.authorityInputs work.Cancellation work.Queries.Limits root
 
-        // Dependencies materialize first because a library's memo key contains their keys.
-        // The memo either replays a retained compilation or runs the ordinary leaf/dependent
-        // compiler once; either way this build writes its own staged copies, and consumers
-        // admit them through loadDependencyClosure.
+        // Dependencies materialize first because a library's memo key binds the interface
+        // vectors of its whole closure, which recursion has then compiled. The memo either
+        // replays a retained compilation or runs the ordinary leaf/dependent compiler once;
+        // either way this build writes its own staged copies, and consumers admit them through
+        // loadDependencyClosure.
         let rec compileDependency authorities (snapshot: WorkspaceSnapshot) =
             work.Cancellation.ThrowIfCancellationRequested()
 
@@ -1087,18 +1099,23 @@ module internal PackageCompilation =
             | false, _ ->
                 snapshot.Dependencies
                 |> List.fold
-                    (fun state (alias, dependency) ->
+                    (fun state (_, dependency) ->
                         state
-                        |> Result.bind (fun keys ->
-                            compileDependency authorities dependency
-                            |> Result.map (fun library -> (alias, library.Key) :: keys)))
-                    (Ok [])
-                |> Result.bind (fun keys -> Ok(keys, FfiBindgen.capturedInputs authorities))
-                |> Result.bind (fun (keys, authority) ->
+                        |> Result.bind (fun () -> compileDependency authorities dependency |> Result.map ignore))
+                    (Ok())
+                |> Result.bind (fun () ->
+                    let authority = FfiBindgen.capturedInputs authorities
+
                     let key =
                         work.Queries.Measure(
                             "library-cache-key",
-                            fun () -> LibraryCompilationMemo.key root work snapshot authorities (List.rev keys)
+                            fun () ->
+                                dependencyClosure snapshot.Dependencies
+                                |> List.map (fun (alias, dependency) ->
+                                    { LibraryCompilationMemo.Alias = alias
+                                      LibraryCompilationMemo.Snapshot = dependency
+                                      LibraryCompilationMemo.Vector = compiled[dependency.ManifestPath].Vector })
+                                |> LibraryCompilationMemo.key root work snapshot authorities
                         )
 
                     // This library's file ids index its own entry source, not the request
@@ -1165,17 +1182,20 @@ module internal PackageCompilation =
                         (authorityBracketed authorityInputs authority compileLibrary)
                     |> Result.bind (fun artifact ->
                         authorityBracketed authorityInputs authority (fun () -> Ok artifact) ())
-                    |> Result.map (fun artifact ->
-                        let bundlePath, objectPath = libraryPaths staging snapshot
-                        LibraryCompilationMemo.materialize artifact bundlePath objectPath
+                    |> Result.bind (fun artifact ->
+                        LibraryCompilationMemo.interfaceVector artifact
+                        |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                        |> Result.map (fun vector ->
+                            let bundlePath, objectPath = libraryPaths staging snapshot
+                            LibraryCompilationMemo.materialize artifact bundlePath objectPath
 
-                        let library =
-                            { BundlePath = bundlePath
-                              ObjectPath = objectPath
-                              Key = key }
+                            let library =
+                                { BundlePath = bundlePath
+                                  ObjectPath = objectPath
+                                  Vector = vector }
 
-                        compiled.Add(snapshot.ManifestPath, library)
-                        library))
+                            compiled.Add(snapshot.ManifestPath, library)
+                            library)))
 
         let compile (snapshot: WorkspaceSnapshot) =
             authorities

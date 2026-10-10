@@ -5,7 +5,8 @@
 # measures cold, dependency-warm, unchanged, private and public edits and facts.
 # The std workload builds bsum, edits a private Std.Kernel body (PlanPadding),
 # re-issues the program's authority grant as timed setup and times the one
-# rebuild. The pathology workload builds the `[42; 4096]` repeat program and, per
+# rebuild; then (candidate only) it prepares bsum's Std closure into a fresh
+# store with `bukc prepare` as setup and times bsum's first build (prepared). The pathology workload builds the `[42; 4096]` repeat program and, per
 # -PathologyStatements value N, one function of N chained and one of N independent
 # `let` statements; it reports each outcome (ok, compile-error, crash, timeout,
 # wrong-exit), wall time and exclusive phase spans without failing the run, and,
@@ -355,7 +356,7 @@ function New-DogfoodProgram([string] $Name) {
     }
     $std = @(Get-DependencyClosure (Join-Path $directory 'buk.toml'))
     # The packages the dependency edit invalidates: the edited one and its dependents
-    # (public-dependent misses for bsum/Rift/Weave, std-private-edit misses for std).
+    # (public-dependent misses for bsum/Rift/Weave; a pre-ECUT1 baseline's std-private-edit misses).
     $affected = @($std | Where-Object { $_ -ceq $editManifest -or $editManifest -cin @(Get-DependencyClosure $_) })
     $program = [pscustomobject]@{
         name = $Name; source = $source; language = 'buk'; size = 0; directory = $directory; real = $true; state = 'base'; grantScopes = @{}
@@ -575,6 +576,43 @@ function Grant-Program($Program) {
     }
 }
 
+# Prepared Std (PERF-PRODUCTS-001 T2.4) as timed setup: `bukc prepare` publishes
+# the program's Std closure (the run's lib copies) into the fresh private store,
+# as `grants` does for lib, issuing each lib root's own PRJ032 grant first. Only
+# exact grant commands for those lib manifests and Buk.Std packages are admitted.
+function Publish-PreparedStd($Program, [string] $Cache) {
+    $id = "$($Program.name)-$compilerLabel-prepare-r$round-" + [Guid]::NewGuid().ToString('N')
+    $record = [ordered]@{ id = $id; program = $Program.name; compiler = $compilerLabel; profile = $compilerProfile; round = $round; state = $Program.state; validity = 'running'; failure = $null; invocations = @() }
+    try {
+        [string[]] $manifests = @(Get-DependencyClosure (Join-Path $Program.directory 'buk.toml'))
+        $environment = Get-BukEnvironment $Cache
+        for ($pass = 0; ; $pass++) {
+            $arguments = @('prepare') + $manifests + @('--profile', $compilerProfile)
+            $result = Invoke-Child $Bukc $arguments $Program.directory $environment
+            $record.invocations += [ordered]@{ arguments = $arguments; environment = $environment; result = $result }
+            if ($result.exitCode -eq 0) { break }
+            $commands = @([regex]::Matches($result.stdout + $result.stderr, 'run: bukc authority grant (?<rest>[^\r\n]+)') | ForEach-Object { $_.Groups['rest'].Value.Trim() } | Sort-Object -Unique)
+            if (-not $commands.Count -or $pass -ge $manifests.Count) { throw "prepare of $($Program.name)'s Std failed: $(($result.stdout + $result.stderr).Trim())" }
+            foreach ($command in $commands) {
+                $manifest = @($manifests | Where-Object { $command.StartsWith($_ + ' ', [StringComparison]::OrdinalIgnoreCase) -or $command.StartsWith('"' + $_ + '" ', [StringComparison]::OrdinalIgnoreCase) })
+                if ($manifest.Count -ne 1) { throw "refused grant command: bukc authority grant $command" }
+                $grantArguments = @('authority', 'grant') + @(ConvertTo-AdmittedGrant $command $manifest[0])
+                $grant = Invoke-Child $Bukc $grantArguments $Program.directory $environment
+                $record.invocations += [ordered]@{ arguments = $grantArguments; environment = $environment; result = $grant }
+                if ($grant.exitCode -ne 0) { throw "grant for $($manifest[0]) failed: $($grant.stderr.Trim())" }
+            }
+        }
+        $record.validity = 'valid'
+    }
+    catch { $record.validity = 'invalid'; $record.failure = $_.Exception.Message; throw }
+    finally {
+        $setups.Add($record)
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $runDirectory 'measurements')
+        Write-ScaleJson (Join-Path $runDirectory "measurements/$id.invocation.json") $record
+        Write-ScalePartialResults
+    }
+}
+
 # ---- Samples ----
 
 # Native and retained edits use the same optional profiler command while keeping
@@ -705,7 +743,10 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     $compile = $run.milliseconds - $runtime
     $cacheHits = if ($phases.Contains('library-store-hit')) { $phases['library-store-hit'].calls } else { 0 }
     foreach ($field in ([ordered]@{ wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; hostProcessCpuMilliseconds = $run.processCpuMilliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds; processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes; runtimeWallMilliseconds = $runtime; phases = $phases; cacheHits = $cacheHits; rootMilliseconds = $root }).GetEnumerator()) { $Sample[$field.Key] = $field.Value }
-    $misses = if ($Scenario -cin @('public-dependent', 'std-private-edit')) { $Program.publicAffected.Count } else { -1 }
+    # A private Kernel edit leaves Kernel's image unchanged, so with early cutoff (decision
+    # ECUT1) exactly Kernel misses and the root object hits; a historical baseline compiler
+    # predates ECUT1 and recompiles Kernel and every dependent.
+    $misses = if ($Scenario -ceq 'public-dependent' -or ($Scenario -ceq 'std-private-edit' -and $compilerLabel -cne 'candidate')) { $Program.publicAffected.Count } elseif ($Scenario -ceq 'std-private-edit') { 1 } else { -1 }
     Assert-CacheSplit $id $Scenario (@(Get-DependencyClosure (Join-Path $Program.directory 'buk.toml')).Count) $phases $misses
     foreach ($counter in $compiler.counters) {
         if ($counter.value -gt 0 -and $counter.name -match '^(library|executable)-store-(publish-failed|rejected|disabled)') { throw "$id invalid cache outcome: $($counter.name)" }
@@ -713,7 +754,7 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     if ($compilerLabel -ceq 'candidate') {
         $exeHits = if ($phases.Contains('executable-store-hit')) { $phases['executable-store-hit'].calls } else { 0 }
         $exeMisses = if ($phases.Contains('executable-store-miss')) { $phases['executable-store-miss'].calls } else { 0 }
-        $unchanged = $Scenario -cin @('warm', 'unchanged', 'missing-output')
+        $unchanged = $Scenario -cin @('warm', 'unchanged', 'missing-output', 'std-private-edit')
         if (($unchanged -and ($exeHits -ne 1 -or $exeMisses -ne 0)) -or (-not $unchanged -and ($exeHits -ne 0 -or $exeMisses -ne 1))) { throw "$id has invalid executable cache counts: $exeHits hits, $exeMisses misses" }
     }
     if ($Scenario -ceq 'dependency-warm') {
@@ -1011,7 +1052,7 @@ function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
     }
 }
 
-function Get-Scenarios { @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'missing-output', 'private-edit', 'public-dependent', 'std-private-edit', 'inspection', 'check-cold', 'check-edit') }
+function Get-Scenarios { @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'missing-output', 'private-edit', 'public-dependent', 'std-private-edit', 'prepared', 'inspection', 'check-cold', 'check-edit') }
 
 function Invoke-SelfTest {
     if ($Optimization -cne $Optimization.ToLowerInvariant() -or $BaselineOptimization -cne $BaselineOptimization.ToLowerInvariant()) { throw 'admitted profiles were not canonicalized' }
@@ -1331,6 +1372,16 @@ try {
                     }
                     finally { Set-ProgramSource $program }
                     Remove-ScaleScratch $cache
+                    # The first build of the unedited program on a fresh store that holds only
+                    # prepared Std: every Std package must hit (`bukc prepare` is
+                    # PERF-PRODUCTS-001's; a historical baseline has no such command).
+                    if ($compilerLabel -ceq 'candidate') {
+                        $preparedCache = Join-Path $scratch "cache-$($program.name)-$compilerLabel-prepared-r$round"
+                        Grant-Program $program
+                        Publish-PreparedStd $program $preparedCache
+                        $null = Measure-Buk $program 'prepared' $preparedCache $round
+                        Remove-ScaleScratch $preparedCache
+                    }
                     continue
                 }
                 if ($program.PSObject.Properties['real']) {
