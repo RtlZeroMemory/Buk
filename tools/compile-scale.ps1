@@ -1104,6 +1104,27 @@ function Get-GrowthExponent([double[]] $X, [double[]] $Y) {
     return $covariance / $variance
 }
 
+# Growth per statement shape and compiler over the counts whose every sample built
+# and ran (`ok`): wall time and each exclusive phase span against the count. Every
+# shape the pathology cells carry is fitted (the generator's shapes, in fixture
+# order), so a newly generated shape cannot be left without a fit.
+function Get-PathologyGrowthFits([object[]] $Cells) {
+    foreach ($shape in @($Cells | Where-Object { $_.shape } | ForEach-Object { $_.shape } | Select-Object -Unique)) {
+        foreach ($tool in @($Cells | Where-Object { $_.shape -ceq $shape } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
+            $series = @($Cells | Where-Object { $_.shape -ceq $shape -and $_.tool -ceq $tool -and -not @($_.outcomes | Where-Object { $_ -cne 'ok' }).Count } | Sort-Object { $_.statements })
+            if (@($series | ForEach-Object { $_.statements } | Sort-Object -Unique).Count -lt 2) { continue }
+            $counts = @($series | ForEach-Object { [double]$_.statements })
+            $phases = [ordered]@{}; $largest = [ordered]@{}
+            foreach ($name in @($series | ForEach-Object { $_.medianExclusivePhaseMilliseconds.Keys } | Sort-Object -Unique)) {
+                $spans = @($series | ForEach-Object { if ($_.medianExclusivePhaseMilliseconds.Contains($name)) { [double]$_.medianExclusivePhaseMilliseconds[$name] } else { 0.0 } })
+                $phases[$name] = Get-GrowthExponent $counts $spans
+                $largest[$name] = ($spans | Measure-Object -Maximum).Maximum
+            }
+            [ordered]@{ shape = $shape; tool = $tool; statements = @($series | ForEach-Object { $_.statements }); wallExponent = Get-GrowthExponent $counts @($series | ForEach-Object { [double]$_.medianMilliseconds }); phaseExponents = $phases; phaseLargestMilliseconds = $largest }
+        }
+    }
+}
+
 # Classifies one pathology build: a timeout, a compiler crash (any exit other than
 # 0 or 1), a compile error (exit 1), or a built program that must exit 42.
 function Get-PathologyOutcome($Build, $Run) {
@@ -1417,6 +1438,17 @@ function Invoke-SelfTest {
             $fixtures = @(New-PathologyPrograms)
             if (($fixtures.name -join ',') -cne 'repeat-4096,chained-2,chained-5,independent-2,independent-5,chained-generic-2,chained-generic-5' -or $fixtures[2].statements -ne 5 -or $fixtures[3].shape -cne 'independent' -or $fixtures[6].shape -cne 'chained-generic' -or $null -ne $fixtures[0].shape) { throw 'pathology fixtures' }
             if (-not [IO.File]::ReadAllText((Join-Path $fixtures[0].directory 'src/main.buk')).Contains('[42; 4096]')) { throw 'repeat fixture lost its repeat' }
+            # Every generated statement shape gets a growth fit (ms = count^1.5).
+            $syntheticCells = @(foreach ($fixture in $fixtures) {
+                $milliseconds = if ($fixture.shape) { [Math]::Pow($fixture.statements, 1.5) } else { 7.0 }
+                [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; tool = 'buk'; samples = 1; outcomes = @('ok'); medianMilliseconds = $milliseconds; medianExclusivePhaseMilliseconds = [ordered]@{ 'mir-borrow' = $milliseconds } }
+            })
+            $fits = @(Get-PathologyGrowthFits $syntheticCells)
+            $generatedShapes = @($fixtures | Where-Object { $_.shape } | ForEach-Object { $_.shape } | Select-Object -Unique)
+            if (($fits.shape -join ',') -cne ($generatedShapes -join ',') -or $generatedShapes -cnotcontains 'chained-generic') { throw "pathology growth fits cover '$($fits.shape -join ',')', not every generated shape" }
+            if (@($fits | Where-Object { [Math]::Abs($_.wallExponent - 1.5) -gt 1e-9 -or [Math]::Abs($_.phaseExponents['mir-borrow'] - 1.5) -gt 1e-9 }).Count) { throw 'pathology growth exponent' }
+            $syntheticCells[-1].outcomes = @('crash')
+            if ((@(Get-PathologyGrowthFits $syntheticCells).shape -join ',') -cne 'chained,independent') { throw 'pathology growth fit over a refused count' }
         }
         finally { Remove-GeneratedDirectory $runDirectory 'buk-scale-recipes-*' }
     }
@@ -1799,22 +1831,7 @@ try {
             [ordered]@{ fixture = $fixture.name; shape = $fixture.shape; statements = $fixture.statements; tool = $tool; samples = $group.Count; outcomes = @($group | ForEach-Object { $_.outcome }); medianMilliseconds = Get-Median $walls; minMilliseconds = ($walls | Measure-Object -Minimum).Minimum; maxMilliseconds = ($walls | Measure-Object -Maximum).Maximum; medianExclusivePhaseMilliseconds = $phases }
         }
     })
-    # Growth per statement shape and compiler over the counts whose every sample built
-    # and ran (`ok`): wall time and each exclusive phase span against the count.
-    $growthFits = @(foreach ($shape in @('chained', 'independent')) {
-        foreach ($tool in @($pathologyCells | Where-Object { $_.shape -ceq $shape } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
-            $series = @($pathologyCells | Where-Object { $_.shape -ceq $shape -and $_.tool -ceq $tool -and -not @($_.outcomes | Where-Object { $_ -cne 'ok' }).Count } | Sort-Object { $_.statements })
-            if (@($series | ForEach-Object { $_.statements } | Sort-Object -Unique).Count -lt 2) { continue }
-            $counts = @($series | ForEach-Object { [double]$_.statements })
-            $phases = [ordered]@{}; $largest = [ordered]@{}
-            foreach ($name in @($series | ForEach-Object { $_.medianExclusivePhaseMilliseconds.Keys } | Sort-Object -Unique)) {
-                $spans = @($series | ForEach-Object { if ($_.medianExclusivePhaseMilliseconds.Contains($name)) { [double]$_.medianExclusivePhaseMilliseconds[$name] } else { 0.0 } })
-                $phases[$name] = Get-GrowthExponent $counts $spans
-                $largest[$name] = ($spans | Measure-Object -Maximum).Maximum
-            }
-            [ordered]@{ shape = $shape; tool = $tool; statements = @($series | ForEach-Object { $_.statements }); wallExponent = Get-GrowthExponent $counts @($series | ForEach-Object { [double]$_.medianMilliseconds }); phaseExponents = $phases; phaseLargestMilliseconds = $largest }
-        }
-    })
+    $growthFits = @(Get-PathologyGrowthFits $pathologyCells)
     $result = [ordered]@{
         schemaVersion = 'buk.compile-scale.v2'
         seed = $Seed; repeat = $Repeat; sizes = if ('scale' -cin $Workloads) { @($Sizes) } else { @() }; requestedWorkloads = $requestedWorkloads; workloads = $Workloads
