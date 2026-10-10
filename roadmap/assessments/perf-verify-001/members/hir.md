@@ -200,4 +200,3 @@ attribute. Each cut names the bytes it removes; KILL per cut.
 | F3 | P3: three stale comments | done | `HirCallContracts.fs` header (summaries it still solves vs the checked claims), `HirExpressionVerification` conversion comment (checked published claims), `HirCallSummaries` header (slot-ceiling queries of `invalidInterfaceMetadata` are eager) | |
 | F4 | P3: oracle threading constraint | done | `HirCallSummaryOracle` doc: request-scoped, single-threaded, unsynchronized memos, not shareable across parallel body verification | note for PERF-PARALLEL-001 carried by INT |
 | F.E | Evidence after the fixes | done | `Slice=semantics\|Category=HIR\|HirVerifier\|HirContracts\|Slice=architecture` + PerfParity/FactProducerGate/PrimitiveInventory 1720/1720 (TRX 52750176…/01_56_18); `check` PASS | |
-
