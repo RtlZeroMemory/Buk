@@ -183,6 +183,34 @@ type ArtifactStoreIndexTests(output: ITestOutputHelper) =
             hit store (Path.GetFileNameWithoutExtension file |> ContentHash.tryParse |> Option.get)
 
     [<Fact>]
+    member _.``a journal grown by hits is compacted to its live entries and keeps their recency``() =
+        let root = Helpers.testArtifactRoot "store-index-compact"
+        let directory = Path.Combine(root, "store")
+        let size = size root
+        let store = LibraryArtifactStore.open' directory (key root) (2L * size + 1L)
+        let index = Path.Combine(directory, "index")
+        LibraryArtifactStore.publish store (entryKey 0) (entry 0uy) |> Helpers.get
+        LibraryArtifactStore.publish store (entryKey 1) (entry 1uy) |> Helpers.get
+
+        // Past four records per live entry plus 4,096, the next publication compacts. The last
+        // hit makes entry 1 the most recently used, so entry 0 is the one evicted afterwards.
+        for _ in 1..2100 do
+            hit store (entryKey 1)
+            hit store (entryKey 0)
+
+        hit store (entryKey 1)
+        let grown = FileInfo(index).Length
+        LibraryArtifactStore.publish store (entryKey 2) (entry 2uy) |> Helpers.get
+        Assert.True(FileInfo(index).Length < grown / 100L, $"index of {FileInfo(index).Length} bytes after {grown}")
+
+        Assert.Equal<string array>(
+            [| entryKey 1; entryKey 2 |] |> Array.map ContentHash.value |> Array.sort,
+            present directory ([| 0..2 |] |> Array.map entryKey) |> Array.sort
+        )
+
+        Assert.Equal(Some(storedBytes directory, 2L), LibraryArtifactStore.indexTotals store)
+
+    [<Fact>]
     member _.``concurrent publishers keep the index exact and the store within its cap``() =
         let root = Helpers.testArtifactRoot "store-index-concurrent"
         let directory = Path.Combine(root, "store")

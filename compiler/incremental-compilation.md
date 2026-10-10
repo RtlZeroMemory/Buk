@@ -260,11 +260,12 @@ eviction updates it under the store's exclusive lock file, so a publication
 under the cap reads the last record and appends one, and no publication or hit
 enumerates the store directory. Eviction reads the journal once and retires
 whole entries least recently used first (by journal sequence) until the store
-fits its cap, never the entry just published, then compacts the journal. A
-missing, foreign, malformed or unauthentic index is rebuilt from one
-enumeration (recency from the entries' access times), which also removes stale
-temporary files of interrupted writers; compaction and eviction remove them
-too. The index is accounting only: entries are still authenticated and
+fits its cap, never the entry just published, appending a removal record for
+each. When the journal holds more than four records per live entry (plus 4,096)
+it is compacted to its live entries. A missing, foreign, malformed or
+unauthentic index is rebuilt from one enumeration (recency from the entries'
+access times); rebuilds and compactions also remove stale temporary files of
+interrupted writers. The index is accounting only: entries are still authenticated and
 admitted on every hit.
 Only the bukc host attaches the store. In-process hosts and aggregate sessions
 (the numeric policy, PC4) do not use it. `bukc measure native` reports

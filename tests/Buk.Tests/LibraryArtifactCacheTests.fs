@@ -946,8 +946,8 @@ type LibraryArtifactCacheTests() =
         let reused = measure environment manifest (Path.Combine(root, "reused"))
         Assert.Equal(2L, span "library-store-hit" reused)
 
-        // A stale orphan is removed by the next store-wide pass (an index rebuild, eviction or
-        // compaction, PERF-PRODUCTS-001 T2.6; publications no longer enumerate the store); a young
+        // A stale orphan is removed by the next store-wide pass (an index rebuild or compaction,
+        // PERF-PRODUCTS-001 T2.6; publications no longer enumerate the store); a young
         // one may belong to a live writer. Removing the index forces the rebuild.
         File.SetLastWriteTimeUtc(temporary, DateTime.UtcNow.AddHours -2.0)
         File.Delete entry

@@ -928,8 +928,12 @@ module internal LibraryArtifactStore =
             readRecords index.Store index.Hmac index.Journal
             |> Option.defaultWith (fun () -> ResizeArray())
 
+    // Rewrites the journal with its live entries only and removes stale temporary files of
+    // interrupted writers: the one store-wide pass besides a rebuild, amortized over the
+    // records appended since the last one.
     let private compact (index: Index) =
         writeJournal index (liveEntries (allRecords index)).Values
+        removeStaleTemporaries index.Store
 
     let private closeIndex (index: Index) =
         index.Journal.Dispose()
@@ -1003,11 +1007,13 @@ module internal LibraryArtifactStore =
     let indexTotals store =
         withIndex store (fun index -> index.Tail.Total, index.Tail.Live)
 
-    // Retires least recent entries until the store fits its cap, keeping `keep`, then compacts.
+    // Retires least recently used entries (by journal sequence) until the store fits its cap,
+    // keeping `keep`, the entry just published; each retirement appends a Removed record. An
+    // entry already missing counts as retired. Reads the journal, never the directory.
     let private evict (index: Index) (keep: string) =
         let entries = liveEntries (allRecords index)
-
         let mutable total = entries.Values |> Seq.sumBy _.Length
+        let mutable live = int64 entries.Count
 
         for entry in entries.Values |> Seq.sortBy _.Sequence |> Seq.toArray do
             let name = entryName entry.Role entry.EntryKey
@@ -1015,13 +1021,11 @@ module internal LibraryArtifactStore =
             if
                 total > index.Store.MaxBytes
                 && not (String.Equals(name, keep, StringComparison.Ordinal))
+                && tryRetire (FileInfo(Path.Combine(index.Store.Directory, name)))
             then
-                if tryRetire (FileInfo(Path.Combine(index.Store.Directory, name))) then
-                    total <- total - entry.Length
-                    entries.Remove name |> ignore
-
-        writeJournal index entries.Values
-        removeStaleTemporaries index.Store
+                total <- total - entry.Length
+                live <- live - 1L
+                append index Operation.Removed entry.Role entry.EntryKey entry.Length total live
 
     // ---- Reading ----------------------------------------------------------------------------
 
@@ -1260,7 +1264,8 @@ module internal LibraryArtifactStore =
 
                             if total > store.MaxBytes then
                                 evict index (Path.GetFileName path)
-                            elif index.Tail.Count > compactionFactor * index.Tail.Live + compactionSlack then
+
+                            if index.Tail.Count > compactionFactor * index.Tail.Live + compactionSlack then
                                 compact index)
 
                     match recorded with
