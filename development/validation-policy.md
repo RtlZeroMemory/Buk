@@ -98,10 +98,10 @@ Std-dependent graphs need:
   identity, so the S3 rebuild must reproduce the granted build byte for byte.
   For this reason F# parallel compilation is off (decision HS3).
   Compiler builds query no source control, so the assemblies embed neither
-  the revision nor SourceLink: equal compiler sources reproduce the granted
-  build at any commit in the same checkout (the embedded PDB path makes the
-  identity depend on the checkout path's length), and grants issued before `validate` survive its
-  rebuild (decisions HS4, HS5).
+  the revision nor SourceLink, and `PathMap` maps the checkout root to a fixed
+  root in every PDB path: equal compiler sources reproduce the granted build at
+  any commit and in any checkout, and grants issued before `validate` survive
+  its rebuild (decisions HS4, HS5, HS6).
 
 Profiles live in `development/agent-workflow-profiles.json`: `docs` for a
 candidate whose every changed path is docs-eligible ([docs profile](#docs-profile));
