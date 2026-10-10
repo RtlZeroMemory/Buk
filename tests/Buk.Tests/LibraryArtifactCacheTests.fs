@@ -301,7 +301,10 @@ type LibraryArtifactCacheTests() =
                      "win-x64"
                  else
                      "linux-x64"),
-                (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
+                (if OperatingSystem.IsWindows() then
+                     "bukc-host.exe"
+                 else
+                     "bukc-host")
             )
 
         let mvid assembly =
@@ -310,7 +313,7 @@ type LibraryArtifactCacheTests() =
             let metadata = image.GetMetadataReader()
             metadata.GetGuid(metadata.GetModuleDefinition().Mvid)
 
-        for name in [ "bukc.dll"; "Buk.Semantics.dll"; "Buk.Mir.dll" ] do
+        for name in [ "bukc-host.dll"; "Buk.Semantics.dll"; "Buk.Mir.dll" ] do
             let left = Path.Combine(Path.GetDirectoryName jit, name)
             let right = Path.Combine(Path.GetDirectoryName user, name)
             Assert.Equal(mvid left, mvid right)

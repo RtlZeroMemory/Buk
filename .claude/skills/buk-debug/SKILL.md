@@ -15,8 +15,10 @@ description: Triage a Buk compiler failure or wrong-code bug - reproduce with a 
   `bukc authority grant buk.toml Buk.Std.Kernel [more packages…]`. Without it,
   errors appear *inside Std*. The compiler now reports the missing grant
   directly.
-- The CLI binary is `src/Buk.Compiler/bin/Release/net10.0/win-x64/bukc.exe`,
-  built by `pwsh ./tools/buk.ps1 build`. `bukc build` may rewrite the package's
+- The compiler binary is `src/Buk.Compiler/bin/Release/net10.0/win-x64/bukc-host.exe`,
+  built by `pwsh ./tools/buk.ps1 build`; run it directly to debug (the user
+  command `bukc` is the client in the published image, which may use a compile
+  host). `bukc build` may rewrite the package's
   `buk.lock`; don't run it inside tracked fixtures without restoring the lock.
 
 ## 2. Classify the failure

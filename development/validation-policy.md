@@ -98,10 +98,10 @@ Std-dependent graphs need:
   identity, so the S3 rebuild must reproduce the granted build byte for byte.
   For this reason F# parallel compilation is off (decision HS3).
   Compiler builds query no source control, so the assemblies embed neither
-  the revision nor SourceLink: equal compiler sources reproduce the granted
-  build at any commit in the same checkout (the embedded PDB path makes the
-  identity depend on the checkout path's length), and grants issued before `validate` survive its
-  rebuild (decisions HS4, HS5).
+  the revision nor SourceLink, and `PathMap` maps the checkout root to a fixed
+  root in every PDB path: equal compiler sources reproduce the granted build at
+  any commit and in any checkout, and grants issued before `validate` survive
+  its rebuild (decisions HS4, HS5, HS6).
 
 Profiles live in `development/agent-workflow-profiles.json`: `docs` for a
 candidate whose every changed path is docs-eligible ([docs profile](#docs-profile));
@@ -216,7 +216,11 @@ is serialized and never unlinks older images that may still serve running
 commands; `clean` removes images older than its retention except the one
 `ready-to-run.json` names. The image manifest is separate from the Release
 build stamp; publishing fails if either build inputs or publisher facts change.
-`test` supplies the selected absolute apphost through `BUK_COMPILER_PATH`.
+`test` supplies the selected image's absolute `bukc-host` apphost through
+`BUK_COMPILER_PATH`. The image also carries the NativeAOT client `bukc` (the
+user command, decision HOST1) and a byte-identical copy of the
+`ready-to-run.json` pointer, whose bytes name the image's compile-host pipe;
+harness-internal invocations run `bukc-host` directly.
 
 **One root per invocation.** A harness process works only on the worktree
 that contains its own `tools/buk.ps1`, and runs only from inside that

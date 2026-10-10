@@ -43,6 +43,7 @@ param(
     [switch] $SkipBsum,         # scale
     [switch] $SessionEdits,     # scale: supplemental edited retained-session comparison
     [switch] $OrdinaryBuilds,   # scale: time the actual build command, without LLVM dumps/runtime
+    [switch] $ViaHost,          # scale: measure the client against a warmed compile host (plan §6 M3)
     [switch] $Trace,            # measure/scale: diagnostic profiles only, never speed ratios
     [string] $BaselineCompiler, # scale: historical compiler, interleaved with the verified candidate
     [ValidateSet('scale', 'bsum', 'rift', 'weave', 'std', 'pathology')] [string[]] $Workloads = @('scale', 'bsum'),
@@ -106,7 +107,7 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>' }
-    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum and its first build with prepared Std (std); pathology fixtures: repeat-4096 plus chained and independent let-statement functions, with growth exponents (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
+    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; a private Std.Kernel edit under bsum and its first build with prepared Std (std); pathology fixtures: repeat-4096 plus chained and independent let-statement functions, with growth exponents (pathology); supplementary generated Buk/Rust scaling and edited retained sessions. Rows run the image client `bukc` one-shot (BUK_HOST=0; bsum also direct bukc-host, informative) or, with -ViaHost, against a warmed compile host. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave,std,pathology] [-ViaHost] [-Sizes 1000,5000] [-PathologyStatements 1000,8000 | -PathologyGrowth] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
     @{ group = 'tools'; command = 'trx-summary'; text = 'Summarize an xUnit TRX: wall, test-seconds, concurrency per minute, classes, corpus by mode (plan §6 M4).'; example = 'trx-summary -Trx <run.trx> -Output <summary.json>' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
@@ -444,28 +445,42 @@ function Get-Workspace {
     return $solution
 }
 
-function Get-JitCompilerPath { return [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Compiler', 'bin', 'Release', (Get-ReleaseTargetSuffix), $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })) }
+# The compiler executable is bukc-host; the user command `bukc` is the NativeAOT client
+# (src/Buk.Client) that the user image carries beside it (decision HOST1).
+function Get-CompilerHostName { return $(if ($IsWindows) { 'bukc-host.exe' } else { 'bukc-host' }) }
+function Get-CompilerClientName { return $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' }) }
+function Get-JitCompilerPath { return [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Compiler', 'bin', 'Release', (Get-ReleaseTargetSuffix), (Get-CompilerHostName)) }
 
 # The ordinary compiler-development build stays IL. User-facing commands publish
 # a separate immutable image. Exact source/output and publisher identities admit
 # a no-op image or unchanged per-assembly R2R bytes; SDK crossgen owns every miss.
-function Get-CompilerImageFiles([string] $Directory) {
+function Get-CompilerImageFiles([string] $Directory, [string[]] $Except = @()) {
     return @(Get-ChildItem -LiteralPath $Directory -Recurse -Force | ForEach-Object {
         if ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "linked compiler image input: $($_.FullName)" }
-        if (-not $_.PSIsContainer) { [ordered]@{ name = [IO.Path]::GetRelativePath($Directory, $_.FullName).Replace('\', '/'); sha256 = Get-FileSha256 $_.FullName } }
+        $name = [IO.Path]::GetRelativePath($Directory, $_.FullName).Replace('\', '/')
+        if (-not $_.PSIsContainer -and $name -cnotin $Except) { [ordered]@{ name = $name; sha256 = Get-FileSha256 $_.FullName } }
     } | Sort-Object { $_.name })
 }
 
+# The image manifest: the harness pointer .buk/compiler/ready-to-run.json and its
+# byte-identical copy inside the image, whose bytes name the image's compile-host
+# pipe (ruling R5). The image's file list excludes that copy.
+$script:UserCompilerManifestName = 'ready-to-run.json'
+
 function Test-UserCompilerImage($Manifest, [string] $Parent, [string] $Root = $script:RepositoryRoot) {
     try {
-        if (-not $Manifest -or $Manifest.schemaVersion -ne 1) { return $false }
-        $required = @('bukc.dll', $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' }))
+        if (-not $Manifest -or $Manifest.schemaVersion -ne 2) { return $false }
+        $required = @('bukc-host.dll', (Get-CompilerHostName), (Get-CompilerClientName))
         if (@($required | Where-Object { $_ -cnotin @($Manifest.outputs.name) }).Count) { return $false }
         $directory = [IO.Path]::GetFullPath([string] $Manifest.directory)
         if (-not $directory.StartsWith($Parent.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { return $false }
         Assert-CleanTarget $directory $Parent $Root
         if ((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
-        return (Get-JsonIdentity @(Get-CompilerImageFiles $directory)) -ceq (Get-JsonIdentity @($Manifest.outputs))
+        # The image copy of the manifest names the host's pipe: it must be the pointer's bytes.
+        $copy = Join-Path $directory $script:UserCompilerManifestName
+        $pointer = Join-Path $Parent $script:UserCompilerManifestName
+        if (-not (Test-Path -LiteralPath $copy -PathType Leaf) -or -not (Test-Path -LiteralPath $pointer -PathType Leaf) -or (Get-FileSha256 $copy) -cne (Get-FileSha256 $pointer)) { return $false }
+        return (Get-JsonIdentity @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName))) -ceq (Get-JsonIdentity @($Manifest.outputs))
     } catch { return $false }
 }
 
@@ -520,15 +535,72 @@ function Get-UserCompilerFacts {
     $projects = @(Get-BuildProjectGraph)
     $inputs = @(Get-CompilerImageFiles $directory)
     $sourceAssemblies = @($projects | ForEach-Object { $_.assembly + '.dll' })
+    $toolchain = Get-ToolchainReceipt
     $policy = [ordered]@{
         schemaVersion = 1; composite = $false; selfContained = $false
-        toolchain = Get-ToolchainReceipt; packs = $packs; activePacks = $active
+        toolchain = $toolchain; packs = $packs; activePacks = $active
         externalAssemblies = @($inputs | Where-Object { $_.name.EndsWith('.dll', [StringComparison]::Ordinal) -and $_.name -cnotin $sourceAssemblies })
         manifests = @($inputs | Where-Object { $_.name.EndsWith('.deps.json', [StringComparison]::Ordinal) -or $_.name.EndsWith('.runtimeconfig.json', [StringComparison]::Ordinal) })
         publisher = Get-TrackedContentDigest @('tools/buk.ps1', 'tools/compiler-r2r.targets', 'src/Buk.Compiler/packages.lock.json')
         publishDefinitions = Get-TrackedContentDigest (@(Get-SharedBuildInputs $projects) + @($projects.path))
     }
-    return [ordered]@{ policy = Get-JsonIdentity $policy; inputs = $inputs; referenceCatalogs = Get-UserCompilerReferenceCatalogs $projects $inputs }
+    return [ordered]@{ policy = Get-JsonIdentity $policy; inputs = $inputs; referenceCatalogs = Get-UserCompilerReferenceCatalogs $projects $inputs; client = Get-UserClientFacts $projects $toolchain }
+}
+
+# The platform linker ILC drives: the newest Visual Studio with the C++ x64 tools
+# (ILC's own vswhere query) on Windows, clang elsewhere.
+function Get-AotLinkerIdentity {
+    if ($IsWindows) {
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+        if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { return $null }
+        return "$(& $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion | Select-Object -First 1)"
+    }
+    $clang = Get-Command clang -ErrorAction SilentlyContinue
+    if ($clang) { return "$(& $clang.Source --version | Select-Object -First 1)" }
+    return $null
+}
+
+# The NativeAOT client's inputs: its verified Release IL outputs, the locked
+# ILCompiler packs, the publisher, the client project and the shared build inputs
+# (ILC properties live there and leave the IL unchanged), the toolchain receipt
+# and the platform linker (ruling R50). Equal facts let an image reuse the
+# previous image's client bytes instead of running ILC again.
+function Get-UserClientFacts([object[]] $Projects, $Toolchain) {
+    $directory = [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Client', 'bin', 'Release', (Get-ReleaseTargetSuffix))
+    $assets = Get-Content -LiteralPath (Join-Path $script:RepositoryRoot 'src/Buk.Client/obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
+    $packs = @(foreach ($name in @($assets.libraries.Keys | Sort-Object)) {
+        if ($name -notmatch 'Microsoft\.DotNet\.ILCompiler/') { continue }
+        [ordered]@{ name = $name; contentHash = $assets.libraries[$name].sha512 }
+    })
+    if ($packs.Count -eq 0) { throw 'the client has no locked ILCompiler pack; run restore then build' }
+    return Get-JsonIdentity ([ordered]@{
+        inputs = @(Get-CompilerImageFiles $directory); packs = $packs
+        publisher = Get-TrackedContentDigest @('tools/buk.ps1', 'src/Buk.Client/packages.lock.json')
+        publishDefinitions = Get-TrackedContentDigest (@(Get-SharedBuildInputs $Projects) + @('src/Buk.Client/Buk.Client.fsproj'))
+        toolchain = $Toolchain; linker = Get-AotLinkerIdentity
+    })
+}
+
+# Publishes the NativeAOT client into the image. vcvarsall (the SDK's MSVC linker
+# discovery) fails under a very long PATH, so the publish sees only the system,
+# dotnet and Visual Studio installer directories; the user PATH never selects
+# the toolchain. The client's symbols stay out of the image.
+function Publish-UserClient([string] $Image, [string] $Parent) {
+    $stage = Join-Path $Parent ('client-' + [guid]::NewGuid().ToString('N'))
+    $savedPath = $env:PATH
+    try {
+        if ($IsWindows) {
+            $dotnet = Split-Path -Parent (Get-Command dotnet -ErrorAction Stop).Source
+            $env:PATH = (@([Environment]::SystemDirectory, $env:SystemRoot, $dotnet, (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer')) -join [IO.Path]::PathSeparator)
+        }
+        $arguments = @('publish', (Join-Path $script:RepositoryRoot 'src/Buk.Client/Buk.Client.fsproj'), '--configuration', 'Release', '--no-build', '--no-restore', '--output', $stage,
+            # ILC's native intermediates default to bin/; keeping them in the stage leaves the
+            # stamped Release outputs and the client facts unchanged.
+            "-p:NativeOutputPath=$(Join-Path $stage 'native')$([IO.Path]::DirectorySeparatorChar)")
+        if ((Invoke-Dotnet $arguments 'NativeAOT client publish') -ne 0) { throw 'NativeAOT client publish failed; no user compiler was selected' }
+    } finally { $env:PATH = $savedPath }
+    try { Copy-Item -LiteralPath (Join-Path $stage (Get-CompilerClientName)) -Destination (Join-Path $Image (Get-CompilerClientName)) }
+    finally { Remove-Item -LiteralPath $stage -Recurse -Force }
 }
 
 # Replace the name, never follow a writable list leaf left by another process.
@@ -553,7 +625,7 @@ function Publish-UserCompiler {
     $validPrevious = Test-UserCompilerImage $previous $parent
     if ($validPrevious -and $previous.inputIdentity -ceq $identity) {
         Write-Host 'R2R reuse (zero crossgen)'
-        $script:UserCompilerPath = Join-Path $previous.directory $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })
+        $script:UserCompilerPath = Join-Path $previous.directory (Get-CompilerHostName)
         return $script:UserCompilerPath
     }
     $reusable = @(if ($validPrevious -and $previous.facts.policy -ceq $facts.policy) {
@@ -578,12 +650,22 @@ function Publish-UserCompiler {
     Assert-ReleaseBuild
     if ((Get-JsonIdentity (Get-UserCompilerFacts)) -cne $identity) { throw 'compiler/publisher inputs changed during ReadyToRun publish; no user compiler was selected' }
     $compiled = @(Get-Content -LiteralPath $compiledList | Where-Object { $_ })
-    $manifest = [ordered]@{ schemaVersion = 1; inputIdentity = $identity; facts = $facts; directory = $image; outputs = @(Get-CompilerImageFiles $image); crossgenAssemblies = $compiled; publishMilliseconds = $watch.Elapsed.TotalMilliseconds }
+    # The client beside bukc-host: the previous image's bytes when its facts are equal.
+    if ($validPrevious -and $previous.facts.client -ceq $facts.client) {
+        Copy-Item -LiteralPath (Join-Path $previous.directory (Get-CompilerClientName)) -Destination (Join-Path $image (Get-CompilerClientName))
+        Write-Host 'client reuse (zero ILC)'
+    }
+    else { Publish-UserClient $image $parent }
+    if ((Get-JsonIdentity (Get-UserCompilerFacts)) -cne $identity) { throw 'compiler/publisher inputs changed during the client publish; no user compiler was selected' }
+    $manifest = [ordered]@{ schemaVersion = 2; inputIdentity = $identity; facts = $facts; directory = $image; outputs = @(Get-CompilerImageFiles $image @($script:UserCompilerManifestName)); crossgenAssemblies = $compiled; publishMilliseconds = $watch.Elapsed.TotalMilliseconds }
     Write-HarnessJson $manifestPath $manifest
-    # Old immutable images may still serve a running command. Publishing never
+    # The image's copy is the pointer's exact bytes: they name its host's pipe (ruling R5).
+    [IO.File]::Copy($manifestPath, (Join-Path $image $script:UserCompilerManifestName), $true)
+    if (-not (Test-UserCompilerImage (Read-Json $manifestPath) $parent)) { throw 'the published user compiler image does not verify' }
+    # Old immutable images may still serve a running command or host. Publishing never
     # unlinks them; automatic pruning requires an explicit image-lifetime owner.
     Write-Host "R2R published: $($compiled.Count) crossgen assemblies in $($watch.Elapsed.TotalSeconds.ToString('0.0'))s"
-    $script:UserCompilerPath = Join-Path $image $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })
+    $script:UserCompilerPath = Join-Path $image (Get-CompilerHostName)
     return $script:UserCompilerPath
 }
 
@@ -607,7 +689,11 @@ function Get-BukCompilerPath {
     }
 }
 
-# Runs the verified bukc; -AllowFailure returns the exit code instead of throwing.
+# The user image's NativeAOT client `bukc`, beside the compiler image's bukc-host.
+function Get-BukClientPath { return Join-Path (Split-Path -Parent (Get-BukCompilerPath)) (Get-CompilerClientName) }
+
+# Runs the verified bukc-host directly (harness-internal invocations never go through
+# the client, ruling R21); -AllowFailure returns the exit code instead of throwing.
 function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
     if ($RequireCurrentBuild) { Assert-ReleaseBuild } else { Ensure-ReleaseBuild }
     Add-HarnessCommand 'bukc' $Arguments
@@ -961,7 +1047,7 @@ function Invoke-LinuxLane([string] $Image, [string] $TestFilter) {
         $evidence = '.buk/test-results/linux-' + [guid]::NewGuid().ToString('N') + '.json'
         Invoke-Docker ($harness + @('restore', '-Locked')) 'linux restore'
         Invoke-Docker ($harness + @('build', '-Full')) 'linux build'
-        Invoke-Docker ($run + @('./src/Buk.Compiler/bin/Release/net10.0/linux-x64/bukc', 'authority', 'grant', 'lib/Std.Runtime/buk.toml') + $packages) 'linux authority grant'
+        Invoke-Docker ($run + @('./src/Buk.Compiler/bin/Release/net10.0/linux-x64/bukc-host', 'authority', 'grant', 'lib/Std.Runtime/buk.toml') + $packages) 'linux authority grant'
         Invoke-Docker ($harness + @('test', '-Output', $evidence) + $(if ($TestFilter) { @('-Filter', $TestFilter) } else { @('-FullSuite') })) 'linux tests'
         $results = Join-Path $script:RepositoryRoot '.buk/test-results'
         New-Item -ItemType Directory -Force -Path $results | Out-Null
@@ -1251,7 +1337,8 @@ function Invoke-Scale {
     $identity = Get-CandidateIdentity
     $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
     $directory = if ($Output) { [IO.Path]::GetFullPath($Output, $script:RepositoryRoot) } else { Join-Path $script:RepositoryRoot ('.buk/scale/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')) }
-    $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds }
+    # Gate rows measure the user command, the image's client (ruling R10).
+    $parameters = @{ Bukc = (Get-BukClientPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds; ViaHost = $ViaHost }
     if ($PathologyStatements) { $parameters.PathologyStatements = $PathologyStatements }
     if ($PathologyGrowth) { $parameters.PathologyGrowth = $true }
     if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
@@ -1593,7 +1680,7 @@ function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrin
 function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture) {
     $expected = @(
         'Buk.Base', 'Buk.SourceSyntax', 'Buk.Project', 'Buk.Semantics',
-        'Buk.Mir', 'Buk.Codegen', 'Buk.Backend.Llvm', 'Buk.Compiler'
+        'Buk.Mir', 'Buk.Codegen', 'Buk.Backend.Llvm', 'Buk.Compiler', 'Buk.Client'
     )
     $rank = @{}
     for ($index = 0; $index -lt $expected.Count; $index++) { $rank[$expected[$index]] = $index }
@@ -2212,7 +2299,7 @@ function Test-ScaleWorkloads {
     $root = New-GeneratedDirectory 'buk-harness-scale-run-'
     try {
         $run = Join-Path $root 'run'
-        & (Join-Path $PSScriptRoot 'compile-scale.ps1') -Bukc (Get-BukCompilerPath) -RepositoryRoot $script:RepositoryRoot -OutputDirectory $run -Workloads scale -Sizes 1000 -Repeat 1 -SkipRust -OrdinaryBuilds | Out-Host
+        & (Join-Path $PSScriptRoot 'compile-scale.ps1') -Bukc (Get-BukClientPath) -RepositoryRoot $script:RepositoryRoot -OutputDirectory $run -Workloads scale -Sizes 1000 -Repeat 1 -SkipRust -OrdinaryBuilds | Out-Host
         $results = Get-Content -LiteralPath (Join-Path $run 'results.json') -Raw | ConvertFrom-Json -Depth 100
         $built = @($results.samples | Where-Object { $_.program -ceq 'buk-1000' -and $_.scenario -cin @('cold', 'warm', 'missing-output', 'edit') })
         if ($built.Count -ne 4 -or @($built | Where-Object { $_.validity -cne 'valid' }).Count) { throw 'scale did not measure the generated 1k program in every scenario' }
@@ -2822,7 +2909,7 @@ function Test-ConcurrentProfileStep {
 }
 
 # Minimal synthetic compiler tree that satisfies every Test-Architecture rule:
-# the eight production projects with documented sources (the parser, loader,
+# the nine production projects with documented sources (the parser, loader,
 # backend, binding and entry-policy owners among them), a ledger classifying
 # them and a copy of the pinned documentation inventory.
 function New-ArchitectureFixture {
@@ -2837,6 +2924,7 @@ function New-ArchitectureFixture {
         'Buk.Codegen' = @('Abi.fs|module Abi = let plan = 0')
         'Buk.Backend.Llvm' = @('LlvmModule.fs|module Backend = let emit = 0', 'LlvmLowering.fs|module LlvmLowering = let lower = 0')
         'Buk.Compiler' = @('Program.fs|module Program = let main = 0')
+        'Buk.Client' = @('ClientRoute.fs|module ClientRoute = let run = 0')
     }
     $groups = [ordered]@{}
     foreach ($project in $sources.Keys) {
@@ -3080,11 +3168,28 @@ function Test-UserCompilerImages {
     $directory = Join-Path $parent ('a' * 64 + '-' + 'b' * 32)
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
     try {
-        $apphost = if ($IsWindows) { 'bukc.exe' } else { 'bukc' }
-        foreach ($name in @('bukc.dll', $apphost)) { [IO.File]::WriteAllBytes((Join-Path $directory $name), [byte[]](1, 2, 3)) }
-        $manifest = [ordered]@{ schemaVersion = 1; directory = $directory; outputs = @(Get-CompilerImageFiles $directory) }
+        $apphost = Get-CompilerHostName
+        foreach ($name in @('bukc-host.dll', $apphost, (Get-CompilerClientName))) { [IO.File]::WriteAllBytes((Join-Path $directory $name), [byte[]](1, 2, 3)) }
+        $pointer = Join-Path $parent $script:UserCompilerManifestName
+        $copy = Join-Path $directory $script:UserCompilerManifestName
+        [IO.File]::WriteAllText($pointer, '{"schemaVersion":2}')
+        [IO.File]::WriteAllText($copy, '{"schemaVersion":2}')
+        $manifest = [ordered]@{ schemaVersion = 2; directory = $directory; outputs = @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName)) }
         if (-not (Test-UserCompilerImage $manifest $parent $root)) { throw 'valid user compiler image was refused' }
-        $assembly = Join-Path $directory 'bukc.dll'
+        # The image copy of the manifest names the host's pipe: it must be the pointer's bytes.
+        [IO.File]::WriteAllText($copy, '{"schemaVersion":2} ')
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'an image whose manifest copy differs from the pointer was reused' }
+        Remove-Item -LiteralPath $copy
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'an image without its manifest copy was reused' }
+        [IO.File]::WriteAllText($copy, '{"schemaVersion":2}')
+        foreach ($name in @('bukc-host.dll', (Get-CompilerClientName))) {
+            $saved = [IO.File]::ReadAllBytes((Join-Path $directory $name))
+            Remove-Item -LiteralPath (Join-Path $directory $name)
+            $missing = [ordered]@{ schemaVersion = 2; directory = $directory; outputs = @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName)) }
+            if (Test-UserCompilerImage $missing $parent $root) { throw "compiler image without $name was reused" }
+            [IO.File]::WriteAllBytes((Join-Path $directory $name), $saved)
+        }
+        $assembly = Join-Path $directory 'bukc-host.dll'
         $time = [IO.File]::GetLastWriteTimeUtc($assembly)
         [IO.File]::WriteAllBytes($assembly, [byte[]](1, 4, 3))
         [IO.File]::SetLastWriteTimeUtc($assembly, $time)
@@ -3093,15 +3198,15 @@ function Test-UserCompilerImages {
         [IO.File]::WriteAllBytes((Join-Path $directory 'extra.dll'), [byte[]](5))
         if (Test-UserCompilerImage $manifest $parent $root) { throw 'extra compiler image file was ignored' }
         Remove-Item -LiteralPath (Join-Path $directory 'extra.dll')
-        $manifest.schemaVersion = 2
-        if (Test-UserCompilerImage $manifest $parent $root) { throw 'unknown user compiler schema was reused' }
         $manifest.schemaVersion = 1
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'superseded user compiler schema was reused' }
+        $manifest.schemaVersion = 2
         if (Test-UserCompilerImage $manifest $directory $root) { throw 'compiler image outside its parent was reused' }
         Remove-Item -LiteralPath (Join-Path $directory $apphost)
-        $manifest.outputs = @(Get-CompilerImageFiles $directory)
+        $manifest.outputs = @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName))
         if (Test-UserCompilerImage $manifest $parent $root) { throw 'compiler image without an apphost was reused' }
         [IO.File]::WriteAllBytes((Join-Path $directory $apphost), [byte[]](1, 2, 3))
-        $manifest.outputs = @(Get-CompilerImageFiles $directory)
+        $manifest.outputs = @(Get-CompilerImageFiles $directory @($script:UserCompilerManifestName))
         if (-not (Test-UserCompilerImage $manifest $parent $root)) { throw 'restored compiler image was refused' }
         $linked = Join-Path $root 'linked'
         New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $linked -Target $parent | Out-Null
@@ -3117,7 +3222,7 @@ function Test-UserCompilerImages {
         if ([IO.File]::ReadAllText($outside) -cne 'outside' -or [IO.File]::ReadAllLines($list)[0] -cne 'Buk.Semantics.dll' -or
             (Get-Item -LiteralPath $list -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'reuse-list publication followed its linked leaf' }
     } finally { Remove-GeneratedDirectory $root 'buk-harness-user-*' }
-    Write-Host 'PASS user compiler: exact bytes/file set, schema, path, apphost and linked-parent refusal'
+    Write-Host 'PASS user compiler: exact bytes/file set, schema, path, host, client, manifest copy and linked-parent refusal'
 }
 
 function Test-Harness([switch] $WithCompiler) {

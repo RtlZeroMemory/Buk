@@ -676,20 +676,25 @@ module internal HirOwnershipVerification =
         | HirTransfer(retires, _, operand) ->
             ownershipExpression deferred required locals available operand
             |> Result.bind (fun available ->
-                match retires, operand.Kind with
-                | true, HirLocal local when not (isCopy operand.Type) -> retireOwnedLocal available local
-                | true, _ ->
-                    singleFieldRoot operand
-                    |> Option.map (retireOwnedLocal available)
-                    |> Option.defaultValue (Error "HIR027 invalid storage transfer")
-                // A transfer that leaves a borrowed place live copies its value: a place of a type
-                // parameter under a Look or Change parameter is copied only under
-                // `requires T: Copy` (decision GC4). Owned roots move through retirement.
-                | false, (HirLocal _ | HirField _) when
-                    borrowedRoot operand && unboundTypeParameter context operand.Type
-                    ->
-                    Error "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy"
-                | false, _ -> Ok available)
+                // Nested matches (decision HS6): a guarded tuple match compiles to a decision tree
+                // with a match-failure node that embeds the checkout path.
+                if retires then
+                    match operand.Kind with
+                    | HirLocal local when not (isCopy operand.Type) -> retireOwnedLocal available local
+                    | _ ->
+                        singleFieldRoot operand
+                        |> Option.map (retireOwnedLocal available)
+                        |> Option.defaultValue (Error "HIR027 invalid storage transfer")
+                else
+                    // A transfer that leaves a borrowed place live copies its value: a place of a
+                    // type parameter under a Look or Change parameter is copied only under
+                    // `requires T: Copy` (decision GC4). Owned roots move through retirement.
+                    match operand.Kind with
+                    | HirLocal _
+                    | HirField _ when borrowedRoot operand && unboundTypeParameter context operand.Type ->
+                        Error
+                            "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy"
+                    | _ -> Ok available)
         | HirOpaquePack(_, operand)
         | HirErasedPack(_, _, operand) -> ownershipExpression deferred required locals available operand
         | HirCall(_, _, failure, values) ->
@@ -1705,36 +1710,39 @@ module internal HirOwnershipVerification =
             | HirExpressionStatement(value, _) ->
                 ownershipExpression deferred required locals available value
                 |> Result.map (fun available -> locals, available)
-            // Returning a place without a transfer copies it: a place of a type parameter is
-            // returned that way only under `requires T: Copy` (decision GC4), so a capsule
-            // body whose bound was removed cannot copy its parameter out.
-            | HirReturn(_, ({ Kind = HirLocal _ | HirField _ } as value), _) when
-                HirExpressionVerification.expressionRoot value
-                |> Option.exists (fun root ->
-                    borrowedNonCopyParameters.Contains root || changeNonCopyParameters.Contains root)
-                && unboundTypeParameter context value.Type
-                ->
-                Error "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy"
             | HirReturn(_, value, _) ->
-                ownershipExpression deferred required locals available value
-                |> Result.bind (fun available ->
-                    let mustDropRequired =
-                        Set.difference required deferred
-                        |> Set.filter (fun local ->
-                            Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
+                // Returning a place without a transfer copies it: a place of a type parameter is
+                // returned that way only under `requires T: Copy` (decision GC4), so a capsule
+                // body whose bound was removed cannot copy its parameter out. A place has a root
+                // (expressionRoot names only locals and fields); an `if`, not a guarded record
+                // pattern, which compiled to a match-failure node (decision HS6).
+                if
+                    HirExpressionVerification.expressionRoot value
+                    |> Option.exists (fun root ->
+                        borrowedNonCopyParameters.Contains root || changeNonCopyParameters.Contains root)
+                    && unboundTypeParameter context value.Type
+                then
+                    Error "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy"
+                else
+                    ownershipExpression deferred required locals available value
+                    |> Result.bind (fun available ->
+                        let mustDropRequired =
+                            Set.difference required deferred
+                            |> Set.filter (fun local ->
+                                Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
-                    if
-                        not (expressionStops value)
-                        && not (Set.isSubset changeNonCopyParameters available)
-                    then
-                        Error "HIR027 borrowed non-Copy parameter requires restoration before return"
-                    elif
-                        not (expressionStops value)
-                        && not (Set.intersect mustDropRequired available |> Set.isEmpty)
-                    then
-                        Error "HIR046 MustDrop parameter escapes return"
-                    else
-                        Ok(locals, available))
+                        if
+                            not (expressionStops value)
+                            && not (Set.isSubset changeNonCopyParameters available)
+                        then
+                            Error "HIR027 borrowed non-Copy parameter requires restoration before return"
+                        elif
+                            not (expressionStops value)
+                            && not (Set.intersect mustDropRequired available |> Set.isEmpty)
+                        then
+                            Error "HIR046 MustDrop parameter escapes return"
+                        else
+                            Ok(locals, available))
             | HirIf(condition, yes, no, _) ->
                 ownershipExpression deferred required locals available condition
                 |> Result.bind (fun afterCondition ->

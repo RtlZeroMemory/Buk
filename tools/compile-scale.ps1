@@ -17,6 +17,15 @@
 # built program runs and its exit code and stdout are checked against the
 # generator's model. It writes results.json (every sample and the per-cell
 # medians) and prints a readable table.
+# Routes (ruling R10): -Bukc names the image's client `bukc`, with bukc-host beside
+# it. Rows run the client one-shot (BUK_HOST=0: the user command, the gate rows),
+# and for the bsum workload also bukc-host directly (`candidate-direct`,
+# informative, ruling R24). -ViaHost instead runs every row through the client
+# against a warmed compile host (plan §6 M3): the client starts the host on its
+# first request, round 0 is a discarded warm-up of every scenario, each sample
+# must advance the host's CPU time (no silent one-shot fallback), and the run
+# stops the host at the end; a host already serving this image refuses the run.
+# A compiler without a client beside it (a historical image) runs directly.
 # -BaselineCompiler alternates a preserved historical compiler and the verified
 # candidate, with independent caches. Compiler assembly/configuration hashes and
 # generated output hashes accompany the samples; a historical binary is never
@@ -53,6 +62,7 @@ param(
     [switch] $SessionEdits,
     [switch] $OrdinaryBuilds,
     [switch] $Trace,
+    [switch] $ViaHost,
     [switch] $SelfTest
 )
 $Optimization = $Optimization.ToLowerInvariant()
@@ -68,6 +78,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 # empty pipe, so a measured program that reads it (bsum without arguments) sees
 # end of input instead of waiting on the console.
 function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory, [hashtable] $Environment, [byte[]] $InputBytes = @(), [int] $TimeoutSeconds = 0) {
+    Assert-OneShotClientCall $File $Arguments $Environment
     $start = [Diagnostics.ProcessStartInfo]::new($File)
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
     $start.WorkingDirectory = $Directory
@@ -97,10 +108,78 @@ function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory
     finally { $process.Dispose() }
 }
 
+# The garbage collector a compiler route runs (ruling R47): the client sets
+# DOTNET_gcServer=1 for its child or host unless the variable is set; a direct
+# bukc-host or a historical compiler inherits the run's environment over its
+# workstation runtimeconfig.
+function Get-EffectiveGcMode([string] $Route) {
+    $preset = [Environment]::GetEnvironmentVariable('DOTNET_gcServer')
+    if ($null -ne $preset) { return "DOTNET_gcServer=$preset (set for the run)" }
+    if ($Route -cin @('client', 'host')) { return 'server (client default, ruling R47)' }
+    return 'workstation (runtimeconfig)'
+}
+
+# Outside -ViaHost a client call runs one-shot (ruling R10): it carries BUK_HOST=0,
+# from its own environment or the run's, so no call of a one-shot row, setup probe
+# or warm-up starts a compile host (ruling R50).
+function Assert-OneShotClientCall([string] $File, [string[]] $Arguments, [hashtable] $Environment) {
+    if ($ViaHost -or -not (Get-CompilerHostBeside $File)) { return }
+    $setting = if ($Environment -and $Environment.ContainsKey('BUK_HOST')) { $Environment['BUK_HOST'] } else { $env:BUK_HOST }
+    if ($setting -cne '0') { throw "a one-shot client call without BUK_HOST=0 would start a compile host: $File $($Arguments -join ' ')" }
+}
+
+# The compile host beside a client `bukc`, or $null for a compiler that has no
+# client (bukc-host itself, or a historical image whose `bukc` is the compiler).
+function Get-CompilerHostBeside([string] $Path) {
+    if ([IO.Path]::GetFileNameWithoutExtension($Path) -cne 'bukc') { return $null }
+    $hostPath = Join-Path (Split-Path -Parent $Path) $(if ($IsWindows) { 'bukc-host.exe' } else { 'bukc-host' })
+    if (Test-Path -LiteralPath $hostPath -PathType Leaf) { return [IO.Path]::GetFullPath($hostPath) }
+    return $null
+}
+
+# The compile-host processes of the candidate image (at most one serves its pipe).
+function Get-ServingHosts {
+    return @(Get-Process -Name 'bukc-host' -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -and [IO.Path]::GetFullPath($_.Path) -ieq $candidateHost } catch { $false }
+    })
+}
+
+# One child invocation of a -ViaHost row: the image's host must exist after it and
+# its CPU time must have advanced, so a sample the client ran one-shot (an
+# unreachable host) is never recorded as a host sample.
+function Invoke-HostedChild([string] $File, [string[]] $Arguments, [string] $Directory, [hashtable] $Environment, $Sample) {
+    if (-not $ViaHost) { return Invoke-Child $File $Arguments $Directory $Environment }
+    $before = @(Get-ServingHosts)
+    if ($before.Count -gt 1) { throw 'more than one compile host serves the candidate image' }
+    $cpuBefore = if ($before.Count) { $before[0].TotalProcessorTime } else { [TimeSpan]::Zero }
+    $result = Invoke-Child $File $Arguments $Directory $Environment
+    $after = @(Get-ServingHosts)
+    if ($after.Count -ne 1) { throw "$($Sample.id): no compile host served the request (the client ran it one-shot)" }
+    if ($before.Count -and $after[0].Id -eq $before[0].Id) {
+        $after[0].Refresh()
+        if ($after[0].TotalProcessorTime -le $cpuBefore) { throw "$($Sample.id): the compile host did no work for the request (the client ran it one-shot)" }
+    }
+    $Sample.hostProcessId = $after[0].Id
+    return $result
+}
+
 # The compiler environment of one measurement: a private cache and key.
 # The size cap is pinned so a caller's BUK_CACHE_MAX_BYTES (0 turns the store off)
 # can never turn a warm cell into a cold one.
 function Get-BukEnvironment([string] $Cache) { return @{ BUK_CACHE_DIR = $Cache; BUK_CACHE_KEY_DIR = $keyDirectory; BUK_CACHE_MAX_BYTES = '4294967296' } }
+
+# The measured compilers and their routes. A route-less informative row runs only
+# for the programs it names.
+function Get-ScaleCompilers {
+    $route = if ($ViaHost) { 'host' } elseif ($candidateHost) { 'client' } else { 'direct' }
+    $list = @([pscustomobject]@{ label = 'candidate'; path = $Bukc; profile = $Optimization; route = $route; programs = $null })
+    if ($candidateHost -and -not $ViaHost) { $list += [pscustomobject]@{ label = 'candidate-direct'; path = $candidateHost; profile = $Optimization; route = 'direct'; programs = @('bsum') } }
+    if ($BaselineCompiler) {
+        if (-not (Test-Path -LiteralPath $BaselineCompiler -PathType Leaf)) { throw 'baseline compiler does not exist' }
+        $list = @([pscustomobject]@{ label = 'baseline'; path = $BaselineCompiler; profile = $BaselineOptimization; route = $(if (Get-CompilerHostBeside $BaselineCompiler) { 'client' } else { 'direct' }); programs = $null }) + $list
+    }
+    return $list
+}
 
 # Independent evidence checks, using the canonical BKI archive directory layout.
 function Get-BkiContent([byte[]] $Bytes) {
@@ -623,7 +702,8 @@ function Invoke-Measurement($Program, [string] $Cache, $Sample, [string[]] $Argu
     $Sample.profiled = $Sample.command.profiled
     $Sample.tracePath = $Sample.command.tracePath
     $Sample.command.environment = Get-BukEnvironment $Cache
-    $Sample.invocation = Invoke-Child $Sample.command.executable $Sample.command.arguments $Program.directory $Sample.command.environment
+    $Sample.route = $compilerRoute
+    $Sample.invocation = Invoke-HostedChild $Sample.command.executable $Sample.command.arguments $Program.directory $Sample.command.environment $Sample
     if ($Sample.invocation.exitCode -eq 0) { Assert-BukMeasurementTrace $Sample.command }
     return $Sample.invocation
 }
@@ -813,7 +893,8 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
         Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesBefore $id
         $sample.authorityHashesBefore = Get-ProgramAuthorityHashes $Program
         if ($Scenario -ceq 'inspection') {
-            $run = Invoke-Child $Bukc @('facts', 'check', (Join-Path $Program.directory 'buk.toml')) $Program.directory (Get-BukEnvironment $Cache)
+            $sample.route = $compilerRoute
+            $run = Invoke-HostedChild $Bukc @('facts', 'check', (Join-Path $Program.directory 'buk.toml')) $Program.directory (Get-BukEnvironment $Cache) $sample
             $sample.invocation = $run
             $sample.wallMilliseconds = $run.milliseconds
             $sample.processCpuMilliseconds = $run.processCpuMilliseconds
@@ -1047,7 +1128,8 @@ function Get-OptionalTelemetry($Report, [string] $Name) {
 
 function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
     foreach ($compiler in $Compilers) {
-        $help = Invoke-Child $compiler.path @('help') $Directory $null
+        # A setup probe: one-shot on every route, -ViaHost included.
+        $help = Invoke-Child $compiler.path @('help') $Directory @{ BUK_HOST = '0' }
         if ($help.exitCode -ne 0 -or ($help.stdout + $help.stderr) -cnotmatch '--report') { throw "ordinary-build timing requires build --report support: $($compiler.label) ($($compiler.path)); preserve a compiler image with this capability first" }
     }
 }
@@ -1255,7 +1337,95 @@ function Invoke-SelfTest {
         }
         finally { Remove-GeneratedDirectory $runDirectory 'buk-scale-recipes-*' }
     }
+    Test-ScaleRoutes
     Write-Host 'PASS compile-scale self-test'
+}
+
+# Routes (ruling R10): a client image runs the gate rows through `bukc`, adds the
+# informative direct bsum rows and, with -ViaHost, accepts only samples a live
+# host served. On a branch without a host the -ViaHost route refuses.
+function Test-ScaleRoutes {
+    $images = New-GeneratedDirectory 'buk-scale-routes-'
+    try {
+        $hostName = if ($IsWindows) { 'bukc-host.exe' } else { 'bukc-host' }
+        $clientName = if ($IsWindows) { 'bukc.exe' } else { 'bukc' }
+        $image = Join-Path $images 'image'
+        $historical = Join-Path $images 'historical'
+        foreach ($directory in @($image, $historical)) { $null = New-Item -ItemType Directory -Path $directory }
+        foreach ($name in @($hostName, $clientName)) { [IO.File]::WriteAllText((Join-Path $image $name), 'x') }
+        [IO.File]::WriteAllText((Join-Path $historical $clientName), 'x')
+        $client = Join-Path $image $clientName
+        if ((Get-CompilerHostBeside $client) -cne [IO.Path]::GetFullPath((Join-Path $image $hostName))) { throw 'the host beside a client image was not found' }
+        if ($null -ne (Get-CompilerHostBeside (Join-Path $image $hostName))) { throw 'bukc-host was taken for a client' }
+        if ($null -ne (Get-CompilerHostBeside (Join-Path $historical $clientName))) { throw 'a historical compiler without a host was taken for a client' }
+
+        $Bukc = $client; $Optimization = 'baseline'; $BaselineOptimization = 'baseline'; $BaselineCompiler = $null
+        $candidateHost = Get-CompilerHostBeside $client
+        $ViaHost = $false
+        $routes = @(Get-ScaleCompilers | ForEach-Object { "$($_.label):$($_.route):$($_.programs -join '+')" })
+        if (($routes -join ',') -cne 'candidate:client:,candidate-direct:direct:bsum') { throw "one-shot routes: $($routes -join ',')" }
+        $BaselineCompiler = Join-Path $historical $clientName
+        $routes = @(Get-ScaleCompilers | ForEach-Object { "$($_.label):$($_.route)" })
+        if (($routes -join ',') -cne 'baseline:direct,candidate:client,candidate-direct:direct') { throw "baseline routes: $($routes -join ',')" }
+        $BaselineCompiler = $null
+        $ViaHost = $true
+        $routes = @(Get-ScaleCompilers | ForEach-Object { "$($_.label):$($_.route)" })
+        if (($routes -join ',') -cne 'candidate:host') { throw "host routes: $($routes -join ',')" }
+        $priorGc = $env:DOTNET_gcServer
+        try {
+            Remove-Item Env:DOTNET_gcServer -ErrorAction SilentlyContinue
+            $modes = @('client', 'host', 'direct' | ForEach-Object { Get-EffectiveGcMode $_ })
+            if (($modes -join '|') -cne 'server (client default, ruling R47)|server (client default, ruling R47)|workstation (runtimeconfig)') { throw "gc modes: $($modes -join '|')" }
+            $env:DOTNET_gcServer = '0'
+            if ((Get-EffectiveGcMode 'client') -cne 'DOTNET_gcServer=0 (set for the run)') { throw 'a preset DOTNET_gcServer was not recorded' }
+        }
+        finally { $env:DOTNET_gcServer = $priorGc }
+
+        # A host sample must find the image's host afterwards with advanced CPU time.
+        $script:hostCpu = 0
+        $script:hostAlive = $false
+        function Get-ServingHosts {
+            if (-not $script:hostAlive) { return @() }
+            $cpu = [TimeSpan]::FromMilliseconds($script:hostCpu)
+            return @([pscustomobject]@{ Id = 7; TotalProcessorTime = $cpu } | Add-Member -MemberType ScriptMethod -Name Refresh -Value { $this.TotalProcessorTime = [TimeSpan]::FromMilliseconds($script:hostCpu) } -PassThru)
+        }
+        function Invoke-Child { param($File, $Arguments, $Directory, $Environment) if ($script:serve) { $script:hostAlive = $true; $script:hostCpu += 5 }; return [pscustomobject]@{ exitCode = 0 } }
+        $sample = [ordered]@{ id = 'route-sample' }
+        $script:serve = $false
+        $refused = $false
+        try { $null = Invoke-HostedChild $client @('build') '.' @{} $sample } catch { $refused = $_.Exception.Message -like '*no compile host served*' }
+        if (-not $refused) { throw 'a one-shot fallback was accepted as a host sample' }
+        $script:serve = $true
+        $null = Invoke-HostedChild $client @('build') '.' @{} $sample
+        if ($sample.hostProcessId -ne 7) { throw 'the serving host was not recorded' }
+        $script:serve = $false
+        $refused = $false
+        try { $null = Invoke-HostedChild $client @('build') '.' @{} $sample } catch { $refused = $_.Exception.Message -like '*did no work*' }
+        if (-not $refused) { throw 'a sample the host did not serve was accepted' }
+
+        # One-shot client calls carry BUK_HOST=0 (ruling R50): the guard refuses a call
+        # that would start a host and the setup probe passes it explicitly.
+        $ViaHost = $false
+        $prior = $env:BUK_HOST
+        try {
+            Remove-Item Env:BUK_HOST -ErrorAction SilentlyContinue
+            $refused = $false
+            try { Assert-OneShotClientCall $client @('build') @{} } catch { $refused = $_.Exception.Message -like '*without BUK_HOST=0*' }
+            if (-not $refused) { throw 'a one-shot client call without BUK_HOST=0 was accepted' }
+            Assert-OneShotClientCall $client @('build') @{ BUK_HOST = '0' }
+            Assert-OneShotClientCall (Join-Path $image $hostName) @('build') @{}
+            $env:BUK_HOST = '0'
+            Assert-OneShotClientCall $client @('build') @{}
+            Remove-Item Env:BUK_HOST
+            $script:probes = [Collections.Generic.List[object]]::new()
+            function Invoke-Child { param($File, $Arguments, $Directory, $Environment) Assert-OneShotClientCall $File $Arguments $Environment; $script:probes.Add($Environment); return [pscustomobject]@{ exitCode = 0; stdout = '--report'; stderr = '' } }
+            Assert-OrdinaryBuildCompilers @([pscustomobject]@{ label = 'candidate'; path = $client }) '.'
+            if ($script:probes.Count -ne 1 -or $script:probes[0]['BUK_HOST'] -cne '0') { throw 'the setup probe did not run one-shot' }
+        }
+        finally { $env:BUK_HOST = $prior }
+    }
+    finally { Remove-GeneratedDirectory $images 'buk-scale-routes-*' }
+    Write-Host 'PASS scale routes: client one-shot (every call BUK_HOST=0), informative direct bsum, historical direct, host samples only from a serving host'
 }
 
 if ($SelfTest) { Invoke-SelfTest; return }
@@ -1270,20 +1440,27 @@ if ($PathologyGrowth) {
     $PathologyStatements = @(1000, 2000, 4000, 8000)
 }
 if ($BaselineCompiler -and $Optimization -cne $BaselineOptimization -and -not $OrdinaryBuilds) { throw 'cross-profile pricing requires -OrdinaryBuilds' }
+$candidateHost = Get-CompilerHostBeside $Bukc
+if ($ViaHost) {
+    if (-not $candidateHost) { throw '-ViaHost needs the image client (bukc with bukc-host beside it)' }
+    if (-not $OrdinaryBuilds) { throw '-ViaHost measures ordinary builds; add -OrdinaryBuilds' }
+    if ($Trace -or $SessionEdits -or $BaselineCompiler) { throw '-ViaHost excludes -Trace, -SessionEdits and -BaselineCompiler' }
+    if ((Get-ServingHosts).Count) { throw 'a compile host already serves this image; stop it before a -ViaHost run' }
+}
 $hasRust = 'scale' -cin $Workloads -and -not $SkipRust
 $runDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $runDirectory) { if (@(Get-ChildItem -LiteralPath $runDirectory -Force).Count) { throw "output directory $runDirectory is not empty" } }
 else { $null = New-Item -ItemType Directory -Path $runDirectory }
 if ($BaselineCompiler -and -not (Test-Path -LiteralPath $BaselineCompiler -PathType Leaf)) { throw 'baseline compiler does not exist' }
-$compilers = @([pscustomobject]@{ label = 'candidate'; path = $Bukc; profile = $Optimization })
-if ($BaselineCompiler) {
-    if (-not (Test-Path -LiteralPath $BaselineCompiler -PathType Leaf)) { throw 'baseline compiler does not exist' }
-    $compilers = @([pscustomobject]@{ label = 'baseline'; path = $BaselineCompiler; profile = $BaselineOptimization }) + $compilers
-}
+$compilers = @(Get-ScaleCompilers)
 
 if ($OrdinaryBuilds) { Assert-OrdinaryBuildCompilers $compilers $root }
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('buk-scale-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $scratch
+# Every child inherits the route: one-shot clients run with BUK_HOST=0; -ViaHost
+# clear it so the client uses (and starts) the image's host.
+$priorHostSetting = $env:BUK_HOST
+if ($ViaHost) { Remove-Item Env:BUK_HOST -ErrorAction SilentlyContinue } else { $env:BUK_HOST = '0' }
 $keyDirectory = Join-Path $scratch 'key'
 
 try {
@@ -1331,10 +1508,10 @@ try {
 
         compilers = @(foreach ($compiler in $compilers) {
             $identity = Get-CompilerHashes $compiler.path
-            [ordered]@{ label = $compiler.label; path = $compiler.path; profile = $compiler.profile; binaryHashes = $identity }
+            [ordered]@{ label = $compiler.label; path = $compiler.path; profile = $compiler.profile; route = $compiler.route; gc = (Get-EffectiveGcMode $compiler.route); programs = $compiler.programs; binaryHashes = $identity }
         })
     }
-    foreach ($name in @('DOTNET_gcServer', 'DOTNET_GCHeapCount', 'DOTNET_GCHeapHardLimit', 'DOTNET_TieredCompilation', 'DOTNET_TieredPGO', 'DOTNET_ReadyToRun', 'COMPlus_gcServer', 'COMPlus_GCHeapCount', 'COMPlus_GCHeapHardLimit', 'COMPlus_TieredCompilation', 'COMPlus_TieredPGO', 'COMPlus_ReadyToRun', 'BUK_LIBRARY_CACHE_ENTRIES', 'BUK_LLVM_VERIFY_EACH')) {
+    foreach ($name in @('DOTNET_gcServer', 'DOTNET_GCHeapCount', 'DOTNET_GCHeapHardLimit', 'DOTNET_TieredCompilation', 'DOTNET_TieredPGO', 'DOTNET_ReadyToRun', 'COMPlus_gcServer', 'COMPlus_GCHeapCount', 'COMPlus_GCHeapHardLimit', 'COMPlus_TieredCompilation', 'COMPlus_TieredPGO', 'COMPlus_ReadyToRun', 'BUK_LIBRARY_CACHE_ENTRIES', 'BUK_LLVM_VERIFY_EACH', 'BUK_HOST')) {
         $toolchain.environment[$name] = [Environment]::GetEnvironmentVariable($name)
     }
     $samples = [Collections.Generic.List[object]]::new()
@@ -1344,16 +1521,19 @@ try {
     $completedRounds = 0
     # Interleaved: every round visits every program and scenario once, so
     # machine drift spreads over all cells instead of biasing one.
-    for ($round = 1; $round -le $Repeat; $round++) {
+    # -ViaHost: round 0 warms the host on every scenario and is discarded.
+    for ($round = $(if ($ViaHost) { 0 } else { 1 }); $round -le $Repeat; $round++) {
         foreach ($program in $programs) {
             Write-Host "round $round/$Repeat $($program.name)"
             if ($program.language -ceq 'buk') {
               $order = @($compilers)
               if ($round % 2 -eq 0) { [array]::Reverse($order) }
               foreach ($compiler in $order) {
+                if ($compiler.programs -and $program.name -cnotin $compiler.programs) { continue }
                 $Bukc = $compiler.path
                 $compilerLabel = $compiler.label
                 $compilerProfile = $compiler.profile
+                $compilerRoute = $compiler.route
                 Write-Host "  $compilerLabel"
                 $cache = Join-Path $scratch "cache-$($program.name)-$compilerLabel-r$round"
                 $keyDirectory = Join-Path $scratch "key-$($program.name)-$compilerLabel-r$round"
@@ -1441,7 +1621,8 @@ try {
             $order = @($compilers)
             if ($round % 2 -eq 0) { [array]::Reverse($order) }
             foreach ($compiler in $order) {
-                $Bukc = $compiler.path; $compilerLabel = $compiler.label; $compilerProfile = $compiler.profile
+                if ($compiler.programs) { continue }
+                $Bukc = $compiler.path; $compilerLabel = $compiler.label; $compilerProfile = $compiler.profile; $compilerRoute = $compiler.route
                 Measure-Pathology $fixture $round
             }
         }
@@ -1450,6 +1631,9 @@ try {
         Write-ScalePartialResults
     }
 
+    # The -ViaHost warm-up round is evidence of the run, never of a cell.
+    $warmupSamples = @($samples | Where-Object { $_.round -eq 0 }) + @($pathologySamples | Where-Object { $_.round -eq 0 })
+    foreach ($list in @($samples, $pathologySamples)) { foreach ($warmup in @($list | Where-Object { $_.round -eq 0 })) { [void] $list.Remove($warmup) } }
     if (@($samples | Where-Object { $_.validity -cne 'valid' }).Count -or @($setups | Where-Object { $_.validity -cne 'valid' }).Count -or @($sessionSamples | Where-Object { $_.validity -cne 'valid' }).Count -or @($pathologySamples | Where-Object { $_.validity -cne 'valid' }).Count) { throw 'invalid evidence cannot produce a scorecard' }
     foreach ($compiler in $toolchain.compilers) {
         if (($compiler.binaryHashes | ConvertTo-Json -Compress) -cne ((Get-CompilerHashes $compiler.path) | ConvertTo-Json -Compress)) { throw "compiler changed during benchmark: $($compiler.label)" }
@@ -1503,7 +1687,7 @@ try {
     }
     $workflowScenarios = @('cold', 'unchanged', 'private-edit', 'public-dependent', 'inspection')
     $workflows = @(foreach ($program in $programs | Where-Object { $_.PSObject.Properties['real'] -and $_.name -cne 'std' }) {
-        foreach ($compiler in $compilers) {
+        foreach ($compiler in $compilers | Where-Object { -not $_.programs -or $program.name -cin $_.programs }) {
             for ($round = 1; $round -le $Repeat; $round++) {
                 $parts = @($samples | Where-Object { $_.program -ceq $program.name -and $_.tool -ceq "bukc-$($compiler.label)" -and $_.round -eq $round -and $_.scenario -cin $workflowScenarios })
                 if ($parts.Count -ne $workflowScenarios.Count) { throw 'incomplete practical workflow' }
@@ -1559,6 +1743,8 @@ try {
         workflows = $workflows; workflowComparisons = $workflowComparisons
         cells = @($cells)
         samples = @($samples)
+        warmupSamples = @($warmupSamples)
+        routePolicy = 'ruling R10: candidate rows run the image client bukc (one-shot with BUK_HOST=0, or with -ViaHost against a warmed compile host whose CPU time each sample must advance; round 0 is a discarded warm-up); candidate-direct runs bukc-host directly for bsum (informative, ruling R24). GC differs by route (ruling R47): the client gives its one-shot child and its host server GC unless DOTNET_gcServer is set, while a direct bukc-host keeps its workstation runtimeconfig; each compiler records its effective mode in gc'
         setups = @($setups)
         sessionPolicy = 'supplemental candidate-only retained edits; independent caches; fixed fresh-before-reused order; current snapshot/work equality and object-byte parity; no runtime execution or historical workflow ratio'
         sessionSamples = @($sessionSamples)
@@ -1618,5 +1804,8 @@ try {
     Write-Host "RESULTS $(Join-Path $runDirectory 'results.json')"
 }
 finally {
+    # The run started the host through the client; it stops it, never another's.
+    if ($ViaHost) { foreach ($process in Get-ServingHosts) { try { $process.Kill($true); $process.WaitForExit() } catch { Write-Warning "compile host $($process.Id) was not stopped: $($_.Exception.Message)" } } }
+    $env:BUK_HOST = $priorHostSetting
     Remove-ScaleScratch $scratch
 }

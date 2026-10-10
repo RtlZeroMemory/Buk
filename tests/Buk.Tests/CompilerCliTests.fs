@@ -927,6 +927,71 @@ type CompilerCliTests() =
                 $"{assembly.GetName().Name}: {version.InformationalVersion}"
             )
 
+    // HS6: compiler builds are path-independent. The checkout root maps to the fixed root `/_/`
+    // in the CodeView PDB path of every compiler assembly and in every PDB document, so two
+    // checkouts of the same sources build the same MVIDs and image bytes.
+    [<Fact>]
+    member _.``compiler assemblies embed no checkout path``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let assemblies =
+            [ typeof<ContentHash>
+              typeof<SourceText>
+              typeof<Buk.Project.WorkspaceSnapshot>
+              typeof<QueryExecutor>
+              typeof<Buk.Mir.VerifiedCodegenReady>
+              typeof<Buk.Codegen.CodegenUnit>
+              typeof<Buk.Backend.Llvm.BackendArtifact>
+              typeof<NumericPolicyReportV1> ]
+            |> List.map _.Assembly
+            |> List.distinct
+
+        Assert.Equal(8, assemblies.Length)
+
+        let mapped (path: string) =
+            path.StartsWith("/_/", StringComparison.Ordinal)
+            && not (path.Contains(repository.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+
+        for assembly in assemblies do
+            use image =
+                new Reflection.PortableExecutable.PEReader(File.OpenRead assembly.Location)
+
+            let codeView =
+                image.ReadDebugDirectory()
+                |> Seq.filter (fun entry -> entry.Type = Reflection.PortableExecutable.DebugDirectoryEntryType.CodeView)
+                |> Seq.exactlyOne
+                |> image.ReadCodeViewDebugDirectoryData
+
+            Assert.True(mapped codeView.Path, $"{assembly.GetName().Name}: {codeView.Path}")
+
+            use pdb =
+                Reflection.Metadata.MetadataReaderProvider.FromPortablePdbStream(
+                    File.OpenRead(Path.ChangeExtension(assembly.Location, ".pdb"))
+                )
+
+            let reader = pdb.GetMetadataReader()
+
+            for handle in reader.Documents do
+                let name = reader.GetString(reader.GetDocument(handle).Name)
+                Assert.True(mapped name, $"{assembly.GetName().Name}: {name}")
+
+            // fsc does not apply --pathmap to the source path of a match-failure node, so a match
+            // it cannot prove complete embeds the checkout path as an IL string literal.
+            let metadata = Reflection.Metadata.PEReaderExtensions.GetMetadataReader image
+            let mutable handle = Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle 1
+
+            while not handle.IsNil do
+                let text = metadata.GetUserString handle
+
+                Assert.False(
+                    text.Contains(repository.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase),
+                    $"{assembly.GetName().Name} embeds the checkout path in the string \"{text}\": an fsc "
+                    + "match-failure node embeds the source path (pathmap does not apply to it); make that "
+                    + "match complete without a failure node (nested match or if instead of guarded or-patterns)"
+                )
+
+                handle <- Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetNextHandle(metadata, handle)
+
     // PERF-REDUNDANT-001 T1.1: both measurement producers (the native/ordinary build report and
     // the session sample) write schema buk.measure.v2 with the process's absolute JIT and GC
     // counters. A collection of a higher generation also counts for every lower one.

@@ -261,8 +261,8 @@ build or suite runs, CPU load under 10%, and at least 16 GB of commit free
 | --- | --- | --- |
 | M0 | `git -C F:/Buk worktree add --detach F:/Buk-worktrees/perf-<sprint> <commit>`; `pwsh ./tools/buk.ps1 build`; `pwsh ./tools/buk.ps1 build -UserCompiler` | durations; image path; environment (CPU, RAM, commit, OS, .NET, antivirus, processes) |
 | M1 | `pwsh ./tools/buk.ps1 grants`; then three times `pwsh ./tools/buk.ps1 numeric-policy -Strict -Output .buk/perf/np-<n>.json` | mirWork (must be equal in all three), the per-package own/replayed table (Sprint 1 adds it to the report), wall median |
-| M2 | `pwsh ./tools/buk.ps1 scale -Workloads bsum,std,scale -Sizes 50000 -Repeat 5 -OrdinaryBuilds -SkipRust -Output .buk/perf/scale-<sprint>` (inside a pwsh session: `& ./tools/buk.ps1 scale -Workloads @('bsum','std','scale') ...`) | medians and ranges per scenario, allocation, peak memory, JIT and GC counters (Sprint 1 adds them to `--report`) |
-| M3 | From Sprint 2: the same scenarios through the host (`scale -ViaHost`, added in Sprint 2) | host medians |
+| M2 | `pwsh ./tools/buk.ps1 scale -Workloads bsum,std,scale -Sizes 50000 -Repeat 5 -OrdinaryBuilds -SkipRust -Output .buk/perf/scale-<sprint>` (inside a pwsh session: `& ./tools/buk.ps1 scale -Workloads @('bsum','std','scale') ...`) | medians and ranges per scenario, allocation, peak memory, JIT and GC counters (Sprint 1 adds them to `--report`); from Sprint 2 the rows run the image client `bukc` one-shot (`BUK_HOST=0`), with direct `bukc-host` bsum rows beside them (informative) |
+| M3 | From Sprint 2: `pwsh ./tools/buk.ps1 scale -Workloads bsum,std,scale -Sizes 50000 -Repeat 5 -OrdinaryBuilds -SkipRust -ViaHost -Output .buk/perf/scale-<sprint>-host` (no compile host of the image may run before it; the run starts and stops its own) | host medians and ranges per scenario; the discarded warm-up round (`warmupSamples`); per sample the serving host's PID (`hostProcessId`); a sample whose host did no work fails the run |
 | M4 | The sprint's S3 TRX: `pwsh ./tools/buk.ps1 trx-summary -Trx <S3 trx> -Output <json>` (added by Sprint 1) | S3 wall, test-seconds, concurrency, tail, corpus class means |
 | M5 | Pathology fixtures (Sprint 1 adds them to `scale`): `[x; 4096]` arrays, one function of 8,000 statements | wall; must not regress |
 
@@ -293,7 +293,7 @@ The owner may revisit any row before the sprint that implements it.
 | FP1 | StructuralFingerprint goldens of sealed MIR phases are re-captured once in each of Sprints 3 and 4, with a diff showing only the decided change. | 3, 4 |
 | CS-NATIVE2 | Private symbols from full SHA-256 stable keys; literals and duplicable helpers content-named with the profile and codegen identity in the name and `comdat exactmatch`; partitions are hash buckets (§10.6); same-policy byte parity replaces historical parity for this change. Extends CS-NATIVE1. | 4, 5 |
 | HOST1 | `bukc build` uses a per-user compile host by default (named pipe, current user only, keyed by the compiler image's content identity, idle exit 10 min, memory ceiling with self-restart, same store; `cache clean` drops its memory); `BUK_HOST=0` disables it; tests use the in-process route. | 2 |
-| SGC1 | The host runs server GC (the client sets `DOTNET_gcServer=1` when it starts the host); the one-shot route keeps workstation GC. | 2 |
+| SGC1 | The host runs server GC (the client sets `DOTNET_gcServer=1` when it starts the host). Amended in Sprint 2 (ruling R47, priced under T2.8's adoption rule): the client's one effective environment carries `DOTNET_gcServer=1` unless the user set it, so its one-shot child runs server GC too; `bukc-host`'s runtimeconfig stays workstation. | 2 |
 
 The owner's question on **Opus versus Astra ordering** is resolved by this plan:
 process-level reuse first (Sprint 2), verify-once after its facts move (Sprint 3),
@@ -474,7 +474,9 @@ decision for the implementer; nothing here is left to guess.
   `{stream: "stdout"|"stderr", data}`, then `{exit}`; stdin is not forwarded.
   (d) Harness: `scale -ViaHost` (`-Host` is a PowerShell automatic variable).
 - **T2.8.** The client starts the host with `DOTNET_gcServer=1`; runtimeconfig
-  stays workstation.
+  stays workstation. Priced under the adoption rule (ruling R47, decision SGC1): the
+  client's one effective environment (its own plus `DOTNET_gcServer=1` unless the
+  user set it) serves the host start, the request `env` and the one-shot child.
 
 ### 10.4 Sprint 3 (PERF-VERIFY-001)
 
