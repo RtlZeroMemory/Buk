@@ -652,9 +652,14 @@ module HirVerification =
             { Result = outcome
               ContractDifferences = [] }
         | HirContractCheck.ResolvedComparison, (first: HirContractDifference) :: _ ->
+            let origin =
+                first.Origin
+                |> Option.map (fun range -> $" at {range.Start}")
+                |> Option.defaultValue ""
+
             { Result =
                 Error
-                    $"HIR088 published call contract disagrees with its re-solved summary: {first.Contract} of {first.Function} at {first.Origin.Start} (claimed {first.Claimed}, solved {first.Solved})"
+                    $"HIR088 published call contract disagrees with its re-solved summary: {first.Contract} of {first.Function}{origin} (claimed {first.Claimed}, solved {first.Solved})"
               ContractDifferences = differences }
         | _ ->
             { Result = outcome

@@ -39,8 +39,8 @@ type HirContractDifference =
     {
         /// `module.name` of the function whose contract was queried.
         Function: string
-        /// The function's source range in its module (synthetic for capsule bodies).
-        Origin: TextRange
+        /// The function's source range in its module; none for a contract without a body.
+        Origin: TextRange option
         /// The queried contract: infallible, pure, noalloc, nonblocking, no_panic, no_trap or exit.
         Contract: string
         /// The checked claim's answer.
@@ -815,7 +815,9 @@ module internal HirCallSummaries =
         value Set.empty
 
     let differenceOrder (difference: HirContractDifference) =
-        difference.Origin.Start, difference.Origin.Length, difference.Function, difference.Contract
+        difference.Origin |> Option.map (fun origin -> origin.Start, origin.Length),
+        difference.Function,
+        difference.Contract
 
 /// The call summaries of one HIR verification: checked published claims, and in the comparison
 /// modes the re-solved summaries every query is compared with (ruling R11). Request-scoped.
@@ -891,7 +893,8 @@ type internal HirCallSummaryOracle
 
         solver functionId
 
-    let differences = Dictionary<string * TextRange * string, HirContractDifference>()
+    let differences =
+        Dictionary<string * TextRange option * string, HirContractDifference>()
 
     let compare name claimed (solve: unit -> bool) functionId =
         if comparing then
@@ -900,8 +903,8 @@ type internal HirCallSummaryOracle
             if solvedAnswer <> claimed then
                 let functionName, origin =
                     match resolve functionId with
-                    | SummaryBody(_, body) -> $"{body.ModuleName}.{body.Name}", body.Origin
-                    | SummaryContract _ -> $"function#{FunctionId.value functionId}", TextRange.create 0 0
+                    | SummaryBody(_, body) -> $"{body.ModuleName}.{body.Name}", Some body.Origin
+                    | SummaryContract _ -> $"function#{FunctionId.value functionId}", None
 
                 differences.TryAdd(
                     (functionName, origin, name),
