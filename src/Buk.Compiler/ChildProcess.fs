@@ -106,6 +106,19 @@ module internal ChildProcess =
                 with :? ArgumentException ->
                     None)
 
+    /// The first executable `name` in the request's PATH alone, as `which` finds it (no image or
+    /// working directory step); a relative entry resolves against the request directory.
+    let searchPathFor (request: BuildRequest) (name: string) =
+        BuildRequest.searchPath request
+        |> List.map _.Trim('"')
+        |> List.filter (String.IsNullOrEmpty >> not)
+        |> List.tryPick (fun directory ->
+            try
+                let path = Path.GetFullPath(Path.Combine(directory, name), request.WorkingDirectory)
+                if executable path then Some path else None
+            with :? ArgumentException ->
+                None)
+
     // The text Process.Start gives when it cannot find the program (ERROR_FILE_NOT_FOUND / ENOENT).
     let private notFound (fileName: string) (workingDirectory: string) =
         let code = 2

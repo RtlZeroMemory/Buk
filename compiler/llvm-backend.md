@@ -133,8 +133,9 @@ filesystem deletion can never fail.
 
 The host observes the current Windows working directory, PATH order and files
 directly when selecting the linker, avoiding a child `where.exe` for each
-request; Linux runs `which clang` once per PATH value in a process once it
-finds clang (a failed lookup is retried on the next request).
+request; Linux searches the request's PATH for an executable `clang` in process
+(as `which` would, without spawning it) once per PATH value once it finds clang
+(a failed lookup is retried on the next request).
 `ToolchainFileLease` (decisions LK1 and LK1a) owns every toolchain and
 link-input file identity: the linker, system and SDK import libraries, native
 inputs and runtime payloads. It hashes a file once per process and records the

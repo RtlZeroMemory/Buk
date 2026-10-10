@@ -510,7 +510,7 @@ flag). No build reads ambient process state, so a cache sees every input it read
 - The temporary directory is the platform rule `Path.GetTempPath` applies
   (Windows `TMP`, `TEMP`, `USERPROFILE`, then the Windows directory; Linux
   `TMPDIR`, else `/tmp/`) over the request's environment and directory.
-- Child processes (the linker, Clang, `which`, a measured executable) receive
+- Child processes (the linker, Clang, a measured executable) receive
   exactly the request's environment and, unless the caller names another, its
   directory. A bare program name is searched as the platform searches it with
   the request's directory and `PATH`; a name found nowhere fails with

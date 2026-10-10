@@ -469,6 +469,34 @@ type RequestInputTests() =
         Assert.Equal(expected.Message, actual.Message)
         Assert.Equal(expected.NativeErrorCode, actual.NativeErrorCode)
 
+    // The Linux linker search (PERF-VERIFY-001 T3.15): the request PATH alone, in process, so a
+    // PATH without `which` still finds clang and a working-directory file never wins.
+    [<Fact>]
+    member _.``a PATH search reads only the request PATH``() =
+        let directory = Helpers.testArtifactRoot "request-search"
+        let tools = Path.Combine(directory, "tools")
+        Directory.CreateDirectory tools |> ignore
+        let name = "buk-search-tool-" + Guid.NewGuid().ToString("N")
+
+        for path in [ Path.Combine(directory, name); Path.Combine(tools, name) ] do
+            File.WriteAllText(path, "")
+
+            if not (OperatingSystem.IsWindows()) then
+                File.SetUnixFileMode(
+                    path,
+                    UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute
+                )
+
+        Assert.Equal(
+            Some(Path.Combine(tools, name)),
+            ChildProcess.searchPathFor (request directory [ "PATH", "tools" ]) name
+        )
+
+        Assert.Equal(
+            None,
+            ChildProcess.searchPathFor (request directory [ "PATH", Path.Combine(directory, "none") ]) name
+        )
+
     // PERF-VERIFY-001 R49: only Linux ETXTBSY is a retryable start failure.
     [<Fact>]
     member _.``only a Linux text-file-busy start failure is retried``() =

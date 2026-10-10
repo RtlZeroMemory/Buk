@@ -8,7 +8,7 @@
 // The process's one projection signer is created lazily, on the first seal, reseal or admission that needs it.
 // Opt-in measurement reuses that work executor so native/package spans share one accounting owner.
 // Each CompilationWork carries its BuildRequest. Native discovery observes the request's directory and PATH
-// (Linux `which` once per (directory, PATH) value); every toolchain and link-input
+// (Linux: an in-process PATH search once per (directory, PATH) value); every toolchain and link-input
 // identity comes from ToolchainFileLease (LK1), and a link holds its files' read-share handles until it ends.
 namespace Buk.Compiler
 
@@ -317,7 +317,7 @@ module internal CompilationHost =
             | :? NotSupportedException
             | :? PathTooLongException -> None)
 
-    // `which` runs once per (directory, PATH) value in a process once it finds clang; Windows
+    // The PATH search runs once per (directory, PATH) value in a process once it finds clang; Windows
     // resolves the fixed name directly. A failed lookup is not remembered, so clang installed
     // later is found. The directory is part of the key because a relative PATH entry, and a
     // relative answer, resolve against it.
@@ -335,7 +335,8 @@ module internal CompilationHost =
         | false, _ -> locate () |> Option.map (fun linker -> cache.GetOrAdd(searchPath, linker))
 
     /// The native linker of `request`: lld-link from its directory and PATH on Windows, the
-    /// clang that `which` finds with its environment elsewhere.
+    /// first executable clang on its PATH elsewhere (what `which` finds, searched in process: a
+    /// request PATH without `which` itself still finds its linker, PERF-VERIFY-001 T3.15).
     let findLinker (request: BuildRequest) =
         if OperatingSystem.IsWindows() then
             findWindowsLinker request.WorkingDirectory (BuildRequest.variable "PATH" request)
@@ -344,14 +345,7 @@ module internal CompilationHost =
                 BuildRequest.variable "PATH" request |> Option.ofObj |> Option.defaultValue ""
 
             memoizedLinker linuxLinkers (request.WorkingDirectory + "\n" + searchPath) (fun () ->
-                let located = ChildProcess.run request (ProcessStartInfo("which", "clang"))
-
-                if located.ExitCode = 0 then
-                    located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
-                    |> Array.tryHead
-                    |> Option.map (fun path -> Path.GetFullPath(path, request.WorkingDirectory))
-                else
-                    None)
+                ChildProcess.searchPathFor request "clang")
 
     // The one toolchain identity route: the linker's leased SHA-256 (LK1).
     let toolchainIdentity linker =
