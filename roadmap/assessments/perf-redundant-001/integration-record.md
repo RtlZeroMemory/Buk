@@ -17,6 +17,8 @@ lives in the [member matrices](members/).
 | 2 | BORROW (T1.8(a)-(e), T1.10a-BORROW, T1.10c-BORROW, R28 fixes) | `1cd7f8d9` (tree `23d07d52`) | `f15488b8` | none (no file shared with FRONT) | see [BORROW merge](#2-borrow) |
 | 3 | MIRA (T1.2, T1.3, T1.5, T1.10c-MIRA-flow, T1.10c-MIRA-instantiate, r1 fixes) | `c0cde872` (tree `6562d3a4`) | `91759cfb` | none textual; one semantic (FRONT T1.7 x base FB4 test pin; fixed in `e3e42934`, R30) | see [MIRA merge](#3-mira) |
 | 4 | NATIVE (T1.10(b) RA1, T1.11, T1.12 LK1/LK1a, T1.13, r1 fixes) | `d7df5442` (tree `7ca87068`) | `7492cb57` | none textual; golden composition (RA1 x FB4-OBJ) and one payload hash, `5e25ca70`; LK1a wording `de135d86` | see [NATIVE merge](#4-native) |
+| 5 | MEAS (T1.1, T1.14(a)(c), T1.15, HS5, R31 fixes) | `e4d32dbe` (tree `4c137b65`) | `504642d7` | none textual | see [MEAS merge](#5-meas) |
+| 6 | MIRB (T1.4, T1.6, r1 fixes) | `b9622ad4` (tree `d15f7fe5`) | `bcb44014` | `test-affinity.json`, `Buk.Tests.fsproj` (additive, all rows kept) | see [MIRB merge](#6-mirb) |
 
 ## 1. FRONT
 
@@ -181,9 +183,9 @@ tracer, 33,113 busy samples, 24.4 GB allocated, 379 GCs (3.76 s pause).
 Reading: after MIRA's flow fix, the chained shape's remaining superlinear work
 is the borrow recovery's per-point value completions (`valueCompletions`,
 which BORROW's T1.10c-BORROW pricing saw at 1.24% at N=2,000) and, second, the
-affine scope's reachability. Both are BORROW-owned mechanisms (R15); the
-decision whether they become a carried PERF-VERIFY-001 task waits for the MIRB
-merge (coordinator, R32).
+affine scope's reachability. Both are BORROW-owned mechanisms (R15); ruling
+R33 carries them to PERF-VERIFY-001 as task T3.12 (dense state and indexed
+lookups), with the full-tree numbers of section 6 as the starting point.
 
 ## Long-function corpus cases (integration item 3, ruling R32)
 
@@ -240,3 +242,60 @@ merge (coordinator, R32).
   the composition test and all 4 InterfaceRequestTests);
   `Category=Corpus&(DisplayName~repeat-arrays/|DisplayName~fixed-array)` 40/40
   (TRX `.buk/test-results/337c7ad781f5445198a2717983ed6bc0`).
+
+## 5. MEAS
+
+- Merge `504642d7` = `dc59e191` + `e4d32dbe`; textual conflicts: none. Shared files
+  with NATIVE were edited in separate regions: `NativeBuild.fs` (MEAS: the
+  measured-sample region and `buk.measure.v2` counters; NATIVE: emission,
+  `Inspect`, lease), `SemanticOperations.fs`, `ServiceModel.fs`
+  (`MeasureSampleV1`/numeric-policy report types vs `BuildArtifact`/inspection),
+  `CompilationHost.fs` (MEAS work attribution vs NATIVE lease and memoized
+  linker), `LibraryArtifactCacheTests.fs`, `LibraryCompilationMemoTests.fs`;
+  `decision-log.md` adds HS5 beside LK1/LK1a/RA1/FB4-OBJ (no ID collision; the
+  duplicate `CP1` rows predate the sprint).
+- HS5 (`Directory.Build.props`) changes the compiler identity: full rebuild
+  (85 s) and a new `grants` pass: PASS.
+- Selection (R34): `FullyQualifiedName~NumericPolicyTests|CompilerCliTests|FactProducerGateTests`
+  298/298 (TRX `.buk/test-results/2b366464e5404427815441415887f491`);
+  `harness-test`: PASS (harness-state, architecture, architecture-self-test 46
+  rejection cases, harness-self-test).
+
+## 6. MIRB
+
+- Merge `bcb44014` = `504642d7` + `b9622ad4`. Conflicts in
+  `development/test-affinity.json` and `tests/Buk.Tests/Buk.Tests.fsproj`, both
+  additive: MIRB's `PrimitiveParityTests` and `SpecializationResidualTests`
+  rows kept beside FRONT's and NATIVE's; the two test files compile after
+  `ToolchainFileLeaseTests.fs` (still after `CorpusTests.fs`, as on MIRB's
+  branch). `MirTransforms.fs`: MIRB's reclaim/residual regions and MIRA's T1.5
+  call site in `instantiateWithWork` are separate hunks.
+  `FactProducerGateAllowlist.fs`: MIRB renames the `resolveInterfaceCalls/*`
+  rows to `interfaceRewriter/*`; MIRA's removal of `declaredLater` is kept.
+- Build: full Release rebuild, exit 0 (82 s); `grants`: PASS.
+- Selection (R34, plus the allowlist's owner):
+  `FullyQualifiedName~SpecializationResidualTests|PrimitiveParityTests|MirVerifierTests|FactProducerGateTests`
+  344/344 (TRX `.buk/test-results/8c8cbe4e150143109193cef36ac37b40`).
+- **mirWork on the full combined tree** (`numeric-policy -Strict -Output
+  .buk/perf/np-int-all.json`, schema `buk.numeric-policy.v3`): **6,983,797**
+  (baseline 9,655,514: −2,671,717, −27.7%; gate ≤7,600,000). Per-package
+  table: 40 rows (20 packages x 2 targets); own work sums to
+  `distinctMirWork` 1,217,271 and own + replayed to the total. Kernel (each
+  target): own 193,335, replayed 2,706,690, 15 charges. Member deltas: MIRA
+  −1,406,411, MIRB −1,201,910, FRONT −64,512, BORROW 0, MEAS 0; additive
+  6,982,681. The combined cut is 1,116 units smaller than the sum: 378 of them
+  are the FRONT x MIRA overlap measured at the MIRA merge; the other 738 are
+  attributed, by the same mechanism, to MIRB's T1.4/T1.6 cuts on work that
+  FRONT T1.7 removes (cuts that touch the same work count once; not measured
+  separately).
+- Long functions on the full tree (default CLI, cache miss, informative):
+
+  | Case | Exit | Wall | Managed alloc | `sf-mir-instantiate` |
+  | --- | ---: | ---: | ---: | ---: |
+  | chain 4,000 | 42 | 14.5 s | 8.1 GB | 10,487 ms |
+  | independent 4,000 | 42 | 3.0 s | 1.5 GB | 878 ms |
+  | chain 8,000 | 42 | 46.3 s | 24.1 GB | 38,781 ms |
+
+  R32: chained 4,000 takes more than 5 s, so no chained 4,000 corpus case is
+  added. The remaining chained cost is carried to PERF-VERIFY-001 T3.12 (R33).
+

@@ -10,7 +10,7 @@
 | Unblocks | PERF-PRODUCTS-001 |
 | Decisions | LK1, HS4, RA1, MW1 (decided; plan §7 and §10.2) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [compiler performance plan](../compiler-performance-plan.md); read its §10 rulings first) |
+| Status | landed (Sprint 1 of the [compiler performance plan](../compiler-performance-plan.md); six members integrated on one branch; [sprint record](../assessments/perf-redundant-001/README.md)) |
 
 Line numbers are those of `8c1767cb`; re-anchor by the named function before
 editing. "Baseline" means the [baseline assessment](../assessments/compiler-performance-baseline-2026-10-09.md).

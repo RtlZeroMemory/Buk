@@ -39,7 +39,7 @@ change (M3).
 - **M1 (shadow classification):** T3.1. Landable alone (test-only tooling).
 - **M2 (fact producers):** T3.2–T3.4. Adversarial pre-review after M2.
 - **M3 (policy):** T3.5–T3.6 and T3.11 (verifier ordering).
-- **M4 (dense analyses, checked contracts and HIR allocation):** T3.7–T3.10.
+- **M4 (dense analyses, checked contracts and HIR allocation):** T3.7–T3.10 and T3.12.
 
 ## Tasks
 
@@ -92,6 +92,12 @@ change (M3).
 - **TESTS.** The 9 corpus cases (unchanged expectations); new fail cases for a
   defer that writes through an alias on a loop back edge and on a `fail` exit;
   run cases proving no new false positive (`run/defer/*`).
+- **CARRIED (PERF-REDUNDANT-001 MIRB, ruling R21).** `expandDefers` was priced
+  and left unchanged in Sprint 1: in Std's Primitive work (188,983 units at the
+  baseline) it charges 52,334, of which 15,705 (30%) are `containsAwait`
+  re-walking each rewritten value; every block is dequeued once. Fold that
+  re-walk into the defer plan here (the plan knows which exits await) instead of
+  a separate fix; ceiling about 1.4% of mirWork.
 - **ACCEPTANCE.** Shadow list loses all defer cases.
 - **KILL.** If any accepted program becomes rejected, stop and report.
 - **DEPENDS / TIER / SURFACES.** T3.1 / C / borrow, defers.
@@ -357,6 +363,43 @@ change (M3).
 - **KILL.** A cut that changes a first problem or a diagnostic: keep the old
   structure for that owner and report it.
 - **DEPENDS / TIER / SURFACES.** T3.9 / C / HIR verification.
+
+### T3.12 Chained-statement pathology (priced; carried from PERF-REDUNDANT-001, ruling R33)
+
+- **WHERE.** `MirBorrow.deriveBoundaryLoans` inside the flow verification after
+  instantiation: `BorrowRecovery.valueCompletions` (per-point closure over F#
+  `Map` lookups and generic comparison), `BorrowForwarding.propagateCarriers` /
+  `invokedCaptureStores` (via `BorrowIssue.collectLoans` /
+  `issueCallbackStoredViews`), `BorrowAffine.affineScope` (`settle`, `stale`,
+  `reachableAfter`).
+- **WHAT.** Dense per-function state and indexed lookups for these borrow
+  analyses (as T3.7 does for flow and cleanup): points and locals by dense
+  index, value completions computed once per point with array-indexed reads,
+  carrier propagation over a worklist with an in-queue bitset, affine
+  reachability by precomputed per-block order. Identical facts and work charges.
+- **WHY.** One function of N chained `let` statements (`let v{i}: i32 = v{i-1} + 1;`)
+  still grows superlinearly after Sprint 1. Sprint 1 removed the stack overflows
+  (FRONT, BORROW) and the flow-verification quadratics (MIRA), measured on the
+  integrated Sprint 1 tree with the default CLI (shared machine, informative):
+  chained 4,000 statements 14.5 s and 8,000 statements 46.3 s (independent
+  4,000: 3.0 s), with `sf-mir-instantiate` 10.5 s and 38.8 s (exponent about
+  1.9). A sampled trace of the chained 8,000 build (one round before MIRB's
+  merge, 33,113 busy samples) puts 85.3% in the post-instantiation flow
+  verification and 80.8% in `deriveBoundaryLoans`: `valueCompletions` 66.6%,
+  carrier forwarding 22%, `affineScope` 11.7% (inclusive, overlapping)
+  ([integration record](../assessments/perf-redundant-001/integration-record.md)).
+- **INVARIANTS.** Identical borrow facts, verification results, first problems,
+  diagnostics and work counters; outputs identical.
+- **TESTS.** The borrow suites, the borrow-matrix sample, BORROW's 100,000-local
+  affine regressions; old-versus-new comparison of `deriveBoundaryLoans` over
+  every corpus function (local experiment).
+- **ACCEPTANCE.** With MEAS's pathology workload (`scale -Workloads pathology
+  -PathologyGrowth`: counts 1,000 to 8,000 with growth exponents): chained 8,000 statements ≤3 s and a
+  growth exponent ≤1.2 for every phase, in both shapes; Sprint 1's numbers above
+  are the starting point.
+- **KILL.** Any fact or diagnostic difference: keep the old structure for that
+  analysis and report it.
+- **DEPENDS / TIER / SURFACES.** T3.7 / C / borrow analyses.
 
 ## Acceptance (sprint gate)
 
