@@ -14,6 +14,11 @@
 // `Signature` fields excluded (Projection.physicalContentIdentity after admission under this
 // process's trust), because every process signs with its own ephemeral key (ruling R17). The
 // goldens bind the Windows host toolchain; the Linux lane does not select Slice=backend.
+// A golden chain is the parent golden followed by task deltas: `t1-11.json` (captured at the
+// T1.11 parent), then `t1-10b.json`, which replaces only the outputs decision RA1 changes (a
+// module holding a repeat of more than 64 elements: Std.Kernel's float text buffers,
+// Std.Sys.Files's find-data names, bsum's and Rift's read buffers, a root that instantiates
+// Kernel float formatting, and every executable linking one of them). A delta never adds a key.
 namespace Buk.Tests
 
 open System
@@ -76,13 +81,30 @@ module internal NativeOutputParity =
 
         JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText path)
 
+    /// The parent golden with each later task's delta applied in order; a delta only replaces.
+    let goldenChain repository (tasks: string list) =
+        match tasks with
+        | [] -> invalidArg (nameof tasks) "a golden chain names its parent golden"
+        | parent :: deltas ->
+            let values = golden repository parent
+
+            for delta in deltas do
+                for entry in golden repository delta do
+                    Assert.True(values.ContainsKey entry.Key, $"golden delta {delta} adds {entry.Key}")
+                    values[entry.Key] <- entry.Value
+
+            values
+
+    /// The golden chain of the native outputs at this commit.
+    let tasks = [ "t1-11"; "t1-10b" ]
+
     /// Compares one case's hashes with the task golden, or writes them under BUK_PARITY_CAPTURE.
-    let check repository task case (actual: (string * string) array) =
+    let check repository case (actual: (string * string) array) =
         match Environment.GetEnvironmentVariable "BUK_PARITY_CAPTURE" with
         | null
         | "" ->
             let expected =
-                golden repository task
+                goldenChain repository tasks
                 |> Seq.filter (fun entry -> entry.Key.StartsWith(case + "/", StringComparison.Ordinal))
                 |> Seq.map (fun entry -> entry.Key, entry.Value)
                 |> Seq.sortWith (fun (left, _) (right, _) -> String.CompareOrdinal(left, right))
@@ -145,7 +167,7 @@ type NativeOutputParityTests() =
 
         let output = Path.Combine(Path.GetDirectoryName manifest, "out")
         let artifact = Service.buildInspected manifest output |> Helpers.get
-        NativeOutputParity.check (repository ()) "t1-11" package (NativeOutputParity.hashes package output artifact)
+        NativeOutputParity.check (repository ()) package (NativeOutputParity.hashes package output artifact)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``T1.13 a rebuild keeps unchanged outputs and rewrites corrupted and missing ones``() =
@@ -229,4 +251,4 @@ type NativeOutputParityTests() =
             let manifest = Corpus.writePackage root casePath case
             let output = Path.Combine(root, "out")
             let artifact = Service.buildInspected manifest output |> Helpers.get
-            NativeOutputParity.check (repository ()) "t1-11" key (NativeOutputParity.hashes key output artifact))
+            NativeOutputParity.check (repository ()) key (NativeOutputParity.hashes key output artifact))

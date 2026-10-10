@@ -135,7 +135,7 @@ module internal LlvmValues =
         (structuredEventDischarges: Dictionary<TypeId, LLVMValueRef>)
         stringLiteral
         dischargeCallableEnvironment
-        : AddressOf * EmitValue * PassArgument * PassArgument =
+        : AddressOf * EmitValue * StoreValue * PassArgument * PassArgument =
         // The aggregate a field or case payload belongs to: a view receiver projects
         // from its referent.
         let projectionOwner (receiver: MirValue) =
@@ -223,9 +223,7 @@ module internal LlvmValues =
                         let first = byte bits
 
                         if
-                            List.forall
-                                (fun index -> byte (bits >>> (8 * index)) = first)
-                                [ 0 .. int (width / 8u) - 1 ]
+                            List.forall (fun index -> byte (bits >>> (8 * index)) = first) [ 0 .. int (width / 8u) - 1 ]
                         then
                             Some first
                         else
@@ -611,7 +609,7 @@ module internal LlvmValues =
             | MirFixedArrayRepeat _ when largeRepeat value ->
                 // No place receives this repeat, so it fills a fresh entry-block slot.
                 let slot = entryAlloca builder (llvmType value.Type) "repeat_slot"
-                fillRepeat functionState value slot
+                fillRepeat functionState value (fun () -> slot)
                 builder.BuildLoad2(llvmType value.Type, slot, "repeat")
             | MirFixedArrayRepeat(item, KnownExtent length) ->
                 let item = emitValue functionState item
@@ -771,14 +769,16 @@ module internal LlvmValues =
                 invalidOp "an async child's by-address argument is not a retained place"
             | _ -> passArgument functionState passing argument
 
-        // RA1: fills the planned storage at `destination` with a large repeat, in memory.
-        and fillRepeat (functionState: FunctionState) (value: MirValue) (destination: LLVMValueRef) =
+        // RA1: fills the planned storage at `destination` with a large repeat, in memory. The item
+        // is emitted before the place's address, the order of every other store.
+        and fillRepeat (functionState: FunctionState) (value: MirValue) (destination: unit -> LLVMValueRef) =
             let builder = functionState.Builder
 
             match value.Kind, layoutsByType[value.Type] with
             | MirFixedArrayRepeat(item, KnownExtent length),
               ({ Representation = PlannedFixedArray(payload, plannedLength) } as layout) when plannedLength = length ->
                 let item = emitValue functionState item
+                let destination = destination ()
                 let innerType = LLVMTypeRef.CreateArray2(llvmType payload, plannedLength)
                 let size = LLVMValueRef.CreateConstInt(context.Int64Type, uint64 layout.Size, false)
                 let alignment = uint32 layout.Alignment
@@ -789,10 +789,11 @@ module internal LlvmValues =
                 elif item.IsConstant then
                     match uniformByte item with
                     | Some fill ->
-                        builder.BuildMemSet(
-                            destination,
-                            LLVMValueRef.CreateConstInt(context.Int8Type, uint64 fill, false),
-                            size,
+                        LLVM.BuildMemSet(
+                            LLVMBuilderRef.op_Implicit builder,
+                            LLVMValueRef.op_Implicit destination,
+                            LLVMValueRef.op_Implicit (LLVMValueRef.CreateConstInt(context.Int8Type, uint64 fill, false)),
+                            LLVMValueRef.op_Implicit size,
                             alignment
                         )
                         |> ignore
@@ -806,7 +807,15 @@ module internal LlvmValues =
                         constant.Initializer <-
                             LLVMValueRef.CreateConstArray(llvmType payload, Array.create (int plannedLength) item)
 
-                        builder.BuildMemCpy(destination, alignment, constant, alignment, size) |> ignore
+                        LLVM.BuildMemCpy(
+                            LLVMBuilderRef.op_Implicit builder,
+                            LLVMValueRef.op_Implicit destination,
+                            alignment,
+                            LLVMValueRef.op_Implicit constant,
+                            alignment,
+                            LLVMValueRef.op_Implicit size
+                        )
+                        |> ignore
                 else
                     let zero = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
 
@@ -822,11 +831,11 @@ module internal LlvmValues =
                             builder.BuildStore(item, element) |> ignore)
             | _ -> invalidOp "verified fixed-array repeat lacks matching layout"
 
-        // The one store of a value into its place. An ordinary value is emitted before its place's
-        // address, as every store always was; a large repeat needs its place first.
+        // The one store of a value into its place: the value (for a large repeat, its item) is
+        // emitted before the place's address is computed.
         let storeValue (functionState: FunctionState) (value: MirValue) (destination: unit -> LLVMValueRef) =
             if largeRepeat value then
-                fillRepeat functionState value (destination ())
+                fillRepeat functionState value destination
             else
                 let stored = emitValue functionState value
                 functionState.Builder.BuildStore(stored, destination ()) |> ignore
