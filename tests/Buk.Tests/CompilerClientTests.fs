@@ -620,13 +620,14 @@ type CompilerClientTests() =
 
         Assert.Equal("forwarded", request.RootElement.GetProperty("env").GetProperty("BUK_CLIENT_ONLY").GetString())
 
-    // PERF-PRODUCTS-001 R47: the client fixes one effective environment (its own plus DOTNET_gcServer=1
-    // unless the user set it) and both routes see it: the request `env` the host receives equals
-    // the environment of the one-shot child. The shell copied as bukc-host prints its environment;
-    // the shell's own defaults are preset so it adds nothing on Windows (on Linux its PWD, SHLVL
-    // and `_` are dropped).
+    // PERF-PRODUCTS-001 R56, decision SGC1 as re-checked by PERF-VERIFY-001 T3.16(b): both routes see
+    // the user's environment less the client's control variables: the request `env` the host
+    // receives equals the environment of the one-shot child, and neither carries DOTNET_gcServer
+    // unless the user set it (only a host start adds it). The shell copied as bukc-host prints its
+    // environment; the shell's own defaults are preset so it adds nothing on Windows (on Linux its
+    // PWD, SHLVL and `_` are dropped).
     [<Fact>]
-    member _.``the host request and the one-shot child see the same effective environment``() =
+    member _.``the host request and the one-shot child see the same environment``() =
         let directory, client = clientBeside (shell ())
 
         File.WriteAllText(
@@ -688,8 +689,31 @@ type CompilerClientTests() =
                 |> parse
 
             Assert.Equal<Map<string, string>>(forwarded, child)
-            Assert.Equal(Some(defaultArg preset "1"), Map.tryFind "DOTNET_gcServer" child)
+            Assert.Equal(preset, Map.tryFind "DOTNET_gcServer" child)
             Assert.Equal(Some "probe value", Map.tryFind "BUK_PROBE" child)
+
+    // Decision SGC1 (PERF-VERIFY-001 T3.16(b)): a host start adds DOTNET_gcServer=1 unless the user
+    // set the variable under the platform comparer; every other name and value passes unchanged.
+    [<Fact>]
+    member _.``only the host start environment adds server GC unless the user set it``() =
+        let block = Hashtable()
+        block["BUK_PROBE"] <- "probe value"
+        block["Path"] <- "one"
+        let started = ClientRoute.hostStartEnvironment block
+        Assert.Equal("1", started["DOTNET_gcServer"])
+        Assert.Equal("probe value", started["BUK_PROBE"])
+        Assert.Equal("one", started["Path"])
+        Assert.Equal(3, started.Count)
+        Assert.False(block.ContainsKey "DOTNET_gcServer")
+        block["DOTNET_gcServer"] <- "0"
+        Assert.Equal("0", (ClientRoute.hostStartEnvironment block)["DOTNET_gcServer"])
+
+        if OperatingSystem.IsWindows() then
+            let lower = Hashtable()
+            lower["dotnet_gcserver"] <- "0"
+            let preset = ClientRoute.hostStartEnvironment lower
+            Assert.Equal(1, preset.Count)
+            Assert.Equal("0", preset["DOTNET_gcServer"])
 
     // HS6 for the NativeAOT client (PERF-PRODUCTS-001 R50): the published bukc embeds neither the checkout
     // root nor its publish stage; on Windows its CodeView record names only bukc.pdb
@@ -729,8 +753,9 @@ type CompilerClientTests() =
     // library, so it needs no SDK; it appends its command line, working directory,
     // DOTNET_gcServer and whether it holds standard handles to BUK_RECORD, then serves nothing
     // (it sleeps 4 s as `host`, exits 7 otherwise). The host must run in the image directory
-    // with server GC and no standard handles, and the client's output must end while the host
-    // still runs (no inherited pipe). The Linux start runs with the integration's Linux lane.
+    // with server GC and no standard handles, the one-shot fallback child without server GC
+    // (decision SGC1, PERF-VERIFY-001 T3.16(b)), and the client's output must end while the host
+    // still runs (no inherited pipe). The Linux start runs with the Linux lane.
     [<WindowsHostLaunchFact; Trait("Category", "Native")>]
     member _.``HostLaunch starts the host detached in the image directory with server GC``() =
         do
@@ -828,7 +853,7 @@ type CompilerClientTests() =
             Assert.Equal("1", started[2])
             Assert.Equal("000", started[3])
             Assert.Equal(Path.TrimEndingDirectorySeparator caller, oneShot[1])
-            Assert.Equal("1", oneShot[2])
+            Assert.Equal("", oneShot[2])
 
     // BUK_HOST=0: the published client runs the image's bukc-host once and passes its exit code
     // through, including a crash code, and its environment reaches the child.
