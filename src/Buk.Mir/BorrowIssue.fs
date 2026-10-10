@@ -184,7 +184,7 @@ module internal BorrowIssue =
     // Every retention into a place whose stored value holds a write token: the target
     // argument's place and the stored token value (a Change pass that may replace the
     // token the place holds, BorrowCalls.retainingCalls' contract pairs).
-    let private tokenRetentions (origins: BorrowOriginFacts) =
+    let private tokenRetentionsOf (origins: BorrowOriginFacts) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
         let argumentPlace =
@@ -220,6 +220,17 @@ module internal BorrowIssue =
           yield!
               origins.Views.ClosureStores.Value
               |> List.filter (fun (_, value) -> holdsWriteToken origins value.Type) ]
+
+    // A pure function of the body's origin facts: walked once per body.
+    let private tokenRetentions (origins: BorrowOriginFacts) =
+        let memo = origins.Views.Memo
+
+        match memo.Retentions with
+        | Some retentions -> retentions
+        | None ->
+            let retentions = tokenRetentionsOf origins
+            memo.Retentions <- Some retentions
+            retentions
 
     // The captured values each closure invoked in a body stores into one of its Change
     // captures, with the invoking body's destination place (`[change v, take w] || { v
@@ -507,7 +518,7 @@ module internal BorrowIssue =
     // Option field stands for what that token views). A token place a Change pass,
     // capture or suspension may replace (AffineScope.Ineligible) may view anything a
     // write token of this body views.
-    let private viewedSteps repoints (origins: BorrowOriginFacts) (target: Place) =
+    let private viewedStepsOf repoints (origins: BorrowOriginFacts) (target: Place) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let viewed = valueViews origins
 
@@ -547,6 +558,17 @@ module internal BorrowIssue =
         |> List.filter ((<>) target)
         |> List.distinct
 
+    // Pure in (repoints, place) for one body's origin facts: memoized per body.
+    let private viewedSteps repoints (origins: BorrowOriginFacts) (target: Place) =
+        let steps = origins.Views.Memo.Steps
+
+        match steps.TryGetValue((repoints, target)) with
+        | true, found -> found
+        | _ ->
+            let found = viewedStepsOf repoints origins target
+            steps[(repoints, target)] <- found
+            found
+
     // The place a view local finally views: the chain of single steps from the local
     // itself. A local that views more than one place (a call whose exclusive result
     // names several arguments) stops at itself; its aliases (viewedAliases) carry all.
@@ -576,7 +598,14 @@ module internal BorrowIssue =
             | target :: rest ->
                 walk (Set.add target visited) (rest @ viewedSteps repoints origins target) (target :: found)
 
-        walk Set.empty [ target ] []
+        let aliases = origins.Views.Memo.Aliases
+
+        match aliases.TryGetValue((repoints, target)) with
+        | true, found -> found
+        | _ ->
+            let found = walk Set.empty [ target ] []
+            aliases[(repoints, target)] <- found
+            found
 
     let internal viewedAliases origins target = viewedAliasesWith true origins target
 

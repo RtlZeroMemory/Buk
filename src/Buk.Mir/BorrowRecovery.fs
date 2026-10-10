@@ -805,9 +805,22 @@ module internal BorrowRecovery =
                 else
                     None)
 
-    let internal storesReaching (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at local selection =
+    // One memo serves every reaching variant: the walk is a pure function of the graph,
+    // the point, the local, the selection, whether moves are followed and the extra
+    // mutation points (`supplemental`) a carrier's entries add.
+    let private reachingVariant
+        (context: BorrowRecoveryFacts)
+        (graph: BorrowStoreGraph)
+        followMoves
+        (supplemental: Set<PointId>)
+        at
+        local
+        selection
+        =
         let reachingStores = context.ReachingStores
-        let key = graph.FunctionBody.FunctionId, at, local, selection
+
+        let key =
+            graph.FunctionBody.FunctionId, at, local, selection, followMoves, supplemental
 
         match reachingStores.TryGetValue key with
         | true, result -> result
@@ -816,11 +829,23 @@ module internal BorrowRecovery =
                 graph.FunctionBody.Parameters
                 |> List.exists (fun parameter -> parameter.LocalId = local)
 
+            let changedAt =
+                if supplemental.IsEmpty then
+                    storeChangedAt context graph local
+                else
+                    fun point -> supplemental.Contains point || storeChangedAt context graph local point
+
+            let reaching =
+                if followMoves then
+                    MirStoreRecovery.reachingThroughMoves
+                else
+                    MirStoreRecovery.reaching
+
             let result =
-                MirStoreRecovery.reaching
+                reaching
                     graph.Shape
                     isParameter
-                    (storeChangedAt context graph local)
+                    changedAt
                     (callbackReplaces context graph local selection)
                     at
                     local
@@ -828,6 +853,9 @@ module internal BorrowRecovery =
 
             reachingStores.Add(key, result)
             result
+
+    let internal storesReaching (context: BorrowRecoveryFacts) (graph: BorrowStoreGraph) at local selection =
+        reachingVariant context graph false Set.empty at local selection
 
 
     // The reaching stores of a place read through the local's moves: the value its
@@ -839,18 +867,7 @@ module internal BorrowRecovery =
         local
         selection
         =
-        let isParameter local =
-            graph.FunctionBody.Parameters
-            |> List.exists (fun parameter -> parameter.LocalId = local)
-
-        MirStoreRecovery.reachingThroughMoves
-            graph.Shape
-            isParameter
-            (storeChangedAt context graph local)
-            (callbackReplaces context graph local selection)
-            at
-            local
-            selection
+        reachingVariant context graph true Set.empty at local selection
 
     // Retained calls and indirect writes are mutation occurrences of the same
     // carrier, even when they have no physical definition of its descriptor.
@@ -868,19 +885,7 @@ module internal BorrowRecovery =
                     | _ -> true)
             |> Set.ofList
 
-        if supplemental.IsEmpty then
-            storesReaching recovery graph at local selection
-        else
-            MirStoreRecovery.reaching
-                graph.Shape
-                (fun local ->
-                    graph.FunctionBody.Parameters
-                    |> List.exists (fun parameter -> parameter.LocalId = local))
-                (fun point -> supplemental.Contains point || storeChangedAt recovery graph local point)
-                (callbackReplaces recovery graph local selection)
-                at
-                local
-                selection
+        reachingVariant recovery graph false supplemental at local selection
 
     // A carrier forwards only definitions that reach this use. Unknown mutations
     // can rearrange its fields; a proven whole overwrite cuts its old provenance.
