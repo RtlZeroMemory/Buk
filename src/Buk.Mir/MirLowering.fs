@@ -550,6 +550,24 @@ module internal MirLowering =
             drafts.Add block
             block
 
+        // The indexes of drafts not yet seen terminated, in creation order, and the draft
+        // count they cover. A terminator, once set, is never cleared, so a terminated draft
+        // leaves this list for good; it keeps lowerExpression's "newly terminated" check
+        // proportional to the open drafts rather than to every draft of the body (T1.10).
+        let openDraftIndexes = ResizeArray<int>()
+        let mutable openDraftsCovered = 0
+
+        let openDrafts () =
+            for index in openDraftsCovered .. drafts.Count - 1 do
+                openDraftIndexes.Add index
+
+            openDraftsCovered <- drafts.Count
+
+            openDraftIndexes.RemoveAll(fun index -> drafts[index].Terminator.IsSome)
+            |> ignore
+
+            openDraftIndexes.ToArray()
+
         // Guard copies (one per later binding variant) whose cleanups still need fresh
         // identities; they are numbered past every cleanup of the function at its end.
         let guardCopyBlocks = ResizeArray<BlockDraft list>()
@@ -2210,8 +2228,8 @@ module internal MirLowering =
                 block, receiver :: operands
 
         and lowerExpression (block: BlockDraft) (expression: HirExpression) : BlockDraft * MirValue =
-            let terminatedBefore =
-                drafts |> Seq.filter _.Terminator.IsSome |> Seq.map _.Id |> Set.ofSeq
+            let openBefore = openDrafts ()
+            let countBefore = drafts.Count
 
             if body.UnsafeCalls |> List.exists (fun site -> site.Origin = expression.Origin) then
                 addSourcePoint expression.Origin block
@@ -2247,9 +2265,11 @@ module internal MirLowering =
                       Type = loweredValue.Type }
                 | _ -> loweredBlock, loweredValue
 
-            drafts
-            |> Seq.filter (fun draft -> draft.Terminator.IsSome && not (terminatedBefore.Contains draft.Id))
-            |> Seq.iter (addSourcePoint expression.Origin)
+            // Every draft this expression terminated, in creation order: an open draft from
+            // before it, then one created while it was lowered.
+            for index in Seq.append openBefore (seq { countBefore .. drafts.Count - 1 }) do
+                if drafts[index].Terminator.IsSome then
+                    addSourcePoint expression.Origin drafts[index]
 
             lowered
 
