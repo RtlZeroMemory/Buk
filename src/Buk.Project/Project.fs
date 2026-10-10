@@ -158,6 +158,8 @@ type WorkspaceSnapshot =
         /// This package's own inputs: Identity's fields with each dependency's alias but not its
         /// identity. Library cache keys bind dependencies by their produced images instead
         /// (decision ECUT1), so a dependency edit that leaves its image unchanged cuts off here.
+        /// Both identities come only from `WorkspaceSnapshot.seal`; replace sources through
+        /// `WorkspaceSnapshot.withSources`, never by copy-and-update.
         OwnIdentity: ContentHash
     }
 
@@ -171,6 +173,54 @@ type SourceInventory =
       Packages: SourceInventoryPackage list
       Sources: (string * SourceText) list
       Identity: ContentHash }
+
+// What this module is: WorkspaceSnapshot owns a snapshot's two identities.
+// What it does: Derives Identity and OwnIdentity from the snapshot's other fields (`seal`) and
+// replaces a snapshot's sources with both identities recomputed (`withSources`).
+// Why and how: The loader seals every snapshot and every session edit goes through
+// `withSources`, so neither identity can disagree with the sources it covers: library and
+// executable keys bind OwnIdentity (decision ECUT1), and a retained, edited session must miss.
+[<RequireQualifiedAccess>]
+module WorkspaceSnapshot =
+    // One field list for both identities; only the dependency field differs.
+    let private identityText (snapshot: WorkspaceSnapshot) (dependency: string * WorkspaceSnapshot -> string) =
+        let nativeIdentity =
+            [ snapshot.NativeInputs
+              |> List.map (fun (input: ResolvedNativeInput) -> $"{input.Id}={ContentHash.value input.Identity}")
+              |> String.concat ","
+              snapshot.NativeOrder |> StructuralFingerprint.ofValue |> ContentHash.value
+              snapshot.RuntimePayloads
+              |> List.map (fun (payload: ResolvedRuntimePayload) ->
+                  $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")
+              |> String.concat ","
+              snapshot.NativeResources
+              |> List.map (fun (resource: ResolvedNativeResource) ->
+                  $"{resource.Dependency}:{resource.Kind}={ContentHash.value resource.Identity}")
+              |> String.concat "," ]
+            |> String.concat "|"
+
+        String.concat
+            "|"
+            [ ContentHash.value snapshot.Manifest.Hash
+              ContentHash.value (PackageSources.identity snapshot.Sources)
+              snapshot.Dependencies |> List.map dependency |> String.concat ","
+              nativeIdentity
+              snapshot.Target.Triple
+              snapshot.Profile
+              snapshot.ToolchainIdentity ]
+
+    /// The snapshot with Identity and OwnIdentity recomputed from its other fields.
+    let seal (snapshot: WorkspaceSnapshot) =
+        { snapshot with
+            Identity =
+                identityText snapshot (fun (alias, dependency) -> $"{alias}={ContentHash.value dependency.Identity}")
+                |> ContentHash.ofString
+            OwnIdentity = "buk.package-own.v1|" + identityText snapshot fst |> ContentHash.ofString }
+
+    /// The snapshot with its sources replaced and both identities recomputed: the one route
+    /// for an edited, repaired or candidate source set.
+    let withSources sources (snapshot: WorkspaceSnapshot) =
+        seal { snapshot with Sources = sources }
 
 // What this module is: AuthorityScope owns the resolved graph identity signed by grants.
 // What it does: Binds manifests, locations, edges, environment and native facts throughout
@@ -1918,35 +1968,8 @@ module Loader =
                                          manifest.NativeDependencies
                                      |> Result.map
                                          (fun (nativeInputs, nativeOrder, runtimePayloads, nativeResources) ->
-                                             let nativeIdentity =
-                                                 [ nativeInputs
-                                                   |> List.map (fun (input: ResolvedNativeInput) ->
-                                                       $"{input.Id}={ContentHash.value input.Identity}")
-                                                   |> String.concat ","
-                                                   nativeOrder |> StructuralFingerprint.ofValue |> ContentHash.value
-                                                   runtimePayloads
-                                                   |> List.map (fun (payload: ResolvedRuntimePayload) ->
-                                                       $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")
-                                                   |> String.concat ","
-                                                   nativeResources
-                                                   |> List.map (fun (resource: ResolvedNativeResource) ->
-                                                       $"{resource.Dependency}:{resource.Kind}={ContentHash.value resource.Identity}")
-                                                   |> String.concat "," ]
-                                                 |> String.concat "|"
-
-                                             // One field list for both identities; only the
-                                             // dependency field differs.
-                                             let identityText (dependency: string * WorkspaceSnapshot -> string) =
-                                                 String.concat
-                                                     "|"
-                                                     [ ContentHash.value manifest.Hash
-                                                       ContentHash.value (PackageSources.identity sources)
-                                                       dependencies |> List.map dependency |> String.concat ","
-                                                       nativeIdentity
-                                                       target.Triple
-                                                       profile
-                                                       toolchainIdentity ]
-
+                                             // Both identities are placeholders until `seal`
+                                             // derives them from the fields below.
                                              let snapshot =
                                                  { ManifestPath = fullManifestPath
                                                    ManifestContent = ReadOnlyMemory manifestBytes
@@ -1960,12 +1983,9 @@ module Loader =
                                                    Target = target
                                                    Profile = profile
                                                    ToolchainIdentity = toolchainIdentity
-                                                   Identity =
-                                                     identityText (fun (alias, dependency) ->
-                                                         $"{alias}={ContentHash.value dependency.Identity}")
-                                                     |> ContentHash.ofString
-                                                   OwnIdentity =
-                                                     "buk.package-own.v1|" + identityText fst |> ContentHash.ofString }
+                                                   Identity = manifest.Hash
+                                                   OwnIdentity = manifest.Hash }
+                                                 |> WorkspaceSnapshot.seal
 
                                              snapshots.Add(fullManifestPath, snapshot)
                                              snapshot))))

@@ -1,7 +1,8 @@
 // What this file is:
 // NativeBuild.
 // What it does:
-// Native build, package, archive and opt-in nested timing of that path.
+// Native build, package, archive, library preparation (`bukc prepare`: compile library packages into
+// the attached store without writing outputs) and opt-in nested timing of that path.
 // Why and how:
 // Uses one build implementation, deterministic package ordering and existing staging/process cleanup behavior.
 // Authenticated unchanged-root reuse requires full immutable import-content identity and replays

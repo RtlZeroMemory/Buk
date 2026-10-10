@@ -524,10 +524,7 @@ module internal CanonicalFixes =
     let private candidateSnapshot (snapshot: Buk.Project.WorkspaceSnapshot) candidateSource =
         PackageSources.replace (PackageSources.primary snapshot.Sources).RelativePath candidateSource snapshot.Sources
         |> Result.toOption
-        |> Option.map (fun sources ->
-            { snapshot with
-                Sources = sources
-                Identity = Text.hash candidateSource })
+        |> Option.map (fun sources -> Buk.Project.WorkspaceSnapshot.withSources sources snapshot)
 
     let authenticatedIteratorRelationFixes (session: CompilerSession) fingerprint (tree: SyntaxTree) =
         if PackageSources.isComposite session.Snapshot.Sources then

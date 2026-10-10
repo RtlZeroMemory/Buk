@@ -661,8 +661,10 @@ module internal PackageCompilation =
 
     // Why a module of a source dependency does not export a member: a declaration it declares
     // without `export` is reported with its declaring file.
-    let private unexportedMember (dependencySnapshot: WorkspaceSnapshot) (dependencyTree: SyntaxTree) =
+    let private unexportedMember (dependencySnapshot: WorkspaceSnapshot) (dependencyTree: Lazy<SyntaxTree>) =
         fun (path: string) (member': Token) ->
+            let dependencyTree = dependencyTree.Value
+
             let declaring =
                 dependencyTree.Modules
                 |> List.tryFind (fun module' -> DependencyImports.modulePathText module' = path)
@@ -748,8 +750,10 @@ module internal PackageCompilation =
             |> List.map (fun ((library: WorkspaceSnapshot), dependency) ->
                 let contracts = Projection.declarations dependency.Bundle
 
+                // Only SEM212's text reads the dependency's sources: parse them on that failure,
+                // never on the success path.
                 let libraryTree =
-                    work.Queries.Measure("import-parse", fun () -> Parser.parsePackage library.Sources)
+                    lazy (work.Queries.Measure("import-parse", fun () -> Parser.parsePackage library.Sources))
 
                 ({ Package = library.Manifest.Name
                    Contracts = contracts

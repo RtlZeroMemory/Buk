@@ -6,7 +6,7 @@
 // store, edits the base package privately, publicly, inside a generic capsule and by shifting
 // source offsets, and checks which libraries and which root object recompile, that every
 // executable equals a clean build of the same tree, and that a transitive grant scope separates
-// library keys.
+// library keys. An in-memory session edit must carry a fresh load's identities and key.
 // Why and how:
 // Keys bind each dependency's produced interface vector and authority scope across the whole
 // transitive closure instead of its input key, so an edit that leaves the base image unchanged
@@ -326,3 +326,46 @@ type EarlyCutoffTests() =
 
         Assert.Equal(wrapKey granted, wrapKey other)
         Assert.NotEqual(wrapKey granted, wrapKey ungranted)
+
+    // A retained session edits sources in memory (document edits, repair candidates, measured
+    // member edits). Keys bind OwnIdentity, so an edited snapshot must carry exactly the
+    // identities a fresh load of the edited tree computes, and a different library key.
+    [<Fact>]
+    member _.``an edited session snapshot carries the identities and key of a fresh load``() =
+        let root = CutoffFixture.create ()
+        let manifest = Path.Combine(root, "base", "buk.toml")
+
+        let document = Service.openSemanticDocument manifest |> Helpers.get
+        let version, before = document.Capture()
+
+        let edited =
+            CutoffFixture.baseSource.Replace("if width > length", "if length < width")
+
+        document.Update(version, System.Text.Encoding.UTF8.GetBytes edited)
+        |> Helpers.get
+        |> ignore
+
+        let _, after = document.Capture()
+        Assert.NotEqual(before.Identity, after.Identity)
+        Assert.NotEqual(before.OwnIdentity, after.OwnIdentity)
+
+        CutoffFixture.write root "base/src/base.buk" edited
+
+        let _, fresh = (Service.openSemanticDocument manifest |> Helpers.get).Capture()
+
+        Assert.Equal(fresh.Identity, after.Identity)
+        Assert.Equal(fresh.OwnIdentity, after.OwnIdentity)
+
+        let work =
+            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+
+        let key (snapshot: Buk.Project.WorkspaceSnapshot) =
+            let authorities =
+                FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits snapshot
+                |> Helpers.get
+
+            LibraryCompilationMemo.key snapshot work snapshot authorities []
+            |> LibraryCompilationMemo.keyValue
+
+        Assert.NotEqual(key before, key after)
+        Assert.Equal(key fresh, key after)
