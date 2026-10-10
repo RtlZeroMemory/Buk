@@ -17,8 +17,10 @@
 // fixed point; the claims route never accepts what the solver rejects. Applications answer
 // with their template's body (the same statements and claims); imported functions, interface
 // slots and callable contracts answer with their declared contracts, as the walkers read them.
-// Every query is made only where its answer decides an outcome, so in the comparison modes a
-// difference between a checked claim and the solved summary is never an irrelevant one.
+// Queries are made where their answer can decide an outcome; the interface slot-ceiling queries
+// of analyzeCalls' invalidInterfaceMetadata are evaluated eagerly, before the outcome chain, so
+// an earlier rejection can make them irrelevant. A difference found there is still a real
+// disagreement between a checked claim and its solved summary.
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -820,7 +822,9 @@ module internal HirCallSummaries =
         difference.Contract
 
 /// The call summaries of one HIR verification: checked published claims, and in the comparison
-/// modes the re-solved summaries every query is compared with (ruling R11). Request-scoped.
+/// modes the re-solved summaries every query is compared with (ruling R11). Request-scoped and
+/// single-threaded: one instance per verification, holding unsynchronized memo dictionaries; it
+/// must not be shared across parallel body verification.
 type internal HirCallSummaryOracle
     (
         check: HirContractCheck,

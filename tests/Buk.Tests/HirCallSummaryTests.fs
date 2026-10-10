@@ -90,6 +90,31 @@ type HirCallSummaryTests() =
                 Assert.Empty(admission.ContractDifferences)
 
     [<Fact>]
+    member _.``an under-claimed NoPanic is a Panic edge in Production and HIR088 in the comparison``() =
+        let builtins, hir = lowered panicEdgeSource
+
+        // Probe's body is unchanged (it cannot panic) but its published claim says it may:
+        // HIR046 reads the claim, never its own classification of the callee's body.
+        let forged =
+            hir |> replaceBody "Probe" (fun probe -> { probe with NoPanic = false })
+
+        let production = admit HirContractCheck.PublishedClaims builtins forged
+        Assert.StartsWith("HIR046 MustDrop owner escapes a Panic edge", rejected production)
+        Assert.Empty(production.ContractDifferences)
+
+        let paranoid = admit HirContractCheck.ResolvedComparison builtins forged
+        Assert.StartsWith("HIR088 published call contract disagrees with its re-solved summary", rejected paranoid)
+
+        Assert.Contains(
+            paranoid.ContractDifferences,
+            fun difference ->
+                difference.Function = "Main.Probe"
+                && difference.Contract = "no_panic"
+                && not difference.Claimed
+                && difference.Solved
+        )
+
+    [<Fact>]
     member _.``an over-claim that does not cover its callee's claim is rejected under both values``() =
         let builtins, hir = lowered cleanupSource
 

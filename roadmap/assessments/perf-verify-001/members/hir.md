@@ -190,3 +190,14 @@ attribute. Each cut names the bytes it removes; KILL per cut.
 | R.1 | `Slice=architecture`, FactProducerGate, primitive inventory, PerfParity | done | at edbbce8e within the 1957/1957 selection of 10.6 (also 252/252 at a63efcce) | |
 | R.2 | Whole corpus (`Category=Corpus`) | done | edbbce8e 4746/4746 (TRX 4bf30154…/00_27_27); 48d94284 4746/4746; Paranoid build 4746/4746 (9.13) | |
 | R.3 | `pwsh ./tools/buk.ps1 check` | done | PASS at cb3c8b7b (truth, links, format -Check, build, architecture gate, locks, scalars, diff-check) and at this commit | |
+
+## Early review r1 fixes (report `hir-r1.md`: CLEAR, one P2, three P3)
+
+| Row | Finding | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| F1 | P2: HIR046 under-claim case of the Panic-edge fact | done | HirCallSummaryTests "an under-claimed NoPanic is a Panic edge in Production and HIR088 in the comparison": Probe's `NoPanic = false`, body unchanged → `HIR046 MustDrop owner escapes a Panic edge` (PublishedClaims), HIR088 with difference (`Main.Probe`, `no_panic`, claimed false, solved true) (ResolvedComparison). Fails before: with `mayPanic ()` temporarily classifying the callee's own body (uncommitted, reverted), the fact failed at the HIR046 assertion (forged HIR admitted) | |
+| F2 | P3: dead `HirCallContracts.tryImportedFunctionWithFacts` | done | deleted (no caller; `HirCallSummaries.target` owns the lookup) | |
+| F3 | P3: three stale comments | done | `HirCallContracts.fs` header (summaries it still solves vs the checked claims), `HirExpressionVerification` conversion comment (checked published claims), `HirCallSummaries` header (slot-ceiling queries of `invalidInterfaceMetadata` are eager) | |
+| F4 | P3: oracle threading constraint | done | `HirCallSummaryOracle` doc: request-scoped, single-threaded, unsynchronized memos, not shareable across parallel body verification | note for PERF-PARALLEL-001 carried by INT |
+| F.E | Evidence after the fixes | done | `Slice=semantics\|Category=HIR\|HirVerifier\|HirContracts\|Slice=architecture` + PerfParity/FactProducerGate/PrimitiveInventory 1720/1720 (TRX 52750176…/01_56_18); `check` PASS | |
+

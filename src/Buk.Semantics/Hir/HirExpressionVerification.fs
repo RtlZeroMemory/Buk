@@ -322,8 +322,8 @@ module internal HirExpressionVerification =
 
 
     // A matching signature is not authority to convert a failure. Reconstruct the
-    // selected nominal edge, including its ordinary application recipe, then use
-    // independently solved body summaries (or admitted imported contracts).
+    // selected nominal edge, including its ordinary application recipe, then use the
+    // callee's checked published claims (or admitted imported contracts).
     let private selectedConversionWithFacts (context: HirBodyVerificationContext) source target functionId =
         let normalize =
             HirTypes.substituteWithFacts (

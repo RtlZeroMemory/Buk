@@ -1,7 +1,8 @@
 // What this file is:
 // The HirCallContracts independent contract analyses.
 // What it does:
-// Solves cleanup, exit, effect, disposition and execution summaries and checks call/application contracts.
+// Solves cleanup, disposition and execution summaries and checks call/application contracts;
+// the infallible, effect, non-blocking and exit summaries are HirCallSummaries' checked claims.
 // Why and how:
 // The existing call graph and worklists retain their iteration order; admitted call facts expose only read-only views of the completed summary maps.
 namespace Buk.Semantics
@@ -146,21 +147,6 @@ module internal HirCallContracts =
                                             | disposition -> disposition))
                                 ResultType = substitute substitution template.Body.ResultType
                                 FailureType = template.Body.FailureType |> Option.map (substitute substitution) }))
-
-
-    let tryImportedFunctionWithFacts
-        (
-            functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
-            importedFunctionsById: Map<FunctionId, HirImportedFunction>
-        )
-        functionId
-        =
-        let importedId =
-            Map.tryFind functionId functionApplicationsById
-            |> Option.map _.TemplateFunctionId
-            |> Option.defaultValue functionId
-
-        Map.tryFind importedId importedFunctionsById
 
 
     let importedCleanupWithFacts
