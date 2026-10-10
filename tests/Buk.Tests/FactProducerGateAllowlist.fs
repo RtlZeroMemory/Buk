@@ -499,6 +499,9 @@ module internal FactProducerGateAllowlist =
         @ inFile
             (mir "MirValueVerification")
             [ "validDisjointResult", 2, all [ byOther; rejects ]
+              // T3.11's shape pre-pass: only a sum construction has a payload arity; verifyValue
+              // checks every form fully afterwards.
+              "sumShapeHolds", 1, accepts
               "verifyValue/takeProjectionAllowed", 1, accepts
               "verifyValue/passedValue", 2, fallsBack
               "verifyValue/place", 1, absent

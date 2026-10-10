@@ -68,6 +68,56 @@ module internal MirValueVerification =
                        |> Option.exists (fun (owner, case') -> owner = failureType && case'.Fields.IsEmpty))))
         && validDisjointResult builtins typeDefinitions fixedArrays isMutablePlace left right resultType
 
+    // Every value root a function evaluates, through the canonical traversals (BA3).
+    let private functionValueRoots (function': MirFunction) =
+        [ for block in function'.Blocks do
+              for instruction in block.Instructions do
+                  yield! MirInstruction.values instruction
+
+                  match MirInstruction.argumentWindow instruction with
+                  | Some(_, Some value) -> yield value
+                  | _ -> ()
+
+              yield! MirTerminator.blockValues block.Terminator ]
+
+    // MIR021's shape: a sum construction names a case of its own type, with exactly that case's
+    // payload arity.
+    let private sumShapeHolds (cases: Map<CaseId, TypeId * MirCaseDefinition>) (value: MirValue) =
+        match value.Kind with
+        | MirSumCase(typeId, caseId, payload) ->
+            match Map.tryFind caseId cases with
+            | Some(owner, case) -> owner = typeId && case.Fields.Length = payload.Length
+            | None -> false
+        | _ -> true
+
+    // Whether any value of the function breaks a shape rule (an explicit stack: values nest deeply).
+    let private malformedShape cases (function': MirFunction) =
+        let pending = Stack<MirValue>(functionValueRoots function')
+        let mutable malformed = false
+
+        while not malformed && pending.Count > 0 do
+            let value = pending.Pop()
+
+            if sumShapeHolds cases value then
+                for child in MirValue.children value do
+                    pending.Push child
+            else
+                malformed <- true
+
+        malformed
+
+    /// The context-free shape rules (PERF-VERIFY-001 T3.11, ruling R17): MIR021, a sum construction
+    /// names a case of its own type with exactly that case's payload arity. MIR verification runs it
+    /// over every function, in every policy, before any flow, borrow, relation or provenance fact
+    /// producer, whose payload walks presume it; verifyValue checks the same rule again with types.
+    /// Precedence: malformed MIR reports MIR021 before any other rejection; no source program
+    /// produces it.
+    let verifyShapes cases (functions: MirFunction list) =
+        if functions |> List.exists (malformedShape cases) then
+            Error "MIR021 invalid sum construction"
+        else
+            Ok()
+
     let verifyValue
         (builtins: BuiltinTypes)
         (authenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>)

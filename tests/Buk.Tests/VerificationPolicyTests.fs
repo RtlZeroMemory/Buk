@@ -409,3 +409,71 @@ type VerificationPolicyTests() =
             |> List.ofSeq
 
         Assert.True(found.IsEmpty, String.concat Environment.NewLine found)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); Trait("Category", "Hostile")>]
+    member _.``a forged sum payload arity is a structured MIR021 rejection before any fact producer``
+        (reconstruction: bool)
+        =
+        // T3.11 (ruling R17): without a raw reconstruction the payload walk of the borrow solver's
+        // held-token components read it first, with one the provenance collector; both threw
+        // "The lists had different lengths" at the sprint's base.
+        let body =
+            if reconstruction then
+                "unsafe func Rebuild(pointer: Ptr[i32]): i32 { unsafe \"the caller supplies one live initialized aligned element\" { let observer = View.FromRaw(pointer); let choice = Choice.Some(41); if choice is .Some(value) { return value; } return observer; } } export func Main(): i32 { return 42; }"
+            else
+                "export func Main(): i32 { let choice = Choice.Some(41); if choice is .Some(value) { return value + 1; } return 0; }"
+
+        let bound =
+            Helpers.bind $"module Main; union Choice {{ Some(i32), None }} {body}"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let mutable forged = 0
+
+        let duplicate (value: Buk.Mir.MirValue) =
+            match value.Kind with
+            | Buk.Mir.MirSumCase(typeId, caseId, [ payload ]) ->
+                forged <- forged + 1
+
+                { value with
+                    Kind = Buk.Mir.MirSumCase(typeId, caseId, [ payload; payload ]) }
+            | _ -> value
+
+        // `Choice.Some(41)` stored with the payload `[x; x]`.
+        let forge (body: Buk.Mir.UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | Buk.Mir.MirInitializeLocal(local, value) ->
+                                                    Buk.Mir.MirInitializeLocal(local, duplicate value)
+                                                | Buk.Mir.MirStoreLocal(local, value) ->
+                                                    Buk.Mir.MirStoreLocal(local, duplicate value)
+                                                | instruction -> instruction) }) }) }
+
+        let rejected admission =
+            forged <- 0
+
+            match admission forge with
+            | Error(problem: string) ->
+                Assert.True(forged > 0, "the probe forged no sum construction")
+                Assert.StartsWith("MIR021", problem)
+            | Ok() -> failwith "a forged sum payload arity was admitted"
+
+        let generic = Buk.Mir.Pipeline.lower builtins hir
+        rejected (fun forge -> Buk.Mir.Pipeline.tryAdmitSemanticGenericUnchecked forge generic)
+
+        for policy in [ Production; Paranoid ] do
+            let instantiated =
+                Buk.Mir.Pipeline.instantiateWithWork policy ignore ignore generic |> Helpers.get
+
+            rejected (fun forge -> Buk.Mir.Pipeline.tryAdmitInstantiatedUnchecked forge instantiated)
