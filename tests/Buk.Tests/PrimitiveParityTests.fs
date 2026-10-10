@@ -1,0 +1,80 @@
+// What this file is:
+// Primitive-phase parity tests for PERF-REDUNDANT-001 T1.4 (linear reclaim insertion and defer
+// expansion). `PrimitiveParityTests` is one xUnit collection of the MIR domain.
+// What it does:
+// Compiles pinned corpus `run/` cases through the retained session to the Primitive phase and
+// compares the StructuralFingerprint of each root body with the golden captured at the parent
+// commit (tests/fixtures/perf-parity/t1-4.json, `{ case: sha256 }`).
+// Why and how:
+// T1.4 removes repeated liveness work without changing a single Primitive instruction, so the
+// sealed Primitive body (and its cleanup authority) must hash exactly as before. The goldens are
+// re-captured only under a decided change (plan §10.1: FP1, RA1, ID1, DS1, CS-NATIVE2).
+namespace Buk.Tests
+
+open System
+open System.Collections.Generic
+open System.IO
+open System.Text.Json
+open Buk.Base
+open Buk.Compiler
+open Buk.Mir
+open Buk.SourceSyntax
+open Xunit
+
+// PrimitiveParity owns golden reading and the Primitive fingerprint of one corpus case.
+module internal PrimitiveParity =
+    let goldenFile task =
+        Path.Combine(
+            Helpers.repositoryRoot AppContext.BaseDirectory,
+            "tests",
+            "fixtures",
+            "perf-parity",
+            task + ".json"
+        )
+
+    /// The pinned cases of a task and their parent-commit fingerprints.
+    let golden task : Map<string, string> =
+        JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(goldenFile task))
+        |> Seq.map (fun entry -> entry.Key, entry.Value)
+        |> Map.ofSeq
+
+    /// Runs `body` over the retained session of corpus case `path`, built as the corpus runner
+    /// builds it (same package, dependencies and authority grant), under a fresh artifact root.
+    let caseSession (prefix: string) (path: string) (body: CompilerSession -> 'T) =
+        let casePath = Path.Combine(Corpus.directory (), path)
+
+        let source =
+            Text.admit (SourceFileId.create 1) (File.ReadAllBytes(Corpus.headerFile casePath))
+            |> Helpers.get
+
+        let case =
+            match Corpus.parse (Text.content source) with
+            | Ok case -> case
+            | Error problem -> failwithf "%s: invalid corpus header: %s" path problem
+
+        let name = prefix + "-" + Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
+
+        Helpers.withArtifactRoot name (fun root ->
+            let manifest = Corpus.writePackage root casePath case
+            let session, _ = PackageCompilation.createSession manifest |> Helpers.get
+            body session)
+
+    /// The StructuralFingerprint of corpus case `path`'s root Primitive body.
+    let primitiveFingerprint path =
+        caseSession "parity" path (fun session ->
+            session.PrimitiveMir()
+            |> Helpers.get
+            |> Pipeline.fingerprint
+            |> ContentHash.value)
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "PerfParity")>]
+type PrimitiveParityTests() =
+    static member Cases: obj array seq =
+        PrimitiveParity.golden "t1-4"
+        |> Map.toSeq
+        |> Seq.map (fun (path, _) -> [| box path |])
+
+    [<Theory; MemberData(nameof PrimitiveParityTests.Cases)>]
+    member _.``a pinned corpus case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
+        Assert.Equal(PrimitiveParity.golden "t1-4" |> Map.find path, PrimitiveParity.primitiveFingerprint path)

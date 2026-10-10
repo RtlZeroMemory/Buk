@@ -522,12 +522,13 @@ module internal FactProducerGateAllowlist =
               "verifyValue/verify/arithmetic", 1, absent ]
         @ inFile
             (mir "MirTransforms")
-            [ "resolveInterfaceCalls/value", 1, leaves
-              "resolveInterfaceCalls/instruction", 1, leaves
-              "resolveInterfaceCalls/terminator", 1, leaves
-              "resolveInterfaceCalls/blocks/terminator", 1, leaves
-              "resolveInterfaceCalls/blockPanics", 1, absent
-              "resolveInterfaceCalls/reachesPanic", 1, absent
+            [ "interfaceRewriter/value", 1, leaves
+              "interfaceRewriter/instruction", 1, leaves
+              "interfaceRewriter/terminator", 1, leaves
+              "panicReachingFunctions/blockPanics", 1, absent
+              "panicReachingFunctions/reachesPanic", 1, absent
+              "prunePanicExits/blocks/terminator", 1, leaves
+              "functionHoldsResidualSite/instructionHoldsSite", 1, fallsBack
               "instantiateWithWork/instantiated/concreteValue", 1, accepts
               "instantiateWithWork/instantiated/concreteInstruction", 1, accepts
               "instantiateWithWork/instantiated/concreteTerminator", 1, accepts
@@ -562,11 +563,11 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/processSeed/successors", 1, successors
               "primitiveWithWork/addReclaims/localTypes", 1, selects
               "primitiveWithWork/addReclaims/order", 1, selects
-              "primitiveWithWork/addReclaims/reads", 1, delegates
               "primitiveWithWork/addReclaims/retiredByTerminator", 1, accepts
               "primitiveWithWork/addReclaims", 2, absent
               "primitiveWithWork/addReclaims/block", 2, absent
               "cancellationStorageReclaims/semanticReclaims", 1, absent
+              "scopeEndLiveness/reads", 1, delegates
               "primitiveWithWork/addReclaims/available", 1, accepts
               "primitiveWithWork/validateDisjointTerminator", 1, accepts
               "primitiveWithWork/specializedFunctions", 1, leaves
@@ -755,9 +756,9 @@ module internal FactProducerGateAllowlist =
         @ oversizedIn (mir "MirValueVerification") [ "verifyValue"; "verifyValue/verify" ]
         @ oversizedIn
             (mir "MirTransforms")
-            [ "resolveInterfaceCalls"
-              "resolveInterfaceCalls/value"
-              "resolveInterfaceCalls/terminator"
+            [ "interfaceRewriter"
+              "interfaceRewriter/value"
+              "interfaceRewriter/terminator"
               "instantiateWithWork"
               "instantiateWithWork/instantiated"
               "primitiveWithWork"

@@ -136,6 +136,8 @@
     <Compile Include="NativeOutputParityTests.fs" />
     <Compile Include="InterfaceRequestTests.fs" />
     <Compile Include="ToolchainFileLeaseTests.fs" />
+    <Compile Include="PrimitiveParityTests.fs" />
+    <Compile Include="SpecializationResidualTests.fs" />
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />
     <Compile Include="BorrowMatrixToolTests.fs" />

@@ -17,7 +17,17 @@ module internal MirTransforms =
     open MirRelationInference
     open MirMaterialization
 
-    let private resolveInterfaceCalls checkWork builtins constantFailures (body: UncheckedMir) =
+    // One body's interface resolution: its lookup tables (charged as they are built), the
+    // selections it records and its function rewriter (exact conformance targets, erased
+    // opaque types, stripped opaque packs, collapsed Never failures). Instantiation applies it
+    // to every function; specialization only to the functions that still hold an interface site.
+    type private InterfaceRewriter =
+        { RewriteAll: MirFunction list -> Result<MirFunction list, string>
+          Rewrite: MirFunction -> Result<MirFunction, string>
+          FixedArrays: Map<TypeId, MirFixedArray>
+          Selections: ResizeArray<MirSpecializationSelection> }
+
+    let private interfaceRewriter checkWork builtins constantFailures (body: UncheckedMir) =
         let selections = ResizeArray<MirSpecializationSelection>()
         let conformances = conformanceIndex body.Conformances
 
@@ -585,8 +595,7 @@ module internal MirTransforms =
                 value condition |> Result.map (fun condition -> MirBranch(condition, yes, no))
             | other -> Ok other
 
-        body.Functions
-        |> mapResults (fun function' ->
+        let rewrite (function': MirFunction) =
             checkWork ()
 
             function'.Blocks
@@ -617,192 +626,376 @@ module internal MirTransforms =
                                 Type = eraseType parameter.Type })
                     ResultType = eraseType function'.ResultType
                     FailureType = function'.FailureType |> Option.map eraseType
-                    Blocks = blocks }))
-        |> Result.map (fun functions ->
-            // A block that panics by itself: a checked fixed-array index or a scratch allocator.
-            let blockPanics block =
-                blockHasCheckedIndex
-                    (fun typeId ->
-                        Map.tryFind typeId fixedArrays
-                        |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
-                    block
-                || (block.Instructions
-                    |> List.exists (function
-                        | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
-                                                                                                   { Kind = MirScratchAllocator _ })) ->
-                            true
-                        | _ -> false))
+                    Blocks = blocks })
 
-            let reachesPanic (panicFunctions: Set<FunctionId>) (function': MirFunction) =
+        { RewriteAll = mapResults rewrite
+          Rewrite = rewrite
+          FixedArrays = fixedArrays
+          Selections = selections }
+
+    // The functions that reach Panic: through a self-panicking block, a Panic terminator or an
+    // invoke of a function that reaches it; a published panic contract keeps its exit (A27).
+    // Membership only grows, so the fixpoint ends.
+    let private panicReachingFunctions
+        checkWork
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (importedFunctions: MirImportedFunction list)
+        (functions: MirFunction list)
+        =
+        // A block that panics by itself: a checked fixed-array index or a scratch allocator.
+        let blockPanics block =
+            blockHasCheckedIndex
+                (fun typeId ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                block
+            || (block.Instructions
+                |> List.exists (function
+                    | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                               { Kind = MirScratchAllocator _ })) ->
+                        true
+                    | _ -> false))
+
+        let reachesPanic (panicFunctions: Set<FunctionId>) (function': MirFunction) =
+            checkWork ()
+
+            let blocks =
+                function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
+
+            let pending = Queue<BlockId>()
+            let reached = HashSet<BlockId>()
+            let mutable panics = false
+            pending.Enqueue function'.Blocks.Head.Id
+
+            let enqueue target =
+                if reached.Add target then
+                    pending.Enqueue target
+
+            while pending.Count > 0 && not panics do
                 checkWork ()
+                let block = blocks[pending.Dequeue()]
 
-                let blocks =
-                    function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
+                if blockPanics block then
+                    panics <- true
+                else
+                    match block.Terminator with
+                    | Some MirPanic -> panics <- true
+                    | Some(MirInvokePanic(target, _, success, panic)) ->
+                        enqueue success
 
-                let pending = Queue<BlockId>()
-                let reached = HashSet<BlockId>()
-                let mutable panics = false
-                pending.Enqueue function'.Blocks.Head.Id
+                        if panicFunctions.Contains target then
+                            enqueue panic
+                    | Some(MirInvokeFailurePanic(target, _, success, failure, panic)) ->
+                        enqueue success
+                        enqueue failure
 
-                let enqueue target =
-                    if reached.Add target then
-                        pending.Enqueue target
+                        if panicFunctions.Contains target then
+                            enqueue panic
+                    | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+                    | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
+                        enqueue success
+                        enqueue failure
 
-                while pending.Count > 0 && not panics do
+                        initialization
+                        |> Option.filter (fun plan -> panicFunctions.Contains plan.Initializer)
+                        |> Option.bind _.Panic
+                        |> Option.iter enqueue
+                    | Some(MirCheckedRefCount _) -> panics <- true
+                    | Some(MirCallableInvoke(_, _, _, _, Some _)) -> panics <- true
+                    | _ -> MirTerminator.blockSuccessors block.Terminator |> List.iter enqueue
+
+            panics
+
+        // A function whose published contract may panic keeps its Panic exit (A27).
+        let mutable panicFunctions =
+            (importedFunctions
+             |> List.choose (fun function' ->
+                 checkWork ()
+
+                 if function'.MayPanic then
+                     Some function'.FunctionId
+                 else
+                     None))
+            @ (functions
+               |> List.choose (fun function' ->
+                   if function'.PublishedPanic then
+                       Some function'.FunctionId
+                   else
+                       None))
+            |> Set.ofList
+
+        let mutable changed = true
+
+        while changed do
+            checkWork ()
+
+            let next =
+                functions
+                |> List.fold
+                    (fun state function' ->
+                        // Membership is monotone: a function already known to
+                        // reach Panic keeps reaching it, so it is not rescanned.
+                        if
+                            not (Set.contains function'.FunctionId panicFunctions)
+                            && reachesPanic panicFunctions function'
+                        then
+                            Set.add function'.FunctionId state
+                        else
+                            state)
+                    panicFunctions
+
+            changed <- next <> panicFunctions
+            panicFunctions <- next
+
+        panicFunctions
+
+    // Invokes of targets that never panic lose their Panic edge, and the blocks no longer
+    // reachable are pruned.
+    let private prunePanicExits checkWork (panicFunctions: Set<FunctionId>) (functions: MirFunction list) =
+        functions
+        |> List.map (fun function' ->
+            checkWork ()
+
+            let blocks =
+                function'.Blocks
+                |> List.map (fun block ->
                     checkWork ()
-                    let block = blocks[pending.Dequeue()]
 
-                    if blockPanics block then
-                        panics <- true
-                    else
+                    let terminator =
                         match block.Terminator with
-                        | Some MirPanic -> panics <- true
-                        | Some(MirInvokePanic(target, _, success, panic)) ->
-                            enqueue success
+                        | Some(MirInvokePanic(target, arguments, success, _)) when
+                            not (panicFunctions.Contains target)
+                            ->
+                            Some(MirInvokeNoPanic(target, arguments, success))
+                        | Some(MirInvokeFailurePanic(target, arguments, success, failure, _)) when
+                            not (panicFunctions.Contains target)
+                            ->
+                            Some(MirInvoke(target, arguments, success, failure))
+                        | Some(MirBoxCreate(payload, owner, arguments, success, failure, Some plan)) when
+                            not (panicFunctions.Contains plan.Initializer)
+                            ->
+                            Some(
+                                MirBoxCreate(
+                                    payload,
+                                    owner,
+                                    arguments,
+                                    success,
+                                    failure,
+                                    Some { plan with Panic = None }
+                                )
+                            )
+                        | Some(MirSystemBoxAllocate(payload, owner, arguments, success, failure, Some plan)) when
+                            not (panicFunctions.Contains plan.Initializer)
+                            ->
+                            Some(
+                                MirSystemBoxAllocate(
+                                    payload,
+                                    owner,
+                                    arguments,
+                                    success,
+                                    failure,
+                                    Some { plan with Panic = None }
+                                )
+                            )
+                        | current -> current
 
-                            if panicFunctions.Contains target then
-                                enqueue panic
-                        | Some(MirInvokeFailurePanic(target, _, success, failure, panic)) ->
-                            enqueue success
-                            enqueue failure
+                    { block with Terminator = terminator })
 
-                            if panicFunctions.Contains target then
-                                enqueue panic
-                        | Some(MirBoxCreate(_, _, _, success, failure, initialization))
-                        | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
-                            enqueue success
-                            enqueue failure
+            let byId = blocks |> mapWithWork checkWork (fun block -> block.Id, block)
+            let pending = Queue<BlockId>()
+            let reached = HashSet<BlockId>()
+            pending.Enqueue blocks.Head.Id
 
-                            initialization
-                            |> Option.filter (fun plan -> panicFunctions.Contains plan.Initializer)
-                            |> Option.bind _.Panic
-                            |> Option.iter enqueue
-                        | Some(MirCheckedRefCount _) -> panics <- true
-                        | Some(MirCallableInvoke(_, _, _, _, Some _)) -> panics <- true
-                        | _ -> MirTerminator.blockSuccessors block.Terminator |> List.iter enqueue
-
-                panics
-
-            // A function whose published contract may panic keeps its Panic exit (A27).
-            let mutable panicFunctions =
-                (body.ImportedFunctions
-                 |> List.choose (fun function' ->
-                     checkWork ()
-
-                     if function'.MayPanic then
-                         Some function'.FunctionId
-                     else
-                         None))
-                @ (functions
-                   |> List.choose (fun function' ->
-                       if function'.PublishedPanic then
-                           Some function'.FunctionId
-                       else
-                           None))
-                |> Set.ofList
-
-            let mutable changed = true
-
-            while changed do
+            while pending.Count > 0 do
                 checkWork ()
+                let target = pending.Dequeue()
 
-                let next =
-                    functions
-                    |> List.fold
-                        (fun state function' ->
-                            // Membership is monotone: a function already known to
-                            // reach Panic keeps reaching it, so it is not rescanned.
-                            if
-                                not (Set.contains function'.FunctionId panicFunctions)
-                                && reachesPanic panicFunctions function'
-                            then
-                                Set.add function'.FunctionId state
-                            else
-                                state)
-                        panicFunctions
+                if reached.Add target then
+                    MirTerminator.blockSuccessors byId[target].Terminator
+                    |> List.iter pending.Enqueue
 
-                changed <- next <> panicFunctions
-                panicFunctions <- next
-
-            functions
-            |> List.map (fun function' ->
-                checkWork ()
-
-                let blocks =
-                    function'.Blocks
-                    |> List.map (fun block ->
+            { function' with
+                Blocks =
+                    blocks
+                    |> List.filter (fun block ->
                         checkWork ()
+                        reached.Contains block.Id) })
 
-                        let terminator =
-                            match block.Terminator with
-                            | Some(MirInvokePanic(target, arguments, success, _)) when
-                                not (panicFunctions.Contains target)
-                                ->
-                                Some(MirInvokeNoPanic(target, arguments, success))
-                            | Some(MirInvokeFailurePanic(target, arguments, success, failure, _)) when
-                                not (panicFunctions.Contains target)
-                                ->
-                                Some(MirInvoke(target, arguments, success, failure))
-                            | Some(MirBoxCreate(payload, owner, arguments, success, failure, Some plan)) when
-                                not (panicFunctions.Contains plan.Initializer)
-                                ->
-                                Some(
-                                    MirBoxCreate(
-                                        payload,
-                                        owner,
-                                        arguments,
-                                        success,
-                                        failure,
-                                        Some { plan with Panic = None }
-                                    )
-                                )
-                            | Some(MirSystemBoxAllocate(payload, owner, arguments, success, failure, Some plan)) when
-                                not (panicFunctions.Contains plan.Initializer)
-                                ->
-                                Some(
-                                    MirSystemBoxAllocate(
-                                        payload,
-                                        owner,
-                                        arguments,
-                                        success,
-                                        failure,
-                                        Some { plan with Panic = None }
-                                    )
-                                )
-                            | current -> current
+    // Settling panic exits is idempotent: over settled functions the fixpoint finds the same
+    // panicking set, so no edge changes and every block stays reachable.
+    let private settlePanicExits checkWork fixedArrays importedFunctions functions =
+        prunePanicExits checkWork (panicReachingFunctions checkWork fixedArrays importedFunctions functions) functions
 
-                        { block with Terminator = terminator })
+    let private orderedSelections (selections: ResizeArray<MirSpecializationSelection>) =
+        selections
+        |> Seq.distinct
+        |> Seq.sortBy (fun selection ->
+            selection.SubjectTypeId,
+            selection.InterfaceId,
+            selection.SlotFunctionId,
+            selection.ConformanceId,
+            selection.BoundFunctionId)
+        |> Seq.toList
 
-                let byId = blocks |> mapWithWork checkWork (fun block -> block.Id, block)
-                let pending = Queue<BlockId>()
-                let reached = HashSet<BlockId>()
-                pending.Enqueue blocks.Head.Id
+    // Instantiation's interface resolution: every function is rewritten, then panic exits settle.
+    let resolveInterfaceCalls checkWork builtins constantFailures (body: UncheckedMir) =
+        let rewriter = interfaceRewriter checkWork builtins constantFailures body
 
-                while pending.Count > 0 do
-                    checkWork ()
-                    let target = pending.Dequeue()
-
-                    if reached.Add target then
-                        MirTerminator.blockSuccessors byId[target].Terminator
-                        |> List.iter pending.Enqueue
-
-                { function' with
-                    Blocks =
-                        blocks
-                        |> List.filter (fun block ->
-                            checkWork ()
-                            reached.Contains block.Id) }))
+        rewriter.RewriteAll body.Functions
         |> Result.map (fun functions ->
-            functions,
-            (selections
-             |> Seq.distinct
-             |> Seq.sortBy (fun selection ->
-                 selection.SubjectTypeId,
-                 selection.InterfaceId,
-                 selection.SlotFunctionId,
-                 selection.ConformanceId,
-                 selection.BoundFunctionId)
-             |> Seq.toList))
+            settlePanicExits checkWork rewriter.FixedArrays body.ImportedFunctions functions,
+            orderedSelections rewriter.Selections)
+
+    // A value form that specialization still resolves: an interface slot call or method
+    // address, or an opaque pack. Every other form is listed, so a new one must say.
+    let private residualValueSite (value: MirValue) =
+        match value.Kind with
+        | MirInterfaceCall _
+        | MirInterfaceMethodAddress _
+        | MirOpaquePack _ -> true
+        | MirTransfer _
+        | MirPass _
+        | MirErasedPack _
+        | MirUnary _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirAwait _
+        | MirCall _
+        | MirAtomicOperation _
+        | MirFloatOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirFixedArrayValue _
+        | MirSumCase _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirProduct _
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirFloatConstant _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirScratchAllocator _ -> false
+
+    // A terminator that specialization still resolves: an interface invoke.
+    let private residualTerminatorSite =
+        function
+        | MirInterfaceInvoke _
+        | MirInterfaceInvokeNoPanic _
+        | MirInterfaceInvokePanic _
+        | MirInterfaceInvokeFailurePanic _ -> true
+        | MirReturn _
+        | MirFail _
+        | MirBranch _
+        | MirTryResult _
+        | MirInvoke _
+        | MirInvokeNoPanic _
+        | MirInvokePanic _
+        | MirInvokeFailurePanic _
+        | MirBoxCreate _
+        | MirSystemBoxAllocate _
+        | MirCallableInvoke _
+        | MirListReserve _
+        | MirSystemListReserve _
+        | MirSmallListAdd _
+        | MirSmallListSet _
+        | MirCheckedBinary _
+        | MirCheckedBinaryFailure _
+        | MirCheckedRefCount _
+        | MirPanic
+        | MirTrap
+        | MirGoto _
+        | MirUnreachable -> false
+
+    // Whether a function still holds a site that specialization resolves. The scan visits the
+    // values the rewriter visits (an argument window's reserved place included) and charges one
+    // unit per value node, instruction, terminator, block and function it visits.
+    let internal functionHoldsResidualSite checkWork (function': MirFunction) =
+        let rec holdsSite (value: MirValue) =
+            checkWork ()
+            residualValueSite value || (MirValue.children value |> List.exists holdsSite)
+
+        let instructionHoldsSite instruction =
+            checkWork ()
+
+            match instruction with
+            | MirReserveArgument(_, reserved) -> holdsSite reserved
+            | other -> MirInstruction.values other |> List.exists holdsSite
+
+        let terminatorHoldsSite terminator =
+            checkWork ()
+
+            residualTerminatorSite terminator
+            || (MirTerminator.values terminator |> List.exists holdsSite)
+
+        checkWork ()
+
+        function'.Blocks
+        |> List.exists (fun block ->
+            checkWork ()
+
+            List.exists instructionHoldsSite block.Instructions
+            || Option.exists terminatorHoldsSite block.Terminator)
+
+    // Specialization's interface resolution. Instantiation rewrote every function with the same
+    // rewriter, and its output is a fixed point of that rewrite away from interface sites: types
+    // are erased, opaque packs are gone and Never failures collapsed, while an interface slot
+    // call, invoke or method address resolves differently once the phase is Instantiated
+    // (keepInterfaceDispatch, Discharge addresses). So only the functions holding a site are
+    // rewritten, in order; the lookup tables are built only when one exists; and panic exits
+    // settle again only when a rewritten terminator changed. Otherwise settling is the identity:
+    // the Instantiated body keeps every referenced import and drops only fixed arrays, and an
+    // unknown extent counts as a checked index, so the panicking set cannot shrink and no Panic
+    // edge is pruned.
+    // The fixed point rests on three upstream facts; whoever changes one must revisit this pass:
+    // - instantiateWithWork applies no transform to the resolved functions between
+    //   resolveInterfaceCalls and the Instantiated record (it only filters them);
+    // - erasure is idempotent because an implementer is never an opaque type: the binder rejects
+    //   an opaque result whose implementer is another opaque result (SEM184);
+    // - MirContracts requires a conformance whose TargetTypeId is the opaque implementer.
+    let resolveResidualInterfaceSites checkWork builtins constantFailures (body: UncheckedMir) =
+        let rewriter = lazy (interfaceRewriter checkWork builtins constantFailures body)
+
+        let rec rewriteSites reversed terminatorChanged (remaining: MirFunction list) =
+            match remaining with
+            | [] -> Ok(List.rev reversed, terminatorChanged)
+            | function' :: rest when functionHoldsResidualSite checkWork function' ->
+                match rewriter.Value.Rewrite function' with
+                | Error problem -> Error problem
+                | Ok rewritten ->
+                    let changed =
+                        terminatorChanged
+                        || List.exists2
+                            (fun (before: MirBlock) (after: MirBlock) -> before.Terminator <> after.Terminator)
+                            function'.Blocks
+                            rewritten.Blocks
+
+                    rewriteSites (rewritten :: reversed) changed rest
+            | function' :: rest -> rewriteSites (function' :: reversed) terminatorChanged rest
+
+        rewriteSites [] false body.Functions
+        |> Result.map (fun (functions, terminatorChanged) ->
+            if rewriter.IsValueCreated then
+                let functions =
+                    if terminatorChanged then
+                        settlePanicExits checkWork rewriter.Value.FixedArrays body.ImportedFunctions functions
+                    else
+                        functions
+
+                functions, orderedSelections rewriter.Value.Selections
+            else
+                functions, [])
 
     // Extents and scalar rows participate in the existing dependency graph so
     // pruning generic metadata cannot leave references to removed parameters.
@@ -1730,7 +1923,7 @@ module internal MirTransforms =
     let prepareSpecializationWithWork (checkWork: unit -> unit) builtins (instantiated: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
-        resolveInterfaceCalls checkWork builtins constantFailures instantiated
+        resolveResidualInterfaceSites checkWork builtins constantFailures instantiated
         |> Result.bind (fun selected ->
             if constantFailures.Count = 0 then
                 Ok selected
@@ -1956,6 +2149,110 @@ module internal MirTransforms =
             (copyQueries builtins definitions fixedArrays copyBound).Bound
             retirementFacts
             function'
+
+    // Reclaim liveness: a local is live after an instruction when a later instruction or
+    // terminator reads it before declaring it again. Each instruction's and terminator's read
+    // set is built once (one charge per value node) and each block folds them into a gen/kill
+    // transfer, live-in = gen ∪ (live-out − kill), equal to folding the block's reads backward
+    // from live-out. The fixpoint visits every block once in reverse order and again only when a
+    // successor's live-in changed (one charge per block visit). The transfer is monotone and
+    // every live-in starts empty, so any such fair iteration reaches the one least fixpoint that
+    // re-folding every block round after round reached. One backward sweep per block then
+    // records the live set after every scope end.
+    let private scopeEndLiveness checkWork (function': MirFunction) =
+        let rec reads (value: MirValue) =
+            checkWork ()
+
+            match value.Kind with
+            | MirLoadLocal local -> Set.singleton local
+            | _ -> MirValue.children value |> List.map reads |> Set.unionMany
+
+        let readBefore live (declared: LocalId option, read: Set<LocalId>) =
+            let live =
+                match declared with
+                | Some local -> Set.remove local live
+                | None -> live
+
+            Set.union read live
+
+        let summaries =
+            function'.Blocks
+            |> List.map (fun block ->
+                let instructions = Array.ofList block.Instructions
+
+                let instructionReads =
+                    instructions
+                    |> Array.map (fun instruction ->
+                        MirInstruction.declaration instruction
+                        |> Option.map (fun (local, _, _) -> local),
+                        MirInstruction.values instruction |> List.map reads |> Set.unionMany)
+
+                let terminatorReads =
+                    MirTerminator.blockValues block.Terminator |> List.map reads |> Set.unionMany
+
+                let gen =
+                    Array.foldBack (fun read live -> readBefore live read) instructionReads terminatorReads
+
+                let kill = instructionReads |> Array.choose fst |> Set.ofArray
+                block, instructions, instructionReads, terminatorReads, gen, kill)
+
+        let liveIn = Dictionary<BlockId, Set<LocalId>>()
+
+        let liveOut (block: MirBlock) =
+            MirTerminator.blockSuccessors block.Terminator
+            |> List.choose (fun target ->
+                match liveIn.TryGetValue target with
+                | true, live -> Some live
+                | _ -> None)
+            |> Set.unionMany
+
+        let predecessors = Dictionary<BlockId, ResizeArray<int>>()
+
+        let summaries = Array.ofList summaries
+
+        summaries
+        |> Array.iteri (fun index (block, _, _, _, _, _) ->
+            for target in MirTerminator.blockSuccessors block.Terminator do
+                match predecessors.TryGetValue target with
+                | true, sources -> sources.Add index
+                | _ -> predecessors[target] <- ResizeArray [ index ])
+
+        // Every block is visited once in reverse order; a block is visited again only when the
+        // live-in of a successor changed after its last visit.
+        let pending = Queue<int>([ summaries.Length - 1 .. -1 .. 0 ])
+        let queued = HashSet<int>(pending)
+
+        while pending.Count > 0 do
+            let index = pending.Dequeue()
+            queued.Remove index |> ignore
+            let block, _, _, _, gen, kill = summaries[index]
+            checkWork ()
+            let live = Set.union gen (Set.difference (liveOut block) kill)
+
+            match liveIn.TryGetValue block.Id with
+            | true, known when known = live -> ()
+            | _ ->
+                liveIn[block.Id] <- live
+
+                match predecessors.TryGetValue block.Id with
+                | true, sources ->
+                    for source in sources do
+                        if queued.Add source then
+                            pending.Enqueue source
+                | _ -> ()
+
+        let liveAfter = Dictionary<BlockId * int, Set<LocalId>>()
+
+        for block, instructions, instructionReads, terminatorReads, _, _ in summaries do
+            let mutable live = Set.union (liveOut block) terminatorReads
+
+            for index in instructions.Length - 1 .. -1 .. 0 do
+                if (MirInstruction.storageEnd instructions[index]).IsSome then
+                    liveAfter[(block.Id, index)] <- live
+
+                live <- readBefore live instructionReads[index]
+
+        liveAfter
 
     let primitiveWithWork (checkWork: unit -> unit) builtins (body: UncheckedMir) =
         let definitions =
@@ -3187,67 +3484,10 @@ module internal MirTransforms =
             // local before it is declared again: an owner whose cleanup runs after its
             // scope end (a `for` loop's iterator, dropped at the function's exit) is
             // retired by that cleanup instead.
-            let rec reads (value: MirValue) =
-                checkWork ()
-
-                match value.Kind with
-                | MirLoadLocal local -> Set.singleton local
-                | _ -> MirValue.children value |> List.map reads |> Set.unionMany
-
-            let readBefore live instruction =
-                let live =
-                    match MirInstruction.declaration instruction with
-                    | Some(local, _, _) -> Set.remove local live
-                    | None -> live
-
-                MirInstruction.values instruction
-                |> List.map reads
-                |> Set.unionMany
-                |> Set.union live
-
-            let terminatorReads (block: MirBlock) =
-                MirTerminator.blockValues block.Terminator |> List.map reads |> Set.unionMany
-
-            let blocksById =
-                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-
-            let liveIn = Dictionary<BlockId, Set<LocalId>>()
-            let mutable liveChanged = true
-
-            let liveOut (block: MirBlock) =
-                MirTerminator.blockSuccessors block.Terminator
-                |> List.choose (fun target ->
-                    match liveIn.TryGetValue target with
-                    | true, live -> Some live
-                    | _ -> None)
-                |> Set.unionMany
-
-            while liveChanged do
-                liveChanged <- false
-
-                for block in List.rev function'.Blocks do
-                    checkWork ()
-
-                    let live =
-                        block.Instructions
-                        |> List.rev
-                        |> List.fold readBefore (Set.union (liveOut block) (terminatorReads block))
-
-                    match liveIn.TryGetValue block.Id with
-                    | true, known when known = live -> ()
-                    | _ ->
-                        liveIn[block.Id] <- live
-                        liveChanged <- true
+            let liveAfterScopeEnd = scopeEndLiveness checkWork function'
 
             let reclaimedAtScopeEnd (blockId: BlockId) index local =
-                let block = blocksById[blockId]
-
-                block.Instructions
-                |> List.skip (index + 1)
-                |> List.rev
-                |> List.fold readBefore (Set.union (liveOut block) (terminatorReads block))
-                |> Set.contains local
-                |> not
+                not (liveAfterScopeEnd[(blockId, index)].Contains local)
 
             let incoming = Dictionary<BlockId, Set<LocalId>>()
             let beforeTerminator = Dictionary<BlockId, Set<LocalId>>()
