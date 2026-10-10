@@ -41,7 +41,7 @@ change (M3).
 - **M3 (policy):** T3.5–T3.6 and T3.11 (verifier ordering).
 - **M4 (dense analyses, checked contracts and HIR allocation):** T3.7–T3.10 and T3.12.
 - **Carried from PERF-PRODUCTS-001:** T3.13 (after T3.5), T3.14 (measured after M3 and M4)
-  and T3.15 (first candidate).
+  and T3.15 (first candidate); T3.16 is entry work, before the sprint's first timing.
 
 ## Tasks
 
@@ -474,6 +474,30 @@ change (M3).
 - **ACCEPTANCE.** The Linux lane's failures equal the base set, with the
   classes above passing or recorded per test.
 - **DEPENDS / TIER / SURFACES.** none / B / Linux evidence.
+
+### T3.16 Host measurement route and the SGC1 re-check (entry; carried from PERF-PRODUCTS-001's gate)
+
+- **WHERE.** `tools/compile-scale.ps1` `-ViaHost` (the scenario sequence per
+  round, the `dependency-warm` and cache-split oracles, the edit recipes);
+  `src/Buk.Client` (`DOTNET_gcServer` for the one-shot child).
+- **WHAT.** (a) Under `-ViaHost`, every timed edit scenario applies an edit the
+  host has not seen (per-round distinct private and public edits, and a distinct
+  Kernel edit for `std`), and the oracles accept the host's memory hits where a
+  scenario's premise is a warm process (`dependency-warm`, `prepared`, repeated
+  cold); a self-test pins it. Then run plan §6 M3 for bsum, std and the 50k
+  program and record rows 1a–1d of the PERF-PRODUCTS-001 gate. (b) SGC1: an
+  interleaved A/B (N ≥ 5) of direct `bukc-host` bsum scenarios with and without
+  `DOTNET_gcServer=1`; if any scenario regresses by more than 2% or peak reaches
+  1.5×, the client stops setting `DOTNET_gcServer` for the one-shot child and
+  the forwarded request (the host start keeps it), and the SGC1 row records the
+  outcome.
+- **WHY.** The post-landing gate found that `-ViaHost` measures memory hits as
+  edits (50k edit 0.60 s) and fails its own oracles on bsum; the non-interleaved
+  SGC1 re-check showed unchanged +2.4% and missing-output +4.3%.
+- **ACCEPTANCE.** M3 runs for bsum, std and 50k with every edit row a real edit;
+  the SGC1 outcome is recorded by the rule.
+- **DEPENDS / TIER / SURFACES.** none / A (measurement tool) and B (client) /
+  harness.
 
 ## Acceptance (sprint gate)
 
