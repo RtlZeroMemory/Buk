@@ -20,6 +20,7 @@ open Buk.Semantics
 open Xunit
 
 [<Trait("Slice", "mir")>]
+[<Trait("Category", "PerfParity")>]
 type MaterializationParityTests() =
     static let cases =
         [ "keep-copy",

@@ -18,19 +18,26 @@ branch from `5ee3fece`, merged `--no-ff` into `slice/perf-redundant-001`.
 ## Sprint gate (plan §6)
 
 Gates 1 and 5 were proven before landing. The timing gates (2, 3 and the
-quiet-machine values of 4) are measured on the landed commit in the first
-quiet-machine window at the plan's N (≥ 5), per decision GT1; the owner started
-Sprint 2 before that window. The sprint landed at `423a623d` by a direct
-fast-forward push without an S3 receipt (GT1).
+quiet-machine values of 4) were measured on the landed commit in the first
+quiet-machine window at the plan's N (5), per decision GT1: the coordinator
+measured them on 10 October 2026, 14:01–14:36, in a detached worktree of
+`423a623d` (compiler identical at `9a180efa`), before any Sprint 2 writer built
+or measured (Sprint 2 ruling R2). Times are medians of 5 with [min–max], CLI
+one-shot, on an AMD Ryzen 7 9800X3D (8 cores / 16 threads, 61.7 GB RAM,
+Windows 11 Pro, .NET SDK 10.0.303). The raw data stays in the main checkout's
+ignored `.buk/orchestration/2026-10-10/perf-s2/gate-s1/` (`gate.md`, `scale/`,
+`pathology/`, `np-*.json`, `trx-summary-*.json`, `measure.log`). The sprint
+landed at `423a623d` by a direct fast-forward push without an S3 receipt (GT1),
+and none exists.
 
 | # | Gate | Target | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| 1 | mirWork | ≤ 7,600,000 | 6,983,797 on the integrated tree (−27.7% of 9,655,514) | `numeric-policy -Strict`, [integration record §6](integration-record.md#6-mirb) |
-| 2 | S3 end to end | ≤ 27 min | pending | |
-| 3 | bsum private edit / bsum unchanged / 50k private edit | ≤ 3.4 s / ≤ 0.75 s / ≤ 55 s | pending | |
-| 4 | 8,000-statement function; `[42; 4096]` | ≤ 3 s; ≤ 2 s | chained 8,000 not met (46.3 s, informative); independent 8,000 likely missed (7.5 s at FRONT's member head; independent 4,000 takes 3.0 s on the integrated tree); both shapes carried to PERF-VERIFY-001 T3.12; `[42; 4096]` 0.8 s at NATIVE's member head (59.2 s at base); quiet-machine values pending | [integration record §6](integration-record.md#6-mirb), [FRONT matrix](members/front.md), [NATIVE matrix](members/native.md) |
+| 1 | mirWork | ≤ 7,600,000 | met: 6,983,797 on the integrated tree (−27.7% of 9,655,514); the GT1 window reproduced it in three runs (6,983,797 each; compliant, 0 violations) | `numeric-policy -Strict`, [integration record §6](integration-record.md#6-mirb), GT1 `np-1..3.json` |
+| 2 | S3 end to end | ≤ 27 min | not measured: no S3 receipt exists (GT1). A quiet full suite stands in for S3 (R2) and is not like for like: `test -FullSuite` 9,308/9,308 passed, harness step 892.1 s (14.9 min), TRX wall 873 s, 10,124 test-seconds. The target is end to end (locked full rebuild, grants, numeric policy and the other profile steps beside the tests), so this bounds the test step only; Sprint 2's S3 is the next end-to-end measurement. The loaded pre-check on the same tree took 1,346 s (22.4 min), 15,311 test-seconds | GT1 `trx-summary-quiet.json`, `trx-summary-precheck.json` |
+| 3 | bsum private edit / bsum unchanged / 50k private edit | ≤ 3.4 s / ≤ 0.75 s / ≤ 55 s | met: 3.153 s [3.028–3.172] / 0.702 s [0.676–0.748] / 46.59 s [46.04–49.14] (baseline 3.78 / 0.85 / 67.4 s). Informative: 50k cold 51.76 s (56.2), bsum cold with Std from source 8.11 s (10.17), Std.Kernel private edit → bsum 7.89 s (9.94), 50k edit managed allocation 41.6 GB (47) | GT1 `scale -Workloads bsum,std,scale -Sizes 50000 -Repeat 5 -OrdinaryBuilds -SkipRust` (`scale/`) |
+| 4 | 8,000-statement function; `[42; 4096]` | ≤ 3 s; ≤ 2 s | 8,000 statements missed in both shapes, owned by PERF-VERIFY-001 T3.12: independent 3.59 s [3.47–3.65] (top phase `sf-mir-instantiate` 1,416 ms), chained 44.57 s [44.05–44.63] (`sf-mir-instantiate` 37,426 ms); the chained generic use/defer/panic shape is not a `scale` fixture and stays with T3.12 (ADV-1's probe). `[42; 4096]` met: 0.96 s [0.94–0.99] (59.2 s at base) | GT1 `scale -Workloads pathology -Repeat 5` (`pathology/`), [FRONT matrix](members/front.md), [NATIVE matrix](members/native.md) |
 | 5 | Byte parity of `.bki`, objects, executables (except RA1 and FB4-OBJ) | equal | equal except RA1 and FB4-OBJ: parity goldens per task, composed at integration and proven by test; final reviewer ADV-2 also compared the 50k program, Rift and Weave at o2 and an all-Std consumer base against candidate (50k root object byte-identical, every `.bki` payload equal; only RA1 Std objects and executables differ) | [integration record §4](integration-record.md#4-native), final review ADV-2 |
-| 6 | Every test passes; S3 receipt | pass | full suite 9,308/9,308 on the landed tree (`test -Affected -AllowFullSuite`); no S3 receipt (direct push, GT1); the Linux lane ran only on NATIVE's member head (failures = the base set) | [integration record](integration-record.md) |
+| 6 | Every test passes; S3 receipt | pass | tests met, receipt missing: full suite 9,308/9,308 on the landed tree (`test -Affected -AllowFullSuite`, loaded) and again in the quiet GT1 window (`test -FullSuite`, 9,308/9,308); no S3 receipt exists (direct push, GT1); the Linux lane ran only on NATIVE's member head (failures = the base set) | [integration record](integration-record.md), GT1 `trx-summary-quiet.json` |
 
 ## Member results
 
@@ -90,6 +97,7 @@ were not measured ([integration record §6](integration-record.md#6-mirb)).
   `tests/fixtures/perf-parity/` should map to them; the `NativeOutputParityTests`
   header should say the two executable delta values are captured from the
   combined tree (object values are derived).
+  Done in PERF-PRODUCTS-001's integration.
 - PERF-VERIFY-001: extend the parity goldens with o2 rows for Rift, Weave and
   every Std package, and a 50k row (ADV-2 F1).
 - Bug slice [CLEANUP-JOIN-TAKE-001](../../slices/CLEANUP-JOIN-TAKE-001.md):

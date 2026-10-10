@@ -88,6 +88,7 @@ module internal InterfaceRequestParity =
             )
 
 [<Trait("Slice", "projection")>]
+[<Trait("Category", "PerfParity")>]
 type InterfaceRequestTests() =
     static let repository () =
         Helpers.repositoryRoot AppContext.BaseDirectory

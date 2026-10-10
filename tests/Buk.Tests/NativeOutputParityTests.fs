@@ -22,8 +22,11 @@
 // Kernel float formatting, and every executable linking one of them). A delta never adds a key.
 // The integration branch composes the sprint's two decided object deltas: `int-t1-7-over-t1-11`
 // applies FB4-OBJ (T1.7's `Buk.Std.Memory.obj` and the executables linking it) to this chain, and
-// `int-t1-10b-over-t1-7` applies RA1 to T1.7's Std golden; a test proves both deltas are exactly
-// the decided ones, derived from the member goldens, never captured.
+// `int-t1-10b-over-t1-7` applies RA1 to T1.7's Std golden. Their object values are derived from
+// the member goldens, never captured; the two executable values of FB4-OBJ were captured from the
+// combined tree (each executable's only changed input is `Buk.Std.Memory.obj`). A test proves the
+// derived objects are exactly the decided deltas and that an executable changes only where a
+// linked object did.
 namespace Buk.Tests
 
 open System
@@ -137,15 +140,18 @@ module internal NativeOutputParity =
             )
 
 [<Trait("Slice", "backend")>]
+[<Trait("Category", "PerfParity")>]
 type NativeOutputParityTests() =
     static let repository () =
         Helpers.repositoryRoot AppContext.BaseDirectory
 
-    // The integration deltas are derived from the member goldens, never captured: RA1 over T1.7's
-    // Std golden gives an object exactly the hash t1-10b gives the same object with the same T1.11
-    // parent hash; FB4-OBJ over the T1.11 chain gives `Buk.Std.Memory.obj` T1.7's accepted hash
-    // exactly where the chain holds T1.7's parent hash, and changes an executable only in a case
-    // whose linked object changed. Both are complete: no other key carries a decided delta.
+    // The integration deltas' object values are derived from the member goldens, never captured:
+    // RA1 over T1.7's Std golden gives an object exactly the hash t1-10b gives the same object with
+    // the same T1.11 parent hash; FB4-OBJ over the T1.11 chain gives `Buk.Std.Memory.obj` T1.7's
+    // accepted hash exactly where the chain holds T1.7's parent hash. FB4-OBJ's executable values
+    // were captured from the combined tree; the test requires them only in a case whose linked
+    // object changed, and different from the chain. Both deltas are complete: no other key
+    // carries a decided delta.
     [<Fact>]
     member _.``integration deltas are exactly the decided RA1 and FB4-OBJ deltas``() =
         let repository = repository ()
