@@ -11,7 +11,10 @@ manifest, snapshot and authority inputs with per-file/per-target diagnostics. Th
 `packages` table attributes the aggregate `mirWork` to each compiled (package,
 target): `ownMirWork` is its compilation, `replayedMirWork` the retained work
 replayed into later qualifications, `charges` how often either was charged. The
-rows sum to `mirWork`, and `distinctMirWork` is the sum of own work (decision MW1).
+rows sum to `mirWork`, and `distinctMirWork` is the sum of own work (decision MW1),
+which equals compiling each (package, target) once unless the run's library memo
+evicts an entry and compiles it again. Each run has its own memo, so a report is
+a function of its inputs, not of what the process compiled before.
 
 Inventory discovers every manifest and `.buk` file, including ignored/generated
 files, all declared source roots and inactive target variants. Missing, orphaned,

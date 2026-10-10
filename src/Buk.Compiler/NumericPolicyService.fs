@@ -386,6 +386,12 @@ module internal NumericPolicyService =
                     | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
                     | Some linker ->
                         let toolchain = toolchainIdentity linker
+                        // One memo per run: dependencies are compiled once within the run and
+                        // replayed into their dependents, while the report (own, replayed and
+                        // distinct work) stays a function of the run's inputs, never of what
+                        // the process compiled before.
+                        let memo = LibraryCompilationMemo.create LibraryCompilationMemo.defaultCapacity
+
                         let qualifications = ResizeArray<NumericPolicyQualificationV1>()
                         let qualified = HashSet<string>(pathComparer)
                         let mutable terminalFailure = None
@@ -462,11 +468,7 @@ module internal NumericPolicyService =
 
                                                     try
                                                         let _, _, compileLibrary, _ =
-                                                            libraryCompiler
-                                                                LibraryCompilationMemo.shared
-                                                                work
-                                                                snapshot
-                                                                staging
+                                                            libraryCompiler memo work snapshot staging
 
                                                         compileLibrary snapshot
                                                         |> Result.bind (fun _ ->

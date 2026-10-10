@@ -506,6 +506,33 @@ type NumericPolicyTests() =
                 Assert.Equal(1L, row.Charges)
                 Assert.Equal(0L, row.ReplayedMirWork)
 
+    // R31: the report is a function of its inputs, not of what the process compiled before. A
+    // second run in the same process over the same packages compiles them again in its own
+    // memo and reports the same own, replayed and distinct work.
+    [<Fact>]
+    member _.``numeric policy reports equal own and distinct work when run twice in one process``() =
+        let root = temporaryInventory ()
+
+        createPackage root "numbers" "src" "module Numbers; export const Answer: i32 = 41;"
+        |> ignore
+
+        let manifest, _ =
+            createPackage
+                root
+                "consumer"
+                "src"
+                "module Consumer; import Numbers.{Answer}; export func Read(): i32 { return Answer + 1; }"
+
+        File.AppendAllText(manifest, "[dependencies]\nnumbers = { path = \"../numbers\" }\n")
+        let first = Service.numericPolicy root true |> Helpers.get
+        let second = Service.numericPolicy root true |> Helpers.get
+        Assert.True(first.DistinctMirWork > 0L)
+        Assert.All(second.Packages, fun row -> Assert.True(row.OwnMirWork > 0L, sprintf "%A" row))
+        Assert.Equal<NumericPolicyPackageV1 list>(first.Packages, second.Packages)
+        Assert.Equal(first.DistinctMirWork, second.DistinctMirWork)
+        Assert.Equal(first.MirWork, second.MirWork)
+        Assert.Equal(first, second)
+
     [<Theory>]
     [<InlineData("own")>]
     [<InlineData("distinct")>]

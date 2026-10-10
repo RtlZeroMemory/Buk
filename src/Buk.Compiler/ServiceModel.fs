@@ -222,7 +222,8 @@ type NumericPolicyReportV1 =
       Compliant: bool
       Violations: int
       MirWork: int64
-      // Sum of own work over Packages: each (package, target) compiled once.
+      // Sum of own work over Packages: each (package, target) compiled once per run unless the
+      // run's library memo evicts it (more than 64 rows) and compiles it again.
       DistinctMirWork: int64
       ImportedBytes: int64
       Packages: NumericPolicyPackageV1 list

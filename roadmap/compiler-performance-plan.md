@@ -241,8 +241,7 @@ order is fixed.
    parity test; every new test file gets a `development/test-affinity.json`
    rule.
 7. **Evidence.** Final evidence is `test -Affected` or one authorized full
-   pre-check, then S3: `grants`, then `validate` (decision HS4; until it is
-   ratified, `build -Full`, then `grants`, then `validate`), with no
+   pre-check, then S3: `grants`, then `validate` (decision HS4), with no
    `DOTNET_PROCESSOR_COUNT` cap, then `land -Rebase`. Strict numeric policy runs
    in every S3. The measurement protocol (§6) runs on the landed tree and its
    numbers go into the sprint report.

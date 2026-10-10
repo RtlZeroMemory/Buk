@@ -897,6 +897,36 @@ type CompilerCliTests() =
             Assert.Equal(64, code)
             Assert.Contains("session edits require", error)
 
+    // HS5: compiler builds query no source control, so no compiler assembly embeds the source
+    // revision (an informational version `1.0.0+<sha>` changes every MVID, and with it the grant
+    // identity, on commits that change no compiler source).
+    [<Fact>]
+    member _.``compiler assemblies embed no source revision``() =
+        let assemblies =
+            [ typeof<ContentHash>
+              typeof<SourceText>
+              typeof<Buk.Project.WorkspaceSnapshot>
+              typeof<QueryExecutor>
+              typeof<Buk.Mir.VerifiedCodegenReady>
+              typeof<Buk.Codegen.CodegenUnit>
+              typeof<Buk.Backend.Llvm.BackendArtifact>
+              typeof<NumericPolicyReportV1> ]
+            |> List.map _.Assembly
+            |> List.distinct
+
+        Assert.Equal(8, assemblies.Length)
+
+        for assembly in assemblies do
+            let version =
+                assembly.GetCustomAttributes(typeof<Reflection.AssemblyInformationalVersionAttribute>, false)
+                |> Array.exactlyOne
+                :?> Reflection.AssemblyInformationalVersionAttribute
+
+            Assert.False(
+                version.InformationalVersion.Contains '+',
+                $"{assembly.GetName().Name}: {version.InformationalVersion}"
+            )
+
     // PERF-REDUNDANT-001 T1.1: both measurement producers (the native/ordinary build report and
     // the session sample) write schema buk.measure.v2 with the process's absolute JIT and GC
     // counters. A collection of a higher generation also counts for every lower one.
