@@ -35,8 +35,15 @@ module Hir =
     let tryScalarConstantTerm = HirTypes.tryScalarConstantTerm
     let lower = HirLowering.lower
     let createUnchecked = HirLowering.createUnchecked
-    let verify = HirVerification.verify
-    let verifyLibrary = HirVerification.verifyLibrary
+    // Test conveniences (ruling R30): the Paranoid value, claims checked and every queried summary
+    // re-solved, a difference being invariant HIR088. Production code passes its own
+    // HirContractCheck to HirVerification; an architecture test keeps src/ off these two.
+    let verify builtins program =
+        (HirVerification.verify HirContractCheck.ResolvedComparison builtins program).Result
+
+    let verifyLibrary builtins program =
+        (HirVerification.verifyLibrary HirContractCheck.ResolvedComparison builtins program).Result
+
     let value = HirVerification.value
     let requiresExecutableEntry = HirVerification.requiresExecutableEntry
     let containsBreakForCurrentLoop = HirFacts.containsBreakForCurrentLoop

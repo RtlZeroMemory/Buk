@@ -890,6 +890,10 @@ module ImportedDeclarations =
                                           Pure = header.Pure
                                           NoAlloc = header.NoAlloc
                                           NonBlocking = header.NonBlocking
+                                          // The projected contract, as the importing binder reads it.
+                                          Infallible = header.Function.FailureType.IsNone
+                                          NoPanic = not header.Function.MayPanic
+                                          NoTrap = not header.Function.MayTrap
                                           Effects = Set.ofList definition.Effects.Domains
                                           Blocking = definition.Effects.Blocking
                                           CompilerPrimitive = definition.CompilerPrimitive

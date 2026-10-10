@@ -313,54 +313,11 @@ module internal HirOwnershipVerification =
         available
         expression
         =
-        let associatedSlots = context.AssociatedSlots
         let builtins = context.Builtins
-        let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let applicationTemplates = context.ApplicationTemplates
-        let applications = context.Applications
-        let applicationsByKey = context.ApplicationsByKey
-        let bodiesById = context.BodiesById
-        let bodyExitSafeCache = context.BodyExitSafeCache
-        let callableTypesById = context.CallableTypesById
-        let callableTypesByShape = context.CallableTypesByShape
-        let constructors = context.Constructors
-        let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
-        let fixedArraysByKey = context.FixedArraysByKey
         let functionApplicationsById = context.FunctionApplicationsById
-        let importedFunctionsById = context.ImportedFunctionsById
         let interfaceMethods = context.InterfaceMethods
-        let program = context.Program
-        let tupleTypesById = context.TupleTypesById
-        let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
-
-        let bodyExitSafe =
-            HirCallContracts.bodyExitSafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyExitSafeCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
 
         let hasCapturedExit = hasCapturedExit
 
@@ -399,9 +356,12 @@ module internal HirOwnershipVerification =
             let escapingCapturedOwners =
                 Set.difference (Set.difference required ownershipState.CapturedRequired) deferred
 
-            let mayPanic =
+            // The callee's checked published NoPanic: the binder's Panic-edge decision (MP1),
+            // shared with SEM170 (VERIFY-CONSOLIDATE-001 item 4). Asked only where a MustDrop
+            // owner is live, so every answer decides the outcome (T3.9).
+            let mayPanic () =
                 match expression.Kind with
-                | HirCall(target, _, _, _) -> not (bodyExitSafe true false Set.empty target)
+                | HirCall(target, _, _, _) -> not (context.CallSummaries.ExitSafe true false target)
                 | HirInterfaceCall(_, _, slot, _, _, _, _) ->
                     HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
                     |> Option.exists (fun (_, _, method') -> not method'.NoPanic)
@@ -430,7 +390,7 @@ module internal HirOwnershipVerification =
                 && not (Set.intersect escapingCapturedOwners after |> Set.isEmpty)
             then
                 Error "HIR046 MustDrop payload escapes to an outer failure handler"
-            elif mayPanic && liveMustDrop then
+            elif liveMustDrop && mayPanic () then
                 Error "HIR046 MustDrop owner escapes a Panic edge"
             elif propagates && not (Set.isSubset changeNonCopyParameters after) then
                 Error "HIR027 borrowed non-Copy parameter requires restoration before controlled exit"

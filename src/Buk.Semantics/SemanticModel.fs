@@ -1443,6 +1443,11 @@ type BoundFunction =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      // Transitively infallible, no Panic and no Trap: published by FunctionSummaries.finalizeFunction
+      // from the summaries the binder solved; HIR checks them (PERF-VERIFY-001 T3.9).
+      Infallible: bool
+      NoPanic: bool
+      NoTrap: bool
       Effects: Set<EffectDomain>
       Blocking: BlockingPolicy
       CompilerPrimitive: CompilerPrimitive option

@@ -48,7 +48,8 @@ module internal PackageCompilation =
     // SemanticGeneric admission verifies before they are published (P6, P8).
     let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
         Hir.lower { Module = boundModule; Main = None }
-        |> Hir.verifyLibrary builtins
+        |> HirVerification.verifyLibrary HirContractCheck.PublishedClaims builtins
+        |> _.Result
         |> Result.mapError VerificationFailed
         |> Result.bind (fun verified ->
             Pipeline.verifiedContracts (Pipeline.lower builtins verified)
@@ -563,7 +564,8 @@ module internal PackageCompilation =
                     "leaf-hir-lower-verify",
                     fun () ->
                         Hir.lower program
-                        |> Hir.verifyLibrary builtins
+                        |> HirVerification.verifyLibrary HirContractCheck.PublishedClaims builtins
+                        |> _.Result
                         |> Result.mapError InfrastructureFailure
                 )
                 |> Result.bind (fun hir ->

@@ -11,11 +11,17 @@ open Buk.Base
 
 type VerifiedHir = private VerifiedHir of bool * HirProgram
 
+/// One HIR admission: its result and, in the comparison modes, the call contracts whose checked
+/// claims differ from the re-solved summaries, in canonical order (PERF-VERIFY-001 T3.9, R11).
+type HirAdmission =
+    { Result: Result<VerifiedHir, string>
+      ContractDifferences: HirContractDifference list }
+
 [<RequireQualifiedAccess>]
 module HirVerification =
     open HirFacts
 
-    let private verifyCore requireExecutableEntry (builtins: BuiltinTypes) (program: HirProgram) =
+    let private verifyCore check requireExecutableEntry (builtins: BuiltinTypes) (program: HirProgram) =
         let authorityFacts = HirAuthority.checkAuthority (builtins, program)
         let allBodies = authorityFacts.AllBodies
         let primitiveRows = authorityFacts.PrimitiveRows
@@ -107,42 +113,38 @@ module HirVerification =
         let functionApplicationsById = normalizedTypes.FunctionApplicationsById
 
         let callsFacts =
-            HirCallContracts.analyzeCalls (
-                activeAssociatedSubstitutions,
-                allBodies,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyGenericParameters,
-                bodySignatures,
-                boundaryApplicationTemplates,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                conformanceIds,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                interfaceIds,
-                interfaceMethods,
-                interfacesById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions,
-                userTypes
-            )
+            HirCallContracts.analyzeCalls
+                (activeAssociatedSubstitutions,
+                 allBodies,
+                 applicationTemplates,
+                 applications,
+                 applicationsByKey,
+                 associatedSlots,
+                 bodiesById,
+                 bodyGenericParameters,
+                 bodySignatures,
+                 boundaryApplicationTemplates,
+                 builtins,
+                 callableTypesById,
+                 callableTypesByShape,
+                 conformanceIds,
+                 constructors,
+                 declaredTypeDefinitions,
+                 fixedArrays,
+                 fixedArraysByKey,
+                 functionApplicationsById,
+                 interfaceIds,
+                 interfaceMethods,
+                 interfacesById,
+                 program,
+                 tupleTypesById,
+                 tupleTypesByShape,
+                 typeDefinitions,
+                 userTypes)
+                check
 
         let importedFunctionsById = callsFacts.ImportedFunctionsById
-        let infallibleBodyCache = callsFacts.InfallibleBodyCache
-        let bodyExitSafeCache = callsFacts.BodyExitSafeCache
-        let bodyNonBlockingCache = callsFacts.BodyNonBlockingCache
-        let effectBodySafeCache = callsFacts.EffectBodySafeCache
+        let callSummaries = callsFacts.CallSummaries
         let invalidTakeFailureDispositions = callsFacts.InvalidTakeFailureDispositions
         let bodyRoles = callsFacts.BodyRoles
         let callSignatures = callsFacts.CallSignatures
@@ -280,8 +282,6 @@ module HirVerification =
               ApplicationsByKey = applicationsByKey
               AssociatedSlots = associatedSlots
               BodiesById = bodiesById
-              BodyExitSafeCache = bodyExitSafeCache
-              BodyNonBlockingCache = bodyNonBlockingCache
               BodyRoles = bodyRoles
               BoundaryApplicationTemplates = boundaryApplicationTemplates
               BorrowedLocals =
@@ -301,12 +301,11 @@ module HirVerification =
               CallableTypesById = callableTypesById
               CallableTypesByShape = callableTypesByShape
               Cases = cases
-              InfallibleBodyCache = infallibleBodyCache
+              CallSummaries = callSummaries
               ConcurrencyPrimitiveRows = concurrencyPrimitiveRows
               Constructors = constructors
               CrossingState = crossingState
               DeclaredTypeDefinitions = declaredTypeDefinitions
-              EffectBodySafeCache = effectBodySafeCache
               ErasedByType = erasedByType
               ExactCleanupOwners = exactCleanupOwners
               Fields = fields
@@ -334,83 +333,7 @@ module HirVerification =
               UserTypes = userTypes
               ViewTypes = viewTypes }
 
-        let bodyEffectFacts =
-            HirCallContracts.bodyEffectFactsWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let bodyNonBlocking =
-            HirCallContracts.bodyNonBlockingWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                bodyNonBlockingCache,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
         let containsBox = HirTypes.containsBoxWithFacts (boxReachableTypes)
-
-        let effectBodySafe =
-            HirCallContracts.effectBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                effectBodySafeCache,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
 
         let invalidTypeDefinition =
             HirTypes.invalidTypeDefinitionWithFacts (
@@ -516,208 +439,230 @@ module HirVerification =
 
         let invariant message = Error message
 
-        if program.ModuleName = "" || (requireExecutableEntry && allBodies.IsEmpty) then
-            invariant "HIR005 program is empty"
-        elif invalidEntryReports then
-            invariant "HIR006 invalid startup failure report"
-        elif invalidPrimitiveAuthority || invalidAuthenticatedIdentityAuthority then
-            invariant "HIR055 compiler primitive authority mismatch"
-        elif invalidPrimitiveShape then
-            invariant "HIR055 compiler primitive structural contract mismatch"
-        elif invalidConcurrencyPrimitiveAuthority || invalidConcurrencyPrimitiveShape then
-            invariant "HIR080 concurrency primitive authority mismatch"
-        elif invalidRuntimeLinkAuthority || invalidRuntimeLinkShape then
-            invariant "HIR081 runtime link authority mismatch"
-        elif invalidCExportAuthority || invalidCExportContract then
-            invariant "HIR061 invalid C export authority or execution contract"
-        elif invalidExecutionMetadata then
-            invariant "HIR054 invalid execution metadata"
-        elif invalidNestedRuntimeHost then
-            invariant "HIR083 nested RuntimeHost entry from a suspending activation"
-        elif invalidAwaitSemantics then
-            invariant "HIR082 invalid await execution contract"
-        elif not validApplicationMetadata then
-            invariant $"HIR023 invalid generic type application metadata: {preliminaryTypes.ApplicationMetadataFailure}"
-        elif not validFunctionApplicationMetadata then
-            invariant "HIR025 invalid generic function application metadata"
-        elif not validImportedFunctions then
-            invariant "HIR052 invalid imported function contract"
-        elif invalidTransferPlacement then
-            invariant "HIR048 invalid storage transfer placement"
-        elif invalidTakeFailureDispositions then
-            invariant "HIR049 invalid fallible Take disposition"
-        elif invalidScopedCallableEscape then
-            invariant "HIR084 scoped callable escapes through a result or durable field"
-        elif declaredTypeNames |> List.exists (fst >> Option.isNone) then
-            invariant "HIR011 a named type has no declaring module"
-        elif (declaredTypeNames |> Set.ofList |> Set.count) <> declaredTypeNames.Length then
-            invariant "HIR011 duplicate type name in one module"
-        elif invalidFixedArrays then
-            invariant "HIR012 invalid fixed-array type"
-        elif
-            userTypes.Count <> typeIdentityCount
-            || (Set.intersect
-                    userTypes
-                    (BuiltinTypeIdentity.all
-                     |> List.map (fst >> BuiltinTypes.id builtins)
-                     |> Set.ofList)
-                |> Set.isEmpty
-                |> not)
-        then
-            invariant "HIR011 duplicate type identity"
-        elif
-            bodyIds.Count <> allBodies.Length + program.FunctionApplications.Length
-            || (localDefinitions |> Set.ofList |> Set.count) <> localDefinitions.Length
-            || (cleanupDefinitions |> Set.ofList |> Set.count) <> cleanupDefinitions.Length
-        then
-            invariant "HIR020 duplicate semantic identity"
-        elif
-            fields.Count
-            <> (programTypes
-                |> List.sumBy (fun definition ->
-                    definition.Fields.Length
-                    + (definition.Cases |> List.sumBy (fun case -> case.Fields.Length))))
-            || cases.Count
-               <> (programTypes |> List.sumBy (fun definition -> definition.Cases.Length))
-        then
-            invariant
-                $"HIR012 invalid type definition identity count (fields {fields.Count}, expected {programTypes
-                                                                                                  |> List.sumBy (fun definition ->
-                                                                                                      definition.Fields.Length
-                                                                                                      + (definition.Cases |> List.sumBy (fun case -> case.Fields.Length)))}; cases {cases.Count}, expected {programTypes |> List.sumBy (fun definition -> definition.Cases.Length)})"
-        elif preliminaryTypes.InvalidEmptyCaseUpdateFacts then
-            invariant "HIR012 empty-case update eligibility disagrees with the type's roots"
-        elif programTypes |> List.exists invalidTypeDefinition then
-            let definition = programTypes |> List.find invalidTypeDefinition
+        let outcome =
+            if program.ModuleName = "" || (requireExecutableEntry && allBodies.IsEmpty) then
+                invariant "HIR005 program is empty"
+            elif invalidEntryReports then
+                invariant "HIR006 invalid startup failure report"
+            elif invalidPrimitiveAuthority || invalidAuthenticatedIdentityAuthority then
+                invariant "HIR055 compiler primitive authority mismatch"
+            elif invalidPrimitiveShape then
+                invariant "HIR055 compiler primitive structural contract mismatch"
+            elif invalidConcurrencyPrimitiveAuthority || invalidConcurrencyPrimitiveShape then
+                invariant "HIR080 concurrency primitive authority mismatch"
+            elif invalidRuntimeLinkAuthority || invalidRuntimeLinkShape then
+                invariant "HIR081 runtime link authority mismatch"
+            elif invalidCExportAuthority || invalidCExportContract then
+                invariant "HIR061 invalid C export authority or execution contract"
+            elif invalidExecutionMetadata then
+                invariant "HIR054 invalid execution metadata"
+            elif invalidNestedRuntimeHost then
+                invariant "HIR083 nested RuntimeHost entry from a suspending activation"
+            elif invalidAwaitSemantics then
+                invariant "HIR082 invalid await execution contract"
+            elif not validApplicationMetadata then
+                invariant
+                    $"HIR023 invalid generic type application metadata: {preliminaryTypes.ApplicationMetadataFailure}"
+            elif not validFunctionApplicationMetadata then
+                invariant "HIR025 invalid generic function application metadata"
+            elif not validImportedFunctions then
+                invariant "HIR052 invalid imported function contract"
+            elif invalidTransferPlacement then
+                invariant "HIR048 invalid storage transfer placement"
+            elif invalidTakeFailureDispositions then
+                invariant "HIR049 invalid fallible Take disposition"
+            elif invalidScopedCallableEscape then
+                invariant "HIR084 scoped callable escapes through a result or durable field"
+            elif declaredTypeNames |> List.exists (fst >> Option.isNone) then
+                invariant "HIR011 a named type has no declaring module"
+            elif (declaredTypeNames |> Set.ofList |> Set.count) <> declaredTypeNames.Length then
+                invariant "HIR011 duplicate type name in one module"
+            elif invalidFixedArrays then
+                invariant "HIR012 invalid fixed-array type"
+            elif
+                userTypes.Count <> typeIdentityCount
+                || (Set.intersect
+                        userTypes
+                        (BuiltinTypeIdentity.all
+                         |> List.map (fst >> BuiltinTypes.id builtins)
+                         |> Set.ofList)
+                    |> Set.isEmpty
+                    |> not)
+            then
+                invariant "HIR011 duplicate type identity"
+            elif
+                bodyIds.Count <> allBodies.Length + program.FunctionApplications.Length
+                || (localDefinitions |> Set.ofList |> Set.count) <> localDefinitions.Length
+                || (cleanupDefinitions |> Set.ofList |> Set.count) <> cleanupDefinitions.Length
+            then
+                invariant "HIR020 duplicate semantic identity"
+            elif
+                fields.Count
+                <> (programTypes
+                    |> List.sumBy (fun definition ->
+                        definition.Fields.Length
+                        + (definition.Cases |> List.sumBy (fun case -> case.Fields.Length))))
+                || cases.Count
+                   <> (programTypes |> List.sumBy (fun definition -> definition.Cases.Length))
+            then
+                invariant
+                    $"HIR012 invalid type definition identity count (fields {fields.Count}, expected {programTypes
+                                                                                                      |> List.sumBy (fun definition ->
+                                                                                                          definition.Fields.Length
+                                                                                                          + (definition.Cases |> List.sumBy (fun case -> case.Fields.Length)))}; cases {cases.Count}, expected {programTypes |> List.sumBy (fun definition -> definition.Cases.Length)})"
+            elif preliminaryTypes.InvalidEmptyCaseUpdateFacts then
+                invariant "HIR012 empty-case update eligibility disagrees with the type's roots"
+            elif programTypes |> List.exists invalidTypeDefinition then
+                let definition = programTypes |> List.find invalidTypeDefinition
 
-            invariant
-                $"HIR012 invalid type definition '{definition.Name}' type={TypeId.value definition.TypeId} move={definition.MoveOnlyRoot} drop={definition.MustDropRoot} kind={definition.Kind} fields={definition.Fields
-                                                                                                                                                                                                        |> List.map (fun field -> field.Name, TypeId.value field.Type, validType field.Type, containsBox Set.empty field.Type)}"
-        elif
-            programTypes
-            |> List.exists (fun definition -> valueCycles.Contains definition.TypeId)
-        then
-            invariant "HIR012 cyclic type definition"
-        elif invalidOpaqueTypePositions then
-            invariant "HIR050 invalid opaque static type position"
-        elif invalidHiddenInterfaceMetadata then
-            invariant "HIR052 hidden type in interface or conformance metadata"
-        elif allBodies |> List.exists invalidBoundary then
-            let body = allBodies |> List.find invalidBoundary
+                invariant
+                    $"HIR012 invalid type definition '{definition.Name}' type={TypeId.value definition.TypeId} move={definition.MoveOnlyRoot} drop={definition.MustDropRoot} kind={definition.Kind} fields={definition.Fields
+                                                                                                                                                                                                            |> List.map (fun field -> field.Name, TypeId.value field.Type, validType field.Type, containsBox Set.empty field.Type)}"
+            elif
+                programTypes
+                |> List.exists (fun definition -> valueCycles.Contains definition.TypeId)
+            then
+                invariant "HIR012 cyclic type definition"
+            elif invalidOpaqueTypePositions then
+                invariant "HIR050 invalid opaque static type position"
+            elif invalidHiddenInterfaceMetadata then
+                invariant "HIR052 hidden type in interface or conformance metadata"
+            elif allBodies |> List.exists invalidBoundary then
+                let body = allBodies |> List.find invalidBoundary
 
-            invariant
-                $"HIR022 invalid function boundary relation on function#{FunctionId.value body.FunctionId} at {body.Origin.Start}: {RelationDescriptor.relations body.Relations} ({signatureProblems body})"
-        elif invalidInterfaceMetadata then
-            match callsFacts.InvalidInterfaceMetadataDetail with
-            | Some detail -> invariant $"HIR022 invalid interface or conformance identity: {detail}"
-            | None -> invariant "HIR022 invalid interface or conformance identity"
-        elif invalidOpaqueMetadata then
-            invariant "HIR050 invalid opaque static metadata"
-        elif invalidEffectMetadata then
-            match
+                invariant
+                    $"HIR022 invalid function boundary relation on function#{FunctionId.value body.FunctionId} at {body.Origin.Start}: {RelationDescriptor.relations body.Relations} ({signatureProblems body})"
+            elif invalidInterfaceMetadata then
+                match callsFacts.InvalidInterfaceMetadataDetail with
+                | Some detail -> invariant $"HIR022 invalid interface or conformance identity: {detail}"
+                | None -> invariant "HIR022 invalid interface or conformance identity"
+            elif invalidOpaqueMetadata then
+                invariant "HIR050 invalid opaque static metadata"
+            elif invalidEffectMetadata then
+                match
+                    allBodies
+                    |> List.tryFind (fun body ->
+                        not (validBlocking body.NonBlocking body.Blocking)
+                        || not (
+                            EffectFacts.within
+                                { Domains = body.Effects
+                                  Blocking = body.Blocking }
+                                (callSummaries.BodyEffectFacts body.FunctionId)
+                        ))
+                with
+                | Some body ->
+                    invariant
+                        $"HIR051 invalid finite effect or Blocking metadata on function#{FunctionId.value body.FunctionId}: declared={body.Effects}/{body.Blocking}, actual={callSummaries.BodyEffectFacts body.FunctionId}, statements={body.Statements}"
+                | None -> invariant "HIR051 invalid finite effect or Blocking metadata on an imported callable contract"
+            elif invalidOpaquePackOrigins then
+                invariant "HIR050 invalid opaque static pack origin"
+            elif invalidErasedMetadata then
+                invariant "HIR052 invalid erased interface metadata"
+            elif invalidErasedPackOrigins then
+                invariant "HIR052 invalid erased interface pack origin"
+            elif invalidErasedTypePositions then
+                invariant "HIR052 invalid erased interface type position"
+            elif
                 allBodies
                 |> List.tryFind (fun body ->
-                    not (validBlocking body.NonBlocking body.Blocking)
-                    || not (
-                        EffectFacts.within
-                            { Domains = body.Effects
-                              Blocking = body.Blocking }
-                            (bodyEffectFacts body.FunctionId)
-                    ))
-            with
-            | Some body ->
-                invariant
-                    $"HIR051 invalid finite effect or Blocking metadata on function#{FunctionId.value body.FunctionId}: declared={body.Effects}/{body.Blocking}, actual={bodyEffectFacts body.FunctionId}, statements={body.Statements}"
-            | None -> invariant "HIR051 invalid finite effect or Blocking metadata on an imported callable contract"
-        elif invalidOpaquePackOrigins then
-            invariant "HIR050 invalid opaque static pack origin"
-        elif invalidErasedMetadata then
-            invariant "HIR052 invalid erased interface metadata"
-        elif invalidErasedPackOrigins then
-            invariant "HIR052 invalid erased interface pack origin"
-        elif invalidErasedTypePositions then
-            invariant "HIR052 invalid erased interface type position"
-        elif
-            allBodies
-            |> List.tryFind (fun body ->
-                (body.Pure && not body.NoAlloc)
-                || ((body.Pure || body.NoAlloc)
-                    && not (effectBodySafe body.Pure Set.empty body.FunctionId))
-                || (body.NonBlocking && not (bodyNonBlocking Set.empty body.FunctionId)))
-            |> Option.isSome
-        then
-            let body =
-                allBodies
-                |> List.find (fun body ->
                     (body.Pure && not body.NoAlloc)
                     || ((body.Pure || body.NoAlloc)
-                        && not (effectBodySafe body.Pure Set.empty body.FunctionId))
-                    || (body.NonBlocking && not (bodyNonBlocking Set.empty body.FunctionId)))
+                        && not (callSummaries.EffectSafe body.Pure body.FunctionId))
+                    || (body.NonBlocking && not (callSummaries.NonBlocking body.FunctionId)))
+                |> Option.isSome
+            then
+                let body =
+                    allBodies
+                    |> List.find (fun body ->
+                        (body.Pure && not body.NoAlloc)
+                        || ((body.Pure || body.NoAlloc)
+                            && not (callSummaries.EffectSafe body.Pure body.FunctionId))
+                        || (body.NonBlocking && not (callSummaries.NonBlocking body.FunctionId)))
 
-            invariant
-                $"HIR051 function#{FunctionId.value body.FunctionId} at {body.Origin.Start} exceeds declared effect ceiling (pure={body.Pure}, noalloc={body.NoAlloc}, nonblocking={body.NonBlocking}, statements={body.Statements})"
-        elif
-            (allBodies
-             |> List.exists (fun body -> body.IsCleanup && (body.OwnerTypeId |> Option.exists isMustDrop |> not)))
-            || (allBodies
-                |> List.filter _.IsCleanup
-                |> List.choose _.OwnerTypeId
-                |> List.countBy id
-                |> List.exists (fun (_, count) -> count <> 1))
-        then
-            invariant "HIR045 invalid cleanup role"
-        elif
-            functions.Count
-            <> allBodies.Length
-               + program.FunctionApplications.Length
-               + program.ImportedFunctions.Length
-               + (program.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
-            || (match requireExecutableEntry, program.MainFunctionId with
-                | false, None -> false
-                | false, Some _
-                | true, None -> true
-                | true, Some main ->
-                    not (functions.Contains main)
-                    || match program.Bodies |> List.tryFind (fun body -> body.FunctionId = main) with
-                       | Some body when
-                           body.ResultType = builtins.I32
-                           || (body.ResultType = builtins.Unit && body.FailureType.IsSome)
-                           ->
-                           match body.Parameters with
-                           | [] -> false
-                           | [ parameter ] ->
-                               not (
-                                   parameter.Role = StorageDestination
-                                   && parameter.Mode = Look
-                                   && parameter.Type = builtins.Allocator
-                               )
-                           | _ -> true
-                       | _ -> true)
-        then
-            invariant "HIR006 invalid function identity"
-        else
-            allBodies
-            |> List.map (fun body ->
-                HirOwnershipVerification.verifyBody context body
-                |> Result.mapError (fun problem ->
-                    if problem.StartsWith("HIR046", System.StringComparison.Ordinal) then
-                        $"{problem} in {body.ModuleName}.{body.Name} (function#{FunctionId.value body.FunctionId})"
+                invariant
+                    $"HIR051 function#{FunctionId.value body.FunctionId} at {body.Origin.Start} exceeds declared effect ceiling (pure={body.Pure}, noalloc={body.NoAlloc}, nonblocking={body.NonBlocking}, statements={body.Statements})"
+            elif
+                (allBodies
+                 |> List.exists (fun body -> body.IsCleanup && (body.OwnerTypeId |> Option.exists isMustDrop |> not)))
+                || (allBodies
+                    |> List.filter _.IsCleanup
+                    |> List.choose _.OwnerTypeId
+                    |> List.countBy id
+                    |> List.exists (fun (_, count) -> count <> 1))
+            then
+                invariant "HIR045 invalid cleanup role"
+            elif
+                functions.Count
+                <> allBodies.Length
+                   + program.FunctionApplications.Length
+                   + program.ImportedFunctions.Length
+                   + (program.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
+                || (match requireExecutableEntry, program.MainFunctionId with
+                    | false, None -> false
+                    | false, Some _
+                    | true, None -> true
+                    | true, Some main ->
+                        not (functions.Contains main)
+                        || match program.Bodies |> List.tryFind (fun body -> body.FunctionId = main) with
+                           | Some body when
+                               body.ResultType = builtins.I32
+                               || (body.ResultType = builtins.Unit && body.FailureType.IsSome)
+                               ->
+                               match body.Parameters with
+                               | [] -> false
+                               | [ parameter ] ->
+                                   not (
+                                       parameter.Role = StorageDestination
+                                       && parameter.Mode = Look
+                                       && parameter.Type = builtins.Allocator
+                                   )
+                               | _ -> true
+                           | _ -> true)
+            then
+                invariant "HIR006 invalid function identity"
+            else
+                allBodies
+                |> List.map (fun body ->
+                    HirOwnershipVerification.verifyBody context body
+                    |> Result.mapError (fun problem ->
+                        if problem.StartsWith("HIR046", System.StringComparison.Ordinal) then
+                            $"{problem} in {body.ModuleName}.{body.Name} (function#{FunctionId.value body.FunctionId})"
+                        else
+                            problem))
+                |> List.tryFind Result.isError
+                |> Option.defaultValue (Ok())
+                |> Result.bind (fun () ->
+                    if activeAssociatedSubstitutions.Failures.Count = 0 then
+                        Ok(VerifiedHir(requireExecutableEntry, program))
                     else
-                        problem))
-            |> List.tryFind Result.isError
-            |> Option.defaultValue (Ok())
-            |> Result.bind (fun () ->
-                if activeAssociatedSubstitutions.Failures.Count = 0 then
-                    Ok(VerifiedHir(requireExecutableEntry, program))
-                else
-                    activeAssociatedSubstitutions.Failures
-                    |> Seq.map (fun problem -> $"{problem.Id} {problem.Message}")
-                    |> String.concat "\n"
-                    |> invariant)
+                        activeAssociatedSubstitutions.Failures
+                        |> Seq.map (fun problem -> $"{problem.Id} {problem.Message}")
+                        |> String.concat "\n"
+                        |> invariant)
 
-    let verify builtins program = verifyCore true builtins program
+        outcome, callSummaries.Differences
 
-    let verifyLibrary builtins program = verifyCore false builtins program
+    // R11: the comparison modes return every difference in canonical order; Paranoid turns
+    // the first into invariant HIR088, Shadow keeps Production's outcome (ruling R30).
+    let private admit check requireExecutableEntry builtins program =
+        let outcome, differences = verifyCore check requireExecutableEntry builtins program
+
+        match check, differences with
+        | HirContractCheck.PublishedClaims, _ ->
+            { Result = outcome
+              ContractDifferences = [] }
+        | HirContractCheck.ResolvedComparison, (first: HirContractDifference) :: _ ->
+            { Result =
+                Error
+                    $"HIR088 published call contract disagrees with its re-solved summary: {first.Contract} of {first.Function} at {first.Origin.Start} (claimed {first.Claimed}, solved {first.Solved})"
+              ContractDifferences = differences }
+        | _ ->
+            { Result = outcome
+              ContractDifferences = differences }
+
+    let verify check builtins program = admit check true builtins program
+
+    let verifyLibrary check builtins program = admit check false builtins program
 
     let value (VerifiedHir(_, program)) = program
     let requiresExecutableEntry (VerifiedHir(required, _)) = required

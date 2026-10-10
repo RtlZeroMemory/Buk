@@ -368,7 +368,11 @@ type internal CompilerSession
             "VerifyHir:Main"
             (fun () ->
                 this.HirBody()
-                |> Result.bind (Hir.verify builtins >> Result.mapError InfrastructureFailure))
+                |> Result.bind (
+                    HirVerification.verify HirContractCheck.PublishedClaims builtins
+                    >> _.Result
+                    >> Result.mapError InfrastructureFailure
+                ))
             (Hir.value >> Hir.fingerprint)
 
     member _.MirGeneric() = compilation.Value.Generic()
@@ -420,7 +424,11 @@ type internal CompilerSession
                     preparedImports.Force()
                     |> Result.bind (fun (_, consumer) ->
                         lowerHir { Module = bound; Main = None }
-                        |> Result.bind (Hir.verifyLibrary builtins >> Result.mapError InfrastructureFailure)
+                        |> Result.bind (
+                            HirVerification.verifyLibrary HirContractCheck.PublishedClaims builtins
+                            >> _.Result
+                            >> Result.mapError InfrastructureFailure
+                        )
                         |> Result.bind (fun hir ->
                             let generic = Pipeline.lowerWithWork checkMirWork builtins hir
 
