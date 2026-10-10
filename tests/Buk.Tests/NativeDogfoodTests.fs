@@ -21,14 +21,14 @@ open Buk.Mir
 open Buk.SourceSyntax
 open Xunit
 
-[<Trait("Slice", "stdlib")>]
-type NativeDogfoodTests() =
+// Shared by the dogfood tests and the native output parity goldens.
+module internal TrackedPackages =
     // Tests never read or write a tracked lock: a dogfood package builds from a private copy
     // of lib/ and the package, laid out as in the repository so its relative dependency
     // paths resolve unchanged. Tracked locks record the host target and toolchain
     // (decision HH2), so building in place would rewrite them, or fail --locked, on
     // another host; lock currency is the harness lock-check's concern.
-    static let copyTrackedPackage (repository: string) (package: string) =
+    let copy (repository: string) (package: string) =
         let root = Helpers.testArtifactRoot ("tracked-" + Path.GetFileName package)
 
         let copy (source: string) (target: string) =
@@ -48,6 +48,10 @@ type NativeDogfoodTests() =
         let packageRoot = Path.Combine(root, package)
         copy (Path.Combine(repository, package)) packageRoot
         Path.Combine(packageRoot, "buk.toml")
+
+[<Trait("Slice", "stdlib")>]
+type NativeDogfoodTests() =
+    static let copyTrackedPackage repository package = TrackedPackages.copy repository package
 
     // Rift is a multi-module package: every member file is copied beside its entry.
     static let copyRiftSources repository root =
