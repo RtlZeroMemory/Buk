@@ -1,0 +1,141 @@
+# PERF-PRODUCTS-001 member KEYS: completion matrix
+
+Member KEYS of the Sprint 2 integration wave (T2.3 early cutoff, T2.4 prepared
+Std). Branch `slice/perf-products-001-keys`, base `9a180efa`. Spec:
+[PERF-PRODUCTS-001](../../../slices/PERF-PRODUCTS-001.md); binding rulings:
+[plan §10.3](../../../compiler-performance-plan.md#103-sprint-2-perf-products-001)
+and coordinator rulings R7 and R11. Time numbers are indicative: five writers
+share one machine (ruling R1).
+
+Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`,
+`killed`, `skipped-ruling`, `dependency(<member>)`, `integration-only(<what>)`,
+`out-of-scope(<reason>, <spec>)`.
+
+## Design note (Phase A, code read at `9a180efa`)
+
+**Why nothing cuts off today.** Two layers bind dependency *inputs*:
+`LibraryCompilationMemo.key` binds each direct dependency's own key
+(`PackageCompilation.compileDependency` passes `library.Key`), and the key's
+`package` field is `snapshot.Identity`, which the loader (`Project.fs`
+`loadCore`) computes over `alias=dependency.Identity` of every dependency, so a
+Kernel source edit changes every dependent's identity as well. Both must go;
+removing only the dependency keys would still miss.
+
+**Owning functions and new types.**
+- `Buk.Project` `WorkspaceSnapshot` gains `OwnIdentity`: the loader's identity
+  text without the dependency identities (manifest bytes, sources, dependency
+  aliases, native inputs/order/payloads/resources, triple, profile, toolchain).
+  `Identity` stays byte-identical (locks, query keys and every other reader keep
+  it). One construction site.
+- `Buk.Semantics` projection: `InterfaceVector = { PublicContract;
+  Implementation; Companion; Tooling; Codegen }` (`ContentHash` each), computed
+  by one private function over an opened image's manifest and section
+  directory, exposed as `Projection.interfaceVector` (over `BundleImage` bytes,
+  for library keys before any admission) and over a `VerifiedBundle` (for the
+  executable key from admitted imports, memoized lazily in the immutable
+  `AdmittedBundle`, no cancellation inside the lazy so no cancellation is ever
+  cached). Channels (v1, every consumer binds all five): `PublicContract` =
+  manifest public contract hash; `Implementation` = today's
+  `physicalContentIdentity` unchanged (whole manifest minus `Authority` and
+  `Signature`, every section; parity goldens keep using it); `Companion` =
+  `relations/*` and `native/*`; `Codegen` = `targets/*`; `Tooling` =
+  `tooling/*` (each: length-prefixed name, length, directory hash and bytes,
+  sorted by name; an empty channel hashes its tag only). The channel split is a
+  routine naming choice inside R11 (finer consumers later change values, not
+  the schema).
+- `PackageCompilation`: one `dependencyClosure` function (extracted from
+  `loadDependencyClosure`: the ordered breadth-first closure that also fixes
+  catalog allocation order) used by both loading and key derivation.
+  `CompiledLibrary.Key` is replaced by `Vector` (computed once from the memo's
+  retained, admitted bundle bytes; `LibraryArtifact` carries it lazily so a hit
+  never rehashes).
+- `LibraryCompilationMemo.key` (schema `buk.library-memo.v4`): compiler/image/
+  host-dependencies, cohort, `OwnIdentity`, full target, profile, toolchain,
+  root-profile/root-toolchain (until T2.4), own authority scope, limits,
+  aggregate-work, verify-each, then one `closure` field per closure member in
+  closure order: alias, package name, the five channels and that member's
+  authority scope triple. `executableKey` (schema `buk.executable-memo.v4`) is
+  the same derivation over the root plus `CodegenIdentity`; its closure vectors
+  come from the admitted imports (`fst imports`), paired with the closure
+  snapshots for scopes; the separate `importedContents` fingerprint is deleted.
+- Deleted: dependency input keys in keys, `CompiledLibrary.Key`, the
+  `executable-import-identity` per-bundle hashing pass (replaced by the memoized
+  vector), `importedContents`.
+
+**Why the closure, scopes and order.** A dependent's compile reads the admitted
+bundles of the whole closure (capsules reference capsules of transitive owners,
+CP2), the canonical-Std scope of every closure member (`sourceFreeImports`
+`canonicalTypeKeys` walks the closure) and the closure order (it fixes the
+allocation order of imported catalogs, hence dense IDs and symbols). Dependency
+*sources* reach only failure text (`unexportedMember`, SEM212), and failures are
+never retained. Signing is RSA PKCS#1 v1.5 (deterministic), so equal content
+under one signer gives equal bytes and equal admission identities: an aggregate
+replay after a cutoff charges exactly what recompilation charges.
+
+**T2.4 plan (price first).** Code reading predicts the price: in one load every
+snapshot carries the loader's single profile and toolchain, so `root.Profile`/
+`root.ToolchainIdentity` (read by `compileDependentLibrary`) equal the
+library's own; grant scopes are `package|rows` with no root identity; limits
+and aggregate mode are defaults on the CLI. So Std is expected to hit across
+bsum, Rift and Weave already; the experiment measures it. Narrowing then means
+`compileDependentLibrary` reads the snapshot's own profile/toolchain (equal by
+the loader invariant, so no output changes) and the two root fields leave the
+key. Publication needs a library-only compile route: `bukc prepare
+<manifest>...` (one process, one memo) compiling each package graph as
+libraries into the attached store, invoked by `grants` for every `lib/*`
+manifest after the grant passes (QUESTION Q2). `scale` gains `prepared`: the
+run's lib copy is prepared into the run's private store, then the first bsum
+build is timed.
+
+**Risks.** (1) Kernel recompilation itself may dominate the 4.0 s target
+(Kernel is 84% of mirWork): measured-short is recorded with the owning cost.
+(2) An offset-shifting private edit changes capsule bytes (closure names carry
+offsets until ID1): the known miss, tested and reported. (3) Shared-file merges:
+`ProjectionBundle.fs` (IMPORTS may touch admitted-bundle facts), `NativeBuild.fs`
+(LINK's receipt binds the executable key), `compile-scale.ps1`, `buk.ps1`.
+
+## T2.3 Early cutoff (ECUT1, R11)
+
+| # | Obligation | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| 3.1 | Library key binds the interface vector of every admitted image in the transitive closure, canonical order, plus every closure member's authority scope; dependency input keys removed | done | f3af5292: `LibraryCompilationMemo.key` schema v4 binds per closure member (from `PackageCompilation.dependencyClosure`, the load order) alias, package, five channels, authority scope; `CompiledLibrary.Key` deleted; `EarlyCutoffTests` 5/5 and the focused set 126/126 (TRX b7519c96, PASS test-evidence) | closure order = catalog allocation order |
+| 3.2 | Executable-compile key binds the same closure vectors and scopes (from admitted imports) | done | f3af5292: `executableKey` = library derivation over the root + CodegenIdentity, vectors from `Projection.interfaceVector` of each admitted import, checked against the closure by package; `importedContents` and the `executable-import-identity` pass deleted (span now `executable-cache-key`) | |
+| 3.3 | Own package identity excludes dependency identities (`OwnIdentity`) | done | f3af5292 `Project.fs`: one field list, `Identity` unchanged byte for byte (parity goldens and locks unchanged: `NativeOutputParityTests` passed in TRX b7519c96) | R12 |
+| 3.4 | Vector channels cover the whole physical content except the signature envelope | done | `ProjectionBundle.vectorOf`: Implementation = former `physicalContentIdentity` hash, unchanged (parity goldens `t1-*.json` still pass); `ImportAdmissionTests.interface vectors bind dormant actual bytes without demanding them` (tooling byte: Implementation and Tooling move, other channels equal; image route equals admission route) | lazily memoized per `AdmittedBundle` and per retained artifact; nothing cancellable inside the lazies (R12) |
+| 3.I1 | CC1 purity: equal image bytes give equal outputs | done | every `EarlyCutoffTests` case compares all objects and the executable with a clean build (no memo, no store) of the same tree; `scale std` paired products equal between parent and candidate compilers (Assert-PairedProducts, 5 rounds) | dependency sources reach only failure text (SEM212), never retained |
+| 3.I2 | Executable bytes after a cutoff equal a clean build's (KILL if any consumer output differs) | done | `EarlyCutoffTests` (private, inserted, public, capsule, shifted): objects + executable byte-equal to clean; no KILL | |
+| 3.I3 | Store entries still re-admitted (OD4) | done | store route unchanged (`admitStored` reseal + admission); `LibraryArtifactCacheTests` 100% pass in TRX b7519c96 incl. damaged/substituted/foreign-key entries | |
+| 3.T1 | Test: base private edit → base recompiled, every other package hits, root object hits, executable equals a clean build | done | `EarlyCutoffTests.a private base edit recompiles only the base and the root object hits` (also an inserted private function before every declaration: still cutoff) | |
+| 3.T2 | Test: base public edit → dependents recompile | done | `EarlyCutoffTests.a public base edit recompiles every dependent and the root object` (3 misses, root miss) | |
+| 3.T3 | Test: generic capsule body edit → consumers recompile, including a transitive consumer (A1) | done | `EarlyCutoffTests.a generic capsule edit recompiles its direct and transitive consumers` (cut-top imports only cut-mid; 3 misses, root miss) | |
+| 3.T4 | Test: transitive grant-scope change misses | done | `EarlyCutoffTests.a transitive grant scope separates the dependent's library key` (cut-wrap's own scope empty under every root; granted roots share the key, an ungranted root's differs) | |
+| 3.T5 | Test: offset-shifting private edit → known miss until ID1 | done (known miss) | `EarlyCutoffTests.an offset-shifting private edit misses until stable closure names`: a private function inserted before a capsule holding a closure changes the base image (closure names carry offsets): 3 misses, root miss, outputs equal clean | without a closure in a capsule the same insertion cuts off (3.T1) |
+| 3.T6 | Existing memo/cache/parity tests updated where they pinned dependency-input misses | done | `LibraryCompilationMemoTests.library source edits miss by content…` (private base edit: 1 miss, 1 hit); `LibraryArtifactCacheTests.changed sources, manifests…` (mid-source, base-source, base-member, base-manifest: dependent and root object hit; dependency edge: miss); both pass in TRX b7519c96 | |
+| 3.A1 | `scale` `std` workload: Kernel private edit → bsum ≤ 4.0 s CLI | measured-short | `scale -Workloads std -Repeat 5 -SkipRust -BaselineCompiler <parent image ba403be9…> -Output .buk/perf/scale-t23-std` (interleaved, shared machine, indicative): parent 9.34 s (8.13–10.21) → task 5.72 s (5.23–6.11), −39%; cache split asserted: exactly Kernel misses, root object hits. Remaining cost: Kernel's own recompilation, `dependencies` group 3.61 s (Kernel's pipeline: MIR phases and verification, owned by PERF-VERIFY-001 and PERF-IDENTITY-001 body-level reuse), plus process start and JIT (0.91 s, 5,569 methods; removed by the host, HOST1) | cold unchanged (9.22 → 9.16 s) |
+| 3.A2 | Host row ≤ 3.0 s | integration-only(host) | | |
+| 3.A3 | mirWork unchanged (6,983,797) | done | `numeric-policy -Strict -Output .buk/perf/np-t23.json` at f3af5292: mirWork 6,983,797 (parent 6,983,797, coordinator gate) | |
+| 3.D | `compiler/incremental-compilation.md` key sections; ECUT1 row amends OC11 (R15); scale std assertion (R14) | done | f3af5292 | |
+
+## T2.4 Prepared Std (price first)
+
+| # | Obligation | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| 4.P | Price: one private store, bsum then Rift then Weave; Std store hits on the 2nd and 3rd builds | done | parent 9a180efa compiler, `scratchpad/price-t24.ps1` (private `BUK_CACHE_DIR`/`BUK_CACHE_KEY_DIR`, `bukc build --report`): bsum 9 Std packages miss and publish (1 of them published by the first attempt that stopped at PRJ032); Rift: library store 9 hits, 0 misses; Weave: 9 hits, 0 misses (executable miss each, as expected) | every shared Std package already hits across roots |
+| 4.K | KILL check: root-scoped fields read by Std compiles (proof by code path) | done (no KILL) | `compileDependentLibrary` reads `root.Profile`/`root.ToolchainIdentity`, but `Loader.loadCore` gives every snapshot of one load the same profile and toolchain (one construction site, no `with Profile` copy in src), so they equal the library's own; grant scopes are `package|rows` (`Ffi.rawFfiScope`/`trustedScope`/`canonicalStdScope`) with no root identity; limits and aggregate mode are request defaults on the CLI. The price (4.P) confirms: no Std miss across roots | |
+| 4.1 | Narrow the Std library key to the fields its compile reads | out-of-scope(condition not met: 4.P shows no Std miss across roots, so the spec's "if Std packages miss only because of root-scoped fields" is false; the key keeps its fields, PERF-PRODUCTS-001 T2.4) | 4.P, 4.K | |
+| 4.2 | `grants` also publishes every Std package (host target, `baseline`) into the user's store | open | | Q2 |
+| 4.3 | `scale` `prepared` scenario | open | | |
+| 4.T1 | Test: Rift after bsum hits every shared Std package | open | | |
+| 4.T2 | Test: a root with a different grant scope that Std compiles read misses | open | | |
+| 4.A1 | First bsum build with prepared Std ≤ 2.6 s CLI (gate 2.9 s); reported separately from an empty store | open | | |
+| 4.A2 | `grants` added duration (HS4 S3 step) | open | | |
+| 4.A3 | Host row ≤ 1.3 s | integration-only(host) | | |
+
+## Member evidence
+
+| # | Obligation | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| E1 | `LibraryCompilationMemoTests`, `LibraryArtifactCacheTests`, `NativeOutputParityTests`, `ImportAdmissionTests`, `ArgumentAuthorityTests`, Std/dogfood subsets | open | | |
+| E2 | harness-test (grants, scale) | open | | |
+| E3 | numeric policy | open | | |
+| E4 | `check` | open | | |
