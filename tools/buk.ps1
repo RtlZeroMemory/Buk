@@ -2304,9 +2304,16 @@ function Test-ScaleWorkloads {
         $built = @($results.samples | Where-Object { $_.program -ceq 'buk-1000' -and $_.scenario -cin @('cold', 'warm', 'missing-output', 'edit') })
         if ($built.Count -ne 4 -or @($built | Where-Object { $_.validity -cne 'valid' }).Count) { throw 'scale did not measure the generated 1k program in every scenario' }
         if (@($built | Where-Object { $_.scenario -cne 'edit' -and $_.exitCode -ne 42 }).Count) { throw 'the generated 1k program did not exit 42' }
+        # PERF-PRODUCTS-001 R56: one real -ViaHost run of the 1k program; the client's route
+        # record must name the compile host for every measured sample.
+        $hosted = Join-Path $root 'via-host'
+        & (Join-Path $PSScriptRoot 'compile-scale.ps1') -Bukc (Get-BukClientPath) -RepositoryRoot $script:RepositoryRoot -OutputDirectory $hosted -Workloads scale -Sizes 1000 -Repeat 1 -SkipRust -OrdinaryBuilds -ViaHost | Out-Host
+        $hostedResults = Get-Content -LiteralPath (Join-Path $hosted 'results.json') -Raw | ConvertFrom-Json -Depth 100
+        $served = @($hostedResults.samples | Where-Object { $_.program -ceq 'buk-1000' -and $_.round -ge 1 -and $_.scenario -cin @('cold', 'warm', 'missing-output', 'edit') })
+        if ($served.Count -ne 4 -or @($served | Where-Object { $_.validity -cne 'valid' -or -not "$($_.hostRoute)".StartsWith('host ', [StringComparison]::Ordinal) }).Count) { throw 'scale -ViaHost did not measure the generated 1k program through the compile host in every scenario' }
     }
     finally { Remove-GeneratedDirectory $root 'buk-harness-scale-run-*' }
-    Write-Host 'PASS scale workloads: generated 1k program builds and exits 42'
+    Write-Host 'PASS scale workloads: generated 1k program builds and exits 42, one-shot and through the compile host'
 }
 
 # The live affinity map is well formed, names only existing traits, narrows every

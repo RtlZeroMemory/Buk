@@ -1,5 +1,5 @@
 // What this file is:
-// PipeIdentity, the client's copy of the compile host's pipe name formula (decision HOST1, ruling R5).
+// PipeIdentity, the client's copy of the compile host's pipe name formula (decision HOST1, PERF-PRODUCTS-001 R5).
 // What it does:
 // Names the pipe `buk-<user>-<image identity>` for the compiler image directory that holds
 // bukc-host: the user is the Windows SID (the numeric uid on Linux); the image identity is the

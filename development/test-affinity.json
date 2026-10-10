@@ -18,6 +18,7 @@
     { "pattern": "^src/Buk\\.Backend\\.Llvm/", "filters": ["Slice=backend", "Slice=native", "Slice=optimization", "Slice=runtime", "Slice=concurrency", "Slice=stdlib", "Category=LLVM", "Slice=architecture", "Category=Native"] },
     { "pattern": "^src/Buk\\.Compiler/", "filters": ["Slice=native", "Slice=stdlib", "Slice=projection", "Slice=query", "Slice=optimization", "Slice=ffi", "Slice=architecture", "Slice=cli", "Category=NativeSpine", "Category=SourceFree"] },
     { "pattern": "^src/Buk\\.Client/", "filters": ["Slice=client"] },
+    { "pattern": "^src/Buk\\.Compiler/(CompileHost|CompileHostProtocol|BuildRequest|ChildProcess|Program)\\.fs$", "filters": ["Slice=client"] },
     { "pattern": "^tests/Buk\\.Tests/(TestHelpers\\.fs|Buk\\.Tests\\.fsproj|xunit\\.runner\\.json)$", "fullSuite": true, "reason": "shared test infrastructure" },
     { "pattern": "^tests/Buk\\.Tests/NativeSupport\\.fs$", "filters": ["Slice=native", "Slice=stdlib", "Slice=projection", "Slice=syntax"] },
     { "pattern": "^tests/Buk\\.Tests/ProjectionSupport\\.fs$", "filters": ["Slice=projection", "Slice=concurrency"] },

@@ -22,9 +22,13 @@
 # and for the bsum workload also bukc-host directly (`candidate-direct`,
 # informative, ruling R24). -ViaHost instead runs every row through the client
 # against a warmed compile host (plan §6 M3): the client starts the host on its
-# first request, round 0 is a discarded warm-up of every scenario, each sample
-# must advance the host's CPU time (no silent one-shot fallback), and the run
-# stops the host at the end; a host already serving this image refuses the run.
+# first request, round 0 is a discarded warm-up of every scenario, the client's
+# route record (BUK_CLIENT_ROUTE_FILE) must name the host for each sample (no
+# silent one-shot fallback; PERF-PRODUCTS-001 R56), and the run stops the host at
+# the end; a host already serving this image refuses the run. On the client and
+# host routes the started process is the client, so its CPU time and peak are not
+# the compiler's: those fields come from the compiler's report or are null with a
+# "client only" basis, and speedups compare only like bases (R55).
 # A compiler without a client beside it (a historical image) runs directly.
 # -BaselineCompiler alternates a preserved historical compiler and the verified
 # candidate, with independent caches. Compiler assembly/configuration hashes and
@@ -144,23 +148,39 @@ function Get-ServingHosts {
     })
 }
 
-# One child invocation of a -ViaHost row: the image's host must exist after it and
-# its CPU time must have advanced, so a sample the client ran one-shot (an
-# unreachable host) is never recorded as a host sample.
+# One child invocation of a -ViaHost row: the client's own route record
+# (BUK_CLIENT_ROUTE_FILE, PERF-PRODUCTS-001 R56) must name the compile host and
+# the image's host must exist after it, so a sample the client ran one-shot (an
+# unreachable host, a host failure) is never recorded as a host sample. Host CPU
+# time cannot show service: it advances in 15.625 ms ticks on Windows, and a warm
+# small build or a no-op needs less.
 function Invoke-HostedChild([string] $File, [string[]] $Arguments, [string] $Directory, [hashtable] $Environment, $Sample) {
     if (-not $ViaHost) { return Invoke-Child $File $Arguments $Directory $Environment }
-    $before = @(Get-ServingHosts)
-    if ($before.Count -gt 1) { throw 'more than one compile host serves the candidate image' }
-    $cpuBefore = if ($before.Count) { $before[0].TotalProcessorTime } else { [TimeSpan]::Zero }
-    $result = Invoke-Child $File $Arguments $Directory $Environment
-    $after = @(Get-ServingHosts)
-    if ($after.Count -ne 1) { throw "$($Sample.id): no compile host served the request (the client ran it one-shot)" }
-    if ($before.Count -and $after[0].Id -eq $before[0].Id) {
-        $after[0].Refresh()
-        if ($after[0].TotalProcessorTime -le $cpuBefore) { throw "$($Sample.id): the compile host did no work for the request (the client ran it one-shot)" }
+    $record = Join-Path ([IO.Path]::GetTempPath()) "buk-scale-route-$([guid]::NewGuid().ToString('N')).txt"
+    $routed = @{}
+    if ($Environment) { foreach ($entry in $Environment.GetEnumerator()) { $routed[$entry.Key] = $entry.Value } }
+    $routed['BUK_CLIENT_ROUTE_FILE'] = $record
+    try {
+        $result = Invoke-Child $File $Arguments $Directory $routed
+        $route = if (Test-Path -LiteralPath $record -PathType Leaf) { (Get-Content -LiteralPath $record -Raw).TrimEnd("`n") } else { $null }
     }
+    finally { Remove-Item -LiteralPath $record -Force -ErrorAction SilentlyContinue }
+    if ($null -eq $route -or -not $route.StartsWith('host ', [StringComparison]::Ordinal)) {
+        throw "$($Sample.id): the client did not use the compile host (route record: $(if ($null -eq $route) { 'none' } else { $route }))"
+    }
+    $after = @(Get-ServingHosts)
+    if ($after.Count -ne 1) { throw "$($Sample.id): no compile host served the request" }
+    $Sample.hostRoute = $route
     $Sample.hostProcessId = $after[0].Id
     return $result
+}
+
+# A measurement of the started process: the compiler's on the direct route, the
+# client's on the client and host routes (Windows TotalProcessorTime and the peak
+# working set exclude the bukc-host child or host), where it is null (R55).
+function Get-CompilerProcessMeasure($Value) {
+    if ($compilerRoute -ceq 'direct') { return $Value }
+    return $null
 }
 
 # The compiler environment of one measurement: a private cache and key.
@@ -230,12 +250,25 @@ function Get-BkiContent([byte[]] $Bytes) {
     finally { $reader.Dispose(); $stream.Dispose() }
 }
 
-function Assert-CacheSplit([string] $Id, [string] $Scenario, [int] $Expected, $Phases, [int] $ExpectedMisses = -1) {
+# On the host route a dependency can also be a memory hit (library-cache-hit),
+# which is published to a request store that lacks it (PERF-PRODUCTS-001 R53):
+# every dependency is a memory or store hit or a store miss, a cold (empty) store
+# receives every dependency, and otherwise only the misses are published.
+function Assert-CacheSplit([string] $Id, [string] $Scenario, [int] $Expected, $Phases, [int] $ExpectedMisses = -1, [string] $Route = 'client') {
     $calls = { param($name) if ($Phases.Contains($name)) { $Phases[$name].calls } else { 0 } }
     foreach ($name in @('library-store-rejected', 'library-store-disabled', 'library-store-publish-failed')) {
         if ((& $calls $name) -ne 0) { throw "$Id has invalid dependency cache disposition: $name" }
     }
     $hits = & $calls 'library-store-hit'; $misses = & $calls 'library-store-miss'; $published = & $calls 'library-store-publish'
+    if ($Route -ceq 'host') {
+        $hits += & $calls 'library-cache-hit'
+        $coldStore = $Scenario -ceq 'cold' -and $ExpectedMisses -lt 0
+        if ($ExpectedMisses -lt 0) { $ExpectedMisses = 0 }
+        if ($hits + $misses -ne $Expected -or ($coldStore -and $published -ne $Expected) -or (-not $coldStore -and ($misses -ne $ExpectedMisses -or $published -ne $misses))) {
+            throw "$Id host dependency cache count: $hits hits, $misses misses, $published publications for $Expected dependencies"
+        }
+        return
+    }
     if ($ExpectedMisses -lt 0) { $ExpectedMisses = if ($Scenario -ceq 'cold') { $Expected } else { 0 } }
     if ($hits -ne ($Expected - $ExpectedMisses) -or $misses -ne $ExpectedMisses -or $published -ne $ExpectedMisses) {
         throw "$Id dependency cache count: $hits hits, $misses misses, $published publications, expected $($Expected - $ExpectedMisses)/$ExpectedMisses/$ExpectedMisses"
@@ -822,12 +855,12 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     # The compile excludes the program run that `measure native` appends.
     $compile = $run.milliseconds - $runtime
     $cacheHits = if ($phases.Contains('library-store-hit')) { $phases['library-store-hit'].calls } else { 0 }
-    foreach ($field in ([ordered]@{ wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; hostProcessCpuMilliseconds = $run.processCpuMilliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds; processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes; runtimeWallMilliseconds = $runtime; phases = $phases; cacheHits = $cacheHits; rootMilliseconds = $root }).GetEnumerator()) { $Sample[$field.Key] = $field.Value }
+    foreach ($field in ([ordered]@{ wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; hostProcessCpuMilliseconds = Get-CompilerProcessMeasure $run.processCpuMilliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds; processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes; runtimeWallMilliseconds = $runtime; phases = $phases; cacheHits = $cacheHits; rootMilliseconds = $root }).GetEnumerator()) { $Sample[$field.Key] = $field.Value }
     # A private Kernel edit leaves Kernel's image unchanged, so with early cutoff (decision
     # ECUT1) exactly Kernel misses and the root object hits; a historical baseline compiler
     # predates ECUT1 and recompiles Kernel and every dependent.
     $misses = if ($Scenario -ceq 'public-dependent' -or ($Scenario -ceq 'std-private-edit' -and $compilerLabel -cne 'candidate')) { $Program.publicAffected.Count } elseif ($Scenario -ceq 'std-private-edit') { 1 } else { -1 }
-    Assert-CacheSplit $id $Scenario (@(Get-DependencyClosure (Join-Path $Program.directory 'buk.toml')).Count) $phases $misses
+    Assert-CacheSplit $id $Scenario (@(Get-DependencyClosure (Join-Path $Program.directory 'buk.toml')).Count) $phases $misses $compilerRoute
     foreach ($counter in $compiler.counters) {
         if ($counter.value -gt 0 -and $counter.name -match '^(library|executable)-store-(publish-failed|rejected|disabled)') { throw "$id invalid cache outcome: $($counter.name)" }
     }
@@ -835,7 +868,13 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
         $exeHits = if ($phases.Contains('executable-store-hit')) { $phases['executable-store-hit'].calls } else { 0 }
         $exeMisses = if ($phases.Contains('executable-store-miss')) { $phases['executable-store-miss'].calls } else { 0 }
         $unchanged = $Scenario -cin @('warm', 'unchanged', 'missing-output', 'std-private-edit')
-        if (($unchanged -and ($exeHits -ne 1 -or $exeMisses -ne 0)) -or (-not $unchanged -and ($exeHits -ne 0 -or $exeMisses -ne 1))) { throw "$id has invalid executable cache counts: $exeHits hits, $exeMisses misses" }
+        # A compile host also hits its memory, and an earlier round's identical build
+        # (a repeated cold or edit scenario) is such a hit (R53).
+        if ($compilerRoute -ceq 'host') {
+            $exeHits += if ($phases.Contains('executable-cache-hit')) { $phases['executable-cache-hit'].calls } else { 0 }
+            if ($exeHits + $exeMisses -ne 1 -or ($unchanged -and $exeHits -ne 1)) { throw "$id has invalid host executable cache counts: $exeHits hits, $exeMisses misses" }
+        }
+        elseif (($unchanged -and ($exeHits -ne 1 -or $exeMisses -ne 0)) -or (-not $unchanged -and ($exeHits -ne 0 -or $exeMisses -ne 1))) { throw "$id has invalid executable cache counts: $exeHits hits, $exeMisses misses" }
     }
     if ($Scenario -ceq 'dependency-warm') {
         foreach ($name in @('compile-consumer', 'sf-bind', 'sf-hir-lower', 'sf-mir-lower', 'llvm-emit')) {
@@ -887,7 +926,7 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
     $evidenceDirectory = Join-Path $runDirectory 'measurements'
     $null = New-Item -ItemType Directory -Force -Path $evidenceDirectory
     $state = if ($Program.PSObject.Properties['real']) { $Program.state } elseif ($Scenario -ceq 'edit') { 'edit' } else { 'base' }
-    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; profile = $compilerProfile; scenario = $Scenario; round = $Round; profiled = [bool]($Trace -and $Scenario -cne 'inspection'); cpuBasis = if ($Scenario -ceq 'inspection') { 'whole child process' } else { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds also retained' }; validity = 'running'; failure = $null; invocation = $null; fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; authorityHashesBefore = $null; authorityHashesAfter = $null; outputHashes = [ordered]@{}; bkiContents = [ordered]@{}; checks = @(); phaseSplitExact = $false }
+    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; profile = $compilerProfile; scenario = $Scenario; round = $Round; profiled = [bool]($Trace -and $Scenario -cne 'inspection'); cpuBasis = if ($Scenario -ceq 'inspection') { if ($compilerRoute -ceq 'direct') { 'whole child process' } else { 'client only: the compiler CPU and peak are not observed (null)' } } elseif ($compilerRoute -ceq 'direct') { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds also retained' } else { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds null (client only)' }; validity = 'running'; failure = $null; invocation = $null; fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; authorityHashesBefore = $null; authorityHashesAfter = $null; outputHashes = [ordered]@{}; bkiContents = [ordered]@{}; checks = @(); phaseSplitExact = $false }
     try {
         $sample.fixtureHashesBefore = Get-ProgramInputHashes $Program
         Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesBefore $id
@@ -897,9 +936,9 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
             $run = Invoke-HostedChild $Bukc @('facts', 'check', (Join-Path $Program.directory 'buk.toml')) $Program.directory (Get-BukEnvironment $Cache) $sample
             $sample.invocation = $run
             $sample.wallMilliseconds = $run.milliseconds
-            $sample.processCpuMilliseconds = $run.processCpuMilliseconds
-            $sample.hostProcessCpuMilliseconds = $run.processCpuMilliseconds
-            $sample.peakWorkingSetBytes = $run.peakWorkingSetBytes
+            $sample.processCpuMilliseconds = Get-CompilerProcessMeasure $run.processCpuMilliseconds
+            $sample.hostProcessCpuMilliseconds = Get-CompilerProcessMeasure $run.processCpuMilliseconds
+            $sample.peakWorkingSetBytes = Get-CompilerProcessMeasure $run.peakWorkingSetBytes
             $sample.gcAllocatedBytes = $null
             $sample.rootMilliseconds = $null
             $sample.groups = [ordered]@{}
@@ -1069,8 +1108,9 @@ function Measure-Pathology($Fixture, [int] $Round) {
         $build = Invoke-Child $Bukc $arguments $Fixture.directory (Get-BukEnvironment $cache) @() $PathologyTimeoutSeconds
         $sample.arguments = $arguments
         $sample.wallMilliseconds = $build.milliseconds
-        $sample.processCpuMilliseconds = $build.processCpuMilliseconds
-        $sample.peakWorkingSetBytes = $build.peakWorkingSetBytes
+        $sample.processCpuMilliseconds = Get-CompilerProcessMeasure $build.processCpuMilliseconds
+        $sample.peakWorkingSetBytes = Get-CompilerProcessMeasure $build.peakWorkingSetBytes
+        $sample.cpuBasis = if ($compilerRoute -ceq 'direct') { 'whole child process' } else { 'client only: the compiler CPU and peak are not observed (null)' }
         $sample.compileExitCode = $build.exitCode
         $sample.timedOut = $build.timedOut
         $sample.stderr = if ($build.stderr.Length -gt 4000) { $build.stderr.Substring(0, 4000) } else { $build.stderr }
@@ -1105,6 +1145,13 @@ function Measure-Pathology($Fixture, [int] $Round) {
 }
 
 # ---- Run ----
+
+# A speedup only between two observed values of the same basis (a null value is a
+# client-only measurement, never comparable with a compiler's).
+function Get-Ratio($Baseline, $Candidate) {
+    if ($null -eq $Baseline -or $null -eq $Candidate -or $Candidate -le 0) { return $null }
+    return $Baseline / $Candidate
+}
 
 function Get-Median([double[]] $Values) {
     $sorted = @($Values | Sort-Object)
@@ -1188,6 +1235,14 @@ function Invoke-SelfTest {
         if (-not $refused) { throw 'wrong publication count accepted' }
     }
     Assert-CacheSplit 'self-test' 'public-dependent' 3 ([ordered]@{ 'library-store-hit' = @{ calls = 1 }; 'library-store-miss' = @{ calls = 2 }; 'library-store-publish' = @{ calls = 2 } }) 2
+    # Host route: memory hits count, a cold store receives every dependency (R53).
+    Assert-CacheSplit 'self-test' 'cold' 2 ([ordered]@{ 'library-cache-hit' = @{ calls = 2 }; 'library-store-publish' = @{ calls = 2 } }) -1 'host'
+    Assert-CacheSplit 'self-test' 'warm' 2 ([ordered]@{ 'library-cache-hit' = @{ calls = 2 } }) -1 'host'
+    foreach ($phases in @([ordered]@{ 'library-cache-hit' = @{ calls = 2 } }, [ordered]@{ 'library-cache-hit' = @{ calls = 1 }; 'library-store-publish' = @{ calls = 1 } })) {
+        $refused = $false
+        try { Assert-CacheSplit 'self-test' $(if ($phases.Contains('library-store-publish')) { 'warm' } else { 'cold' }) 2 $phases -1 'host' } catch { $refused = $true }
+        if (-not $refused) { throw 'a wrong host dependency split was accepted' }
+    }
     Assert-InputHashes ([ordered]@{ 'src/main.buk' = 'frozen' }) ([ordered]@{ 'src/main.buk' = 'frozen' }) 'self-test'
     $refused = $false
     try { Assert-InputHashes ([ordered]@{ 'src/main.buk' = 'frozen' }) ([ordered]@{ 'src/main.buk' = 'drifted' }) 'self-test' } catch { $refused = $true }
@@ -1197,7 +1252,7 @@ function Invoke-SelfTest {
     $scratch = Join-Path $runDirectory 'scratch'
     $null = New-Item -ItemType Directory -Path $scratch
     $samples = [Collections.Generic.List[object]]::new(); $setups = [Collections.Generic.List[object]]::new(); $sessionSamples = [Collections.Generic.List[object]]::new(); $pathologySamples = [Collections.Generic.List[object]]::new()
-    $round = 1; $completedRounds = 0; $toolchain = @{}; $compilerLabel = 'candidate'; $compilerProfile = 'baseline'
+    $round = 1; $completedRounds = 0; $toolchain = @{}; $compilerLabel = 'candidate'; $compilerProfile = 'baseline'; $compilerRoute = 'client'
     try {
         function Get-ProgramInputHashes($Program) { throw 'self-test source admission failure' }
         $refused = $false
@@ -1381,27 +1436,28 @@ function Test-ScaleRoutes {
         }
         finally { $env:DOTNET_gcServer = $priorGc }
 
-        # A host sample must find the image's host afterwards with advanced CPU time.
-        $script:hostCpu = 0
+        # A host sample needs the client's route record to name the host (R56) and a
+        # live host afterwards; CPU time is not evidence.
         $script:hostAlive = $false
-        function Get-ServingHosts {
-            if (-not $script:hostAlive) { return @() }
-            $cpu = [TimeSpan]::FromMilliseconds($script:hostCpu)
-            return @([pscustomobject]@{ Id = 7; TotalProcessorTime = $cpu } | Add-Member -MemberType ScriptMethod -Name Refresh -Value { $this.TotalProcessorTime = [TimeSpan]::FromMilliseconds($script:hostCpu) } -PassThru)
-        }
-        function Invoke-Child { param($File, $Arguments, $Directory, $Environment) if ($script:serve) { $script:hostAlive = $true; $script:hostCpu += 5 }; return [pscustomobject]@{ exitCode = 0 } }
+        $script:route = $null
+        function Get-ServingHosts { if (-not $script:hostAlive) { return @() } return @([pscustomobject]@{ Id = 7 }) }
+        function Invoke-Child { param($File, $Arguments, $Directory, $Environment) if ($null -ne $script:route) { Set-Content -LiteralPath $Environment['BUK_CLIENT_ROUTE_FILE'] -Value $script:route -NoNewline }; return [pscustomobject]@{ exitCode = 0 } }
         $sample = [ordered]@{ id = 'route-sample' }
-        $script:serve = $false
-        $refused = $false
-        try { $null = Invoke-HostedChild $client @('build') '.' @{} $sample } catch { $refused = $_.Exception.Message -like '*no compile host served*' }
-        if (-not $refused) { throw 'a one-shot fallback was accepted as a host sample' }
-        $script:serve = $true
+        foreach ($case in @(@{ route = 'one-shot no-host'; alive = $false; message = '*did not use the compile host*' }, @{ route = 'one-shot host-ended'; alive = $true; message = '*did not use the compile host*' }, @{ route = $null; alive = $true; message = '*route record: none*' }, @{ route = 'host buk-test'; alive = $false; message = '*no compile host served*' })) {
+            $script:route = $case.route; $script:hostAlive = $case.alive
+            $refused = $false
+            try { $null = Invoke-HostedChild $client @('build') '.' @{} $sample } catch { $refused = $_.Exception.Message -like $case.message }
+            if (-not $refused) { throw "a sample with route record '$($case.route)' was accepted as a host sample" }
+        }
+        $script:route = 'host buk-test'; $script:hostAlive = $true
         $null = Invoke-HostedChild $client @('build') '.' @{} $sample
-        if ($sample.hostProcessId -ne 7) { throw 'the serving host was not recorded' }
-        $script:serve = $false
-        $refused = $false
-        try { $null = Invoke-HostedChild $client @('build') '.' @{} $sample } catch { $refused = $_.Exception.Message -like '*did no work*' }
-        if (-not $refused) { throw 'a sample the host did not serve was accepted' }
+        if ($sample.hostProcessId -ne 7 -or $sample.hostRoute -cne 'host buk-test') { throw 'the serving host was not recorded' }
+        # Client-route CPU and peak are null and never form a speedup (R55).
+        $compilerRoute = 'client'
+        if ($null -ne (Get-CompilerProcessMeasure 12.5)) { throw 'a client-only CPU time was recorded as the compiler''s' }
+        $compilerRoute = 'direct'
+        if ((Get-CompilerProcessMeasure 12.5) -ne 12.5) { throw 'a direct compiler''s CPU time was dropped' }
+        if ($null -ne (Get-Ratio 10 $null) -or (Get-Ratio 10 4) -ne 2.5) { throw 'speedups compare unlike bases' }
 
         # One-shot client calls carry BUK_HOST=0 (ruling R50): the guard refuses a call
         # that would start a host and the setup probe passes it explicitly.
@@ -1445,7 +1501,7 @@ if ($ViaHost) {
     if (-not $candidateHost) { throw '-ViaHost needs the image client (bukc with bukc-host beside it)' }
     if (-not $OrdinaryBuilds) { throw '-ViaHost measures ordinary builds; add -OrdinaryBuilds' }
     if ($Trace -or $SessionEdits -or $BaselineCompiler) { throw '-ViaHost excludes -Trace, -SessionEdits and -BaselineCompiler' }
-    if ((Get-ServingHosts).Count) { throw 'a compile host already serves this image; stop it before a -ViaHost run' }
+    if (@(Get-ServingHosts).Count) { throw 'a compile host already serves this image; stop it before a -ViaHost run' }
 }
 $hasRust = 'scale' -cin $Workloads -and -not $SkipRust
 $runDirectory = [IO.Path]::GetFullPath($OutputDirectory)
@@ -1650,8 +1706,8 @@ try {
         if ($Trace) { continue }
         [ordered]@{ program = $candidate.program; scenario = $candidate.scenario; round = $candidate.round
             wallSpeedup = $baseline.wallMilliseconds / $candidate.wallMilliseconds
-            cpuSpeedup = $baseline.processCpuMilliseconds / $candidate.processCpuMilliseconds
-            hostCpuSpeedup = $baseline.hostProcessCpuMilliseconds / $candidate.hostProcessCpuMilliseconds
+            cpuSpeedup = Get-Ratio $baseline.processCpuMilliseconds $candidate.processCpuMilliseconds
+            hostCpuSpeedup = Get-Ratio $baseline.hostProcessCpuMilliseconds $candidate.hostProcessCpuMilliseconds
             allocationReduction = if ($null -ne $candidate.gcAllocatedBytes -and $candidate.gcAllocatedBytes -gt 0) { $baseline.gcAllocatedBytes / $candidate.gcAllocatedBytes } else { $null } }
     })
     $cells = foreach ($program in $programs) {
@@ -1664,9 +1720,9 @@ try {
                 medianMilliseconds = Get-Median @($group | ForEach-Object { $_.wallMilliseconds })
                 minMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Minimum).Minimum
                 maxMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Maximum).Maximum
-                medianProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.processCpuMilliseconds })
-                medianHostProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.hostProcessCpuMilliseconds })
-                medianPeakWorkingSetBytes = Get-Median @($group | ForEach-Object { $_.peakWorkingSetBytes })
+                medianProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.processCpuMilliseconds } | Where-Object { $null -ne $_ })
+                medianHostProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.hostProcessCpuMilliseconds } | Where-Object { $null -ne $_ })
+                medianPeakWorkingSetBytes = Get-Median @($group | ForEach-Object { $_.peakWorkingSetBytes } | Where-Object { $null -ne $_ })
                 profiled = [bool]$group[0].profiled; cpuBasis = $group[0].cpuBasis
             }
             if ($program.language -ceq 'buk' -and $scenario -cne 'inspection') {
@@ -1744,7 +1800,7 @@ try {
         cells = @($cells)
         samples = @($samples)
         warmupSamples = @($warmupSamples)
-        routePolicy = 'ruling R10: candidate rows run the image client bukc (one-shot with BUK_HOST=0, or with -ViaHost against a warmed compile host whose CPU time each sample must advance; round 0 is a discarded warm-up); candidate-direct runs bukc-host directly for bsum (informative, ruling R24). GC differs by route (ruling R47): the client gives its one-shot child and its host server GC unless DOTNET_gcServer is set, while a direct bukc-host keeps its workstation runtimeconfig; each compiler records its effective mode in gc'
+        routePolicy = 'ruling R10: candidate rows run the image client bukc (one-shot with BUK_HOST=0, or with -ViaHost against a warmed compile host that the client route record names for each sample, PERF-PRODUCTS-001 R56; round 0 is a discarded warm-up); candidate-direct runs bukc-host directly for bsum (informative, ruling R24). GC differs by route (ruling R47): the client gives its one-shot child and its host server GC unless DOTNET_gcServer is set, while a direct bukc-host keeps its workstation runtimeconfig; each compiler records its effective mode in gc'
         setups = @($setups)
         sessionPolicy = 'supplemental candidate-only retained edits; independent caches; fixed fresh-before-reused order; current snapshot/work equality and object-byte parity; no runtime execution or historical workflow ratio'
         sessionSamples = @($sessionSamples)

@@ -3,9 +3,9 @@ namespace Buk.Tests
 // What this file is:
 // Tests of `bukc`, the NativeAOT compile client (PERF-PRODUCTS-001 T2.7(c), HOST1).
 // What it does:
-// Pins the pipe identity formula on the fixtures of ruling R31, the route rule (BUK_HOST, IL
+// Pins the pipe identity formula on the fixtures of PERF-PRODUCTS-001 R31, the route rule (BUK_HOST, IL
 // images, `host`, drive-relative arguments), the 2 s connect window, the wire protocol against a
-// fake host speaking ruling R30's framing (buffered output, exit code, request contents, a
+// fake host speaking PERF-PRODUCTS-001 R30's framing (buffered output, exit code, request contents, a
 // broken connection) and, through the published client, exit-code, output and environment
 // passthrough and BUK_HOST=0 parity with running bukc-host directly.
 // Why and how:
@@ -74,14 +74,14 @@ module internal ClientFixture =
         Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
         File.WriteAllBytes(path, Encoding.UTF8.GetBytes text)
 
-    /// Ruling R31's ReadyToRun fixture, or a unique one when `fixture` differs.
+    /// PERF-PRODUCTS-001 R31's ReadyToRun fixture, or a unique one when `fixture` differs.
     let readyToRunImage (fixture: string) =
         let directory = Helpers.testArtifactRoot "client-r2r"
         write directory "ready-to-run.json" ("{\"schemaVersion\":1,\"fixture\":\"" + fixture + "\"}")
         write directory "bukc-host.exe" "H"
         directory
 
-    /// Ruling R31's IL fixture.
+    /// PERF-PRODUCTS-001 R31's IL fixture.
     let ilImage () =
         let directory = Helpers.testArtifactRoot "client-il"
 
@@ -131,7 +131,7 @@ module internal ClientFixture =
             use writer = new Utf8JsonWriter(buffer)
             writer.WriteStartObject()
             writer.WriteString("stream", stream)
-            // Ruling R46: base64 of the UTF-16LE code units, exact for unpaired surrogates.
+            // PERF-PRODUCTS-001 R46: base64 of the UTF-16LE code units, exact for unpaired surrogates.
             let units = Array.zeroCreate<byte> (text.Length * 2)
 
             for index in 0 .. text.Length - 1 do
@@ -190,7 +190,8 @@ module internal ClientFixture =
             output,
             startHost,
             TimeSpan.FromSeconds 2.0,
-            oneShot
+            oneShot,
+            ignore
         )
 
     let runtime (image: string) (setting: string option) (output: TextWriter) (oneShot: string[] -> int) =
@@ -337,7 +338,7 @@ type WindowsHostLaunchFactAttribute() as this =
 [<Trait("Slice", "client"); Trait("Category", "CompilerClient")>]
 type CompilerClientTests() =
 
-    // Ruling R31: both sides pin the names they compute for the same fixtures.
+    // PERF-PRODUCTS-001 R31: both sides pin the names they compute for the same fixtures.
     [<Fact>]
     member _.``pipe identity of the ReadyToRun fixture``() =
         let image = readyToRunImage "r2r"
@@ -377,29 +378,82 @@ type CompilerClientTests() =
 
         let r2r = readyToRunImage "route"
         let il = ilImage ()
-        let viaHost image = Some(PipeIdentity.pipeName image)
+        let viaHost image = Ok(PipeIdentity.pipeName image)
+        let oneShot (reason: string) : Result<string, string> = Error reason
         let build = [| "build"; "buk.toml" |]
-        Assert.Equal<string option>(viaHost r2r, route None r2r build)
-        Assert.Equal<string option>(viaHost r2r, route (Some "") r2r build)
-        Assert.Equal<string option>(viaHost r2r, route (Some "1") r2r build)
-        Assert.Equal<string option>(None, route (Some "0") r2r build)
-        // An IL development build uses the host only when asked (ruling R5).
-        Assert.Equal<string option>(None, route None il build)
-        Assert.Equal<string option>(None, route (Some "yes") il build)
-        Assert.Equal<string option>(viaHost il, route (Some "1") il build)
-        // `host` itself, and drive-relative paths a host cannot resolve (ruling R27), run one-shot.
-        Assert.Equal<string option>(None, route None r2r [| "host" |])
-        // Global options may precede the command word (ruling R50).
-        Assert.Equal<string option>(None, route None r2r [| "--diagnostics"; "json"; "host" |])
-        Assert.Equal<string option>(None, route None r2r [| "build"; "host" |])
-        Assert.Equal<string option>(viaHost r2r, route None r2r [| "--diagnostics"; "json"; "build"; "hosts" |])
+        Assert.Equal(viaHost r2r, route None r2r build)
+        Assert.Equal(viaHost r2r, route (Some "") r2r build)
+        Assert.Equal(viaHost r2r, route (Some "1") r2r build)
+        Assert.Equal(oneShot "BUK_HOST=0", route (Some "0") r2r build)
+        // An IL development build uses the host only when asked (PERF-PRODUCTS-001 R5).
+        Assert.Equal(oneShot "il-image", route None il build)
+        Assert.Equal(oneShot "il-image", route (Some "yes") il build)
+        Assert.Equal(viaHost il, route (Some "1") il build)
+        // `host` itself, and drive-relative paths a host cannot resolve (R27), run one-shot.
+        Assert.Equal(oneShot "host-command", route None r2r [| "host" |])
+        // Global options may precede the command word (R50).
+        Assert.Equal(oneShot "host-command", route None r2r [| "--diagnostics"; "json"; "host" |])
+        Assert.Equal(oneShot "host-command", route None r2r [| "build"; "host" |])
+        Assert.Equal(viaHost r2r, route None r2r [| "--diagnostics"; "json"; "build"; "hosts" |])
 
         for argument in [ "C:buk.toml"; "c:"; "Z:src\\buk.toml" ] do
             Assert.True(ClientRoute.isDriveRelative argument, argument)
-            Assert.Equal<string option>(None, route None r2r [| "build"; argument |])
+            Assert.Equal(oneShot "drive-relative", route None r2r [| "build"; argument |])
 
         for argument in [ "C:\\buk.toml"; "c:/buk.toml"; "buk.toml"; "1:x"; ":"; "" ] do
             Assert.False(ClientRoute.isDriveRelative argument, argument)
+
+    // PERF-PRODUCTS-001 R55: names equal under the platform comparer (`Path` and `PATH` on
+    // Windows) run one-shot, where the compiler keeps the first by the OS rule.
+    [<Fact>]
+    member _.``environment names that repeat under the platform comparer run one-shot``() =
+        let image = readyToRunImage "repeated"
+        let block = Hashtable()
+        block["Path"] <- "C:\\one"
+        block["BUK_NAME"] <- "x"
+        let build = [| "build"; "buk.toml" |]
+        Assert.Equal(Ok(PipeIdentity.pipeName image), ClientRoute.route None image build image block)
+        block["PATH"] <- "C:\\two"
+        Assert.Equal(OperatingSystem.IsWindows(), ClientRoute.hasRepeatedNames block)
+
+        if OperatingSystem.IsWindows() then
+            Assert.Equal(Error "repeated-environment-name", ClientRoute.route None image build image block)
+
+    // PERF-PRODUCTS-001 R56: the route record names the route an invocation took.
+    [<Fact>]
+    member _.``the route record names the host or the one-shot reason``() =
+        let image = readyToRunImage "record"
+        let recorded = ResizeArray<string>()
+
+        let runtime setting =
+            ClientRoute.ClientRuntime(
+                image,
+                setting,
+                Hashtable(),
+                image,
+                TextWriter.Null,
+                TextWriter.Null,
+                (fun () -> None),
+                TimeSpan.FromMilliseconds 100.0,
+                (fun _ -> 7),
+                recorded.Add
+            )
+
+        Assert.Equal(7, ClientRoute.run (runtime (Some "0")) [| "build" |])
+        Assert.Equal(7, ClientRoute.run (runtime None) [| "host" |])
+        // An R2R image whose host cannot be started or reached.
+        Assert.Equal(7, ClientRoute.run (runtime None) [| "build" |])
+
+        Assert.Equal<string list>(
+            [ "one-shot BUK_HOST=0"; "one-shot host-command"; "one-shot no-host" ],
+            List.ofSeq recorded
+        )
+
+        let file = Path.Combine(image, "route.txt")
+        ClientRoute.writeRouteRecord file "host buk-x"
+        Assert.Equal("host buk-x\n", File.ReadAllText file)
+        // A record that cannot be written never changes the invocation.
+        ClientRoute.writeRouteRecord (Path.Combine(image, "missing", "route.txt")) "one-shot x"
 
     [<Fact>]
     member _.``text with an unpaired surrogate runs one-shot``() =
@@ -412,18 +466,22 @@ type CompilerClientTests() =
         let clean = Hashtable()
         clean["BUK_NAME"] <- "pair " + high + low + " ok"
         let build = [| "build"; "buk.toml" |]
-        Assert.Equal<string option>(pipe, ClientRoute.route None image build image clean)
+
+        let route argv cwd environment =
+            ClientRoute.route None image argv cwd environment |> Result.toOption
+
+        Assert.Equal<string option>(pipe, route build image clean)
 
         for text in [ "a" + high; low + "b"; low + high; high + high ] do
             Assert.True(ClientRoute.hasUnpairedSurrogate text)
-            Assert.Equal<string option>(None, ClientRoute.route None image [| "build"; text |] image clean)
-            Assert.Equal<string option>(None, ClientRoute.route None image build (image + text) clean)
+            Assert.Equal<string option>(None, route [| "build"; text |] image clean)
+            Assert.Equal<string option>(None, route build (image + text) clean)
             let inValue = Hashtable(clean)
             inValue["BUK_VALUE"] <- text
-            Assert.Equal<string option>(None, ClientRoute.route None image build image inValue)
+            Assert.Equal<string option>(None, route build image inValue)
             let inName = Hashtable(clean)
             inName["BUK_" + text] <- "x"
-            Assert.Equal<string option>(None, ClientRoute.route None image build image inName)
+            Assert.Equal<string option>(None, route build image inName)
 
         for text in [ ""; "plain"; high + low; "é €" ] do
             Assert.False(ClientRoute.hasUnpairedSurrogate text)
@@ -474,7 +532,7 @@ type CompilerClientTests() =
         let image = readyToRunImage (Guid.NewGuid().ToString "N")
         let pipe = PipeIdentity.pipeName image
         let large = String('x', 1048576) + "tail"
-        // Unpaired surrogates (ruling R46) survive the base64 transport exactly.
+        // Unpaired surrogates (PERF-PRODUCTS-001 R46) survive the base64 transport exactly.
         let text =
             "é € 😀 \u0000 \r\n lone "
             + string (char 0xD800)
@@ -513,7 +571,7 @@ type CompilerClientTests() =
               [ outputFrame "stdout" "partial\n"
                 Encoding.UTF8.GetBytes "{\"stream\":\"other\",\"data\":\"x\"}" ]
               [ Encoding.UTF8.GetBytes "not json" ]
-              // Output data that is not base64 of whole UTF-16 code units (ruling R46).
+              // Output data that is not base64 of whole UTF-16 code units (PERF-PRODUCTS-001 R46).
               [ Encoding.UTF8.GetBytes "{\"stream\":\"stdout\",\"data\":\"plain text\"}" ]
               [ Encoding.UTF8.GetBytes "{\"stream\":\"stdout\",\"data\":\"QQ==\"}" ] ] do
             let image = readyToRunImage (Guid.NewGuid().ToString "N")
@@ -562,7 +620,7 @@ type CompilerClientTests() =
 
         Assert.Equal("forwarded", request.RootElement.GetProperty("env").GetProperty("BUK_CLIENT_ONLY").GetString())
 
-    // Ruling R47: the client fixes one effective environment (its own plus DOTNET_gcServer=1
+    // PERF-PRODUCTS-001 R47: the client fixes one effective environment (its own plus DOTNET_gcServer=1
     // unless the user set it) and both routes see it: the request `env` the host receives equals
     // the environment of the one-shot child. The shell copied as bukc-host prints its environment;
     // the shell's own defaults are preset so it adds nothing on Windows (on Linux its PWD, SHLVL
@@ -633,7 +691,7 @@ type CompilerClientTests() =
             Assert.Equal(Some(defaultArg preset "1"), Map.tryFind "DOTNET_gcServer" child)
             Assert.Equal(Some "probe value", Map.tryFind "BUK_PROBE" child)
 
-    // HS6 for the NativeAOT client (ruling R50): the published bukc embeds neither the checkout
+    // HS6 for the NativeAOT client (PERF-PRODUCTS-001 R50): the published bukc embeds neither the checkout
     // root nor its publish stage; on Windows its CodeView record names only bukc.pdb
     // (/PDBALTPATH, with /Brepro for content-derived stamps).
     [<Fact>]

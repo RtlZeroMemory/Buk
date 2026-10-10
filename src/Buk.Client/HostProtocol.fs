@@ -1,10 +1,10 @@
 // What this file is:
-// HostProtocol, the client side of the compile host's wire format (plan §10.3 T2.7(c), ruling R30).
+// HostProtocol, the client side of the compile host's wire format (plan §10.3 T2.7(c), PERF-PRODUCTS-001 R30).
 // What it does:
 // Writes the one request frame {argv, cwd, env} and reads the host's frames: output text
 // {stream, data} in write order, then exactly one {exit}. A frame is a 4-byte little-endian
 // length N (1..16,777,216) followed by N bytes of a UTF-8 JSON object without BOM. `data` is
-// base64 of the UTF-16LE code units the command wrote (ruling R46), at most 1,048,576 of them.
+// base64 of the UTF-16LE code units the command wrote (PERF-PRODUCTS-001 R46), at most 1,048,576 of them.
 // Why and how:
 // The framing has one owner on each side; the server's copy lives in the compiler. JSON goes
 // through Utf8JsonWriter/JsonDocument because reflection serialization is unavailable under

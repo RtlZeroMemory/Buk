@@ -2,7 +2,7 @@
 // HostLaunch, the start of a detached compile host (`bukc-host host`) by the client (HOST1, SGC1).
 // What it does:
 // Starts the image's bukc-host with the argument `host` and the image directory as working
-// directory, in the client's environment (which carries the server GC setting, ruling R47),
+// directory, in the client's environment (which carries the server GC setting, PERF-PRODUCTS-001 R47),
 // and returns a handle the client polls while it waits for the pipe.
 // Why and how:
 // The host outlives the client for up to its idle timeout, so it must hold nothing of the
