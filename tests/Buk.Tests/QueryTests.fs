@@ -502,7 +502,8 @@ type QueryTests() =
                 { Policy = Production
                   Case = ""
                   FileName = string
-                  Directory = None },
+                  Directory = None
+                  Findings = ShadowFindingCount() },
                 (fun _ _ -> CompilerInvariantFailure "unused"),
                 (fun () -> Ok hir)
             )

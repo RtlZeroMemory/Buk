@@ -145,12 +145,23 @@ module internal MirAdmission =
     // CodegenReady verifier, or P6 re-derivation.
     // Paranoid runs it and rejects; Shadow runs it, records its rejection and continues with the
     // unverified body (PERF-VERIFY-001 T3.1). Its work is charged to `verify` (verify-work).
-    let private skippedCheck policy check (verify: unit -> Result<UncheckedMir, MirRejection>) unverified =
+    // Under Shadow a verifier exception is a finding too (recorded, or failing under assert), so
+    // Production's outcome survives it; cancellation and work capacity are request outcomes and
+    // propagate.
+    let skippedCheck policy (check: string) (verify: unit -> Result<'body, MirRejection>) (unverified: 'body) =
         match policy with
         | Production -> Ok(unverified, [])
         | Paranoid -> verify () |> Result.map (fun verified -> verified, [])
         | Shadow _ ->
-            match verify () with
+            let outcome =
+                try
+                    verify ()
+                with
+                | :? System.OperationCanceledException -> reraise ()
+                | error when QueryWork.isCapacityExceeded error -> reraise ()
+                | error -> Error(InvariantViolation $"verifier exception in {check}: {error.Message}")
+
+            match outcome with
             | Ok verified -> Ok(verified, [])
             | Error rejection -> Ok(unverified, [ check, rejection ])
 

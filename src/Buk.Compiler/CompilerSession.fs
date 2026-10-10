@@ -183,7 +183,15 @@ type internal CompilerSession
     // The request's verification policy for this package (decision VC1); an invalid setting
     // refuses every MIR demand of the session.
     let verification =
-        VerificationShadow.ofRequest request (System.IO.Path.GetDirectoryName snapshot.ManifestPath) snapshot.Sources
+        BuildRequest.verification request
+        |> Result.bind (fun policy ->
+            VerificationShadow.create
+                policy
+                (ShadowFindingCount())
+                request
+                (System.IO.Path.GetDirectoryName snapshot.ManifestPath)
+                snapshot.Sources)
+        |> Result.mapError InfrastructureFailure
 
     let compilation =
         lazy
@@ -419,6 +427,11 @@ type internal CompilerSession
                     + CodegenPolicy.identity unit.Policy
                 ))
 
+    /// Whether LLVM verifies this session's modules after every pass: its policy is Paranoid.
+    member _.VerifiesEachLlvmPass() =
+        verification
+        |> Result.map (fun verification -> VerificationPolicy.verifiesEachLlvmPass verification.Policy)
+
     member this.CodegenUnit() =
         this.VerifiedCodegenUnit() |> Result.map Abi.value
 
@@ -427,10 +440,10 @@ type internal CompilerSession
             "ObjectFile:Main"
             (fun () ->
                 this.VerifiedCodegenUnit()
-                |> Result.bind (
-                    Backend.emitVerifiedObject (BuildRequest.verifiesEachLlvmPass request)
-                    >> Result.mapError InfrastructureFailure
-                ))
+                |> Result.bind (fun unit ->
+                    this.VerifiesEachLlvmPass()
+                    |> Result.bind (fun each ->
+                        Backend.emitVerifiedObject each unit |> Result.mapError InfrastructureFailure)))
             (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
 
     member this.PublicProjection() =

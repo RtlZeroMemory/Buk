@@ -674,10 +674,23 @@ keep their complete immutable meaning guards and contain no classification cache
   the consumer's derivation (MIR062: an invalid imported fact); under Paranoid
   and Shadow every Verified summary is also re-derived (MIR062 when it
   differs). At SemanticGeneric admission the order is: authority, refinement
-  (the SEM rules below), the structural verifier, the contract-state checks,
-  then re-derivation, since inference presumes a well-formed body; an accepted
-  body passes all of them, so the order only decides which invariant a forged
-  body reports first.
+  (the SEM rules below; a source contract error dominates verifier invariants
+  by design), the structural verifier, the contract-state checks, then
+  re-derivation, since inference presumes a well-formed body. Inside the
+  structural verifier the order is: the header checks (MIR015 deferred-snapshot
+  shape, MIR007 phase, MIR008 module name), SemanticGeneric materialization of
+  the reachable applications, then the shape pre-pass (MIR021, PERF-VERIFY-001
+  T3.11, `MirValueVerification.verifyShapes`) over every effective function,
+  before program metadata is checked and before every flow, borrow,
+  relation-inference and provenance producer of verification. Program-metadata
+  facts (transfer placement, closure captures, type and call facts) are
+  computed before it and zip no payload with its case's fields. So a forged
+  malformed sum reports MIR021 unless an earlier check (authority, refinement,
+  a header check) rejects it first; refinement walks such a body without
+  zipping payloads and ends in a structured outcome (a test pins it). An
+  accepted body passes all of them, so the order only decides which invariant
+  a forged body reports first. Moving the shape pre-pass ahead of refinement is
+  a PERF-IDENTITY-001 item (ruling R56).
   `refinementViolations` reports SEM201 at the first access outside a stated
   ceiling (`AccessOutsideStatedSummary`, located at its MIR point), SEM356
   when a conformance member's summary exceeds its interface method's stated
@@ -746,7 +759,18 @@ and without reuse facts or certificates, the Specialized, Primitive and
 CodegenReady verifiers, P6 re-derivation and per-pass LLVM verification. Shadow
 runs Production's route plus those MIR checks and records their rejections
 (`buk.ps1 test -VerifyShadow`); `shadow-assert`, which the S3 `tests` step uses
-(decision CORPUS1), fails the request on one. The checks Production skips charge
+(decision CORPUS1), fails the request on one. A verifier exception inside a
+skipped check is a finding under Shadow (recorded, or failing under assert);
+cancellation and work capacity propagate. A Shadow compilation that wrote
+records is neither memoized nor stored, so a later Shadow request writes them
+again. Shadow covers the compilation driver's transitions; three entry points
+run no Shadow re-derivation and record nothing: `MirAdmission.verifiedContracts`
+(interface-only projection) and `MirAdmission.checkedContracts` (the session's
+public view for explanation and API comparison) re-derive under Paranoid only,
+and `MirAdmission.suspensionConflictsWithWork` (`bukc explain execution`)
+reports suspension conflicts and drops the instantiation's recorded
+rejections. S3's shadow-assert therefore guards compiled programs, not those
+inspection routes. The checks Production skips charge
 their own counter `verify-work` (capped at `MaxMirWork`), so mir-work and
 capacity outcomes are identical across policies. The async planner's
 suspension conflicts at Specialized are transform output and are reported in

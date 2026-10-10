@@ -54,6 +54,18 @@ module internal MirAdmission =
 
     val instantiate: MirBody<SemanticGenericState> -> Result<MirBody<InstantiatedState>, MirRejection>
 
+    /// One check Production skips, `check` naming it, over the body `verify` would return: Production
+    /// keeps `unverified` unchecked; Paranoid returns `verify`'s outcome; Shadow keeps `unverified` and
+    /// records a rejection (a verifier exception other than cancellation or work capacity is recorded as
+    /// an invariant rejection). Every later-phase transition and P6 re-derivation go through it; the
+    /// mechanism tests call it directly with synthetic checks.
+    val skippedCheck:
+        VerificationPolicy ->
+        string ->
+        (unit -> Result<'body, MirRejection>) ->
+        'body ->
+            Result<'body * (string * MirRejection) list, MirRejection>
+
     val specializeWithWork:
         VerificationPolicy ->
         (unit -> unit) ->

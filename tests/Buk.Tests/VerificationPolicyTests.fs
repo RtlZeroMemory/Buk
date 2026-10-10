@@ -2,16 +2,19 @@
 // Verification policy tests (PERF-VERIFY-001 T3.1 and T3.5; decisions VC1, VC1-R, CORPUS1).
 // `VerificationPolicyTests` is one xUnit class.
 // What it does:
-// Checks the BUK_VERIFY setting (four policies, anything else refused), the record rendering of a
-// Shadow rejection, and builds one program in process under Production, Shadow record and Shadow
-// assert: Shadow reports Production's outcome, every record it writes names a check after
-// SemanticGeneric, the build root and a diagnostic Paranoid also reports, and Shadow assert fails
-// exactly when records exist.
+// Checks the BUK_VERIFY setting (four policies, anything else refused, one request error on every
+// route), the record rendering of a Shadow rejection, and builds one program in process under
+// Production, Shadow record and Shadow assert: Shadow reports Production's outcome, every record it
+// writes names a check after SemanticGeneric, the build root and a diagnostic Paranoid also
+// reports, and Shadow assert fails. Policy-independent mechanism tests drive the skipped check
+// (Production skips, Paranoid rejects, Shadow records a rejection or a verifier crash) and the
+// driver transition (records reported, a later transform failure recorded, assert failing) with
+// synthetic steps, so they fail whenever records are dropped.
 // Why and how:
 // Shadow is the evidence route of VC1 and the S3 guard of CORPUS1, so it must never change an
-// outcome and must name what it found as the program would report it. The program is a defer
-// case whose rejection was later-only at the sprint's base; the assertions hold whether or not a
-// fact producer has moved its rejection to SemanticGeneric.
+// outcome and must name what it found as the program would report it. The end-to-end program is
+// a defer case whose rejection is later-only on this member's base (the integration retargets it
+// once PLANS moves that rejection to SemanticGeneric).
 namespace Buk.Tests
 
 open System
@@ -118,12 +121,49 @@ type VerificationPolicyTests() =
             | other -> failwithf "expected a refused request for %A, got %A" settings other
 
     [<Fact>]
+    member _.``an invalid BUK_VERIFY is one request error on every route``() =
+        let request = VerificationFixture.request [ "BUK_VERIFY", Some "bogus" ]
+
+        let expected =
+            match BuildRequest.verification request with
+            | Error problem -> problem
+            | Ok policy -> failwithf "BUK_VERIFY=bogus selected %A" policy
+
+        let infrastructure route =
+            function
+            | Error(InfrastructureFailure problem) -> Assert.Equal(expected, problem)
+            | other -> failwithf "expected the request error on the %s route, got %A" route other
+
+        // A native build (session and dependency-library routes).
+        let root =
+            Helpers.tempSourcePackage "module Main; export func Main(): i32 { return 42; }"
+
+        VerificationFixture.build request root |> infrastructure "build"
+
+        // Every route that creates compilation work: the policy is parsed there, once.
+        CompilationHost.compilationWork request QueryLimits.defaults
+        |> Result.map ignore
+        |> infrastructure "work"
+
+        // The source-free route carries the same text through its own failure type and reports
+        // it as the session route does.
+        match
+            CompilationHost.compilationWork request QueryLimits.defaults
+            |> Result.mapError CompilationHost.consumerRequestFailure
+        with
+        | Error(ConsumerRequest problem as failure) ->
+            Assert.Equal(expected, problem)
+            Error(CompilationHost.sourceFreeFailure failure) |> infrastructure "source-free"
+        | other -> failwithf "expected a source-free request error, got %A" other
+
+    [<Fact>]
     member _.``a shadow rejection renders one record per diagnostic with its location``() =
         let verification =
             { Policy = Shadow ShadowRecord
               Case = "root"
               FileName = fun fileId -> $"member-{SourceFileId.value fileId}.buk"
-              Directory = None }
+              Directory = None
+              Findings = ShadowFindingCount() }
 
         let diagnostic offset =
             { Id = "SEM202"
@@ -214,6 +254,10 @@ type VerificationPolicyTests() =
         Assert.Equal<string list>(production, VerificationFixture.outcome shadow)
 
         let records = VerificationFixture.records directory
+        // The case is later-only on this member's base (PLANS moves its rejection to
+        // SemanticGeneric; the integration retargets this end-to-end test). The mechanism itself
+        // is pinned policy-independently by the skipped-check and driver-transition tests.
+        Assert.NotEmpty(records)
 
         for record in records do
             Assert.Contains(
@@ -236,11 +280,10 @@ type VerificationPolicyTests() =
                       "BUK_VERIFY_SHADOW_DIR", Some assertDirectory ])
                 root
         with
-        | Error(CompilerInvariantFailure problem) when not records.IsEmpty ->
+        | Error(CompilerInvariantFailure problem) ->
             Assert.StartsWith("shadow-assert: ", problem)
             // The request fails at the first phase that records; what it recorded was recorded.
             Assert.NotEmpty(VerificationFixture.records assertDirectory)
-        | other when records.IsEmpty -> Assert.Equal<string list>(production, VerificationFixture.outcome other)
         | other -> failwithf "expected a shadow-assert failure for %d records, got %A" records.Length other
 
     [<Fact>]
@@ -300,7 +343,9 @@ type VerificationPolicyTests() =
         Assert.Equal(capacity Production, capacity Paranoid)
         Assert.Equal("mir-work", (capacity Production).Limit)
 
-        // The skipped checks are bounded by their own counter, capped like mir-work.
+        // The skipped checks are bounded by their own counter, capped like mir-work. The bounded
+        // program is a valid one (the forged-input entries charge no work): its Paranoid route is
+        // stopped one unit short of its verify-work, with the capacity named `verify-work`.
         match run Paranoid unlimited (int paranoidVerify - 1) with
         | Error(QueryError.Capacity capacity), mir, _ ->
             Assert.Equal("verify-work", capacity.Limit)
@@ -473,3 +518,282 @@ type VerificationPolicyTests() =
                 Buk.Mir.Pipeline.instantiateWithWork policy ignore ignore generic |> Helpers.get
 
             rejected (fun forge -> Buk.Mir.Pipeline.tryAdmitInstantiatedUnchecked forge instantiated)
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Hostile")>]
+    member _.``a forged sum payload arity under a checked conformance contract is a structured rejection``() =
+        // T3.11 placement (ruling R56): the P6 refinement check runs before the shape pre-pass by
+        // design (a source contract error dominates verifier invariants), so it walks a forged body
+        // first; it must still end in a structured rejection, never an exception.
+        let bound =
+            Helpers.bind
+                "module Main; view struct TestView { Value: i32; } union Choice { Some(i32), None } interface Lending { func Borrow(source: Self): TestView; } struct Cell { Value: i32; } conform Cell to Lending { func Borrow(source: Cell): TestView { let choice = Choice.Some(source.Value); if choice is .Some(value) { return TestView { Value: value }; } return TestView { Value: 0 }; } } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let mutable forged = 0
+
+        let duplicate (value: Buk.Mir.MirValue) =
+            match value.Kind with
+            | Buk.Mir.MirSumCase(typeId, caseId, [ payload ]) ->
+                forged <- forged + 1
+
+                { value with
+                    Kind = Buk.Mir.MirSumCase(typeId, caseId, [ payload; payload ]) }
+            | _ -> value
+
+        let forgeFunction (function': Buk.Mir.MirFunction) =
+            { function' with
+                Blocks =
+                    function'.Blocks
+                    |> List.map (fun block ->
+                        { block with
+                            Instructions =
+                                block.Instructions
+                                |> List.map (function
+                                    | Buk.Mir.MirInitializeLocal(local, value) ->
+                                        Buk.Mir.MirInitializeLocal(local, duplicate value)
+                                    | Buk.Mir.MirStoreLocal(local, value) ->
+                                        Buk.Mir.MirStoreLocal(local, duplicate value)
+                                    | instruction -> instruction) }) }
+
+        let forge (body: Buk.Mir.UncheckedMir) =
+            { body with
+                Functions = body.Functions |> List.map forgeFunction }
+
+        let generic = Buk.Mir.Pipeline.lower builtins hir
+        Assert.Equal(Ok(), Buk.Mir.Pipeline.tryAdmitSemanticGenericUnchecked id generic)
+
+        match Buk.Mir.Pipeline.tryAdmitSemanticGenericUnchecked forge generic with
+        | Error problem ->
+            Assert.True(forged > 0, "the probe forged no sum construction")
+            Assert.StartsWith("MIR021", problem)
+        | Ok() -> failwith "a forged sum payload arity was admitted"
+
+    [<Fact>]
+    member _.``a skipped check is skipped by Production, rejects under Paranoid and is recorded under Shadow``() =
+        let rejection = Buk.Mir.InvariantViolation "MIR062 synthetic rejection"
+        let runs = ref 0
+
+        let rejecting () =
+            runs.Value <- runs.Value + 1
+            Error rejection
+
+        let accepting () =
+            runs.Value <- runs.Value + 1
+            Ok 2
+
+        let throwing () : Result<int, Buk.Mir.MirRejection> =
+            runs.Value <- runs.Value + 1
+            invalidOp "synthetic verifier crash"
+
+        let skipped policy verify =
+            Buk.Mir.MirAdmission.skippedCheck policy "Primitive" verify 1
+
+        let recorded expected =
+            function
+            | Ok(1, [ "Primitive", Buk.Mir.InvariantViolation problem ]) -> Assert.Equal(expected, problem)
+            | other -> failwithf "expected the unverified body and one record, got %A" other
+
+        // Production never runs the check.
+        for verify in [ rejecting; accepting; throwing ] do
+            match skipped Production verify with
+            | Ok(1, []) -> ()
+            | other -> failwithf "Production ran a skipped check: %A" other
+
+        Assert.Equal(0, runs.Value)
+
+        // Paranoid reports the check's outcome; a verifier crash stays a crash.
+        match skipped Paranoid rejecting with
+        | Error(Buk.Mir.InvariantViolation problem) -> Assert.Equal("MIR062 synthetic rejection", problem)
+        | other -> failwithf "Paranoid did not reject: %A" other
+
+        match skipped Paranoid accepting with
+        | Ok(2, []) -> ()
+        | other -> failwithf "Paranoid did not accept: %A" other
+
+        Assert.Throws<InvalidOperationException>(fun () -> skipped Paranoid throwing |> ignore)
+        |> ignore
+
+        // Shadow continues with the unverified body and records the rejection, or the crash.
+        for mode in [ ShadowRecord; ShadowAssert ] do
+            skipped (Shadow mode) rejecting |> recorded "MIR062 synthetic rejection"
+
+            match skipped (Shadow mode) accepting with
+            | Ok(2, []) -> ()
+            | other -> failwithf "Shadow changed an accepted check: %A" other
+
+            skipped (Shadow mode) throwing
+            |> recorded "verifier exception in Primitive: synthetic verifier crash"
+
+        Assert.Equal(9, runs.Value)
+
+        // Cancellation and work capacity are request outcomes: they propagate under Shadow.
+        Assert.Throws<OperationCanceledException>(fun () ->
+            skipped (Shadow ShadowRecord) (fun () -> raise (OperationCanceledException()))
+            |> ignore)
+        |> ignore
+
+        let queries = QueryExecutor()
+
+        let escaped = ref "not run"
+
+        // Work is charged inside a query evaluation, as compilation charges it.
+        let evaluated =
+            queries.Evaluate(
+                QueryKey.create "skipped-check-capacity",
+                Threading.CancellationToken.None,
+                (fun () ->
+                    try
+                        skipped (Shadow ShadowRecord) (fun () ->
+                            queries.CheckWork(Threading.CancellationToken.None, "verify-work", 0)
+                            Ok 2)
+                        |> ignore
+
+                        escaped.Value <- "swallowed"
+                    with error when QueryWork.isCapacityExceeded error ->
+                        escaped.Value <- "propagated"
+                        reraise ()
+
+                    Ok()),
+                fun () -> ContentHash.ofString "unused"
+            )
+
+        Assert.Equal("propagated", escaped.Value)
+
+        match evaluated with
+        | Error(QueryError.Capacity capacity) -> Assert.Equal("verify-work", capacity.Limit)
+        | other -> failwithf "expected verify-work capacity, got %A" other
+
+    [<Fact>]
+    member _.``a driver transition reports recorded rejections, records a later transform failure and fails under assert``
+        ()
+        =
+        let directory =
+            Path.Combine(Path.GetTempPath(), "buk-shadow-transition-" + Guid.NewGuid().ToString("N"))
+
+        let verification policy directory =
+            { Policy = policy
+              Case = "root"
+              FileName = fun fileId -> $"member-{SourceFileId.value fileId}.buk"
+              Directory = directory
+              Findings = ShadowFindingCount() }
+
+        let render rejection =
+            CompilerInvariantFailure(Buk.Mir.MirRejection.message rejection)
+
+        let recorded = Buk.Mir.InvariantViolation "MIR062 recorded by a skipped check"
+
+        let fields (record: JsonElement) =
+            record.GetProperty("phase").GetString(),
+            record.GetProperty("rule").GetString(),
+            record.GetProperty("id").GetString()
+
+        let crash () : Result<string, Buk.Mir.MirRejection> = invalidOp "MIR099 crash"
+        let none (_: string) : (string * Buk.Mir.MirRejection) list = []
+
+        try
+            let record = verification (Shadow ShadowRecord) (Some directory)
+
+            // Before any record, a failing transform is only the failure itself.
+            Assert.Throws<InvalidOperationException>(fun () ->
+                VerificationShadow.transition record (ref false) render "Specialized" crash none
+                |> ignore)
+            |> ignore
+
+            Assert.Empty(VerificationFixture.records directory)
+
+            // A body with a recorded rejection: Production's outcome, one record.
+            let shadowed = ref false
+
+            match
+                VerificationShadow.transition record shadowed render "Specialized" (fun () -> Ok "body") (fun _ ->
+                    [ "Specialized", recorded ])
+            with
+            | Ok "body" -> ()
+            | other -> failwithf "expected Production's body, got %A" other
+
+            Assert.True(shadowed.Value)
+
+            Assert.Equal<(string * string * string) list>(
+                [ "Specialized", "invariant", "MIR062" ],
+                VerificationFixture.records directory |> List.map fields
+            )
+
+            // After it, a transform that throws, or returns a non-user rejection, is its own case
+            // (T3.1 KILL), and the failure still propagates; cancellation is not a transform failure.
+            Assert.Throws<InvalidOperationException>(fun () ->
+                VerificationShadow.transition record shadowed render "Primitive" crash none
+                |> ignore)
+            |> ignore
+
+            match
+                VerificationShadow.transition
+                    record
+                    shadowed
+                    render
+                    "CodegenReady"
+                    (fun () -> Error(Buk.Mir.InvariantViolation "MIR030 transform rejected"))
+                    none
+            with
+            | Error(CompilerInvariantFailure problem) -> Assert.StartsWith("MIR030", problem)
+            | other -> failwithf "expected the transform's failure, got %A" other
+
+            Assert.Throws<OperationCanceledException>(fun () ->
+                VerificationShadow.transition
+                    record
+                    shadowed
+                    render
+                    "CodegenReady"
+                    (fun () -> raise (OperationCanceledException()))
+                    none
+                |> ignore)
+            |> ignore
+
+            Assert.Equal<(string * string * string) list>(
+                [ "Specialized", "invariant", "MIR062"
+                  "Primitive", "transform-failure", "MIR099"
+                  "CodegenReady", "transform-failure", "MIR030" ],
+                VerificationFixture.records directory |> List.map fields
+            )
+
+            // Shadow assert: the recorded rejection fails the request, with its record.
+            match
+                VerificationShadow.transition
+                    (verification (Shadow ShadowAssert) None)
+                    (ref false)
+                    render
+                    "Specialized"
+                    (fun () -> Ok "body")
+                    (fun _ -> [ "Specialized", recorded ])
+            with
+            | Error(CompilerInvariantFailure problem) ->
+                Assert.StartsWith("shadow-assert: ", problem)
+                Assert.Contains("\"phase\":\"Specialized\"", problem)
+                Assert.Contains("\"id\":\"MIR062\"", problem)
+            | other -> failwithf "expected a shadow-assert failure, got %A" other
+
+            // A verifier crash inside a skipped check under Shadow assert reaches the driver as a
+            // finding and fails the request, instead of an ICE that loses Production's outcome.
+            match
+                VerificationShadow.transition
+                    (verification (Shadow ShadowAssert) None)
+                    (ref false)
+                    render
+                    "CodegenReady"
+                    (fun () ->
+                        Buk.Mir.MirAdmission.skippedCheck
+                            (Shadow ShadowAssert)
+                            "CodegenReady"
+                            (fun () -> invalidOp "synthetic verifier crash")
+                            "unverified")
+                    snd
+            with
+            | Error(CompilerInvariantFailure problem) ->
+                Assert.StartsWith("shadow-assert: ", problem)
+                Assert.Contains("\"phase\":\"CodegenReady\"", problem)
+                Assert.Contains("\"rule\":\"invariant\"", problem)
+            | other -> failwithf "expected a shadow-assert failure, got %A" other
+        finally
+            if Directory.Exists directory then
+                Directory.Delete(directory, true)

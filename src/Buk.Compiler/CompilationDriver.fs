@@ -13,7 +13,6 @@
 // by VerificationShadow (a ShadowAssert finding is an outer failure, never cached).
 namespace Buk.Compiler
 
-open System
 open System.Threading
 open Buk.Base
 open Buk.Mir
@@ -73,43 +72,11 @@ type internal CompilationDriver
         demand "MirGeneric" "mir-lower" (fun () -> hir () |> Result.map lower) Pipeline.fingerprint
 
     // Whether a Shadow transition of this chain recorded a rejection (PERF-VERIFY-001 T3.1).
-    let mutable shadowed = false
+    let shadowed = ref false
 
-    // Runs one transition: a transform failure after a recorded rejection is recorded as its
-    // own case (T3.1 KILL); the rejections a Shadow transition recorded are reported.
-    let transition phase generic step (rejections: 'Body -> (string * MirRejection) list) =
-        let transformFailure (problem: string) =
-            if shadowed then
-                VerificationShadow.report
-                    verification
-                    [ VerificationShadow.transformFailure verification phase problem ]
-                |> ignore
-
-        let result =
-            try
-                step ()
-            with
-            | :? OperationCanceledException -> reraise ()
-            | error ->
-                transformFailure error.Message
-                reraise ()
-
-        match result with
-        | Error rejection ->
-            let rendered = failure generic rejection
-
-            match rendered with
-            | UserDiagnostics _ -> ()
-            | _ -> transformFailure (MirRejection.message rejection)
-
-            Error rendered
-        | Ok(body: 'Body) ->
-            rejections body
-            |> List.collect (fun (check, rejection) ->
-                shadowed <- true
-                VerificationShadow.records verification check rejection (failure generic rejection))
-            |> VerificationShadow.report verification
-            |> Result.map (fun () -> body)
+    // Runs one transition under the request's policy (VerificationShadow.transition).
+    let transition phase generic step rejections =
+        VerificationShadow.transition verification shadowed (failure generic) phase step rejections
 
     let observeReuse stage counts value =
         let queries =

@@ -143,13 +143,6 @@ module internal LibraryCompilationMemo =
           canonical |> Option.map Ffi.canonicalStdScope ]
         |> List.map (Option.defaultValue "none")
 
-    // The request's verification policy as a key field: products of different policies never
-    // share an entry (ruling R6); an invalid setting keys apart and is refused by its driver.
-    let private verificationName (work: CompilationWork) =
-        match BuildRequest.verification work.Request with
-        | Ok policy -> VerificationPolicy.name policy
-        | Error _ -> "invalid"
-
     /// Content-addresses one dependency library compilation from every input it reads.
     ///
     /// snapshot.OwnIdentity covers the manifest and entry-source bytes, dependency aliases,
@@ -196,7 +189,8 @@ module internal LibraryCompilationMemo =
         field "limits" (StructuralFingerprint.ofValue work.Queries.Limits |> ContentHash.value)
         field "aggregate-work" (string work.BoundAggregateWork)
 
-        field "verification" (verificationName work)
+        // Products of different verification policies never share an entry (ruling R6).
+        field "verification" (VerificationPolicy.name work.Verification)
 
         for closureMember in closure do
             let vector = closureMember.Vector
@@ -337,6 +331,8 @@ module internal LibraryCompilationMemo =
         =
         // Preparation retains its diagnostic priority over product-query capacity.
         // The one capture includes preparation and ordinary compilation on a miss.
+        let findings = work.ShadowFindings.Value
+
         let capture () =
             work.Queries.CaptureWork(fun () ->
                 prepare ()
@@ -352,12 +348,15 @@ module internal LibraryCompilationMemo =
         product
         |> Result.map (fun product ->
             let artifact = retain product charges shares
+            // A Shadow compilation that wrote records is neither stored nor memoized, so a later
+            // Shadow request compiles again and writes its records (PERF-VERIFY-001 F4).
+            let retainable = work.ShadowFindings.Value = findings
 
             match store with
-            | Some store -> publish work role key store artifact
+            | Some store when retainable -> publish work role key store artifact
             | _ -> ()
 
-            artifact)
+            artifact, retainable)
 
     // Produces an artifact on an in-memory miss: a stored entry that admitStored re-admits under
     // this process's trust is served with its recorded trace replayed; anything else compiles.
@@ -420,6 +419,7 @@ module internal LibraryCompilationMemo =
                                 entry.Work
                                 []
                             |> serve work runQuery
+                            |> Result.map (fun artifact -> artifact, true)
                     )
 
     // An in-memory hit serves a request whose enabled store may lack the entry (a host request
@@ -439,7 +439,8 @@ module internal LibraryCompilationMemo =
     /// whose entries admitStored must re-admit (returning the admitted bundle bytes or a
     /// rejection reason), and otherwise runs compile. Only a successful product is retained
     /// and published, so a failure, cancellation or capacity outcome belongs to its own
-    /// request and the next caller compiles again. A hit replays the producer's request-work
+    /// request and the next caller compiles again; so does a Shadow compilation that wrote
+    /// records. A hit replays the producer's request-work
     /// trace before it is served, and is published to the request's enabled store when that
     /// store lacks it. Spans library-cache-hit/miss/wait/disabled record the in-memory
     /// disposition.
@@ -459,8 +460,9 @@ module internal LibraryCompilationMemo =
                 (telemetry role "cache-disabled"),
                 fun () -> produce memo work role owner key admitStored runQuery prepare compile
             )
+            |> Result.map fst
         else
-            SingleFlightLru.obtain
+            SingleFlightLru.obtainWhere
                 memo.Products
                 work.Cancellation
                 (fun wait -> work.Queries.Measure((telemetry role "cache-wait"), wait))

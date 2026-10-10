@@ -575,10 +575,13 @@ module internal PackageCompilation =
                     work.Queries.Measure(
                         "leaf-mir",
                         fun () ->
-                            VerificationShadow.ofRequest
+                            VerificationShadow.create
+                                work.Verification
+                                work.ShadowFindings
                                 work.Request
                                 (IO.Path.GetDirectoryName snapshot.ManifestPath)
                                 snapshot.Sources
+                            |> Result.mapError InfrastructureFailure
                             |> Result.bind (fun verification ->
                                 let driver =
                                     CompilationDriver(
@@ -637,7 +640,7 @@ module internal PackageCompilation =
                                     "llvm-emit",
                                     fun () ->
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
-                                            (BuildRequest.verifiesEachLlvmPass work.Request)
+                                            (VerificationPolicy.verifiesEachLlvmPass work.Verification)
                                             symbols
                                             (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
                                             []
@@ -1246,50 +1249,54 @@ module internal PackageCompilation =
         (queries: QueryExecutor)
         (snapshot: WorkspaceSnapshot)
         =
-        let work = compilationWork request limits
+        compilationWork request limits
+        |> Result.bind (fun work ->
 
-        let staging =
-            Path.Combine(BuildRequest.temporaryDirectory request, "buk-imports-" + Guid.NewGuid().ToString("N"))
+            let staging =
+                Path.Combine(BuildRequest.temporaryDirectory request, "buk-imports-" + Guid.NewGuid().ToString("N"))
 
-        Directory.CreateDirectory staging |> ignore
+            Directory.CreateDirectory staging |> ignore
 
-        try
-            let _, loadDependencyClosure, compileDependency, authorities =
-                queries.Measure("import-library-environment", fun () -> libraryCompiler libraries work snapshot staging)
-
-            queries.Measure(
-                "import-dependencies",
-                fun () ->
-                    snapshot.Dependencies
-                    |> List.fold
-                        (fun state (_, dependency) ->
-                            state
-                            |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
-                        (Ok())
-            )
-            |> Result.bind (fun () ->
-                queries.Measure("import-load-closure", fun () -> loadDependencyClosure snapshot.Dependencies))
-            |> Result.bind (fun dependencies ->
-                authorities
-                |> Result.bind (fun authorities ->
-                    queries.Measure(
-                        "import-selection",
-                        fun () -> sourceFreeImports work authorities snapshot dependencies
-                    )
-                    |> Result.bind (fun imports ->
-                        prepareConsumerImports
-                            (LibraryCompilationMemo.importReuse libraries)
-                            request.Cancellation
-                            queries
-                            snapshot.Target
-                            imports
-                        |> Result.map (fun prepared -> authorities, prepared)
-                        |> Result.mapError sourceFreeFailure)))
-        finally
             try
-                Directory.Delete(staging, true)
-            with _ ->
-                ()
+                let _, loadDependencyClosure, compileDependency, authorities =
+                    queries.Measure(
+                        "import-library-environment",
+                        fun () -> libraryCompiler libraries work snapshot staging
+                    )
+
+                queries.Measure(
+                    "import-dependencies",
+                    fun () ->
+                        snapshot.Dependencies
+                        |> List.fold
+                            (fun state (_, dependency) ->
+                                state
+                                |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
+                            (Ok())
+                )
+                |> Result.bind (fun () ->
+                    queries.Measure("import-load-closure", fun () -> loadDependencyClosure snapshot.Dependencies))
+                |> Result.bind (fun dependencies ->
+                    authorities
+                    |> Result.bind (fun authorities ->
+                        queries.Measure(
+                            "import-selection",
+                            fun () -> sourceFreeImports work authorities snapshot dependencies
+                        )
+                        |> Result.bind (fun imports ->
+                            prepareConsumerImports
+                                (LibraryCompilationMemo.importReuse libraries)
+                                request.Cancellation
+                                queries
+                                snapshot.Target
+                                imports
+                            |> Result.map (fun prepared -> authorities, prepared)
+                            |> Result.mapError sourceFreeFailure)))
+            finally
+                try
+                    Directory.Delete(staging, true)
+                with _ ->
+                    ())
 
     /// Constructs the sole session route over an already loaded immutable workspace.
     /// Import preparation stays lazy, including for packages without dependencies, so

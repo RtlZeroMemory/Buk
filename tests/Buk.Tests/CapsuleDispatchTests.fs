@@ -1052,8 +1052,7 @@ type CapsuleDispatchTests() =
         )
 
         let compile imports =
-            let work =
-                CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+            let work = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
             let linker = CompilationHost.findLinker (BuildRequest.ofProcess ()) |> Option.get
 

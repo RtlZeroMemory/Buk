@@ -3,7 +3,8 @@
 // What it does:
 // Retains successful values by content key in a bounded LRU. Concurrent requests for one key
 // serialize on that key's gate, so the first computes while later ones wait (cancellably) and
-// then hit; only a successful value is published.
+// then hit; only a successful value is published, and only when its producer marks it retainable
+// (a library compilation that wrote shadow records is not).
 // Why and how:
 // LibraryCompilationMemo shares several roles (package products, per-bundle import facts and
 // per-admission selection indexes) under one retention policy. Each role is its own table of this one mechanism, so a failure,
@@ -100,15 +101,16 @@ module internal SingleFlightLru =
 
     /// Returns hit applied to the retained value for key, or miss's value computed once.
     ///
-    /// wait wraps the cancellable gate wait (a measurement span). Only an Ok from miss is
-    /// published; an Error, a thrown exception or a cancelled wait retains nothing.
-    let obtain
+    /// wait wraps the cancellable gate wait (a measurement span). Only an Ok from miss that miss
+    /// marks retainable is published; an Error, a thrown exception, a cancelled wait or a value
+    /// miss withholds retains nothing, and the next caller computes again.
+    let obtainWhere
         (table: Table<'T>)
         (cancellation: CancellationToken)
         (wait: (unit -> unit) -> unit)
         key
         (hit: 'T -> Result<'T, 'E>)
-        (miss: unit -> Result<'T, 'E>)
+        (miss: unit -> Result<'T * bool, 'E>)
         =
         let slot = enter table key
 
@@ -120,13 +122,19 @@ module internal SingleFlightLru =
                 | Some value -> hit value
                 | None ->
                     miss ()
-                    |> Result.map (fun value ->
-                        publish table slot value
+                    |> Result.map (fun (value, retainable) ->
+                        if retainable then
+                            publish table slot value
+
                         value)
             finally
                 slot.Gate.Release() |> ignore
         finally
             leave table slot
+
+    /// obtainWhere for a miss whose every Ok value is retainable.
+    let obtain table cancellation wait key hit (miss: unit -> Result<'T, 'E>) =
+        obtainWhere table cancellation wait key hit (fun () -> miss () |> Result.map (fun value -> value, true))
 
     /// Number of retained values, for bounded-retention checks.
     let count (table: Table<'T>) =

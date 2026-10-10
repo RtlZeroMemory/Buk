@@ -2049,7 +2049,7 @@ module internal MirSummaryScheduler =
                                     (Some(block.Id, index))))))
 
         // SEM201 at the first access of a body outside its stated ceiling (a capsule's
-        // published contract is checked as an imported fact, in verifyVerifiedWithWork).
+        // published contract is checked as an imported fact, in verifyContractStatesWithWork).
         let accesses = accessProgram program body
 
         let ceilings =

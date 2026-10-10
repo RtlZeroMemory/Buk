@@ -444,7 +444,7 @@ type ImportAdmissionTests() =
 
             let request () =
                 let work =
-                    CompilationHost.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
+                    Helpers.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
 
                 LibraryCompilationMemo.attachAdmissions memo work
 
@@ -560,7 +560,7 @@ type ImportAdmissionTests() =
             File.Delete path
 
             let missing =
-                CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+                Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
             LibraryCompilationMemo.attachAdmissions memo missing
 
@@ -577,7 +577,7 @@ type ImportAdmissionTests() =
 
                 let request () =
                     let work =
-                        CompilationHost.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
+                        Helpers.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
 
                     LibraryCompilationMemo.attachAdmissions memo work
 
@@ -602,7 +602,7 @@ type ImportAdmissionTests() =
 
             let request () =
                 let work =
-                    CompilationHost.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
+                    Helpers.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true
 
                 LibraryCompilationMemo.attachAdmissions memo work
 
@@ -1683,8 +1683,7 @@ type ImportAdmissionTests() =
                       let output = Path.Combine(staging, package, triple)
                       Directory.CreateDirectory output |> ignore
 
-                      let work =
-                          CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+                      let work = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
                       let _, _, compile, _ =
                           PackageCompilation.libraryCompiler (LibraryCompilationMemo.create 0) work snapshot output
@@ -1724,7 +1723,7 @@ type ImportAdmissionTests() =
                 |> Helpers.get
 
             let work =
-                { CompilationHost.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true with
+                { Helpers.compilationWorkMeasured (BuildRequest.ofProcess ()) QueryLimits.defaults true with
                     BoundAggregateWork = aggregate }
 
             let output = Path.Combine(root, "replay", Guid.NewGuid().ToString("N"))
@@ -1771,7 +1770,7 @@ type ImportAdmissionTests() =
         let memo = LibraryCompilationMemo.create 8
 
         let work =
-            { CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults with
+            { Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults with
                 BoundAggregateWork = true }
 
         let compileTrusted work manifest output =
@@ -1796,8 +1795,7 @@ type ImportAdmissionTests() =
         // The failed compilation retained nothing in the session.
         Assert.Equal(admitted, ImportAdmission.count work.Imports)
 
-        let fresh =
-            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+        let fresh = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         match compileTrusted fresh ungranted "ungranted-fresh-out" with
         | Error(PackageDiagnostics([ source ], [ diagnostic ])) ->

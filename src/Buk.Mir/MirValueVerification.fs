@@ -108,10 +108,11 @@ module internal MirValueVerification =
 
     /// The context-free shape rules (PERF-VERIFY-001 T3.11, ruling R17): MIR021, a sum construction
     /// names a case of its own type with exactly that case's payload arity. MIR verification runs it
-    /// over every function, in every policy, before any flow, borrow, relation or provenance fact
-    /// producer, whose payload walks presume it; verifyValue checks the same rule again with types.
-    /// Precedence: malformed MIR reports MIR021 before any other rejection; no source program
-    /// produces it.
+    /// over every effective function, in every policy, after its header checks and SemanticGeneric
+    /// materialization and before any flow, borrow, relation-inference or provenance fact producer,
+    /// whose payload walks presume it; verifyValue checks the same rule again with types. At
+    /// SemanticGeneric admission the authority and P6 refinement checks run first (a source contract
+    /// error dominates verifier invariants; ruling R56). No source program produces MIR021.
     let verifyShapes cases (functions: MirFunction list) =
         if functions |> List.exists (malformedShape cases) then
             Error "MIR021 invalid sum construction"

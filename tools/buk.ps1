@@ -1511,7 +1511,8 @@ function Get-TreeSize([IO.DirectoryInfo] $Directory) {
 
 # Garbage-collects generated test directories older than the retention window:
 # children of .buk/test-artifacts, artifacts/tests, .buk/test-results (except
-# test-results directories named by a receipt) and leftover .buk/linux-lane copies. Dry run by default (counts; sizes
+# test-results directories named by a receipt), leftover .buk/linux-lane copies and the raw
+# record directories of `test -VerifyShadow` (.buk/verify-shadow). Dry run by default (counts; sizes
 # only with -Measure); -Apply deletes without following links.
 function Invoke-ArtifactClean([string] $Root = $script:RepositoryRoot, [int] $RetentionHours = 72, [switch] $Apply, [switch] $Measure, [DateTime] $NowUtc = [DateTime]::UtcNow) {
     if ($RetentionHours -lt 1) { throw 'clean requires -RetentionHours of at least 1' }
@@ -1527,7 +1528,7 @@ function Invoke-ArtifactClean([string] $Root = $script:RepositoryRoot, [int] $Re
     if (Test-Path -LiteralPath $pointer -PathType Leaf) {
         try { $currentImage = [IO.Path]::GetFileName(([string](Read-Json $pointer).directory).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)) } catch { $currentImage = $null }
     }
-    foreach ($relative in @('.buk/test-artifacts', 'artifacts/tests', '.buk/test-results', '.buk/linux-lane', '.buk/compiler')) {
+    foreach ($relative in @('.buk/test-artifacts', 'artifacts/tests', '.buk/test-results', '.buk/linux-lane', '.buk/compiler', '.buk/verify-shadow')) {
         $parent = Join-Path $Root $relative
         $row = [ordered]@{ target = $relative; total = 0; eligible = [Collections.Generic.List[string]]::new(); protected = 0; bytes = $null; removed = 0 }
         $summary.Add($row)
@@ -1779,6 +1780,10 @@ function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrin
     return $result.ToString()
 }
 
+# Compiler sources that used .NET reflection before decision NR1's gate (pre-existing debt,
+# removed by later work; never extended).
+$script:ReflectionDebtSources = @('src/Buk.Base/StructuralFingerprint.fs', 'src/Buk.Compiler/CommandLine.fs')
+
 function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture) {
     $expected = @(
         'Buk.Base', 'Buk.SourceSyntax', 'Buk.Project', 'Buk.Semantics',
@@ -1843,6 +1848,11 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
         }
         $code = Get-ArchitectureCode (Get-Content -Raw -LiteralPath (Join-Path $Root $path))
         if ($code -cmatch '\b(?:BodyBindingServices|MirCore)\b') { throw "displaced compiler owner reference in '$path'" }
+        # NR1: no .NET reflection in compiler code. The allowlist is today's pre-existing debt and
+        # only shrinks; a new use is refused.
+        if ($path -cnotin $script:ReflectionDebtSources -and $code -cmatch '\bFSharp\s*\.\s*Reflection\b|\bFSharp(?:Value|Type)\b') {
+            throw "reflection in compiler code (NR1) in '$path'"
+        }
         if ($path.StartsWith('src/Buk.Backend.Llvm/', [StringComparison]::Ordinal)) {
             $qualifiedScalar = $code -cmatch '\bFfi\s*\.\s*scalarLayout\b'
             $openedFfi = $code -cmatch '(?m)^\s*open\s+(?:Buk\s*\.\s*Semantics\s*\.\s*)?Ffi\b'
@@ -1907,13 +1917,40 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
 # The S3 tests step runs the full suite under BUK_VERIFY=shadow-assert (decision CORPUS1, ruling
 # R8): every in-process and subprocess compilation of the run takes Production's route plus the
 # checks Production skips, and a rejection only those checks make fails the test that compiled it.
-function Invoke-ShadowAssertTests {
+# $Run is the suite (a self-test substitutes a recorder); the caller's BUK_VERIFY is restored even
+# when it fails.
+function Invoke-ShadowAssertTests([scriptblock] $Run = { Invoke-Tests -FullSuite }) {
     $priorVerify = $env:BUK_VERIFY
     try {
         $env:BUK_VERIFY = 'shadow-assert'
-        Invoke-Tests -FullSuite
+        & $Run
     }
     finally { $env:BUK_VERIFY = $priorVerify }
+}
+
+# Pins the S3 routing (decision CORPUS1, ruling R8): validate's `tests` step is exactly
+# Invoke-ShadowAssertTests, whose suite is the full suite, run under BUK_VERIFY=shadow-assert with
+# the caller's setting restored afterwards, also on failure.
+function Test-ShadowAssertRouting {
+    $ast = [Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText((Join-Path $script:RepositoryRoot 'tools/buk.ps1')), [ref] $null, [ref] $null)
+    $definitions = @(Get-ScriptScopeFunctionDefinitions $ast)
+    $step = @($definitions | Where-Object Name -EQ 'Invoke-Step')
+    if ($step.Count -ne 1 -or $step[0].Extent.Text -cnotmatch "(?m)^\s*'tests'\s*\{\s*Invoke-ShadowAssertTests\s*\}\s*$") { throw "validate's tests step does not route through Invoke-ShadowAssertTests" }
+    $runner = @($definitions | Where-Object Name -EQ 'Invoke-ShadowAssertTests')
+    $parameters = if ($runner.Count -eq 1 -and $runner[0].Parameters) { $runner[0].Parameters } elseif ($runner.Count -eq 1 -and $runner[0].Body.ParamBlock) { $runner[0].Body.ParamBlock.Parameters } else { @() }
+    $default = @($parameters | Where-Object { $_.Name.VariablePath.UserPath -ceq 'Run' })
+    if ($default.Count -ne 1 -or $default[0].DefaultValue.Extent.Text -cne '{ Invoke-Tests -FullSuite }') { throw 'the shadow-assert tests step does not run the full suite' }
+    $prior = $env:BUK_VERIFY
+    try {
+        $env:BUK_VERIFY = 'paranoid'
+        $observed = Invoke-ShadowAssertTests { $env:BUK_VERIFY }
+        if ($observed -cne 'shadow-assert') { throw "the tests step ran under BUK_VERIFY='$observed'" }
+        if ($env:BUK_VERIFY -cne 'paranoid') { throw 'the tests step did not restore BUK_VERIFY' }
+        Assert-HarnessRejects 'shadow-assert suite failure' 'synthetic suite failure' { Invoke-ShadowAssertTests { throw 'synthetic suite failure' } }
+        if ($env:BUK_VERIFY -cne 'paranoid') { throw 'a failing tests step did not restore BUK_VERIFY' }
+    }
+    finally { $env:BUK_VERIFY = $prior }
+    Write-Host 'PASS shadow-assert routing'
 }
 
 function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
@@ -2262,7 +2299,7 @@ function Test-ArtifactClean {
     try {
         $old = [DateTime]::UtcNow.AddDays(-10)
         $referenced = [guid]::NewGuid().ToString('N'); $unreferenced = [guid]::NewGuid().ToString('N'); $fresh = [guid]::NewGuid().ToString('N')
-        foreach ($relative in @('.buk/test-artifacts/old-a/src', '.buk/test-artifacts/new-b', 'artifacts/tests/old-c/nested', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", ".buk/test-results/$fresh", '.buk/linux-lane/old-lane/src', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check', 'sentinel')) {
+        foreach ($relative in @('.buk/test-artifacts/old-a/src', '.buk/test-artifacts/new-b', 'artifacts/tests/old-c/nested', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", ".buk/test-results/$fresh", '.buk/linux-lane/old-lane/src', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check', '.buk/verify-shadow/old-raw', '.buk/verify-shadow/new-raw', 'sentinel')) {
             New-Item -ItemType Directory -Force -Path (Join-Path $root $relative) | Out-Null
         }
         [IO.File]::WriteAllText((Join-Path $root 'sentinel/keep.txt'), 'outside the clean targets')
@@ -2276,15 +2313,15 @@ function Test-ArtifactClean {
         catch { $linked = $false; Write-Host "SKIP clean reparse-point case: $($_.Exception.Message)" }
         Write-HarnessJson (Join-Path $root '.buk/receipts/foundation/receipt.json') ([ordered]@{ results = @([ordered]@{ tests = @([ordered]@{ reports = @([ordered]@{ path = ".buk/test-results/$referenced/run.trx" }) }) }) })
         Write-HarnessJson (Join-Path $root '.buk/compiler/ready-to-run.json') ([ordered]@{ directory = (Join-Path $root '.buk/compiler/current-image') })
-        foreach ($relative in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check')) { [IO.Directory]::SetLastWriteTimeUtc((Join-Path $root $relative), $old) }
+        foreach ($relative in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check', '.buk/verify-shadow/old-raw')) { [IO.Directory]::SetLastWriteTimeUtc((Join-Path $root $relative), $old) }
         $dry = Invoke-ArtifactClean -Root $root -Measure
         $counts = @($dry | ForEach-Object { "$($_.target)=$($_.eligible.Count)/$($_.protected)" }) -join ','
-        if ($counts -cne '.buk/test-artifacts=1/0,artifacts/tests=1/0,.buk/test-results=1/1,.buk/linux-lane=1/0,.buk/compiler=1/2') { throw "clean dry run selected the wrong targets: $counts" }
+        if ($counts -cne '.buk/test-artifacts=1/0,artifacts/tests=1/0,.buk/test-results=1/1,.buk/linux-lane=1/0,.buk/compiler=1/2,.buk/verify-shadow=1/0') { throw "clean dry run selected the wrong targets: $counts" }
         if (-not (Test-Path -LiteralPath (Join-Path $root '.buk/test-artifacts/old-a')) -or ($dry | Where-Object { $_.removed -ne 0 })) { throw 'clean dry run deleted a directory' }
         if (($dry | Where-Object target -EQ '.buk/test-artifacts').bytes -le 0) { throw 'clean -Measure reported no size' }
         $null = Invoke-ArtifactClean -Root $root -Apply
-        foreach ($gone in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image')) { if (Test-Path -LiteralPath (Join-Path $root $gone)) { throw "clean -Apply retained '$gone'" } }
-        foreach ($kept in @('.buk/test-artifacts/new-b', ".buk/test-results/$referenced", ".buk/test-results/$fresh", 'sentinel/keep.txt', '.buk/receipts/foundation/receipt.json', '.buk/compiler/current-image', '.buk/compiler/image-check', '.buk/compiler/ready-to-run.json')) {
+        foreach ($gone in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image', '.buk/verify-shadow/old-raw')) { if (Test-Path -LiteralPath (Join-Path $root $gone)) { throw "clean -Apply retained '$gone'" } }
+        foreach ($kept in @('.buk/test-artifacts/new-b', '.buk/verify-shadow/new-raw', ".buk/test-results/$referenced", ".buk/test-results/$fresh", 'sentinel/keep.txt', '.buk/receipts/foundation/receipt.json', '.buk/compiler/current-image', '.buk/compiler/image-check', '.buk/compiler/ready-to-run.json')) {
             if (-not (Test-Path -LiteralPath (Join-Path $root $kept))) { throw "clean -Apply removed protected '$kept'" }
         }
         if ($linked -and [IO.File]::ReadAllText((Join-Path $root 'sentinel/keep.txt')) -cne 'outside the clean targets') { throw 'clean followed a reparse point' }
@@ -3125,6 +3162,9 @@ function Test-ArchitectureSelfTest {
         $appends.Add(@("alternate $owner", 'alternate parser/backend/package owner', 'src/Buk.Base/Primitives.fs', "module Bootstrap$owner =`n    let duplicate = true"))
     }
     $appends.Add(@('LLVM type outside backend', 'LLVM native type leaked', 'src/Buk.Base/Primitives.fs', 'type LeakedHandle = LLVMValueRef'))
+    foreach ($route in @("open Microsoft.FSharp.Reflection`nlet reflected = 0", "open FSharp.Reflection`nlet reflected = 0", 'let reflected = FSharpValue.GetUnionFields(Some 1, typeof<int option>)', 'let reflected = FSharpType.IsUnion typeof<int>')) {
+        $appends.Add(@("reflection $route", 'reflection in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', $route))
+    }
     foreach ($owner in @('BodyBindingServices', 'MirCore')) {
         $appends.Add(@("displaced $owner reference", 'displaced compiler owner reference', 'src/Buk.Base/Primitives.fs', "let displacedOwner = $owner.value"))
         $cases.Add(@("displaced $owner path", 'displaced compiler owner path', { param($r, $name) Add-ArchitectureFixtureSource $r 'Buk.Base' "src/Buk.Base/$name.fs" 'module Fixture = let value = 0' }, @($owner)))
@@ -3152,6 +3192,8 @@ function Test-ArchitectureSelfTest {
         # Prohibited spellings inside comments and literals, and longer identifiers, are not code.
         Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Fixture.fs') -Value @'
 // LLVMSharp and LLVMValueRef stay in the backend.
+// FSharpValue, FSharpType and Microsoft.FSharp.Reflection are banned (NR1).
+let reflectionNote = "FSharp.Reflection is not code here"
 (* LLVMSharp (* nested LLVMValueRef *) is not imported here. *)
 let description = "LLVMValueRef // is a name"
 let verbatim = @"LLVMSharp ""quoted"" (* text *)"
@@ -3356,6 +3398,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-ArtifactClean
     Test-ScalarsCheck
     Test-VerifyShadowMerge
+    Test-ShadowAssertRouting
     Test-ScaleGenerator
     Test-UserCompilerReferenceCatalogs
     Test-UserCompilerImages

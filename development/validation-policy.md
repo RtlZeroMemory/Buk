@@ -260,7 +260,10 @@ checks make fails the test that compiled it with `CompilerInvariantFailure`
 `shadow-assert: <records>`, whatever that test expected, so S3 refuses a
 Production-only unsoundness. Inner-loop runs use the process's own setting
 (Production when unset); `test -Filter <f> -VerifyShadow <out.json>` records the
-same findings without failing (`BUK_VERIFY=shadow`).
+same findings without failing (`BUK_VERIFY=shadow`); its raw per-process record
+directories under `.buk/verify-shadow` are generated output that `clean`
+collects. The harness self-test pins that the `tests` step runs the full suite
+through this routing and restores the caller's setting.
 
 **The borrow-matrix sample.** Every full suite, and so the `tests` step of every
 building profile, runs the four shard classes `BorrowMatrixSampleShard0Tests`

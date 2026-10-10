@@ -6,7 +6,8 @@
 // and turns the rejections a Shadow transition recorded into records {case, phase, rule, id,
 // file, offset}: one per rendered diagnostic, located as the program's ordinary failure would
 // be. ShadowRecord appends them as JSON lines to `shadow-<pid>.jsonl` in the request's
-// BUK_VERIFY_SHADOW_DIR; ShadowAssert fails the request with every record.
+// BUK_VERIFY_SHADOW_DIR; ShadowAssert fails the request with every record. Owns the driver's
+// transition step, so the record, assert and transform-failure paths are one testable function.
 // Why and how:
 // A rejection that only a check Production skips produces is the evidence VC1 needs (Shadow
 // record) and the failure CORPUS1 requires in S3 (Shadow assert). The records are rendered
@@ -19,7 +20,6 @@ open System
 open System.IO
 open System.Text.Json.Nodes
 open System.Text.RegularExpressions
-open Microsoft.FSharp.Reflection
 open Buk.Base
 open Buk.Mir
 open Buk.Semantics
@@ -34,6 +34,17 @@ type internal ShadowRecord =
       File: string
       Offset: int }
 
+/// How many shadow records one request's compilations wrote: a library product whose compilation
+/// recorded any is neither memoized nor stored, so a later Shadow request writes its records again.
+[<Sealed>]
+type internal ShadowFindingCount() =
+    let mutable count = 0
+
+    member _.Add(records: int) =
+        Threading.Interlocked.Add(&count, records) |> ignore
+
+    member _.Value = Threading.Volatile.Read(&count)
+
 /// The verification policy of one compilation driver.
 [<NoComparison; NoEquality>]
 type internal DriverVerification =
@@ -45,34 +56,51 @@ type internal DriverVerification =
         FileName: SourceFileId -> string
         /// Where ShadowRecord appends records (required for it).
         Directory: string option
+        /// The request's count of the records its drivers wrote.
+        Findings: ShadowFindingCount
     }
 
 [<RequireQualifiedAccess>]
 module internal VerificationShadow =
-    /// The driver verification of a request compiling `sources` for the build rooted at `case`;
-    /// an unknown BUK_VERIFY, or `shadow` without BUK_VERIFY_SHADOW_DIR, refuses the request.
-    let ofRequest request (case: string) (sources: PackageSources) =
-        BuildRequest.verification request
-        |> Result.bind (fun policy ->
-            let directory = BuildRequest.shadowDirectory request
+    /// The driver verification of a request whose parsed policy is `policy`, compiling `sources`
+    /// for the build rooted at `case`; `shadow` without BUK_VERIFY_SHADOW_DIR is the request's
+    /// error.
+    let create policy findings request (case: string) (sources: PackageSources) =
+        let directory = BuildRequest.shadowDirectory request
 
-            match policy, directory with
-            | Shadow ShadowRecord, None -> Error "BUK_VERIFY=shadow requires BUK_VERIFY_SHADOW_DIR"
-            | _ ->
-                Ok
-                    { Policy = policy
-                      Case = case
-                      FileName =
-                        fun fileId ->
-                            PackageSources.tryMemberByFileId fileId sources
-                            |> Option.map _.RelativePath
-                            |> Option.defaultWith (fun () -> $"file#{SourceFileId.value fileId}")
-                      Directory = directory })
-        |> Result.mapError InfrastructureFailure
+        match policy, directory with
+        | Shadow ShadowRecord, None -> Error "BUK_VERIFY=shadow requires BUK_VERIFY_SHADOW_DIR"
+        | _ ->
+            Ok
+                { Policy = policy
+                  Case = case
+                  FileName =
+                    fun fileId ->
+                        PackageSources.tryMemberByFileId fileId sources
+                        |> Option.map _.RelativePath
+                        |> Option.defaultWith (fun () -> $"file#{SourceFileId.value fileId}")
+                  Directory = directory
+                  Findings = findings }
 
-    let private ruleName (rule: MirSourceRule) =
-        let case, _ = FSharpValue.GetUnionFields(rule, typeof<MirSourceRule>)
-        case.Name
+    /// The stable name of a source rule in records (exhaustive: a new rule names itself here).
+    let private ruleName =
+        function
+        | UnwitnessedBorrowConflict -> "UnwitnessedBorrowConflict"
+        | UnprovenCrossingRequirement -> "UnprovenCrossingRequirement"
+        | BorrowedResultEscape -> "BorrowedResultEscape"
+        | ScratchRegionExitHolder -> "ScratchRegionExitHolder"
+        | FrameEnvironmentEscape -> "FrameEnvironmentEscape"
+        | BorrowedTemporaryResult -> "BorrowedTemporaryResult"
+        | FallibleTakeOwnerEscape -> "FallibleTakeOwnerEscape"
+        | UninferredBoundaryEvent -> "UninferredBoundaryEvent"
+        | ArgumentBorrowConflict _ -> "ArgumentBorrowConflict"
+        | SharedTokenWrite _ -> "SharedTokenWrite"
+        | ReturnOutsideStatedRelation -> "ReturnOutsideStatedRelation"
+        | IrreducibleResultRelation _ -> "IrreducibleResultRelation"
+        | ConformanceRelationNotRefined _ -> "ConformanceRelationNotRefined"
+        | CallableRelationNotRefined _ -> "CallableRelationNotRefined"
+        | AccessOutsideStatedSummary -> "AccessOutsideStatedSummary"
+        | RawReconstructionUnproven _ -> "RawReconstructionUnproven"
 
     let private rule =
         function
@@ -153,6 +181,8 @@ module internal VerificationShadow =
         if records.IsEmpty then
             Ok()
         else
+            verification.Findings.Add records.Length
+
             verification.Directory
             |> Option.iter (fun directory -> append directory records)
 
@@ -166,3 +196,47 @@ module internal VerificationShadow =
             | Shadow ShadowRecord
             | Production
             | Paranoid -> Ok()
+
+    /// One driver transition under the policy: `step` produces the next phase's body, `rejections`
+    /// reads the rejections a Shadow transition recorded on it, rendered by `render` and reported.
+    /// `shadowed` is the chain's flag that an earlier transition recorded one; after it, a transform
+    /// that fails (an exception other than cancellation or work capacity, or a non-user rejection)
+    /// is recorded as its own `transform-failure` case and the failure propagates (T3.1 KILL).
+    let transition
+        verification
+        (shadowed: bool ref)
+        (render: MirRejection -> CompilerFailure)
+        (phase: string)
+        (step: unit -> Result<'Body, MirRejection>)
+        (rejections: 'Body -> (string * MirRejection) list)
+        =
+        let recordTransformFailure (problem: string) =
+            if shadowed.Value then
+                report verification [ transformFailure verification phase problem ] |> ignore
+
+        let result =
+            try
+                step ()
+            with
+            | :? OperationCanceledException -> reraise ()
+            | error when QueryWork.isCapacityExceeded error -> reraise ()
+            | error ->
+                recordTransformFailure error.Message
+                reraise ()
+
+        match result with
+        | Error rejection ->
+            let rendered = render rejection
+
+            match rendered with
+            | UserDiagnostics _ -> ()
+            | _ -> recordTransformFailure (MirRejection.message rejection)
+
+            Error rendered
+        | Ok body ->
+            rejections body
+            |> List.collect (fun (check, rejection) ->
+                shadowed.Value <- true
+                records verification check rejection (render rejection))
+            |> report verification
+            |> Result.map (fun () -> body)

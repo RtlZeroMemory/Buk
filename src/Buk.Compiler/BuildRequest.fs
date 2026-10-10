@@ -147,12 +147,6 @@ module BuildRequest =
     let verification request =
         Buk.Base.VerificationPolicy.ofSetting (variable "BUK_VERIFY" request)
 
-    /// Whether LLVM verifies the module after every optimization pass: Paranoid only (decision VC1).
-    let verifiesEachLlvmPass request =
-        match verification request with
-        | Ok policy -> Buk.Base.VerificationPolicy.verifiesEachLlvmPass policy
-        | Error _ -> false
-
     /// The directory a Shadow compilation appends its records to (BUK_VERIFY_SHADOW_DIR), or
     /// None when the request does not name one.
     let shadowDirectory request =

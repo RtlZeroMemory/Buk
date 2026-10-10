@@ -1380,8 +1380,7 @@ type LibraryArtifactCacheTests() =
         // A → B during verification: the file now holds another valid bundle.
         File.Copy(other, bundle, true)
 
-        let work =
-            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+        let work = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         let retained =
             work.Queries.Evaluate(
@@ -1841,8 +1840,7 @@ type LibraryArtifactCacheTests() =
 
         let snapshot = session.Snapshot
 
-        let work =
-            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+        let work = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         let captured =
             FfiBindgen.captureAuthorities work.Request work.Queries.Limits snapshot
@@ -2087,6 +2085,86 @@ name = "{sdkName}"
 
         Assert.Equal(0L, calls "compile-consumer")
 
+    // PERF-VERIFY-001 review F4: a Shadow compilation that wrote records returns Production's
+    // product but leaves no in-process entry and no stored entry, so a later Shadow request
+    // compiles again and writes its records; a compilation without records is retained as usual.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "VerificationPolicy")>]
+    member this.``a compilation that wrote shadow records is neither memoized nor stored``() =
+        let root = create ()
+        let target = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let app =
+            Buk.Project.Loader.load (manifest root) target "release" "cache-test-toolchain"
+            |> Helpers.get
+
+        let library = app.Dependencies |> List.exactlyOne |> snd
+        let memo, storeDirectory = this.MemoWithStore root
+
+        let request () =
+            Helpers.compilationWork (storeRequest root) QueryLimits.defaults
+
+        let product: LibraryCompilationMemo.LibraryProduct =
+            { Bundle = [| 1uy; 2uy |]
+              Object = [| 3uy |] }
+
+        let obtain (work: CompilationHost.CompilationWork) compile =
+            work.Queries.Evaluate(
+                QueryKey.create "Library:shadow-test",
+                work.Cancellation,
+                (fun () ->
+                    LibraryCompilationMemo.obtain
+                        memo
+                        work
+                        ("fixture", "fixture")
+                        (LibraryCompilationMemo.key
+                            app
+                            work
+                            library
+                            (FfiBindgen.captureAuthorities work.Request work.Queries.Limits app
+                             |> Helpers.get)
+                            [])
+                        (fun bytes -> Ok bytes)
+                        (fun () -> compile work)),
+                fun _ -> ContentHash.ofString "shadow-test"
+            )
+            |> CompilerFailure.ofQueryResult
+
+        let compilations = ref 0
+
+        let entries () =
+            if Directory.Exists storeDirectory then
+                Directory.GetFiles(storeDirectory, "*.entry").Length
+            else
+                0
+
+        // The compilation's driver wrote one record into this request's count.
+        let recording (work: CompilationHost.CompilationWork) =
+            compilations.Value <- compilations.Value + 1
+            work.ShadowFindings.Add 1
+            Ok product
+
+        for _ in 1..2 do
+            obtain (request ()) recording |> Helpers.get |> ignore
+
+        Assert.Equal(2, compilations.Value)
+        Assert.Equal(0, LibraryCompilationMemo.count memo)
+        Assert.Equal(0, entries ())
+
+        // The control: a compilation without records is retained, stored and then served.
+        let clean (_: CompilationHost.CompilationWork) =
+            compilations.Value <- compilations.Value + 1
+            Ok product
+
+        obtain (request ()) clean |> Helpers.get |> ignore
+
+        obtain (request ()) (fun _ -> failwith "a retained key must hit")
+        |> Helpers.get
+        |> ignore
+
+        Assert.Equal(3, compilations.Value)
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
+        Assert.Equal(1, entries ())
+
     [<Fact; Trait("Category", "Native")>]
     member this.``authority inputs that change during compilation fail closed and nothing is retained or published``() =
         let root = create ()
@@ -2100,7 +2178,7 @@ name = "{sdkName}"
         let memo, storeDirectory = this.MemoWithStore root
 
         let request () =
-            CompilationHost.compilationWork (storeRequest root) QueryLimits.defaults
+            Helpers.compilationWork (storeRequest root) QueryLimits.defaults
 
         let product: LibraryCompilationMemo.LibraryProduct =
             { Bundle = [| 1uy; 2uy |]
@@ -2191,7 +2269,7 @@ name = "{sdkName}"
         let written = File.GetLastWriteTimeUtc entry
 
         let measured =
-            CompilationHost.compilationWorkMeasured (storeRequest root) QueryLimits.defaults true
+            Helpers.compilationWorkMeasured (storeRequest root) QueryLimits.defaults true
 
         measured.Queries.Evaluate(
             QueryKey.create "Library:cache-test-refused",

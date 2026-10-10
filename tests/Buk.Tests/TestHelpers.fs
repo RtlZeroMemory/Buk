@@ -74,6 +74,14 @@ module internal Helpers =
         | Ok value -> value
         | Error problem -> failwithf "expected success, got %A" problem
 
+    /// One request's compilation work (the request's verification policy must be valid).
+    let compilationWorkMeasured request limits measure =
+        Buk.Compiler.CompilationHost.compilationWorkMeasured request limits measure
+        |> get
+
+    let compilationWork request limits =
+        Buk.Compiler.CompilationHost.compilationWork request limits |> get
+
     /// The admitted MIR contracts a projection of this verified HIR publishes (P8): the one
     /// route every test that projects a module directly takes.
     let contracts builtins verified =

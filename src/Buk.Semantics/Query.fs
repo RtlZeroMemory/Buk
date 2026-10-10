@@ -52,6 +52,15 @@ type QueryError<'error> =
 
 exception private QueryWorkCapacityExceeded of QueryCapacity
 
+[<RequireQualifiedAccess>]
+module QueryWork =
+    /// Whether `error` is a stage-work capacity failure raised by `QueryExecutor.CheckWork`: a
+    /// request outcome, which a caller that records other exceptions must let propagate.
+    let isCapacityExceeded (error: exn) =
+        match error with
+        | QueryWorkCapacityExceeded _ -> true
+        | _ -> false
+
 type QueryStatistics =
     { Evaluations: int64
       ExecutedQueries: int64

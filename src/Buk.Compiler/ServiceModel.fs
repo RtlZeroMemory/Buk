@@ -332,6 +332,9 @@ type SourceFreeConsumerFailure =
     | DependencyFailure of BkiError
     | ConsumerDiagnostics of Diagnostic list
     | ConsumerVerification of string
+    /// The request itself is invalid (an unknown BUK_VERIFY, or shadow without a directory):
+    /// the same request error the session route reports.
+    | ConsumerRequest of string
     | ConsumerInvariant of string
     | ConsumerCancelled
     | ConsumerCapacity of QueryCapacity
