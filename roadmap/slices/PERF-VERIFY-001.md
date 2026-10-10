@@ -386,16 +386,24 @@ change (M3).
   1.9). A sampled trace of the chained 8,000 build (one round before MIRB's
   merge, 33,113 busy samples) puts 85.3% in the post-instantiation flow
   verification and 80.8% in `deriveBoundaryLoans`: `valueCompletions` 66.6%,
-  carrier forwarding 22%, `affineScope` 11.7% (inclusive, overlapping)
+  carrier forwarding 23.1%, `affineScope` 11.7% (inclusive, overlapping)
   ([integration record](../assessments/perf-redundant-001/integration-record.md)).
+  Two more shapes miss the gate: an independent function of 8,000 statements
+  (7.5 s at FRONT's member head; 3.0 s at 4,000 on the integrated tree; mostly
+  MIRA's instantiate and `inferContract`), and a chained generic function with a
+  `use` owner, defers and panic-edged interface calls, where instantiate,
+  primitive and specialize each grow about 5x per doubling (600 statements:
+  6.8/2.4/2.2 s; 1,200: 34.5/12.6/11.7 s; final review ADV-1 F1).
 - **INVARIANTS.** Identical borrow facts, verification results, first problems,
   diagnostics and work counters; outputs identical.
 - **TESTS.** The borrow suites, the borrow-matrix sample, BORROW's 100,000-local
   affine regressions; old-versus-new comparison of `deriveBoundaryLoans` over
   every corpus function (local experiment).
 - **ACCEPTANCE.** With MEAS's pathology workload (`scale -Workloads pathology
-  -PathologyGrowth`: counts 1,000 to 8,000 with growth exponents): chained 8,000 statements ≤3 s and a
-  growth exponent ≤1.2 for every phase, in both shapes; Sprint 1's numbers above
+  -PathologyGrowth`: counts 1,000 to 8,000 with growth exponents): chained 8,000 statements ≤3 s, independent 8,000 statements ≤3 s, and a
+  growth exponent ≤1.2 for every phase in both shapes and in the chained
+  generic shape with `use`, defers and panicking interface calls (add that
+  shape to the pathology workload); Sprint 1's numbers above
   are the starting point.
 - **KILL.** Any fact or diagnostic difference: keep the old structure for that
   analysis and report it.

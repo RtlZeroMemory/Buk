@@ -22,7 +22,8 @@
 > **Current work is the compiler performance pass** ([plan](roadmap/compiler-performance-plan.md),
 > sprints PERF-REDUNDANT-001 → PERF-PRODUCTS-001 → PERF-VERIFY-001 → PERF-IDENTITY-001 →
 > PERF-PARALLEL-001); language and Std work wait for it. Sprint 1, PERF-REDUNDANT-001, landed
-> ([sprint record](roadmap/assessments/perf-redundant-001/README.md)); PERF-PRODUCTS-001 is next. The [roadmap](roadmap/roadmap.md) owns the full order.
+> at `423a623d` ([sprint record](roadmap/assessments/perf-redundant-001/README.md); timing gates
+> pending a quiet-machine window, decision GT1); PERF-PRODUCTS-001 is in progress. The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.

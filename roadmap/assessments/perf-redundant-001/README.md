@@ -17,17 +17,20 @@ branch from `5ee3fece`, merged `--no-ff` into `slice/perf-redundant-001`.
 
 ## Sprint gate (plan §6)
 
-Measured on the landed tree by the coordinator (rulings R4, R34; timing N=3 on
-a quiet machine). Rows without a value are appended after landing.
+Gates 1 and 5 were proven before landing. The timing gates (2, 3 and the
+quiet-machine values of 4) are measured on the landed commit in the first
+quiet-machine window at the plan's N (≥ 5), per decision GT1; the owner started
+Sprint 2 before that window. The sprint landed at `423a623d` by a direct
+fast-forward push without an S3 receipt (GT1).
 
 | # | Gate | Target | Result | Evidence |
 | --- | --- | --- | --- | --- |
 | 1 | mirWork | ≤ 7,600,000 | 6,983,797 on the integrated tree (−27.7% of 9,655,514) | `numeric-policy -Strict`, [integration record §6](integration-record.md#6-mirb) |
 | 2 | S3 end to end | ≤ 27 min | pending | |
 | 3 | bsum private edit / bsum unchanged / 50k private edit | ≤ 3.4 s / ≤ 0.75 s / ≤ 55 s | pending | |
-| 4 | 8,000-statement function; `[42; 4096]` | ≤ 3 s; ≤ 2 s | independent 8,000 and `[42; 4096]` pending; chained 8,000 not met (46.3 s, informative, carried to PERF-VERIFY-001 T3.12) | [integration record §6](integration-record.md#6-mirb) |
-| 5 | Byte parity of `.bki`, objects, executables (except RA1 and FB4-OBJ) | equal | parity goldens per task, composed at integration and proven by test | [integration record §4](integration-record.md#4-native) |
-| 6 | Every test passes; S3 receipt | pass | pending | |
+| 4 | 8,000-statement function; `[42; 4096]` | ≤ 3 s; ≤ 2 s | chained 8,000 not met (46.3 s, informative); independent 8,000 likely missed (7.5 s at FRONT's member head; independent 4,000 takes 3.0 s on the integrated tree); both shapes carried to PERF-VERIFY-001 T3.12; `[42; 4096]` 0.8 s at NATIVE's member head (59.2 s at base); quiet-machine values pending | [integration record §6](integration-record.md#6-mirb), [FRONT matrix](members/front.md), [NATIVE matrix](members/native.md) |
+| 5 | Byte parity of `.bki`, objects, executables (except RA1 and FB4-OBJ) | equal | equal except RA1 and FB4-OBJ: parity goldens per task, composed at integration and proven by test; final reviewer ADV-2 also compared the 50k program, Rift and Weave at o2 and an all-Std consumer base against candidate (50k root object byte-identical, every `.bki` payload equal; only RA1 Std objects and executables differ) | [integration record §4](integration-record.md#4-native), final review ADV-2 |
+| 6 | Every test passes; S3 receipt | pass | full suite 9,308/9,308 on the landed tree (`test -Affected -AllowFullSuite`); no S3 receipt (direct push, GT1); the Linux lane ran only on NATIVE's member head (failures = the base set) | [integration record](integration-record.md) |
 
 ## Member results
 
@@ -62,7 +65,9 @@ a KILL (ruling R17).
 | NATIVE | T1.13 write outputs only when they change | unchanged outputs not rewritten | done |
 
 Combined mirWork 6,983,797 is 1,116 units above the sum of the member deltas,
-because cuts on the same work count once ([integration record §6](integration-record.md#6-mirb)).
+because cuts on the same work count once: 378 were measured at the MIRA merge
+(FRONT × MIRA); the other 738 are attributed to MIRB × FRONT T1.7 overlap and
+were not measured ([integration record §6](integration-record.md#6-mirb)).
 
 ## Findings carried to later sprints
 
@@ -79,6 +84,14 @@ because cuts on the same work count once ([integration record §6](integration-r
   aggregates (NATIVE review r1 F4: `[42; 4096]` as a returned value 2.1–2.5 s,
   as an argument 2.3–2.7 s, against 0.15 s for `let`); RA1's acceptance covers
   the `let` form. No sprint owns this yet.
+- Final review ADV-2 P3s, for Sprint 2's integration: the `src/Buk.Mir/`,
+  `src/Buk.Semantics/` and `src/Buk.Codegen/` test-affinity rules should also
+  select `NativeOutputParityTests` and `InterfaceRequestTests`, and
+  `tests/fixtures/perf-parity/` should map to them; the `NativeOutputParityTests`
+  header should say the two executable delta values are captured from the
+  combined tree (object values are derived).
+- PERF-VERIFY-001: extend the parity goldens with o2 rows for Rift, Weave and
+  every Std package, and a 50k row (ADV-2 F1).
 - Bug slice [CLEANUP-JOIN-TAKE-001](../../slices/CLEANUP-JOIN-TAKE-001.md):
   an internal MIR049 error on two `use` owners taken in different orders on two
   branches, present at the base (found by MIRA).

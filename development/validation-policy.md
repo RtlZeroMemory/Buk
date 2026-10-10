@@ -99,7 +99,8 @@ Std-dependent graphs need:
   For this reason F# parallel compilation is off (decision HS3).
   Compiler builds query no source control, so the assemblies embed neither
   the revision nor SourceLink: equal compiler sources reproduce the granted
-  build at any commit, and grants issued before `validate` survive its
+  build at any commit in the same checkout (the embedded PDB path makes the
+  identity depend on the checkout path's length), and grants issued before `validate` survive its
   rebuild (decisions HS4, HS5).
 
 Profiles live in `development/agent-workflow-profiles.json`: `docs` for a

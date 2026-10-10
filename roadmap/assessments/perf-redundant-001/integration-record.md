@@ -156,8 +156,11 @@ lives in the [member matrices](members/).
   | independent 4,000 | ok | 42 | 4.5 s | 1.5 GB | instantiate 1,234; bind 462; mir-lower 444 |
   | chain 8,000 | ok | 42 | 66.1 s | 24.2 GB | instantiate 54,216; primitive 2,612; mir-lower 2,449; bind 1,495 |
 
-  MIRA's flow fix removes the codegen-ready/primitive/specialize quadratics
-  (chain 8,000: 354.7 s -> 66.1 s). `sf-mir-instantiate` stays superlinear in
+  For the plain chained shape, MIRA's flow fix removes the
+  codegen-ready/primitive/specialize quadratics (chain 8,000: 354.7 s -> 66.1 s);
+  a chained generic function with `use`, defers and panic-edged interface calls
+  still grows about 5x per doubling in instantiate, primitive and specialize
+  (final review ADV-1 F1; carried to PERF-VERIFY-001 T3.12). `sf-mir-instantiate` stays superlinear in
   the chained shape (16.0 s -> 54.2 s per doubling, exponent ~1.76); it is the
   remaining obstacle to the 3 s pathology gate.
 
@@ -286,8 +289,8 @@ lookups), with the full-tree numbers of section 6 as the starting point.
   6,982,681. The combined cut is 1,116 units smaller than the sum: 378 of them
   are the FRONT x MIRA overlap measured at the MIRA merge; the other 738 are
   attributed, by the same mechanism, to MIRB's T1.4/T1.6 cuts on work that
-  FRONT T1.7 removes (cuts that touch the same work count once; not measured
-  separately).
+  FRONT T1.7 removes (cuts that touch the same work count once). The 738 are
+  attributed, not measured.
 - Long functions on the full tree (default CLI, cache miss, informative):
 
   | Case | Exit | Wall | Managed alloc | `sf-mir-instantiate` |

@@ -263,7 +263,7 @@ build or suite runs, CPU load under 10%, and at least 16 GB of commit free
 | M1 | `pwsh ./tools/buk.ps1 grants`; then three times `pwsh ./tools/buk.ps1 numeric-policy -Strict -Output .buk/perf/np-<n>.json` | mirWork (must be equal in all three), the per-package own/replayed table (Sprint 1 adds it to the report), wall median |
 | M2 | `pwsh ./tools/buk.ps1 scale -Workloads bsum,std,scale -Sizes 50000 -Repeat 5 -OrdinaryBuilds -SkipRust -Output .buk/perf/scale-<sprint>` (inside a pwsh session: `& ./tools/buk.ps1 scale -Workloads @('bsum','std','scale') ...`) | medians and ranges per scenario, allocation, peak memory, JIT and GC counters (Sprint 1 adds them to `--report`) |
 | M3 | From Sprint 2: the same scenarios through the host (`scale -ViaHost`, added in Sprint 2) | host medians |
-| M4 | The sprint's S3 TRX: `trx_analyze.py` and `trx_corpus.py` (moved into `tools/perf/` by Sprint 1) | S3 wall, test-seconds, concurrency, tail, corpus class means |
+| M4 | The sprint's S3 TRX: `pwsh ./tools/buk.ps1 trx-summary -Trx <S3 trx> -Output <json>` (added by Sprint 1) | S3 wall, test-seconds, concurrency, tail, corpus class means |
 | M5 | Pathology fixtures (Sprint 1 adds them to `scale`): `[x; 4096]` arrays, one function of 8,000 statements | wall; must not regress |
 
 Report every number with its commit, command and raw-data path, as medians with
