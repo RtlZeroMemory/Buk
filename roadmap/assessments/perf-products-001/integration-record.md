@@ -25,6 +25,7 @@ lives in the [member matrices](members/).
 | --- | --- | --- | --- | --- | --- |
 | 1 | LINK (T2.2, T2.5, T2.6) | `b2a5e0f6` (tree `9af27e9d`) | `5dcfe0b3` | none textual (`test-affinity.json`, `NativeOutputParityTests.fs` auto-merged) | 420/420, see [LINK merge](#1-link) |
 | 2 | IMPORTS (T2.1 narrowed) | `72ed5579` (tree `cffb2c65`) | `2cd03f05` | `status/compiler-architecture.json` (union); `LibraryCompilationMemo.fs`, `NativeBuild.fs`, `PackageCompilation.fs`, `SourceFreeCompilation.fs`, `Buk.Tests.fsproj`, `CapsuleDispatchTests.fs`, `test-affinity.json` auto-merged | 662/663 (one racy LINK test), see [IMPORTS merge](#2-imports) |
+| 3 | KEYS (T2.3, T2.4, R43) | `52fce9c5` (tree `b1d12654`) | `ba9d9155` | `LibraryCompilationMemo.fs`, `ProjectionBundle.fs`, `incremental-compilation.md`, `test-affinity.json`, `Buk.Tests.fsproj`; interaction fixes `a5be780c` (R48), `79749fe7` | 838/838 after the interaction fixes; corpus 4,745/4,745, see [KEYS merge](#3-keys) |
 
 ## 1. LINK
 
@@ -75,4 +76,61 @@ lives in the [member matrices](members/).
   so a concurrent test's enumeration of its own store counts. Rerun alone,
   `Category=StoreIndex` 8/8 passed. A test race in LINK's counter, not an
   IMPORTS interaction; routed to the coordinator (recommended fix: count scans
-  per store directory).
+  per store directory). Fixed after the KEYS merge under ruling R48
+  (`a5be780c`, see [KEYS merge](#3-keys)).
+
+## 3. KEYS
+
+- Merge `ba9d9155` = `c7ad697b` + `52fce9c5` (tree `d951f5ec`).
+- Conflicts, resolved at their owners:
+  - `src/Buk.Compiler/LibraryCompilationMemo.fs`: KEYS' `ClosureMember` type
+    and v4 `executableKey root work authorities closure codegenIdentity` sit
+    over IMPORTS' `SingleFlightLru` tables (KEYS' copy of the old `Slot` gate
+    type is dropped: IMPORTS deleted it); LINK's `linkStore` is kept before
+    `executableKey`. KEYS' `retain` (receipt copied once, lazy `Interface`
+    vector) now also passes LINK's `LinkCompletion` receipt through and gives it
+    no interface vector (`Malformed "link receipt"`, like an executable
+    receipt). NativeBuild's link region keeps capturing KEYS' key from
+    `physical` (R18; auto-merged).
+  - `src/Buk.Semantics/Projection/ProjectionBundle.fs`: `AdmittedBundle` keeps
+    both KEYS' `Vector: Lazy<InterfaceVector>` and IMPORTS'
+    `Identity: ContentHash option`; the verified-outside-admit constructor sets
+    both. `.fsi` auto-merged.
+  - `compiler/incremental-compilation.md`: KEYS' prepared-Std paragraph, with
+    the store named `package-v4` (LINK's version, R39).
+  - `development/test-affinity.json`, `tests/Buk.Tests/Buk.Tests.fsproj`: union
+    (LINK's `LinkReceiptTests`/`ArtifactStoreIndexTests`, KEYS'
+    `EarlyCutoffTests`/`PreparedStdTests`).
+  - Decision log: KEYS' ECUT1 amendment auto-merged beside LINK's LK1b row.
+- Carried to the HOST merge: KEYS' `bukc prepare` command line, dispatch and
+  `Service` entry (R13) are in HOST's files (`CommandLine.fs`, `Program.fs`,
+  `Service.fs`); HOST routes them through the request. No new ambient read in
+  KEYS' code.
+- Interaction defects found only on the combined tree:
+  - R48 (`a5be780c`): `LibraryArtifactStore.directoryScans` was a process-wide
+    counter; `ArtifactStoreIndexTests` asserted it unchanged across 50
+    publications while parallel in-process store tests enumerated their own
+    stores (IMPORTS+LINK selection: expected 33, actual 34). Scans are now
+    counted per full store directory (a `ConcurrentDictionary`, ordinal
+    ignore-case on Windows), `directoryScans` takes the directory, and the
+    three test sites pass their own store directory.
+  - KEYS × LINK (`79749fe7`): `PreparedStdTests` counted prepared entries under
+    `cache/package-v3`; LINK's index moved the store to `package-v4`, so the
+    test read an absent directory (expected 2 entries, actual 0; its earlier
+    `Assert.Empty` was vacuous for the same reason). The fixture now asks
+    `LibraryArtifactStore.entriesDirectory`.
+- Build on the merge: full Release rebuild 104.4 s; `grants` passed (one pass)
+  and now runs `prepare`: 20 lib packages prepared into the store in 12.8 s.
+- Selection (KEYS' list plus IMPORTS' and LINK's):
+  `Category=EarlyCutoff|Category=PreparedStd|Category=LinkReceipt|Category=ImportFacts|Category=PerfParity|Category=StoreIndex|Category=LibraryCache|~LibraryCompilationMemoTests|~LibraryArtifactCacheTests|~ImportAdmissionTests|~NativeOutputParityTests|~ArgumentAuthorityTests|~InterfaceRequestTests|~CompilerCliTests|~SemanticExplanationTests|~ModulePackageTests|~Projection|~CapsuleDispatchTests|~ToolchainFileLeaseTests|~NativeAdmissionTests`:
+  first run 837/838 at `a5be780c` (TRX
+  `.buk/test-results/5ebb09cfbb33414b9754d455f76bb474`; the one failure was
+  the KEYS × LINK defect above, the R48 test passed), then 838/838 at
+  `79749fe7` (TRX `.buk/test-results/5e164e4bc1a74ce0bebc914acc25e29c`).
+- `harness-test`: architecture, architecture-self-test (46 rejection cases)
+  and harness-self-test passed.
+- Corpus once on the combined tree at `79749fe7` (KEYS' keys apply to every
+  case): `Category=Corpus` 4,745/4,745 passed (TRX
+  `.buk/test-results/c7a7d375e8424f78b8bd54d0502d2089`). A first run passed
+  4,745/4,745 too but issued no evidence, because this record was edited
+  during it.
