@@ -37,6 +37,22 @@ other order is the coordinator's.
 
 | # | Member | Member head (CLEARED tree) | Merge commit | Conflicts | Post-merge selections |
 | --- | --- | --- | --- | --- | --- |
+| 1 | REPEAT (T3.8 `skipped-ruling(R34)`, T3.13) | `95d8978c` (tree `15c9e113`) | `4275c8dc` | none (first merge) | 292/292 and 349/349, see [REPEAT merge](#1-repeat) |
+
+## 1. REPEAT
+
+- Merge `4275c8dc` = `fed0f077` + `95d8978c`; no conflicts. The merge tree
+  differs from REPEAT's cleared head only by this record
+  (`git diff 95d8978c 4275c8dc`: one file).
+- Build passed (0 warnings, 0 errors); `grants` passed (compiler changed).
+- REPEAT's READY selection on the combined tree:
+  `Category=WireClosure|Category=ImportFacts|FullyQualifiedName~ImportAdmission|Slice=projection|FullyQualifiedName~ProjectionConcurrency`
+  292/292 passed (TRX `.buk/test-results/d4bda9bd7ebd46959ac32ba1b7d56ebc`),
+  the same count as REPEAT's fix-pass evidence (TRX `d75dd714`).
+- Cross-member contracts:
+  `Slice=architecture|FullyQualifiedName~FactProducerGate|FullyQualifiedName~PrimitiveInventory|Category=PerfParity`
+  349/349 passed (TRX `.buk/test-results/1eae8502d98c46c783cca30ac432ea33`).
+- No earlier merged member.
 
 ## Integration-only work (once, after the last merge)
 
