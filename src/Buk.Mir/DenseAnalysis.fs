@@ -18,7 +18,7 @@ open System.Numerics
 
 /// Dense positions of an analysis' keys, in the order given (callers that iterated an
 /// F# Set give ascending key order, so ascending positions iterate as the Set did).
-[<Sealed; AllowNullLiteral>]
+[<Sealed>]
 type internal DenseIndex<'K when 'K: equality>(keys: 'K[]) =
     let positions =
         let positions = Dictionary<'K, int>(keys.Length, HashIdentity.Structural)
@@ -181,6 +181,8 @@ module internal DenseMap =
         )
 
     let tryFind key (table: DenseMap<'K, 'V>) = table.TryFind key
+    // No reader calls `find` today; it is the target the R46 transformation rule maps
+    // `Map.find` on these tables to, so code merged from other members migrates by name.
     let find key (table: DenseMap<'K, 'V>) = table[key]
     let containsKey key (table: DenseMap<'K, 'V>) = table.ContainsKey key
     let toSeq (table: DenseMap<'K, 'V>) = table.Pairs

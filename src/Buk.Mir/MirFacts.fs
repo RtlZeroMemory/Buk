@@ -522,7 +522,7 @@ module internal MirFacts =
 
     // For each exit occurrence in order, every distinct predecessor gains that exit:
     // the list a scan of `exits` filtered by "precedes" would return, built once.
-    let private exitsByPredecessor (exits: PointId list) (predecessors: DenseMap<PointId, PointId list>) =
+    let internal exitsByPredecessor (exits: PointId list) (predecessors: DenseMap<PointId, PointId list>) =
         let index = Dictionary<PointId, ResizeArray<PointId>>()
 
         for exit in exits do

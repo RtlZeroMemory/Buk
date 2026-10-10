@@ -2,18 +2,24 @@
 // The pinned parity test of PERF-VERIFY-001 T3.7 (dense analysis state). `DenseParityTests` is
 // one xUnit collection of the MIR domain.
 // What it does:
-// For 100 pinned borrow corpus cases (50 compile-fail, 50 run), hashes what the dense analyses
-// decide: the Instantiated admission's result (its first problem and witnesses, as diagnostics)
-// and the borrow conflicts of the SemanticGeneric body with the work their derivation charges;
-// for 100 seeded relation inputs, the solver's whole solution (loan states, witnesses, errors,
-// work telemetry), which no compiler output exposes. Each hash is compared with the golden
-// captured at the parent commit
-// (tests/fixtures/perf-parity/t3-7.json, `{ case: sha256 }`).
+// For the 100 borrow corpus cases the golden pins (50 compile-fail, 50 run), hashes what the
+// dense analyses decide: the Instantiated admission's result (its first problem and witnesses,
+// as diagnostics) and the borrow conflicts of the SemanticGeneric body with the work their
+// derivation charges; for 100 seeded relation inputs, the solver's whole solution (loan states,
+// witnesses, errors, work telemetry), which no compiler output exposes. The test iterates the
+// golden's own keys (tests/fixtures/perf-parity/t3-7.json, `{ case: sha256 }`), so adding a
+// corpus case changes no pick; the selection below runs only when capturing.
 // Why and how:
 // T3.7 and R46 move the relation solver's point sets and the function graph's point tables onto
 // dense state without changing a fact, a first problem, a witness or a work charge. The hash
-// covers no MIR shape, so other members' decided shape changes leave it alone.
-// BUK_PERF_PARITY_CAPTURE=1 rewrites the golden; run it only at the parent commit.
+// covers no MIR shape, so other members' decided shape changes leave it alone. It does cover the
+// charged work and the diagnostic text: another member's decided change to either (new access
+// events, a VC1-allowed first-error move) can legitimately change a hash, and then the
+// integration writer re-captures the golden under a recorded delta (the cases that changed and
+// the decision that changes them), never to make an unexplained difference pass.
+// BUK_PERF_PARITY_CAPTURE=1 rewrites the golden from a fresh selection; run it only at the parent
+// commit, or at integration under that recorded delta. The golden was verified unchanged at the
+// sprint base efbff990.
 namespace Buk.Tests
 
 open System
@@ -29,7 +35,14 @@ open Xunit
 module internal DenseParity =
     let goldenPath () = PrimitiveParity.goldenFile "t3-7"
 
-    /// 50 evenly spaced `.buk` cases of each kind, in ordinal path order.
+    /// True when the file opens with a corpus header (a leading comment block holding a
+    /// `// corpus:` directive); package modules without one are not cases.
+    let private hasCorpusHeader (path: string) =
+        File.ReadLines path
+        |> Seq.takeWhile (fun line -> line.TrimStart().StartsWith "//")
+        |> Seq.exists (fun line -> line.TrimStart().StartsWith "// corpus:")
+
+    /// Capture only: 50 evenly spaced headered `.buk` cases of each kind, in ordinal path order.
     let cases () =
         let root = Corpus.directory ()
 
@@ -37,6 +50,7 @@ module internal DenseParity =
             let all =
                 Directory.GetDirectories(Path.Combine(root, kind), "borrow*")
                 |> Seq.collect (fun directory -> Directory.GetFiles(directory, "*.buk", SearchOption.AllDirectories))
+                |> Seq.filter hasCorpusHeader
                 |> Seq.map (fun path -> Path.GetRelativePath(root, path).Replace('\\', '/'))
                 |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right))
                 |> Seq.toArray
@@ -44,6 +58,9 @@ module internal DenseParity =
             [ for index in 0..49 -> all[index * all.Length / 50] ]
 
         pick "fail" @ pick "run"
+
+    /// The prefix of the seeded relation rows' keys.
+    let relationPrefix = "relations/"
 
     let private hash (text: string) =
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes text)).ToLowerInvariant()
@@ -174,13 +191,12 @@ module internal DenseParity =
 type DenseParityTests() =
     [<Fact>]
     member _.``pinned borrow cases decide and charge as at the parent commit``() =
-        let actual =
-            (DenseParity.cases () |> List.map (fun path -> path, DenseParity.caseHash path))
-            @ [ for seed in 1..100 -> $"relations/{seed}", DenseParity.relationHash seed ]
-
         if Environment.GetEnvironmentVariable "BUK_PERF_PARITY_CAPTURE" = "1" then
             let rows =
-                actual |> List.map (fun (path, hash) -> KeyValuePair(path, hash)) |> Dictionary
+                (DenseParity.cases () |> List.map (fun path -> path, DenseParity.caseHash path))
+                @ [ for seed in 1..100 -> $"{DenseParity.relationPrefix}{seed}", DenseParity.relationHash seed ]
+                |> List.map (fun (path, hash) -> KeyValuePair(path, hash))
+                |> Dictionary
 
             File.WriteAllText(
                 DenseParity.goldenPath (),
@@ -191,8 +207,20 @@ type DenseParityTests() =
         let golden =
             JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(DenseParity.goldenPath ()))
 
-        Assert.Equal(200, golden.Count)
+        let relations, corpus =
+            golden.Keys
+            |> Seq.toList
+            |> List.partition (fun key -> key.StartsWith(DenseParity.relationPrefix, StringComparison.Ordinal))
 
-        for path, hash in actual do
-            Assert.True(golden.ContainsKey path, $"no golden for {path}")
+        Assert.Equal(100, corpus.Length)
+        Assert.Equal<string list>([ for seed in 1..100 -> $"{DenseParity.relationPrefix}{seed}" ], relations)
+
+        for path in corpus do
+            let hash = DenseParity.caseHash path
             Assert.True((golden[path] = hash), $"{path}: {hash} differs from golden {golden[path]}")
+
+        for key in relations do
+            let hash =
+                DenseParity.relationHash (int (key.Substring DenseParity.relationPrefix.Length))
+
+            Assert.True((golden[key] = hash), $"{key}: {hash} differs from golden {golden[key]}")

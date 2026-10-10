@@ -5,9 +5,10 @@
 // Checks dense sets against F# sets, component order against brute-force reachability,
 // the precomputed exits of a function graph against the per-point exit scan it replaced,
 // and the affine initializers
-// that survive the stale-store filter (pruned by component order) on pinned bodies, and
-// that a call's transient argument facts over a long temporary chain fit bukc's command
-// stack (R43).
+// that survive the stale-store filter (pruned by component order) on pinned bodies, the
+// order of the exits value completions return, the transient walk's order against a
+// recursive reference, and that a call's transient argument facts over a long temporary
+// chain fit bukc's command stack (R43).
 // Why and how:
 // Each replacement is exact: it must answer the same question with the same list, order
 // and verdict as the walk it replaced. The pinned verdicts were observed identically with
@@ -171,6 +172,57 @@ type DenseAnalysisTests() =
 
         Assert.True(forgedExits.Length > (forgedExits |> List.distinct |> List.length))
 
+    // valueCompletions answers a point without flow successors with its exits in the exit
+    // scan's order (duplicates included), and every use site iterates that order. In
+    // well-formed MIR a terminator point precedes only its own block's exit, so the order is
+    // observable only when distinct exits share a predecessor: the forged shape below.
+    [<Fact>]
+    member _.``value completions keep the exit scan order of a point without flow successors``() =
+        let _, mir =
+            lowered
+                "module Main; export func Main(): i32 { var t: i32 = 0; var n: i32 = 0; while n < 3 { t = t + n; n = n + 1; } if t > 100 { panic; } return t; }"
+
+        let main = mir.Functions |> List.find (fun function' -> function'.Blocks.Length > 3)
+        let structure = MirFacts.functionStructures () main
+        let shape = structure.Cfg.Graph.Value
+        let first, second = shape.Exits[0], shape.Exits[1]
+        let terminator = DenseMap.find first shape.Predecessors |> List.head
+
+        Assert.NotEqual(first, second)
+        Assert.Equal<PointId list option>(None, DenseMap.tryFind terminator shape.FlowSuccessors)
+
+        let size = (shape.PointIds.Values |> Seq.map PointId.value |> Seq.max) + 1
+
+        let exits = [ second; second; first ]
+
+        let predecessors =
+            DenseMap.group PointId.value size [ first, terminator; second, terminator ]
+
+        let forged =
+            { shape with
+                Exits = exits
+                Predecessors = predecessors
+                ExitsByPredecessor = lazy (MirFacts.exitsByPredecessor exits predecessors) }
+
+        let graph: BorrowModel.BorrowStoreGraph =
+            { FunctionBody = main
+              Structure = structure
+              Shape = forged
+              AffineFact = lazy (failwith "not read")
+              EnvironmentFact = lazy (failwith "not read")
+              PointChanges = Dictionary() }
+
+        let scanned =
+            exits
+            |> List.filter (fun exit -> DenseMap.tryFind exit predecessors |> Option.exists (List.contains terminator))
+
+        Assert.Equal<PointId list>([ second; second; first ], scanned)
+        Assert.Equal<PointId list>(scanned, BorrowRecovery.valueCompletions graph terminator None)
+        Assert.Equal<PointId list>([ first ], BorrowRecovery.valueCompletions graph terminator (Some first))
+
+        let flowing, successors = DenseMap.toSeq shape.FlowSuccessors |> Seq.head
+        Assert.Equal<PointId list>(successors, BorrowRecovery.valueCompletions graph flowing None)
+
     [<Fact>]
     member _.``an affine initializer is dropped exactly when a later store of its leaf reaches a load``() =
         let builtins, mir = lowered "module Main; export func Main(): i32 { return 42; }"
@@ -257,6 +309,59 @@ type DenseAnalysisTests() =
         Assert.Equal<int list>([], survivors stale)
         Assert.Equal<int list>([ 2 ], survivors earlier)
         Assert.Equal<int list>([], survivors looped)
+
+    // R43: the transient walk visits each node once, at its first pre-order occurrence, in
+    // the recursive walk's order, over shared and repeated children and back edges.
+    [<Fact>]
+    member _.``transient walk visits in the recursive pre-order``() =
+        let recursive (children: int ref -> int ref list) (visit: int ref -> string list) root =
+            let visited = HashSet<int ref>(HashIdentity.Reference)
+            let found = ResizeArray<string>()
+
+            let rec walk node =
+                if visited.Add node then
+                    found.AddRange(visit node)
+                    children node |> List.iter walk
+
+            walk root
+            List.ofSeq found
+
+        let visit (node: int ref) =
+            match node.Value % 3 with
+            | 0 -> []
+            | 1 -> [ $"n{node.Value}" ]
+            | _ -> [ $"n{node.Value}"; $"n{node.Value}'" ]
+
+        let walkBoth (successors: int list[]) =
+            let nodes = Array.init successors.Length ref
+
+            let children (node: int ref) =
+                successors[node.Value] |> List.map (fun next -> nodes[next])
+
+            recursive children visit nodes[0], BorrowArguments.preorderOnce children visit nodes[0]
+
+        // 0 -> [1; 2; 1], 1 -> [4; 2], 2 -> [4], 4 -> [0]: shared (2, 4), repeated (1) and a back edge.
+        let pinned = [| [ 1; 2; 1 ]; [ 4; 2 ]; [ 4 ]; []; [ 0 ] |]
+        let reference, walked = walkBoth pinned
+        Assert.Equal<string list>([ "n1"; "n4"; "n2"; "n2'" ], reference)
+        Assert.Equal<string list>(reference, walked)
+
+        let random = Random(43)
+
+        for _ in 1..300 do
+            let count = random.Next(1, 25)
+
+            let successors =
+                Array.init count (fun node ->
+                    [ for _ in 1 .. random.Next(0, 4) ->
+                          // Mostly forward edges (a DAG with sharing), some repeated or backward.
+                          if random.Next(0, 5) = 0 then
+                              random.Next(0, count)
+                          else
+                              random.Next(node, count) ])
+
+            let reference, walked = walkBoth successors
+            Assert.Equal<string list>(reference, walked)
 
     // R43: the transient argument facts of a call walk the argument's temporaries on an
     // explicit stack. In an instantiated generic body the chained `let`s are argument

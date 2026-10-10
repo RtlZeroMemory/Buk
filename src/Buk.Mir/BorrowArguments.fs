@@ -186,22 +186,31 @@ module internal BorrowArguments =
 
     // A pre-order walk on an explicit stack (PERF-VERIFY-001 R43): a chain of argument
     // temporaries nests as deep as the statements that built it, which overflowed the
-    // command stack in a recursive walk. Children are pushed in reverse and a value is
-    // marked visited when it is popped, so facts and their order are the recursive walk's.
-    let private transientFacts (context: ArgumentFactContext) index (passed: MirValue) =
-        let visited = HashSet<MirValue>(HashIdentity.Reference)
-        let found = ResizeArray()
-        let pending = Stack<MirValue>()
-        pending.Push passed
+    // command stack in a recursive walk. Children are pushed in reverse and a node is
+    // marked visited (by reference) when it is popped, so the visits and their order are
+    // the recursive walk's: each node once, at its first pre-order occurrence.
+    let internal preorderOnce
+        (children: 'T -> 'T list)
+        (visit: 'T -> 'R list)
+        (root: 'T)
+        : 'R list when 'T: not struct =
+        let visited = HashSet<'T>(HashIdentity.Reference)
+        let found = ResizeArray<'R>()
+        let pending = Stack<'T>()
+        pending.Push root
 
         while pending.Count > 0 do
-            let value = pending.Pop()
+            let node = pending.Pop()
 
-            if visited.Add value then
-                found.AddRange(transientPass context value)
-                transientChildren context value |> List.rev |> List.iter pending.Push
+            if visited.Add node then
+                found.AddRange(visit node)
+                children node |> List.rev |> List.iter pending.Push
 
-        found |> Seq.map (fact index false true) |> List.ofSeq
+        List.ofSeq found
+
+    let private transientFacts (context: ArgumentFactContext) index (passed: MirValue) =
+        preorderOnce (transientChildren context) (transientPass context) passed
+        |> List.map (fact index false true)
 
     // The borrows a borrowing call's result holds: the places its lending relation names,
     // exclusively for an ExclusiveBorrow (one result: several facts about one source are
