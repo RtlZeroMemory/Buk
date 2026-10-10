@@ -1,0 +1,60 @@
+# PERF-VERIFY-001 integration record
+
+Integration branch `slice/perf-verify-001` (worktree `perf-verify-001`), base
+`origin/main` `efbff990`, for Sprint 3 of the
+[compiler performance plan](../../compiler-performance-plan.md)
+([spec](../../slices/PERF-VERIFY-001.md)). Members are merged `--no-ff` in the
+order the coordinator orders, each at its CLEARED head, per
+[orchestration](../../../development/orchestration.md) §2 phase 3. This record
+holds every merge, conflict decision and post-merge selection, and the
+integration-only work done once on the combined tree; member evidence lives in
+the member matrices (`members/<member>.md`, merged with each member).
+
+## 0. Base
+
+- Base `efbff990` (Sprint 2 landed at `f5ba5310`; `efbff990` adds only its gate
+  records). Base Release build passed (0 warnings, 0 errors, 129.7 s,
+  `DOTNET_PROCESSOR_COUNT=2`); `grants` passed after one grant pass (20 lib
+  packages prepared).
+
+## Members
+
+| Member | Branch | Tasks |
+| --- | --- | --- |
+| POLICY | `slice/perf-verify-001-policy` | T3.1, T3.5, T3.11, T3.6 (pinned test) |
+| PLANS | `slice/perf-verify-001-plans` | T3.2, T3.3 |
+| AWAIT | `slice/perf-verify-001-await` | T3.4 |
+| DENSE | `slice/perf-verify-001-dense` | T3.7, T3.12 |
+| HIR | `slice/perf-verify-001-hir` | T3.9, T3.10 |
+| REPEAT | `slice/perf-verify-001-repeat` | T3.8, T3.13 |
+| MEAS | `slice/perf-verify-001-meas` | T3.16, T3.15 |
+
+Merge-order constraint (ruling R5): PLANS and AWAIT merge before POLICY
+(Production verifies SemanticGeneric only after the facts have moved). Every
+other order is the coordinator's.
+
+## Merges
+
+| # | Member | Member head (CLEARED tree) | Merge commit | Conflicts | Post-merge selections |
+| --- | --- | --- | --- | --- | --- |
+
+## Integration-only work (once, after the last merge)
+
+| Item | Ruling | State |
+| --- | --- | --- |
+| Map `VerificationPolicy` to HIR's claim-check parameter at the call sites; Shadow differences to POLICY's shadow records | R11, R30 | open |
+| Incremental wire closure has no policy branch | R12 | open |
+| Wire PLANS' `plannedUses` into AWAIT's `MirAsync.plan`; test SemanticGeneric await live sets equal Primitive's (corpus, borrow-matrix sample) | R23, R29 | open |
+| Compose the `deriveBoundaryLoans` lines (AWAIT strip and `collectBoundaryLoans`, PLANS planned points, DENSE internals) | R32, R41 | open |
+| Re-apply DENSE's PointId-table transformation rule to code other members added | R46 | open |
+| Dead `MirAwait` arm cleanup list | R28, R41 | open |
+| Shadow run empty (`test -VerifyShadow`: corpus, borrow-matrix sample, MIR verifier, hostile, native) | R5, R7 | open |
+| Mode parity Production vs Paranoid; pinned 50-case test | T3.6 | open |
+| FP1 re-capture of sealed-MIR StructuralFingerprint goldens with `#decided-delta` | R9 | open |
+| mirWork (numeric policy, Production) against 6,983,797 | T3.5 | open |
+| T3.14 attribution (Kernel private edit → bsum) | R13 | open |
+| Linux path report | R14 | open |
+| §10.4 text amendments (T3.8 key, T3.2 shape, insertion point) | R27, R29, R32 | open |
+| Carried tasks into PERF-IDENTITY-001 | R34, R44, R47 | open |
+| APPFACTS1 owner item in the sprint report | R45 | open |
+| Records (spec status, ledgers, architecture, roadmap/CONTEXT, sprint report skeleton) | packet §9 | open |
