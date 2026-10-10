@@ -383,11 +383,32 @@ type BackendTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains($"[{length} x i8]", (artifact.RawLlvmText.Value |> Helpers.get))
-        Assert.Contains($"[{length} x i32]", (artifact.RawLlvmText.Value |> Helpers.get))
+        let raw = artifact.RawLlvmText.Value |> Helpers.get
+        Assert.Contains($"[{length} x i8]", raw)
+        Assert.Contains($"[{length} x i32]", raw)
 
         if length = 0 then
-            Assert.Contains("undef", (artifact.RawLlvmText.Value |> Helpers.get))
+            Assert.Contains("undef", raw)
+
+        // RA1: more than 64 elements lower to memory, never to a whole-array constant value.
+        // Equal bytes (any u8 item, a zero i32) are a memset; a 42 i32 is copied from one
+        // private constant; at most 64 elements keep the aggregate value.
+        if length > 64 then
+            Assert.Contains("@llvm.memset", raw)
+
+            Assert.False(
+                Text.RegularExpressions.Regex.IsMatch(raw, $@"(store|insertvalue) [^\n]*\[{length} x "),
+                "a large repeat was built or stored as an aggregate value"
+            )
+
+            if item = 0 then
+                Assert.DoesNotContain("@llvm.memcpy", raw)
+            else
+                Assert.Contains($"private unnamed_addr constant [{length} x i32]", raw)
+                Assert.Contains("@llvm.memcpy", raw)
+        else
+            Assert.DoesNotContain("@llvm.memset", raw)
+            Assert.DoesNotContain("@llvm.memcpy", raw)
 
         // Retain the ordinary artifacts for before/after emitter byte comparisons.
         File.WriteAllText(Path.Combine(root, "raw.ll"), (artifact.RawLlvmText.Value |> Helpers.get))

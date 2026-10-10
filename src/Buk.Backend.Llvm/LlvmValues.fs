@@ -3,7 +3,11 @@
 // What it does:
 // Dispatches value families, emits call arguments with their planned passing (a lent place,
 // or an entry-block temporary for a computed value; an async child requires a place), and
-// interns module string data without pre-evaluating family operands.
+// interns module string data without pre-evaluating family operands. Stores a value into its
+// place; a repeat initializer of more than 64 flattened elements is filled in memory there
+// (decision RA1): a constant global and memcpy, memset when every byte is equal, or a counted
+// store loop. Without a place it fills a fresh entry-block slot. Smaller repeats keep their
+// aggregate-value lowering, so their objects do not change.
 // Why and how:
 // Each recursive operation receives FunctionState, so nested emission follows the active builder. Family owners choose evaluation order and give generated helper bodies separate builders.
 namespace Buk.Backend.Llvm
@@ -178,6 +182,76 @@ module internal LlvmValues =
                 | MirMutView _ -> not (lendsField receiver field value.Type)
                 | _ -> isPlace receiver
             | _ -> false
+
+        // RA1's bound: a repeat whose flattened element count exceeds it lowers to memory.
+        let repeatAggregateLimit = 64UL
+
+        // The flattened element count of a fixed-array type, saturating just above the bound.
+        let rec flattenedElements typeId =
+            match Map.tryFind typeId layoutsByType with
+            | Some { Representation = PlannedFixedArray(payload, extent) } when extent > 0UL ->
+                let inner = flattenedElements payload
+
+                if inner > repeatAggregateLimit / extent then
+                    repeatAggregateLimit + 1UL
+                else
+                    extent * inner
+            | Some { Representation = PlannedFixedArray _ } -> 0UL
+            | _ -> 1UL
+
+        let largeRepeat (value: MirValue) =
+            match value.Kind with
+            | MirFixedArrayRepeat(_, KnownExtent _) -> flattenedElements value.Type > repeatAggregateLimit
+            | _ -> false
+
+        // The one byte value every in-memory byte of constant `value` holds, when there is one.
+        // Only integers, zeros and aggregates of them qualify; anything else is copied.
+        let rec uniformByte (value: LLVMValueRef) =
+            let valueType = value.TypeOf
+
+            if value.IsNull then
+                Some 0uy
+            else
+                match valueType.Kind with
+                | LLVMTypeKind.LLVMIntegerTypeKind when value.IsAConstantInt.Handle <> IntPtr.Zero ->
+                    let width = valueType.IntWidth
+                    let bits = value.ConstIntZExt
+
+                    if width = 1u then
+                        Some(byte bits)
+                    elif width % 8u = 0u && width <= 64u then
+                        let first = byte bits
+
+                        if
+                            List.forall
+                                (fun index -> byte (bits >>> (8 * index)) = first)
+                                [ 0 .. int (width / 8u) - 1 ]
+                        then
+                            Some first
+                        else
+                            None
+                    else
+                        None
+                | LLVMTypeKind.LLVMStructTypeKind
+                | LLVMTypeKind.LLVMArrayTypeKind ->
+                    let count =
+                        if valueType.Kind = LLVMTypeKind.LLVMStructTypeKind then
+                            valueType.StructElementTypesCount
+                        else
+                            valueType.ArrayLength
+
+                    let elements =
+                        [ for index in 0u .. count - 1u ->
+                              uniformByte (
+                                  LLVMValueRef.op_Implicit (
+                                      LLVM.GetAggregateElement(LLVMValueRef.op_Implicit value, index)
+                                  )
+                              ) ]
+
+                    match elements with
+                    | Some first :: rest when rest |> List.forall ((=) (Some first)) -> Some first
+                    | _ -> None
+                | _ -> None
 
         let rec addressOf (functionState: FunctionState) (value: MirValue) =
             let builder = functionState.Builder
@@ -534,6 +608,11 @@ module internal LlvmValues =
                 builder.BuildInsertValue((llvmType value.Type).Undef, inner, 0u, "array")
             | MirFixedArrayRepeat(_, DependentExtent _) ->
                 invalidOp "dependent fixed-array repeat reached LLVM emission"
+            | MirFixedArrayRepeat _ when largeRepeat value ->
+                // No place receives this repeat, so it fills a fresh entry-block slot.
+                let slot = entryAlloca builder (llvmType value.Type) "repeat_slot"
+                fillRepeat functionState value slot
+                builder.BuildLoad2(llvmType value.Type, slot, "repeat")
             | MirFixedArrayRepeat(item, KnownExtent length) ->
                 let item = emitValue functionState item
 
@@ -692,4 +771,64 @@ module internal LlvmValues =
                 invalidOp "an async child's by-address argument is not a retained place"
             | _ -> passArgument functionState passing argument
 
-        addressOf, emitValue, passArgument, passChildArgument
+        // RA1: fills the planned storage at `destination` with a large repeat, in memory.
+        and fillRepeat (functionState: FunctionState) (value: MirValue) (destination: LLVMValueRef) =
+            let builder = functionState.Builder
+
+            match value.Kind, layoutsByType[value.Type] with
+            | MirFixedArrayRepeat(item, KnownExtent length),
+              ({ Representation = PlannedFixedArray(payload, plannedLength) } as layout) when plannedLength = length ->
+                let item = emitValue functionState item
+                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, plannedLength)
+                let size = LLVMValueRef.CreateConstInt(context.Int64Type, uint64 layout.Size, false)
+                let alignment = uint32 layout.Alignment
+
+                if layout.Size = 0 then
+                    // Zero-size elements occupy no bytes; there is nothing to store.
+                    ()
+                elif item.IsConstant then
+                    match uniformByte item with
+                    | Some fill ->
+                        builder.BuildMemSet(
+                            destination,
+                            LLVMValueRef.CreateConstInt(context.Int8Type, uint64 fill, false),
+                            size,
+                            alignment
+                        )
+                        |> ignore
+                    | None ->
+                        let mutable constant = llvmModule.AddGlobal(innerType, "buk_repeat")
+                        constant.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                        constant.IsGlobalConstant <- true
+                        constant.HasUnnamedAddr <- true
+                        constant.Alignment <- alignment
+
+                        constant.Initializer <-
+                            LLVMValueRef.CreateConstArray(llvmType payload, Array.create (int plannedLength) item)
+
+                        builder.BuildMemCpy(destination, alignment, constant, alignment, size) |> ignore
+                else
+                    let zero = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
+
+                    LlvmCleanup.countedLoop
+                        context
+                        builder
+                        (LLVMValueRef.CreateConstInt(context.Int64Type, plannedLength, false))
+                        "repeat_fill"
+                        (fun index ->
+                            let element =
+                                builder.BuildInBoundsGEP2(innerType, destination, [| zero; index |], "repeat_element")
+
+                            builder.BuildStore(item, element) |> ignore)
+            | _ -> invalidOp "verified fixed-array repeat lacks matching layout"
+
+        // The one store of a value into its place. An ordinary value is emitted before its place's
+        // address, as every store always was; a large repeat needs its place first.
+        let storeValue (functionState: FunctionState) (value: MirValue) (destination: unit -> LLVMValueRef) =
+            if largeRepeat value then
+                fillRepeat functionState value (destination ())
+            else
+                let stored = emitValue functionState value
+                functionState.Builder.BuildStore(stored, destination ()) |> ignore
+
+        addressOf, emitValue, storeValue, passArgument, passChildArgument

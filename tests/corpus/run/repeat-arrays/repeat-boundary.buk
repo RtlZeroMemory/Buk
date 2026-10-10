@@ -1,0 +1,43 @@
+// corpus: run
+// expect-exit: 42
+// The RA1 bound counts flattened elements: 64 keeps the aggregate lowering, 65 and a nested
+// 9 x 8 lower to memory. A large repeat stored into a field and one passed as an argument
+// (no place of its own) read back exactly.
+module Main;
+
+struct Holder
+{
+    Values: [i32; 100];
+}
+
+func Total(values: [i32; 100]): i32
+{
+    var index: usize = 0;
+    var total = 0;
+
+    while index < 100
+    {
+        total = total + values[index];
+        index = index + 1;
+    }
+
+    return total;
+}
+
+export func Main(): i32
+{
+    let small: [u8; 64] = [7; 64];
+    let large: [u8; 65] = [7; 65];
+    let square: [[i32; 8]; 8] = [[1; 8]; 8];
+    let tall: [[i32; 8]; 9] = [[1; 8]; 9];
+    var holder = Holder { Values: [0; 100] };
+    holder.Values = [5; 100];
+
+    if small[63] != 7 { return 1; }
+    if large[64] != 7 { return 2; }
+    if square[7][7] != 1 { return 3; }
+    if tall[8][7] != 1 { return 4; }
+    if holder.Values[99] != 5 { return 5; }
+    if Total([3; 100]) != 300 { return 6; }
+    return 42;
+}

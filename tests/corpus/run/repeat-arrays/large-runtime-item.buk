@@ -1,0 +1,40 @@
+// corpus: run
+// expect-exit: 42
+// A repeat whose item is computed at run time fills its elements with a counted store loop,
+// for a scalar and for a struct item; every element reads the computed value.
+module Main;
+
+struct Cell
+{
+    Value: i32;
+    Tag: u8;
+}
+
+func Seed(base: i32): i32
+{
+    return base + 2;
+}
+
+export func Main(): i32
+{
+    let values: [i32; 4096] = [Seed(40); 4096];
+    let cells: [Cell; 100] = [Cell { Value: Seed(40), Tag: 7 }; 100];
+    var index: usize = 0;
+
+    while index < 4096
+    {
+        if values[index] != 42 { return 1; }
+        index = index + 1;
+    }
+
+    index = 0;
+
+    while index < 100
+    {
+        if cells[index].Value != 42 { return 2; }
+        if cells[index].Tag != 7 { return 3; }
+        index = index + 1;
+    }
+
+    return values[4095];
+}

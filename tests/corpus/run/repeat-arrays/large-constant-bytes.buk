@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+// A [42; 4096] u8 repeat has more than 64 elements, so it is filled in memory (RA1: every
+// byte equal, a memset); every element still reads 42.
+module Main;
+
+export func Main(): i32
+{
+    let bytes: [u8; 4096] = [42; 4096];
+    var index: usize = 0;
+
+    while index < 4096
+    {
+        if bytes[index] != 42 { return 1; }
+        index = index + 1;
+    }
+
+    if bytes[0] != 42 { return 2; }
+    if bytes[4095] != 42 { return 3; }
+    return 42;
+}
