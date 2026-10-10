@@ -289,6 +289,53 @@ type FfiTests() =
         Assert.Equal("SEM397", diagnostic.Id)
         Assert.True(diagnostic.Range.IsSome)
 
+    // PERF-REDUNDANT-001 T1.15: authority facts are shared by package content. A second load
+    // of unchanged packages derives nothing; editing one Std source re-derives only its package.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``authority facts are keyed by package content and an edit invalidates only its package``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-authority-facts-" + Guid.NewGuid().ToString("N"))
+
+        Helpers.copyStdPackage "Std.Kernel" (Path.Combine(root, "Std.Kernel"))
+        Helpers.copyStdPackage "Std.Memory" (Path.Combine(root, "Std.Memory"))
+
+        try
+            let target = Target.admittedHost () |> Helpers.get
+
+            let load () =
+                Loader.load (Path.Combine(root, "Std.Memory", "buk.toml")) target "debug" "test"
+                |> Helpers.get
+
+            let cache = FfiBindgen.AuthorityFactCache(64)
+
+            let facts snapshot =
+                AuthorityScope.packages snapshot
+                |> List.map (fun (package: WorkspaceSnapshot) ->
+                    package.Manifest.Name, cache.Facts(System.Threading.CancellationToken.None, package))
+
+            let original = facts (load ())
+            Assert.Equal<string list>([ "Buk.Std.Kernel"; "Buk.Std.Memory" ], original |> List.map fst |> List.sort)
+            Assert.Equal(2L, cache.Derivations)
+            // A new load is new snapshot objects over the same content: both packages hit.
+            Assert.Equal<(string * FfiBindgen.AuthorityFacts) list>(original, facts (load ()))
+            Assert.Equal(2L, cache.Derivations)
+
+            let source =
+                Directory.GetFiles(Path.Combine(root, "Std.Memory", "src"), "*.buk", SearchOption.AllDirectories)
+                |> Array.sort
+                |> Array.head
+
+            File.AppendAllText(source, "\n// edited\n")
+            let edited = AuthorityScope.packages (load ())
+            let named name = edited |> List.find (fun package -> package.Manifest.Name = name)
+            Assert.True(cache.Contains(named "Buk.Std.Kernel"))
+            Assert.False(cache.Contains(named "Buk.Std.Memory"))
+
+            facts (load ()) |> ignore
+            Assert.Equal(3L, cache.Derivations)
+        finally
+            Directory.Delete(root, true)
+
     [<Fact>]
     member _.``toolchain fingerprinting does not buffer the linker executable``() =
         let root =
