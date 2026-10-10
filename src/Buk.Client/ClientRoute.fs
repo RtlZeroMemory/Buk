@@ -111,7 +111,9 @@ let route
     =
     if hostSetting = Some "0" then
         None
-    elif argv.Length > 0 && argv[0] = "host" then
+    // Any `host` token, not only the first: global options may precede the command word
+    // (`bukc --diagnostics json host`), and one-shot is always exact (ruling R50).
+    elif Array.contains "host" argv then
         None
     elif Array.exists isDriveRelative argv then
         None
@@ -167,9 +169,9 @@ let connect (runtime: ClientRuntime) (pipe: string) =
             finally
                 host.Release()
 
-/// Sends the request and returns the host's exit code after writing its buffered output;
-/// None when the connection ended or broke before the exit frame (nothing is written).
-let serve (runtime: ClientRuntime) (connection: Stream) (argv: string[]) =
+/// The host's frames up to its exit frame: Some(exit code, output frames), or None when the
+/// connection ended or broke before the exit frame.
+let private exchange (runtime: ClientRuntime) (connection: Stream) (argv: string[]) =
     try
         HostProtocol.writeRequest connection argv runtime.WorkingDirectory runtime.Environment
         let buffered = ResizeArray<HostProtocol.HostFrame>()
@@ -186,19 +188,25 @@ let serve (runtime: ClientRuntime) (connection: Stream) (argv: string[]) =
                     reading <- false
                 | None -> buffered.Add frame
 
-        match result with
-        | Some code ->
-            for frame in buffered do
-                (if frame.ToError then runtime.Error else runtime.Out).Write frame.Text
-
-            runtime.Out.Flush()
-            runtime.Error.Flush()
-            Some code
-        | None -> None
+        result |> Option.map (fun code -> code, buffered)
     with
     | :? InvalidDataException
     | :? IOException
     | :? ObjectDisposedException -> None
+
+/// Sends the request and returns the host's exit code after writing its buffered output;
+/// None when the connection ended or broke before the exit frame (nothing is written). The
+/// output is written outside the failure handling: once the exit frame arrived the command
+/// ran, so a failing writer never reruns it one-shot (ruling R22).
+let serve (runtime: ClientRuntime) (connection: Stream) (argv: string[]) =
+    exchange runtime connection argv
+    |> Option.map (fun (code, buffered) ->
+        for frame in buffered do
+            (if frame.ToError then runtime.Error else runtime.Out).Write frame.Text
+
+        runtime.Out.Flush()
+        runtime.Error.Flush()
+        code)
 
 /// Runs one invocation and returns its exit code.
 let run (runtime: ClientRuntime) (argv: string[]) =
@@ -216,10 +224,16 @@ let run (runtime: ClientRuntime) (argv: string[]) =
     | Some code -> code
     | None -> runtime.RunOneShot argv
 
+/// The exit code of an invocation whose bukc-host could not be started (the shell's
+/// "command not found" code).
+[<Literal>]
+let HostMissing = 127
+
 /// Runs bukc-host once with the same arguments, the inherited environment block and the
-/// inherited standard streams, and returns its exit code. Ctrl+C reaches the child through the console; the client waits for
+/// inherited standard streams, and returns its exit code; a bukc-host that cannot be started
+/// is one diagnostic and HostMissing. Ctrl+C reaches the child through the console; the client waits for
 /// it so the child's exit code is the invocation's.
-let runOneShot (hostPath: string) (argv: string[]) =
+let runOneShot (error: TextWriter) (hostPath: string) (argv: string[]) =
     let start = ProcessStartInfo(hostPath)
 
     for argument in argv do
@@ -230,8 +244,13 @@ let runOneShot (hostPath: string) (argv: string[]) =
     Console.CancelKeyPress.AddHandler keepWaiting
 
     try
-        use child = Process.Start start
-        child.WaitForExit()
-        child.ExitCode
+        try
+            use child = Process.Start start
+            child.WaitForExit()
+            child.ExitCode
+        with :? ComponentModel.Win32Exception as problem ->
+            error.WriteLine("bukc: cannot start the compiler " + hostPath + ": " + problem.Message)
+            error.Flush()
+            HostMissing
     finally
         Console.CancelKeyPress.RemoveHandler keepWaiting

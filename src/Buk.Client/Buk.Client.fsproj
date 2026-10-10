@@ -14,6 +14,13 @@
     <Compile Include="ClientRoute.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
+  <!-- A deterministic client (ruling R50): the CodeView record names only bukc.pdb, not the
+       publish stage, and the MSVC linker derives its timestamp and PDB signature from the
+       content (/Brepro), so equal inputs publish equal bytes from any checkout or stage. -->
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+    <LinkerArg Include="/PDBALTPATH:%25_PDB%25" />
+    <LinkerArg Include="/Brepro" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
   </ItemGroup>

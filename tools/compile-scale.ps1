@@ -77,6 +77,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 # empty pipe, so a measured program that reads it (bsum without arguments) sees
 # end of input instead of waiting on the console.
 function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory, [hashtable] $Environment, [byte[]] $InputBytes = @(), [int] $TimeoutSeconds = 0) {
+    Assert-OneShotClientCall $File $Arguments $Environment
     $start = [Diagnostics.ProcessStartInfo]::new($File)
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
     $start.WorkingDirectory = $Directory
@@ -104,6 +105,26 @@ function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory
         return [pscustomobject]@{ startedUtc = $startedUtc; completedUtc = [DateTimeOffset]::UtcNow.ToString('O'); exitCode = $process.ExitCode; timedOut = $timedOut; milliseconds = $timer.Elapsed.TotalMilliseconds; processCpuMilliseconds = $process.TotalProcessorTime.TotalMilliseconds; peakWorkingSetBytes = $process.PeakWorkingSet64; stdout = $stdout.GetAwaiter().GetResult(); stderr = $stderr.GetAwaiter().GetResult() }
     }
     finally { $process.Dispose() }
+}
+
+# The garbage collector a compiler route runs (ruling R47): the client sets
+# DOTNET_gcServer=1 for its child or host unless the variable is set; a direct
+# bukc-host or a historical compiler inherits the run's environment over its
+# workstation runtimeconfig.
+function Get-EffectiveGcMode([string] $Route) {
+    $preset = [Environment]::GetEnvironmentVariable('DOTNET_gcServer')
+    if ($null -ne $preset) { return "DOTNET_gcServer=$preset (set for the run)" }
+    if ($Route -cin @('client', 'host')) { return 'server (client default, ruling R47)' }
+    return 'workstation (runtimeconfig)'
+}
+
+# Outside -ViaHost a client call runs one-shot (ruling R10): it carries BUK_HOST=0,
+# from its own environment or the run's, so no call of a one-shot row, setup probe
+# or warm-up starts a compile host (ruling R50).
+function Assert-OneShotClientCall([string] $File, [string[]] $Arguments, [hashtable] $Environment) {
+    if ($ViaHost -or -not (Get-CompilerHostBeside $File)) { return }
+    $setting = if ($Environment -and $Environment.ContainsKey('BUK_HOST')) { $Environment['BUK_HOST'] } else { $env:BUK_HOST }
+    if ($setting -cne '0') { throw "a one-shot client call without BUK_HOST=0 would start a compile host: $File $($Arguments -join ' ')" }
 }
 
 # The compile host beside a client `bukc`, or $null for a compiler that has no
@@ -1063,7 +1084,8 @@ function Get-OptionalTelemetry($Report, [string] $Name) {
 
 function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
     foreach ($compiler in $Compilers) {
-        $help = Invoke-Child $compiler.path @('help') $Directory $null
+        # A setup probe: one-shot on every route, -ViaHost included.
+        $help = Invoke-Child $compiler.path @('help') $Directory @{ BUK_HOST = '0' }
         if ($help.exitCode -ne 0 -or ($help.stdout + $help.stderr) -cnotmatch '--report') { throw "ordinary-build timing requires build --report support: $($compiler.label) ($($compiler.path)); preserve a compiler image with this capability first" }
     }
 }
@@ -1305,6 +1327,15 @@ function Test-ScaleRoutes {
         $ViaHost = $true
         $routes = @(Get-ScaleCompilers | ForEach-Object { "$($_.label):$($_.route)" })
         if (($routes -join ',') -cne 'candidate:host') { throw "host routes: $($routes -join ',')" }
+        $priorGc = $env:DOTNET_gcServer
+        try {
+            Remove-Item Env:DOTNET_gcServer -ErrorAction SilentlyContinue
+            $modes = @('client', 'host', 'direct' | ForEach-Object { Get-EffectiveGcMode $_ })
+            if (($modes -join '|') -cne 'server (client default, ruling R47)|server (client default, ruling R47)|workstation (runtimeconfig)') { throw "gc modes: $($modes -join '|')" }
+            $env:DOTNET_gcServer = '0'
+            if ((Get-EffectiveGcMode 'client') -cne 'DOTNET_gcServer=0 (set for the run)') { throw 'a preset DOTNET_gcServer was not recorded' }
+        }
+        finally { $env:DOTNET_gcServer = $priorGc }
 
         # A host sample must find the image's host afterwards with advanced CPU time.
         $script:hostCpu = 0
@@ -1327,9 +1358,30 @@ function Test-ScaleRoutes {
         $refused = $false
         try { $null = Invoke-HostedChild $client @('build') '.' @{} $sample } catch { $refused = $_.Exception.Message -like '*did no work*' }
         if (-not $refused) { throw 'a sample the host did not serve was accepted' }
+
+        # One-shot client calls carry BUK_HOST=0 (ruling R50): the guard refuses a call
+        # that would start a host and the setup probe passes it explicitly.
+        $ViaHost = $false
+        $prior = $env:BUK_HOST
+        try {
+            Remove-Item Env:BUK_HOST -ErrorAction SilentlyContinue
+            $refused = $false
+            try { Assert-OneShotClientCall $client @('build') @{} } catch { $refused = $_.Exception.Message -like '*without BUK_HOST=0*' }
+            if (-not $refused) { throw 'a one-shot client call without BUK_HOST=0 was accepted' }
+            Assert-OneShotClientCall $client @('build') @{ BUK_HOST = '0' }
+            Assert-OneShotClientCall (Join-Path $image $hostName) @('build') @{}
+            $env:BUK_HOST = '0'
+            Assert-OneShotClientCall $client @('build') @{}
+            Remove-Item Env:BUK_HOST
+            $script:probes = [Collections.Generic.List[object]]::new()
+            function Invoke-Child { param($File, $Arguments, $Directory, $Environment) Assert-OneShotClientCall $File $Arguments $Environment; $script:probes.Add($Environment); return [pscustomobject]@{ exitCode = 0; stdout = '--report'; stderr = '' } }
+            Assert-OrdinaryBuildCompilers @([pscustomobject]@{ label = 'candidate'; path = $client }) '.'
+            if ($script:probes.Count -ne 1 -or $script:probes[0]['BUK_HOST'] -cne '0') { throw 'the setup probe did not run one-shot' }
+        }
+        finally { $env:BUK_HOST = $prior }
     }
     finally { Remove-GeneratedDirectory $images 'buk-scale-routes-*' }
-    Write-Host 'PASS scale routes: client one-shot, informative direct bsum, historical direct, host samples only from a serving host'
+    Write-Host 'PASS scale routes: client one-shot (every call BUK_HOST=0), informative direct bsum, historical direct, host samples only from a serving host'
 }
 
 if ($SelfTest) { Invoke-SelfTest; return }
@@ -1412,7 +1464,7 @@ try {
 
         compilers = @(foreach ($compiler in $compilers) {
             $identity = Get-CompilerHashes $compiler.path
-            [ordered]@{ label = $compiler.label; path = $compiler.path; profile = $compiler.profile; route = $compiler.route; programs = $compiler.programs; binaryHashes = $identity }
+            [ordered]@{ label = $compiler.label; path = $compiler.path; profile = $compiler.profile; route = $compiler.route; gc = (Get-EffectiveGcMode $compiler.route); programs = $compiler.programs; binaryHashes = $identity }
         })
     }
     foreach ($name in @('DOTNET_gcServer', 'DOTNET_GCHeapCount', 'DOTNET_GCHeapHardLimit', 'DOTNET_TieredCompilation', 'DOTNET_TieredPGO', 'DOTNET_ReadyToRun', 'COMPlus_gcServer', 'COMPlus_GCHeapCount', 'COMPlus_GCHeapHardLimit', 'COMPlus_TieredCompilation', 'COMPlus_TieredPGO', 'COMPlus_ReadyToRun', 'BUK_LIBRARY_CACHE_ENTRIES', 'BUK_LLVM_VERIFY_EACH', 'BUK_HOST')) {
@@ -1638,7 +1690,7 @@ try {
         cells = @($cells)
         samples = @($samples)
         warmupSamples = @($warmupSamples)
-        routePolicy = 'ruling R10: candidate rows run the image client bukc (one-shot with BUK_HOST=0, or with -ViaHost against a warmed compile host whose CPU time each sample must advance; round 0 is a discarded warm-up); candidate-direct runs bukc-host directly for bsum (informative, ruling R24)'
+        routePolicy = 'ruling R10: candidate rows run the image client bukc (one-shot with BUK_HOST=0, or with -ViaHost against a warmed compile host whose CPU time each sample must advance; round 0 is a discarded warm-up); candidate-direct runs bukc-host directly for bsum (informative, ruling R24). GC differs by route (ruling R47): the client gives its one-shot child and its host server GC unless DOTNET_gcServer is set, while a direct bukc-host keeps its workstation runtimeconfig; each compiler records its effective mode in gc'
         setups = @($setups)
         sessionPolicy = 'supplemental candidate-only retained edits; independent caches; fixed fresh-before-reused order; current snapshot/work equality and object-byte parity; no runtime execution or historical workflow ratio'
         sessionSamples = @($sessionSamples)

@@ -28,7 +28,7 @@ let main argv =
             Console.Error,
             (fun () -> HostLaunch.start hostPath imageDirectory),
             TimeSpan.FromSeconds 2.0,
-            ClientRoute.runOneShot hostPath
+            ClientRoute.runOneShot Console.Error hostPath
         )
 
     ClientRoute.run runtime argv

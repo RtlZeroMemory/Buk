@@ -340,18 +340,6 @@ module internal BorrowIssue =
                     []
             | _ -> [])
 
-    // What a write token at a path of a value views: the one place walk of FR1 B1 (and
-    // its rechecks B1-R1, B1-R2). A value that names a place (a local; a field, element
-    // or tuple projection; a case payload over any place) stands for that place below the
-    // path, which viewedSteps resolves through the place's own definitions; a projection
-    // of a value that names no place narrows that value's views. A constructed struct,
-    // tuple, array or case value selects its field, element or payload. A Box's moved-out
-    // payload (IntoInner, an operation that preserves its operand's payload dependencies,
-    // BOX-TAKE-PAYLOAD-001) and a result its call's transfer contract backs (Box.Create's
-    // payload) continue in the operand or argument at the matching path. A checked element
-    // index or another exclusive compiler-known view of a place stands for that place (the
-    // whole array, for an element), and a borrowing call's result for each argument place
-    // its exclusive result relation names.
     // The place a value of `viewed` stands for: a local, field, case payload or view read
     // that `place` resolves. A total match outside `viewed`, not a guarded or-pattern arm in it:
     // that arm compiled to a match-failure node embedding the checkout path (decision HS6).
@@ -364,6 +352,18 @@ module internal BorrowIssue =
         | (MirConstantParameter _ | MirScalarConstantRecipe _ | MirInt32Constant _ | MirFloatConstant _ | MirInt64Constant _ | MirUnsignedConstant _ | MirStringConstant _ | MirBooleanConstant _ | MirUnitConstant | MirFunctionAddress _ | MirInterfaceMethodAddress _ | MirTransfer _ | MirPass _ | MirCall _ | MirCallableCall _ | MirClosedThunk _ | MirInterfaceCall _ | MirOpaquePack _ | MirErasedPack _ | MirUnary _ | MirBinary _ | MirAtomicOperation _ | MirIntegerNamed _ | MirFloatOperation _ | MirStructuredCallbackScope _ | MirProduct _ | MirFixedArrayValue _ | MirFixedArrayRepeat _ | MirSumCase _ | MirCaseTest _ | MirInvokeSuccess _ | MirInvokeFailure _ | MirAwait _ | MirScratchAllocator _) ->
             None
 
+    // What a write token at a path of a value views: the one place walk of FR1 B1 (and
+    // its rechecks B1-R1, B1-R2). A value that names a place (a local; a field, element
+    // or tuple projection; a case payload over any place) stands for that place below the
+    // path, which viewedSteps resolves through the place's own definitions; a projection
+    // of a value that names no place narrows that value's views. A constructed struct,
+    // tuple, array or case value selects its field, element or payload. A Box's moved-out
+    // payload (IntoInner, an operation that preserves its operand's payload dependencies,
+    // BOX-TAKE-PAYLOAD-001) and a result its call's transfer contract backs (Box.Create's
+    // payload) continue in the operand or argument at the matching path. A checked element
+    // index or another exclusive compiler-known view of a place stands for that place (the
+    // whole array, for an element), and a borrowing call's result for each argument place
+    // its exclusive result relation names.
     let private valueViews (origins: BorrowOriginFacts) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 

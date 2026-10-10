@@ -264,6 +264,57 @@ module private ClientFixture =
         File.Copy(hostSource, PipeIdentity.hostExecutable directory)
         directory, Path.Combine(directory, Path.GetFileName client)
 
+    /// Kernel32 functions the recording helper imports.
+    let recorderImports =
+        [ "GetCurrentDirectoryW"
+          "GetEnvironmentVariableW"
+          "GetStdHandle"
+          "GetCommandLineW"
+          "CreateFileW"
+          "WriteFile"
+          "CloseHandle"
+          "Sleep"
+          "ExitProcess" ]
+
+    /// A freestanding recording helper (no C runtime): see the HostLaunch test.
+    let recorderSource =
+        """typedef unsigned short wchar;
+typedef unsigned long DWORD;
+typedef void* HANDLE;
+__declspec(dllimport) DWORD __stdcall GetCurrentDirectoryW(DWORD size, wchar* buffer);
+__declspec(dllimport) DWORD __stdcall GetEnvironmentVariableW(const wchar* name, wchar* buffer, DWORD size);
+__declspec(dllimport) HANDLE __stdcall GetStdHandle(DWORD which);
+__declspec(dllimport) wchar* __stdcall GetCommandLineW(void);
+__declspec(dllimport) HANDLE __stdcall CreateFileW(const wchar* name, DWORD access, DWORD share, void* security, DWORD disposition, DWORD flags, HANDLE templateFile);
+__declspec(dllimport) int __stdcall WriteFile(HANDLE file, const void* data, DWORD count, DWORD* written, void* overlapped);
+__declspec(dllimport) int __stdcall CloseHandle(HANDLE handle);
+__declspec(dllimport) void __stdcall Sleep(DWORD milliseconds);
+__declspec(dllimport) void __stdcall ExitProcess(unsigned code);
+static wchar line[8192];
+static DWORD used;
+static void put(const wchar* text) { while (*text && used < 8000) line[used++] = *text++; }
+static void putHandle(DWORD which) { HANDLE handle = GetStdHandle(which); put(handle == 0 || handle == (HANDLE)-1 ? L"0" : L"1"); }
+void Start(void) {
+    static wchar buffer[4096];
+    static wchar record[4096];
+    wchar* command = GetCommandLineW();
+    int isHost = 0;
+    put(command); put(L"\n");
+    GetCurrentDirectoryW(4096, buffer); put(buffer); put(L"\n");
+    buffer[0] = 0; GetEnvironmentVariableW(L"DOTNET_gcServer", buffer, 4096); put(buffer); put(L"\n");
+    putHandle((DWORD)-10); putHandle((DWORD)-11); putHandle((DWORD)-12); put(L"\n");
+    GetEnvironmentVariableW(L"BUK_RECORD", record, 4096);
+    HANDLE file = CreateFileW(record, 4, 3, 0, 4, 0x80, 0);
+    DWORD written;
+    WriteFile(file, line, used * 2, &written, 0);
+    CloseHandle(file);
+    for (wchar* at = command; *at; at++)
+        if (at[0] == L' ' && at[1] == L'h' && at[2] == L'o' && at[3] == L's' && at[4] == L't' && at[5] == 0) isHost = 1;
+    if (isHost) Sleep(4000);
+    ExitProcess(isHost ? 0 : 7);
+}
+"""
+
     /// A shell that exits with, or prints, what its arguments say: cmd.exe or /bin/sh.
     let shell () =
         if OperatingSystem.IsWindows() then
@@ -328,6 +379,10 @@ type CompilerClientTests() =
         Assert.Equal<string option>(viaHost il, route (Some "1") il build)
         // `host` itself, and drive-relative paths a host cannot resolve (ruling R27), run one-shot.
         Assert.Equal<string option>(None, route None r2r [| "host" |])
+        // Global options may precede the command word (ruling R50).
+        Assert.Equal<string option>(None, route None r2r [| "--diagnostics"; "json"; "host" |])
+        Assert.Equal<string option>(None, route None r2r [| "build"; "host" |])
+        Assert.Equal<string option>(viaHost r2r, route None r2r [| "--diagnostics"; "json"; "build"; "hosts" |])
 
         for argument in [ "C:buk.toml"; "c:"; "Z:src\\buk.toml" ] do
             Assert.True(ClientRoute.isDriveRelative argument, argument)
@@ -568,6 +623,145 @@ type CompilerClientTests() =
             Assert.Equal(Some(defaultArg preset "1"), Map.tryFind "DOTNET_gcServer" child)
             Assert.Equal(Some "probe value", Map.tryFind "BUK_PROBE" child)
 
+    // HS6 for the NativeAOT client (ruling R50): the published bukc embeds neither the checkout
+    // root nor its publish stage; on Windows its CodeView record names only bukc.pdb
+    // (/PDBALTPATH, with /Brepro for content-derived stamps).
+    [<Fact>]
+    member _.``the published client embeds no checkout or stage path``() =
+        let _, client = publishedClient ()
+
+        let repository =
+            (Helpers.repositoryRoot AppContext.BaseDirectory).TrimEnd('\\', '/')
+
+        let bytes = File.ReadAllBytes client
+
+        for encoding in [ Encoding.ASCII; Encoding.Unicode ] do
+            let text = encoding.GetString bytes
+            Assert.False(text.Contains(repository, StringComparison.OrdinalIgnoreCase), $"bukc embeds {repository}")
+
+            Assert.False(
+                text.Contains("client-", StringComparison.Ordinal)
+                && text.Contains("\\native\\", StringComparison.Ordinal),
+                "bukc embeds its publish stage"
+            )
+
+        if OperatingSystem.IsWindows() then
+            use image = new Reflection.PortableExecutable.PEReader(new MemoryStream(bytes))
+
+            let codeView =
+                image.ReadDebugDirectory()
+                |> Seq.filter (fun entry -> entry.Type = Reflection.PortableExecutable.DebugDirectoryEntryType.CodeView)
+                |> Seq.exactlyOne
+                |> image.ReadCodeViewDebugDirectoryData
+
+            Assert.Equal("bukc.pdb", codeView.Path)
+
+    // HostLaunch for real (Windows): the published client starts a recording helper as
+    // bukc-host. The helper is freestanding C linked against a generated kernel32 import
+    // library, so it needs no SDK; it appends its command line, working directory,
+    // DOTNET_gcServer and whether it holds standard handles to BUK_RECORD, then serves nothing
+    // (it sleeps 4 s as `host`, exits 7 otherwise). The host must run in the image directory
+    // with server GC and no standard handles, and the client's output must end while the host
+    // still runs (no inherited pipe). The Linux start runs with the integration's Linux lane.
+    [<Fact>]
+    member _.``HostLaunch starts the host detached in the image directory with server GC``() =
+        if OperatingSystem.IsWindows() then
+            let directory, client = clientBeside (shell ())
+            File.Delete(PipeIdentity.hostExecutable directory)
+
+            File.WriteAllText(
+                Path.Combine(directory, "ready-to-run.json"),
+                "{\"fixture\":\"" + Guid.NewGuid().ToString "N" + "\"}"
+            )
+
+            let work = Helpers.testArtifactRoot "client-launch"
+            let source = Path.Combine(work, "recorder.c")
+            File.WriteAllText(source, recorderSource)
+
+            File.WriteAllText(
+                Path.Combine(work, "kernel32.def"),
+                "LIBRARY kernel32.dll\nEXPORTS\n" + String.Join("\n", recorderImports) + "\n"
+            )
+
+            let llvm = Path.GetDirectoryName(Helpers.nativeCCompiler ())
+
+            let tool name (arguments: string list) =
+                let result = runProcess (Path.Combine(llvm, name)) work arguments []
+
+                Assert.True(
+                    (result.ExitCode = 0),
+                    name
+                    + ": "
+                    + Encoding.UTF8.GetString result.Stderr
+                    + Encoding.UTF8.GetString result.Stdout
+                )
+
+            tool "llvm-dlltool.exe" [ "-m"; "i386:x86-64"; "-d"; "kernel32.def"; "-l"; "kernel32.lib" ]
+
+            tool
+                "clang.exe"
+                [ "--target=x86_64-pc-windows-msvc"
+                  "-ffreestanding"
+                  "-fno-builtin"
+                  "-fno-stack-protector"
+                  "-O1"
+                  "-c"
+                  "recorder.c"
+                  "-o"
+                  "recorder.obj" ]
+
+            tool
+                "lld-link.exe"
+                [ "/nologo"
+                  "/nodefaultlib"
+                  "/entry:Start"
+                  "/subsystem:console"
+                  "recorder.obj"
+                  "kernel32.lib"
+                  "/out:" + PipeIdentity.hostExecutable directory ]
+
+            let record = Path.Combine(work, "record.txt")
+            let caller = Helpers.testArtifactRoot "client-caller"
+            let settings = [ "BUK_RECORD", record; "BUK_HOST", "" ]
+            let result = runProcess client caller [ "build"; "x" ] settings
+
+            let serving =
+                Process.GetProcessesByName "bukc-host"
+                |> Array.filter (fun hostProcess ->
+                    try
+                        String.Equals(
+                            hostProcess.MainModule.FileName,
+                            PipeIdentity.hostExecutable directory,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    with _ ->
+                        false)
+
+            // The client's output ended (its pipes closed) while the started host still runs.
+            Assert.Equal(1, serving.Length)
+            Assert.True(serving[0].WaitForExit 10000)
+            Assert.Equal(7, result.ExitCode)
+
+            let entries =
+                Encoding.Unicode.GetString(File.ReadAllBytes record).Split('\n')
+                |> Array.chunkBySize 4
+                |> Array.filter (fun entry -> entry.Length = 4)
+
+            let started =
+                entries
+                |> Array.find (fun entry -> entry[0].EndsWith(" host", StringComparison.Ordinal))
+
+            let oneShot =
+                entries
+                |> Array.find (fun entry -> entry[0].EndsWith(" build x", StringComparison.Ordinal))
+
+            Assert.Equal(2, entries.Length)
+            Assert.Equal(Path.TrimEndingDirectorySeparator directory, started[1])
+            Assert.Equal("1", started[2])
+            Assert.Equal("000", started[3])
+            Assert.Equal(Path.TrimEndingDirectorySeparator caller, oneShot[1])
+            Assert.Equal("1", oneShot[2])
+
     // BUK_HOST=0: the published client runs the image's bukc-host once and passes its exit code
     // through, including a crash code, and its environment reaches the child.
     [<Fact>]
@@ -577,9 +771,14 @@ type CompilerClientTests() =
         let manifest = Path.Combine(package, "buk.toml")
         let off = [ "BUK_HOST", "0" ]
 
+        // Private stores: a test never publishes into or evicts from the user's store.
+        let store =
+            [ "BUK_CACHE_DIR", Path.Combine(package, "cache")
+              "BUK_CACHE_KEY_DIR", Path.Combine(package, "cache", "key") ]
+
         let same arguments =
-            let direct = runProcess host package arguments []
-            let routed = runProcess client package arguments off
+            let direct = runProcess host package arguments store
+            let routed = runProcess client package arguments (store @ off)
             Assert.Equal(direct.ExitCode, routed.ExitCode)
             Assert.Equal<byte[]>(direct.Stderr, routed.Stderr)
             direct.ExitCode
@@ -609,6 +808,16 @@ type CompilerClientTests() =
 
         Assert.Equal(0, echoed.ExitCode)
         Assert.Equal(printed, Encoding.UTF8.GetString echoed.Stdout)
+
+        // A client without its bukc-host: one diagnostic and the defined exit code.
+        let lonely = Helpers.testArtifactRoot "client-alone"
+        let alone = Path.Combine(lonely, Path.GetFileName client)
+        File.Copy(client, alone)
+        let missing = runProcess alone lonely [ "build" ] off
+        Assert.Equal(ClientRoute.HostMissing, missing.ExitCode)
+        let diagnostic = Encoding.UTF8.GetString missing.Stderr
+        Assert.StartsWith("bukc: cannot start the compiler " + PipeIdentity.hostExecutable lonely, diagnostic)
+        Assert.Equal(1, diagnostic.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length)
 
     // BUK_HOST=0 equals running bukc-host directly: stdout, stderr, exit code and outputs (objects
     // and executables by bytes, `.bki` archives without their per-process signing fields), over a

@@ -9,8 +9,9 @@
 // caller: on Windows it is created with bInheritHandles=FALSE and DETACHED_PROCESS (a host that
 // inherited the client's stdout would keep the caller's pipe open until it exits, and a host
 // in the user's directory would pin it); on Linux its standard streams are pipes the client
-// closes at once. The host inherits the client's environment block unchanged, so it sees the
-// same environment the request forwards.
+// closes at once, and it is started through setsid when available (a session of its own). The
+// host inherits the client's environment block unchanged, so it sees the same environment the
+// request forwards.
 module Buk.Client.HostLaunch
 
 open System
@@ -171,8 +172,22 @@ let private startWindows (hostPath: string) (imageDirectory: string) =
         Marshal.FreeHGlobal application
         Marshal.FreeHGlobal directory
 
+// util-linux setsid: the host leads its own session, so a terminal's Ctrl+C or hangup for the
+// invocation that started it does not reach it (the Windows start uses a new process group).
+// `--wait` keeps the handle the client polls on the host's exit code even when setsid must
+// fork. Without setsid the host stays in the caller's session and process group.
+let private sessionLeaders = [ "/usr/bin/setsid"; "/bin/setsid" ]
+
 let private startUnix (hostPath: string) (imageDirectory: string) =
-    let start = ProcessStartInfo(hostPath)
+    let start =
+        match List.tryFind IO.File.Exists sessionLeaders with
+        | Some setsid ->
+            let start = ProcessStartInfo(setsid)
+            start.ArgumentList.Add "--wait"
+            start.ArgumentList.Add hostPath
+            start
+        | None -> ProcessStartInfo(hostPath)
+
     start.ArgumentList.Add "host"
     start.WorkingDirectory <- imageDirectory
     start.UseShellExecute <- false

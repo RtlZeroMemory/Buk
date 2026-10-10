@@ -535,21 +535,37 @@ function Get-UserCompilerFacts {
     $projects = @(Get-BuildProjectGraph)
     $inputs = @(Get-CompilerImageFiles $directory)
     $sourceAssemblies = @($projects | ForEach-Object { $_.assembly + '.dll' })
+    $toolchain = Get-ToolchainReceipt
     $policy = [ordered]@{
         schemaVersion = 1; composite = $false; selfContained = $false
-        toolchain = Get-ToolchainReceipt; packs = $packs; activePacks = $active
+        toolchain = $toolchain; packs = $packs; activePacks = $active
         externalAssemblies = @($inputs | Where-Object { $_.name.EndsWith('.dll', [StringComparison]::Ordinal) -and $_.name -cnotin $sourceAssemblies })
         manifests = @($inputs | Where-Object { $_.name.EndsWith('.deps.json', [StringComparison]::Ordinal) -or $_.name.EndsWith('.runtimeconfig.json', [StringComparison]::Ordinal) })
         publisher = Get-TrackedContentDigest @('tools/buk.ps1', 'tools/compiler-r2r.targets', 'src/Buk.Compiler/packages.lock.json')
         publishDefinitions = Get-TrackedContentDigest (@(Get-SharedBuildInputs $projects) + @($projects.path))
     }
-    return [ordered]@{ policy = Get-JsonIdentity $policy; inputs = $inputs; referenceCatalogs = Get-UserCompilerReferenceCatalogs $projects $inputs; client = Get-UserClientFacts }
+    return [ordered]@{ policy = Get-JsonIdentity $policy; inputs = $inputs; referenceCatalogs = Get-UserCompilerReferenceCatalogs $projects $inputs; client = Get-UserClientFacts $projects $toolchain }
+}
+
+# The platform linker ILC drives: the newest Visual Studio with the C++ x64 tools
+# (ILC's own vswhere query) on Windows, clang elsewhere.
+function Get-AotLinkerIdentity {
+    if ($IsWindows) {
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+        if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { return $null }
+        return "$(& $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion | Select-Object -First 1)"
+    }
+    $clang = Get-Command clang -ErrorAction SilentlyContinue
+    if ($clang) { return "$(& $clang.Source --version | Select-Object -First 1)" }
+    return $null
 }
 
 # The NativeAOT client's inputs: its verified Release IL outputs, the locked
-# ILCompiler packs and the publisher. Equal facts let an image reuse the previous
-# image's client bytes instead of running ILC again.
-function Get-UserClientFacts {
+# ILCompiler packs, the publisher, the client project and the shared build inputs
+# (ILC properties live there and leave the IL unchanged), the toolchain receipt
+# and the platform linker (ruling R50). Equal facts let an image reuse the
+# previous image's client bytes instead of running ILC again.
+function Get-UserClientFacts([object[]] $Projects, $Toolchain) {
     $directory = [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Client', 'bin', 'Release', (Get-ReleaseTargetSuffix))
     $assets = Get-Content -LiteralPath (Join-Path $script:RepositoryRoot 'src/Buk.Client/obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
     $packs = @(foreach ($name in @($assets.libraries.Keys | Sort-Object)) {
@@ -560,6 +576,8 @@ function Get-UserClientFacts {
     return Get-JsonIdentity ([ordered]@{
         inputs = @(Get-CompilerImageFiles $directory); packs = $packs
         publisher = Get-TrackedContentDigest @('tools/buk.ps1', 'src/Buk.Client/packages.lock.json')
+        publishDefinitions = Get-TrackedContentDigest (@(Get-SharedBuildInputs $Projects) + @('src/Buk.Client/Buk.Client.fsproj'))
+        toolchain = $Toolchain; linker = Get-AotLinkerIdentity
     })
 }
 
