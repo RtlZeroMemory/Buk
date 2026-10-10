@@ -726,8 +726,10 @@ type LibraryArtifactCacheTests() =
 
         Assert.True((exitCode = 0), error)
         // Two libraries, the root receipt and the completed-link receipts of the three
-        // output directories (PERF-PRODUCTS-001 T2.5).
-        Assert.Contains("removed 6 compilation cache entries", output)
+        // output directories (PERF-PRODUCTS-001 T2.5). Only a closed link plan (Windows) has
+        // completed-link receipts; Linux always relinks (LINK-RECEIPT-LINUX-001).
+        let linkReceipts = if OperatingSystem.IsWindows() then 3 else 0
+        Assert.Contains($"removed {3 + linkReceipts} compilation cache entries", output)
         Assert.Contains("deleted the cache key", output)
         Assert.Empty(entries environment)
         Assert.False(File.Exists(Path.Combine(environment.Keys, "library-cache.key")))
@@ -1077,6 +1079,14 @@ type LibraryArtifactCacheTests() =
         // A malformed key is reported and left untouched, never silently replaced.
         let malformed = environment root
         Directory.CreateDirectory malformed.Keys |> ignore
+
+        // On Linux the key store is user-only (PERF-PRODUCTS-001 R51): a 0755 directory or a
+        // 0644 key would be refused for its permissions before its content is read.
+        let userOnly (path: string) mode =
+            if not (OperatingSystem.IsWindows()) then
+                File.SetUnixFileMode(path, mode)
+
+        userOnly malformed.Keys (UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute)
         let keyPath = Path.Combine(malformed.Keys, "library-cache.key")
         // Without the magic the file is malformed; with it, a blob this user cannot unprotect
         // (Windows) or of the wrong length (Linux) is reported as such.
@@ -1088,6 +1098,7 @@ type LibraryArtifactCacheTests() =
                else
                    "key-malformed") ] do
             File.WriteAllBytes(keyPath, content)
+            userOnly keyPath (UnixFileMode.UserRead ||| UnixFileMode.UserWrite)
 
             let damaged =
                 measure malformed manifest (Path.Combine(root, "malformed-out-" + reason))
@@ -1134,13 +1145,20 @@ type LibraryArtifactCacheTests() =
         // Windows may defer the deletion of a retired file another process still has open.
         let settled = Stopwatch.StartNew()
 
-        while (allEntries capped).Length > 2 && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
+        // Only a closed link plan (Windows) publishes a completed-link receipt
+        // (LINK-RECEIPT-LINUX-001); elsewhere the root receipt alone survives.
+        let survivors = if OperatingSystem.IsWindows() then 2 else 1
+
+        while (allEntries capped).Length > survivors
+              && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
             Thread.Sleep 50
 
         let kept = allEntries capped |> Array.sort
-        Assert.Equal(2, kept.Length)
+        Assert.Equal(survivors, kept.Length)
         Assert.StartsWith("executable-", Path.GetFileName kept[0])
-        Assert.StartsWith("link-", Path.GetFileName kept[1])
+
+        if OperatingSystem.IsWindows() then
+            Assert.StartsWith("link-", Path.GetFileName kept[1])
 
         Assert.True(
             (kept |> Array.sumBy (fun path -> FileInfo(path).Length))
