@@ -38,7 +38,7 @@ change (M3).
 
 - **M1 (shadow classification):** T3.1. Landable alone (test-only tooling).
 - **M2 (fact producers):** T3.2–T3.4. Adversarial pre-review after M2.
-- **M3 (policy):** T3.5–T3.6.
+- **M3 (policy):** T3.5–T3.6 and T3.11 (verifier ordering).
 - **M4 (dense analyses, checked contracts and HIR allocation):** T3.7–T3.10.
 
 ## Tasks
@@ -181,6 +181,18 @@ change (M3).
 - **WHY.** Later verifications are ≈11.5% of mirWork and a large share of MIR
   time (they re-run borrow and flow verification per function four more times);
   re-derivation is 6.2%.
+  PERF-REDUNDANT-001 confirmed this is the measured lever for the MIR chain:
+  its exact borrow and relation memos (T1.8) left mirWork and outputs unchanged
+  but moved the 50k edit MIR chain (`sf-mir-codegen-ready` inclusive) by only
+  −1% (40.9 to 40.5 s, A/B N=5, shared machine; ruling R26). In the baseline
+  50k edit trace, `MirFlowVerification.verifyFunction` is 26.7% of inclusive
+  samples, of which `MirBorrow.deriveBoundaryLoans` 14.2% (`BorrowRecovery`
+  6.3%, `BorrowSolve.solveAccesses` 3.2%, `BorrowIssue.collectLoans` 2.7%),
+  `checkTerminator` 5.2% and the `verifyFunction` continuation 2.9%;
+  `MirFacts.createGraph` 5.7%; `MirSummaryScheduler.inferContract` /
+  `MirRelationInference.inferRetentions` 6.8%. Verify once removes four of the
+  five flow and borrow verifications per compile (BORROW matrix, carried
+  finding row).
 - **INVARIANTS.** Every program accepted or rejected in Paranoid is accepted or
   rejected identically, with the same diagnostics, in Production (T3.6 proves it);
   outputs identical; capacity outcomes identical.
@@ -202,6 +214,42 @@ change (M3).
 - **ACCEPTANCE.** Zero differences.
 - **KILL.** As T3.5.
 - **DEPENDS / TIER / SURFACES.** T3.5 / C / evidence.
+
+### T3.11 Structural shape verification precedes every fact producer (R16)
+
+- **WHERE.** `src/Buk.Mir/MirFlowVerification.fs` `verifyFunction` (borrow and
+  provenance fact producers such as `MirBorrow.deriveBoundaryLoans` run before
+  `verifyValue`, whose MIR021 arity check would reject a malformed value);
+  `Provenance.collect`; the unchecked `List.zip` sites that PERF-REDUNDANT-001
+  BORROW listed at `4b80ef07` (re-anchor by function): `BorrowAccesses` (1),
+  `BorrowArguments` (1), `BorrowCalls` (2), `BorrowExports` (1), `BorrowIssue`
+  (2, incl. `heldTokenComponents`), `BorrowRecovery` (4), `MirBorrow` (3),
+  `Provenance.collect` (1), `MirFlowVerification` (1).
+- **WHAT.** Run the structural shape verification of a function (MIR021
+  sum-case payload arity and the other shape rules) before any flow, borrow,
+  relation or provenance fact producer reads it, in every mode of T3.5; fact
+  producers may then assume well-shaped input. The ordering is part of the
+  verification policy owner, not a per-producer guard.
+- **WHY.** A forged SemanticGeneric MIR whose sum-case payload arity does not
+  match its case (`union Choice { Some(i32), None }`, a stored `Choice.Some(41)`
+  rewritten to payload `[x; x]`) throws `ArgumentException` ("The lists had
+  different lengths") out of admission instead of a structured MIR021 rejection:
+  at the base from `Provenance.collect`; after PERF-REDUNDANT-001 T1.8(c)
+  without a raw reconstruction from `BorrowIssue.heldTokenComponents` via
+  `deriveBoundaryLoans`, with one still from `Provenance.collect` (BORROW matrix
+  row T1.8c-hostile). Fail-closed today (no program is accepted), but verifiers
+  reject hostile input structurally and never throw (ruling R16).
+- **INVARIANTS.** Every program's acceptance and outputs unchanged; diagnostic
+  precedence changes only for MIR that is both malformed and otherwise
+  rejected, which no source program produces (record the precedence rule).
+- **TESTS.** Hostile forged-arity MIR with and without a `FromRaw`
+  reconstruction yields a structured MIR021 rejection in Production and
+  Paranoid; the corpus and the MIR verifier and hostile suites unchanged.
+- **ACCEPTANCE.** No hostile MIR input reaches a fact producer unverified; no
+  exception escapes admission for the forged-arity cases.
+- **KILL.** None (a REPAIR of verifier ordering); a precedence change visible on
+  a source program stops and is reported.
+- **DEPENDS / TIER / SURFACES.** T3.5 / C / verification policy, hostile input.
 
 ### T3.7 Dense per-function state in flow, cleanup and relation analyses
 
