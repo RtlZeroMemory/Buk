@@ -2448,6 +2448,50 @@ module internal BorrowAccesses =
     // Access construction consumes completed loan/export facts once, in the original
     // pass order: reservations and kills, loan uses, structured children, then the
     // accesses and demands of every entry and their stable owners.
+    // PERF-VERIFY-001 T3.2 (rulings R29, R31, R32): a body before Primitive still registers its
+    // cleanups, so every borrow stage sees each execution MirDeferPlan plans in the form
+    // Primitive MIR evaluates it (MirDeferPlan.callForm, with the action's contract), as a value
+    // evaluated at its site's point: the `MirRunCleanups` instruction, or the fail or panic
+    // terminator that unwinds (Primitive evaluates it before the terminator's own values). A body
+    // whose plan has a problem gets none: defer expansion rejects it in every mode.
+    let internal withPlannedExecutions (program: BoundaryLoanProgram) (graph: BorrowStoreGraph) =
+        let function' = graph.FunctionBody
+        let entries = graph.FlowEntries
+        let blocks = graph.BlocksById
+        let pointIds = graph.PointIds
+
+        match program.PlannedEvents with
+        | Some facts when MirDeferPlan.registersCleanups function' ->
+            let plan = MirDeferPlan.plan facts.CheckWork function'
+
+            if plan.Problem.IsSome || plan.Executions.IsEmpty then
+                entries
+            else
+                let storageOwner = facts.StorageOwnerTypes.Value.Contains
+
+                let planned =
+                    plan.Executions
+                    |> Map.toList
+                    |> List.map (fun ((blockId, site), executions) ->
+                        let index =
+                            match site with
+                            | MirDeferPlan.DeferSite.RunAt index -> index
+                            | MirDeferPlan.DeferSite.Unwind -> blocks[blockId].Instructions.Length
+
+                        pointIds[(blockId, index)],
+                        executions
+                        |> List.choose (fun execution ->
+                            MirDeferPlan.callForm program.Builtins.Unit storageOwner execution.Action))
+                    |> Map.ofList
+
+                entries
+                |> List.map (fun ((pointId, after, instruction, roots) as entry) ->
+                    match Map.tryFind pointId planned with
+                    | Some values -> pointId, after, instruction, values @ roots
+                    | None -> entry)
+        | Some _
+        | None -> entries
+
     let internal generateAccesses
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)

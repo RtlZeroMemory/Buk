@@ -421,7 +421,8 @@ module internal MirBorrow =
         let pointIds = graph.PointIds
         let affine = graph.Affine
         let affineFacts = collectAffineFacts blocks affine pointIds function'
-        let entries = graph.FlowEntries
+
+        let entries = BorrowAccesses.withPlannedExecutions program graph
 
         let originFacts: BorrowOriginFacts =
             { Boundary = boundaryFacts
@@ -618,6 +619,8 @@ module internal MirBorrow =
         let program =
             lazy
                 (boundaryLoanProgram
+                    body.Phase
+                    checkWork
                     (MirFacts.functionStructures ())
                     builtins
                     (body.TypeConstructors

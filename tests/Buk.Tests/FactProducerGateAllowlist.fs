@@ -534,7 +534,6 @@ module internal FactProducerGateAllowlist =
               "instantiateWithWork/instantiated/concreteTerminator", 1, accepts
               "instantiateWithWork/instantiated/valueUsesNativeThread", 1, delegates
               "primitiveWithWork/retirements/visit", 1, delegates
-              "primitiveWithWork/containsAwait", 1, delegates
               "primitiveWithWork/transferredPlace", 1, absent
               "primitiveWithWork/invokeOperands", 1, absent
               "primitiveWithWork/takenPlaces", 1, absent
@@ -544,9 +543,7 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/linkedInvokeBlocks", 1, absent
               "primitiveWithWork/expandDefers/canonicalRollbackOrigins/candidate", 2, all [ rejects; absent ]
               "primitiveWithWork/expandDefers/canonicalRollbackOrigins/candidates", 1, absent
-              "primitiveWithWork/expandDefers/rewriteValue/rewriteArguments/nestedCleanup", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue/rewriteArguments", 1, rejects
-              "primitiveWithWork/expandDefers/rewriteValue/nestedCleanup", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue/capturedFieldEntries", 1, rejects
               "primitiveWithWork/expandDefers/rewriteValue/takenCapturedLocals", 1, absent
               "primitiveWithWork/expandDefers/rewriteValue/cleanupIds", 1, absent
@@ -557,10 +554,10 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/rewriteArguments", 1, leaves
               "primitiveWithWork/expandDefers/rewriteStorageArguments", 1, delegates
               "primitiveWithWork/expandDefers/rewriteTerminator", 1, leaves
-              "primitiveWithWork/expandDefers/processSeed", 4, all [ leaves; absent ]
-              "primitiveWithWork/expandDefers/processSeed/preserveTransfer", 1, absent
-              "primitiveWithWork/expandDefers/processSeed/nextStack", 1, delegates
-              "primitiveWithWork/expandDefers/processSeed/successors", 1, successors
+              "primitiveWithWork/expandDefers/expandInstruction", 1, leaves
+              "primitiveWithWork/expandDefers/expandInstruction/preserveTransfer", 1, absent
+              "primitiveWithWork/expandDefers/invokes", 1, absent
+              "primitiveWithWork/expandDefers/expandTerminator", 1, absent
               "primitiveWithWork/addReclaims/localTypes", 1, selects
               "primitiveWithWork/addReclaims/order", 1, selects
               "primitiveWithWork/addReclaims/retiredByTerminator", 1, accepts
@@ -766,8 +763,6 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/canonicalRollbackOrigins"
               "primitiveWithWork/expandDefers/rewriteValue"
               "primitiveWithWork/expandDefers/rewriteTerminator"
-              "primitiveWithWork/expandDefers/processSeed"
-              "primitiveWithWork/expandDefers/processSeed/emitCleanup"
               "primitiveWithWork/addReclaims" ]
         @ oversizedIn
             (mir "MirContracts")

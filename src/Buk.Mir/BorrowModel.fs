@@ -105,11 +105,23 @@ module internal StableOwnerGraph =
         | Some sourceComponent, Some targetComponent -> sourceComponent = targetComponent
         | _ -> false
 
+/// What the solve reads to model the planned cleanup executions and storage reclaims of a
+/// body before Primitive (PERF-VERIFY-001 T3.2, T3.3, ruling R31): the verification's work
+/// callback, which charges every plan walk over a body, and the storage-owner types, a
+/// catalog-level product over the type definitions (uncharged, like the relation catalog).
+type internal PlannedEventFacts =
+    { CheckWork: unit -> unit
+      StorageOwnerTypes: Lazy<Set<TypeId>> }
+
 // Body-level catalogs of one boundary-loan verification. Every function of the body
 // reads the same catalogs and the type sets derived from them, so a verification
 // derives them once (boundaryLoanProgram) instead of once per function.
 type internal BoundaryLoanProgram =
     { Builtins: BuiltinTypes
+      // The phase of the verified body. Only a body before Primitive still registers its
+      // cleanups and has no storage reclaims, so only it has PlannedEvents.
+      Phase: MirPhase
+      PlannedEvents: PlannedEventFacts option
       StructureFor: MirFunction -> MirFunctionStructure
       Constructors: Map<TypeId, MirTypeConstructor>
       TypeApplications: Map<TypeId, MirTypeApplication>
@@ -462,6 +474,8 @@ module internal BorrowModel =
             holders.GetOrAdd(callableType, typesHoldingCallable ignore typeDefinitions fixedArrays).Contains holder
 
     let internal boundaryLoanProgram
+        (phase: MirPhase)
+        (checkWork: unit -> unit)
         (structureFor: MirFunction -> MirFunctionStructure)
         (builtins: BuiltinTypes)
         (constructors: Map<TypeId, MirTypeConstructor>)
@@ -519,7 +533,25 @@ module internal BorrowModel =
         let relationCatalog =
             MirRelationCatalog.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
+        let plannedEvents =
+            match phase with
+            | SemanticGeneric
+            | Instantiated
+            | Specialized ->
+                Some
+                    { CheckWork = checkWork
+                      StorageOwnerTypes =
+                        lazy
+                            (MirStorageOwners.reachingWithWork
+                                ignore
+                                (typeDefinitions |> Map.values |> List.ofSeq)
+                                (fixedArrays |> Map.values |> List.ofSeq)) }
+            | Primitive
+            | CodegenReady -> None
+
         { Builtins = builtins
+          Phase = phase
+          PlannedEvents = plannedEvents
           StructureFor = structureFor
           Constructors = constructors
           TypeApplications = typeApplications

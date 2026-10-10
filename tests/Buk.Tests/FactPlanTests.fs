@@ -49,7 +49,8 @@ module internal FactPlans =
           "fail/borrow-fix-g10b2b/g10b2b-param-allocator-store-change-param.buk"
           "fail/borrow-precision/scratch-exit-panicking-store.buk" ]
 
-    let rows cases : obj array seq = cases |> Seq.map (fun (path: string) -> [| box path |])
+    let rows cases : obj array seq =
+        cases |> Seq.map (fun (path: string) -> [| box path |])
 
     /// The corpus header's expected errors of fail case `path` and the diagnostics that
     /// SemanticGeneric admission alone reports for it (empty when it admits the body).
@@ -77,7 +78,9 @@ module internal FactPlans =
                 match Pipeline.verifiedContracts generic with
                 | Ok _ -> []
                 | Error rejection ->
-                    match MirSourceDiagnostics.failure (PackageSources.text session.Snapshot.Sources) generic rejection with
+                    match
+                        MirSourceDiagnostics.failure (PackageSources.text session.Snapshot.Sources) generic rejection
+                    with
                     | UserDiagnostics diagnostics ->
                         let sources = Service.rootDiagnosticSource manifest
 
@@ -95,7 +98,8 @@ module internal FactPlans =
 
         match Corpus.compareErrors expected actual with
         | [] -> ()
-        | mismatches -> failwithf "%s: SemanticGeneric diagnostics differ from the header: %A\nactual: %A" path mismatches actual
+        | mismatches ->
+            failwithf "%s: SemanticGeneric diagnostics differ from the header: %A\nactual: %A" path mismatches actual
 
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "MirPlans")>]
@@ -112,3 +116,82 @@ type FactPlanTests() =
         (path: string)
         =
         FactPlans.assertRejectedAtSemanticGeneric path
+
+// PrimitiveOrigins checks the relocation that locates a Primitive rejection (ruling R33).
+module internal PrimitiveOrigins =
+    let private identity instruction =
+        match instruction with
+        | MirDeclareLocal(local, _, _) -> Some("declare", local)
+        | MirInitializeLocal(local, _) -> Some("initialize", local)
+        | MirStoreLocal(local, _) -> Some("store", local)
+        | MirStorageDead local -> Some("storage end", local)
+        | _ -> None
+
+    /// The number of relocated positions of corpus case `path`'s Primitive body, and every
+    /// declaration, store or storage end whose relocated Specialized position does not hold the
+    /// same instruction form of the same local.
+    let check path =
+        PrimitiveParity.caseSession "plans-origins" path (fun session ->
+            let builtins = Helpers.builtins (Helpers.semanticContext ())
+            let hir = session.Hir() |> Helpers.get
+
+            let produced =
+                MirSummaryScheduler.produceWithWork ignore builtins (MirLowering.lower builtins hir)
+
+            let raw =
+                MirTransforms.instantiateWithWork ignore builtins produced.Body
+                |> Result.bind (MirTransforms.prepareSpecializationWithWork ignore builtins)
+                |> Result.map fst
+                |> function
+                    | Ok raw -> raw
+                    | Error problem -> failwithf "%s: %s" path problem
+
+            match MirTransforms.primitiveWithWork ignore builtins raw with
+            | Error problem -> failwithf "%s: %s" path problem
+            | Ok(primitive, origins) ->
+                let origin =
+                    origins
+                    |> List.map (fun (functionId, blockId, index, origin) -> (functionId, blockId, index), origin)
+                    |> Map.ofList
+
+                let sources =
+                    raw.Functions
+                    |> List.collect (fun function' ->
+                        function'.Blocks
+                        |> List.map (fun block -> (function'.FunctionId, block.Id), block))
+                    |> Map.ofList
+
+                let mismatches =
+                    [ for function' in primitive.Functions do
+                          for block in function'.Blocks do
+                              match Map.tryFind (function'.FunctionId, block.Id) sources with
+                              | Some source ->
+                                  for index, instruction in List.indexed block.Instructions do
+                                      match identity instruction with
+                                      | Some expected ->
+                                          let relocated =
+                                              Map.tryFind (function'.FunctionId, block.Id, index) origin
+                                              |> Option.defaultValue index
+
+                                          let actual =
+                                              List.tryItem relocated source.Instructions |> Option.bind identity
+
+                                          if actual <> Some expected then
+                                              yield function'.FunctionId, block.Id, index, relocated
+                                      | None -> ()
+                              | None -> () ]
+
+                origins.Length, mismatches)
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "MirPlans")>]
+type PrimitiveOriginTests() =
+    [<Theory>]
+    // A registered cleanup and its run precede later instructions (defer expansion's shift).
+    [<InlineData("run/borrow-fix-defer-alias/defer-alias-early-return-valid.buk")>]
+    // A `use` cleanup in a suspending function (defer expansion's and MirAsync's moves).
+    [<InlineData("run/closure-environment/a35-await-taken-callable-use.buk")>]
+    member _.``a Primitive position relocates to the Specialized instruction it came from``(path: string) =
+        let relocated, mismatches = PrimitiveOrigins.check path
+        Assert.True(relocated > 0, $"{path}: no relocated position")
+        Assert.Empty(mismatches)
