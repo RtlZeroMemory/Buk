@@ -278,7 +278,7 @@ all four build and exit 42 (corpus run, R1).
   diagnostic location` (the duplicate-origin invariant fell back to a zero range); fixed at
   `34c6c97c` by reporting both invariants at the environment's own origin.
 - **R2** focused: `GeneratedNameTests|ProjectionHostileTests|ClosureContextTests|EarlyCutoffTests|`
-  `SourceParseTests|ProjectionConcurrencyTests` 147/147 (with the take-failure forgery fixed),
+  `SourceParseTests|ProjectionConcurrencyTests` 146/147 (the take-failure test forged the base64 shape field wrongly; fixed: `GeneratedNameTests|ProjectionHostileTests` 77/77),
   `CompilerPrimitiveInventoryTests|GeneratedNameTests|ClosureContextTests` 85/85 at `34c6c97c`.
 
 | Finding | Disposition | Evidence | Notes |
