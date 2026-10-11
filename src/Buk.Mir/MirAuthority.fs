@@ -669,6 +669,7 @@ module internal MirAuthority =
           ImportedOpaqueBodyIds = importedOpaqueBodyIds body
           OpaqueAccessRows = body.OpaqueAccessRows
           ApplicationIds = executableApplications |> List.map _.FunctionId |> Set.ofList
+          ApplicationLocals = body.FunctionApplications |> List.map MirApplicationLocals.ofApplication
           CanonicalDisjointFunctionIds = body.CanonicalDisjointFunctionIds
           PrimitiveGenericArities = primitiveGenericArities
           InterfaceIds = body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList
@@ -1185,6 +1186,7 @@ module internal MirAuthority =
             && body.SourceBlocks = authority.SourceBlocks
             && body.SourceLocals = authority.SourceLocals
             && body.SourcePatternLocals = authority.SourcePatternLocals
+            && body.ApplicationLocals = authority.ApplicationLocals
             && body.SourcePoints = authority.SourcePoints
             && body.FunctionOrigins = authority.FunctionOrigins
             && body.LocalOrigins = authority.LocalOrigins
@@ -1303,7 +1305,18 @@ module internal MirAuthority =
         let fieldProjectionFunctionIds =
             opaqueAccessRows |> Map.map (fun _ access -> access.Fields)
 
+        // Rows the transform added (interned conformance methods) bring their own mapping;
+        // the sealed rows never change.
+        let applicationLocals =
+            let sealedIds = authority.ApplicationLocals |> List.map _.FunctionId |> Set.ofList
+
+            authority.ApplicationLocals
+            @ (instantiated.FunctionApplications
+               |> List.filter (_.FunctionId >> sealedIds.Contains >> not)
+               |> List.map MirApplicationLocals.ofApplication)
+
         { authority with
+            ApplicationLocals = applicationLocals
             ApplicationIds =
                 novel
                 |> List.fold (fun ids function' -> Set.add function'.FunctionId ids) authority.ApplicationIds

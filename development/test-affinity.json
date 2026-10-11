@@ -42,6 +42,7 @@
     { "pattern": "^tests/Buk\\.Tests/WireClosureParityTests\\.fs$", "filters": ["Category=WireClosure"] },
     { "pattern": "^tests/Buk\\.Tests/PrimitiveParityTests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/AwaitFactTests\\.fs$", "filters": ["Category=AwaitFacts", "Category=InstantiationScope", "Category=PerfParity"] },
+    { "pattern": "^tests/Buk\\.Tests/ApplicationLocalsTests\\.fs$", "filters": ["Category=ApplicationFacts", "Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/DenseAnalysisTests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/DenseParityTests\\.fs$", "filters": ["Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/FactPlanTests\\.fs$", "filters": ["Slice=mir"] },

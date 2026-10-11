@@ -1,8 +1,9 @@
 // deps: Std.Kernel, Std.Runtime
-// expect-verdict: reject SEM125
+// expect-verdict: accept 46
 // Direct respelling of g1c/ie31-runtime-spawn-change-capture-parent-write: the child
-// Change-captures `value`, and the parent passes `value` by change while the Child is
-// still owned, which the borrow checker rejects.
+// Change-captures `value`, and the parent passes `value` by change while it owns the
+// Child. The work completes inside Spawn and `Child[i32,i32]` cannot hold the callable;
+// the generic application keeps its template's source-local facts (decision APPFACTS1).
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child, ChildOutcome};
 func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }

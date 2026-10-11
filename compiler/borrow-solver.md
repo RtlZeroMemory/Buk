@@ -1201,8 +1201,10 @@ none through aliases, generics, callables or `.bki`.
   located at the use, and the message names the shared source. Holders come
   from the source's `let` and `use` locals and pattern bindings
   (`BoundaryLoanProgram.DeclaredLocals` and `PatternLocals`, the latter from the
-  authority-bound `MirBody.SourcePatternLocals`), so a lowering temporary is
-  never an immutable holder. Reads stay open: a
+  authority-bound `MirBody.SourcePatternLocals`; a generic application's are its
+  template's, mapped through the authority-bound `MirBody.ApplicationLocals` at
+  every phase, decision APPFACTS1), so a lowering temporary is never an
+  immutable holder. Reads stay open: a
   downgraded token is read through its shared form (`AsSpan()`, `GetChecked`,
   `Count`).
 - **The binder decides nothing.** `sharedDowngrade`, `sharedContainer`,

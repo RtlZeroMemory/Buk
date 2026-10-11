@@ -6213,6 +6213,27 @@ module internal MirLowering =
                          LocalId = local
                          Origin = origin })))
 
+        // The only local allocation of the record below: application snapshot locals.
+        let functionApplications: MirFunctionApplication list =
+            hir.FunctionApplications
+            |> List.map (fun application ->
+                { FunctionId = application.FunctionId
+                  BodyId = application.BodyId
+                  TemplateFunctionId = application.TemplateFunctionId
+                  ConcurrencyPrimitive = application.ConcurrencyPrimitive
+                  Effects = application.Effects
+                  Blocking = application.Blocking
+                  Arguments = application.Arguments
+                  GenerativeDomain = application.GenerativeDomain
+                  LocalIds =
+                    application.LocalIds
+                    @ (Map.tryFind application.TemplateFunctionId templateSnapshots
+                       |> Option.defaultValue []
+                       |> List.map (fun local -> local, allocateLocal ()))
+                  InstantiationOrigin = application.InstantiationOrigin
+                  Concrete = application.Concrete
+                  Relations = application.Relations })
+
         let lowered =
             { Context = localContext
               Phase = SemanticGeneric
@@ -6373,25 +6394,8 @@ module internal MirLowering =
                               Kind = parameter.Kind })
                       GenerativeParameter = template.GenerativeParameter
                       Constraints = template.Constraints })
-              FunctionApplications =
-                hir.FunctionApplications
-                |> List.map (fun application ->
-                    { FunctionId = application.FunctionId
-                      BodyId = application.BodyId
-                      TemplateFunctionId = application.TemplateFunctionId
-                      ConcurrencyPrimitive = application.ConcurrencyPrimitive
-                      Effects = application.Effects
-                      Blocking = application.Blocking
-                      Arguments = application.Arguments
-                      GenerativeDomain = application.GenerativeDomain
-                      LocalIds =
-                        application.LocalIds
-                        @ (Map.tryFind application.TemplateFunctionId templateSnapshots
-                           |> Option.defaultValue []
-                           |> List.map (fun local -> local, allocateLocal ()))
-                      InstantiationOrigin = application.InstantiationOrigin
-                      Concrete = application.Concrete
-                      Relations = application.Relations })
+              FunctionApplications = functionApplications
+              ApplicationLocals = functionApplications |> List.map MirApplicationLocals.ofApplication
               ImportedFunctionTemplateIds =
                 Set.union
                     (HirPrimitiveAuthority.importedFunctionTemplates hir.PrimitiveAuthority

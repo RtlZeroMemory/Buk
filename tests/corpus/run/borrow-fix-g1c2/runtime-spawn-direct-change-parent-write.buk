@@ -1,10 +1,13 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Runtime
-// expect-error: SEM125
+// expect-exit: 46
 // Mirror of tests/borrow-matrix/g1c2/runtime-spawn-direct-change-parent-write.buk (G1C2).
 // Direct respelling of g1c/ie31-runtime-spawn-change-capture-parent-write: the child
-// Change-captures `value`, and the parent passes `value` by change while the Child is
-// still owned, which the borrow checker rejects.
+// Change-captures `value`, and the parent passes `value` by change while it owns the
+// Child. The work does not suspend, so it completes inside Spawn (41), and
+// `Child[i32,i32]` cannot hold the callable: `child` is a pattern local of the generic
+// `Serve[C]`, whose application keeps its template's source-local facts at every phase
+// (decision APPFACTS1), so the change of `value` meets no live capture: 5 + 41 = 46.
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child, ChildOutcome};
 func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }

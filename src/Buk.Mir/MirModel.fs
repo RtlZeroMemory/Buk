@@ -1647,6 +1647,24 @@ type MirFunctionApplication =
         Relations: RelationDescriptor
     }
 
+/// One application's template-to-copy local mapping (decision APPFACTS1). Lowering records it
+/// for every function application, conformance interning for each application it adds, and
+/// no later transform changes it: instantiation and specialization drop application rows, but
+/// a materialized application keeps its template's source-local facts at every phase
+/// (BorrowModel.boundaryLoanProgram reads only this). The authority seals it
+/// (EventEffectAuthority.ApplicationLocals).
+type MirApplicationLocals =
+    { FunctionId: FunctionId
+      TemplateFunctionId: FunctionId
+      LocalIds: (LocalId * LocalId) list }
+
+[<RequireQualifiedAccess>]
+module MirApplicationLocals =
+    let ofApplication (application: MirFunctionApplication) : MirApplicationLocals =
+        { FunctionId = application.FunctionId
+          TemplateFunctionId = application.TemplateFunctionId
+          LocalIds = application.LocalIds }
+
 type MirInterfaceMethod =
     { FunctionId: FunctionId
       Origin: TextRange
@@ -1985,6 +2003,7 @@ type UncheckedMir =
       FixedArrays: MirFixedArray list
       FunctionTemplates: MirFunctionTemplate list
       FunctionApplications: MirFunctionApplication list
+      ApplicationLocals: MirApplicationLocals list
       ImportedFunctionTemplateIds: Set<FunctionId>
       OpaqueAccessRows: Map<FunctionId, MirOpaqueAccess>
       ImportedFunctions: MirImportedFunction list
@@ -2071,6 +2090,9 @@ type internal EventEffectAuthority =
       ImportedOpaqueBodyIds: Set<FunctionId>
       OpaqueAccessRows: Map<FunctionId, MirOpaqueAccess>
       ApplicationIds: Set<FunctionId>
+      // Every application's template-to-copy local mapping: captured from the SemanticGeneric
+      // rows, extended by instantiation's novel rows, equal to the body's at every phase.
+      ApplicationLocals: MirApplicationLocals list
       CanonicalDisjointFunctionIds: Set<FunctionId>
       PrimitiveGenericArities: Map<FunctionId, int>
       InterfaceIds: Set<FunctionId>

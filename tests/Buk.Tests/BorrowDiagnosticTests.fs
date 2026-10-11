@@ -449,7 +449,10 @@ type BorrowDiagnosticTests() =
             Assert.Equal(source.LastIndexOf("b, owned", StringComparison.Ordinal), value.Range.Value.Start)
 
     [<Fact>]
-    member _.``an already bound child has no computation to hoist``() =
+    member _.``an already bound child whose application keeps its template facts is accepted and runs``() =
+        // Formerly a SEM125 diagnostic test; decision APPFACTS1 (ratified 2026-10-11) accepts the
+        // program, since the generic application keeps its template's source-local facts and
+        // `Child[i32,i32]` cannot hold the callable.
         let source =
             read "tests/borrow-matrix/g1c2/runtime-spawn-direct-change-parent-write.buk"
 
@@ -457,11 +460,8 @@ type BorrowDiagnosticTests() =
             CapsuleChains.build [] source [ "Std.Kernel"; "Std.Runtime" ] Helpers.runtimeAuthorityPackages
 
         match result with
-        | Error(UserDiagnostics diagnostics) ->
-            let value = diagnostics |> diagnostic "SEM125"
-            Assert.Contains("WriteThenJoin(change value, take child)", primary source value)
-            Assert.DoesNotContain("compute the transient", String.concat " " value.Notes)
-        | other -> failwithf "expected child capture conflict: %A" other
+        | Ok artifact -> Assert.Equal(46, Helpers.run artifact.ExecutablePath)
+        | other -> failwithf "expected the program to build and run: %A" other
 
     [<Fact>]
     member _.``artifact generic conflict is anchored in the consumer after source removal``() =
