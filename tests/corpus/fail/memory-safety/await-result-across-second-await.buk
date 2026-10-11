@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM202 @ 18:13
+// Two errors: the awaited result `head` borrows `buffer` across a second await, and that
+// await's call changes `buffer` while `head` is live. SemanticGeneric reports the write
+// first; before PERF-VERIFY-001 the Specialized check reported the crossing first
+// (SEM349 @ 18:5) (VC1 multi-error allowance, R18, R63).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+struct Buffer { Bytes: [u8; 8]; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func HeadLater[C](runtime: Runtime[C], buffer: Buffer): Span[u8] { await runtime.Yield(); return buffer.Bytes.AsSpan(); }
+func Bump[C](runtime: Runtime[C], change buffer: Buffer): i32 { await runtime.Yield(); buffer.Bytes[0] = 9; return 1; }
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var buffer = Buffer { Bytes: [7; 8] };
+    let head = await HeadLater(runtime, buffer);
+    let n = await Bump(runtime, change buffer);
+    let item: u8 = match head.GetChecked(0) { .None => 0, .Some(value) => value, };
+    return i32.Truncate(item) + n + 34;
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| try await Serve(runtime), in: storage) catch { _ => 0, };
+}

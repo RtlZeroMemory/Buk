@@ -5,8 +5,10 @@
 // Shows that SemanticGeneric admission alone rejects the programs only later phases rejected
 // before (an awaited call's result loans, suspension demands of planned awaits), pins the
 // await plan producer's planned-use contract (R23) and its verification, and compares the
-// sealed MIR of the parity golden cases with their parent-commit shape (FP1, R9). Pins the
-// functions instantiation reports as rewritten and the scoped Instantiated verifier (R52).
+// sealed MIR of the parity golden cases with their parent-commit shape (FP1, R9; plan content
+// from Specialized on, R63). Pins the functions instantiation reports as rewritten and the
+// scoped Instantiated verifier (R52), and the Selectable functions specialization resolves
+// Suspending, for which SemanticGeneric takes no suspension demands (R21's fallback, R63).
 // Why and how:
 // Production verifies SemanticGeneric only (VC1), so every fact a later verifier needs must
 // exist there. The tests observe SemanticGeneric admission through `verifiedContracts`, render
@@ -142,6 +144,42 @@ module internal AwaitFacts =
                 match MirTransforms.instantiateWithWork ignore builtins semantic with
                 | Error _ -> None
                 | Ok(instantiated, rewritten) -> Some(semantic, instantiated, rewritten))
+
+    /// R63: the Selectable functions specialization resolved Suspending for corpus case `path`,
+    /// with their source declarations (`func <name>` at the function's origin), and whether the
+    /// async planner reported a crossing conflict.
+    let resolvedSuspending path =
+        caseSession "resolved-suspending" path (fun _ _ session ->
+            let generic = session.MirGeneric() |> Helpers.get
+            let captured = ref None
+
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    captured.Value <- Some body
+                    body)
+                generic
+            |> ignore
+
+            let semantic: UncheckedMir = captured.Value.Value
+            let builtins = Helpers.builtins semantic.Context
+
+            let instantiated, _ =
+                MirTransforms.instantiateWithWork ignore builtins semantic |> Helpers.get
+
+            let (specialized: UncheckedMir, conflicts), resolved =
+                MirTransforms.prepareSpecializationWithWork ignore builtins instantiated
+                |> Helpers.get
+
+            let source = File.ReadAllText(Path.Combine(Corpus.directory (), path))
+
+            let declaration functionId =
+                specialized.FunctionOrigins
+                |> List.tryFind (fun origin -> origin.FunctionId = functionId)
+                |> Option.map (fun origin ->
+                    let text = source.Substring(origin.Origin.Start)
+                    text.Substring(0, text.IndexOfAny([| '('; '[' |])))
+
+            resolved |> Set.toList |> List.map declaration, not conflicts.IsEmpty)
 
     /// The raw SemanticGeneric body of `source` (a single-module program without dependencies)
     /// and its sealed body.
@@ -318,7 +356,12 @@ module internal AwaitFacts =
                         MirTransforms.prepareSpecializationWithWork ignore builtins
                         >> Result.mapError string
                     )
-                    |> Result.bind (fst >> MirTransforms.primitiveWithWork ignore builtins >> Result.mapError string)
+                    |> Result.bind (
+                        fst
+                        >> fst
+                        >> MirTransforms.primitiveWithWork ignore builtins
+                        >> Result.mapError string
+                    )
 
                 match instantiated, primitive with
                 | Error _, _
@@ -416,59 +459,69 @@ module internal AwaitFacts =
         "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Suspend(waiter: erased Waiter): i32 { let before = 41; let resumed = await waiter.Wait(); return before + resumed; } export func Main(): i32 { return 42; }"
 
 // AwaitShape owns the FP1 (R9) comparison form of a sealed MIR body: the StructuralFingerprint of
-// its authority and body with each function's await field left out (AwaitPlan since T3.4, Frame
-// before it). Read by reflection, so the same code hashes a parent body and a head body, and the
-// two are equal exactly when they differ only by the decided shape change.
+// its authority and body with each function's await field normalized. Before specialization the
+// field is left out (T3.4 plans awaits at SemanticGeneric and Instantiated, the parent planned
+// none); from Specialized on its await points are kept (`AwaitPlan`, the parent's
+// `Frame.AwaitPoints`; no frame is no point), so plan content is compared there (R63). Read by
+// reflection, so the same code hashes a parent body and a head body, and the two are equal
+// exactly when they differ only by the decided shape change.
 module internal AwaitShape =
+    let private flags =
+        System.Reflection.BindingFlags.Public
+        ||| System.Reflection.BindingFlags.NonPublic
+
     let private functionFields =
-        Microsoft.FSharp.Reflection.FSharpType.GetRecordFields(
-            typeof<MirFunction>,
-            System.Reflection.BindingFlags.Public
-            ||| System.Reflection.BindingFlags.NonPublic
-        )
+        Microsoft.FSharp.Reflection.FSharpType.GetRecordFields(typeof<MirFunction>, flags)
 
-    let private awaitField (name: string) = name = "AwaitPlan" || name = "Frame"
+    // The await points a function's await field holds: `AwaitPlan` (a list) or `Frame` (an
+    // option of a record whose `AwaitPoints` is the list).
+    let private awaitPoints (field: System.Reflection.PropertyInfo) (value: obj) : obj option =
+        match field.Name with
+        | "AwaitPlan" -> Some value
+        | "Frame" ->
+            match value with
+            | null -> Some(box ([]: MirAwaitPoint list))
+            | frame ->
+                let plan = frame.GetType().GetProperty("Value").GetValue(frame)
+                Some(plan.GetType().GetProperty("AwaitPoints").GetValue(plan))
+        | _ -> None
 
-    let private withoutAwait (function': MirFunction) : obj array =
-        Array.zip
-            functionFields
-            (Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(
-                function',
-                System.Reflection.BindingFlags.Public
-                ||| System.Reflection.BindingFlags.NonPublic
-            ))
-        |> Array.filter (fun (field, _) -> not (awaitField field.Name))
-        |> Array.map snd
+    let private withoutAwait (keepPoints: bool) (function': MirFunction) : obj array =
+        Array.zip functionFields (Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(function', flags))
+        |> Array.choose (fun (field, value) ->
+            match awaitPoints field value with
+            | None -> Some value
+            | Some points when keepPoints -> Some points
+            | Some _ -> None)
 
-    let private templateWithoutAwait (template: MirFunctionTemplate) : obj array =
-        Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(
-            template,
-            System.Reflection.BindingFlags.Public
-            ||| System.Reflection.BindingFlags.NonPublic
-        )
+    let private templateWithoutAwait keepPoints (template: MirFunctionTemplate) : obj array =
+        Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(template, flags)
         |> Array.map (function
-            | :? MirFunction as function' -> box (withoutAwait function')
+            | :? MirFunction as function' -> box (withoutAwait keepPoints function')
             | other -> other)
 
-    /// The await-shape-free fingerprint of a sealed body (any phase).
+    /// The await-shape-normalized fingerprint of a sealed body (any phase).
     let fingerprint (admitted: obj) =
         let _, fields =
-            Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(
-                admitted,
-                admitted.GetType(),
-                System.Reflection.BindingFlags.Public
-                ||| System.Reflection.BindingFlags.NonPublic
-            )
+            Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(admitted, admitted.GetType(), flags)
 
         let body = fields[2] :?> UncheckedMir
+
+        let keepPoints =
+            match body.Phase with
+            | SemanticGeneric
+            | Instantiated -> false
+            | Specialized
+            | Primitive
+            | CodegenReady -> true
 
         StructuralFingerprint.ofValue (
             fields[1],
             { body with
                 Functions = []
                 FunctionTemplates = [] },
-            body.Functions |> List.map withoutAwait,
-            body.FunctionTemplates |> List.map templateWithoutAwait
+            body.Functions |> List.map (withoutAwait keepPoints),
+            body.FunctionTemplates |> List.map (templateWithoutAwait keepPoints)
         )
         |> ContentHash.value
 
@@ -516,7 +569,10 @@ type AwaitFactTests() =
         [ "fail/memory-safety/await-call-result-loan-write.buk"
           "fail/memory-safety/await-result-loan-write-later-statement.buk"
           "fail/memory-safety/await-result-loan-write-next-statement.buk"
-          "fail/memory-safety/await-applied-generic-span-template.buk" ]
+          "fail/memory-safety/await-applied-generic-span-template.buk"
+          "fail/diagnostics/generic-guard-across-await-instance.buk"
+          "fail/memory-safety/await-result-across-second-await.buk"
+          "fail/memory-safety/await-nested-generic-span-parameter.buk" ]
 
     static member AwaitCases: obj array seq = awaitCases |> Seq.map (fun path -> [| box path |])
 
@@ -625,34 +681,38 @@ type AwaitFactTests() =
     member _.``SemanticGeneric admits an unused generic body that keeps a Span across an await``() =
         Assert.Empty(AwaitFacts.semanticGenericDiagnostics "run/memory-safety/await-unused-generic-span-template.buk")
 
-    // R35 (1): the generic instance of generic-guard-across-await is rejected at SemanticGeneric
-    // on its own. No source split exists (every caller of the instance holds the taken guard
-    // across its own await), so the caller is removed from the admitted body.
-    [<Fact>]
-    member _.``SemanticGeneric rejects the generic guard instance without its caller``() =
-        AwaitFacts.caseSession "await-guard" "fail/diagnostics/generic-guard-across-await.buk" (fun _ _ session ->
-            let generic = session.MirGeneric() |> Helpers.get
+    // R63 (R21's fallback): SemanticGeneric takes no suspension demands for a Selectable
+    // function, so a Selectable application that specializes Direct keeps a Span or a guard
+    // across its erased await, and the program is admitted (as before T3.4).
+    static member SelectableDirectCases: obj array seq =
+        [ "run/memory-safety/await-selectable-direct-span-parameter.buk"
+          "run/memory-safety/await-selectable-direct-guard.buk" ]
+        |> Seq.map (fun path -> [| box path |])
 
-            let withoutCaller (body: UncheckedMir) =
-                let caller =
-                    body.Functions
-                    |> List.filter (fun function' ->
-                        function'.Execution <> Direct
-                        && function'.Parameters.Length = 2
-                        && not function'.AwaitPlan.IsEmpty)
+    [<Theory; MemberData(nameof AwaitFactTests.SelectableDirectCases)>]
+    member _.``a Selectable application that specializes Direct takes no suspension demands``(path: string) =
+        Assert.Empty(AwaitFacts.semanticGenericDiagnostics path)
+        let resolved, conflicts = AwaitFacts.resolvedSuspending path
+        Assert.Empty resolved
+        Assert.False conflicts
 
-                Assert.Single caller |> ignore
+    // R63: a Selectable function that specializes Suspending is admitted by SemanticGeneric
+    // and reported by specialization: the scope in which the Specialized verifier still checks
+    // its suspensions (the build rejects it with the corpus header's diagnostic).
+    static member SelectableSuspendingCases: obj array seq =
+        [ "fail/memory-safety/await-selectable-suspending-span.buk"
+          "fail/memory-safety/await-selectable-suspending-guard.buk" ]
+        |> Seq.map (fun path -> [| box path |])
 
-                { body with
-                    Functions = body.Functions |> List.except caller }
+    [<Theory; MemberData(nameof AwaitFactTests.SelectableSuspendingCases)>]
+    member _.``specialization reports the Selectable functions it resolves Suspending``(path: string) =
+        Assert.Empty(AwaitFacts.semanticGenericDiagnostics path)
+        let resolved, _ = AwaitFacts.resolvedSuspending path
 
-            match Pipeline.tryAdmitSemanticGenericUnchecked id generic with
-            | Ok() -> failwith "the full program must be rejected"
-            | Error _ -> ()
-
-            match Pipeline.tryAdmitSemanticGenericUnchecked withoutCaller generic with
-            | Ok() -> failwith "the generic instance holds the guard across its await"
-            | Error problem -> Assert.Contains("MIR", problem))
+        Assert.Contains(
+            resolved,
+            fun declaration -> declaration |> Option.exists (fun text -> text.EndsWith "func Sum")
+        )
 
     // R23: planned uses join await liveness exactly as specified.
     [<Fact>]
@@ -757,13 +817,131 @@ type InstantiationScopeTests() =
             Map.empty
             body
 
-    static member CorpusCases: obj array seq =
-        Corpus.discover () |> Seq.map (fun path -> [| box path |])
+    // A pinned sample (R63): every second single-file corpus case, in path order, that declares
+    // a generic function and awaits or conforms (114 of 227 at the pinning). Evidence, not
+    // proof: the integration compares the scoped and unscoped Instantiated verdicts over the
+    // corpus and the borrow-matrix sample.
+    static member SampleCases: obj array seq =
+        [ "check/generic-requires.buk"
+          "fail/borrow-fix-g1c2/runtime-spawn-direct-change-parent-write.buk"
+          "fail/borrow-fix-g2b1/default-result-generic-caller-change-after.buk"
+          "fail/borrow-fix-g2b1/generic-conformance-override-and-default-change-after.buk"
+          "fail/borrow-fix-g2b1/generic-member-exceeds-access-ceiling.buk"
+          "fail/borrow-fix-g2b2/copy-writable-result-read-kept.buk"
+          "fail/borrow-precision/a18-interface-result-view-set-outlived.buk"
+          "fail/callable-env-drop/async-loop-copy.buk"
+          "fail/callable-env-drop/runtime-scope-resource-child.buk"
+          "fail/change-restore/moved-across-await-mustdrop.buk"
+          "fail/closure-environment/async-closures-retained-across-later-await.buk"
+          "fail/control/fallible-main-display-missing-platform.buk"
+          "fail/diagnostics/generic-guard-across-await.buk"
+          "fail/diagnostics/unsatisfied-interface-constraint.buk"
+          "fail/exec-ergo-suspending-call-in-named-operation.buk"
+          "fail/generics/copy-bound-larger-move-only.buk"
+          "fail/generics/recursion-growing-until-specialization.buk"
+          "fail/interfaces/generic-default-explicit-override.buk"
+          "fail/interfaces/generic-method-bound-call-uninferable.buk"
+          "fail/interfaces/generic-method-bound-member-contract.buk"
+          "fail/interfaces/generic-method-conform-failure-mismatch.buk"
+          "fail/interfaces/generic-method-conform-result-mismatch.buk"
+          "fail/interfaces/generic-method-panic-under-no-panic.buk"
+          "fail/interfaces/generic-method-written-selection-ambiguous.buk"
+          "fail/interpolation/later-hole-move.buk"
+          "fail/interpolation/must-drop-temporary.buk"
+          "fail/interpolation/nested-field-keeps-backing.buk"
+          "fail/interpolation/pack-across-await-write.buk"
+          "fail/memory-safety/a37-awaited-call-operand.buk"
+          "fail/memory-safety/a37-closure-capture-parameter.buk"
+          "fail/memory-safety/a37-generic-mustdrop-held-at-await.buk"
+          "fail/memory-safety/a37-parameter-live-at-await.buk"
+          "fail/memory-safety/await-applied-generic-span-template.buk"
+          "fail/memory-safety/await-result-loan-write-later-statement.buk"
+          "fail/memory-safety/carried-loan-conformance-index-store-unstated.buk"
+          "fail/memory-safety/g10-interface-take-transfer-unstated.buk"
+          "fail/memory-safety/g10b-interface-scratch-claim-escapes.buk"
+          "fail/memory-safety/g10r-iface-take-list-of-span.buk"
+          "fail/memory-safety/g11b/interface-direct.buk"
+          "fail/memory-safety/g11c/excl-interface-result-change.buk"
+          "fail/memory-safety/g1b-rv-body-copy-i32-child-change.buk"
+          "fail/memory-safety/g1b-rv-branch-body-applied-on-outer.buk"
+          "fail/memory-safety/g1b-rv-reassigned-body-applied-on-outer.buk"
+          "fail/memory-safety/g3c-assoc-item-user-count.buk"
+          "fail/memory-safety/g3c-loc-user-generic-map.buk"
+          "fail/memory-safety/sequenced-lend-generic-later-change.buk"
+          "fail/memory-safety/write-token-forward-associated-type.buk"
+          "fail/recursive-storage/bounded-conformance-async-frame.buk"
+          "fail/recursive-storage/bounded-template-async-frame-instantiated.buk"
+          "fail/recursive-storage/bounded-template-async-let.buk"
+          "fail/recursive-storage/bounded-template-async-operand.buk"
+          "fail/recursive-storage/closure-boundary-erased-argument.buk"
+          "run/borrow-fix-g12/generic-list-closure-dropped.buk"
+          "run/borrow-fix-g1c/generic-use-list-fail-exit.buk"
+          "run/borrow-fix-g2b1/default-result-generic-caller.buk"
+          "run/borrow-fix-g2b1/generic-conformance-override-and-default.buk"
+          "run/borrow-fix-g2b1/generic-member-within-access-ceiling.buk"
+          "run/borrow-fix-g2b2/copy-writable-result-valid.buk"
+          "run/borrow-fix-g4a/external-completer-terminal-disposition.buk"
+          "run/borrow-fix-g6a/rr16-interface-list-grows-valid.buk"
+          "run/borrow-fix-g6a/rr16-interface-ownedarray-parameter-valid.buk"
+          "run/borrow-fix-g6b/rr20-take-self-slot-default-reading.buk"
+          "run/borrow-fix-g6c/m2-iface-access-generic-result.buk"
+          "run/borrow-typed-edges/iface-bounded-result-coerced.buk"
+          "run/box-parameter-generic-interface.buk"
+          "run/callable-env-drop/async-call-result-copy.buk"
+          "run/callable-env-drop/async-field-copy.buk"
+          "run/callable-env-drop/async-list-copy.buk"
+          "run/callable-env-drop/async-union-copy.buk"
+          "run/callable-env-drop/runtime-host-policy.buk"
+          "run/closure-environment/a35-await-taken-callable-local.buk"
+          "run/closure-environment/a35-await-taken-callable-use.buk"
+          "run/closure-environment/async-closure-field-across-await.buk"
+          "run/closure-environment/async-take-closure-call-result-across-await.buk"
+          "run/control/value-if-await-loan.buk"
+          "run/exec-ergo-awaited-call-in-named-operation.buk"
+          "run/exec-ergo-runtime-never-body.buk"
+          "run/failure/fallible-main-display-panic.buk"
+          "run/failure/try-operand-inference.buk"
+          "run/generics/default-generic-conformance-constrained.buk"
+          "run/generics/default-generic-conformance-specialization.buk"
+          "run/interfaces/generic-default-without-override.buk"
+          "run/interfaces/generic-method-direct-call.buk"
+          "run/interfaces/generic-method-member-parameter-names.buk"
+          "run/interfaces/generic-method-through-bound.buk"
+          "run/interfaces/scalar-conversion-through-bound.buk"
+          "run/interpolation/must-drop-named-and-wrappers.buk"
+          "run/members-specialization-in-generic-body.buk"
+          "run/memory-safety/await-call-result-loan-last-use.buk"
+          "run/memory-safety/await-checked-result-frame-value.buk"
+          "run/memory-safety/carried-loan-interface-slot-no-retention.buk"
+          "run/memory-safety/carried-loan-witness-closure-returned.buk"
+          "run/memory-safety/g10-interface-claim-returned-valid.buk"
+          "run/memory-safety/g10-interface-scratch-claim-inside-valid.buk"
+          "run/memory-safety/g10b-raw-pointer-owner-shared-valid.buk"
+          "run/memory-safety/g11c/excl-catch-result-control.buk"
+          "run/memory-safety/g1a-runtime-scope-change-capture-view-dead.buk"
+          "run/memory-safety/g1b-runtime-helper-local-capture.buk"
+          "run/memory-safety/g1b-runtime-n-write-after-finish.buk"
+          "run/memory-safety/g1b-runtime-v-helper-local-change-read-after.buk"
+          "run/memory-safety/g1b-runtime-v-helper-span-param-look.buk"
+          "run/memory-safety/g1b-rv-n-stored-body-local.buk"
+          "run/memory-safety/g3b1-a02b-async-call-result-arg.buk"
+          "run/memory-safety/g3c-assoc-item-plain-control.buk"
+          "run/memory-safety/interface-result-self-parameter.buk"
+          "run/memory-safety/lent-temporary-async-frame.buk"
+          "run/memory-safety/view-write-suspend-reborrow.buk"
+          "run/memory-safety/write-token-forward-associated-non-token.buk"
+          "run/recursive-storage/composed-template-policy-discharge.buk"
+          "run/relations/el1-slot-self-implied.buk"
+          "run/relations/interface-any-source-exclusive-bound.buk"
+          "run/repeat-arrays/large-async-body.buk"
+          "run/text/text-writer-sink-error.buk"
+          "run/views/suspending-look-parameter-view.buk" ]
+        |> Seq.map (fun path -> [| box path |])
 
     // Every function whose Instantiated record differs structurally from its SemanticGeneric
     // record (await plans aside: instantiation re-plans every body) and every materialized
     // application is in the reported set.
-    [<Theory; MemberData(nameof InstantiationScopeTests.CorpusCases)>]
+    [<Theory; MemberData(nameof InstantiationScopeTests.SampleCases)>]
     member _.``Instantiation reports every function it changed``(path: string) =
         match AwaitFacts.instantiationScope path with
         | None -> ()

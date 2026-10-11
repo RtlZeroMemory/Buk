@@ -6580,13 +6580,14 @@ module internal MirLowering =
               LocalOrigins = sourceLocalOrigins
               Functions = loweredBodies |> List.map (fun (_, (function', _)) -> function') }
 
-        // Await points are a property of the body: plan them here, over the body's own type
-        // definitions, as SemanticGeneric verification re-plans them (T3.4, plan §10.4).
-        let lowered = MirAsync.withSemanticPlans lowered
-
         // Application snapshot locals are allocated while constructing the
         // record. Publish the completed frontier, not the earlier field value.
-        { lowered with Context = localContext },
+        let lowered = { lowered with Context = localContext }
+
+        // Await points are a property of the body: plan them here, over the type facts the
+        // SemanticGeneric frame check reads (its definitions and its materialized type
+        // applications', MirMaterialization.semanticClosureTypesOf; T3.4, plan §10.4, R63).
+        MirAsync.withSemanticPlans (lazy (MirMaterialization.semanticClosureTypesOf builtins lowered)) lowered,
         (environment
          |> Option.map (fun environment -> LoweredBodies(environment, candidates))),
         (if retain then

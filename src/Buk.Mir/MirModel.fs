@@ -964,9 +964,10 @@ type MirFunction =
       // False in an executable and for a generic instantiation, which no consumer calls by
       // symbol.
       PublishedPanic: bool
-      // The await points of a body that may suspend (Suspending or Selectable), planned from
-      // the body at lowering and re-planned by each transform that changes it (PERF-VERIFY-001
-      // T3.4, plan §10.4); empty for a Direct body. The frame layout stays in specialization.
+      // The await points of a Suspending body, planned from the body at lowering and
+      // re-planned by each transform that changes it (PERF-VERIFY-001 T3.4, plan §10.4); empty
+      // for a Direct body and, before specialization resolves it, a Selectable one (R63). The
+      // frame layout stays in specialization.
       AwaitPlan: MirAwaitPoint list
       Relations: RelationDescriptor
       AccessSummary: AccessSummary

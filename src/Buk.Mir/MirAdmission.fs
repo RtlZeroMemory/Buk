@@ -317,6 +317,7 @@ module internal MirAdmission =
         checkWork ()
 
         MirTransforms.prepareSpecializationWithWork checkWork builtins body
+        |> Result.map fst
         |> Result.mapError InvariantViolation
         |> Result.map (fun (candidate, conflicts) -> builtins, authority, candidate, conflicts, facts)
 

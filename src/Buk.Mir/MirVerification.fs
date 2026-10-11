@@ -206,8 +206,9 @@ module internal MirVerification =
                         generatedBodies.Add(application.FunctionId, application.BodyId) |> ignore
 
                     // A materialized application's await points are planned from its own
-                    // body, over the type facts its frame check reads (T3.4).
-                    let awaitTypes = MirClosureEnvironments.types body.Types body.FixedArrays
+                    // body, over the type facts its frame check reads (T3.4, R63).
+                    let awaitTypes =
+                        lazy (MirMaterialization.semanticClosureTypes body materialized.Value)
 
                     let applications =
                         applications
@@ -909,7 +910,13 @@ module internal MirVerification =
                   Fields = fields
                   EffectiveFunctions = effectiveFunctions
                   Signatures = signatures
-                  ClosureEnvironments = lazy (MirClosureEnvironments.typesOf typeDefinitions fixedArrays) }
+                  // Before specialization the frame check reads the type facts await planning
+                  // read (MirMaterialization.semanticClosureTypes, R63).
+                  ClosureEnvironments =
+                    lazy
+                        (match materialized with
+                         | Some materialized -> semanticClosureTypes body materialized
+                         | None -> MirClosureEnvironments.typesOf typeDefinitions fixedArrays) }
 
             let callFacts = MirCallContracts.analyze typeFacts
             let bodyIds = effectiveFunctions |> List.map _.BodyId |> Set.ofList

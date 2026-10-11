@@ -1652,6 +1652,19 @@ module internal MirMaterialization =
           Context = context
           ConstantFailures = constantFailures |> Seq.skip reported |> List.ofSeq }
 
+    /// The type facts of await planning before specialization, and with them of the
+    /// SemanticGeneric frame check: a body's own definitions and its materialized type
+    /// applications' definitions, the definitions SemanticGeneric verification reads. The
+    /// producer at lowering and the checker read this one function, so a type application
+    /// that holds a closure (`Holder[i64]`) is resolved alike on both sides (T3.4, R63).
+    let internal semanticClosureTypes (body: UncheckedMir) (materialized: MaterializedApplications) =
+        MirClosureEnvironments.types (body.Types @ materialized.Types) body.FixedArrays
+
+    /// semanticClosureTypes for a body whose applications are not materialized yet (lowering):
+    /// it materializes them as SemanticGeneric verification does, and keeps only the facts.
+    let internal semanticClosureTypesOf builtins (body: UncheckedMir) =
+        semanticClosureTypes body (materializedApplicationsWithWork ignore builtins (ResizeArray()) false body)
+
     /// The body with its materialized applications: their context, interned applications
     /// and definitions appended.
     let internal withMaterializedApplications (materialized: MaterializedApplications) (body: UncheckedMir) =

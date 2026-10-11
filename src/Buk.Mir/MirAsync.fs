@@ -9,6 +9,14 @@
 // rebuild trees. Explicit stacks retain child order and handle deep operands.
 // Frame/cancellation facts are checked again at phase boundaries, not treated as
 // physical backend layout or a general async-runtime implementation.
+// Await plans (`MirFunction.AwaitPlan`, PERF-VERIFY-001 T3.4) are a property of the body:
+// lowering plans every Suspending body's awaits (semanticPlan) over the type facts the
+// SemanticGeneric frame check reads (MirMaterialization.semanticClosureTypes), instantiation
+// re-plans them, specialization keeps Suspending plans and erases Direct ones. A Selectable
+// body plans none before specialization: specialization reports the Selectable functions it
+// resolves Suspending, whose suspensions the Specialized verifier checks (R21's fallback, R63).
+// The borrow solver reads every body through awaitStripped, the same rewrite specialization
+// (Direct) and primitive lowering apply, so its loans equal the lowered form's (R20, R28).
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -990,24 +998,26 @@ module internal MirAsync =
         planned = expected
 
     /// The await plan of a body before specialization (SemanticGeneric, Instantiated): the
-    /// await points of a body that may suspend (Suspending, or Selectable, which specialization
-    /// may resolve to Suspending, R21), planned from the body as it is. A Direct body plans
-    /// none. A planning budget failure plans none here: specialization re-plans a Suspending
-    /// body and reports it (MIR065), as before.
+    /// await points of a Suspending body, planned from the body as it is. A Direct body plans
+    /// none, and so does a Selectable one: specialization may still resolve it Direct (its
+    /// awaits erased), so its suspensions demand nothing yet; specialization reports the
+    /// Selectable functions it resolves Suspending, and the Specialized verifier checks them
+    /// (R21's fallback, R63). A planning budget failure plans none here: specialization
+    /// re-plans a Suspending body and reports it (MIR065), as before.
     ///
     /// The planned defer executions and reclaims of the body (R23) enter `plan` here; on this
     /// branch they are empty.
-    let internal semanticPlan (types: ClosureEnvironmentTypes) (function': MirFunction) =
-        if function'.Execution = Direct || not (bodyAwaits function') then
+    let internal semanticPlan (types: Lazy<ClosureEnvironmentTypes>) (function': MirFunction) =
+        if function'.Execution <> Suspending || not (bodyAwaits function') then
             []
         else
-            plan types Map.empty Map.empty function' |> Result.defaultValue []
+            plan types.Value Map.empty Map.empty function' |> Result.defaultValue []
 
-    /// A body's functions and templates with their semantic plans, over the body's own type
-    /// definitions (the type facts SemanticGeneric and Instantiated verification read).
-    let internal withSemanticPlans (body: UncheckedMir) =
-        let types = MirClosureEnvironments.types body.Types body.FixedArrays
-
+    /// A body's functions and templates with their semantic plans, over the type facts its
+    /// verification reads (`types`, forced only when a function needs a plan): at lowering
+    /// MirMaterialization.semanticClosureTypesOf (SemanticGeneric), after instantiation the
+    /// instantiated body's own definitions (Instantiated).
+    let internal withSemanticPlans (types: Lazy<ClosureEnvironmentTypes>) (body: UncheckedMir) =
         let planned (function': MirFunction) =
             { function' with
                 AwaitPlan = semanticPlan types function' }
@@ -1048,7 +1058,7 @@ module internal MirAsync =
         let planned = function'.AwaitPlan
 
         match phase, function'.Execution with
-        | (SemanticGeneric | Instantiated), _ -> semanticPlan types.Value function' = planned
+        | (SemanticGeneric | Instantiated), _ -> semanticPlan types function' = planned
         | (Specialized | Primitive | CodegenReady), Direct -> planned.IsEmpty
         | Specialized, Suspending ->
             plan types.Value Map.empty Map.empty function' = Ok planned
@@ -1998,7 +2008,9 @@ module internal MirAsync =
                 match function'.Execution with
                 | Direct -> Ok []
                 | Suspending -> plan types Map.empty Map.empty function'
-                | Selectable -> Ok function'.AwaitPlan
+                | Selectable ->
+                    Error
+                        $"MIR051 unresolved Selectable execution in function #{FunctionId.value function'.FunctionId} at primitive lowering"
 
             planResult
             |> Result.bind (fun planned ->

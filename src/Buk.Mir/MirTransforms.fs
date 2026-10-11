@@ -1966,7 +1966,10 @@ module internal MirTransforms =
 
             // Instantiation rewrites bodies (argument windows, materialized applications):
             // each function's await points are planned from its instantiated body.
-            let instantiated = MirAsync.withSemanticPlans instantiated
+            let instantiated =
+                MirAsync.withSemanticPlans
+                    (lazy (MirClosureEnvironments.types instantiated.Types instantiated.FixedArrays))
+                    instantiated
 
             if constantFailures.Count = 0 then
                 Ok(instantiated, rewritten)
@@ -1977,6 +1980,30 @@ module internal MirTransforms =
                     |> String.concat "\n"
                 ))
 
+    // The functions whose execution was Selectable before specialization and resolved
+    // Suspending: SemanticGeneric took no suspension demands for them (MirAsync.semanticPlan),
+    // so their Specialized form is the first whose suspensions are checked (R21's fallback, R63).
+    let private resolvedSuspending (instantiated: UncheckedMir) (specialized: MirFunction list) =
+        let selectable =
+            instantiated.Functions
+            |> List.choose (fun function' ->
+                if function'.Execution = Selectable then
+                    Some function'.FunctionId
+                else
+                    None)
+            |> Set.ofList
+
+        specialized
+        |> List.choose (fun function' ->
+            if function'.Execution = Suspending && selectable.Contains function'.FunctionId then
+                Some function'.FunctionId
+            else
+                None)
+        |> Set.ofList
+
+    /// Specializes an Instantiated body: the specialized body with the async planner's
+    /// suspension conflicts, and the Selectable functions that resolved Suspending
+    /// (resolvedSuspending: the scope the Specialized verifier keeps, R63).
     let prepareSpecializationWithWork (checkWork: unit -> unit) builtins (instantiated: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
@@ -2122,7 +2149,7 @@ module internal MirTransforms =
                         FunctionApplications = []
                         Functions = functions }
 
-                Ok(specialized, suspensionConflicts)))
+                Ok((specialized, suspensionConflicts), resolvedSuspending instantiated functions)))
 
     // Cancellation reclaims final owners after semantic cleanup. Availability is
     // already ownership-filtered by addReclaims; field-qualified pre-invocation
