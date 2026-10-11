@@ -207,7 +207,13 @@ type RelationInput =
       RegionChildren: (RegionId * RegionId) list
       Marks: ArenaMark list
       BackingsAfterMarks: (BackingId * MarkId) list
-      Rewinds: ArenaRewind list }
+      Rewinds: ArenaRewind list
+      // Points that exist only in the solve and stand for no source position of their own
+      // (the planned cleanup executions and storage reclaims of a body before Primitive,
+      // PERF-VERIFY-001 R58). A planned point can be a conflict, but a conflict's "used later"
+      // witness is the nearest use at a point outside this set; a planned use is the witness
+      // only when no other use of the loan is reachable.
+      SyntheticPoints: Set<PointId> }
 
 type RelationError =
     | InvalidPoint of PointId
@@ -1373,7 +1379,9 @@ module Relations =
         // Breadth-first search chooses a nearest surviving use for a conflict.
         // Sorted successor IDs make equal-distance witness selection reproducible;
         // kills remain barriers and this diagnostic search also consumes work.
-        let nearestUse loan start =
+        // The witness is a use at a source point when one is reachable; a synthetic
+        // point's use is the witness only otherwise (RelationInput.SyntheticPoints).
+        let nearestUseAmong (admits: PointId -> bool) loan start =
             let targets = Map.tryFind loan usesByLoan |> Option.defaultValue Set.empty
             let kills = Map.tryFind loan killsByLoan |> Option.defaultValue Set.empty
             let reached = HashSet<PointId>()
@@ -1386,7 +1394,7 @@ module Relations =
                 let point = pending.Dequeue()
 
                 if points.Contains point && reached.Add point && not (kills.Contains point) then
-                    if targets.Contains point then
+                    if targets.Contains point && admits point then
                         found <- Some point
                     else
                         match successors.TryGetValue point with
@@ -1394,6 +1402,13 @@ module Relations =
                         | _ -> ()
 
             found
+
+        let nearestUse loan start =
+            if input.SyntheticPoints.IsEmpty then
+                nearestUseAmong (fun _ -> true) loan start
+            else
+                nearestUseAmong (input.SyntheticPoints.Contains >> not) loan start
+                |> Option.orElseWith (fun () -> nearestUseAmong (fun _ -> true) loan start)
 
         let finalErrors = errors |> Seq.distinct |> Seq.sortBy string |> Seq.toList
 

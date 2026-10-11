@@ -578,6 +578,10 @@ module internal MirFacts =
           Entries = entries
           Terminators = terminators }
 
+    /// Whether a point key is a planned point of withPlannedPoints (keyed (block, -1 - ordinal));
+    /// every point of a body's own graph has a non-negative index.
+    let isPlannedPoint ((_, index): BlockId * int) = index < 0
+
     // The planned points of one site: fresh ids after the graph's largest, keyed
     // (block, -1 - ordinal) in the block's planned order, so no (block, index) key moves.
     let private plannedChain

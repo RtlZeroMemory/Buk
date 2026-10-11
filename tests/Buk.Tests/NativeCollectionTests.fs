@@ -724,7 +724,8 @@ export func Main(): i32
               RegionChildren = []
               Marks = []
               BackingsAfterMarks = []
-              Rewinds = [] }
+              Rewinds = []
+              SyntheticPoints = Set.empty }
 
         Assert.Equal(accepted, (Relations.solve input).Errors.IsEmpty)
 

@@ -1057,3 +1057,76 @@ type DeferPlanTests() =
             match Map.tryFind (block.Id, MirDeferPlan.DeferSite.Unwind) plan.Executions with
             | Some [ execution ] -> Assert.Equal(0, execution.Order)
             | planned -> failwithf "%s: bb%d unwinds %A" name (BlockId.value block.Id) planned
+
+// WitnessUses checks ruling R58: a conflict's "used later" related span names a real use of the
+// borrower at a source point, never a planned cleanup execution or reclaim point.
+module internal WitnessUses =
+    /// Every diagnostic of fail case `path` with its "… is used later here" related spans as
+    /// (borrower, line, column, the source line's text).
+    let usedLater (path: string) =
+        let casePath = Path.Combine(Corpus.directory (), path)
+
+        let source =
+            Text.admit (SourceFileId.create 1) (File.ReadAllBytes(Corpus.headerFile casePath))
+            |> Helpers.get
+
+        let case =
+            match Corpus.parse (Text.content source) with
+            | Ok case -> case
+            | Error problem -> failwithf "%s: invalid corpus header: %s" path problem
+
+        let name = "plans-uses-" + Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
+
+        Helpers.withArtifactRoot name (fun root ->
+            let manifest = Corpus.writePackage root casePath case
+
+            match Service.build manifest (Path.Combine(root, "out")) with
+            | Error(UserDiagnostics diagnostics) ->
+                let sources = Service.rootDiagnosticSource manifest
+
+                diagnostics
+                |> List.map (fun diagnostic ->
+                    let content =
+                        diagnostic.FileId
+                        |> Option.bind (Buk.Semantics.Diagnostics.lookup sources)
+                        |> Option.map _.Content
+                        |> Option.defaultWith (fun () -> failwithf "%s: %s has no source" path diagnostic.Id)
+
+                    let lines = (Text.content content).Split('\n')
+
+                    diagnostic.Id,
+                    diagnostic.Related
+                    |> List.filter (fun related ->
+                        related.Label.EndsWith(" is used later here", StringComparison.Ordinal))
+                    |> List.map (fun related ->
+                        let line, column = Text.lineAndColumn related.Span.Start content
+                        let borrower = related.Label.Split('\'')[1]
+                        borrower, line, column, lines[line - 1]))
+            | Error failure -> failwithf "%s: compiler failure: %A" path failure
+            | Ok _ -> failwithf "%s: expected a rejection" path)
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "MirPlans")>]
+type WitnessUseTests() =
+    [<Fact>]
+    member _.``a scratch escape's used-later span is the real read after the region, not a planned reclaim``() =
+        // Before R58 the planned reclaim point before `let c = Clobber();` (19:13) won the witness
+        // choice over the read in `return i32.Truncate(Head(outer.AsSpan()));` (20:5).
+        let diagnostics =
+            WitnessUses.usedLater "fail/borrow-fix-g10b2/g10b2-temp-direct-escapes.buk"
+
+        match diagnostics with
+        | [ "SEM329", [ "outer", 20, 5, _ ] ] -> ()
+        | other -> failwithf "unexpected diagnostics: %A" other
+
+    [<Theory>]
+    [<InlineData("fail/borrow-fix-g10b2/g10b2-temp-aggregate-escapes.buk")>]
+    [<InlineData("fail/borrow-fix-g10b2/g10b2-temp-case-escapes.buk")>]
+    [<InlineData("fail/borrow-fix-g10b2/g10b2-temp-tuple-escapes.buk")>]
+    [<InlineData("fail/borrow-fix-g10b2/g10b2-temp-let-result-escapes.buk")>]
+    member _.``every used-later span of a scratch escape is a line that names the borrower``(path: string) =
+        let spans = WitnessUses.usedLater path |> List.collect snd
+        Assert.NotEmpty(spans)
+
+        for borrower, line, column, text in spans do
+            Assert.True(text.Contains borrower, $"{path}: '{borrower}' used later at {line}:{column}: {text}")
