@@ -160,5 +160,7 @@
     <Compile Include="BorrowMatrixToolTests.fs" />
     <Compile Include="CompilerClientTests.fs" />
     <Compile Include="ClientHostEndToEndTests.fs" />
+    <Compile Include="IncrementalParity.fs" />
+    <Compile Include="IncrementalParityTests.fs" />
   </ItemGroup>
 </Project>
