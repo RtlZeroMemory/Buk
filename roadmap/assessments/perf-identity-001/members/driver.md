@@ -1,6 +1,6 @@
 # PERF-IDENTITY-001 member DRIVER: completion matrix
 
-Member DRIVER (generation 1), branch `slice/perf-identity-001-driver`, base `68061041`.
+Member DRIVER (generation 2; generation 1 to 5d026019), branch `slice/perf-identity-001-driver`, base `68061041`.
 Tasks: T4.7 item 6 (one driver over query families), T4.10 (import environment, price
 first). Tier C; review surface: the driver, query keys and import trust (after-M3
 pre-review, R4).
@@ -9,31 +9,32 @@ pre-review, R4).
 
 | # | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| D1 | T4.7(6): one driver; root, library (leaf and dependent), source-free and session compiles are demands of it | implemented-unverified | WIP g1 commit (not yet built) | one owner `CompilationDriver` (CompilationDriver.fs): session, root (NativeBuild), leaf and dependent libraries (PackageCompilation), source-free entries (SourceFreeCompilation `consumerDriver`) demand it |
-| D2 | T4.7(6): phase products are retained typed queries keyed by stable content identities (parse per file, bind, HIR, MIR phases, projection, ABI/codegen, object) | implemented-unverified | WIP g1 commit (not yet built) | typed `Evaluate` queries: ParseFile (SYNTAX key) [+ ParsePackage only on the session route], Imports, Bind, Program, HirLower, VerifyHir, MirGeneric, InstantiateMir, SpecializeMir, PrimitiveMir, CodegenReadyMir, CodegenUnit, Emit; keys `<Phase>:<package>@<16 hex>` (DK1, R66) |
-| D3 | T4.7(6): one envelope (inner fingerprinted source rejections; outer cancellation, capacity, compiler failure never cached) | implemented-unverified | WIP g1 commit (not yet built) | `evaluate`: inner `Result<_, Diagnostic list>` fingerprinted; outer failures uncached; success fingerprint = key identity (no structural fingerprint of large products) |
-| D4 | T4.7(6): replaced sequencing deleted (`PhysicalPhases`, `compilePreparedSourceFreeModules`, `compileSourceFreeModules`, `querySourceFree`'s envelope, `compileLeafLibrary`/`compileDependentLibrary` split, session phase chain and keys `BindModule:entry`, `TypecheckBody:Main`, `HirBody:Main`) | implemented-unverified | WIP g1 commit (not yet built) | deleted: `CompilationPhaseScope`, `compilePreparedSourceFreeModules`, `compileSourceFreeModules`, `querySourceFree`, `compileSourceFreeModule`, the session phase chain and keys (`ModuleHeader:entry`, `BindModule:entry`, `TypecheckBody:Main`, `HirBody:Main`, `VerifyHir:Main`, `CodegenUnit:Main`), session `lowerHir`; leaf and dependent libraries still assemble projections separately (R24 open) |
-| D5 | T4.7(6): every consumer demands through the driver (SemanticOperations, CanonicalFixes, NativeBuild, PackageCompilation, SourceFreeCompilation entries, Service re-exports, measurement spans) | open | | design §1.5 |
-| D6 | R14: binder entry points unchanged (`ConsumerBinding.bind`, `ConsumerBinding.lowerHir`, `Binding.bindPackageModuleWithWork`) | open | | |
-| D7 | SYNTAX's `Parse()` moved verbatim; location reported to main | implemented-unverified | WIP g1 commit (not yet built) | SYNTAX body moved to `DriverParse.parsePackage` in CompilationDriver.fs (per-file ParseFile verbatim; the ParsePackage wrapper only with the session syntax-capacity flag) |
-| D8 | Span names kept or every reader updated (compile-scale.ps1, buk.ps1:2519, tests); `harness-test -WithCompiler` if changed | implemented-unverified | WIP g1 commit (not yet built) | R22: sf-* and session spans kept; leaf spans leaf-parse/leaf-bind/leaf-hir-lower/leaf-hir-verify/leaf-abi-plan (leaf-mir wrapper dropped); LibraryArtifactCacheTests 249/1263 and PreparedStdTests 150 migrated to leaf-bind; tools/compile-scale.ps1 readers NOT yet updated |
-| I1 | Identical outputs: diagnostics (ID, position, order), `.bki` bytes, objects, executables, exit codes | open | | parity goldens `t4-7-driver.json`, full-diagnostics comparison vs parent |
-| I2 | Identical work and capacity outcomes (R11): mirWork, inference work, verify work; evaluation/depth/retention limits | open | | risk R-1 |
-| I3 | Trust boundaries unchanged (plan §4.3): `.bki` always verified, CC1, OC12 per request, BuildRequest-only environment (RequestInputTests) | open | | |
-| T1 | T4.10 price on base: corpus summed test-s of `import-*`/`sf-import-*`; bsum and 50k repeated in-process compile import share | done | §Measurements (corpus TRX `e7c28383…` 4,784/4,784; warm in-process rebuilds bsum and 50k ×5) | instrumentation uncommitted and reverted |
-| T2 | T4.10 implement what the price supports: frozen whole-closure environment (layer A) and/or demand-keyed prepared imports (layer B) | measured-short (R64) | layer A ceiling ≤ ~4 corpus test-s and ≤ 0.4% of a warm rebuild; layer B ≤ 46.4 corpus test-s × a low demand hit rate (one-slot wire memo 78/4,888) and ≤ 1.3% bsum / 0.2% 50k warm rebuild | not built. The import environment is the driver's `Imports()` typed query producing R49's `ImportLayer` directly, retained by the executor. Remaining per-root owners: the wire closure per demand (105.7 corpus test-s; T3.13's remainder) and prepare's root-dependent allocation (declarations 19.7, wire merge 13.9, catalog 11.0) |
-| T3 | T4.10 acceptance: each removed row named with its measured share | open |  | removed by item 6 (implemented-unverified): the root second parse for import selection (root and dependent `sourceFreeImports` take the driver tree; the session provider keeps `import-parse`); delta to be shown at head |
-| T4 | T4.10 `MemberDemand` in import keys: keys name stable identities only | open | | `MemberDemand` = names + `BuiltinTypeIdentity` (enum): stable; recheck against AUDIT's table |
-| T5 | T4.10 dense IDs a root assigns to imported declarations unchanged (numbering kept) or outputs proven independent | open | | design §2.3: numbering kept |
-| C1 | R29: the measured build entry returns the request QueryExecutor on every outcome (AUDIT extends it); the one driver keeps that property | open | | AUDIT owns the entry change; the driver must not swallow the executor on failure |
-| C2 | R30: every cross-request product (import environment) hangs off the one injectable context (today `LibraryCompilationMemo` memo), never a module-level singleton | open | | |
-| C3 | Leak row (AUDIT, owner DRIVER, R30): `PackageCompilation.sessionFromLoaded` binds `LibraryCompilationMemo.shared` into every session whatever memo the build receives; the session uses the build's context | implemented-unverified | WIP g1 commit (not yet built) | builds no longer use the session provider: NativeBuild builds the root driver with the build memo (`libraries`); semantic sessions keep `LibraryCompilationMemo.shared` (process context) |
-| C4 | R49: the T4.10 layer produces `ImportLayer = { Imports: BindingImports; Frontier: SemanticContext }` (read-only, the root's fork at its allocation frontier, R23) for FRONT's LayerTable; INT connects | implemented-unverified | WIP g1 commit (not yet built) | `CompilationDriver.ImportLayer()` returns `ImportLayer { Imports; Frontier }` from the Imports product (consumer: `ImportedGenericHir.imports/context`; leaf: empty imports, fresh context); type defined in CompilationDriver.fs, INT reconciles with FRONT |
-| C5 | R52: the driver constructs one MIR work capability per request from the request's executor (MIRID's `MirWork { Check; CheckVerify; Capture; Replay }`; on this base the `checkWork`/`checkVerifyWork` pair built in one place); INT reconciles MIRID's call-site lines | implemented-unverified | WIP g1 commit (not yet built) | `DriverWork.ofCompilation` and the session record build the three checks in one place each |
-| C6 | R66 / DK1: one key grammar `<Phase>:<package>@<16 hex>`; library keys lose machine paths; pinned tests migrated to the phase prefix; a test that no capacity Key holds a path separator or drive letter | implemented-unverified | WIP g1 commit | `LibraryCompilation`/`LibraryImports` keys renamed; QueryTests "production query route records native spine dependencies" migrated (no backslash/drive in any key, no '/' in driver keys; ParseFile keeps SYNTAX's relative path). Still to migrate: QueryTests ~948/1042/1058 (Contains phase name), ~1704 (`Equal("ParsePackage")`), ~2397/2524 (`BindModule:entry`), ~478-512 (old `CompilationDriver(RetainedPhases ...)`); CompilerCliTests ~1553/1560 (`ParsePackage`); dedicated capacity-key test not written |
-| C7 | R68: DIAG edits SemanticOperations.fs ~429-447; keep that block intact | done | SemanticOperations.fs untouched by DRIVER | |
-| F1 | R21 follow-ups: each kept route difference listed with its observable difference; a missing check traced and reported as a defect QUESTION | implemented-unverified | WIP g1 commit (not yet built) | R21/R51 flags in `DriverRoute`: `SyntaxCapacity` (session; BUILD-SYNTAX-CAPACITY-001), `Treaties` (session; BUILD-FFI-TREATY-001), `Localized`, `MirReuse` (session candidates); leaf `LeafImports` (no import selection; `PresentBind` orders) |
-| E1 | READY evidence: whole corpus; CompilerCliTests, QueryTests, LibraryCompilationMemoTests, ImportAdmissionTests, ImportFactsTests, LibraryArtifactCacheTests, LinkReceiptTests, host/service tests, semantic-operation tests; Slice=architecture; FactProducerGate, primitive inventory, PerfParity; mirWork unchanged; T4.10 A/B; corpus test-s parent/head; `check` | open | | |
+| D1 | T4.7(6): one driver; root, library (leaf and dependent), source-free and session compiles are demands of it | done | f346ef6a..615d23d7; corpus 4,784/4,784 (capture run on 615d23d7); focused 1,365/1,365 (E1); `CompilationDriverTests` 5/5 | one owner `CompilationDriver` (CompilationDriver.fs): session (CompilerSession), root (NativeBuild `driverFor`), leaf and dependent libraries (PackageCompilation), source-free entries (SourceFreeCompilation `consumerDriver`) |
+| D2 | T4.7(6): phase products are retained typed queries keyed by stable content identities (parse per file, bind, HIR, MIR phases, projection, ABI/codegen, object) | done | `CompilationDriverTests` "session and build demand the same driver phases" (ParseFile, Imports, Bind, Program, HirLower, VerifyHir, five MIR, CodegenUnit on both routes; Emit on builds; ParsePackage session only); QueryTests "production query route records native spine dependencies" | keys `<Phase>:<package>@<16 hex>` (DK1); the hex binds content identity, route flags, policy, `DriverInputs.Context` (physical routes: root identity and authority scope or library memo key) and, from Imports on, the imports' identity |
+| D3 | T4.7(6): one envelope (inner fingerprinted source rejections; outer cancellation, capacity, compiler failure never cached) | done | `CompilationDriverTests` "outer cancellation is never cached and a later request recomputes the phase", "capacity is never cached and an inner source rejection is" | success fingerprint = key identity (a product is a function of its key) |
+| D4 | T4.7(6): replaced sequencing deleted | done | 5d026019, 615d23d7 | deleted: `CompilationPhaseScope` (`RetainedPhases`/`PhysicalPhases`), `compilePreparedSourceFreeModules`, `compileSourceFreeModules`, `querySourceFree` and its `SourceFreeCompilation` query, `compileSourceFreeModuleIn`, the session phase chain and keys (`ModuleHeader:entry`, `BindModule:entry`, `TypecheckBody:Main`, `HirBody:Main`, `VerifyHir:Main`, `CodegenUnit:Main`), session `lowerHir`, the root's second parse (`import-parse` on build routes), the dependent library's separate `preliminary-projection` (R24). Kept by R21: leaf vs consumer imports (one `DriverImports` case each) |
+| D5 | T4.7(6): every consumer demands through the driver | done | E1 (SemanticExplanation, SemanticFoundation, CompileHost, ClientHostEndToEnd, CapsuleDispatch, CompilerCli) | SemanticOperations, CanonicalFixes, NumericPolicyService and Service reach phases only through `CompilerSession` members (the driver) or NativeBuild/PackageCompilation (the driver); spans come from `DriverSpans` |
+| D6 | R14: binder entry points unchanged | done | `git diff 68061041 -- src/Buk.Semantics` empty | `ConsumerBinding.bind`/`lowerHir` moved verbatim into CompilationDriver.fs; `Binding.bindPackageModuleWithWork` called unchanged |
+| D7 | SYNTAX's `Parse()` moved verbatim; location reported to main | done | 5d026019 | `DriverParse.parsePackage` in CompilationDriver.fs (per-file ParseFile key verbatim; the ParsePackage wrapper only with the session syntax-capacity flag) |
+| D8 | Span names kept or every reader updated; `harness-test -WithCompiler` | HARNESS_PENDING | 1f76815f: compile-scale.ps1 318/1681/1683 read `leaf-bind`; LibraryArtifactCacheTests 249/1263 and PreparedStdTests 150 read `leaf-bind` | R22: sf-* and session spans kept; leaf spans leaf-parse/leaf-bind/leaf-hir-lower/leaf-hir-verify/leaf-mir-*/leaf-abi-plan (the inclusive `leaf-mir` wrapper dropped, no reader); a route's parse span times one demand per compile (1f76815f) |
+| I1 | Identical outputs: diagnostics (ID, position, order), `.bki` bytes, objects, executables, exit codes | done | full-outcome comparison, parent 68061041 vs 615d23d7: per corpus case the executable SHA-256 or the full `%A` diagnostics/failure, 4,756 files, `diff -r` empty (28 cases share a file name under the capture's path flattening on both sides); ImportFactsTests, NativeOutputParityTests and PerfParity goldens pass (E1) | capture hook `.buk/rotation/corpus-outcome-capture.patch`, never committed |
+| I2 | Identical work and capacity outcomes (R11) | done | `numeric-policy -Strict` mirWork 5,925,947 at f346ef6a (= base), attribution exact; LibraryArtifactCacheTests inference boundary and replayed-work cases pass (E1) | changed pinned capacity shapes are listed in C6 (evaluations, depth, retained queries under lowered limits; cause: dependency compiles now run driver phase queries) |
+| I3 | Trust boundaries unchanged (plan §4.3) | done | E1 (ImportAdmissionTests, RequestInputTests, LibraryArtifactCacheTests authority and ABA cases) | `.bki` admission and import preparation code unchanged; authority captured per request and bound into physical keys (H1); no environment read added |
+| T1 | T4.10 price on base | done | §Measurements | |
+| T2 | T4.10 implement what the price supports | measured-short (R64) | layer A ceiling ≤ ~4 corpus test-s and ≤ 0.4% of a warm rebuild; layer B ≤ 46.4 corpus test-s × a low demand hit rate and ≤ 1.3% bsum / 0.2% 50k | not built. The import environment is the driver's `Imports()` query producing R49's `ImportLayer`. Remaining owners: wire closure per demand (105.7 corpus test-s; T3.13's remainder) and prepare's root-dependent allocation (declarations 19.7, wire merge 13.9, catalog 11.0) |
+| T3 | T4.10 acceptance: each removed row named with its measured share | done | removed: the root's second parse for import selection. Base share: corpus `import-parse` 1.9 test-s; warm in-process 50k 0.18–0.22 s (≈0.7%). Head: §Measurements T3; `CompilationDriverTests` "a build parses its root once" (`import-parse` 0 calls, `sf-parse` 2 = dependent + root, `leaf-parse` 1) | the session provider (`consumerImports`) keeps its own measured `import-parse` |
+| T4 | T4.10 `MemberDemand` in import keys: stable identities only | done | journal (AUDIT table): "Ruled out: `MemberDemand` carries no dense ID"; driver keys carry no member demand | |
+| T5 | T4.10 dense IDs a root assigns to imported declarations unchanged | done | numbering kept (per-root preparation unchanged); I1 identical | |
+| C1 | R29: build entry returns the request executor on every outcome; the driver keeps it | dependency(AUDIT) | the driver evaluates on the caller's `work.Queries` and owns no executor | AUDIT extends `buildRootMeasured` |
+| C2 | R30: cross-request products hang off the injectable context | done | no cross-request product added (T2 not built); driver products live on the caller's executor | |
+| C3 | Leak row (R30): `sessionFromLoaded` binds `LibraryCompilationMemo.shared` | done | builds never force the session provider: the root driver's Imports use the build's `libraries` memo; `CompilationDriverTests` builds run on an isolated disabled memo | semantic sessions keep `shared` (the process context) |
+| C4 | R49: `ImportLayer = { Imports; Frontier }` | implemented-unverified | `CompilationDriver.ImportLayer()` | INT connects it to FRONT's LayerTable |
+| C5 | R52: one MIR work capability per request | done | `DriverWork` built in one place per route (`DriverWork.ofCompilation`, the session record) | INT reconciles MIRID's `MirWork` |
+| C6 | R66 / DK1: one key grammar; pinned tests migrated; no machine path in capacity keys | done | `CompilationDriverTests` "a capacity crossing names a driver key without a machine path in libraries and roots" (`Bind:driver-base@…`, `Bind:driver-app@…`) | migrated: QueryTests 1701 (`ParsePackage:` prefix), 2406 and 2533 (`Bind:` prefix), "fingerprint cancellation cannot export newly admitted phase proofs" (driver half on a cancelled session), "production query route records native spine dependencies"; LibraryArtifactCacheTests "root import preparation retains priority …" (boundaries = the smallest the failing build needs, plus no root driver query before BKI501; cause: dependency compiles run phase queries); CapsuleDispatchTests (`consumerDriver`); span names in PreparedStdTests and LibraryArtifactCacheTests. Unchanged: QueryTests 945/1039/1055 (phase prefix), CompilerCliTests 1553 (constructed value) |
+| C7 | R68: SemanticOperations.fs ~429-447 intact | done | SemanticOperations.fs untouched | |
+| C8 | R73: a new optimization phase is added as one query without restructuring the driver | done | design note §1.9 | |
+| F1 | R21/R51 follow-ups: route differences explicit | done | `DriverRoute` | `SyntaxCapacity` (session; BUILD-SYNTAX-CAPACITY-001), `Treaties` (session; BUILD-FFI-TREATY-001), `Localized` (session, leaf), `MirReuse` (session candidates); leaf `LeafImports` (no import selection; `PresentBind` orders). Each follow-up is one flag |
+| E1 | READY evidence | EVIDENCE_PENDING | focused 1,365/1,365 at 615d23d7 (plus the uncommitted capture hook): QueryTests, CompilerCliTests, LibraryArtifactCacheTests, ImportFactsTests, NativeOutputParityTests, CapsuleDispatchTests, SemanticExplanationTests, LibraryCompilationMemoTests, ImportAdmissionTests, LinkReceiptTests, CompileHostTests, ClientHostEndToEndTests, SemanticFoundationTests, PreparedStdTests, EarlyCutoffTests, ModeParityTests, VerificationPolicyTests, Category=Driver, Slice=architecture, Category=PerfParity, FactProducerGateTests, CompilerPrimitiveInventoryTests, RequestInputTests; corpus 4,784/4,784; mirWork 5,925,947 | |
 
 ## Design note (Phase A)
 
@@ -131,6 +132,28 @@ cached product; every route charges identical mirWork/inference work for the sam
 (`.bki` and object bytes of every Std library and dependent library, bsum, a corpus sample
 of roots); full-diagnostics comparison of the whole corpus parent vs head (R59). QueryTests
 pinning old literal keys migrate to the driver keys.
+
+**1.9 Adding a phase (R73, optimization readiness).** A phase is one local function over the
+generic `phase name detail compute` helper; the driver holds no phase table or enumerated
+list that a new phase must be registered in. To add an HIR simplification after `VerifyHir`:
+`let simplified shape = phase "SimplifyHir" [ shapeName shape ] (fun product -> hirVerified shape |> Result.bind (...))`,
+then point `generic` at `simplified` instead of `hirVerified`. A MIR transform between
+transitions is one `mirPhase "<Name>" shape "<span>" (fun () -> ... transition ...)` that
+demands its predecessor and is demanded by its successor. Each gets, with no other change:
+- key `<Phase>:<package>@<16 hex>` from `identityOf` (base identity, imports' identity, phase
+  name, detail list); a new input of the phase goes into its detail list;
+- the one envelope (`evaluate`): a source rejection returns `UserDiagnostics` and becomes a
+  fingerprinted inner product; cancellation, capacity and compiler failures stay outer and
+  uncached;
+- work: the compute charges through `inputs.Work` (inference, mir, verify checks), which the
+  executor captures per query and replays on reuse (R11); a MIR transform runs under
+  `transition` (request verification policy, Shadow reporting, source-mapped rejections);
+- spans: optional, by route (`DriverSpans.Mir` prefix for MIR phases).
+Fixed points a new phase may need to touch, each local: `Emit` demands its chain explicitly to
+keep today's span order (add the phase there only if its span must precede emission), and
+`ReuseFacts` peeks the MIR products that carry reuse facts (add a phase only if it carries
+them). Route differences stay `DriverRoute` flags, so a phase that exists on one route only is
+one flag, not a second driver.
 
 ### 2. T4.10: import environment (price first)
 
@@ -233,6 +256,25 @@ driver's `Parse`. Prepared imports (`PreparedImportedDeclarations`, `SemanticCon
 immutable values, so a reused prepared environment would need no copy: R49's
 `ImportLayer = { Imports = prepared.Imports; Frontier = prepared.Context }` is that value.
 
+**T3 delta at head** (615d23d7, uncommitted throwaway harness removed after the run; in-process
+`NativeBuild.buildWithSessionMeasured` with `LibraryCompilationMemo.shared` and measurement, the
+generated 50k program, one cold then five warm builds; shared machine, indicative, not
+interleaved with the parent). Warm walls 27.86, 29.08, 25.75, 27.33, 26.45 s; `import-parse`
+0 ms in every build (the root parses once: `sf-parse` 157, 205, 143, 269, 180 ms);
+`sf-import-prepare` 5–62 ms. The removed row's measured share is the parent's `import-parse`
+(warm 50k 0.18–0.22 s ≈ 0.7% of the warm rebuild; corpus 1.9 test-s).
+
 ## Failed hypotheses
 
-(none yet)
+- H1 (g1 WIP, found in g2): physical driver keys bound only the package's content identity, so
+  the Imports query of one library compiled for two roots in one request (numeric policy) was
+  shared although the roots' captured authority scopes differ; later phase keys inherited the
+  stale product's identity. Symptom: `grants` failed with the ICE "numeric-policy mir-work
+  attribution replayed other than its retained shares" (a compile hit products the request had
+  already charged, so its memo shares were short of its captured trace). Fix f346ef6a:
+  `DriverInputs.Context` binds the compiling root and the authority scope (libraries: root
+  identity and memo key) into every physical key, so products never collide where the base
+  recompiled and never outlive their authority. After the fix: grants pass, mirWork 5,925,947.
+- H2: measuring the parse span around every `parse()` demand counted 41 `sf-parse` calls per
+  build (every phase demands the parse for its dependency edge); the span now times the first
+  demand per driver only.
