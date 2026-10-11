@@ -44,6 +44,8 @@ other order is the coordinator's.
 | 5 | PLANS (T3.2, T3.3) | `8e6ab3e3` (tree `0058ba68`) | `3cb31062` | `test-affinity.json`, `Buk.Tests.fsproj` (union); R46 rule applied in the merge | corpus 4,762/4,762; focused 1,953/1,954 (`t3-7`, R58), see [PLANS merge](#5-plans) |
 | 5a | PLANS fixes (R58, R59) | `977d45b9` (tree `41d25ad8`) | `374468a5` | none textual; interaction fix in the merge (`DenseParityTests` `SyntheticPoints`) | corpus 4,762/4,762; focused 1,964/1,965 then `t3-7` re-captured (`55bc76c4`); comparison: listed classes only, see [PLANS fixes](#5a-plans-fixes) |
 | 6 | POLICY (T3.1, T3.5, T3.11, T3.6 pinned test), ahead of AWAIT by R67 | `6839381f` | `81f64c37` | `PackageCompilation.projectPackageInterface` (HIR claim check vs request policy); R11 mapping in the merge | focused 4,097/4,098; corpus + sample 4,760/4,766; every failure an AWAIT-moved await case, see [POLICY merge](#6-policy) |
+| 7 | AWAIT (T3.4, R63 fix pass) | `71f0d29c` | `67c2f376` | `test-affinity.json`, `Buk.Tests.fsproj` (union), `MirAsync.fs` (doc line); R41/R46/R52/R53/R63/R23 wiring in the merge | one combined run with APPFACTS, see [AWAIT and APPFACTS](#7-await-and-appfacts) |
+| 8 | APPFACTS (APPFACTS1, R61, R62, R64) | `8f95c67c` | `3971158b` | `test-affinity.json` (union); bound-child test retargeted | corpus + sample 4,779/4,779; focused 4,595/4,595 after FP1 (`fef43407`), see [AWAIT and APPFACTS](#7-await-and-appfacts) |
 
 ## 1. REPEAT
 
@@ -328,19 +330,99 @@ other order is the coordinator's.
   is 20,305 lower. My reading: SemanticGeneric work is reused when PLANS' charges and
   POLICY's skipped later-phase verification meet. Not separately measured.
 
+
+## 7. AWAIT and APPFACTS
+
+- R67: merged back to back with one combined verification run.
+- AWAIT merge `67c2f376` = `767e2083` + `71f0d29c`. Conflicts: `test-affinity.json` and
+  `Buk.Tests.fsproj` (union); `MirAsync.fs` (AWAIT's doc line on the shared
+  `containsAwait`). Interaction wiring in the merge commit:
+  - R41/R32: `collectBoundaryLoans` runs strip, then PLANS' planned points, then collect,
+    and carries the planned locations (`BoundaryLoanCollection.PlannedLocations`) to
+    `deriveBoundaryLoans`' `relocatePlanned`. R46: `InvokedEnvironments` is a `DenseMap`.
+  - R52/R53 and R63: `MirAdmission.verifyRewritten`. Every policy verifies fresh, as
+    mir-work, the functions instantiation rewrote (Instantiated; its body-wide checks
+    always run) and the functions specialization resolved Suspending (Specialized;
+    nothing runs for an empty set). The functions outside each scope are a skipped check:
+    Paranoid verifies the whole body, and Shadow records rejections there as
+    `Instantiated` or `Specialized` records (derivation and Instantiated rejections
+    concatenated). `suspensionConflictsWithWork` ignores the resolved set.
+  - R23: `MirVerification.semanticPlannedUses` applies PLANS'
+    `MirReclaimPlan.plannedUses` to a body and its effective definitions (projection stores
+    classified over the body's own functions and templates). It is passed lazily to
+    `MirAsync.semanticPlan`, `withSemanticPlans` and `frameValid`:
+    - from lowering (definitions: the body's types plus one materialization's);
+    - from instantiation (the instantiated types);
+    - from SemanticGeneric application planning;
+    - from the frame check (`MirTypeFacts.PlannedUses`, the same inputs).
+    Producer and checker therefore agree by construction.
+  - REV-AWAIT r2 P2: lowering materializes once, with the real `checkWork`, for the closure
+    types and the planned-use definitions; `semanticClosureTypesOf` is deleted.
+  - Test call sites follow the new shapes (`FactPlanTests`, `MirAsyncTests`, and
+    `AwaitFactTests`' explicit Paranoid contracts form).
+- APPFACTS merge `3971158b` = `67c2f376` + `8f95c67c`. Conflict: `test-affinity.json`
+  (union). AWAIT g4 and APPFACTS compose without textual conflict: the R53 rewritten set sits
+  beside the retained applications and the novel `ApplicationLocals`, and
+  `boundaryLoanProgram` reads `ApplicationLocals`. The deleted BorrowDiagnosticTests
+  bound-child SEM125 test is retargeted as a positive test that builds and exits 46 (`"an
+  already bound child whose application keeps its template facts is accepted and runs"`).
+- Build passed; `grants` passed; dogfood `grants -Manifest` passed for bsum, Rift and Weave.
+- Corpus + `BorrowMatrixSample` in Production: 4,779/4,779 (TRX
+  `.buk/test-results/49ea253320db4451b6f0175bb5ac2092`). Production corpus failures are
+  zero. The three await cases and the three g2b2 matrix mirrors are rejected at
+  SemanticGeneric. `runtime-spawn-direct-change-parent-write` and its matrix mirror are
+  accepted (exit 46).
+- Focused selection (AWAIT's, APPFACTS', POLICY's, HIR's and PLANS and DENSE's): the first
+  run gave 4,300/4,595 (TRX `.buk/test-results/c3e3ad450961438f95c7d237407d5a22`). The 295
+  failures were:
+  - t3-2 (122) and t3-3 (168): PLANS' Primitive goldens, moved by the FP1 shape fields;
+  - t3-7: two work-only rows;
+  - ModeParity and InstantiationScope: pins of the moved fail case;
+  - the R23 theory on two matrix files the build rejects (known failures).
+  After the fixes and the FP1 re-capture: 4,595/4,595 (TRX
+  `.buk/test-results/2020365165a44f19b9d345f099c588ee`).
+- FP1 (R9, R64), the sprint's one re-capture, is in `fef43407` (`#decided-delta`):
+  - Moved: t1-4 50/50, t1-5 20/20, t1-6 50/50, t3-2 122/122 and t3-3 168/168. Every
+    sealed-MIR fingerprint moves, because APPFACTS1 adds a field to `UncheckedMir` and to
+    the authority.
+  - `SealedShape` normalizes both decided changes. It leaves out `ApplicationLocals`
+    (body and authority). It leaves out the await fields before specialization and
+    compares them as points from Specialized on (R63 F6).
+  - `SealedShapeParityTests` recomputes the comparison against `t3-fp1.json`: 410 rows
+    captured with the same form at `efbff990` in the experiment worktree. All 410 are
+    equal.
+  - AWAIT's `t3-4` and APPFACTS' `t3-appfacts` comparisons and fixtures are deleted, since
+    one comparison covers both.
+- t3-7 recorded delta (rule of item 10): dumps at `767e2083` and on the combined tree. Two
+  pinned cases move, by SemanticGeneric borrow work only:
+  - `run/borrow-fix-g4a/external-completer-terminal-disposition`: 19,030 to 19,025;
+  - `run/borrow-typed-edges/maperror-handles`: 10,843 to 10,831.
+  The cause is AWAIT's await strip (R20/R41). Decisions are unchanged. Only those two
+  hashes are rewritten, for the same 100 keys.
+- R23 test: `AwaitFactTests."SemanticGeneric await live sets equal Primitive's"` passes over
+  every awaiting run corpus case and every accepted awaiting matrix file. A matrix file the
+  build rejects compares nothing. `fail/memory-safety/await-result-kept-by-defer` joined the
+  SemanticGeneric-alone await cases and passes. The ThreadCrossingTests use-guard row
+  passes.
+- mirWork: 6,088,773 (`.buk/perf/np-int-await-appfacts.json`, Production). That is -64,646
+  against the POLICY merge (6,153,419) and -895,024 (-12.8%) against the base 6,983,797.
+  AWAIT's branch alone measured -57,761.
+- The R52/R63 scopes now carry AWAIT's sets. Still open: the R61 empty-scope shadow run and
+  the seam decision, and AWAIT r2's note on residual interface sites at specialization.
+
 ## Integration-only work (once, after the last merge)
 
 | Item | Ruling | State |
 | --- | --- | --- |
 | Map `VerificationPolicy` to HIR's claim-check parameter at the call sites (Production → `PublishedClaims`, Paranoid → `ResolvedComparison`, Shadow → `ResolvedReport` with its differences mapped to POLICY's shadow records) | R11, R30 | done in `81f64c37` ([POLICY merge](#6-policy)) |
 | Incremental wire closure has no policy branch | R12 | done (no policy read in `SourceFreeDependencies.fs`) |
-| Wire PLANS' `plannedUses` into AWAIT's `MirAsync.plan`; test SemanticGeneric await live sets equal Primitive's (corpus, borrow-matrix sample) | R23, R29 | open |
-| Compose the `deriveBoundaryLoans` lines (AWAIT strip and `collectBoundaryLoans`, PLANS planned points, DENSE internals) | R32, R41 | open |
-| Re-apply DENSE's PointId-table transformation rule to code other members added | R46 | open |
+| Wire PLANS' `plannedUses` into AWAIT's `MirAsync.plan`; test SemanticGeneric await live sets equal Primitive's (corpus, borrow-matrix sample) | R23, R29 | done (`67c2f376`, test `fef43407`) |
+| Compose the `deriveBoundaryLoans` lines (AWAIT strip and `collectBoundaryLoans`, PLANS planned points, DENSE internals) | R32, R41 | done (`67c2f376`) |
+| Re-apply DENSE's PointId-table transformation rule to code other members added | R46 | done for AWAIT (`67c2f376`); CONFREF pending |
 | Dead `MirAwait` arm cleanup list | R28, R41 | open |
 | Shadow run empty (`test -VerifyShadow`: corpus, borrow-matrix sample, MIR verifier, hostile, native) | R5, R7 | open |
 | Mode parity Production vs Paranoid; pinned 50-case test | T3.6 | open |
-| FP1 re-capture of sealed-MIR StructuralFingerprint goldens with `#decided-delta` | R9 | open |
+| FP1 re-capture of sealed-MIR StructuralFingerprint goldens with `#decided-delta` | R9 | done (`fef43407`) |
 | mirWork (numeric policy, Production) against 6,983,797 | T3.5 | open |
 | T3.14 attribution (Kernel private edit → bsum) | R13 | open |
 | Linux path report | R14 | open (REPEAT, HIR, DENSE: none; see the MEAS merge) |

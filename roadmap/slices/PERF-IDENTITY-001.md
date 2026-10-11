@@ -332,8 +332,14 @@ after T4.7 and T4.8, then do it or record it `measured-short`.
   `verifyUncheckedWithStructures` that T4.8's MIR query families bring (a
   forged-input precedence difference only; refinement is a source error that
   dominates verifier invariants by design).
-- **DEPENDS / TIER / SURFACES.** (a), (e) T4.8; (b) T4.1; (c) T4.7; (d) none /
-  C / MIR, HIR.
+- **(f) The NR1 architecture gate beyond the reflection API** (PERF-VERIFY-001
+  final review FINAL-POLICY F4). The gate added in Sprint 3 refuses only
+  `FSharp.Reflection`, `FSharpValue` and `FSharpType` in `src`. NR1 also bans
+  `%A` and reflective `sprintf`, reflective union `ToString()` and `GetType()`
+  dispatch. At Sprint 3, 20 `%A` uses remain in `src`, none added by the sprint.
+  Extend the gate with a shrink-only allowlist of the existing uses.
+- **DEPENDS / TIER / SURFACES.** (a), (e) T4.8; (b) T4.1; (c) T4.7; (d), (f) none /
+  C / MIR, HIR, harness.
 
 ## Acceptance (sprint gate)
 

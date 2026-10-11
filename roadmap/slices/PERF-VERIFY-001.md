@@ -170,7 +170,10 @@ change (M3).
      verifications, fresh, without certificates, plus re-derivation and LLVM
      per-pass verification. Shadow: T3.1.
   3. The policy is part of every memo and store key; Paranoid bypasses process
-     and persistent reuse.
+     and persistent reuse. *Overridden by plan §10.4 and ruling R6:* Paranoid
+     bypasses only MIR reuse facts and certificates; its library, link and store
+     products are memoized and stored under Paranoid-keyed entries (one key
+     schema).
   4. Work charged by verifications that only Paranoid runs goes to a separate
      counter `verify-work` capped at `MaxMirWork`; numeric policy measures
      Production.
