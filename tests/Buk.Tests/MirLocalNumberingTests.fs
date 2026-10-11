@@ -220,7 +220,8 @@ type MirLocalNumberingTests() =
                 |> List.tryFind (fun (template, _) -> sourceLocals.Contains(application.TemplateFunctionId, template))
                 |> Option.map (fun row -> application, row))
 
-        let program (applications: MirApplicationLocals list) =
+        // Annotated: a partial application (an added parameter) must not compile as a value.
+        let program (applications: MirApplicationLocals list) : BoundaryLoanProgram =
             let definitions = body.Types |> List.map (fun row -> row.TypeId, row) |> Map.ofList
             let arrays = body.FixedArrays |> List.map (fun row -> row.TypeId, row) |> Map.ofList
 
@@ -249,6 +250,7 @@ type MirLocalNumberingTests() =
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)
                 Map.empty
+                (MirDiagnosticOrder.pointOrder body)
 
         program body.ApplicationLocals |> ignore
 
