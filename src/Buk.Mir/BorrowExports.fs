@@ -355,7 +355,6 @@ module internal BorrowExports =
                     |> List.sortBy (fun block ->
                         MirDiagnosticOrder.pointKey
                             context.Recovery.Problem.Order
-                            ""
                             (block.Id, block.Instructions.Length))
 
                 let witness =

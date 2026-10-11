@@ -201,6 +201,31 @@ type DiagnosticSelectionTests() =
         Assert.Equal(mainOnly, memberFirst)
         Assert.Equal(mainOnly, freeFirst)
 
+    // The recovery keeps the rule at the least point, and at one point the least rule rank,
+    // whatever order the producers record them in (R42); it never keeps the last one.
+    [<Fact>]
+    member _.``recovery rules keep the least point and rule rank in either order``() =
+        let violation rule index =
+            { Rule = rule
+              FunctionId = FunctionId.create 1
+              Location = Some(BlockId.create 0, index)
+              SourceLocal = None }
+
+        let kept (first: MirRuleViolation) (second: MirRuleViolation) =
+            let state = RecoveryProblem.create MirDiagnosticOrder.unmapped
+            RecoveryProblem.setRule state first "first"
+            RecoveryProblem.setRule state second "second"
+            state.Rule
+
+        let early = violation BorrowedResultEscape 2
+        let late = violation (SharedTokenWrite SharedTokenSource.LookParameter) 5
+        Assert.Equal(Some early, kept early late)
+        Assert.Equal(Some early, kept late early)
+
+        let write = violation (SharedTokenWrite SharedTokenSource.LookParameter) 2
+        Assert.Equal(Some write, kept write early)
+        Assert.Equal(Some write, kept early write)
+
     // AUDIT F2 (R60): `facts borrow` names each boundary by its source name; the relation text
     // never shows a dense function ID.
     [<Fact>]

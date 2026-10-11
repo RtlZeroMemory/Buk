@@ -496,5 +496,5 @@ module internal BorrowTokenReach =
         | [] -> None
         | uses ->
             uses
-            |> List.minBy (fun (location, _, _) -> MirDiagnosticOrder.pointKey order "" location)
+            |> List.minBy (fun (location, _, _) -> MirDiagnosticOrder.pointKey order location)
             |> Some

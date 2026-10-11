@@ -84,13 +84,13 @@ module internal BorrowSolve =
 
         let pointKey point =
             match locations.Value.TryGetValue point with
-            | true, location -> MirDiagnosticOrder.pointKey order "" location
-            | _ -> MirDiagnosticOrder.unlocated ""
+            | true, location -> MirDiagnosticOrder.pointKey order location
+            | _ -> MirDiagnosticOrder.unlocated
 
         let errorKey error =
             RelationError.point error
             |> Option.map pointKey
-            |> Option.defaultWith (fun () -> MirDiagnosticOrder.unlocated "")
+            |> Option.defaultWith (fun () -> MirDiagnosticOrder.unlocated)
 
         let solution =
             if solved.Errors.IsEmpty then

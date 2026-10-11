@@ -30,13 +30,14 @@ open Buk.SourceSyntax
 type MirFunctionKey = { Origin: int; StableKey: string }
 
 /// A point's place in one function's selection order: its block's source position, the
-/// instruction index, the rule's identifier, then the block's body-local ID (blocks with one
+/// instruction index, the rule's rank (0 for a problem that is not a source rule), then the
+/// block's body-local ID (blocks with one
 /// position and index are told apart by the function's own MIR, never by another function).
 [<RequireQualifiedAccess>]
 type MirPointKey =
     { BlockPosition: int
       Index: int
-      Rule: string
+      Rule: int
       Block: int }
 
 /// The point order of one function, built on first use from the body's source map.
@@ -120,15 +121,15 @@ module MirDiagnosticOrder =
     let unmapped =
         { Positions = lazy (Dictionary<BlockId, int>() :> IReadOnlyDictionary<BlockId, int>, Int32.MaxValue) }
 
-    /// The key of a problem of `rule` without a point: after every located point.
-    let unlocated rule =
+    /// The key of a problem without a point: after every located point.
+    let unlocated =
         { MirPointKey.BlockPosition = Int32.MaxValue
           MirPointKey.Index = Int32.MaxValue
-          MirPointKey.Rule = rule
+          MirPointKey.Rule = 0
           MirPointKey.Block = Int32.MaxValue }
 
-    /// The key of the point at instruction `index` of `block` for a problem of `rule`.
-    let pointKey (order: MirPointOrder) rule (block: BlockId, index: int) =
+    /// The key of the point at instruction `index` of `block`.
+    let pointKey (order: MirPointOrder) (block: BlockId, index: int) =
         let positions, start = order.Positions.Value
 
         { MirPointKey.BlockPosition =
@@ -136,38 +137,44 @@ module MirDiagnosticOrder =
             | true, value -> value
             | _ -> start
           MirPointKey.Index = index
-          MirPointKey.Rule = rule
+          MirPointKey.Rule = 0
           MirPointKey.Block = BlockId.value block }
 
-    /// The identifier of a source rule in the selection order (its case name).
-    let ruleName =
+    /// The rank of a source rule among the rules recorded at one point: conflicts at the point
+    /// (write authority, borrow, argument and access conflicts) precede suspension crossings,
+    /// escapes, and relation and contract problems, so the report names what the statement
+    /// does wrong before what its result cannot outlive. The match is exhaustive: a new rule
+    /// takes its place explicitly.
+    let ruleRank =
         function
-        | UnwitnessedBorrowConflict -> "UnwitnessedBorrowConflict"
-        | UnprovenCrossingRequirement -> "UnprovenCrossingRequirement"
-        | BorrowedResultEscape -> "BorrowedResultEscape"
-        | ScratchRegionExitHolder -> "ScratchRegionExitHolder"
-        | FrameEnvironmentEscape -> "FrameEnvironmentEscape"
-        | BorrowedTemporaryResult -> "BorrowedTemporaryResult"
-        | FallibleTakeOwnerEscape -> "FallibleTakeOwnerEscape"
-        | UninferredBoundaryEvent -> "UninferredBoundaryEvent"
-        | ArgumentBorrowConflict _ -> "ArgumentBorrowConflict"
-        | SharedTokenWrite _ -> "SharedTokenWrite"
-        | ReturnOutsideStatedRelation -> "ReturnOutsideStatedRelation"
-        | IrreducibleResultRelation _ -> "IrreducibleResultRelation"
-        | ConformanceRelationNotRefined _ -> "ConformanceRelationNotRefined"
-        | CallableRelationNotRefined _ -> "CallableRelationNotRefined"
-        | AccessOutsideStatedSummary -> "AccessOutsideStatedSummary"
-        | RawReconstructionUnproven _ -> "RawReconstructionUnproven"
+        | SharedTokenWrite _ -> 1
+        | UnwitnessedBorrowConflict -> 2
+        | ArgumentBorrowConflict _ -> 3
+        | AccessOutsideStatedSummary -> 4
+        | UnprovenCrossingRequirement -> 5
+        | UninferredBoundaryEvent -> 6
+        | BorrowedResultEscape -> 7
+        | BorrowedTemporaryResult -> 8
+        | FrameEnvironmentEscape -> 9
+        | ScratchRegionExitHolder -> 10
+        | FallibleTakeOwnerEscape -> 11
+        | ReturnOutsideStatedRelation -> 12
+        | IrreducibleResultRelation _ -> 13
+        | ConformanceRelationNotRefined _ -> 14
+        | CallableRelationNotRefined _ -> 15
+        | RawReconstructionUnproven _ -> 16
 
     /// The key of a rule violation: its point, or after every point when the producer did not
     /// record one.
     let ruleKey (order: MirPointOrder) (violation: MirRuleViolation) =
-        let rule = ruleName violation.Rule
+        let point =
+            match violation.Location with
+            | Some location -> pointKey order location
+            | None -> unlocated
 
-        match violation.Location with
-        | Some location -> pointKey order rule location
-        | None -> unlocated rule
+        { point with
+            MirPointKey.Rule = ruleRank violation.Rule }
 
     /// `blocks` in selection order: by source position, then body-local ID.
     let sortBlocks (order: MirPointOrder) (blocks: MirBlock list) =
-        blocks |> List.sortBy (fun block -> pointKey order "" (block.Id, 0))
+        blocks |> List.sortBy (fun block -> pointKey order (block.Id, 0))

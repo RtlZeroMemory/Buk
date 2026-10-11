@@ -167,8 +167,11 @@ analysis that holds several candidate problems (the solver's errors and witnesse
 the recovery's rules, the shared-write scan, the irreducible-return witness, the
 flow post-passes) takes the least in point order: the block's source position (its
 first instruction with a source range, else the function's start), the instruction
-index, the rule, then the block. The flow fixpoint, the cleanup drain and the MIR055
-edge check stop at their first problem in worklist order, which is a function of
+index, the rule (conflicts at the point, write authority, borrow, argument and
+access, precede crossings, escapes and relation or contract problems), then the
+block; the solver's errors
+at one point follow their explicit key (the error kind, then the function-local loan
+numbers). The flow fixpoint, the cleanup drain and the MIR055 edge check stop at their first problem in worklist order, which is a function of
 the function's own MIR alone. Instantiation-limit reports (SEM080, SEM385) follow
 canonical request order: requesting bodies in declaration-phase order (bare-`fails`
 inference rounds, free functions, type members, interface defaults, conformances;
