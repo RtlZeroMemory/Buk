@@ -180,6 +180,6 @@ instrumentation, removed when the numbers are in this matrix.
 | E.1 | Whole corpus | done | `Category=Corpus\|Category=BorrowMatrixSample` at `9659bbea`: 4,788/4,788 passed, TRX `.buk/test-results/63132eabd93b48cca90ceb0cb7a1be29` | through heavy.ps1 (R70) |
 | E.2 | Borrow and MIR verifier suites; `Category=BorrowMatrixSample` | done | `Slice=borrow\|Slice=mir\|Category=MIR` plus every test class naming mir-work/MaxMirWork/MIR061 (Backend, Boolean, BorrowStructure, CheckedArithmeticSemantic, Ffi, MirAsync, MirBorrow, NumericPolicy, PrimitiveMemory, Query, ResourceConstruction, SemanticExplanation, SemanticFoundation(Generic), SharedWeak, VerificationPolicy): 3,331/3,331, TRX `1aaf42d7a77a46dc956f3996b2f918cf`; BorrowMatrixSample in E.1 | |
 | E.3 | `Slice=architecture`, FactProducerGate, PerfParity | done | `FullyQualifiedName~ContractSchedule\|SummaryProductionTests\|BorrowRelation\|MirVerifier\|FactProducerGate\|Category=PerfParity\|Slice=architecture`: 1,097/1,097, TRX `8631bd63aabf43f2a9a8be3a2029fea8` | |
-| E.4 | `check` | open | | |
+| E.4 | `check` | done | `pwsh ./tools/buk.ps1 check` PASS at `cc944ad6` (truth, format, build, architecture, locks, diff-check) | |
 | D.1 | Docs: scheduler header, `compiler/borrow-solver.md` producer paragraph | done | both updated in the task commit | |
 | K.1 | KILL: any contract difference; two failed approaches stop the task | done (not triggered) | I.1: 0 mismatches | |
