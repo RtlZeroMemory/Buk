@@ -118,6 +118,8 @@ module private DriverFixture =
             false
             (Path.Combine(Path.GetDirectoryName manifest, "out"))
             true
+        // The failure's request executor (R29) is not under test here.
+        |> Result.mapError fst
 
     // `text` followed by a comment that makes it exactly `length` characters long.
     let padded length (text: string) =
