@@ -1995,36 +1995,31 @@ module Binding =
                             // body walk named (ID1): an inference round's environments are rolled back.
                             // One environment per closure origin: HIR's per-module name check exempts
                             // environments (HirTypeModules), so their origins are their uniqueness.
-                            let originated = generatedEnvironments |> Seq.map fst |> Set.ofSeq
+                            let environments =
+                                Seq.append syntheticTypes (syntheticTypeTemplates |> Seq.map _.Definition)
+                                |> Seq.toList
 
-                            generatedEnvironments
-                            |> Seq.countBy snd
-                            |> Seq.filter (fun (_, count) -> count > 1)
-                            |> Seq.iter (fun (origin, _) ->
-                                let range =
-                                    headers
-                                    |> Seq.tryFind (fun header -> header.FunctionId = origin.Declaration)
-                                    |> Option.map _.Syntax.Range
-                                    |> Option.defaultValue (TextRange.create 0 0)
+                            let originOf = generatedEnvironments |> Map.ofSeq
+                            let shared = generatedEnvironments |> Seq.countBy snd |> Map.ofSeq
 
-                                errors.Add(
-                                    diagnostic
-                                        "SEM420"
-                                        tree
-                                        range
-                                        "compiler invariant: two closure environments share one generated origin"
-                                ))
+                            for definition in environments do
+                                let problem =
+                                    Map.tryFind definition.TypeId originOf
+                                    |> function
+                                        | None -> Some "has no generated origin"
+                                        | Some origin when shared[origin] > 1 ->
+                                            Some "shares its generated origin with another environment"
+                                        | Some _ -> None
 
-                            Seq.append syntheticTypes (syntheticTypeTemplates |> Seq.map _.Definition)
-                            |> Seq.filter (fun definition -> not (originated.Contains definition.TypeId))
-                            |> Seq.iter (fun definition ->
-                                errors.Add(
-                                    diagnostic
-                                        "SEM420"
-                                        tree
-                                        definition.Origin
-                                        $"compiler invariant: closure environment '{definition.Name}' has no generated origin"
-                                ))
+                                problem
+                                |> Option.iter (fun problem ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM420"
+                                            tree
+                                            definition.Origin
+                                            $"compiler invariant: closure environment '{definition.Name}' {problem}"
+                                    ))
 
                             if errors.Count > 0 || not (ModuleScope.reported scope).IsEmpty then
                                 Error(collected ())
