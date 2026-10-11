@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM144 @ 10:1
+// PERF-IDENTITY-001 T4.7 fact script (default-noop witnesses), after: only the payload
+// type's declaration changed (must_drop), so no default no-op witness is admitted.
+module Main;
+
+@default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; }
+type Work = must_drop func take(): i32;
+func Prepare(using cleanup: Cleanup[Work]): i32 { return 42; }
+export func Main(): i32 { return Prepare(); }
