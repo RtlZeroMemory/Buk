@@ -1,20 +1,23 @@
 // What this file is:
-// The renumbering-invariant parity of sealed MIR for PERF-IDENTITY-001 T4.5 (member MIRID):
-// `MirRenumberingParityTests` is an xUnit class of the MIR domain.
+// The decided-delta parity of sealed MIR for PERF-IDENTITY-001 (T4.5 member MIRID; FP1 at
+// integration, rulings R8, R54, R90): `MirRenumberingParityTests` is an xUnit class of the MIR domain.
 // What it does:
 // Renders a sealed MIR body (authority and body) with every local replaced by its rank among
 // the locals of the function it belongs to (a function's own body, its parameter and source
 // tables, an application's template and copy rows), and the package-wide local frontier
-// omitted. Every sealed-MIR parity golden row (t1-4, t3-2, t3-3 Primitive, t1-6 Specialized,
-// t1-5 SemanticGeneric and Instantiated, which are also t3-fp1's rows), the sealed-phase program
-// of StructuralFingerprintTests and SealedShapeParityTests, and DenseParityTests' pinned borrow
-// cases (t3-7: admission and conflicts with their work) are compared with the form captured at
-// the parent commit 68061041 (tests/fixtures/perf-parity/t4-5.json).
+// omitted, then takes its decided form: the stable-key fields SYMBOLS adds and the generated
+// types' ID1 keys omitted, generated names erased to their kind. Every sealed-MIR parity golden
+// row (t1-4, t3-2, t3-3 Primitive, t1-6 Specialized, t1-5 SemanticGeneric and Instantiated, which
+// are also t3-fp1's rows), the sealed-phase program of StructuralFingerprintTests and
+// SealedShapeParityTests, and DenseParityTests' pinned borrow cases (t3-7: admission and conflicts
+// with their work) are compared with the same form of the parent commit 68061041
+// (tests/fixtures/perf-parity/t4-5.json, computed by this code from the parent's rank texts).
 // Why and how:
-// T4.5 numbers locals per function, preserving their order within each function. A rank form is
-// invariant under exactly that change, so equal rank forms at the parent and here prove that the
-// sealed MIR moved by renumbering only (the decided change), while the raw goldens record the new
-// values (t4-5-over-*.json overlays, ruling R54). A local outside every function scope is
+// The sprint's sealed-MIR goldens were re-captured once in place (FP1, R90, R91). This form is
+// invariant under exactly the decided changes that moved them (T4.5's function-local numbering,
+// T4.6's MIR stable keys, ID1's generated names and keys), so equal forms prove that nothing else
+// moved; the rows that differ are listed with their decision (DS1's conflict order; C5's
+// capsule positions, compared in a position-free form). A local outside every function scope is
 // rendered raw, so an unscoped table would make the forms differ instead of hiding a change.
 namespace Buk.Tests
 
@@ -141,9 +144,117 @@ module internal MirRenumbering =
         write None root
         text.ToString(), unscoped
 
+    // Removes every `name=<value>;` field of a rank text (a value is quoted or balanced).
+    let private dropField (name: string) (text: string) =
+        let token = name + "="
+        let kept = StringBuilder()
+        let mutable index = 0
+        let mutable searching = true
+
+        while searching do
+            let found = text.IndexOf(token, index, StringComparison.Ordinal)
+
+            if found < 0 then
+                kept.Append(text, index, text.Length - index) |> ignore
+                searching <- false
+            elif found > 0 && text[found - 1] <> '(' && text[found - 1] <> ';' then
+                kept.Append(text, index, found + 1 - index) |> ignore
+                index <- found + 1
+            else
+                kept.Append(text, index, found - index) |> ignore
+                let mutable cursor = found + token.Length
+
+                if text[cursor] = '"' then
+                    cursor <- text.IndexOf('"', cursor + 1) + 1
+                else
+                    let mutable depth = 0
+                    let mutable scanning = true
+
+                    while scanning do
+                        match text[cursor] with
+                        | '(' ->
+                            depth <- depth + 1
+                            cursor <- cursor + 1
+                        | ')' ->
+                            depth <- depth - 1
+                            cursor <- cursor + 1
+                            scanning <- depth <> 0
+                        | ';' when depth = 0 -> scanning <- false
+                        | _ -> cursor <- cursor + 1
+
+                if text[cursor] <> ';' then
+                    invalidOp $"the rank text's {name} field does not end a field"
+
+                index <- cursor + 1
+
+        kept.ToString()
+
+    // A generated type's stable key (ID1: closure environments and generative domains are keyed
+    // from their origins; the parent had no such key).
+    let private generatedTypeKey =
+        RegularExpressions.Regex(
+            @"=KeyValuePair`2\(key=TypeId\(TypeId=\d+;\);value=""[^""]*/(?:closure|defer|generative)/\d+[^""]*"";\);"
+        )
+
+    // A generated function's or closure environment's display name in either spelling: the
+    // parent's offsets and type IDs, or ID1's origin ordinals.
+    let private generatedName =
+        RegularExpressions.Regex(
+            "\"(closure_at_\\d+|defer_at_\\d+|Closure\\d+|closure_\\d+_environment|closure_\\d+|defer_\\d+)\""
+        )
+
+    /// A rank text in the form PERF-IDENTITY-001's decided changes leave invariant: the stable key
+    /// fields T4.5/T4.6 add (`StableKey`, `IdentityPackage`, `StableInterfaceKeys`) and the
+    /// generated types' ID1 keys omitted, and generated names erased to their kind (ID1).
+    let decidedText (text: string) =
+        let text =
+            text
+            |> dropField "StableKey"
+            |> dropField "IdentityPackage"
+            |> dropField "StableInterfaceKeys"
+
+        generatedName.Replace(
+            generatedTypeKey.Replace(text, ""),
+            fun (m: RegularExpressions.Match) ->
+                let name = m.Groups[1].Value
+
+                if name.StartsWith "Closure" || name.EndsWith "_environment" then
+                    "\"env#\""
+                elif name.StartsWith "closure" then
+                    "\"closure#\""
+                else
+                    "\"defer#\""
+        )
+
+    /// The decided form without function IDs, origin offsets or order: what C5's file-relative
+    /// capsule positions leave invariant when they reorder the instances a package materializes.
+    let positionFreeText (text: string) =
+        let text =
+            RegularExpressions.Regex.Replace(
+                RegularExpressions.Regex.Replace(decidedText text, @"\bF\d+", "F"),
+                @"Origin=TextRange\(Start=\d+;",
+                "Origin=TextRange(Start=?;"
+            )
+
+        RegularExpressions.Regex.Split(text, "(?<=;)")
+        |> Array.sortWith (fun left right -> String.CompareOrdinal(left, right))
+        |> String.concat ""
+
+    let digest (text: string) =
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes text)).ToLowerInvariant()
+
+    /// A row's decided-form and position-free hashes, and its count of unscoped locals.
+    type Form =
+        { Decided: string
+          PositionFree: string
+          Unscoped: int }
+
     let hash (root: obj) =
         let text, unscoped = render root
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes text)).ToLowerInvariant(), unscoped
+
+        { Decided = digest (decidedText text)
+          PositionFree = digest (positionFreeText text)
+          Unscoped = unscoped }
 
     /// The authority and body of a sealed MIR body in rank form.
     let sealedForm (admitted: obj) =
@@ -232,20 +343,54 @@ module internal MirRenumbering =
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
 type MirRenumberingParityTests() =
+    // DS1 (T4.4, R87 amended, R88): the canonical conflict order changes the conflict list (and
+    // g4b2b2's single SEM202 message) of these pinned borrow cases; a DIAG-alone dump at 529caafa
+    // reproduces each, admission is unchanged otherwise.
+    static let ds1Rows =
+        [ "t3-7/fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk"
+          "t3-7/fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-for-take-view-after-next.buk"
+          "t3-7/fail/borrow-fix-g4b2b5/g4b2b5-fresh-span-aggregate-source-live.buk"
+          "t3-7/fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-union-holder.buk"
+          "t3-7/fail/borrow-fix-g6b/rr20-take-self-caller-backing-rejected.buk"
+          "t3-7/fail/borrow-precision/callback-stored-view-source-write.buk"
+          "t3-7/fail/borrow-precision/g2c-capture-view-store-owner-conflict.buk" ]
+
+    // C5 (ID1, SYNTAX): capsule positions are file-relative, which reorders the instances this
+    // case materializes from Std capsules (their FunctionIds); its position-free form, with
+    // FunctionIds, origin offsets and order erased, equals the parent's (`c5/<row>` in t4-5).
+    static let c5Rows = [ "t1-6/run/memory-safety/carried-loan-channel-create.buk" ]
+
     [<Fact>]
-    member _.``sealed MIR parity rows differ from the parent only by function-local renumbering``() =
+    member _.``sealed MIR parity rows differ from the parent only by the decided changes``() =
         let parent = PrimitiveParity.golden "t4-5"
         let actual = MirRenumbering.rows MaterializationParityTests.Sources
-        Assert.Equal<Set<string>>(parent.Keys |> Set.ofSeq, actual |> List.map fst |> Set.ofList)
 
-        let differences =
+        Assert.Equal<Set<string>>(
+            parent.Keys |> Seq.filter (fun key -> not (key.StartsWith "c5/")) |> Set.ofSeq,
+            actual |> List.map fst |> Set.ofList
+        )
+
+        Assert.Equal<Set<string>>(
+            parent.Keys |> Seq.filter (fun key -> key.StartsWith "c5/") |> Set.ofSeq,
+            c5Rows |> List.map (fun row -> "c5/" + row) |> Set.ofList
+        )
+
+        let unscoped =
             actual
-            |> List.choose (fun (row, (hash, unscoped)) ->
-                if unscoped <> 0 then
-                    Some $"{row}: {unscoped} locals belong to no function"
-                elif parent[row] <> hash then
-                    Some $"{row}: rank form {hash} differs from the parent's {parent[row]}"
-                else
-                    None)
+            |> List.filter (fun (_, form: MirRenumbering.Form) -> form.Unscoped <> 0)
+            |> List.map (fun (row, form) -> $"{row}: {form.Unscoped} locals belong to no function")
 
-        Assert.True(List.isEmpty differences, String.Join("\n", differences))
+        Assert.True(List.isEmpty unscoped, String.Join("\n", unscoped))
+
+        let differing =
+            actual
+            |> List.filter (fun (row, form) -> parent[row] <> form.Decided)
+            |> List.map fst
+            |> Set.ofList
+
+        // Exactly the listed rows differ in the decided form: anything else is an undecided change.
+        Assert.Equal<Set<string>>(Set.ofList (ds1Rows @ c5Rows), differing)
+
+        for row, form in actual do
+            if List.contains row c5Rows then
+                Assert.Equal(parent["c5/" + row], form.PositionFree)

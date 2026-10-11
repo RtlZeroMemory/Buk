@@ -275,8 +275,12 @@ type PathologyParityTests() =
                 + "\n"
             )
 
+        // `#` keys are the file's notes (the FP1 #decided-delta, R90).
         let golden =
             JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(PathologyParity.goldenPath ()))
+            |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
+            |> Seq.map (fun entry -> KeyValuePair(entry.Key, entry.Value))
+            |> Dictionary
 
         Assert.True(golden.Count > 100, $"the golden pins {golden.Count} cases")
 

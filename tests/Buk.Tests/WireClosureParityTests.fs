@@ -106,7 +106,7 @@ module internal WireClosureParity =
         | null
         | "" ->
             let expected =
-                NativeOutputParity.goldenChain (repository ()) [ "t3-13"; "confref1-over-t3-13"; "t4-6-over-t3-13" ]
+                NativeOutputParity.golden (repository ()) "t3-13"
                 |> Seq.filter (fun entry -> entry.Key.StartsWith(case + "/", StringComparison.Ordinal))
                 |> Seq.map (fun entry -> entry.Key, entry.Value)
                 |> Seq.sortWith (fun (left, _) (right, _) -> String.CompareOrdinal(left, right))

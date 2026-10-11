@@ -264,17 +264,18 @@ module internal SealedShape =
 // decided shape changes, T3.4's await plan and APPFACTS1's mapping: their normalized fingerprints on
 // this tree equal those captured with the same comparison form at the sprint base efbff990
 // (tests/fixtures/perf-parity/t3-fp1.json), except the three t3-3 cases whose source CONFREF1 migrated
-// (`confref1-over-t3-fp1`, a decided delta). The goldens themselves were re-captured once on the
-// combined tree (#decided-delta). R68 (recorded delta): the Specialized plan takes the planned
-// defer uses, so the one t1-6 row whose Suspending function keeps a local live through a pending
-// defer (bounded-template-async-consumed) carries the head's points in t3-fp1 and t1-6.
+// (a decided delta). The goldens themselves were re-captured once on the combined tree
+// (#decided-delta). R68 (recorded delta): the Specialized plan takes the planned defer uses, so the
+// one t1-6 row whose Suspending function keeps a local live through a pending defer
+// (bounded-template-async-consumed) carries the head's points in t3-fp1 and t1-6. PERF-IDENTITY-001
+// FP1 (R90, R91) re-captured t3-fp1 in place with the other sealed-MIR goldens; the Sprint-4 decided
+// changes are proven by MirRenumberingParityTests against t4-5.json.
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
 type SealedShapeParityTests() =
     [<Fact>]
     member _.``sealed MIR parity goldens differ from the sprint base only by the decided shape changes``() =
-        let parent =
-            PrimitiveParity.goldenChain [ "t3-fp1"; "confref1-over-t3-fp1"; "t4-5-over-t3-fp1" ]
+        let parent = PrimitiveParity.golden "t3-fp1"
 
         let actual = SealedShape.rows MaterializationParityTests.Sources |> Map.ofList
         Assert.Equal<Set<string>>(parent.Keys |> Set.ofSeq, actual.Keys |> Set.ofSeq)
@@ -304,14 +305,15 @@ type SealedShapeParityTests() =
         let primitive = Pipeline.primitive specialized |> Helpers.get
         let ready = Pipeline.codegenReady primitive |> Helpers.get
 
-        // PERF-IDENTITY-001 T4.5 (R54, #decided-delta): function-local locals; the `sealed-phase/*`
-        // rows of MirRenumberingParityTests show the rank forms equal the parent's.
+        // PERF-IDENTITY-001 FP1 (R90, #decided-delta): function-local locals (T4.5) and the MIR
+        // stable keys (T4.6); the `sealed-phase/*` rows of MirRenumberingParityTests show the
+        // decided forms equal the parent's.
         Assert.Equal<string list>(
-            [ "c7c7c5d9dcf70ea9cef509d278eb13d9b6679cfdad041fb225795b4be84ccc29"
-              "f944a85ca3d18f8649280cccf590deb744bc1a6b00af09dcb5b7b99ef2cc8288"
-              "b8965f3e9f6934d3d3219fbd5354f3d21855ba13baf10294ddaabd3aaf506a2e"
-              "874a7eecac7a641aa33f843a59dd2b34a1d678902f22edbfcdf85ba6095cf370"
-              "68332d20b0aa0eabbe250d8f7290041d3584c38edd7a1c2017c2ce0ab4f9d032" ],
+            [ "9e33287fa34ab72aedbf8398f49b55a164e3b67c51139ed9268f183bba440c80"
+              "e9832233a43c626bbb674c9d431650ca8f4503238d3c613375d36966b642b7a4"
+              "052bc5af472ab2408d93733ad3c2bb3378071df4a27247f620a5a70aa9060a84"
+              "f9da164b65de47599cbc29a2726a5741a5fffed5ee9665263b121896f103d0dc"
+              "6a17ab525a241a697186e4951b2409e6f0849b091da461acbb61ed4e9b25ac0f" ],
             [ box generic; box instantiated; box specialized; box primitive; box ready ]
             |> List.map SealedShape.fingerprint
         )

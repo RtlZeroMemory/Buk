@@ -1,5 +1,0 @@
-{
-  "#decided-delta": "CONFREF1 (rulings R61, R66): Std.Kernel's Iterator.Collect slot states backed_by(result, storage), so the published .bki payload of Buk.Std.Kernel changes by exactly that relation (bukc explain api: one changed declaration, Iterator, Collect gains relations[BackedBy(result <- storage)]) and Buk.Std.Platform's payload, whose Directory -> Iterator conformance carries the slot contract, changes with it. Objects, executables and LLVM texts are unchanged. Proof that the delta is source-driven only: the parent compiler (9896ec5d) building the same Std sources produces these hashes byte for byte for all 323 captured keys.",
-  "std/Buk.Std.Kernel.bki": "6f6269e63bea137a2bda34b1a2ea9c26cff93dc5617894208b88d3730dc5ed63",
-  "std/Buk.Std.Platform.bki": "78454dc4bee9066cabfd9a2b77b3b742ce369795a5f986c11a975290e02790d7"
-}

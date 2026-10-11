@@ -12,7 +12,9 @@
 // Why and how:
 // T1.4 removes repeated liveness work without changing a single Primitive instruction, so the
 // sealed Primitive body (and its cleanup authority) must hash exactly as before. The goldens are
-// re-captured only under a decided change (plan §10.1: FP1, RA1, ID1, DS1, CS-NATIVE2).
+// re-captured only under a decided change (plan §10.1: FP1, RA1, ID1, DS1, CS-NATIVE2), once per
+// sprint and in place (one golden set, no delta chain: PERF-IDENTITY-001 R90, R91); each file's
+// `#decided-delta` note names the changes and the test that recomputes them.
 namespace Buk.Tests
 
 open System
@@ -36,27 +38,12 @@ module internal PrimitiveParity =
             task + ".json"
         )
 
-    /// The pinned cases of a task and their parent-commit fingerprints.
+    /// The pinned cases of a task and their golden fingerprints (`#` keys are the file's notes).
     let golden task : Map<string, string> =
         JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(goldenFile task))
+        |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
         |> Seq.map (fun entry -> entry.Key, entry.Value)
         |> Map.ofSeq
-
-    /// A task's golden followed by decided deltas, which only replace pinned cases (`#` keys
-    /// are a delta's notes): `confref1-over-t3-3` replaces the cases whose source CONFREF1
-    /// migrated.
-    let goldenChain (tasks: string list) =
-        tasks.Tail
-        |> List.fold
-            (fun (values: Map<string, string>) delta ->
-                golden delta
-                |> Map.filter (fun key _ -> not (key.StartsWith '#'))
-                |> Map.fold
-                    (fun values key value ->
-                        Assert.True(Map.containsKey key values, $"golden delta {delta} adds {key}")
-                        Map.add key value values)
-                    values)
-            (golden tasks.Head)
 
     /// Runs `body` over the retained session of corpus case `path`, built as the corpus runner
     /// builds it (same package, dependencies and authority grant), under a fresh artifact root.
@@ -97,10 +84,7 @@ type PrimitiveParityTests() =
 
     [<Theory; MemberData(nameof PrimitiveParityTests.Cases)>]
     member _.``a pinned corpus case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
-        Assert.Equal(
-            PrimitiveParity.goldenChain [ "t1-4"; "t4-5-over-t1-4" ] |> Map.find path,
-            PrimitiveParity.primitiveFingerprint path
-        )
+        Assert.Equal(PrimitiveParity.golden "t1-4" |> Map.find path, PrimitiveParity.primitiveFingerprint path)
 
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
@@ -112,10 +96,7 @@ type DeferPlanParityTests() =
 
     [<Theory; MemberData(nameof DeferPlanParityTests.Cases)>]
     member _.``a defer, use or await case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
-        Assert.Equal(
-            PrimitiveParity.goldenChain [ "t3-2"; "t4-5-over-t3-2" ] |> Map.find path,
-            PrimitiveParity.primitiveFingerprint path
-        )
+        Assert.Equal(PrimitiveParity.golden "t3-2" |> Map.find path, PrimitiveParity.primitiveFingerprint path)
 
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
@@ -127,9 +108,7 @@ type ReclaimPlanParityTests() =
 
     [<Theory; MemberData(nameof ReclaimPlanParityTests.Cases)>]
     member _.``a scratch or reclaim case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
-        let expected =
-            PrimitiveParity.goldenChain [ "t3-3"; "confref1-over-t3-3"; "t4-5-over-t3-3" ]
-            |> Map.find path
+        let expected = PrimitiveParity.golden "t3-3" |> Map.find path
 
         let actual = PrimitiveParity.primitiveFingerprint path
         Assert.True((expected = actual), $"{path}: {actual} differs from golden {expected}")

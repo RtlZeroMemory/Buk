@@ -147,19 +147,12 @@ type MaterializationParityTests() =
                 + "\n"
             )
 
+        // `#` keys are the file's notes (the FP1 #decided-delta, R90).
         let golden =
             JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(goldenPath ()))
-
-        // PERF-IDENTITY-001 T4.5's renumbering delta (R54): it only replaces pinned rows.
-        let renumbered =
-            JsonSerializer.Deserialize<Dictionary<string, string>>(
-                File.ReadAllText(Path.Combine(Path.GetDirectoryName(goldenPath ()), "t4-5-over-t1-5.json"))
-            )
-
-        for entry in renumbered do
-            if not (entry.Key.StartsWith '#') then
-                Assert.True(golden.ContainsKey entry.Key, $"golden delta t4-5 adds {entry.Key}")
-                golden[entry.Key] <- entry.Value
+            |> Seq.filter (fun entry -> not (entry.Key.StartsWith '#'))
+            |> Seq.map (fun entry -> KeyValuePair(entry.Key, entry.Value))
+            |> Dictionary
 
         Assert.Equal(cases.Length * 2, golden.Count)
 

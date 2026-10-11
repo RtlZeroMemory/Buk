@@ -97,7 +97,7 @@ module internal ImportFactsParity =
         | null
         | "" ->
             let expected =
-                NativeOutputParity.goldenChain (repository ()) [ "t2-1"; "confref1-over-t2-1"; "t4-6-over-t2-1" ]
+                NativeOutputParity.golden (repository ()) "t2-1"
                 |> Seq.filter (fun entry -> entry.Key.StartsWith(case + "/", StringComparison.Ordinal))
                 |> Seq.map (fun entry -> entry.Key, entry.Value)
                 |> Seq.sortWith (fun (left, _) (right, _) -> String.CompareOrdinal(left, right))
