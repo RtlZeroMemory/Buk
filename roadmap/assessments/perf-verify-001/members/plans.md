@@ -318,3 +318,13 @@ the owner").
 | R58.2 | Siblings | done | `WitnessUseTests` theory: every used-later span of `g10b2-temp-{aggregate,case,tuple,let-result}-escapes` is on a line naming the borrower (4/4); `temp-change-param-escapes` has no used-later span (the borrower is a Change parameter) |
 | R58.3 | Every R33/R40/R42/R51/R57 case keeps its diagnostics | done | whole corpus 4762/4762 (TRX `.buk/test-results/7d5262d2decb46beb79f77e25dc74cdf/`), headers unchanged |
 | R58.4 | Suites | done | BorrowMatrixSample 4/4 (`ff53aa8d22d848f2a182e92f4a20264c`); 1683/1683 (`b4b64b6f69c4411aa5772b5a55d5f0be`): PerfParity (PrimitiveParity 50, t3-2 122, t3-3 168), FactProducerGate 28, `Slice=architecture`, MirPlans (FactPlan 19, PlanEquality 556, PlannedUses 3, PlannedPoints 2, DeferPlan 9, PrimitiveOrigin 2, WitnessUse 5), BorrowDiagnostic 52, BorrowRelation 129, MirBorrow, MirVerifier |
+
+## Ruling R59 (open at the g3 -> g4 rotation)
+
+| # | Obligation | Disposition | Notes |
+| --- | --- | --- | --- |
+| R59.B | the 7 g10b2/g10b2b SEM329 used-later cases | implemented-unverified | R58's rule (`d632308b`) applies to the class; confirmation by the full-diagnostics comparison pending |
+| R59.U1 | "is changed here" -> "is moved here" where a planned take-form execution conflicts at the user's write (11 cases) | open | the user statement's access wins at a shared point; message-pinning regressions |
+| R59.U2 | related "'s' also borrows 'h' here" (3 cases + mirrors) | open | Primitive-only experiment decides R42-class or fix |
+| R59.L | unlisted VC1-L rows (5 defer-alias, g10-scratch-helper-owner-escape-store, g10b-helper-wrap-store-outer, matrix g10b-sf-wrap-store-outer) | open | listed only where the Primitive-only experiment reproduces SG's rendering, with related spans |
+| R59.C | full-diagnostics comparison efbff990 vs head: only listed classes remain | open | INT's tool in `F:/Buk-worktrees/perf-verify-001/.buk/int-diag/` |
