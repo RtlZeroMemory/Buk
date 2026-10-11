@@ -541,7 +541,19 @@ keep their complete immutable meaning guards and contain no classification cache
   path of their types and its prefixes (a bound of the lattice height: a fact
   pairs a result place with an input place, or a Change input with a retained
   input; RR-13); an exhausted component
-  takes its conservative ceiling as Explicit. It derives forwarded associated
+  takes its conservative ceiling as Explicit. Each member's inference records
+  the facts it read: every callee row it probed through its own boundary facts
+  (found or absent, by object identity, with a call-reading memo of its own),
+  the slot contracts and the conformances. A pass re-infers only the members
+  whose recorded reads changed since their latest inference; the others would
+  repeat it exactly, and a row is replaced only when its contract changes, so
+  an equal contract cuts off its readers. Every pass therefore yields the
+  iterates of a pass over every member, and a pass with nothing to infer still
+  counts against the budget: the fixed point, the exhaustion outcome and the
+  Verified/Unavailable classification are those of the full pass schedule,
+  while a non-recursive member is inferred once (PERF-IDENTITY-001 T4.11(a)).
+  The recorded reads are the dependencies of the MIR query family
+  `Contracts(scc)`. It derives forwarded associated
   relations (P3b) once a conformance's members are final (a caller through that
   interface depends on those members) and writes every application's contract
   from its template's at its substitution (P3c). The P3c completion reads a
