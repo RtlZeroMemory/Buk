@@ -1081,7 +1081,10 @@ type BackendTests() =
         let first = emit ()
 
         let routines =
-            Text.RegularExpressions.Regex.Matches(first, @"define private void @(__buk_helper_[0-9a-f]{64})\(i32 %0, ptr %1\)")
+            Text.RegularExpressions.Regex.Matches(
+                first,
+                @"define private void @(__buk_helper_[0-9a-f]{64})\(i32 %0, ptr %1\)"
+            )
             |> Seq.map _.Groups[1].Value
             |> Seq.toList
 
@@ -1369,7 +1372,12 @@ export func Main(in storage: Allocator): i32
 
         let llvm = Service.emitLlvm manifest |> Helpers.get
 
-        Assert.Single(Text.RegularExpressions.Regex.Matches(llvm, @"define private void @__buk_helper_[0-9a-f]{64}\(i32 %0, ptr %1\)"))
+        Assert.Single(
+            Text.RegularExpressions.Regex.Matches(
+                llvm,
+                @"define private void @__buk_helper_[0-9a-f]{64}\(i32 %0, ptr %1\)"
+            )
+        )
         |> ignore
 
         let sample = Path.Combine(root, "requests.json")

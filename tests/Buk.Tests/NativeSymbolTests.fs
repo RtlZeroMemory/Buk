@@ -6,7 +6,8 @@
 // and literal keeps its name and body (LLVM module and COFF object symbol tables), forces two
 // functions onto one symbol and checks the deterministic CGN010 failure, links one text literal
 // defined by a library and its executable through an exactmatch COMDAT and runs the program,
-// and checks the per-target COMDAT selection (exactmatch on COFF, any on ELF).
+// checks the per-target COMDAT selection (exactmatch on COFF, any on ELF), and checks over every
+// Std library that the function keys HIR lowering records equal the keys projection publishes.
 // Why and how:
 // Private names derive from stable keys and content (NativeSymbols), never from dense IDs or
 // counters, so an edit of one module must not rename anything in another one. The tests build
@@ -61,13 +62,19 @@ module internal NativeSymbolFixture =
     let private generatedName =
         Regex(@"@(__buk_[0-9a-f]{8}_[0-9a-f]{64}|__buk_helper_[0-9a-f]{64}|__buk_lit_[0-9a-f]{64})\b")
 
-    // Named LLVM struct types carry dense IDs by design (R41: not symbols); bodies are compared
-    // without them.
+    // Named LLVM struct types carry dense IDs by design (R41: not symbols), and LLVM value names
+    // carry MIR local and value IDs (function-local only after MIRID's renumbering, T4.5): bodies are
+    // compared without both.
     let private denseTypeName = Regex(@"%buk_[a-z_]+?_\d+\b")
+    let private denseLocalName = Regex(@"%(?!buk_)([a-z_]+?)_\d+\b")
 
     /// Every generated private definition of an LLVM module by name, with its body text.
     let definitions (llvm: string) =
-        Regex.Matches(llvm, @"^(define [^\n]*?@(__buk_[^\s(]+)\([^\n]*\{.*?^\}|@(__buk_lit_[0-9a-f]{64}) = [^\n]*)$", RegexOptions.Multiline ||| RegexOptions.Singleline)
+        Regex.Matches(
+            llvm,
+            @"^(define [^\n]*?@(__buk_[^\s(]+)\([^\n]*\{.*?^\}|@(__buk_lit_[0-9a-f]{64}) = [^\n]*)$",
+            RegexOptions.Multiline ||| RegexOptions.Singleline
+        )
         |> Seq.map (fun found ->
             let name =
                 if found.Groups[2].Success then
@@ -75,7 +82,7 @@ module internal NativeSymbolFixture =
                 else
                     found.Groups[3].Value
 
-            name, denseTypeName.Replace(found.Groups[1].Value, "%buk_type"))
+            name, denseLocalName.Replace(denseTypeName.Replace(found.Groups[1].Value, "%buk_type"), "%$1"))
         |> Map.ofSeq
 
     let generatedNames (llvm: string) =
@@ -94,7 +101,7 @@ type NativeSymbolTests() =
         let main inserted =
             "module Main;\n\nimport App.Zed.{Zed};\n\n"
             + inserted
-            + "func Local(x: i32): i32 { return x + 1; }\n\nexport func Main(): i32 { return Local(Zed()) - 1; }\n"
+            + "func Local(x: i32): i32 { return x + 1; }\n\nexport func Main(): i32 { return Local(Zed()) + 1; }\n"
 
         // The observed module: functions, a generic instance, a text literal and a function value
         // (its callable thunk), all bound after the module that changes.
@@ -163,7 +170,12 @@ type NativeSymbolTests() =
         let table functions =
             NativeSymbols.functionTable "app" Map.empty functions
 
-        let forward = table [ first, shared; second, shared; FunctionId.create 9, key "app/Main/function/Other" ]
+        let forward =
+            table
+                [ first, shared
+                  second, shared
+                  FunctionId.create 9, key "app/Main/function/Other" ]
+
         let reversed = table [ second, shared; first, shared ]
         let symbol = NativeSymbols.privateFunction "app" shared
 
@@ -175,10 +187,14 @@ type NativeSymbolTests() =
 
         // An exported name that collides with a private symbol is the same invariant.
         let collision =
-            NativeSymbols.functionTable "app" (Map.ofList [ first, symbol ]) [ first, key "app/Main/function/Exported"; second, shared ]
+            NativeSymbols.functionTable
+                "app"
+                (Map.ofList [ first, symbol ])
+                [ first, key "app/Main/function/Exported"; second, shared ]
 
         match collision with
-        | Error problem -> Assert.StartsWith("CGN010 functions 'app/Main/function/Exported' and 'app/Main/function/Shared'", problem)
+        | Error problem ->
+            Assert.StartsWith("CGN010 functions 'app/Main/function/Exported' and 'app/Main/function/Shared'", problem)
         | Ok _ -> failwith "a duplicate native symbol was admitted"
 
         // Distinct keys give distinct symbols in the full SHA-256 namespace.
@@ -223,7 +239,11 @@ type NativeSymbolTests() =
             |> Set.ofList
 
         let objects = Directory.GetFiles(output, "*.obj", SearchOption.AllDirectories)
-        let library = objects |> Array.find (fun path -> Path.GetFileName(path).StartsWith("lib", StringComparison.OrdinalIgnoreCase))
+
+        let library =
+            objects
+            |> Array.find (fun path -> Path.GetFileName(path).StartsWith("lib", StringComparison.OrdinalIgnoreCase))
+
         let application = objects |> Array.find (fun path -> path <> library)
 
         // Both objects define the one content-named literal; the linker keeps one copy.
@@ -238,7 +258,7 @@ type NativeSymbolTests() =
 
         let ready =
             Helpers.codegenReadySource
-                "module Main; func Length(s: StringView): u64 { return s.ByteLength(); } export func Main(): i32 { return i32.Truncate(Length(\"elf text\")); }"
+                "module Main; func Length(s: StringView): usize { return s.ByteLength(); } export func Main(): i32 { return i32.Truncate(Length(\"elf text\")); }"
 
         let render target =
             ready |> Abi.plan target |> Helpers.get |> Backend.render |> Helpers.get
@@ -246,3 +266,72 @@ type NativeSymbolTests() =
         Assert.Matches(@"\$__buk_lit_[0-9a-f]{64} = comdat any", render linux)
         Assert.Matches(@"\$__buk_lit_[0-9a-f]{64} = comdat exactmatch", render windows)
         Assert.True(ready |> Abi.plan linux |> Helpers.get |> Backend.emitObject |> Result.isOk)
+
+/// HIR-side function keys (FunctionKeys.localKeys over the binder's recorded keys) equal the
+/// keys projection publishes for the same functions (FunctionKeys over projection's prepared
+/// keys), over every Std library (ruling R38: the moved rule is exact; R50: one package segment).
+type FunctionKeyParityTests() =
+    static member StdPackages: obj array seq =
+        Directory.GetDirectories(Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib"), "Std.*")
+        |> Array.filter (fun directory -> File.Exists(Path.Combine(directory, "buk.toml")))
+        |> Array.map Path.GetFileName
+        |> Array.sortWith (fun left right -> String.CompareOrdinal(left, right))
+        |> Seq.map (fun name -> [| box name |])
+
+    [<Theory;
+      MemberData(nameof FunctionKeyParityTests.StdPackages);
+      Trait("Slice", "backend");
+      Trait("Category", "Projection")>]
+    member _.``HIR function keys equal projection's function keys``(package: string) =
+        Helpers.withArtifactRoot ("function-key-parity-" + package.ToLowerInvariant()) (fun root ->
+            let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+            // The Std packages keep their sibling layout (relative dependency paths).
+            for directory in Directory.GetDirectories(Path.Combine(repository, "lib")) do
+                if File.Exists(Path.Combine(directory, "buk.toml")) then
+                    Helpers.copyStdPackage
+                        (Path.GetFileName directory)
+                        (Path.Combine(root, Path.GetFileName directory))
+
+            let manifest = Path.Combine(root, package, "buk.toml")
+
+            match Corpus.grantedPackages [ package ] with
+            | [] -> ()
+            | packages -> Service.grantResolvedAuthority manifest packages |> Helpers.get |> ignore
+
+            let session, _ = PackageCompilation.createSession manifest |> Helpers.get
+            let bound = session.BindModule() |> Helpers.get
+            let projection = session.PublicProjection() |> Helpers.get
+
+            // One package segment: the binder's identity package is projection's package key.
+            Assert.Equal(StableKey.value projection.Package, bound.IdentityPackage)
+
+            // The keys HIR lowering records on every body (HirBody.StableKey).
+            let hirKeys =
+                FunctionKeys.localKeys bound
+                |> Map.values
+                |> Seq.filter (fun key -> key.Arguments.IsEmpty)
+                |> Seq.map _.Declaration
+                |> Set.ofSeq
+
+            // Every projected function with a body (local externs are imported declarations,
+            // keyed by projection alone) and every explicit conformance member the package binds.
+            let projected =
+                (projection.Declarations
+                 |> List.choose (fun declaration ->
+                     match declaration.Shape with
+                     | FunctionDeclaration _ when not ((StableKey.value declaration.DeclarationKey).Contains "/ffi/") ->
+                         Some declaration.DeclarationKey
+                     | _ -> None))
+                @ (projection.Conformances
+                   |> List.collect (fun conformance ->
+                       conformance.MemberBindings
+                       |> List.filter (fun binding -> binding.Kind = ExplicitFulfillment)
+                       |> List.map _.Target))
+                // A binding may name an imported function (another package's default).
+                |> List.filter (fun key ->
+                    (StableKey.value key)
+                        .StartsWith(StableKey.value projection.Package + "/", StringComparison.Ordinal))
+
+            let missing = projected |> List.filter (fun key -> not (hirKeys.Contains key))
+            Assert.True(missing.IsEmpty, $"{package}: projected keys without a HIR body key: %A{missing}"))

@@ -86,6 +86,16 @@ module FunctionKeys =
     let interfaceMemberPath (interfaceKey: StableKey) (name: string) =
         $"{StableKey.value interfaceKey}/member/{name}"
 
+    /// The key path of every generative domain the function applications of a module allocate,
+    /// `<package>/<module>/generative/<index>` (the module of the function whose body allocated
+    /// it; index over the distinct domains in application order). Projection publishes these
+    /// keys and conformance keys over a domain read them.
+    let generativeDomainPaths (modulePrefix: TypeId -> string) (applications: SemanticFunctionApplication list) =
+        applications
+        |> List.choose _.GenerativeDomain
+        |> List.distinct
+        |> List.mapi (fun index domain -> domain, $"{modulePrefix domain}/generative/{index}")
+
     /// The projected key of a generic function application (`.bki` application contracts):
     /// `<template>/application/<sha256 of the argument keys joined by ','>`.
     let applicationKey (templateKey: StableKey) (argumentKeys: StableKey list) =
@@ -141,6 +151,39 @@ module FunctionKeys =
                 conformance.Parameters
             |> Ok
 
+    /// The stable type keys of a bound module's program: the binder's recorded keys, the keys of
+    /// the types the binder synthesizes without one (closure environments and their templates:
+    /// `<package>/<module>/type/<name>`, the binder's declaration rule) and of the generative
+    /// domains its function applications allocate. Instance keys and conformance keys read them.
+    let programTypeKeys (bound: BoundModule) =
+        let modulePrefix domain =
+            match Map.tryFind domain bound.Modules.GenerativeDomains with
+            | Some module' -> bound.IdentityPackage + "/" + module'
+            | None -> invalidOp $"BKI216 no declaring module is recorded for generative domain {domain}"
+
+        let add keys (typeId, key) =
+            if Map.containsKey typeId keys then
+                keys
+            else
+                Map.add typeId key keys
+
+        let synthesized =
+            [ for definition in bound.Types @ (bound.TypeTemplates |> List.map _.Definition) do
+                  match definition.Kind, Map.tryFind definition.TypeId bound.Modules.Types with
+                  | (CallableType _ | TupleType _ | FailureSetType _ | CFunctionPointerType _), _
+                  | _, None -> ()
+                  | _, Some module' ->
+                      yield
+                          definition.TypeId,
+                          StableKey.value (
+                              StableIdentity.declarationKey bound.IdentityPackage module' "type" definition.Name
+                          ) ]
+
+        let keys = synthesized |> List.fold add bound.StableTypeKeys
+
+        generativeDomainPaths modulePrefix bound.FunctionApplications
+        |> List.fold add keys
+
     /// The key of every local function of a bound module (functions, templates and interface
     /// slots, which generic interface applications instantiate), computed
     /// over the binder's recorded type keys with projection's rule: HIR lowering records them on
@@ -182,7 +225,9 @@ module FunctionKeys =
                 bound.FixedArrays
                 bound.TypeConstructors
 
-        for KeyValue(identity, key) in bound.StableTypeKeys do
+        let typeKeys = programTypeKeys bound
+
+        for KeyValue(identity, key) in typeKeys do
             SemanticTypeCatalog.registerStableTypeKey catalog identity (stable key)
 
         for KeyValue(identity, key) in interfaceKeys do
@@ -223,7 +268,7 @@ module FunctionKeys =
             { ModulePrefix = prefix "function" bound.Modules.Functions
               TypeKey =
                 fun typeId ->
-                    match Map.tryFind typeId bound.StableTypeKeys with
+                    match Map.tryFind typeId typeKeys with
                     | Some key -> Ok(stable key)
                     | None -> Ok(SemanticTypeCatalog.stableTypeKey catalog typeId)
               ConformanceKey = resolveConformance

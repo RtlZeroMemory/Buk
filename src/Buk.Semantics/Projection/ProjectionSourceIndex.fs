@@ -690,12 +690,9 @@ module internal ProjectionSourceIndex =
                   | _ -> ()
 
               // A generative domain takes the module of the function whose body allocated it.
-              for index, domain in
-                  boundModule.FunctionApplications
-                  |> List.choose _.GenerativeDomain
-                  |> List.distinct
-                  |> List.indexed do
-                  yield addType domain $"{generativePrefix prefixes domain}/generative/{index}" ]
+              for domain, path in
+                  FunctionKeys.generativeDomainPaths (generativePrefix prefixes) boundModule.FunctionApplications do
+                  yield addType domain path ]
 
         let interfaceKeys =
             boundModule.Interfaces

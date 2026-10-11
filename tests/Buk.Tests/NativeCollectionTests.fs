@@ -993,6 +993,7 @@ export func Main(): i32
             @"\$(__buk_lit_[0-9a-f]{64}) = comdat exactmatch[\s\S]*@\1 = linkonce_odr constant \[5 x i8\] c""B\\C3\\BCk\\0A"", comdat, align 1",
             llvm
         )
+
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]

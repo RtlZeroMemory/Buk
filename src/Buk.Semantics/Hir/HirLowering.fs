@@ -567,7 +567,7 @@ module internal HirLowering =
           MainFunctionId = program.Main |> Option.map _.FunctionId
           CExports = program.Module.CExports
           Types = program.Module.Types |> List.map lowerTypeDefinition
-          StableTypeKeys = program.Module.StableTypeKeys
+          StableTypeKeys = FunctionKeys.programTypeKeys program.Module
           TypeTemplates =
             program.Module.TypeTemplates
             |> List.map (fun template ->

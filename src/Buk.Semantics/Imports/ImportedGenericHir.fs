@@ -83,7 +83,7 @@ module ImportedGenericHir =
         let identityKeys =
             Map.fold
                 (fun keys identity key -> Map.add identity key keys)
-                program.Module.StableTypeKeys
+                (FunctionKeys.programTypeKeys program.Module)
                 prepared.Imports.DeclarationKeys.Types
 
         for KeyValue(identity, key) in identityKeys do
