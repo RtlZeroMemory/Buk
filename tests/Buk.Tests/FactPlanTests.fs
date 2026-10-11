@@ -1058,12 +1058,12 @@ type DeferPlanTests() =
             | Some [ execution ] -> Assert.Equal(0, execution.Order)
             | planned -> failwithf "%s: bb%d unwinds %A" name (BlockId.value block.Id) planned
 
-// WitnessUses checks ruling R58: a conflict's "used later" related span names a real use of the
-// borrower at a source point, never a planned cleanup execution or reclaim point.
+// WitnessUses checks rulings R58 and R59: a conflict's "used later" related span names a real use
+// of the borrower at a source point, never a planned cleanup execution or reclaim point, and a
+// planned execution never replaces the user statement's access in the message.
 module internal WitnessUses =
-    /// Every diagnostic of fail case `path` with its "… is used later here" related spans as
-    /// (borrower, line, column, the source line's text).
-    let usedLater (path: string) =
+    /// Every diagnostic of fail case `path`, mapped with the source content it names.
+    let private rejected (path: string) map =
         let casePath = Path.Combine(Corpus.directory (), path)
 
         let source =
@@ -1092,18 +1092,28 @@ module internal WitnessUses =
                         |> Option.map _.Content
                         |> Option.defaultWith (fun () -> failwithf "%s: %s has no source" path diagnostic.Id)
 
-                    let lines = (Text.content content).Split('\n')
-
-                    diagnostic.Id,
-                    diagnostic.Related
-                    |> List.filter (fun related ->
-                        related.Label.EndsWith(" is used later here", StringComparison.Ordinal))
-                    |> List.map (fun related ->
-                        let line, column = Text.lineAndColumn related.Span.Start content
-                        let borrower = related.Label.Split('\'')[1]
-                        borrower, line, column, lines[line - 1]))
+                    map diagnostic content)
             | Error failure -> failwithf "%s: compiler failure: %A" path failure
             | Ok _ -> failwithf "%s: expected a rejection" path)
+
+    /// Every diagnostic of fail case `path` with its "… is used later here" related spans as
+    /// (borrower, line, column, the source line's text).
+    let usedLater (path: string) =
+        rejected path (fun diagnostic content ->
+            let lines = (Text.content content).Split('\n')
+
+            diagnostic.Id,
+            diagnostic.Related
+            |> List.filter (fun related -> related.Label.EndsWith(" is used later here", StringComparison.Ordinal))
+            |> List.map (fun related ->
+                let line, column = Text.lineAndColumn related.Span.Start content
+                let borrower = related.Label.Split('\'')[1]
+                borrower, line, column, lines[line - 1]))
+
+    /// Every diagnostic of fail case `path` as (id, message, notes, related labels).
+    let messages (path: string) =
+        rejected path (fun diagnostic _ ->
+            diagnostic.Id, diagnostic.Message, diagnostic.Notes, diagnostic.Related |> List.map _.Label)
 
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "MirPlans")>]
@@ -1130,3 +1140,36 @@ type WitnessUseTests() =
 
         for borrower, line, column, text in spans do
             Assert.True(text.Contains borrower, $"{path}: '{borrower}' used later at {line}:{column}: {text}")
+
+    // R59: overwriting a borrowed holder also runs the overwritten value's planned cleanup
+    // (a move) at the same point; before the fix that planned move was reported as
+    // "'h' is moved here" instead of the user's assignment.
+    [<Theory>]
+    [<InlineData("fail/borrow-cleanup/n33-var-holder-is-overwrite-live.buk", "h", "a", "an exclusive")>]
+    [<InlineData("fail/borrow-precision/field-alias-holder-replaced-live.buk", "h", "a", "an exclusive")>]
+    [<InlineData("fail/borrow-fix-g4b2b1/g4b2b1-intoiter-reassign-then-read.buk", "arr", "v", "a shared")>]
+    member _.``an overwritten borrowed holder is reported as the user's change, not the planned cleanup move``
+        (path: string, holder: string, item: string, kind: string)
+        =
+        match WitnessUses.messages path with
+        | [ "SEM202", message, [ note ], _ ] ->
+            Assert.Equal($"'{holder}' is changed here while '{item}', which borrows from it, is still live", message)
+
+            Assert.Equal(
+                $"'{item}' holds {kind} borrow of '{holder}'; end that use of '{item}' before '{holder}' is changed",
+                note
+            )
+        | other -> failwithf "%s: unexpected diagnostics: %A" path other
+
+    // R59 (U2): the planned cleanup move at the overwrite adds no "… also borrows …" span for a
+    // second view whose conflict the user's assignment already reports.
+    [<Theory>]
+    [<InlineData("fail/memory-safety/g4b-z8-span-escapes-then-overwrite.buk")>]
+    [<InlineData("fail/memory-safety/g4b-z9-span-live-overwrite-inside.buk")>]
+    [<InlineData("fail/borrow-fix-g4b2b5/g4b2b5-ba10-alias-span-outlives-alias-holder-write.buk")>]
+    member _.``an overwrite's planned cleanup adds no other-borrow span``(path: string) =
+        match WitnessUses.messages path with
+        | [ "SEM202", message, _, labels ] ->
+            Assert.Contains("is changed here", message)
+            Assert.DoesNotContain(labels, fun label -> label.Contains " also borrows ")
+        | other -> failwithf "%s: unexpected diagnostics: %A" path other

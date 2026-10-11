@@ -2496,6 +2496,9 @@ module internal BorrowAccesses =
         | None -> boundary, Map.empty
 
     /// Witnesses located at a planned point are reported at its site (withPlannedPoints).
+    /// A planned execution never replaces the user statement's access (ruling R59): a
+    /// conflict at a planned point is dropped when its site's own point conflicts on the same
+    /// borrowed place, so the user's access is the one reported there.
     let internal relocatePlanned
         (locations: Map<BlockId * int, BlockId * int>)
         (problem: string option, witnesses: BoundaryWitnesses)
@@ -2506,10 +2509,21 @@ module internal BorrowAccesses =
             let at location =
                 Map.tryFind location locations |> Option.defaultValue location
 
+            let userConflicts =
+                witnesses.Borrows
+                |> List.filter (fun conflict -> not (locations.ContainsKey conflict.ConflictLocation))
+                |> List.map (fun conflict -> conflict.ConflictLocation, conflict.Source.Root)
+                |> Set.ofList
+
+            let sharesUserConflict (conflict: BorrowConflict) =
+                Map.tryFind conflict.ConflictLocation locations
+                |> Option.exists (fun site -> userConflicts.Contains(site, conflict.Source.Root))
+
             problem,
             { witnesses with
                 Borrows =
                     witnesses.Borrows
+                    |> List.filter (sharesUserConflict >> not)
                     |> List.map (fun conflict ->
                         { conflict with
                             IssuedLocation = at conflict.IssuedLocation
