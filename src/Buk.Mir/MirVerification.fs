@@ -1009,17 +1009,20 @@ module internal MirVerification =
                   InvalidInterfaceMetadata = invalidInterfaceMetadata
                   InvalidCleanupRoles = invalidCleanupRoles }
 
+            // The shape pre-pass first (T3.11, ruling R17): every later producer presumes it.
             match
-                MirContracts.verifyProgramMetadata
-                    typeFacts
-                    callFacts
-                    structuralFacts
-                    hiddenFacts
-                    programChecks
-                    effectiveTypes
-                    cases
-                    bodyIds.Count
-                    localIds
+                MirValueVerification.verifyShapes cases effectiveFunctions
+                |> Result.bind (fun () ->
+                    MirContracts.verifyProgramMetadata
+                        typeFacts
+                        callFacts
+                        structuralFacts
+                        hiddenFacts
+                        programChecks
+                        effectiveTypes
+                        cases
+                        bodyIds.Count
+                        localIds)
             with
             | Error problem -> Error(InvariantViolation problem)
             | Ok() ->

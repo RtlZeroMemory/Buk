@@ -512,6 +512,7 @@ module internal CorpusCase =
 
         Helpers.withArtifactRoot name (fun root ->
             let manifest = Corpus.writePackage root casePath case
+            Helpers.labelShadowCase root ("corpus/" + path)
             let result = Service.build manifest (Path.Combine(root, "out"))
             let sources () = Service.rootDiagnosticSource manifest
 

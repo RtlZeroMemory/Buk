@@ -410,26 +410,39 @@ module internal SourceFreeCompilationHost =
                     | ImportedCompletionDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
                     | ImportedCompletionInvalid problem -> ConsumerVerification problem))
             |> Result.bind (fun hir ->
-                work.Queries.Measure(
-                    "sf-hir-verify",
-                    fun () ->
-                        ((if requireExecutable then
-                              HirVerification.verify
-                          else
-                              HirVerification.verifyLibrary)
-                            HirContractCheck.PublishedClaims
-                            builtins
-                            hir)
-                            .Result
-                )
-                |> Result.mapError ConsumerVerification)
-            |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir))
-        |> Result.bind (fun (text, bound, imports, types, hir) ->
+                VerificationShadow.create
+                    work.Verification
+                    work.ShadowFindings
+                    work.Request
+                    (Path.GetDirectoryName(PackageSources.manifest sources))
+                    sources
+                |> Result.mapError ConsumerRequest
+                |> Result.bind (fun verification ->
+                    work.Queries.Measure(
+                        "sf-hir-verify",
+                        fun () ->
+                            (if requireExecutable then
+                                 HirVerification.verify
+                             else
+                                 HirVerification.verifyLibrary)
+                                (VerificationShadow.hirContractCheck verification.Policy)
+                                builtins
+                                hir
+                            |> VerificationShadow.reportHir verification
+                    )
+                    |> Result.mapError ConsumerInvariant
+                    |> Result.bind (Result.mapError ConsumerVerification)
+                    |> Result.map (fun hir -> hir, verification)))
+            |> Result.map (fun (hir, verification) ->
+                text, bound, ImportedGenericHir.imports prepared, types, hir, verification))
+        |> Result.bind (fun (text, bound, imports, types, hir, verification) ->
             let driver =
                 CompilationDriver(
                     PhysicalPhases(work.Queries, "sf-"),
                     builtins,
                     checkMirWork work,
+                    checkVerifyWork work,
+                    verification,
                     MirSourceDiagnostics.failure text,
                     fun () -> Ok hir
                 )
@@ -481,7 +494,7 @@ module internal SourceFreeCompilationHost =
                                  Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
                              else
                                  Backend.emitVerifiedObjectWithAsyncAbiAnchors) (
-                                BuildRequest.verifyEachPass work.Request
+                                VerificationPolicy.verifiesEachLlvmPass work.Verification
                             )
 
                         work.Queries.Measure("llvm-emit", fun () -> emit targetOverlay.AsyncAbiAnchors verified)
@@ -524,7 +537,7 @@ module internal SourceFreeCompilationHost =
                                          Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
                                      else
                                          Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors) (
-                                        BuildRequest.verifyEachPass work.Request
+                                        VerificationPolicy.verifiesEachLlvmPass work.Verification
                                     )
 
                                 work.Queries.Measure(
@@ -660,9 +673,22 @@ module internal SourceFreeCompilationHost =
                  dependency)),
             selection.Names)
 
-    let compileSourceFreeModule requireExecutable package target fileId source dependency =
-        let work = compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+    // Creates the work of a source-free request from the process request: an invalid BUK_VERIFY is
+    // the request's error (ConsumerRequest, the session route's text).
+    let private withProcessWork compile =
+        compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+        |> Result.mapError consumerRequestFailure
+        |> Result.bind compile
 
+    let private compileSourceFreeModuleIn
+        (work: CompilationWork)
+        requireExecutable
+        package
+        target
+        fileId
+        source
+        dependency
+        =
         match findLinker work.Request, singleSource fileId source with
         | None, _ -> Error(ConsumerVerification "TOOL001 native linker was not found")
         | _, Error problem -> Error problem
@@ -685,15 +711,23 @@ module internal SourceFreeCompilationHost =
                         sources
                 ))
 
+    let compileSourceFreeModule requireExecutable package target fileId source dependency =
+        withProcessWork (fun work ->
+            compileSourceFreeModuleIn work requireExecutable package target fileId source dependency)
+
     let compileSourceFreeConsumer target fileId source dependency =
         compileSourceFreeModule true None target fileId source dependency
 
     // Compiles a consumer package (one or more member files) against published bundles only. Each
     // package is (identity, bundle path, direct): a direct bundle is a declared dependency whose
     // exported modules the consumer's imports may name.
-    let compilePublishedPackageSourceFreeWithOptimization profile target (sources: PackageSources) packages =
-        let work = compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
-
+    let private compilePublishedPackageSourceFreeIn
+        (work: CompilationWork)
+        profile
+        target
+        (sources: PackageSources)
+        packages
+        =
         match Abi.loaderProfile profile, findLinker work.Request with
         | Error message, _ -> Error(ConsumerVerification message)
         | _, None -> Error(ConsumerVerification "TOOL001 native linker was not found")
@@ -784,6 +818,9 @@ module internal SourceFreeCompilationHost =
                 | ConsumerDiagnostics diagnostics ->
                     ConsumerDiagnostics(diagnostics |> List.map (Diagnostics.localize sources))
                 | failure -> failure)
+
+    let compilePublishedPackageSourceFreeWithOptimization profile target sources packages =
+        withProcessWork (fun work -> compilePublishedPackageSourceFreeIn work profile target sources packages)
 
     let compilePublishedSourceFreeWithOptimization profile target fileId source packages =
         singleSource fileId source

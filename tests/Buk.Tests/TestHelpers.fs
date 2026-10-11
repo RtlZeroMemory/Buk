@@ -74,6 +74,14 @@ module internal Helpers =
         | Ok value -> value
         | Error problem -> failwithf "expected success, got %A" problem
 
+    /// One request's compilation work (the request's verification policy must be valid).
+    let compilationWorkMeasured request limits measure =
+        Buk.Compiler.CompilationHost.compilationWorkMeasured request limits measure
+        |> get
+
+    let compilationWork request limits =
+        Buk.Compiler.CompilationHost.compilationWork request limits |> get
+
     /// The admitted MIR contracts a projection of this verified HIR publishes (P8): the one
     /// route every test that projects a module directly takes.
     let contracts builtins verified =
@@ -179,6 +187,37 @@ module internal Helpers =
 
         Buk.Compiler.ConsumerBinding.lowerHir prepared program |> get
 
+    /// The verification policy of this test process's in-process compilations: its request
+    /// environment's BUK_VERIFY (Production when absent, shadow-assert under `validate`; ruling
+    /// R26). MIR verifier and hostile tests use the policy-less Pipeline forms, which are Paranoid.
+    let verification =
+        lazy
+            (Buk.Compiler.BuildRequest.ofProcess ()
+             |> Buk.Compiler.BuildRequest.verification
+             |> Result.defaultWith (fun problem -> invalidOp problem))
+
+    // A rejection a Shadow transition recorded fails the helper as a rejection would.
+    let private unshadowed rejections body =
+        match rejections body with
+        | [] -> Ok body
+        | (_, rejection) :: _ -> Error rejection
+
+    /// Admits verified HIR through every MIR phase under the test process's policy.
+    let admittedMir builtins verified =
+        let policy = verification.Value
+
+        verified
+        |> Pipeline.lower builtins
+        |> Pipeline.instantiateWithWork policy ignore ignore
+        |> Result.bind (unshadowed Pipeline.shadowRejections)
+        |> Result.bind (Pipeline.specializeWithWork policy ignore ignore)
+        |> Result.bind (unshadowed Pipeline.shadowRejections)
+        |> Result.bind (Pipeline.primitiveWithWork policy ignore ignore)
+        |> Result.bind (unshadowed Pipeline.shadowRejections)
+        |> Result.bind (Pipeline.codegenReadyWithWork policy ignore ignore)
+        |> Result.bind (unshadowed Pipeline.verifiedShadowRejections)
+        |> get
+
     let verifiedHir value =
         let context = semanticContext ()
 
@@ -193,13 +232,7 @@ module internal Helpers =
     let codegenReady value =
         let context = semanticContext ()
 
-        verifiedHir value
-        |> Pipeline.lower (builtins context)
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
-        |> get
+        verifiedHir value |> admittedMir (builtins context)
 
     let codegenReadySource text =
         let context = semanticContext ()
@@ -211,12 +244,7 @@ module internal Helpers =
         |> lowerHir
         |> Hir.verify (builtins context)
         |> get
-        |> Pipeline.lower (builtins context)
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
-        |> get
+        |> admittedMir (builtins context)
 
     let codegenReadyPackageSource packageName text =
         let context = semanticContext ()
@@ -228,12 +256,7 @@ module internal Helpers =
         |> lowerHir
         |> Hir.verify (builtins context)
         |> get
-        |> Pipeline.lower (builtins context)
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
-        |> get
+        |> admittedMir (builtins context)
 
     let codegenReadyKernelFixture text =
         let context = semanticContext ()
@@ -243,12 +266,7 @@ module internal Helpers =
         |> lowerHir
         |> Hir.verify (builtins context)
         |> get
-        |> Pipeline.lower (builtins context)
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
-        |> get
+        |> admittedMir (builtins context)
 
     let target = Target.admittedHost () |> get
 
@@ -357,6 +375,27 @@ module internal Helpers =
 
         Directory.CreateDirectory root |> ignore
         root
+
+    let private shadowLabelLock = obj ()
+
+    /// Under a Shadow run (BUK_VERIFY_SHADOW_DIR set by `buk.ps1 test -VerifyShadow`), records
+    /// that build root `root` holds test case `case`: the compiler names a record's case by its
+    /// build root, and the harness joins the two (ruling R26).
+    let labelShadowCase (root: string) (case: string) =
+        match Environment.GetEnvironmentVariable "BUK_VERIFY_SHADOW_DIR" with
+        | directory when String.IsNullOrWhiteSpace directory -> ()
+        | directory ->
+            let label = System.Text.Json.Nodes.JsonObject()
+            label["root"] <- System.Text.Json.Nodes.JsonValue.Create(Path.GetFullPath root)
+            label["case"] <- System.Text.Json.Nodes.JsonValue.Create case
+
+            lock shadowLabelLock (fun () ->
+                Directory.CreateDirectory directory |> ignore
+
+                File.AppendAllLines(
+                    Path.Combine(directory, $"cases-{Environment.ProcessId}.jsonl"),
+                    [ label.ToJsonString() ]
+                ))
 
     /// Runs body with a fresh artifact root and deletes that root when body returns.
     /// An exception leaves the root in place for diagnosis, as does BUK_KEEP_TEST_ARTIFACTS=1.

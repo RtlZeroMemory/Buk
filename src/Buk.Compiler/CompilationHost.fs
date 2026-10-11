@@ -174,6 +174,11 @@ module internal CompilationHost =
             /// The request this work compiles for; every environment, directory, temporary-path
             /// and child-process input of the compilation is read from it.
             Request: BuildRequest
+            /// The request's verification policy (BUK_VERIFY, decision VC1), parsed once when the
+            /// work is created; every phase, key and backend switch of this work reads it here.
+            Verification: VerificationPolicy
+            /// The shadow records this work's drivers wrote (VerificationShadow).
+            ShadowFindings: ShadowFindingCount
             Queries: QueryExecutor
             BoundAggregateWork: bool
             /// Bundles admitted in this session; each is admitted once and shared by its consumers.
@@ -185,12 +190,19 @@ module internal CompilationHost =
         /// The request's cancellation token.
         member work.Cancellation = work.Request.Cancellation
 
+    /// The work of one request; an invalid BUK_VERIFY is the request's error (the same text on
+    /// every route), never a default policy.
     let compilationWorkMeasured (request: BuildRequest) limits measure =
-        { Request = request
-          Queries = QueryExecutor(limits, measure = measure)
-          BoundAggregateWork = false
-          Imports = ImportAdmission.create ()
-          Attribution = WorkAttribution() }
+        BuildRequest.verification request
+        |> Result.mapError InfrastructureFailure
+        |> Result.map (fun verification ->
+            { Request = request
+              Verification = verification
+              ShadowFindings = ShadowFindingCount()
+              Queries = QueryExecutor(limits, measure = measure)
+              BoundAggregateWork = false
+              Imports = ImportAdmission.create ()
+              Attribution = WorkAttribution() })
 
     let compilationWork request limits =
         compilationWorkMeasured request limits false
@@ -201,6 +213,15 @@ module internal CompilationHost =
         // for every source-free route.
         if work.BoundAggregateWork then
             work.Queries.CheckWork(work.Cancellation, "mir-work", work.Queries.Limits.MaxMirWork)
+        else
+            work.Cancellation.ThrowIfCancellationRequested()
+
+    /// The work of the checks Production skips (decision VC1): charged to its own counter
+    /// `verify-work`, capped at MaxMirWork, so a verification policy never changes mir-work or a
+    /// capacity outcome (ruling R7). Mirrors checkMirWork's aggregate rule.
+    let checkVerifyWork work () =
+        if work.BoundAggregateWork then
+            work.Queries.CheckWork(work.Cancellation, "verify-work", work.Queries.Limits.MaxMirWork)
         else
             work.Cancellation.ThrowIfCancellationRequested()
 
@@ -238,6 +259,7 @@ module internal CompilationHost =
         | ConsumerCancelled -> CompilationCancelled
         | ConsumerCapacity capacity -> CompilationCapacity capacity
         | ConsumerInvariant problem -> CompilerInvariantFailure problem
+        | ConsumerRequest problem -> InfrastructureFailure problem
         | problem -> InfrastructureFailure $"{problem}"
 
     let consumerFailure =
@@ -248,6 +270,13 @@ module internal CompilationHost =
         | CompilerInvariantFailure problem -> ConsumerInvariant problem
         | CompilationCancelled -> ConsumerCancelled
         | CompilationCapacity capacity -> ConsumerCapacity capacity
+
+    /// A failure creating a request's work on the source-free route: the request error keeps the
+    /// session route's text (ConsumerRequest).
+    let consumerRequestFailure =
+        function
+        | InfrastructureFailure problem -> ConsumerRequest problem
+        | failure -> consumerFailure failure
 
     let projectDiagnostic category (problem: ProjectError) : Diagnostic =
         { Id = problem.Id

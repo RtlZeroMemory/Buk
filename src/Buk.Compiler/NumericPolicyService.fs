@@ -317,13 +317,12 @@ module internal NumericPolicyService =
         let cancellation = request.Cancellation
         let directory = BuildRequest.resolvePath request directory
 
-        let work =
-            { compilationWork request limits with
-                BoundAggregateWork = true }
-
-        Loader.sourceInventoryWithPolicy cancellation limits directory
-        |> Result.mapError projectFailure
-        |> Result.bind (fun inventory ->
+        compilationWork request limits
+        |> Result.bind (fun work ->
+            Loader.sourceInventoryWithPolicy cancellation limits directory
+            |> Result.mapError projectFailure
+            |> Result.map (fun inventory -> { work with BoundAggregateWork = true }, inventory))
+        |> Result.bind (fun (work, inventory) ->
             try
                 let pathComparer =
                     if OperatingSystem.IsWindows() then

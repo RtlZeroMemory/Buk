@@ -280,8 +280,7 @@ type EarlyCutoffTests() =
             |> ignore
 
 
-        let work =
-            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+        let work = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         // The same synthetic vector for cut-trusted in every key: only scopes differ.
         let vector: InterfaceVector =
@@ -358,8 +357,7 @@ type EarlyCutoffTests() =
         Assert.Equal(fresh.Identity, after.Identity)
         Assert.Equal(fresh.OwnIdentity, after.OwnIdentity)
 
-        let work =
-            CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+        let work = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
         let key (snapshot: Buk.Project.WorkspaceSnapshot) =
             let authorities =

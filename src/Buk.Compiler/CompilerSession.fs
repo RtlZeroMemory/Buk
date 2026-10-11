@@ -150,6 +150,10 @@ type internal CompilerSession
     let checkMirWork () =
         queries.CheckWork(cancellation, "mir-work", queries.Limits.MaxMirWork)
 
+    // The checks Production skips charge their own counter (ruling R7).
+    let checkVerifyWork () =
+        queries.CheckWork(cancellation, "verify-work", queries.Limits.MaxMirWork)
+
     // MIR supplies the conflicts and their source ranges; MirSourceDiagnostics names them.
     // Source names only improve display and never change borrow admission.
     let borrowDiagnostics checkWork body =
@@ -176,16 +180,33 @@ type internal CompilerSession
                     |> UserDiagnostics
                 | ImportedCompletionInvalid problem -> InfrastructureFailure problem))
 
+    // The request's verification policy for this package (decision VC1); an invalid setting
+    // refuses every MIR demand of the session.
+    let verification =
+        BuildRequest.verification request
+        |> Result.bind (fun policy ->
+            VerificationShadow.create
+                policy
+                (ShadowFindingCount())
+                request
+                (System.IO.Path.GetDirectoryName snapshot.ManifestPath)
+                snapshot.Sources)
+        |> Result.mapError InfrastructureFailure
+
     let compilation =
         lazy
-            (CompilationDriver(
-                RetainedPhases(queries, cancellation, ":Main"),
-                builtins,
-                checkMirWork,
-                mirFailure,
-                (fun () -> this.Hir()),
-                ?previousMir = previousMir
-            ))
+            (verification
+             |> Result.map (fun verification ->
+                 CompilationDriver(
+                     RetainedPhases(queries, cancellation, ":Main"),
+                     builtins,
+                     checkMirWork,
+                     checkVerifyWork,
+                     verification,
+                     mirFailure,
+                     (fun () -> this.Hir()),
+                     ?previousMir = previousMir
+                 )))
 
     member _.Snapshot = snapshot
     member _.Queries = queries
@@ -198,7 +219,7 @@ type internal CompilerSession
     member _.Candidate(candidate: WorkspaceSnapshot, candidateQueries: QueryExecutor) =
         let previous =
             if compilation.IsValueCreated then
-                compilation.Value.ReuseFacts()
+                compilation.Value |> Result.toOption |> Option.bind _.ReuseFacts()
             else
                 None
 
@@ -368,18 +389,30 @@ type internal CompilerSession
             "VerifyHir:Main"
             (fun () ->
                 this.HirBody()
-                |> Result.bind (
-                    HirVerification.verify HirContractCheck.PublishedClaims builtins
-                    >> _.Result
-                    >> Result.mapError InfrastructureFailure
-                ))
+                |> Result.bind (fun program ->
+                    verification
+                    |> Result.bind (fun verification ->
+                        program
+                        |> HirVerification.verify (VerificationShadow.hirContractCheck verification.Policy) builtins
+                        |> VerificationShadow.reportHir verification
+                        |> Result.mapError CompilerInvariantFailure
+                        |> Result.bind (Result.mapError InfrastructureFailure))))
             (Hir.value >> Hir.fingerprint)
 
-    member _.MirGeneric() = compilation.Value.Generic()
-    member _.InstantiatedMir() = compilation.Value.Instantiated()
-    member _.SpecializedMir() = compilation.Value.Specialized()
-    member _.PrimitiveMir() = compilation.Value.Primitive()
-    member _.Mir() = compilation.Value.Mir()
+    member _.MirGeneric() =
+        compilation.Value |> Result.bind _.Generic()
+
+    member _.InstantiatedMir() =
+        compilation.Value |> Result.bind _.Instantiated()
+
+    member _.SpecializedMir() =
+        compilation.Value |> Result.bind _.Specialized()
+
+    member _.PrimitiveMir() =
+        compilation.Value |> Result.bind _.Primitive()
+
+    member _.Mir() =
+        compilation.Value |> Result.bind _.Mir()
 
     member this.VerifiedCodegenUnit() =
         query
@@ -401,6 +434,11 @@ type internal CompilerSession
                     + CodegenPolicy.identity unit.Policy
                 ))
 
+    /// Whether LLVM verifies this session's modules after every pass: its policy is Paranoid.
+    member _.VerifiesEachLlvmPass() =
+        verification
+        |> Result.map (fun verification -> VerificationPolicy.verifiesEachLlvmPass verification.Policy)
+
     member this.CodegenUnit() =
         this.VerifiedCodegenUnit() |> Result.map Abi.value
 
@@ -409,10 +447,10 @@ type internal CompilerSession
             "ObjectFile:Main"
             (fun () ->
                 this.VerifiedCodegenUnit()
-                |> Result.bind (
-                    Backend.emitVerifiedObject (BuildRequest.verifyEachPass request)
-                    >> Result.mapError InfrastructureFailure
-                ))
+                |> Result.bind (fun unit ->
+                    this.VerifiesEachLlvmPass()
+                    |> Result.bind (fun each ->
+                        Backend.emitVerifiedObject each unit |> Result.mapError InfrastructureFailure)))
             (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
 
     member this.PublicProjection() =
@@ -423,16 +461,22 @@ type internal CompilerSession
                 |> Result.bind (fun bound ->
                     preparedImports.Force()
                     |> Result.bind (fun (_, consumer) ->
-                        lowerHir { Module = bound; Main = None }
-                        |> Result.bind (
-                            HirVerification.verifyLibrary HirContractCheck.PublishedClaims builtins
-                            >> _.Result
-                            >> Result.mapError InfrastructureFailure
-                        )
-                        |> Result.bind (fun hir ->
+                        verification
+                        |> Result.bind (fun verification ->
+                            lowerHir { Module = bound; Main = None }
+                            |> Result.bind (
+                                HirVerification.verifyLibrary
+                                    (VerificationShadow.hirContractCheck verification.Policy)
+                                    builtins
+                                >> VerificationShadow.reportHir verification
+                                >> Result.mapError CompilerInvariantFailure
+                                >> Result.bind (Result.mapError InfrastructureFailure)
+                            )
+                            |> Result.map (fun hir -> verification, hir))
+                        |> Result.bind (fun (verification, hir) ->
                             let generic = Pipeline.lowerWithWork checkMirWork builtins hir
 
-                            Pipeline.checkedContracts generic
+                            Pipeline.checkedContracts verification.Policy generic
                             |> Result.mapError (mirFailure generic)
                             |> Result.bind (fun contracts ->
                                 StableKey.create snapshot.Manifest.Name
@@ -524,8 +568,14 @@ type internal CompilerSession
                             elif subject = "execution" && snapshot.Manifest.Kind = "executable" then
                                 this.MirGeneric()
                                 |> Result.bind (fun generic ->
-                                    Pipeline.suspensionConflictsWithWork checkMirWork generic
-                                    |> Result.mapError (mirFailure generic))
+                                    verification
+                                    |> Result.bind (fun verification ->
+                                        Pipeline.suspensionConflictsWithWork
+                                            verification.Policy
+                                            checkVerifyWork
+                                            checkMirWork
+                                            generic
+                                        |> Result.mapError (mirFailure generic)))
                                 |> Result.map (fun suspensionConflicts ->
                                     let conflicts =
                                         suspensionConflicts

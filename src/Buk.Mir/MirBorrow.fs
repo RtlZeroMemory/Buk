@@ -44,8 +44,7 @@ type internal BorrowCertificates = private BorrowCertificates of BorrowEnvironme
 // One verification invocation stages candidates; only admission publishes them.
 type internal BorrowReuse =
     private
-        { Collect: bool
-          Previous: BorrowCertificates list
+        { Previous: BorrowCertificates list
           mutable Current: (BoundaryLoanProgram * BorrowEnvironment * BorrowCertificates list) option
           Candidates: Dictionary<FunctionId, BorrowCertificate>
           mutable Attempts: int64
@@ -66,9 +65,8 @@ module internal MirBorrow =
     open BorrowAccesses
     open BorrowSolve
 
-    let borrowReuseFrom collect previous =
-        { Collect = collect
-          Previous = previous
+    let borrowReuseFrom previous =
+        { Previous = previous
           Current = None
           Candidates = Dictionary()
           Attempts = 0L
@@ -76,8 +74,8 @@ module internal MirBorrow =
           Captured = 0L
           Crossing = 0L }
 
-    let borrowReuse collect previous =
-        borrowReuseFrom collect (Option.toList previous)
+    let borrowReuse previous =
+        borrowReuseFrom (Option.toList previous)
 
     let borrowReuseCounts (reuse: BorrowReuse) =
         [ "borrow-attempts", reuse.Attempts
@@ -235,9 +233,7 @@ module internal MirBorrow =
 
     let private acceptBorrowCertificate reuse (function': MirFunction) certificate =
         reuse.Hits <- reuse.Hits + 1L
-
-        if reuse.Collect then
-            reuse.Candidates[function'.FunctionId] <- certificate
+        reuse.Candidates[function'.FunctionId] <- certificate
 
     // The flow owner can consume the same proof without running a second loan check.
     // A miss stages nothing; the ordinary verifier retains its original attempt order.
@@ -542,7 +538,7 @@ module internal MirBorrow =
               Rules = [] }
         | None ->
             let reads =
-                if reuse |> Option.exists _.Collect then
+                if reuse.IsSome then
                     Some(Dictionary<FunctionId, MirFunction option>())
                 else
                     None
@@ -571,7 +567,6 @@ module internal MirBorrow =
                 && program.Crossing.Queries = crossingQueries
             then
                 reuse
-                |> Option.filter _.Collect
                 |> Option.iter (fun reuse ->
                     reuse.Captured <- reuse.Captured + 1L
 

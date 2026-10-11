@@ -902,11 +902,11 @@ module internal SemanticOperations =
 
     let emitLlvmSingle request manifestPath =
         createSessionFor request manifestPath
-        |> Result.bind (fun (session, _) -> session.VerifiedCodegenUnit())
-        |> Result.bind (
-            Backend.renderVerified (BuildRequest.verifyEachPass request)
-            >> Result.mapError InfrastructureFailure
-        )
+        |> Result.bind (fun (session, _) ->
+            session.VerifiedCodegenUnit()
+            |> Result.bind (fun unit ->
+                session.VerifiesEachLlvmPass()
+                |> Result.bind (fun each -> Backend.renderVerified each unit |> Result.mapError InfrastructureFailure)))
 
     let emitLlvmWithOptimization request (profile: string) raw manifestPath =
         let loaderProfile =
@@ -917,10 +917,11 @@ module internal SemanticOperations =
             createSessionWithLoaderProfile request QueryLimits.defaults manifestPath selected)
         |> Result.bind (fun (session, _) ->
             session.VerifiedCodegenUnit()
-            |> Result.bind (
-                Backend.emitVerifiedInspectedObject (BuildRequest.verifyEachPass request)
-                >> Result.mapError InfrastructureFailure
-            )
+            |> Result.bind (fun unit ->
+                session.VerifiesEachLlvmPass()
+                |> Result.bind (fun each ->
+                    Backend.emitVerifiedInspectedObject each unit
+                    |> Result.mapError InfrastructureFailure))
             |> Result.map (fun artifact ->
                 let texts = artifact.Inspection.Value in if raw then texts.RawLlvmText else texts.LlvmText))
 

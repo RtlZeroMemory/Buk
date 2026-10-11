@@ -45,14 +45,21 @@ module internal PackageCompilation =
         Projection.projectModule package cohort builtins boundModule verified contracts targets tooling native
 
     // An interface-only projection lowers to MIR for the body-derived contracts, which
-    // SemanticGeneric admission verifies before they are published (P6, P8).
-    let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
-        Hir.lower { Module = boundModule; Main = None }
-        |> HirVerification.verifyLibrary HirContractCheck.PublishedClaims builtins
-        |> _.Result
+    // SemanticGeneric admission verifies before they are published (P6, P8), under the request's
+    // verification policy (decision VC1), which also selects HIR's contract check (R11).
+    let projectPackageInterface request package cohort builtins (boundModule: BoundModule) targets tooling native =
+        BuildRequest.verification request
+        |> Result.bind (fun policy -> VerificationShadow.forBoundModule policy request)
         |> Result.mapError VerificationFailed
-        |> Result.bind (fun verified ->
-            Pipeline.verifiedContracts (Pipeline.lower builtins verified)
+        |> Result.bind (fun verification ->
+            Hir.lower { Module = boundModule; Main = None }
+            |> HirVerification.verifyLibrary (VerificationShadow.hirContractCheck verification.Policy) builtins
+            |> VerificationShadow.reportHir verification
+            |> Result.mapError VerificationFailed
+            |> Result.bind (Result.mapError VerificationFailed)
+            |> Result.map (fun verified -> verification.Policy, verified))
+        |> Result.bind (fun (policy, verified) ->
+            Pipeline.verifiedContracts policy (Pipeline.lower builtins verified)
             |> Result.mapError (MirRejection.message >> VerificationFailed)
             |> Result.bind (fun contracts ->
                 projectPackageInterfaceFromAdmitted
@@ -91,8 +98,8 @@ module internal PackageCompilation =
             native
         |> Result.bind (fun input -> Projection.emit trustKey path input)
 
-    let emitPackageInterface trustKey path package cohort builtins boundModule targets tooling native =
-        projectPackageInterface package cohort builtins boundModule targets tooling native
+    let emitPackageInterface request trustKey path package cohort builtins boundModule targets tooling native =
+        projectPackageInterface request package cohort builtins boundModule targets tooling native
         |> Result.bind (fun input -> Projection.emit trustKey path input)
 
     let ffiNativeCompanionWithContracts package (boundModule: BoundModule) contracts =
@@ -560,15 +567,27 @@ module internal PackageCompilation =
             |> Result.bind (fun bound ->
                 let program = { Module = bound; Main = None }
 
-                work.Queries.Measure(
-                    "leaf-hir-lower-verify",
-                    fun () ->
-                        Hir.lower program
-                        |> HirVerification.verifyLibrary HirContractCheck.PublishedClaims builtins
-                        |> _.Result
-                        |> Result.mapError InfrastructureFailure
-                )
-                |> Result.bind (fun hir ->
+                VerificationShadow.create
+                    work.Verification
+                    work.ShadowFindings
+                    work.Request
+                    (IO.Path.GetDirectoryName snapshot.ManifestPath)
+                    snapshot.Sources
+                |> Result.mapError InfrastructureFailure
+                |> Result.bind (fun verification ->
+                    work.Queries.Measure(
+                        "leaf-hir-lower-verify",
+                        fun () ->
+                            Hir.lower program
+                            |> HirVerification.verifyLibrary
+                                (VerificationShadow.hirContractCheck verification.Policy)
+                                builtins
+                            |> VerificationShadow.reportHir verification
+                            |> Result.mapError CompilerInvariantFailure
+                            |> Result.bind (Result.mapError InfrastructureFailure)
+                    )
+                    |> Result.map (fun hir -> verification, hir))
+                |> Result.bind (fun (verification, hir) ->
                     work.Queries.Measure(
                         "leaf-mir",
                         fun () ->
@@ -577,6 +596,8 @@ module internal PackageCompilation =
                                     PhysicalPhases(work.Queries, "leaf-"),
                                     builtins,
                                     checkMirWork work,
+                                    checkVerifyWork work,
+                                    verification,
                                     (fun generic ->
                                         MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
                                         >> CompilerFailure.localize snapshot.Sources),
@@ -625,7 +646,7 @@ module internal PackageCompilation =
                                     "llvm-emit",
                                     fun () ->
                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
-                                            (BuildRequest.verifyEachPass work.Request)
+                                            (VerificationPolicy.verifiesEachLlvmPass work.Verification)
                                             symbols
                                             (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
                                             []
@@ -1143,7 +1164,7 @@ module internal PackageCompilation =
                                 loadDependencyClosure dependencies
                                 |> Result.bind (
                                     compileDependentLibrary
-                                        (LibraryCompilationMemo.importReuse memo work.Request)
+                                        (LibraryCompilationMemo.importReuse memo)
                                         work
                                         root
                                         authorities
@@ -1234,50 +1255,54 @@ module internal PackageCompilation =
         (queries: QueryExecutor)
         (snapshot: WorkspaceSnapshot)
         =
-        let work = compilationWork request limits
+        compilationWork request limits
+        |> Result.bind (fun work ->
 
-        let staging =
-            Path.Combine(BuildRequest.temporaryDirectory request, "buk-imports-" + Guid.NewGuid().ToString("N"))
+            let staging =
+                Path.Combine(BuildRequest.temporaryDirectory request, "buk-imports-" + Guid.NewGuid().ToString("N"))
 
-        Directory.CreateDirectory staging |> ignore
+            Directory.CreateDirectory staging |> ignore
 
-        try
-            let _, loadDependencyClosure, compileDependency, authorities =
-                queries.Measure("import-library-environment", fun () -> libraryCompiler libraries work snapshot staging)
-
-            queries.Measure(
-                "import-dependencies",
-                fun () ->
-                    snapshot.Dependencies
-                    |> List.fold
-                        (fun state (_, dependency) ->
-                            state
-                            |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
-                        (Ok())
-            )
-            |> Result.bind (fun () ->
-                queries.Measure("import-load-closure", fun () -> loadDependencyClosure snapshot.Dependencies))
-            |> Result.bind (fun dependencies ->
-                authorities
-                |> Result.bind (fun authorities ->
-                    queries.Measure(
-                        "import-selection",
-                        fun () -> sourceFreeImports work authorities snapshot dependencies
-                    )
-                    |> Result.bind (fun imports ->
-                        prepareConsumerImports
-                            (LibraryCompilationMemo.importReuse libraries request)
-                            request.Cancellation
-                            queries
-                            snapshot.Target
-                            imports
-                        |> Result.map (fun prepared -> authorities, prepared)
-                        |> Result.mapError sourceFreeFailure)))
-        finally
             try
-                Directory.Delete(staging, true)
-            with _ ->
-                ()
+                let _, loadDependencyClosure, compileDependency, authorities =
+                    queries.Measure(
+                        "import-library-environment",
+                        fun () -> libraryCompiler libraries work snapshot staging
+                    )
+
+                queries.Measure(
+                    "import-dependencies",
+                    fun () ->
+                        snapshot.Dependencies
+                        |> List.fold
+                            (fun state (_, dependency) ->
+                                state
+                                |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
+                            (Ok())
+                )
+                |> Result.bind (fun () ->
+                    queries.Measure("import-load-closure", fun () -> loadDependencyClosure snapshot.Dependencies))
+                |> Result.bind (fun dependencies ->
+                    authorities
+                    |> Result.bind (fun authorities ->
+                        queries.Measure(
+                            "import-selection",
+                            fun () -> sourceFreeImports work authorities snapshot dependencies
+                        )
+                        |> Result.bind (fun imports ->
+                            prepareConsumerImports
+                                (LibraryCompilationMemo.importReuse libraries)
+                                request.Cancellation
+                                queries
+                                snapshot.Target
+                                imports
+                            |> Result.map (fun prepared -> authorities, prepared)
+                            |> Result.mapError sourceFreeFailure)))
+            finally
+                try
+                    Directory.Delete(staging, true)
+                with _ ->
+                    ())
 
     /// Constructs the sole session route over an already loaded immutable workspace.
     /// Import preparation stays lazy, including for packages without dependencies, so

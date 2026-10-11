@@ -445,9 +445,10 @@ under fresh request accounting. Inspection never rereads a subsequently edited
 source file or extends the original request's work trace. LLVM inspection then
 re-emits the captured sealed Codegen plan, symbol map and async anchors through
 the same native owner. Only managed strings escape that scope; lazy values
-retain no native context, module, target machine or temporary path. `BUK_LLVM_VERIFY_EACH=1`
-in the request's environment bypasses both in-memory and persistent compilation reuse, so diagnostic
-verification always executes. Corrupt receipts, role/key substitutions, failed
+retain no native context, module, target machine or temporary path. The request's
+verification policy (`BUK_VERIFY`, decision VC1) is a field of every library and executable key,
+so a Paranoid build never reuses a Production product; its own products are memoized and stored
+under Paranoid-keyed entries, and Paranoid bypasses only MIR reuse facts and certificates. Corrupt receipts, role/key substitutions, failed
 compilations, cancellation and capacity outcomes are never accepted as hits.
 
 Before executable receipts, a store-warm bsum build still compiled the root,
@@ -641,8 +642,8 @@ next request (ruling R46).
   `repeated-environment-name`, `il-image`, `no-host`, `host-ended`): a documented
   diagnostic for tests and `scale -ViaHost`, which nothing else reads (R56).
 - **Native diagnostics.** Text that native code writes to the process's own
-  standard error (LLVM's `errs()`, for example the failure text of
-  `BUK_LLVM_VERIFY_EACH=1`) goes to the host's stderr, not to the request's
+  standard error (LLVM's `errs()`, for example the failure text of Paranoid's
+  per-pass verification, `BUK_VERIFY=paranoid`) goes to the host's stderr, not to the request's
   frames. It appears only in that diagnostic mode; run a command one-shot to see
   it.
 

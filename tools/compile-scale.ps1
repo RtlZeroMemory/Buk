@@ -1894,7 +1894,7 @@ try {
             [ordered]@{ label = $compiler.label; path = $compiler.path; profile = $compiler.profile; route = $compiler.route; gc = (Get-EffectiveGcMode $compiler.route); programs = $compiler.programs; binaryHashes = $identity }
         })
     }
-    foreach ($name in @('DOTNET_gcServer', 'DOTNET_GCHeapCount', 'DOTNET_GCHeapHardLimit', 'DOTNET_TieredCompilation', 'DOTNET_TieredPGO', 'DOTNET_ReadyToRun', 'COMPlus_gcServer', 'COMPlus_GCHeapCount', 'COMPlus_GCHeapHardLimit', 'COMPlus_TieredCompilation', 'COMPlus_TieredPGO', 'COMPlus_ReadyToRun', 'BUK_LIBRARY_CACHE_ENTRIES', 'BUK_LLVM_VERIFY_EACH', 'BUK_HOST')) {
+    foreach ($name in @('DOTNET_gcServer', 'DOTNET_GCHeapCount', 'DOTNET_GCHeapHardLimit', 'DOTNET_TieredCompilation', 'DOTNET_TieredPGO', 'DOTNET_ReadyToRun', 'COMPlus_gcServer', 'COMPlus_GCHeapCount', 'COMPlus_GCHeapHardLimit', 'COMPlus_TieredCompilation', 'COMPlus_TieredPGO', 'COMPlus_ReadyToRun', 'BUK_LIBRARY_CACHE_ENTRIES', 'BUK_VERIFY', 'BUK_HOST')) {
         $toolchain.environment[$name] = [Environment]::GetEnvironmentVariable($name)
     }
     $samples = [Collections.Generic.List[object]]::new()

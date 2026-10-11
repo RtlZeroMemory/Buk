@@ -672,24 +672,17 @@ type ImportFactsTests() =
         Assert.Equal(Ok 5, obtain "a" (fun () -> Ok 5))
 
     [<Fact; Trait("Category", "Projection")>]
-    member _.``capacity zero and diagnostic verification bypass the import-facts role``() =
-        let disabled =
-            LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0) (BuildRequest.ofProcess ())
+    member _.``capacity zero bypasses the import-facts role``() =
+        let disabled = LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 0)
 
         Assert.True(disabled.Facts.IsNone)
         Assert.True(disabled.Indexes.IsNone)
 
-        let reuse =
-            LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 2) (BuildRequest.ofProcess ())
+        let reuse = LibraryCompilationMemo.importReuse (LibraryCompilationMemo.create 2)
 
-        if Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1" then
-            Assert.True(reuse.Facts.IsNone)
-            Assert.True(reuse.Indexes.IsNone)
-            Assert.True(reuse.Wires.IsNone)
-        else
-            Assert.True(reuse.Facts.IsSome)
-            Assert.True(reuse.Indexes.IsSome)
-            Assert.True(reuse.Wires.IsSome)
+        Assert.True(reuse.Facts.IsSome)
+        Assert.True(reuse.Indexes.IsSome)
+        Assert.True(reuse.Wires.IsSome)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``a build serves dependency overlays from the role once they were computed``() =

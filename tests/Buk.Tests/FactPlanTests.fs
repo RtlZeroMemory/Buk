@@ -79,7 +79,7 @@ module internal FactPlans =
             let generic = session.MirGeneric() |> Helpers.get
 
             let actual =
-                match Pipeline.verifiedContracts generic with
+                match Pipeline.verifiedContracts Paranoid generic with
                 | Ok _ -> []
                 | Error rejection ->
                     match

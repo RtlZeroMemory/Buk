@@ -142,9 +142,17 @@ module BuildRequest =
         | true, value -> value
         | false, _ -> null
 
-    /// BUK_LLVM_VERIFY_EACH=1: per-pass LLVM verification while diagnosing a pass bug.
-    let verifyEachPass request =
-        variable "BUK_LLVM_VERIFY_EACH" request = "1"
+    /// The request's verification policy (BUK_VERIFY; decisions VC1, CORPUS1). An unknown value
+    /// is an error: a mistyped setting never selects a weaker policy.
+    let verification request =
+        Buk.Base.VerificationPolicy.ofSetting (variable "BUK_VERIFY" request)
+
+    /// The directory a Shadow compilation appends its records to (BUK_VERIFY_SHADOW_DIR), or
+    /// None when the request does not name one.
+    let shadowDirectory request =
+        match variable "BUK_VERIFY_SHADOW_DIR" request with
+        | value when String.IsNullOrWhiteSpace value -> None
+        | value -> Some(Path.GetFullPath(value, request.WorkingDirectory))
 
     /// The request's PATH entries in order (empty entries kept; callers decide their meaning).
     let searchPath request =

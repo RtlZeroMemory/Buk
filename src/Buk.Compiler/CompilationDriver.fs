@@ -8,6 +8,9 @@
 // envelope, preserving query capacity and preparation-error precedence during driver consolidation.
 // Deterministic source rejections are fingerprinted inner query products; cancellation, capacity
 // and compiler failures remain outer failures and never acquire successful cache entries.
+// Each transition runs under the request's verification policy (decision VC1); the rejections a
+// Shadow transition records are rendered through this driver's failure presentation and reported
+// by VerificationShadow (a ShadowAssert finding is an outer failure, never cached).
 namespace Buk.Compiler
 
 open System.Threading
@@ -24,6 +27,8 @@ type internal CompilationDriver
         scope: CompilationPhaseScope,
         builtins: BuiltinTypes,
         checkWork: unit -> unit,
+        checkVerifyWork: unit -> unit,
+        verification: DriverVerification,
         failure: MirBody<SemanticGenericState> -> MirRejection -> CompilerFailure,
         hir: unit -> Result<VerifiedHir, CompilerFailure>,
         ?previousMir: MirReuseFacts
@@ -61,10 +66,17 @@ type internal CompilationDriver
     let generic =
         let lower =
             match scope with
-            | RetainedPhases _ -> Pipeline.lowerWithReuseWithWork checkWork previousMir builtins
+            | RetainedPhases _ -> Pipeline.lowerWithReuseWithWork verification.Policy checkWork previousMir builtins
             | PhysicalPhases _ -> Pipeline.lowerWithWork checkWork builtins
 
         demand "MirGeneric" "mir-lower" (fun () -> hir () |> Result.map lower) Pipeline.fingerprint
+
+    // Whether a Shadow transition of this chain recorded a rejection (PERF-VERIFY-001 T3.1).
+    let shadowed = ref false
+
+    // Runs one transition under the request's policy (VerificationShadow.transition).
+    let transition phase generic step rejections =
+        VerificationShadow.transition verification shadowed (failure generic) phase step rejections
 
     let observeReuse stage counts value =
         let queries =
@@ -84,7 +96,11 @@ type internal CompilationDriver
             (fun () ->
                 generic ()
                 |> Result.bind (fun body ->
-                    Pipeline.instantiateWithWork checkWork body |> Result.mapError (failure body))
+                    transition
+                        "Instantiated"
+                        body
+                        (fun () -> Pipeline.instantiateWithWork verification.Policy checkVerifyWork checkWork body)
+                        Pipeline.shadowRejections)
                 |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts))
             Pipeline.fingerprint
 
@@ -96,7 +112,17 @@ type internal CompilationDriver
                 generic ()
                 |> Result.bind (fun body ->
                     instantiated ()
-                    |> Result.bind (Pipeline.specializeWithWork checkWork >> Result.mapError (failure body)))
+                    |> Result.bind (fun instantiated ->
+                        transition
+                            "Specialized"
+                            body
+                            (fun () ->
+                                Pipeline.specializeWithWork
+                                    verification.Policy
+                                    checkVerifyWork
+                                    checkWork
+                                    instantiated)
+                            Pipeline.shadowRejections))
                 |> Result.map (observeReuse "specialized" Pipeline.reuseCounts))
             Pipeline.fingerprint
 
@@ -108,7 +134,13 @@ type internal CompilationDriver
                 generic ()
                 |> Result.bind (fun body ->
                     specialized ()
-                    |> Result.bind (Pipeline.primitiveWithWork checkWork >> Result.mapError (failure body))
+                    |> Result.bind (fun specialized ->
+                        transition
+                            "Primitive"
+                            body
+                            (fun () ->
+                                Pipeline.primitiveWithWork verification.Policy checkVerifyWork checkWork specialized)
+                            Pipeline.shadowRejections)
                     |> Result.map (observeReuse "primitive" Pipeline.reuseCounts)))
             Pipeline.fingerprint
 
@@ -120,7 +152,17 @@ type internal CompilationDriver
                 generic ()
                 |> Result.bind (fun body ->
                     primitive ()
-                    |> Result.bind (Pipeline.codegenReadyWithWork checkWork >> Result.mapError (failure body))
+                    |> Result.bind (fun primitive ->
+                        transition
+                            "CodegenReady"
+                            body
+                            (fun () ->
+                                Pipeline.codegenReadyWithWork
+                                    verification.Policy
+                                    checkVerifyWork
+                                    checkWork
+                                    primitive)
+                            Pipeline.verifiedShadowRejections)
                     |> Result.map (observeReuse "codegen-ready" Pipeline.verifiedReuseCounts)))
             Pipeline.verifiedFingerprint
 

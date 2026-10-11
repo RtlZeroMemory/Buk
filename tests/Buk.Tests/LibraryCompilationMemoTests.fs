@@ -80,7 +80,7 @@ module private LibraryMemoFixture =
         app, library
 
     let work limits =
-        CompilationHost.compilationWork (BuildRequest.ofProcess ()) limits
+        Helpers.compilationWork (BuildRequest.ofProcess ()) limits
 
     let product: LibraryCompilationMemo.LibraryProduct =
         { Bundle = [| 1uy; 2uy |]
@@ -663,7 +663,7 @@ type LibraryCompilationMemoTests() =
         Assert.True(compiling.Wait timeout)
 
         let waiterWork =
-            CompilationHost.compilationWork
+            Helpers.compilationWork
                 (BuildRequest.withCancellation cancellation.Token (BuildRequest.ofProcess ()))
                 QueryLimits.defaults
 

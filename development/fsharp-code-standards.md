@@ -183,6 +183,10 @@ hot spots:
   interpolation of union values walk the value by reflection. Changing an existing
   identity string changes a persisted identity, so replace one only together with
   its identity owner.
+- **No reflection API (NR1).** Compiler code names no `FSharp.Reflection`,
+  `FSharpValue` or `FSharpType`; name union cases with an exhaustive `match`. The
+  architecture check refuses a new use; its allowlist holds only the pre-existing
+  debt (`StructuralFingerprint.fs`, `CommandLine.fs`) and only shrinks.
 - **Measure before and after.** Interleave the base and candidate runs at least
   three times, use scratch `BUK_CACHE_DIR` and `BUK_CACHE_KEY_DIR` directories,
   report wall time, CPU and managed allocation, and state that a shared machine

@@ -330,6 +330,9 @@ module internal NativeBuild =
         =
         session
         |> Result.bind (fun (session, linker) ->
+            compilationWorkMeasured session.Request session.Queries.Limits measure
+            |> Result.map (fun work -> session, linker, work))
+        |> Result.bind (fun (session, linker, work) ->
             try
                 if refreshLock && Loader.verifyLock session.Snapshot |> Result.isError then
                     Loader.writeLock session.Snapshot |> ignore
@@ -351,8 +354,6 @@ module internal NativeBuild =
                                 Directory.Delete(staging, true)
                             with _ ->
                                 () }
-
-                let work = compilationWorkMeasured session.Request session.Queries.Limits measure
 
                 let compiled, loadDependencyClosure, compileDependency, authorities =
                     libraryCompiler libraries work session.Snapshot staging
@@ -391,7 +392,7 @@ module internal NativeBuild =
                             "sf-import-prepare",
                             fun () ->
                                 prepareConsumerImports
-                                    (LibraryCompilationMemo.importReuse libraries inspectionWork.Request)
+                                    (LibraryCompilationMemo.importReuse libraries)
                                     inspectionWork.Cancellation
                                     inspectionWork.Queries
                                     session.Snapshot.Target
@@ -509,7 +510,8 @@ module internal NativeBuild =
                                  | None ->
                                      // One shared demand, fresh counters and captured inputs.
                                      try
-                                         compile (compilationWork session.Request session.Queries.Limits)
+                                         compilationWork session.Request session.Queries.Limits
+                                         |> Result.bind compile
                                          |> Result.mapError (CompilerFailure.localize session.Snapshot.Sources)
                                      with
                                      | :? OperationCanceledException -> Error CompilationCancelled
@@ -984,12 +986,12 @@ module internal NativeBuild =
                 Directory.CreateDirectory staging |> ignore
 
                 try
-                    let work = compilationWork session.Request session.Queries.Limits
+                    compilationWork session.Request session.Queries.Limits
+                    |> Result.bind (fun work ->
+                        let _, _, compile, _ =
+                            libraryCompiler LibraryCompilationMemo.shared work session.Snapshot staging
 
-                    let _, _, compile, _ =
-                        libraryCompiler LibraryCompilationMemo.shared work session.Snapshot staging
-
-                    compile session.Snapshot
+                        compile session.Snapshot)
                     |> Result.map (fun _ -> $"prepared {session.Snapshot.Manifest.Name}")
                 finally
                     try

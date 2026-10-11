@@ -746,7 +746,9 @@ type SummaryProductionTests() =
         Assert.Equal(2, produced.Body.FunctionApplications.Length)
         Assert.True((Map.ofList produced.Counts)["summary-application-elisions"] > 0L)
 
-        MirSummaryScheduler.verifyVerifiedWithWork ignore builtins produced.States produced.Body
+        MirSummaryScheduler.verifyContractStatesWithWork ignore builtins produced.States produced.Body
+        |> Result.bind (fun () ->
+            MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
         |> Helpers.get
 
     [<Fact; Trait("Category", "BorrowCore")>]
@@ -1118,7 +1120,9 @@ type SummaryProductionTests() =
 
         Assert.Equal(Verified, produced.States[step].AccessState)
 
-        MirSummaryScheduler.verifyVerifiedWithWork ignore builtins produced.States produced.Body
+        MirSummaryScheduler.verifyContractStatesWithWork ignore builtins produced.States produced.Body
+        |> Result.bind (fun () ->
+            MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
         |> Helpers.get
 
         // Omitted, Change-as-Look, wider and another field: none is the body's.
@@ -1145,7 +1149,7 @@ type SummaryProductionTests() =
                             else
                                 function') }
 
-            match MirSummaryScheduler.verifyVerifiedWithWork ignore builtins produced.States forged with
+            match MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States forged with
             | Error problem -> Assert.StartsWith("MIR062 verified access contract", problem)
             | Ok() -> failwith $"a Verified access summary {accesses} that differs from inference was admitted"
 

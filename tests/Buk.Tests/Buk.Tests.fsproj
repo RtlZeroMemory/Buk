@@ -127,6 +127,7 @@
     <Compile Include="LinkReceiptTests.fs" />
     <Compile Include="ArtifactStoreIndexTests.fs" />
     <Compile Include="EarlyCutoffTests.fs" />
+    <Compile Include="VerificationPolicyTests.fs" />
     <Compile Include="PreparedStdTests.fs" />
     <Compile Include="NativeDogfoodTests.fs" />
     <Compile Include="NativeExecutionTests.fs" />
@@ -141,6 +142,7 @@
     <Compile Include="ModuleNamespaceTests.fs" />
     <Compile Include="MemberResolutionTests.fs" />
     <Compile Include="CorpusTests.fs" />
+    <Compile Include="ModeParityTests.fs" />
     <Compile Include="CompileHostTests.fs" />
     <Compile Include="NativeOutputParityTests.fs" />
     <Compile Include="InterfaceRequestTests.fs" />

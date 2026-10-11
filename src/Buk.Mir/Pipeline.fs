@@ -22,6 +22,8 @@ module Pipeline =
     let contracts = MirAdmission.contracts
     let verifiedContracts = MirAdmission.verifiedContracts
     let checkedContracts = MirAdmission.checkedContracts
+    // The policy-less transitions are Paranoid conveniences for tests and tools; every src/ caller
+    // uses the explicit-policy `...WithWork` forms (ruling R26, enforced by an architecture test).
     let instantiate = MirAdmission.instantiate
     let instantiateWithWork = MirAdmission.instantiateWithWork
     let specialize = MirAdmission.specialize
@@ -44,6 +46,8 @@ module Pipeline =
     let verifiedReuseCounts = MirAdmission.verifiedReuseCounts
     let reuseFacts = MirAdmission.reuseFacts
     let verifiedReuseFacts = MirAdmission.verifiedReuseFacts
+    let shadowRejections = MirAdmission.shadowRejections
+    let verifiedShadowRejections = MirAdmission.verifiedShadowRejections
     let borrowConflictsWithWork = MirAdmission.borrowConflictsWithWork
     let borrowRelationExplanations = MirAdmission.borrowRelationExplanations
     let suspensionConflictsWithWork = MirAdmission.suspensionConflictsWithWork
@@ -51,6 +55,8 @@ module Pipeline =
     let tryAdmitUnchecked = MirAdmission.tryAdmitUnchecked
     let tryAdmitSemanticGenericUnchecked = MirAdmission.tryAdmitSemanticGenericUnchecked
     let tryAdmitInstantiatedUnchecked = MirAdmission.tryAdmitInstantiatedUnchecked
+    let tryAdmitSpecializedUnchecked = MirAdmission.tryAdmitSpecializedUnchecked
+    let tryAdmitPrimitiveUnchecked = MirAdmission.tryAdmitPrimitiveUnchecked
     let tryAdmitCodegenReadyUnchecked = MirAdmission.tryAdmitCodegenReadyUnchecked
 
     let dump admitted =
