@@ -484,6 +484,55 @@ other order is the coordinator's.
   - mirWork 6,086,425 (`.buk/perf/np-int-confref-fix.json`): -2,348 against 6,088,773 (AWAIT and
     APPFACTS merges); -897,372 (-12.8%) against the base 6,983,797.
 
+## 9. Final-review fix batch
+
+Routed by the coordinator from FINAL-CONFREF r1, FINAL-FACTS r1, FINAL-ANALYSES r1 and
+FINAL-POLICY r1.
+
+- FINAL-CONFREF F1: `BorrowRecovery`'s G10B caller-default comment says that slots state
+  their backing under CONFREF1 except a transfer from a Take input whose type holds no view,
+  so the default stays load-bearing for slots. New corpus fail case
+  `fail/relations/confref-exempt-transfer-escape` (probe p7, SEM351) pins it; CONFREF's matrix
+  row is corrected ("still load-bearing for exempt transfers").
+- FINAL-CONFREF F2: CONFREF's pricing table states the landed class-A migration (a forwarded
+  associated `ClaimRelation`) and the failed first hypothesis.
+- FINAL-CONFREF F3 (limitation, not fixed): the verifier's conformance invariant
+  (`MirContracts.invalidConformanceTarget`) still skips empty slots. The shared carve-out (one
+  `RelationDescriptor` helper for P6 and the verifier) was tried: the borrow-matrix sample then
+  failed three accepted `From` cases with MIR027 at SemanticGeneric
+  (`g10b-sf-from-take-generic-wrapper`, `g10b-sf-from-take-list-u8`,
+  `g10r-sf-from-take-string`), because the verifier's and P6's transfer exemptions classify the
+  Take input differently. Reverted; the CONFREF1 row states the limitation and
+  VERIFIER-CONFORMANCE-EMPTY-SLOT-001 holds the tripwire and the shared classification. The R61
+  argument rests on P6 (SEM356) and BKI202, which Production runs.
+- Bug stubs from FINAL-CONFREF r1 (pre-existing at the base): SCRATCH-CLAIM-CONTAINER-ESCAPE-001
+  (X1, probes c1 and c3), MATCH-TAKE-TRANSFER-PLACEMENT-001 (X2, MIR056), SPAN-INDEX-VIEW-COPY-001
+  (X3, HIR054).
+- FINAL-FACTS F2: codegen's runtime plan raises `RuntimePlanInvariant` for a broken verified
+  frame-closure fact; `RuntimePlan.plan` returns `CodegenFailure` (`CodegenRejected` |
+  `CodegenInvariant`), `Abi.planVerifiedForLoaderProfile` carries it, and the hosts map an
+  invariant to `CompilerInvariantFailure` (`CompilerFailure.ofCodegen`; the source-free route to
+  `ConsumerInvariant`): `internal compiler error: CGN004 ...`, exit 5, instead of the escaping
+  `InvalidOperationException` (`CMP001`, exit 2). `Abi.plan`/`planVerified` keep their string
+  errors. The s16 outcome (Production CGN004, Paranoid MIR051) is pinned in `ModeParityTests` and
+  recorded in the ASYNC-GENERIC-CLOSURE-FRAME-001 stub.
+- FINAL-ANALYSES F1: `DenseMap.find` and `DenseMap.toList` deleted (no production reader); the
+  two tests read `toSeq` and the indexer. DENSE's matrix row EV-FIX ("`find` kept") is history.
+- FINAL-ANALYSES F2: `HirCallSummaryTests."a 4,000-function call chain passes under both
+  parameter values"` pins the iterative resolver.
+- FINAL-POLICY F1: `test -VerifyShadow` writes the merged records and then fails when the test
+  run failed (`testRunFailure` names it); self-test in `Test-VerifyShadowMerge`.
+- FINAL-POLICY F3: every `validate` step except `tests` runs with `BUK_VERIFY` and
+  `BUK_VERIFY_SHADOW_DIR` cleared (`Invoke-WithoutVerifySetting`, restored afterwards, also on
+  failure); `Test-ShadowAssertRouting` checks the dispatch and the restore.
+- Evidence on the batch tree (uncapped): focused (HirCallSummary, ModeParity incl. the s16 pin,
+  DenseAnalysis, BorrowRelation, Backend, AsyncExecution, SummaryProduction, projection,
+  Specialization, MirVerifier, Hostile, architecture, FactProducerGate, PerfParity, CLI,
+  SourceFree, NativeOutputParity, InterfaceRequest, ImportFacts, WireClosure) 1,757/1,757 with
+  the F3 attempt, then 612/612 (SummaryProduction, MirVerifier, ModeParity, architecture,
+  FactProducerGate, Specialization, ProjectionFormat) after its revert; corpus + matrix sample
+  Production 4,788/4,788; corpus Paranoid 4,784/4,784; `harness-test` pass.
+
 ## Integration-only work (once, after the last merge)
 
 | Item | Ruling | State |

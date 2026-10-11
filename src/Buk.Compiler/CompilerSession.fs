@@ -424,7 +424,7 @@ type internal CompilerSession
                         snapshot.Profile
                         snapshot.Target
                         (ToolchainObservation.create snapshot.ToolchainIdentity)
-                    >> Result.mapError InfrastructureFailure
+                    >> Result.mapError CompilerFailure.ofCodegen
                 ))
             (fun verified ->
                 let unit = Abi.value verified

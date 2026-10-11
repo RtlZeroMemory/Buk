@@ -24,6 +24,14 @@ failure exists at the sprint base (`efbff990`) and on the candidate, so PERF-VER
 not cause it (ruling R63, F7). The frame-layout or crossing classification of the
 substituted closure type disagrees with what Primitive's verifier expects.
 
+Outcome on the PERF-VERIFY-001 candidate (FINAL-FACTS F2): Paranoid stops at Primitive's
+verifier (`internal compiler error: MIR051 ...`, exit 5). Production skips that verifier (VC1)
+and codegen's runtime plan finds the same broken fact: `internal compiler error: CGN004
+verified frame closure site names no closure`, exit 5 (before the fix it threw
+`InvalidOperationException`, reported as `CMP001`, exit 2). The test
+`ModeParityTests."a closure in a generic payload across an await is an internal compiler error
+in both policies"` pins both outcomes; this slice replaces it with a corpus case.
+
 ## Scope
 
 - Reproduce with a corpus case (the probe shape), then trace the frame fact the

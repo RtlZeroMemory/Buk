@@ -954,7 +954,7 @@ type BorrowRelationTests() =
 
         Assert.Equal<PointId list>(
             [ 6; 8; 10; 12 ] |> List.map point,
-            graph.Terminators |> DenseMap.toList |> List.map fst
+            graph.Terminators |> DenseMap.toSeq |> Seq.map fst |> List.ofSeq
         )
 
         Assert.Equal(2, graph.StoreCounts[a])

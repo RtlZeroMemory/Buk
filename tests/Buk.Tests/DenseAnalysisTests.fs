@@ -186,7 +186,7 @@ type DenseAnalysisTests() =
         let structure = MirFacts.functionStructures () main
         let shape = structure.Cfg.Graph.Value
         let first, second = shape.Exits[0], shape.Exits[1]
-        let terminator = DenseMap.find first shape.Predecessors |> List.head
+        let terminator = shape.Predecessors[first] |> List.head
 
         Assert.NotEqual(first, second)
         Assert.Equal<PointId list option>(None, DenseMap.tryFind terminator shape.FlowSuccessors)

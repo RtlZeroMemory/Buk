@@ -74,7 +74,7 @@ violator, `Iterator.Collect` (R66).
 
 | Class | Cases | Migration |
 | --- | --- | --- |
-| A: plain slot states nothing, member returns `self.State.Retain()` | corpus run: g10-interface-claim-returned-valid, g10-interface-retained-claim-valid, g10-interface-scratch-claim-inside-valid, g10b-interface-claim-outer-valid, borrow-fix-g6a/hir004-scratch-use-catch-interface-claim-valid; fail (SEM351 kept): g10-scratch-claim-direct-escape, g10b-interface-scratch-claim-escapes; their 7 matrix mirrors | slot states `[backed_by(result, self)]` |
+| A: plain slot states nothing, member returns `self.State.Retain()` | corpus run: g10-interface-claim-returned-valid, g10-interface-retained-claim-valid, g10-interface-scratch-claim-inside-valid, g10b-interface-claim-outer-valid, borrow-fix-g6a/hir004-scratch-use-catch-interface-claim-valid; fail (SEM351 kept): g10-scratch-claim-direct-escape, g10b-interface-scratch-claim-escapes; their 7 matrix mirrors | the Source interface gains an associated `relation ClaimRelation = .Independent;`, its Claim slot applies it and each conformance forwards it (`.Forwarded`); the first hypothesis, the slot stating `[backed_by(result, self)]`, failed (three run cases became SEM351; see the design note) |
 | B: empty `conform Resources to Iterator;`, Next backs `result.Some.State` by `self.State` | g10b-collect-shared-claim-valid, g3c-default-collect-fail-path-closes; 2 matrix mirrors | none: exact relation inferred |
 | C: Std default body allocates its result in `in storage` | Std.Kernel `Iterator.Collect` | slot states `[backed_by(result, storage)]` (R66) |
 
@@ -109,5 +109,5 @@ worktree `perf-s3-confref-exp` (removed).
 | Ledgers | done | `lang.borrow-core` evidence `CONFREF1.conformance-backing-refinement-corpus`, `CONFREF1.backing-only-associated-inference`, `CONFREF1.hostile-imported-member-backing`; `std.kernel` `CONFREF1.collect-states-storage-backing` | |
 | `check` | done | `pwsh ./tools/buk.ps1 check` passes at `c78b009b`; PerfParity/ImportFacts/WireClosure rerun after the lock regeneration: 504 executed, 503 passed, 1 failed = base t3-7 | |
 | Callable coercions (SEM359) keep implicit backing | out-of-scope(owner follow-up; CONFREF1 covers conformances, R65) | | a callable value's contract and a directly resolved target could be unordered the same way |
-| BorrowRecovery's G10B interface-slot backing recovery | out-of-scope(DENSE region; conservative) | | now redundant for slots, which state their backing |
+| BorrowRecovery's G10B interface-slot backing recovery | out-of-scope(DENSE region; conservative) | | still load-bearing for exempt transfers (a Take input whose type holds no view is never compared; FINAL-CONFREF F1): comment reworded at integration, pinned by `fail/relations/confref-exempt-transfer-escape` (probe p7, SEM351) |
 | Instantiated seam removal | integration-only(R61: after CONFREF and APPFACTS1 merge) | | not touched |

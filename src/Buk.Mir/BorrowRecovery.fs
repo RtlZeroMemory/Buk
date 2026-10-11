@@ -1545,14 +1545,16 @@ module internal BorrowRecovery =
                     (appendProjections argument.Type source.Path []))
         | None -> []
 
-    // G10B, the caller default: a contract admits allocation backing implicitly
-    // (RelationDescriptor.refines), so a call whose contract states no result fact but
-    // an owned one (an interface slot, a callable type or a template application, whose
-    // EL1 reading reads a result that holds no view as owned; a body's inference states
-    // the backing it returns) may return a value that lives in the allocation of any
-    // allocation-backed argument, a callable's captures included. The scratch backing
-    // recovery follows the result into each such argument's whole value; this lends no
-    // argument's storage.
+    // G10B, the caller default: a call whose contract states no result fact but an owned
+    // one may return a value that lives in the allocation of any allocation-backed
+    // argument, a callable's captures included. Callable types and template applications
+    // admit allocation backing implicitly (RelationDescriptor.refines; their EL1 reading
+    // reads a result that holds no view as owned). An interface slot states its member's
+    // backing (CONFREF1, RelationDescriptor.refinesConformance) except a transfer from a
+    // Take input whose type holds no view, which is never compared, so the default stays
+    // load-bearing for slots too (corpus fail/relations/confref-exempt-transfer-escape). A
+    // body's inference states the backing it returns. The scratch backing recovery follows
+    // the result into each such argument's whole value; this lends no argument's storage.
     // A value the recovery follows. The borrow recovery follows what can carry a view
     // loan: an allocation-backed owner returned by a call does not borrow the call's
     // arguments (a Shared claim retained from a Change receiver lends nothing of it).

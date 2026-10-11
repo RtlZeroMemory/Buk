@@ -40,6 +40,12 @@ module CompilerFailure =
             Error(InfrastructureFailure $"QRY002 query cycle: {cycle}")
         | Error(QueryError.Failed failure) -> Error failure
 
+    /// A codegen planning failure: an invariant of verified MIR is an internal compiler error.
+    let ofCodegen =
+        function
+        | CodegenRejected message -> InfrastructureFailure message
+        | CodegenInvariant message -> CompilerInvariantFailure message
+
     /// Localizes a package's diagnostics from its composite source space to member files.
     let localize (sources: Buk.SourceSyntax.PackageSources) failure =
         match failure with

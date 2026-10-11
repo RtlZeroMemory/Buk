@@ -176,6 +176,29 @@ type HirCallSummaryTests() =
             Assert.StartsWith("HIR046 MustDrop", rejected admission)
             Assert.Empty(admission.ContractDifferences)
 
+    // A 4,000-deep call chain: the claim resolver and the comparison walk callees iteratively,
+    // so a chain this deep neither overflows the stack nor reports a difference
+    // (FINAL-ANALYSES F2).
+    [<Fact>]
+    member _.``a 4,000-function call chain passes under both parameter values``() =
+        let depth = 4000
+
+        let functions =
+            [ for index in 0 .. depth - 2 -> $"func F{index}(): i32 {{ return F{index + 1}(); }}" ]
+            @ [ $"func F{depth - 1}(): i32 {{ return 42; }}" ]
+
+        let source =
+            "module Main; "
+            + String.concat " " functions
+            + " export func Main(): i32 { return F0(); }"
+
+        let builtins, hir = lowered source
+
+        for check in [ HirContractCheck.PublishedClaims; HirContractCheck.ResolvedComparison ] do
+            let admission = admit check builtins hir
+            Assert.True(Result.isOk admission.Result, $"%A{check}: %A{admission.Result}")
+            Assert.Empty(admission.ContractDifferences)
+
     // Ruling R30: production code passes its own HirContractCheck; the policy-less Hir facade
     // (the Paranoid value) is a test convenience only.
     [<Fact; Trait("Slice", "architecture")>]

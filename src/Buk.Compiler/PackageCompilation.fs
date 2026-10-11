@@ -618,7 +618,7 @@ module internal PackageCompilation =
                                     (ToolchainObservation.create snapshot.ToolchainIdentity)
                                     mir
                         )
-                        |> Result.mapError InfrastructureFailure
+                        |> Result.mapError CompilerFailure.ofCodegen
                         |> Result.bind (fun verified ->
                             let unit = Abi.value verified
 

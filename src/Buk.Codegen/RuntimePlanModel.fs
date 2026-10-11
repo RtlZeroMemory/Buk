@@ -6,7 +6,9 @@
 // Why and how:
 // The schema precedes CodegenModel and both program owners. Its one internal
 // RuntimePlanFailure carrier lets the independent verifier preserve the planner's
-// existing error payload without introducing an upward dependency or new catch.
+// existing error payload without introducing an upward dependency or new catch;
+// RuntimePlanInvariant carries a verified MIR fact the planner finds broken
+// (CodegenFailure.CodegenInvariant).
 namespace Buk.Codegen
 
 open Buk.Base
@@ -15,6 +17,22 @@ open Buk.Project
 open Buk.Semantics
 
 exception internal RuntimePlanFailure of string
+exception internal RuntimePlanInvariant of string
+
+/// Why codegen planning refused a verified unit. A rejection is the planner's own policy or
+/// limit (CGN*, ABI*). An invariant is a fact of verified MIR the planner reads and finds
+/// broken: a compiler defect the host reports as an internal compiler error, like a verifier
+/// rejection, never a property of the source (PERF-VERIFY-001 FINAL-FACTS F2).
+type CodegenFailure =
+    | CodegenRejected of string
+    | CodegenInvariant of string
+
+[<RequireQualifiedAccess>]
+module CodegenFailure =
+    let message =
+        function
+        | CodegenRejected message
+        | CodegenInvariant message -> message
 
 type RuntimePhysicalType =
     | RuntimeVoid

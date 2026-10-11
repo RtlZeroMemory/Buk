@@ -181,12 +181,8 @@ module internal DenseMap =
         )
 
     let tryFind key (table: DenseMap<'K, 'V>) = table.TryFind key
-    // No reader calls `find` today; it is the target the R46 transformation rule maps
-    // `Map.find` on these tables to, so code merged from other members migrates by name.
-    let find key (table: DenseMap<'K, 'V>) = table[key]
     let containsKey key (table: DenseMap<'K, 'V>) = table.ContainsKey key
     let toSeq (table: DenseMap<'K, 'V>) = table.Pairs
-    let toList (table: DenseMap<'K, 'V>) = List.ofSeq table.Pairs
     let keys (table: DenseMap<'K, 'V>) = table.Pairs |> Seq.map fst
     let map mapping (table: DenseMap<'K, 'V>) = table.Map mapping
 

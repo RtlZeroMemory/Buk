@@ -166,9 +166,10 @@ module Abi =
 
     let private planWithObservation observation policy mir =
         if not (validPolicy observation policy) then
-            Error "CGN003 codegen policy does not match the admitted MIR target"
+            Error(CodegenRejected "CGN003 codegen policy does not match the admitted MIR target")
         else
             AbiPlanning.plan policy.Target mir
+            |> Result.mapError CodegenRejected
             |> Result.bind (fun (layoutPlan, abiPlan) ->
                 RuntimePlan.plan policy.Target layoutPlan abiPlan mir
                 |> Result.map (fun runtime ->
@@ -187,6 +188,7 @@ module Abi =
 
     let planVerified target mir =
         planWithObservation None (baseline target "unbound") mir
+        |> Result.mapError CodegenFailure.message
 
     let plan target mir =
         planVerified target mir |> Result.map value
@@ -205,9 +207,10 @@ module Abi =
         let toolchainIdentity = ToolchainObservation.value observation
 
         if not (validToolchainIdentity toolchainIdentity) then
-            Error "CGN001 toolchain identity is missing or malformed"
+            Error(CodegenRejected "CGN001 toolchain identity is missing or malformed")
         else
             policyForLoaderProfile loaderProfile target toolchainIdentity
+            |> Result.mapError CodegenRejected
             |> Result.bind (fun policy -> planWithObservation (Some observation) policy mir)
 
     let planForLoaderProfile loaderProfile target observation mir =

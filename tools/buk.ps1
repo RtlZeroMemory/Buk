@@ -835,9 +835,14 @@ function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $Evide
 # compilation of the run inherits. Each compiler process appends one record per rejection that only
 # a check Production skips produces; the corpus runner labels its build roots with their cases.
 # The merged list is written even when the run is red (Production may differ by exactly this list).
-function Invoke-VerifyShadowTests([string] $TestFilter, [string] $Output) {
+function Invoke-VerifyShadowTests(
+    [string] $TestFilter,
+    [string] $Output,
+    [scriptblock] $Run = { param($filter) Invoke-Tests $filter },
+    [string] $ShadowRoot = (Join-Path $script:RepositoryRoot '.buk/verify-shadow')
+) {
     if (-not $TestFilter) { throw 'test -VerifyShadow requires an explicit -Filter or -Slice' }
-    $directory = Join-Path $script:RepositoryRoot ('.buk/verify-shadow/' + [guid]::NewGuid().ToString('N'))
+    $directory = Join-Path $ShadowRoot ([guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $directory | Out-Null
     $priorVerify = $env:BUK_VERIFY
     $priorDirectory = $env:BUK_VERIFY_SHADOW_DIR
@@ -845,7 +850,7 @@ function Invoke-VerifyShadowTests([string] $TestFilter, [string] $Output) {
     try {
         $env:BUK_VERIFY = 'shadow'
         $env:BUK_VERIFY_SHADOW_DIR = $directory
-        try { Invoke-Tests $TestFilter } catch { $failure = $_.Exception.Message }
+        try { & $Run $TestFilter } catch { $failure = $_.Exception.Message }
     }
     finally {
         $env:BUK_VERIFY = $priorVerify
@@ -856,7 +861,8 @@ function Invoke-VerifyShadowTests([string] $TestFilter, [string] $Output) {
     $merged.testRunFailure = $failure
     Write-HarnessJson ([IO.Path]::GetFullPath($Output, $script:RepositoryRoot)) $merged
     Write-Host "VERIFY-SHADOW $(@($merged.programs).Count) program(s), $($merged.records) record(s) with a later-only rejection -> $Output (raw: $directory)"
-    if ($failure) { Write-Host "VERIFY-SHADOW test run failed: $failure" }
+    # The records are written either way; a failed test run fails the command (FINAL-POLICY F1).
+    if ($failure) { throw "test -VerifyShadow: the test run failed ($failure); records in $Output" }
 }
 
 # A build root's case: its label when the corpus runner wrote one, else its path below the test
@@ -927,6 +933,13 @@ function Test-VerifyShadowMerge {
         if ($phases -cne 'CodegenReady,Primitive') { throw "verify-shadow merge listed the phases '$phases'" }
         New-Item -ItemType Directory -Path $artifacts | Out-Null
         if (@((Merge-VerifyShadow $artifacts $artifacts).programs).Count) { throw 'verify-shadow merge of an empty run listed programs' }
+        # A failed test run still writes the merged records, then fails the command.
+        $failedOutput = Join-Path $root 'failed-run.json'
+        Assert-HarnessRejects 'verify-shadow failed test run' 'the test run failed (synthetic test failure)' {
+            Invoke-VerifyShadowTests 'Category=Synthetic' $failedOutput { param($filter) throw 'synthetic test failure' } (Join-Path $root 'shadow-runs')
+        }
+        if (-not (Test-Path -LiteralPath $failedOutput)) { throw 'verify-shadow did not write its records before failing' }
+        if ((Read-Json $failedOutput).testRunFailure -cne 'synthetic test failure') { throw 'verify-shadow records do not name the test run failure' }
     }
     finally { Remove-GeneratedDirectory $root 'buk-harness-verify-shadow-*' }
 }
@@ -1934,8 +1947,10 @@ function Invoke-ShadowAssertTests([scriptblock] $Run = { Invoke-Tests -FullSuite
 function Test-ShadowAssertRouting {
     $ast = [Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText((Join-Path $script:RepositoryRoot 'tools/buk.ps1')), [ref] $null, [ref] $null)
     $definitions = @(Get-ScriptScopeFunctionDefinitions $ast)
-    $step = @($definitions | Where-Object Name -EQ 'Invoke-Step')
+    $step = @($definitions | Where-Object Name -EQ 'Invoke-StepBody')
     if ($step.Count -ne 1 -or $step[0].Extent.Text -cnotmatch "(?m)^\s*'tests'\s*\{\s*Invoke-ShadowAssertTests\s*\}\s*$") { throw "validate's tests step does not route through Invoke-ShadowAssertTests" }
+    $dispatch = @($definitions | Where-Object Name -EQ 'Invoke-Step')
+    if ($dispatch.Count -ne 1 -or $dispatch[0].Extent.Text -cnotmatch "(?m)^\s*if \(\`$Step -ceq 'tests'\) \{ & \`$run \} else \{ Invoke-WithoutVerifySetting \`$run \}\s*$") { throw 'validate does not run its other steps under Production' }
     $runner = @($definitions | Where-Object Name -EQ 'Invoke-ShadowAssertTests')
     $parameters = if ($runner.Count -eq 1 -and $runner[0].Parameters) { $runner[0].Parameters } elseif ($runner.Count -eq 1 -and $runner[0].Body.ParamBlock) { $runner[0].Body.ParamBlock.Parameters } else { @() }
     $default = @($parameters | Where-Object { $_.Name.VariablePath.UserPath -ceq 'Run' })
@@ -1948,12 +1963,46 @@ function Test-ShadowAssertRouting {
         if ($env:BUK_VERIFY -cne 'paranoid') { throw 'the tests step did not restore BUK_VERIFY' }
         Assert-HarnessRejects 'shadow-assert suite failure' 'synthetic suite failure' { Invoke-ShadowAssertTests { throw 'synthetic suite failure' } }
         if ($env:BUK_VERIFY -cne 'paranoid') { throw 'a failing tests step did not restore BUK_VERIFY' }
+        $priorDirectory = $env:BUK_VERIFY_SHADOW_DIR
+        try {
+            $env:BUK_VERIFY = 'shadow-assert'
+            $env:BUK_VERIFY_SHADOW_DIR = 'shadow-directory'
+            $observed = Invoke-WithoutVerifySetting { "[$env:BUK_VERIFY][$env:BUK_VERIFY_SHADOW_DIR]" }
+            if ($observed -cne '[][]') { throw "a non-tests step ran under '$observed'" }
+            if ($env:BUK_VERIFY -cne 'shadow-assert' -or $env:BUK_VERIFY_SHADOW_DIR -cne 'shadow-directory') { throw 'a non-tests step did not restore the verification settings' }
+            Assert-HarnessRejects 'production step failure' 'synthetic step failure' { Invoke-WithoutVerifySetting { throw 'synthetic step failure' } }
+            if ($env:BUK_VERIFY -cne 'shadow-assert' -or $env:BUK_VERIFY_SHADOW_DIR -cne 'shadow-directory') { throw 'a failing non-tests step did not restore the verification settings' }
+        }
+        finally { $env:BUK_VERIFY_SHADOW_DIR = $priorDirectory }
     }
     finally { $env:BUK_VERIFY = $prior }
     Write-Host 'PASS shadow-assert routing'
 }
 
+# Runs a block with BUK_VERIFY and BUK_VERIFY_SHADOW_DIR cleared (Production), restoring the
+# caller's settings afterwards, also on failure.
+function Invoke-WithoutVerifySetting([scriptblock] $Run) {
+    $priorVerify = $env:BUK_VERIFY
+    $priorDirectory = $env:BUK_VERIFY_SHADOW_DIR
+    try {
+        $env:BUK_VERIFY = $null
+        $env:BUK_VERIFY_SHADOW_DIR = $null
+        & $Run
+    }
+    finally {
+        $env:BUK_VERIFY = $priorVerify
+        $env:BUK_VERIFY_SHADOW_DIR = $priorDirectory
+    }
+}
+
+# Every step except `tests` (shadow-assert, CORPUS1) runs under Production, so numeric-policy and
+# native-run measure what a build ships (FINAL-POLICY F3).
 function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
+    $run = { Invoke-StepBody $Step $NumericPolicyMode }
+    if ($Step -ceq 'tests') { & $run } else { Invoke-WithoutVerifySetting $run }
+}
+
+function Invoke-StepBody([string] $Step, [string] $NumericPolicyMode) {
     switch ($Step) {
         'doctor' { Invoke-Doctor }
         'truth' { Invoke-Truth }

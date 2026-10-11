@@ -1136,7 +1136,7 @@ module RuntimePlan =
                     let captures =
                         match MirClosureEnvironments.thunkAt function' site |> Option.map _.Kind with
                         | Some(MirClosedThunk(_, captures, _, _, _)) -> captures
-                        | _ -> invalidOp "verified frame closure site names no closure"
+                        | _ -> raise (RuntimePlanInvariant "CGN004 verified frame closure site names no closure")
 
                     let physicalType =
                         captures
@@ -1144,7 +1144,7 @@ module RuntimePlan =
                             match capture.Kind with
                             | MirPass(_, (Look | Change), _, _, _) -> RuntimePointer
                             | MirPass _ -> RuntimeValue capture.Type
-                            | _ -> invalidOp "verified closure capture lacks a passing mode")
+                            | _ -> raise (RuntimePlanInvariant "CGN004 verified closure capture lacks a passing mode"))
                         |> RuntimeStruct
 
                     let _, alignment = physicalLayout physicalType
@@ -1578,8 +1578,9 @@ module RuntimePlan =
 
     let plan target layout abi mir =
         try
-            planUnchecked target layout abi mir
-        with RuntimePlanFailure message ->
-            Error message
+            planUnchecked target layout abi mir |> Result.mapError CodegenRejected
+        with
+        | RuntimePlanFailure message -> Error(CodegenRejected message)
+        | RuntimePlanInvariant message -> Error(CodegenInvariant message)
 
     let verify target layout abi mir plan' = plan target layout abi mir = Ok plan'

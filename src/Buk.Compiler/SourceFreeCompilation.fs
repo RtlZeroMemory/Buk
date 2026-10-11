@@ -462,92 +462,95 @@ module internal SourceFreeCompilationHost =
                     "source-free-abi-plan",
                     fun () -> Abi.planVerifiedForLoaderProfile loaderProfile target toolchainObservation mir
                 )
+                |> Result.mapError (function
+                    | CodegenRejected message -> ConsumerVerification message
+                    | CodegenInvariant message -> ConsumerInvariant message)
                 |> Result.bind (fun verified ->
-                    let unit = Abi.value verified
+                    (let unit = Abi.value verified
 
-                    let planned =
-                        unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+                     let planned =
+                         unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
-                    let mismatch =
-                        targetOverlay.Layouts
-                        |> List.tryPick (fun (key, contract) ->
-                            if contract.Size = 0 && contract.Alignment = 1 then
-                                None
-                            else
-                                match Map.tryFind key types with
-                                | None -> None
-                                | Some typeId ->
-                                    match Map.tryFind typeId planned with
-                                    | Some layout when
-                                        layout.Size = contract.Size && layout.Alignment = contract.Alignment
-                                        ->
-                                        None
-                                    | Some _ -> Some(StableKey.value key)
-                                    | None -> None)
-
-                    match mismatch with
-                    | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
-                    | None when requireExecutable ->
-                        // An inspected build renders both texts in this one emission.
-                        let emit =
-                            (if inspect then
-                                 Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                     let mismatch =
+                         targetOverlay.Layouts
+                         |> List.tryPick (fun (key, contract) ->
+                             if contract.Size = 0 && contract.Alignment = 1 then
+                                 None
                              else
-                                 Backend.emitVerifiedObjectWithAsyncAbiAnchors) (
-                                VerificationPolicy.verifiesEachLlvmPass work.Verification
-                            )
+                                 match Map.tryFind key types with
+                                 | None -> None
+                                 | Some typeId ->
+                                     match Map.tryFind typeId planned with
+                                     | Some layout when
+                                         layout.Size = contract.Size && layout.Alignment = contract.Alignment
+                                         ->
+                                         None
+                                     | Some _ -> Some(StableKey.value key)
+                                     | None -> None)
 
-                        work.Queries.Measure("llvm-emit", fun () -> emit targetOverlay.AsyncAbiAnchors verified)
-                        |> Result.map (fun artifact ->
-                            work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
-                            artifact, Map.empty, unit)
-                    | None ->
-                        let provided =
-                            package
-                            |> Option.map (fun package ->
-                                Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
-                            |> Option.defaultValue unit.Runtime.AsyncAbiSymbol
+                     match mismatch with
+                     | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
+                     | None when requireExecutable ->
+                         // An inspected build renders both texts in this one emission.
+                         let emit =
+                             (if inspect then
+                                  Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                              else
+                                  Backend.emitVerifiedObjectWithAsyncAbiAnchors) (
+                                 VerificationPolicy.verifiesEachLlvmPass work.Verification
+                             )
 
-                        match package with
-                        | None -> Error "library emission requires a package identity"
-                        | Some package ->
-                            work.Queries.Measure(
-                                "sf-projection",
-                                fun () ->
-                                    Projection.projectModuleWithClosureAndSymbols
-                                        compilation.Contracts
-                                        compilation.Generics
-                                        compilation.Relations
-                                        (compilation.TypeApplications @ consumer.ProjectionTypeApplications
-                                         |> List.distinctBy _.TypeKey)
-                                        package
-                                        projectionCohort
-                                        builtins
-                                        projectionBound
-                                        hir
-                                        (Pipeline.contracts generic)
-                                        []
-                                        None
-                                        None
-                            )
-                            |> Result.mapError (sprintf "%A")
-                            |> Result.bind (fun (_, symbols) ->
-                                let emit =
-                                    (if inspect then
-                                         Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
-                                     else
-                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors) (
-                                        VerificationPolicy.verifiesEachLlvmPass work.Verification
-                                    )
+                         work.Queries.Measure("llvm-emit", fun () -> emit targetOverlay.AsyncAbiAnchors verified)
+                         |> Result.map (fun artifact ->
+                             work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
+                             artifact, Map.empty, unit)
+                     | None ->
+                         let provided =
+                             package
+                             |> Option.map (fun package ->
+                                 Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
+                             |> Option.defaultValue unit.Runtime.AsyncAbiSymbol
 
-                                work.Queries.Measure(
-                                    "llvm-emit",
-                                    fun () -> emit symbols provided targetOverlay.AsyncAbiAnchors verified
-                                )
-                                |> Result.map (fun artifact ->
-                                    work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
-                                    artifact, symbols, unit)))
-                |> Result.mapError ConsumerVerification
+                         match package with
+                         | None -> Error "library emission requires a package identity"
+                         | Some package ->
+                             work.Queries.Measure(
+                                 "sf-projection",
+                                 fun () ->
+                                     Projection.projectModuleWithClosureAndSymbols
+                                         compilation.Contracts
+                                         compilation.Generics
+                                         compilation.Relations
+                                         (compilation.TypeApplications @ consumer.ProjectionTypeApplications
+                                          |> List.distinctBy _.TypeKey)
+                                         package
+                                         projectionCohort
+                                         builtins
+                                         projectionBound
+                                         hir
+                                         (Pipeline.contracts generic)
+                                         []
+                                         None
+                                         None
+                             )
+                             |> Result.mapError (sprintf "%A")
+                             |> Result.bind (fun (_, symbols) ->
+                                 let emit =
+                                     (if inspect then
+                                          Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+                                      else
+                                          Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors) (
+                                         VerificationPolicy.verifiesEachLlvmPass work.Verification
+                                     )
+
+                                 work.Queries.Measure(
+                                     "llvm-emit",
+                                     fun () -> emit symbols provided targetOverlay.AsyncAbiAnchors verified
+                                 )
+                                 |> Result.map (fun artifact ->
+                                     work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
+                                     artifact, symbols, unit)))
+                    |> Result.mapError ConsumerVerification)
                 |> Result.map (fun (artifact, symbols, codegenUnit) ->
                     { Bound = bound
                       FunctionSymbols = symbols
