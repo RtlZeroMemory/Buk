@@ -675,5 +675,33 @@ clearing). Recommendation: no Linux rerun; the coordinator decides.
   VERIFY-CONSOLIDATE-001 and COMPILE-SCALE-003 item 3 were already marked closed by this sprint;
   the ledgers (`status/compiler-architecture.json`, the `lang.borrow-core` and `std.kernel`
   evidence) were updated with their members.
+- R73 (the first full pre-check on `7c81414f` under shadow-assert: 10,784/10,788, TRX
+  `.buk/test-results/db6128563d2e4c1db59f79790a166527`; the same 4 fail under Production, TRX
+  `2c39b393bedc4a80934492d5a181240b`, so they are code, not mode):
+  - Three `SemanticExplanationTests` rows (`execution explanation retains suspension cause and
+    source witnesses` retained-backing and NoSuspend, `generic suspension explanations retain
+    distinct source locations and dead values do not conflict`). Cause: T3.4 and R63 moved the
+    await facts to SemanticGeneric, and `MirAdmission.suspensionConflictsWithWork` (the
+    `explain execution` producer) instantiated first, so SemanticGeneric admission rejected these
+    sources and the report became a plain rejection instead of "invalid suspension crossing"
+    entries. Fix at the owner (explain-only; builds never call it): when SemanticGeneric rejects
+    for suspension crossings alone (no borrow or rule violation), the report takes
+    SemanticGeneric's crossings and then runs the same transforms (`MirTransforms.instantiate`,
+    `prepareSpecialization`) on the source for the crossings specialization finds, as the route
+    did before the move; any other rejection stays the outcome. The three rows are the regression
+    (failing before, passing after). `bukc explain execution --json` on the three test programs is
+    byte-identical to the compiler at `767e2083` (before the AWAIT merge, experiment worktree).
+  - `StructuralFingerprintTests."sealed phase fingerprints preserve complete canonical roots
+    across repeated fresh and concurrent reads"`: its 5 sealed-phase goldens are the one golden
+    set FP1's single re-capture (`fef43407`) missed. A throwaway probe (experiment worktree,
+    reverted) computed the program's SealedShape-normalized fingerprints at all 5 phases at
+    `efbff990` and at `7c81414f`: equal at every phase, and the head's raw hashes equal the
+    failing actuals. The goldens are re-captured (#decided-delta: T3.4's `AwaitPlan`, APPFACTS1's
+    `ApplicationLocals`), and `SealedShapeParityTests."sealed phase fingerprint goldens differ
+    from the sprint base only by the decided shape changes"` pins the base's normalized values
+    (`SealedShape.fingerprint` now also reads a `VerifiedCodegenReady`).
+  - Evidence: StructuralFingerprint, SealedShapeParity, SemanticExplanation, ApplicationLocals,
+    PerfParity, AwaitFacts, ModeParity, MirVerifierTests, `Slice=architecture`: 1,286/1,286 (TRX
+    `.buk/test-results/304017d9c83d452fb3d09f33bf145a2a`).
 - T3.14 (R71): not run here; four final reviewers and an evidence run share the machine. Its
   attribution belongs to the post-landing gate.

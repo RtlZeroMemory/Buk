@@ -357,12 +357,15 @@ type StructuralFingerprintTests() =
             // recaptured them from the combined roots: PR67's startup identities and value
             // forms, PR68's float and formatting identities and PR69's MIR facts, then
             // again after PR70's failure-set and marker identities, RECURSIVE-STORAGE-001
-            // and CALLABLE-ENV-DROP-001 joined the combined roots.
-            [ "94d7ada4078d64fd54ee8f8abccbdd42d77f5cc68347a0639037a50c37045efb"
-              "ea2cfa7fefe8017f67bda58121a41559a696056644afed0eeccc2d16db8dd781"
-              "b36229ada5beb508bdcb92bdeca4bc902dfa2d384d421f512cd9bea8977fbf82"
-              "e954bfda4367231d245828592654b89640ea1169fb2ac8e4ea41f33c2d30e7f2"
-              "def43c4105705b54c6464c0b49c3cfdb78b55bd267cdb3114a8fdd5408b540b0" ]
+            // and CALLABLE-ENV-DROP-001 joined the combined roots. #decided-delta
+            // PERF-VERIFY-001 (FP1, R9, R64): T3.4's `AwaitPlan` and APPFACTS1's
+            // `ApplicationLocals` join every sealed root; SealedShapeParityTests proves that the
+            // normalized fingerprints of this program equal the sprint base's at every phase.
+            [ "d497120afede4091bba2c738f675a7bbff10ff2173d4514936b79e1fba1d00ea"
+              "bb99be0a268ab4c24e63a93e3314ee665010e3818213559ba5b38412a9caf1ee"
+              "191843d84eec903d7131825a7547a4220c4f69d3558a40413deb911eb7637cc2"
+              "efda1ff9c0038695d3c4abac90a3f86b19a74a02239bf445f7c6ebbd5f6827f9"
+              "b6f3c0d62b21bbc3ffa77f91c2d5ab6148d96a2bc91123a7a482876d7f6d36fb" ]
 
         if actual <> expected then
             let captured = String.concat "|" actual

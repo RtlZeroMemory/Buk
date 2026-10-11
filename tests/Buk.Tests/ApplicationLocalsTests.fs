@@ -195,33 +195,36 @@ module internal SealedShape =
             | :? MirFunction as function' -> box (withoutAwait keepPoints function')
             | other -> other)
 
-    /// The normalized fingerprint of a sealed body (any phase).
-    let fingerprint (admitted: obj) =
-        let _, fields =
+    /// The normalized fingerprint of a sealed body (any phase; a VerifiedCodegenReady reads its body).
+    let rec fingerprint (admitted: obj) =
+        let case, fields =
             Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(admitted, admitted.GetType(), flags)
 
-        let body = fields[2] :?> UncheckedMir
+        if case.Name = "VerifiedCodegenReady" then
+            fingerprint fields[0]
+        else
+            let body = fields[2] :?> UncheckedMir
 
-        let keepPoints =
-            match body.Phase with
-            | SemanticGeneric
-            | Instantiated -> false
-            | Specialized
-            | Primitive
-            | CodegenReady -> true
+            let keepPoints =
+                match body.Phase with
+                | SemanticGeneric
+                | Instantiated -> false
+                | Specialized
+                | Primitive
+                | CodegenReady -> true
 
-        StructuralFingerprint.ofValue (
-            withoutMapping fields[1],
-            withoutMapping (
-                box
-                    { body with
-                        Functions = []
-                        FunctionTemplates = [] }
-            ),
-            body.Functions |> List.map (withoutAwait keepPoints),
-            body.FunctionTemplates |> List.map (templateWithoutAwait keepPoints)
-        )
-        |> ContentHash.value
+            StructuralFingerprint.ofValue (
+                withoutMapping fields[1],
+                withoutMapping (
+                    box
+                        { body with
+                            Functions = []
+                            FunctionTemplates = [] }
+                ),
+                body.Functions |> List.map (withoutAwait keepPoints),
+                body.FunctionTemplates |> List.map (templateWithoutAwait keepPoints)
+            )
+            |> ContentHash.value
 
     /// Every sealed-MIR golden row of the parity fixtures (t1-4, t3-2 and t3-3 Primitive, t1-6
     /// Specialized, t1-5 SemanticGeneric and Instantiated) with its normalized fingerprint.
@@ -281,3 +284,30 @@ type SealedShapeParityTests() =
             |> List.map (fun (row, hash) -> $"{row}: {actual[row]} differs from the sprint base {hash}")
 
         Assert.True(List.isEmpty differences, System.String.Join("\n", differences))
+
+    // StructuralFingerprintTests' sealed-phase goldens (#decided-delta): the program's normalized
+    // fingerprints at every sealed phase equal those captured with this form at efbff990.
+    [<Fact>]
+    member _.``sealed phase fingerprint goldens differ from the sprint base only by the decided shape changes``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Keep[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Keep(42); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let generic = Pipeline.lower builtins hir
+        let instantiated = Pipeline.instantiate generic |> Helpers.get
+        let specialized = Pipeline.specialize instantiated |> Helpers.get
+        let primitive = Pipeline.primitive specialized |> Helpers.get
+        let ready = Pipeline.codegenReady primitive |> Helpers.get
+
+        Assert.Equal<string list>(
+            [ "61393fed25790b63f2cc1172d70141a2961635a1882ee68127489f509238e92a"
+              "b82b2efd50db50429dc522b42f6b1c6164cb37909bd2082bfc150b864934c64d"
+              "4ff345a7da86617d0fde40ace00b7d393fca6603548541ae73f8a4d299e5163b"
+              "466597b4a3f5548260a1557e4fdd6b30c90b55b5b4eca5389723b87ae086bb63"
+              "01267d5e4e2dcc01ed49ca70365c8bbf6232feb38e3a0c04510ec2e8cebf25cb" ],
+            [ box generic; box instantiated; box specialized; box primitive; box ready ]
+            |> List.map SealedShape.fingerprint
+        )

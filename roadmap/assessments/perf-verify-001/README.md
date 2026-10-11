@@ -116,7 +116,12 @@ owner-ratified rows below.
   `fail/memory-safety/await-result-across-second-await` (s13: SEM349 @ 18:5 → SEM202 @ 18:13;
   SemanticGeneric reports the write first) and `fail/memory-safety/await-nested-generic-span-parameter`
   (s15: SEM349 @ 11:58, the outer await → SEM349 @ 10:58, the inner application). APPFACTS
-  and CONFREF changed no first error (their comparisons list only the rows below).
+  and CONFREF changed no first error (their comparisons list only the rows below). Test program
+  (not a corpus case): the generic program of `SemanticExplanationTests."generic suspension
+  explanations retain distinct source locations and dead values do not conflict"` builds with
+  SEM349 @ 1:281 only (SemanticGeneric rejects the caller `Cross` first, the R35 class); before
+  T3.4 it reported 1:124, 1:152 and 1:281. Its `explain execution` report still lists all three
+  crossings (R73).
 - **Owner-ratified acceptance changes (R61)**:
   - APPFACTS1: `run/borrow-fix-g1c2/runtime-spawn-direct-change-parent-write` (formerly a
     `fail/` case, SEM125 @ 22:34) and its matrix mirror `g1c2/runtime-spawn-direct-change-parent-write`

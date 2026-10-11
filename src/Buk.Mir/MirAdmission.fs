@@ -685,14 +685,48 @@ module internal MirAdmission =
     let borrowRelationExplanations (MirBody(_, _, body, _, _): MirBody<SemanticGenericState>) =
         BorrowDiagnostics.borrowRelationExplanations body
 
-    let suspensionConflictsWithWork policy verifyWork checkWork (MirBody(_, _, source, _, _) as body) =
-        instantiateWithWork policy verifyWork checkWork body
-        |> Result.bind (prepareSpecializationWithWork checkWork)
-        |> Result.map (fun (builtins, authority, prepared, _, crossingProblems, _) ->
-            ((crossingProblems |> List.map fst)
-             @ boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates prepared)
-            |> List.distinct
-            |> List.map (BorrowDiagnostics.sourcedSuspensionConflict source))
+    // Explain-only (`explain execution`; builds never call it), ruling R73: T3.4 and R63 moved the
+    // await facts to SemanticGeneric, so SemanticGeneric admission now rejects a crossing that this
+    // route used to read from specialization.
+    // Every suspension crossing of the source, for explanations: SemanticGeneric's (complete there
+    // for every function Suspending at SemanticGeneric, PERF-VERIFY-001 T3.4) and the ones
+    // specialization finds (applications and the functions it resolves Suspending, R63, R68).
+    // When SemanticGeneric rejects the source for suspension crossings alone, the transforms
+    // still take it, as they did before those facts moved to SemanticGeneric, so the report
+    // lists the crossings of both phases; any other rejection is the report's outcome.
+    let suspensionConflictsWithWork
+        policy
+        verifyWork
+        checkWork
+        (MirBody(builtins, authority, source, facts, _) as body)
+        =
+        let specialized instantiated =
+            instantiated
+            |> Result.bind (prepareSpecializationWithWork checkWork)
+            |> Result.map (fun (builtins, authority, prepared, _, crossingProblems, _) ->
+                (crossingProblems |> List.map fst)
+                @ boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates prepared)
+
+        let conflicts =
+            match instantiateWithWork policy verifyWork checkWork body with
+            | Error(SourceViolation violation) when
+                violation.Borrows.IsEmpty
+                && violation.Rules.IsEmpty
+                && not violation.Suspensions.IsEmpty
+                ->
+                let semantic =
+                    boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates source
+
+                MirTransforms.instantiateWithWork checkWork builtins source
+                |> Result.mapError InvariantViolation
+                |> Result.map (fun instantiated ->
+                    createBody (builtins, MirAuthority.afterInstantiation authority instantiated, instantiated, facts))
+                |> specialized
+                |> Result.map (fun later -> semantic @ later)
+            | instantiated -> specialized instantiated
+
+        conflicts
+        |> Result.map (List.distinct >> List.map (BorrowDiagnostics.sourcedSuspensionConflict source))
 
     let locateSourceViolation (MirBody(_, _, generic, _, _): MirBody<SemanticGenericState>) violation =
         BorrowDiagnostics.locate generic violation
