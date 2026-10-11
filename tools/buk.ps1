@@ -1803,9 +1803,9 @@ $script:ReflectionDebtSources = @('src/Buk.Base/StructuralFingerprint.fs', 'src/
 # source held when the gate was extended, counted exactly. The list only shrinks: a removed use is
 # removed here in the same change (a stale count is refused), and a new use is refused.
 $script:ReflectionFormatDebt = [ordered]@{
+    'src/Buk.Compiler/CompilationDriver.fs' = 1
     'src/Buk.Compiler/ImportAdmission.fs' = 1
-    'src/Buk.Compiler/PackageCompilation.fs' = 6
-    'src/Buk.Compiler/SourceFreeCompilation.fs' = 1
+    'src/Buk.Compiler/PackageCompilation.fs' = 5
     'src/Buk.Mir/MirAsync.fs' = 1
     'src/Buk.Mir/MirCleanupVerification.fs' = 2
     'src/Buk.Mir/MirValueVerification.fs' = 5
