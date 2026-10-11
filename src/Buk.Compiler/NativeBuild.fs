@@ -335,8 +335,12 @@ module internal NativeBuild =
 
         session
         |> Result.bind (fun (session, linker) ->
-            compilationWorkMeasured session.Request session.Queries.Limits measure
+            compilationWorkMeasured session.Request session.Queries.Limits (measure <> WorkMeasure.Unmeasured)
             |> Result.map (fun work ->
+                let work =
+                    { work with
+                        BoundAggregateWork = (measure = WorkMeasure.Aggregate) }
+
                 started.Value <- Some work.Queries
                 session, linker, work))
         |> Result.bind (fun (session, linker, work) ->
@@ -829,7 +833,13 @@ module internal NativeBuild =
         refreshLock
         outputDirectory
         =
-        buildWithSessionMeasured LibraryCompilationMemo.shared options session refreshLock outputDirectory false
+        buildWithSessionMeasured
+            LibraryCompilationMemo.shared
+            options
+            session
+            refreshLock
+            outputDirectory
+            WorkMeasure.Unmeasured
         |> Result.map fst
         |> Result.mapError fst
 
@@ -1161,7 +1171,7 @@ module internal NativeBuild =
                     (Ok resolved)
                     (ordinary && not locked)
                     outputDirectory
-                    true
+                    WorkMeasure.Measured
             with
             | Ok(artifact, queries) ->
                 let evidenceDirectory =

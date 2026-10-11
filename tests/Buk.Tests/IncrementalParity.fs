@@ -275,8 +275,9 @@ module internal IncrementalParity =
         | None -> []
 
     /// Builds the pin's current tree through `context` into `output` and observes everything
-    /// the comparator compares.
-    let observe (pin: Pin) (context: Context) (output: string) =
+    /// the comparator compares, the request's work measured as `measure` says (ruling R92 Q4:
+    /// aggregate mode charges mir-work and verify-work, AUDIT B6a).
+    let observeWith measure (pin: Pin) (context: Context) (output: string) =
         let error = new StringWriter()
         let request = request pin context error
 
@@ -298,7 +299,7 @@ module internal IncrementalParity =
                 (session context request pin.Manifest)
                 true
                 output
-                true
+                measure
 
         match result with
         | Ok(artifact, queries) ->
@@ -335,6 +336,10 @@ module internal IncrementalParity =
               Run = None
               Work = work queries },
             queries
+
+    /// One build through `context` with ordinary measurement.
+    let observe pin context output =
+        observeWith WorkMeasure.Measured pin context output
 
     let private shorten (text: string) =
         if text.Length <= 2000 then
@@ -392,7 +397,7 @@ module internal IncrementalParity =
     /// fresh-context build of the same tree, and a difference fails with every differing field.
     /// `retainedObserve` builds through the retained context: `observe` itself, or in the
     /// comparator's self-tests a stand-in that returns a stale observation.
-    let runWith retainedObserve (pin: Pin) (steps: Step list) =
+    let runWithMeasure measure retainedObserve (pin: Pin) (steps: Step list) =
         let parity = Path.Combine(pin.Root, "parity")
         let retained = context (Path.Combine(parity, "retained", "store"))
         let retainedOutput = Path.Combine(parity, "retained", "out")
@@ -427,7 +432,7 @@ module internal IncrementalParity =
                     | false, _ ->
                         let directory = Path.Combine(parity, $"clean-{index + 1}")
                         let fresh = context (Path.Combine(directory, "store"))
-                        let value, _ = observe pin fresh (Path.Combine(directory, "out"))
+                        let value, _ = observeWith measure pin fresh (Path.Combine(directory, "out"))
                         clean[identity] <- value
                         value
 
@@ -447,5 +452,14 @@ module internal IncrementalParity =
 
         first :: later
 
+    /// `runWithMeasure` with ordinary measurement: an ordinary build charges inference-work only.
+    let runWith retainedObserve pin steps =
+        runWithMeasure WorkMeasure.Measured retainedObserve pin steps
+
     /// `runWith observe`: the comparator over the real retained context.
     let run pin steps = runWith observe pin steps
+
+    /// The comparator in aggregate-work mode (AUDIT B6a, rulings R11/R65/R92 Q4): every step's
+    /// mir-work and verify-work must equal a clean build's.
+    let runAggregate pin steps =
+        runWithMeasure WorkMeasure.Aggregate (observeWith WorkMeasure.Aggregate) pin steps

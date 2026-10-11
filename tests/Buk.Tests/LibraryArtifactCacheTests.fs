@@ -105,7 +105,7 @@ module private CacheFixture =
             (PackageCompilation.createSessionWithPolicyMeasured request limits (manifest root) true)
             true
             (Path.Combine(root, output))
-            true
+            WorkMeasure.Measured
 
     let calls name (queries: QueryExecutor) =
         queries.PhaseRecords()
@@ -1791,7 +1791,7 @@ type LibraryArtifactCacheTests() =
                 (Ok(session, linker))
                 false
                 (Path.Combine(root, name))
-                true
+                WorkMeasure.Measured
             |> function
                 | Error(InfrastructureFailure problem, _) ->
                     Assert.Contains("BKI501", problem)
@@ -1840,7 +1840,7 @@ type LibraryArtifactCacheTests() =
                     (Ok session)
                     true
                     (Path.Combine(root, "cancelled"))
-                    true
+                    WorkMeasure.Measured
             with
             | Error(CompilationCancelled, _) -> ()
             | other -> failwithf "cancelled native root changed failure category: %A" other
@@ -2106,7 +2106,7 @@ name = "{sdkName}"
                     true)
                 true
                 output
-                true
+                WorkMeasure.Measured
             |> Helpers.get
 
         let coldMemo, _ = this.MemoWithStore root

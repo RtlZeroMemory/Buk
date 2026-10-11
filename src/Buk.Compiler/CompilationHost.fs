@@ -27,6 +27,16 @@ open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 
+/// How a native build measures its request's work: not at all, with per-query statistics, or with
+/// statistics in aggregate mode, where every MIR and verification check charges the request's
+/// `mir-work` and `verify-work` counters as the numeric-policy inventory does. Aggregate is the
+/// test seam of PERF-IDENTITY-001 ruling R92 Q4 (AUDIT B6a): it sets the existing
+/// `BoundAggregateWork` flag, so a comparator can prove reuse charges what a clean build charges.
+[<RequireQualifiedAccess>]
+type internal WorkMeasure =
+    | Unmeasured
+    | Measured
+    | Aggregate
 
 module internal CompilationHost =
 

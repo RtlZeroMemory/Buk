@@ -80,7 +80,15 @@ module internal ImportFactsParity =
 
     /// Builds into `output` through memo: published files on success, rendered diagnostics otherwise.
     let build memo case root manifest output =
-        match NativeBuild.buildWithSessionMeasured memo { Inspect = false } (session manifest) true output false with
+        match
+            NativeBuild.buildWithSessionMeasured
+                memo
+                { Inspect = false }
+                (session manifest)
+                true
+                output
+                WorkMeasure.Unmeasured
+        with
         | Ok _ -> NativeOutputParity.fileHashes case output
         | Error(UserDiagnostics diagnostics, _) ->
             let sources = Service.rootDiagnosticSource manifest
@@ -708,7 +716,7 @@ type ImportFactsTests() =
                     (ImportFactsParity.session manifest)
                     true
                     (Path.Combine(root, output))
-                    true
+                    WorkMeasure.Measured
                 |> Helpers.get
                 |> snd
 

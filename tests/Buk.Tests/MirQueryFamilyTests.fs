@@ -14,6 +14,7 @@
 namespace Buk.Tests
 
 open System
+open System.IO
 open System.Threading
 open Buk.Base
 open Buk.Mir
@@ -226,3 +227,47 @@ type MirQueryFamilyTests() =
         Assert.Equal<Map<string, int64>>(clean.Work, reused.Work)
 
         Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get reused.Body))
+
+    [<Fact; Trait("Category", "MirFamily")>]
+    member _.``an aggregate-mode edit script charges every step's mir-work exactly as a clean build``() =
+        // AUDIT B6a, rulings R11, R92 Q4 and R95 (d): the comparator in aggregate-work mode over a
+        // program whose SemanticGeneric verification makes substitution requests.
+        let root = Helpers.testArtifactRoot "mir-family-aggregate"
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            "[package]
+name = \"mir-family-aggregate\"
+kind = \"executable\"
+root = \"src\"
+entry = \"src/main.buk\"
+"
+        )
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), useCleanup 13)
+
+        let pin: IncrementalParity.Pin =
+            { Name = "mir-family-aggregate"
+              Root = root
+              Manifest = Path.Combine(root, "buk.toml")
+              Grant = None
+              Run = Some { Arguments = [] } }
+
+        let step name before after : IncrementalParity.Step =
+            { Name = name
+              Edits = [ IncrementalParity.Replace("src/main.buk", before, after) ]
+              Regrant = false }
+
+        let reports =
+            IncrementalParity.runAggregate
+                pin
+                [ step "argument-edit" "Count: 12 }, 13)" "Count: 12 }, 14)"
+                  step "body-edit" "return self.Count + 1;" "return self.Count + 2;"
+                  { Name = "revert"
+                    Edits = [ IncrementalParity.Revert ]
+                    Regrant = false } ]
+
+        for report in reports do
+            let work = Map.ofList report.Retained.Work
+            Assert.True(Map.tryFind "mir-work" work |> Option.exists (fun value -> value > 0L), $"%A{work}")

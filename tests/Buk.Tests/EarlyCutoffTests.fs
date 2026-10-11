@@ -100,7 +100,7 @@ module private CutoffFixture =
             (PackageCompilation.createSessionWithPolicyMeasured (request root) QueryLimits.defaults (manifest root) true)
             true
             (Path.Combine(root, output))
-            true
+            WorkMeasure.Measured
         |> Helpers.get
 
     let calls name (queries: QueryExecutor) =

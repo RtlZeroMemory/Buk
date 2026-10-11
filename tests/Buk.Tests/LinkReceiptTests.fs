@@ -657,7 +657,7 @@ type LinkReceiptTests() =
                         true)
                     true
                     output
-                    true
+                    WorkMeasure.Measured
                 |> Helpers.get
                 |> snd
 
@@ -743,7 +743,7 @@ type LinkReceiptTests() =
                         true)
                     true
                     output
-                    true
+                    WorkMeasure.Measured
                 |> Helpers.get
                 |> snd
 
@@ -818,7 +818,7 @@ type LinkReceiptTests() =
                         true)
                     true
                     output
-                    true
+                    WorkMeasure.Measured
 
             use cancellation = new CancellationTokenSource()
 

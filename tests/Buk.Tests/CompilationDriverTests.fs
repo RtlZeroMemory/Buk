@@ -117,7 +117,7 @@ module private DriverFixture =
             (Ok(rebuilt, linker))
             false
             (Path.Combine(Path.GetDirectoryName manifest, "out"))
-            true
+            WorkMeasure.Measured
         // The failure's request executor (R29) is not under test here.
         |> Result.mapError fst
 
