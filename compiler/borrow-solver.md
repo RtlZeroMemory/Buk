@@ -114,7 +114,10 @@ runtime-link imports: every Change input retains every Take and Look input.
   Change parameter's storage (through views, indexed places, write-token
   referents and retained locals): a stored loan whose source is not a stated or
   inferred retention source is SEM351. A view of the callee's own storage is
-  never a retention source.
+  never a retention source. Whether a store survives to an exit is one reaching
+  walk from every exit (`MirStoreRecovery.survivesExits`): a walk that reaches
+  the store, or one with no preserving mutation, decides it; otherwise the
+  per-exit `originReaches` walks decide it (PERF-IDENTITY-001 T4.11(d)).
 - **Caller.** `BorrowIssue.callRetentions` resolves each retention to the
   argument places (`viewedPlace`: an array element is its array;
   `MirFacts.mutatorRetention` for the intrinsic mutators), and
@@ -1117,6 +1120,9 @@ argument token move to the call; BORROW-OWNERS-002's acceptance lists them
   temporaries, and invoke predecessors), its created facts (compiler-known views,
   borrowing-call results by their lending relations, closure captures with BA2's
   modes whatever mode passes the closure), its carried facts, then its lent fact.
+  A transient walk rooted at a local's load gives the same facts for every load
+  of that local, so it is computed once per function (`memoizedWalk`); a reused
+  walk repeats its cyclic-temporary report (PERF-IDENTITY-001 T4.11(d)).
   A Look argument is Shared when its value is non-Copy or the callee receives it by
   address (`MirParameterPassing.ofSignature`), otherwise a Copy read. Places are
   `BorrowAffine.argumentPlace` (fields and fixed-array elements, which the binder's
