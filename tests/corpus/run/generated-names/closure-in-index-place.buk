@@ -1,0 +1,19 @@
+// corpus: run
+// expect-exit: 42
+// PERF-IDENTITY-001 ID1 (review r1 F1): a closure inside an index place, nested index brackets and
+// closures before and after them are numbered in source order.
+module Main;
+
+func Pick(func choose(): usize): usize { return choose(); }
+
+export func Main(): i32
+{
+    let zero: usize = 0;
+    let one: usize = 1;
+    var values = [0, 0, 0];
+    let first = Pick(|| zero);
+    values[Pick(|| one)] = 42;
+    let indexes = [one, zero];
+    let after: func(): usize = || first;
+    return values[indexes[Pick(|| after())]];
+}

@@ -28,6 +28,9 @@ module StableKey =
     // `environment`.
     let private generatedKinds = [| "closure"; "defer" |]
 
+    let private declarationKinds =
+        [| "type"; "function"; "interface"; "const"; "alias"; "conformance"; "ffi" |]
+
     [<Literal>]
     let private EnvironmentLeaf = "environment"
 
@@ -40,26 +43,34 @@ module StableKey =
     [<Literal>]
     let private MaximumGeneratedLength = 1024
 
-    // True when a kind position (from the first step, every second segment) holds a generated
-    // kind. Kinds are read by position, never by searching the text.
-    let private hasGeneratedStep (value: string) =
+    // True when the key's first generated step (a `closure` or `defer` at a kind position) follows
+    // a declaration prefix: `<package>/<module>/<kind>/<name>` for a declaration kind, then only
+    // `member/<name>` or `default/<name>` steps; or, for a compiler-owned `buk.*` root, a
+    // structural member (`.../member/<name>`), which owns its thunks. Only such keys are generated
+    // keys and take the generated cap. Kinds are read by position, never by searching the text.
+    let private hasGeneratedSteps (value: string) =
         let parts = value.Split('/')
+        let compilerOwned = parts[0].StartsWith("buk.", StringComparison.Ordinal)
+        let start = if compilerOwned then 1 else 2
 
-        let start =
-            if parts[0].StartsWith("buk.", StringComparison.Ordinal) then
-                1
-            else
-                2
+        let generatedAt index =
+            index < parts.Length - 1 && Array.contains parts[index] generatedKinds
 
-        seq { start..2 .. parts.Length - 1 }
-        |> Seq.exists (fun index -> Array.contains parts[index] generatedKinds)
+        match seq { start..2 .. parts.Length - 1 } |> Seq.tryFind generatedAt with
+        | None -> false
+        | Some first when compilerOwned -> first >= start + 2 && parts[first - 2] = "member"
+        | Some first ->
+            first >= 4
+            && Array.contains parts[2] declarationKinds
+            && seq { 4..2 .. first - 2 }
+               |> Seq.forall (fun index -> parts[index] = "member" || parts[index] = "default")
 
     let create value =
         if
             not (String.IsNullOrWhiteSpace value)
             && value.Length <= MaximumGeneratedLength
             && pattern.IsMatch value
-            && (value.Length <= MaximumDeclarationLength || hasGeneratedStep value)
+            && (value.Length <= MaximumDeclarationLength || hasGeneratedSteps value)
         then
             Ok(StableKey value)
         else
@@ -177,8 +188,6 @@ module StableKey =
             prefix key index |> Option.map (fun owner -> owner, name)
         | _ -> None
 
-    let private declarationKinds =
-        [| "type"; "function"; "interface"; "const"; "alias"; "conformance"; "ffi" |]
 
     let private segmentIs (text: string) start length (candidate: string) =
         candidate.Length = length

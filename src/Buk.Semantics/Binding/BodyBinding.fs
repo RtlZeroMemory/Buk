@@ -210,6 +210,15 @@ module internal BodyBinding =
                 resolved
         | _ -> resolved
 
+    // A closure or defer the origin walk did not see is a compiler invariant failure. It is
+    // reported as a deterministic binding error (SEM420), never thrown.
+    let private generatedSteps (bodyState: BodyBindingState) tree range fallback steps =
+        match steps with
+        | Ok steps -> steps
+        | Error problem ->
+            bodyState.Errors.Add(diagnostic "SEM420" tree range problem)
+            [ fallback ]
+
     let private prepareDefinition
         (moduleState: ModuleState)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
@@ -369,8 +378,8 @@ module internal BodyBinding =
                      |> Option.map (fun (_, _, scope) -> scope)
                      |> Option.defaultValue Map.empty)
                     (match initializer with
-                     | Some(value, _, _) -> GeneratedNames.ofExpression value
-                     | None -> GeneratedNames.ofBody header.Syntax.Body)
+                     | Some(value, _, _) -> GeneratedNames.ofExpression tree.FileId value
+                     | None -> GeneratedNames.ofBody tree.FileId header.Syntax.Body)
 
             // Bare `fails` inference (IT4) binds the body like an inferring closure:
             // every marked escaping failure is captured, never converted, and the
@@ -3613,7 +3622,9 @@ module internal BodyBinding =
 
                                 let generated =
                                     { Declaration = header.FunctionId
-                                      Steps = GeneratedNames.closure bodyState.GeneratedOrigins closureRange }
+                                      Steps =
+                                        GeneratedNames.closure bodyState.GeneratedOrigins closureRange
+                                        |> generatedSteps bodyState bodyTree closureRange (ClosureStep 0) }
 
                                 generatedFunctions.Add(functionId, generated)
 
@@ -13036,7 +13047,9 @@ module internal BodyBinding =
 
                         let generated =
                             { Declaration = header.FunctionId
-                              Steps = GeneratedNames.deferAt bodyState.GeneratedOrigins range }
+                              Steps =
+                                GeneratedNames.deferAt bodyState.GeneratedOrigins range
+                                |> generatedSteps bodyState bodyTree range (DeferStep 0) }
 
                         generatedFunctions.Add(functionId, generated)
 
@@ -13187,6 +13200,8 @@ module internal BodyBinding =
         let unsafeOperations = state.UnsafeOperations.Count
         let patternChecks = state.PatternCallChecks.Count
         let templates = state.SyntheticTypeTemplates.Count
+        // The round's closure environments: a round publishes no type (R81 F2).
+        let environments = state.Declaration.SyntheticTypes.Count
         let generatedFunctions = state.GeneratedFunctions.Count
         let generatedEnvironments = state.GeneratedEnvironments.Count
         let generativeSites = state.GenerativeSites.Count
@@ -13208,6 +13223,7 @@ module internal BodyBinding =
         truncate state.UnsafeOperations unsafeOperations
         truncate state.PatternCallChecks patternChecks
         truncate state.SyntheticTypeTemplates templates
+        truncate state.Declaration.SyntheticTypes environments
         truncate state.GeneratedFunctions generatedFunctions
         truncate state.GeneratedEnvironments generatedEnvironments
         truncate state.GenerativeSites generativeSites

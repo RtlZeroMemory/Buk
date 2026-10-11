@@ -286,6 +286,97 @@ type GeneratedNameTests() =
         | Error problem -> Assert.StartsWith("BKI101", problem)
         | Ok _ -> failwith "a generated key over 1024 characters was admitted"
 
+    // A key over 240 characters takes the generated cap only when its generated steps follow a
+    // declaration key (or a compiler-owned structural member, which owns thunks); a generated kind
+    // anywhere else gives no exemption (review r1 F5).
+    [<Fact>]
+    member _.``only generated steps after a declaration key take the generated cap``() =
+        let long = String('F', 230)
+        let admitted value = StableKey.create value |> Result.isOk
+
+        Assert.True(admitted ("app/Main/function/" + long + "/closure/0"))
+        Assert.True(admitted ("app/Main/type/T/member/" + long + "/defer/0/closure/1/environment"))
+        Assert.True(admitted ("buk.structural/type-application/h/member/" + long + "/defer/0"))
+        Assert.False(admitted ("buk.structural/" + long + "/closure/0"))
+        Assert.False(admitted ("buk.structural/type/" + long + "/closure/0"))
+        Assert.False(admitted ("app/Main/closure/" + long + "/defer/0"))
+        Assert.False(admitted ("app/Main/function/F/field/" + long + "/closure/0"))
+        Assert.False(admitted ("app/Main/parameter/" + long + "/closure/0"))
+
+    // Index brackets keep raw tokens the binder parses later (`PlaceBinding.indexSyntax`). The walk
+    // parses them the same way, so closures in an index expression, an index place and nested
+    // brackets are numbered in source order with the closures around them (review r1 F1).
+    [<Fact>]
+    member _.``closures inside index brackets are numbered in source position``() =
+        let text =
+            "module Main;\n"
+            + "func Pick(func choose(): usize): usize { return choose(); }\n"
+            + "export func Main(): i32 {\n"
+            + "    let zero: usize = 0;\n"
+            + "    let one: usize = 1;\n"
+            + "    var values = [0, 0, 0];\n"
+            + "    let first = Pick(|| zero);\n"
+            + "    values[Pick(|| one)] = 42;\n"
+            + "    let indexes = [one, zero];\n"
+            + "    let after: func(): usize = || first;\n"
+            + "    return values[indexes[Pick(|| Pick(|| after()))]];\n"
+            + "}\n"
+
+        let tree = Buk.SourceSyntax.Parser.parse (Helpers.source text)
+        Assert.Empty(tree.Diagnostics)
+
+        let main =
+            tree.Functions
+            |> List.find (fun value -> value.Name |> Option.exists (fun name -> name.Text = "Main"))
+
+        let origins = GeneratedNames.ofBody tree.FileId main.Body
+
+        let numbered =
+            origins.Closures
+            |> Seq.map (fun (KeyValue(range, steps)) -> steps, text.Substring(range.Start, range.Length))
+            |> Seq.sort
+            |> Seq.toList
+
+        Assert.Equal<(GeneratedStep list * string) list>(
+            [ [ ClosureStep 0 ], "|| zero"
+              [ ClosureStep 1 ], "|| one"
+              [ ClosureStep 2 ], "|| first"
+              [ ClosureStep 3 ], "|| Pick(|| after())"
+              [ ClosureStep 3; ClosureStep 0 ], "|| after()" ],
+            numbered
+        )
+
+        // The binder asks for every one of them: the program binds, and each thunk has its origin.
+        let program = GeneratedNameFixture.bind text
+
+        Assert.Equal<(string * GeneratedStep list * string) list>(
+            [ "Main", [ ClosureStep 0 ], "closure_0"
+              "Main", [ ClosureStep 1 ], "closure_1"
+              "Main", [ ClosureStep 2 ], "closure_2"
+              "Main", [ ClosureStep 3 ], "closure_3"
+              "Main", [ ClosureStep 3; ClosureStep 0 ], "closure_0" ],
+            GeneratedNameFixture.origins program
+        )
+
+    // A private bare-`fails` body is bound once per inference round and once finally. A round
+    // publishes no closure environment, so a library ships exactly the final bind's environments
+    // and no stray `type/closure_<n>_environment` row (review r1 F2).
+    [<Fact; Trait("Category", "Native")>]
+    member _.``inference rounds of a bare fails body publish no closure environment``() =
+        let text =
+            GeneratedNameFixture.libraryInterface
+                "generated-name-bare-fails"
+                ("module Lib;\n"
+                 + "enum ReadError { Missing }\n"
+                 + "func ReadA(code: i32): i32 fails ReadError { if code < 0 { fail ReadError.Missing; } return code; }\n"
+                 + "func Apply(func action(): i32): i32 { return action(); }\n"
+                 + "func First(code: i32): i32 fails { let seed = code; let value = Apply(|| seed + 1); return try ReadA(value); }\n"
+                 + "func Second(code: i32): i32 fails { let offset = 2; let base = Apply(|| code - offset); return try First(base + offset); }\n"
+                 + "export func Make[T](value: T): i32 { return Second(41) catch { error: ReadError => 0, }; }\n")
+
+        Assert.DoesNotContain("/type/closure_", text)
+        Assert.DoesNotContain("closure_at_", text)
+
     // Pre-existing (R59 confirmation): a generic application key of a declaration whose key is near
     // 240 characters exceeds the declaration cap and is refused by invalidOp, not reported.
     [<Fact>]

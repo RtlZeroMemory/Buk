@@ -1268,6 +1268,16 @@ module internal ProjectionCodec =
                     | false, _ -> invalid ()
                     | true, index ->
                         splitDelimited ';' maxRows "BKI154 take-failure disposition count exceeds limit" dispositions
+                        |> Result.bind (fun dispositions ->
+                            // Each parameter's dispositions are in their canonical spelling order
+                            // (canonicalTakeFailures, decision ID1b).
+                            if
+                                dispositions
+                                <> Array.sortWith (fun left right -> String.CompareOrdinal(left, right)) dispositions
+                            then
+                                Error(Malformed "BKI154 noncanonical take-failure dispositions")
+                            else
+                                Ok dispositions)
                         |> Result.bind (
                             Array.toList
                             >> List.map (fun disposition ->
@@ -1288,6 +1298,18 @@ module internal ProjectionCodec =
                         )
                         |> Result.map (fun dispositions -> index, dispositions)
                 | _ -> invalid ())
+
+        // Parameters in index order, each at most once (canonicalTakeFailures, decision ID1b).
+        let parseTakeFailures value =
+            splitComma value
+            |> Result.bind (List.map parseTakeFailure >> collect)
+            |> Result.bind (fun rows ->
+                let indexes = rows |> List.map fst
+
+                if indexes <> (indexes |> List.distinct |> List.sort) then
+                    Error(Malformed "BKI154 noncanonical take-failure parameters")
+                else
+                    Ok rows)
 
         let parseOpaqueAccess value =
             if value = "-" then
@@ -1428,13 +1450,8 @@ module internal ProjectionCodec =
                                                                                 applications
                                                                             |> Result.bind
                                                                                 (fun applications ->
-                                                                                    splitComma
+                                                                                    parseTakeFailures
                                                                                         takeFailures
-                                                                                    |> Result.bind (
-                                                                                        List.map
-                                                                                            parseTakeFailure
-                                                                                        >> collect
-                                                                                    )
                                                                                     |> Result.map
                                                                                         (fun takeFailures ->
                                                                                             { MemberKey =
@@ -1698,14 +1715,8 @@ module internal ProjectionCodec =
                                                                                                                             |> Result.bind
                                                                                                                                 (fun
                                                                                                                                     lockOrder ->
-                                                                                                                                    splitComma
+                                                                                                                                    parseTakeFailures
                                                                                                                                         takeFailures
-                                                                                                                                    |> Result
-                                                                                                                                        .bind (
-                                                                                                                                            List.map
-                                                                                                                                                parseTakeFailure
-                                                                                                                                            >> collect
-                                                                                                                                        )
                                                                                                                                     |> Result.map
                                                                                                                                         (fun
                                                                                                                                             takeFailures ->
@@ -2105,6 +2116,16 @@ module internal ProjectionCodec =
                                                         memberBindings members
                                                         |> Result.bind (fun members ->
                                                             splitComma constraints
+                                                            |> Result.bind (fun constraints ->
+                                                                // The row orders derived constraints by
+                                                                // their spelling (decision ID1b).
+                                                                if constraints <> List.sort constraints then
+                                                                    Error(
+                                                                        Malformed
+                                                                            "BKI115 conformance constraints are noncanonical"
+                                                                    )
+                                                                else
+                                                                    Ok constraints)
                                                             |> Result.bind (List.map decodeText >> collect)
                                                             |> Result.bind (
                                                                 List.map parseConstraint >> collect
@@ -2568,6 +2589,16 @@ module internal ProjectionCodec =
                     | false, _ -> Error(Malformed "BKI154 invalid take-failure parameter index")
                     | true, index ->
                         splitDelimited ';' maxRows "BKI154 take-failure disposition count exceeds limit" dispositions
+                        |> Result.bind (fun dispositions ->
+                            // Each parameter's dispositions are in their canonical spelling order
+                            // (canonicalTakeFailures, decision ID1b).
+                            if
+                                dispositions
+                                <> Array.sortWith (fun left right -> String.CompareOrdinal(left, right)) dispositions
+                            then
+                                Error(Malformed "BKI154 noncanonical take-failure dispositions")
+                            else
+                                Ok dispositions)
                         |> Result.bind (
                             Array.toList
                             >> List.map (fun disposition ->

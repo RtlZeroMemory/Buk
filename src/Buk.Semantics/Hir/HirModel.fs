@@ -1240,18 +1240,21 @@ module internal HirTypeModules =
         | [| package; module'; _; _ |] -> $"{package}/{module'}"
         | _ -> key
 
+    let private closureEnvironmentLeaf = "/<closure environment>"
+
     // A closure environment is named within its closure (decision ID1: keyed
-    // `<closure key>/environment`), so its namespace is its closure's origin inside the module.
-    let private environmentNamespace (bound: BoundModule) typeId (origin: GeneratedOrigin) =
-        let steps =
-            origin.Steps
-            |> List.map (function
-                | ClosureStep ordinal -> $"closure/{ordinal}"
-                | DeferStep ordinal -> $"defer/{ordinal}")
+    // `<closure key>/environment`, displayed `closure_<n>_environment`), so its display name is not
+    // unique in its module. Its uniqueness is its generated origin, one environment per closure
+    // origin, which binding asserts (SEM420). Its namespace marks it exempt from the per-module
+    // name check and carries no semantic ID.
+    let private closureEnvironment (bound: BoundModule) typeId =
+        (Map.tryFind typeId bound.Modules.Types |> Option.defaultValue "")
+        + closureEnvironmentLeaf
 
-        let module' = Map.tryFind typeId bound.Modules.Types |> Option.defaultValue ""
-
-        String.concat "/" (module' :: $"function#{FunctionId.value origin.Declaration}" :: steps)
+    /// Whether a namespace is a module's closure-environment namespace (exempt from HIR011's
+    /// per-module name check).
+    let isClosureEnvironment (moduleName: string) =
+        moduleName.EndsWith(closureEnvironmentLeaf, System.StringComparison.Ordinal)
 
     /// Source types by their module record (MD1), imported types by the key their import resolved,
     /// closure environments by their closure.
@@ -1263,9 +1266,9 @@ module internal HirTypeModules =
 
         bound.Modules.ClosureEnvironments
         |> Map.fold
-            (fun modules typeId origin ->
+            (fun modules typeId _ ->
                 if Map.containsKey typeId modules then
-                    Map.add typeId (environmentNamespace bound typeId origin) modules
+                    Map.add typeId (closureEnvironment bound typeId) modules
                 else
                     modules)
             modules

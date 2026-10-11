@@ -3356,6 +3356,115 @@ type ProjectionHostileTests() =
             | Error(Malformed message) -> Assert.Contains("BKI162", message)
             | other -> failwithf "a malformed conformance index was admitted: %A" other)
 
+    // Decision ID1b: a conformance row orders its derived constraints by spelling, so one meaning
+    // has one byte form; the decoder refuses the same constraints in another order (review r1 F3).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``conformance constraints out of canonical order are refused``() =
+        let input = ProjectionFixture.input ()
+        let conformance = Assert.Single(input.Conformances)
+
+        let constraint' subject =
+            { SubjectTypeKey = ProjectionFixture.key subject
+              InterfaceKey = ProjectionFixture.iterator
+              ArgumentTypeKeys = [] }
+
+        let spellings =
+            [ constraint' "model/core/type/a"; constraint' "model/core/type/b" ]
+            |> List.map (ProjectionCodec.encodeConstraint >> ProjectionCodec.encodeText)
+            |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))
+
+        let canonical = String.concat "," spellings
+        let reversed = String.concat "," (List.rev spellings)
+
+        let encoded =
+            ProjectionCodec.encodeConformances
+                [ { conformance with
+                      Constraints = [ constraint' "model/core/type/b"; constraint' "model/core/type/a" ] } ]
+            |> Encoding.UTF8.GetString
+
+        Assert.Contains(canonical, encoded)
+
+        match ProjectionCodec.decodeConformances (Encoding.UTF8.GetBytes encoded) with
+        | Ok [ decoded ] -> Assert.Equal(2, decoded.Constraints.Length)
+        | other -> failwithf "canonical constraints were refused: %A" other
+
+        match ProjectionCodec.decodeConformances (Encoding.UTF8.GetBytes(encoded.Replace(canonical, reversed))) with
+        | Error(Malformed message) -> Assert.Contains("BKI115", message)
+        | other -> failwithf "noncanonical constraints were decoded: %A" other
+
+    // Decision ID1b: take-failure dispositions are ordered by parameter index, and each parameter's
+    // dispositions by their spelling (canonicalTakeFailures); the decoder refuses either list out of
+    // that order (review r1 F3).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``take-failure dispositions out of canonical order are refused``() =
+        let input = ProjectionFixture.input ()
+
+        let declaration =
+            input.Declarations
+            |> List.find (fun candidate ->
+                match candidate.Shape with
+                | FunctionDeclaration _ -> true
+                | _ -> false)
+
+        let function' =
+            match declaration.Shape with
+            | FunctionDeclaration value -> value
+            | _ -> failwith "unreachable"
+
+        let first = DischargedContract(ProjectionFixture.key "model/core/function/a")
+        let second = DischargedContract(ProjectionFixture.key "model/core/function/b")
+
+        let encoded =
+            ProjectionCodec.encodeDeclarations
+                [ { declaration with
+                      Shape =
+                          FunctionDeclaration
+                              { function' with
+                                  TakeFailureDispositions = [ 1, [ second; first ]; 0, [ ReturnedContract ] ] } } ]
+            |> Encoding.UTF8.GetString
+
+        // The shape field (the sixth) of the one row holds the dispositions, base64-encoded.
+        let shapeText (encoded: string) =
+            (encoded.TrimEnd('\n').Split('\t')[5]
+             |> Convert.FromBase64String
+             |> Encoding.UTF8.GetString)
+
+        let withShape (encoded: string) (shape: string) =
+            let fields = encoded.TrimEnd('\n').Split('\t')
+            fields[5] <- Convert.ToBase64String(Encoding.UTF8.GetBytes shape)
+            String.Join("\t", fields) + "\n"
+
+        let dispositions = "d:model/core/function/a;d:model/core/function/b"
+        let canonical = "0=r,1=" + dispositions
+        let shape = shapeText encoded
+        Assert.Contains(canonical, shape)
+
+        match ProjectionCodec.decodeDeclarations (Encoding.UTF8.GetBytes encoded) with
+        | Ok [ decoded ] ->
+            match decoded.Shape with
+            | FunctionDeclaration value ->
+                Assert.Equal<(int * TakeFailureDispositionContract list) list>(
+                    [ 0, [ ReturnedContract ]; 1, [ first; second ] ],
+                    value.TakeFailureDispositions
+                )
+            | other -> failwithf "unexpected declaration %A" other
+        | other -> failwithf "canonical take-failure dispositions were refused: %A" other
+
+        // The unchanged shape re-encoded by hand decodes: the forgeries below differ only in order.
+        Assert.True(
+            ProjectionCodec.decodeDeclarations (Encoding.UTF8.GetBytes(withShape encoded shape))
+            |> Result.isOk
+        )
+
+        for forged in
+            [ shape.Replace(canonical, "1=" + dispositions + ",0=r")
+              shape.Replace(canonical, "0=r,1=d:model/core/function/b;d:model/core/function/a") ] do
+            Assert.NotEqual<string>(shape, forged)
+
+            match ProjectionCodec.decodeDeclarations (Encoding.UTF8.GetBytes(withShape encoded forged)) with
+            | Error(Malformed message) -> Assert.Contains("BKI154", message)
+            | other -> failwithf "noncanonical take-failure dispositions were decoded: %A" other
+
     // The conformance index is part of the public contract identity: the same declarations and
     // conformances with another index hash differently, and the admitted index is the derived one.
     [<Fact; Trait("Category", "Projection")>]

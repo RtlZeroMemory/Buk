@@ -1991,6 +1991,41 @@ module Binding =
                                             "opaque return has no verified concrete implementer"
                                     )
 
+                            // Every published closure environment was allocated by a closure the
+                            // body walk named (ID1): an inference round's environments are rolled back.
+                            // One environment per closure origin: HIR's per-module name check exempts
+                            // environments (HirTypeModules), so their origins are their uniqueness.
+                            let originated = generatedEnvironments |> Seq.map fst |> Set.ofSeq
+
+                            generatedEnvironments
+                            |> Seq.countBy snd
+                            |> Seq.filter (fun (_, count) -> count > 1)
+                            |> Seq.iter (fun (origin, _) ->
+                                let range =
+                                    headers
+                                    |> Seq.tryFind (fun header -> header.FunctionId = origin.Declaration)
+                                    |> Option.map _.Syntax.Range
+                                    |> Option.defaultValue (TextRange.create 0 0)
+
+                                errors.Add(
+                                    diagnostic
+                                        "SEM420"
+                                        tree
+                                        range
+                                        "compiler invariant: two closure environments share one generated origin"
+                                ))
+
+                            Seq.append syntheticTypes (syntheticTypeTemplates |> Seq.map _.Definition)
+                            |> Seq.filter (fun definition -> not (originated.Contains definition.TypeId))
+                            |> Seq.iter (fun definition ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM420"
+                                        tree
+                                        definition.Origin
+                                        $"compiler invariant: closure environment '{definition.Name}' has no generated origin"
+                                ))
+
                             if errors.Count > 0 || not (ModuleScope.reported scope).IsEmpty then
                                 Error(collected ())
                             else

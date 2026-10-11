@@ -162,16 +162,19 @@ within the parent's body, and a closure's environment type by its closure's
 key followed by the leaf `environment` (decision ID1); its display name is
 `closure_<n>`, `defer_<n>` or `closure_<n>_environment`, on the producer and on
 every consumer. An environment's name is unique within its closure, not its
-module: HIR verification checks named types within their naming namespace, and an
-environment's namespace is its closure (HIR011). A generative domain is keyed `<declaration key>/generative/<k>`,
-`k` its allocating call's source order among that declaration's domains. A
-declaration key holds at most 240 characters and a generated key at most 1024
-(BKI101 at creation). Two projected functions with one key are refused
+module: its uniqueness is its origin, one environment per closure origin, and
+every published environment has one (binding asserts both, SEM420), so HIR's
+per-module type-name check (HIR011) exempts environments. A generative domain is
+keyed `<declaration key>/generative/<k>`, `k` its allocating call's source order
+among that declaration's domains. A declaration key holds at most 240 characters;
+a generated key (generated steps after a declaration key, or after a structural
+member) holds at most 1024 (BKI101 at creation). Two projected functions with one key are refused
 (BKI252). Semantic index verification refuses a package declaration key
 outside this grammar (BKI249). Capsule positions (unsafe evidence and unsafe
 call sites) are relative to their definition's origin, and take-failure
 dispositions and conformance constraints are ordered by their stable spelling
-(decision ID1b), so an edit elsewhere leaves a capsule's bytes unchanged.
+(decision ID1b), so an edit elsewhere leaves a capsule's bytes unchanged; the
+decoder refuses either list in another order (BKI154, BKI115).
 Compiler-owned `buk.*` identities keep their compiler-produced spelling; no
 package may take the `buk.` root.
 
