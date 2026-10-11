@@ -1708,10 +1708,10 @@ type LibraryArtifactCacheTests() =
             let fresh, _ = this.MemoWithStore root
 
             match buildWith fresh (storeRequest root) QueryLimits.defaults root output with
-            | Error(InfrastructureFailure problem) as result ->
+            | Error(InfrastructureFailure problem, _) as result ->
                 Assert.Contains(expected, problem)
                 result
-            | Error other -> failwithf "changed %s contents failed through another owner: %A" kind other
+            | Error(other, _) -> failwithf "changed %s contents failed through another owner: %A" kind other
             | Ok _ -> failwithf "root receipt hid changed %s contents" kind
 
         let cachedFailure = failure "cached-negative"
@@ -1793,7 +1793,7 @@ type LibraryArtifactCacheTests() =
                 (Path.Combine(root, name))
                 true
             |> function
-                | Error(InfrastructureFailure problem) ->
+                | Error(InfrastructureFailure problem, _) ->
                     Assert.Contains("BKI501", problem)
                     problem
                 | other -> failwithf "root preparation lost diagnostic priority at %s: %A" boundary other
@@ -1842,7 +1842,7 @@ type LibraryArtifactCacheTests() =
                     (Path.Combine(root, "cancelled"))
                     true
             with
-            | Error CompilationCancelled -> ()
+            | Error(CompilationCancelled, _) -> ()
             | other -> failwithf "cancelled native root changed failure category: %A" other
 
             Assert.Equal(count, LibraryCompilationMemo.count memo)
@@ -1897,7 +1897,7 @@ type LibraryArtifactCacheTests() =
                 root
                 "capacity"
         with
-        | Error(CompilationCapacity capacity) ->
+        | Error(CompilationCapacity capacity, _) ->
             Assert.Equal("inference-work", capacity.Limit)
             Assert.Equal(inference - 1, capacity.Maximum)
             Assert.Equal(int64 inference, capacity.Observed)
@@ -1987,7 +1987,7 @@ type LibraryArtifactCacheTests() =
                     (output + "-uncached")
 
             match result, uncached with
-            | Error(UserDiagnostics [ actual ]), Error(UserDiagnostics [ expected ]) ->
+            | Error(UserDiagnostics [ actual ], _), Error(UserDiagnostics [ expected ], _) ->
                 Assert.Equal("PRJ032", actual.Id)
                 Assert.Equal(expected, actual)
             | other -> failwithf "an ungranted root reused a granted product or changed diagnostics: %A" other
@@ -2076,7 +2076,8 @@ name = "{sdkName}"
                     (output + "-uncached")
 
             match actual, expected with
-            | Error(PackageDiagnostics(sources, diagnostics)), Error(PackageDiagnostics(uncachedSources, uncached)) ->
+            | Error(PackageDiagnostics(sources, diagnostics), _),
+              Error(PackageDiagnostics(uncachedSources, uncached), _) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "PRJ032")
                 Assert.Equal<Diagnostic list>(uncached, diagnostics)
                 Assert.Equal<string list>(uncachedSources |> List.map _.SourceFile, sources |> List.map _.SourceFile)

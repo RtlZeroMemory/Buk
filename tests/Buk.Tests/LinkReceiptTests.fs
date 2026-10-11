@@ -838,7 +838,7 @@ type LinkReceiptTests() =
                         (fun _ -> buildIn cancellation.Token)
 
                 match waited with
-                | Error CompilationCancelled -> ()
+                | Error(CompilationCancelled, _) -> ()
                 | other -> failwithf "expected a cancelled build, got %A" other
 
                 // Nothing was written into the held output.
