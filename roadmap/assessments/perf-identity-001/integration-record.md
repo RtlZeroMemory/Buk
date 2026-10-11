@@ -45,6 +45,7 @@ the member matrices (`members/<member>.md`, merged with each member).
 | 4 | PATH (T4.11(d), T4.11(c)) | `89a02ce1` (tree `e17a0a61`) | `32552e9f` | `test-affinity.json`, `Buk.Tests.fsproj` (union) | corpus + sample 4,788/4,788; focused 1,111/1,111, see [PATH](#4-path) |
 | 5 | SYNTAX (T4.2, T4.3 ID1, C3/C4/C5, ID1b) | `b0b80655` (tree `a15252cc`) | `38f3bdce` | `CompilerSession.fs` (R25: Parse moves into `DriverParse.parsePackage`), `QueryTests.fs` (parse-key assertion) | corpus 4,788/4,788; focused 1,035/1,302 with 267 decided golden rows; Scale 1/1, see [SYNTAX](#5-syntax) |
 | 6 | DIAG (T4.4 DS1, T4.11(f), T4.11(g)) | `529caafa` (tree `65e11fde`) | `85a516d7` | none textual; R42 test interaction `0b0ff9fc`; NR1 debt move `2cfd83f6` (R87) | corpus + sample 4,794/4,794; focused 781/996 = decided rows only; `harness-test` pass after `2cfd83f6`, see [DIAG](#6-diag) |
+| 7 | MIRID (T4.5 numbering, work capture) | `b5589458` (tree `79daaef6`) | `66963cc6` | `CompilationDriver.fs`, `CompilerSession.fs`, `PackageCompilation.fs`, `SourceFreeCompilation.fs` (R52 onto DRIVER's driver), `MirVerification.fs` (R53), `Buk.Mir.fsproj`, `compiler-architecture.json` (union), `QueryTests.fs` | corpus + sample + Native 5,862/5,935; focused 752/976; 10 undecided failures open, see [MIRID](#7-mirid) |
 
 ## 1. AUDIT
 
@@ -208,3 +209,46 @@ the member matrices (`members/<member>.md`, merged with each member).
   run).
 - `harness-test` (NR1 gate and self-tests) failed on the NR1 count before
   `2cfd83f6`; rerun after it with the next merge's evidence.
+
+## 7. MIRID
+
+- Merge `66963cc6` = `1a37b127` + `b5589458`. Conflicts and resolutions:
+  - R52 onto DRIVER's one driver: DRIVER's side of the four compiler files kept;
+    `DriverWork` becomes `{ Inference: unit -> unit; Mir: MirWork }` (one MIR work
+    capability per request, built once: `DriverWork.ofCompilation` =
+    `MirWork.ofExecutor work.Queries work.Cancellation checkMirWork checkVerifyWork`;
+    the session builds `mirWork` the same way from its executor and passes it in its
+    `DriverInputs` and to its library `lowerWithWork`); every transition call passes
+    `inputs.Work.Mir` (MIRID's `...WithWork` signatures). MIRID's old-driver
+    constructions in `PackageCompilation`/`SourceFreeCompilation` had no target (DRIVER
+    deleted those routes).
+  - R53 `MirVerification.verifyScopedWithStructures`: DIAG's `(function', result)`
+    pairs keep MIRID's `functionSegment` capture around `verifyFunction`.
+  - `Buk.Mir.fsproj`, `status/compiler-architecture.json`: union (`MirDiagnosticOrder.fs`,
+    then `MirLocals.fs`, both after `MirModel.fs`).
+  - `QueryTests.fs`: DRIVER's cancelled-reuse-facts test kept (MIRID's version built the
+    deleted MIR-only driver).
+- Build passed (0 warnings, 0 errors, 91.6 s); `grants` passed.
+- `Category=Corpus|Category=BorrowMatrixSample|Category=Native`: 5,935 run, 5,862
+  passed, 73 failed (TRX `.buk/test-results/18b4ab9f137842a6ba6084da8015595c`): 72 are
+  SYNTAX's decided rows (name-diff: all in SYNTAX's 266) and 1 is open:
+  `BorrowRelationNativeTests.generic interface specialization applies exclusive
+  ItemRelation` (a pinned per-case hash list over `run/interpolation/public-radix-128-panics`
+  differs at its first entry).
+- Focused `Category=MirWork|Category=MirIdentity|MirLocalNumberingTests|MirRenumberingParityTests|MirVerifierTests|QueryTests|VerificationPolicyTests|FactProducerGate|Category=PerfParity|Slice=architecture|Category=IncrementalParity`:
+  976 run, 752 passed, 224 failed (TRX `.buk/test-results/233fd33f8cbb40e09c2a219262563580`):
+  215 are the decided rows already classified at DIAG (213 SYNTAX + `t3-7` + `t4-11d`),
+  9 are open: `MirLocalNumberingTests.the boundary-loan program rejects a template local
+  the application does not map` (no exception thrown), `MirRenumberingParityTests.sealed
+  MIR parity rows differ from the parent only by function-local renumbering` (rank forms
+  differ, for example `t1-4/run/borrow-cleanup/published-generic`), and seven
+  `MirVerifierTests.callable coercion retypes need an admitting contract in HIR and MIR`
+  rows (for example `call`: reported `MIR031 invalid interface call signature`, expected
+  `MIR003`).
+- `harness-test` passed (NR1 gate with the R87 count); `numeric-policy -Strict` 0
+  violations, mirWork 5,344,379.
+- Open: the 10 rows above are not yet classified (candidates: MIRID x SYNTAX ID1
+  names in rank forms; MIRID x DIAG first-problem selection in the verifier tests);
+  INT generation 2 classifies or fixes them before SYMBOLS.
+- `roadmap/slices/ASYNC-GENERIC-CLOSURE-FRAME-001.md`: MIRID's CGN004 reproduction added
+  as a second reproduction (fails at `68061041`).
