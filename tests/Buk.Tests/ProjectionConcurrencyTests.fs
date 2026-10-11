@@ -753,7 +753,9 @@ type ProjectionConcurrencyTests() =
                     sharedApplicationPath
                 |> Result.bind (Service.compileSourceFree [ exercise2.DeclarationKey ])
             with
-            | Error(VerificationFailed message) -> Assert.Contains("BKI229", message)
+            // The borrowed domain is keyed below Exercise, not below a definition of this capsule
+            // (decision ID1), so the identity check (BKI217) refuses it first.
+            | Error(VerificationFailed message) -> Assert.Contains("BKI217", message)
             | other -> failwithf "expected unrelated generative application rejection, got %A" other
 
             let markerIndex =
@@ -1223,8 +1225,10 @@ type ProjectionConcurrencyTests() =
                 |> ProjectionFixture.get
 
             match Service.compileSourceFree [ exercise2.DeclarationKey ] reusedDependency with
-            | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
-            | other -> failwithf "expected incomplete private structural rekey rejection, got %A" other
+            // The reused domain is keyed below Exercise, not below a definition of this capsule
+            // (decision ID1), so the identity check (BKI217) refuses it before the rekey check.
+            | Error(VerificationFailed message) -> Assert.Contains("BKI217", message)
+            | other -> failwithf "expected cross-capsule domain rejection, got %A" other
 
             let validDependency =
                 Service.loadSourceFreeDependency

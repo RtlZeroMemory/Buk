@@ -172,33 +172,89 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 
 ## Matrix
 
+Evidence runs (generation 2, all `DOTNET_PROCESSOR_COUNT=2`, heavy runs through the R70 slot
+wrapper; TRX under `.buk/test-results/`):
+
+- **E1** `723e05bf` plus a temporary key-length log (env-gated, removed before commit):
+  `Category=Corpus|GeneratedNameTests`, 4792/4792 passed (corpus 4784).
+- **E2** `723e05bf`: `SourceParseTests|GeneratedNameTests|ClosureContextTests|QueryTests|
+  CompilerCliTests|EarlyCutoffTests|Slice=architecture`, 450/450 passed.
+- **E3** `723e05bf` plus uncommitted dump hooks (`diag-dump.patch`, `BUK_BKI_DUMP`): corpus
+  4787/4788 (the one failure is T1.7, the Std `.bki`/object golden: decided change, see E5);
+  `Category=BorrowMatrixSample` (seed `efbff990`) 4/4 passed.
+- **E4** full-diagnostics comparison, parent `68061041` (experiment worktree) versus E3
+  (`compare.py`): corpus 4756 cases in both, **0 changed**; matrix 3005 in both, 1 changed:
+  `generated/pairs/m-xslice-varalias-assign-while-before-same.buk` exit 2 to 0, where the
+  parent's outcome was `LNK006 linker failed (-1073741523)`, `STATUS_COMMITMENT_LIMIT`: a
+  machine out-of-memory failure during the parent capture (infrastructure, R70), not a change.
+  No diagnostic text changed; no corpus or matrix case prints a thunk name (the R58 list is
+  empty).
+- **E5** legacy-spelling proof (R8). An uncommitted env switch restored only the parent
+  spellings: thunk names `closure_at_<offset>`/`defer_at_<offset>`, `Closure<TypeId>`, offset
+  keys, index-ordered module generative keys, package-space capsule positions, dense-ID
+  take-failure and constraint order. With it, `Category=PerfParity|Category=Projection|
+  Slice=projection|Bki|SpecializationResidual|SealedShapeParity|ImportFacts|WireClosureParity`
+  passed 970/973; the 3 failures are exactly the tests that assert the new spelling
+  (GeneratedNameTests x2, the ProjectionHostile C5 position). Without the switch the same
+  selection fails 267 golden rows (DeferPlanParity 67, ReclaimPlanParity 71,
+  SpecializationResidual 44, ImportFacts T2.1 27, WireClosureParity T3.13 27,
+  NativeOutputParity T1.11 17, PrimitiveParity 11, SealedShape 1, InterfaceRequest T1.7 1). So
+  every committed-golden delta is the decided ID1/ID1b/C5 change and nothing else; no golden
+  was edited (R8); INT re-captures them.
+- **E6** Std `.bki` rows, parent versus E3 (`bki_id1.py`: recursive base64 decode, generated
+  keys and names, capsule references and body hashes normalized): 20 archives; changed rows:
+  40 ID1-only (Runtime and Sync declarations whose capsule reference or thunk key changed), 20
+  ID1-reordered (8 Kernel conformance rows with constraints ordered by stable spelling, R43c;
+  12 capsules whose entries are sorted by a key whose spelling changed), 27 C5-position
+  (capsule unsafe positions now definition-relative: one number per capsule, two in
+  `Channel.Create`), **0 other**. Manifest rows differ only by section hashes and the
+  per-process signer. Std at the parent carried 11 offset keys (`function/closure_at_N`,
+  `function/defer_at_N`); at head they are `/closure/<n>` and `/defer/<n>` below their
+  declarations, and thunks of generic type methods sit below the structural application's
+  member key.
+- **E7** the T4.3 fix commit (early keying of environments and domains, BKI229 owner prefix):
+  `Category=Corpus|PerfParity|Projection|Slice=projection|Bki|Slice=architecture|` the focused
+  classes `|AsyncExecutionTests|SpecializationResidual|SealedShapeParity|ImportFacts|
+  WireClosureParity`: 6218 run, 5951 passed; the 267 failures are exactly the E5 golden rows
+  plus `ProjectionConcurrencyTests.generative contracts reject forged public scope metadata`,
+  whose two forged cross-capsule domain cases are now refused by the identity check (BKI217:
+  the domain is keyed below another declaration) before BKI229/BKI201; the expectations were
+  updated and the class passes (`ProjectionConcurrencyTests|GeneratedNameTests|
+  ProjectionHostileTests` 79/79).
+
 | Row | Disposition | Evidence | Notes |
 | --- | --- | --- | --- |
-| T4.2 file-relative products, one rebase beside `Syntax.fs` rebase | implemented-unverified | unbuilt (WIP commit) | `Parser.parseFile`, `Parser.rebase` (module `Rebase`, exhaustive), lex-at-base deleted |
-| T4.2 parse key (relative path, content hash, parser identity) | implemented-unverified | unbuilt | `Parser.identity` = MVIDs of Buk.SourceSyntax and Buk.Base; key `ParseFile:{len}:{rel}:{hash}:{identity}` |
-| T4.2 every parse site through the same key and rebase | open | | `Parse()` here; build routes via DRIVER's `parsePackage` (R25); QUESTION 1 |
-| T4.2 counter `files-parsed` (R10) | implemented-unverified | unbuilt | `queries.Count "files-parsed"` in the ParseFile compute |
-| T4.2 B1/B2: base-free key, exact `Parse()` fingerprints | implemented-unverified | unbuilt | `Parser.packageFingerprint`; ModuleHeader fingerprint too (one line outside Parse(), report to DRIVER); outer key stays `ParsePackage` (capacity Key is user-visible) |
-| T4.2 test: insertion before file 1 recomputes file 1 only, diagnostics identical | implemented-unverified | unbuilt | `SourceParseTests` (shared executor + Invalidate Manifest:package) |
-| T4.2 rebase oracle (corpus, `lib/`) and parent golden `t4-2.json` | implemented-unverified | golden captured at parent 68061041 (91 packages, exp worktree) | oracle test unbuilt |
-| T4.2 acceptance: parse reuse 100% of unchanged files | open | | |
-| T4.3 key grammar (R55), `isDeclarationKey` | implemented-unverified | unbuilt | `StableKey.generated/environment/name`, caps 240/1024 (R62 Q3) |
-| T4.3 ordinals from a syntax walk (R59) | implemented-unverified | unbuilt | `GeneratedNames.fs`; defer is a scope (R62 Q2) |
-| T4.3 display names (R58), producer and consumer | implemented-unverified | unbuilt | |
-| T4.3 KILL: uniqueness proof, duplicate-key invariant | implemented-unverified | unbuilt | `ProjectionSourceIndex.uniqueFunctionKeys` BKI252 |
-| T4.3 tests (insertion, nested, generated, constant, conformance) | implemented-unverified | unbuilt | `GeneratedNameTests` (expected names of methods may need adjusting) |
-| T4.3 Std `.bki` diff by row kind | open | | |
-| G6 `ClosureContextTests` migration | implemented-unverified | unbuilt | |
-| T4.3 key length versus 240 (R59) | open | | QUESTION 3 |
-| R59 confirmations: application key > 240; raw-view name mismatch | open | | |
-| C3/R43a/D6/A21 closure environment names and keys | implemented-unverified | unbuilt | R62 Q4 spelling |
-| C4 generative domain keys from origins | implemented-unverified | unbuilt | `GenerativeSites`; `GenerativeDomains`/`GenerativeDomainOrigins` deleted |
-| C5 capsule positions body-relative (priced first) | implemented-unverified | unbuilt; scope small (two encode sites) | price by `.bki` diff |
-| R43b take-failure disposition order (ID1b) | implemented-unverified | unbuilt | `ProjectionCodec.canonicalTakeFailures` |
-| R43c derived constraint order (ID1b) | implemented-unverified | unbuilt | conformance row sorts constraints |
-| Full-diagnostics comparison against parent | open | | |
-| Whole corpus, `Slice=architecture`, `PerfParity`, projection/`.bki` suites, `ClosureContextTests` | open | | |
-| mirWork unchanged (`numeric-policy -Strict`, base 5,925,947) | open | | |
+| T4.2 file-relative products, one rebase beside the `Syntax.fs` rebase | done | `SourceParseTests` (E2, E7): rebase oracle over 91 repository packages; golden `t4-2.json` (parent capture, 91 package trees) equal through the new route | `Parser.parseFile`, `Parser.rebase` (exhaustive full-record `Rebase` module); lex-at-base route deleted |
+| T4.2 parse key (relative path, content hash, parser identity) | done | `QueryTests` pins `ParseFile:12:src/main.buk:` (E2) | `Parser.identity` = MVIDs of `Buk.SourceSyntax` and `Buk.Base`: it changes exactly when parser code can change; products are host memory (R12) |
+| T4.2 every parse site through the same key and rebase | dependency(DRIVER) | | `CompilerSession.Parse()` is the one keyed route; the build routes' root parses join it when DRIVER moves `Parse()` into the one driver's `parsePackage` (R25); R62 Q1: request executor only |
+| T4.2 counter `files-parsed` (R10) | done | `SourceParseTests` insertion test: 3, then 4 | counts computes, not retrievals |
+| T4.2 B1/B2 base-free key, exact fingerprints | done | E2 | `ModuleHeader()` fingerprint is `Parser.packageFingerprint` (one line outside `Parse()`, reported to DRIVER); the outer key stays `ParsePackage` (capacity key text is DRIVER's DK1, R66) |
+| T4.2 test: insertion before file 1 recomputes file 1 only, diagnostics identical | done | `an insertion in the first member recomputes only that member's parse` (E2) | shared executor and `Invalidate Manifest:package`; tree and diagnostics equal a clean parse |
+| T4.2 acceptance: parse reuse 100% of unchanged files | done | same test: both unchanged members retrieved | |
+| T4.2 cost (indicative) | done | `parsetime.fsx`, 211 members of 91 repository packages, 7 runs: `parseFile` median 32.0 ms (24.0-93.7), `rebase` median 4.6 ms (4.0-17.5) | a retrieval plus rebase costs about 14% of a parse; build-route parse counts move with DRIVER |
+| T4.3 key grammar (R55), `isDeclarationKey` | done | `generated keys extend declaration keys by closure and defer steps` | `StableKey.generated`, `environment`, `name` |
+| T4.3 ordinals from a syntax walk (R59, R62 Q2) | done | `closures and defers are numbered per kind in source order within their parent` (nested, defer in closure, closure in defer, match arms, method, conformance member, interface default) | `GeneratedNames.fs` pre-order walk; a defer is a scope |
+| T4.3 display names (R58) | done | same test; consumer through `StableKey.name` | `closure_<n>`, `defer_<n>`; an interface default keeps its name `Shape.Twice.default` |
+| T4.3 environment names unique within their closure (HIR011) | done | `ClosureContextTests` failed `HIR011 duplicate type name in one module` before the fix; `Hold` and `Keep` both own a `closure_0_environment` in the names test | `HirTypeModules.ofBound` gives an environment its closure's origin as naming namespace (verification-local); the check is unchanged for every other type |
+| T4.3 KILL: uniqueness | done | `a duplicate function key is reported` (BKI252 over projected functions); no BKI252 in the corpus (E1, E3) or Std | declaration keys are unique (BKI217/204/203); ordinals are unique per kind within a parent; `closure`/`defer` are not declaration step kinds; thunks come only from `ClosureExpression`/`DeferStatement` syntax (desugaring creates none) |
+| T4.3 insertion before a function keeps its keys | done | `an insertion before the declarations changes no generated name`; `closure keys in the interface survive an insertion before their declaration` (`.bki` rows) | |
+| T4.3 closure in a constant initializer | done | `a closure in a constant initializer is still refused with SEM322` (2 cases, nested too); same diagnostic at parent and head (`bukc facts check`) | |
+| T4.3 EarlyCutoffTests offset-shifting edit | done | `an offset-shifting private edit before a closure capsule cuts off`: 1 miss, 2 hits, root hit (3 misses at the parent) | `compiler/incremental-compilation.md` updated |
+| T4.3 Std `.bki` diff by row kind | done | E6 | 0 unexplained rows |
+| G6 `ClosureContextTests` migration | done | E2 | origin table instead of raw IDs |
+| T4.3 key length versus 240 (R59, R62 Q3) | done | E1 key log: longest generated key 125 characters (`buk.structural/type-application/<hash>/member/WithLockUntil/defer/0`), 15 distinct generated keys projected; the parent's longest offset key was 52 (`Buk.Std.Runtime/Std.Runtime/function/closure_at_33415`) | nothing nears 240 (executables are not projected in phase 1); generated keys are capped at 1024 (BKI101 at creation, never `invalidOp`), declaration keys at 240; no documented reason for 240 exists (CORE-ARCH-001 Batch B, no rationale) |
+| R59 application key over 240 | done (pre-existing, confirmed) | `an application key over 240 characters is refused by invalidOp today` | stub for INT |
+| R59 raw-view site name inside a closure | done (pre-existing, confirmed) | parent `bukc build`: infrastructure `HIR083 unsafe evidence does not authenticate this raw view reconstruction site`; `known defect: a raw view reconstructed inside a closure fails verification` pins it | the site names the declaration, verification checks the thunk body's name; ID1 changes the name, not the mismatch; stub for INT |
+| C3/R43a environment names and keys | done | E6, the names test | key `<closure key>/environment`, display `closure_<n>_environment`, fields `/field/capture<i>` |
+| C4 generative domain keys from origins | done | `AsyncExecutionTests.generative call sites remint private domains through projection`, `ProjectionConcurrencyTests.generative contracts reject forged public scope metadata` (E7) | `<allocating declaration key>/generative/<k>`, k = call-site order within the declaration; `ProjectionSourceIndex.generativeDomainPaths` is self-contained (R71); environments and domains are keyed before conformance keys (an applied conformance may name them); the consumer check (BKI229) now requires the prefix `<capsule definition key>/generative/` instead of the module |
+| C5 capsule positions definition-relative | done | E6: 27 capsules, one number each; `ProjectionHostileTests` raw reconstruction expectation is definition-relative | two encode sites |
+| R43b take-failure disposition order (ID1b) | done | E5 | `ProjectionCodec.canonicalTakeFailures`; no Std row changed by it |
+| R43c derived constraint order (ID1b) | done | E6: 8 Kernel conformance rows reordered | |
+| Full-diagnostics comparison against the parent | done | E4 | 0 corpus changes; R58 text list empty |
+| Whole corpus | done | E1, E3, E7 | |
+| `Slice=architecture`, `PerfParity`, projection and `.bki` suites, `ClosureContextTests` | done | E2, E5, E7 | PerfParity deltas are the decided change only (E5) |
+| Borrow-matrix sample | done | E3: 4/4 | |
+| mirWork unchanged (base 5,925,947) | open | | |
 | `check` | open | | |
 
 ## Generation 1 to 2 (rotation)

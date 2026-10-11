@@ -984,99 +984,122 @@ module internal ProjectionSourceIndex =
                                 conformance.Parameters
                             |> Ok
 
-                    boundModule.Conformances
-                    |> List.map (fun conformance ->
-                        conformanceKey conformance
-                        |> Result.map (fun key -> conformance.ConformanceId, key))
+                    // The owner paths of functions, given each conformance key on demand.
+                    let ownerPaths (conformanceOf: ConformanceId -> Result<StableKey, BkiError> option) =
+                        let rec functionOwnerPath (function': BoundFunction) =
+                            match Map.tryFind function'.FunctionId boundModule.Modules.GeneratedFunctions with
+                            | Some origin -> generatedPath origin
+                            | None -> declarationPath function'
+
+                        // A closure or defer thunk is keyed below its declaration (decision ID1).
+                        and generatedPath (origin: GeneratedOrigin) =
+                            match Map.tryFind origin.Declaration generatedDeclarations with
+                            | Some declaration ->
+                                functionOwnerPath declaration
+                                |> Result.map (fun owner -> StableKey.generated owner origin.Steps)
+                            | None ->
+                                Error(
+                                    Malformed
+                                        $"BKI216 function {FunctionId.value origin.Declaration} holds a generated function but is not bound"
+                                )
+
+                        and declarationPath (function': BoundFunction) =
+                            match function'.ConformanceId |> Option.bind conformanceOf with
+                            | Some(Ok conformance) -> Ok $"{StableKey.value conformance}/member/{function'.Name}"
+                            | Some(Error problem) -> Error problem
+                            | None ->
+                                boundModule.Interfaces
+                                |> List.tryPick (fun interface' ->
+                                    interface'.Methods
+                                    |> List.tryPick (fun method' ->
+                                        if method'.DefaultImplementation = Some function'.FunctionId then
+                                            Map.tryFind interface'.InterfaceId interfaceKeys
+                                            |> Option.map (fun owner ->
+                                                let name = function'.Name.Replace('.', '_')
+                                                Ok $"{StableKey.value owner}/default/{name}")
+                                        else
+                                            None))
+                                |> Option.defaultWith (fun () -> functionPath function')
+
+                        functionOwnerPath, generatedPath
+
+                    // Closure environments and generative domains are keyed from their origins
+                    // (decision ID1) before any conformance key is computed: an applied conformance
+                    // may name one of them, while a declaration's own key never does.
+                    let conformances =
+                        boundModule.Conformances
+                        |> List.map (fun conformance -> conformance.ConformanceId, conformance)
+                        |> Map.ofList
+
+                    let declaredOwner, declaredGenerated =
+                        ownerPaths (fun conformanceId ->
+                            Map.tryFind conformanceId conformances |> Option.map conformanceKey)
+
+                    let addOriginType typeId key =
+                        addType typeId key
+                        |> Result.map (SemanticTypeCatalog.registerStableTypeKey identityCatalog typeId)
+
+                    [ for KeyValue(typeId, origin) in boundModule.Modules.ClosureEnvironments do
+                          let environment = declaredGenerated origin |> Result.map StableKey.environment
+                          yield environment |> Result.bind (addOriginType typeId)
+
+                          // A generic environment's parameters are keyed below it.
+                          for template in
+                              boundModule.TypeTemplates
+                              |> List.filter (fun template -> template.Definition.TypeId = typeId) do
+                              for parameter in template.Parameters do
+                                  yield
+                                      environment
+                                      |> Result.bind (fun owner ->
+                                          addOriginType parameter.TypeId $"{owner}/parameter/{parameter.Name}")
+
+                      for path in
+                          generativeDomainPaths
+                              (fun declaration ->
+                                  match Map.tryFind declaration generatedDeclarations with
+                                  | Some function' -> declaredOwner function'
+                                  | None ->
+                                      Error(
+                                          Malformed "BKI216 a generative domain has no bound allocating declaration"
+                                      ))
+                              boundModule do
+                          yield path |> Result.bind (fun (domain, key) -> addOriginType domain key) ]
                     |> collect
-                    |> Result.bind (fun values ->
-                        let conformanceKeys = values |> Map.ofList
-
-                        [ for conformance in boundModule.Conformances do
-                              let owner = conformanceKeys[conformance.ConformanceId]
-
-                              for parameter in conformance.Parameters do
-                                  if not (typeKeys.ContainsKey parameter.TypeId) then
-                                      yield
-                                          addType
-                                              parameter.TypeId
-                                              $"{StableKey.value owner}/parameter/{parameter.Name}" ]
+                    |> Result.bind (fun _ ->
+                        boundModule.Conformances
+                        |> List.map (fun conformance ->
+                            conformanceKey conformance
+                            |> Result.map (fun key -> conformance.ConformanceId, key))
                         |> collect
-                        |> Result.bind (fun _ ->
-                            let rec functionOwnerPath (function': BoundFunction) =
-                                match Map.tryFind function'.FunctionId boundModule.Modules.GeneratedFunctions with
-                                | Some origin -> generatedPath origin
-                                | None -> declarationPath function'
+                        |> Result.bind (fun values ->
+                            let conformanceKeys = values |> Map.ofList
 
-                            // A closure or defer thunk is keyed below its declaration (decision ID1).
-                            and generatedPath (origin: GeneratedOrigin) =
-                                match Map.tryFind origin.Declaration generatedDeclarations with
-                                | Some declaration ->
-                                    functionOwnerPath declaration
-                                    |> Result.map (fun owner -> StableKey.generated owner origin.Steps)
-                                | None ->
-                                    Error(
-                                        Malformed
-                                            $"BKI216 function {FunctionId.value origin.Declaration} holds a generated function but is not bound"
-                                    )
+                            [ for conformance in boundModule.Conformances do
+                                  let owner = conformanceKeys[conformance.ConformanceId]
 
-                            and declarationPath (function': BoundFunction) =
-                                match
-                                    function'.ConformanceId
-                                    |> Option.bind (fun conformanceId -> Map.tryFind conformanceId conformanceKeys)
-                                with
-                                | Some conformance -> Ok $"{StableKey.value conformance}/member/{function'.Name}"
-                                | None ->
-                                    boundModule.Interfaces
-                                    |> List.tryPick (fun interface' ->
-                                        interface'.Methods
-                                        |> List.tryPick (fun method' ->
-                                            if method'.DefaultImplementation = Some function'.FunctionId then
-                                                Map.tryFind interface'.InterfaceId interfaceKeys
-                                                |> Option.map (fun owner ->
-                                                    let name = function'.Name.Replace('.', '_')
-                                                    Ok $"{StableKey.value owner}/default/{name}")
-                                            else
-                                                None))
-                                    |> Option.defaultWith (fun () -> functionPath function')
-
-                            [ for template in boundModule.FunctionTemplates do
-                                  for parameter in template.Parameters do
+                                  for parameter in conformance.Parameters do
                                       if not (typeKeys.ContainsKey parameter.TypeId) then
                                           yield
-                                              functionOwnerPath template.Function
-                                              |> Result.bind (fun owner ->
-                                                  addType parameter.TypeId $"{owner}/parameter/{parameter.Name}")
-
-                              // A closure environment type is keyed by its closure (decision ID1), and a
-                              // generic environment's parameters below it.
-                              for KeyValue(typeId, origin) in boundModule.Modules.ClosureEnvironments do
-                                  let environment = generatedPath origin |> Result.map StableKey.environment
-                                  yield environment |> Result.bind (addType typeId)
-
-                                  for template in
-                                      boundModule.TypeTemplates
-                                      |> List.filter (fun template -> template.Definition.TypeId = typeId) do
-                                      for parameter in template.Parameters do
-                                          yield
-                                              environment
-                                              |> Result.bind (fun owner ->
-                                                  addType parameter.TypeId $"{owner}/parameter/{parameter.Name}")
-
-                              for path in
-                                  generativeDomainPaths
-                                      (fun declaration ->
-                                          match Map.tryFind declaration generatedDeclarations with
-                                          | Some function' -> functionOwnerPath function'
-                                          | None ->
-                                              Error(
-                                                  Malformed
-                                                      "BKI216 a generative domain has no bound allocating declaration"
-                                              ))
-                                      boundModule do
-                                  yield path |> Result.bind (fun (domain, key) -> addType domain key) ]
+                                              addType
+                                                  parameter.TypeId
+                                                  $"{StableKey.value owner}/parameter/{parameter.Name}" ]
                             |> collect
-                            |> Result.map (fun _ -> interfaceKeys, conformanceKeys, functionOwnerPath))))
+                            |> Result.bind (fun _ ->
+                                let functionOwnerPath, _ =
+                                    ownerPaths (fun conformanceId ->
+                                        Map.tryFind conformanceId conformanceKeys |> Option.map Ok)
+
+                                [ for template in boundModule.FunctionTemplates do
+                                      for parameter in template.Parameters do
+                                          if not (typeKeys.ContainsKey parameter.TypeId) then
+                                              yield
+                                                  functionOwnerPath template.Function
+                                                  |> Result.bind (fun owner ->
+                                                      addType
+                                                          parameter.TypeId
+                                                          $"{owner}/parameter/{parameter.Name}") ]
+                                |> collect
+                                |> Result.map (fun _ -> interfaceKeys, conformanceKeys, functionOwnerPath)))))
 
             stableOwners
             |> Result.bind (fun (interfaceKeys, conformanceKeys, functionOwnerPath) ->

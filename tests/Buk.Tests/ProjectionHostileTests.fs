@@ -2244,8 +2244,11 @@ type ProjectionHostileTests() =
         let reconstruction = bodyNodes |> List.find (_.Kind >> (=) "binary.span-from-raw")
         let reconstructionText = "Span.FromRaw(pointer, values.Count())"
 
+        // Capsule positions are relative to the definition's origin (decision ID1b).
+        let definition = source.IndexOf("export func Rebuild", StringComparison.Ordinal)
+
         Assert.Equal<int64 list>(
-            [ int64 (source.IndexOf(reconstructionText, StringComparison.Ordinal))
+            [ int64 (source.IndexOf(reconstructionText, StringComparison.Ordinal) - definition)
               int64 reconstructionText.Length ],
             reconstruction.Numbers
         )

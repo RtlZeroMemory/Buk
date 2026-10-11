@@ -322,6 +322,25 @@ type GeneratedNameTests() =
             |> Result.isOk
         )
 
+    // A constant initializer never retains a generated callable body (SEM322, unchanged from the
+    // parent): the walk numbers its closures, nested ones too, and binding still refuses them.
+    [<Theory>]
+    [<InlineData("|| 1")>]
+    [<InlineData("|| { let inner: func(): i32 = || 2; return inner(); }")>]
+    member _.``a closure in a constant initializer is still refused with SEM322``(initializer: string) =
+        let source =
+            "module Main;\nconst Pick: func(): i32 = "
+            + initializer
+            + ";\nexport func Main(): i32 { return Pick(); }\n"
+
+        match Helpers.bind source with
+        | Ok _ -> failwith "a constant initializer retained a closure"
+        | Error diagnostics ->
+            Assert.Equal<(string * string) list>(
+                [ "SEM322", "constant initializer cannot retain generated callable bodies" ],
+                diagnostics |> List.map (fun diagnostic -> diagnostic.Id, diagnostic.Message)
+            )
+
     // Pre-existing defect (ruling R59, confirmed at 68061041 with `bukc build`: infrastructure
     // HIR083): a raw-view reconstruction site records its enclosing declaration's name, while HIR
     // verification checks the closure body under its thunk's name, so a valid program fails to build.
