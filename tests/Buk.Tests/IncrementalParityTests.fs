@@ -3,13 +3,16 @@
 // pins, bsum, the T4.7 scripts and the comparator self-tests) and `IncrementalParityScaleTests`
 // (the 50k program, Category=IncrementalParityScale) are its xUnit classes.
 // What it does:
-// Runs the IncrementalParity comparator over bsum, twenty corpus packages, an inline
-// three-module fixture and the 50k scaling program: each script inserts a comment and a new
-// private function before the first declaration of the package's first file, edits one body,
-// and reverts; bsum also edits a private Std.Kernel body; the fixture runs the T4.7 edits (an
+// Runs the IncrementalParity comparator over bsum, twenty corpus packages, an application with
+// an edited path library (closures, a defer, an exported generic), an inline three-module
+// fixture and the 50k scaling program: each script inserts a comment and a new private function
+// before the first declaration of the first file, edits one body (not the 50k program), and
+// reverts; bsum also edits a private Std.Kernel body; the fixture runs the T4.7 edits (an
 // exported signature, a declaration that shadows an import, a constant value, a generic body
-// consumed by an instance in another module). Self-tests prove the oracle detects a stale
-// retained result: a different exit, object, run or work total, and different diagnostics.
+// consumed by an instance in another module). The self-tests check that `differences` sees each
+// field (exit, outputs, run, work, diagnostic position), that `run` fails, naming the step and
+// fields, when the retained observation of a step is stale, and that a failed build still
+// reports its request's work (ruling R29).
 // Why and how:
 // Before the query families exist every script must pass (no reuse yet can be wrong); later
 // tasks keep it passing and add their own scripts and counter assertions through
@@ -309,6 +312,60 @@ module internal IncrementalParityPins =
               Regrant = false }
             revertStep ] ]
 
+    /// An application over a two-file path library whose `.bki` carries closure and defer keys
+    /// and an exported generic capsule; the script edits the library (review r1 F5).
+    let library () =
+        let root = Helpers.testArtifactRoot "incremental-parity-library"
+
+        let write (relative: string) (text: string) =
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        write "lib/buk.toml" "[package]\nname = \"parity-lib\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        write
+            "lib/src/a.buk"
+            ("module Par.A;\n\n"
+             + "type Step = func(): i32;\n\n"
+             + "export func Apply(value: i32): i32\n{\n"
+             + "    let base = value;\n"
+             + "    defer { let seen = base; }\n"
+             + "    let step: Step = [copy value] || value + 1;\n"
+             + "    return value + step();\n}\n")
+
+        write
+            "lib/src/b.buk"
+            ("module Par.B;\n\n"
+             + "export func Twice[T](x: T, f: scoped func(T): i32): i32 requires T: Copy\n{\n"
+             + "    let g: scoped func(): i32 = || f(x);\n"
+             + "    return g() + g();\n}\n")
+
+        write
+            "app/buk.toml"
+            "[package]\nname = \"parity-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\npar = { path = \"../lib\" }\n"
+
+        write
+            "app/src/main.buk"
+            ("module Main;\n\nimport Par.A.{Apply};\nimport Par.B.{Twice};\n\n"
+             + "func Id(x: i32): i32 { return x; }\n\n"
+             + "export func Main(): i32 { return Apply(10) + Twice(10, Id) + 1; }\n")
+
+        let manifest = Path.Combine(root, "app", "buk.toml")
+
+        { Name = "path-library"
+          Root = root
+          Manifest = manifest
+          Grant = None
+          Run = Some { Arguments = [] } },
+        [ { Name = "library-insert-before-first-declaration"
+            Edits = [ InsertBeforeFirstDeclaration("../lib/src/a.buk", inserted) ]
+            Regrant = false }
+          { Name = "library-generic-body-edit"
+            Edits = [ Replace("../lib/src/b.buk", "return g() + g();", "return g() + g() + 0;") ]
+            Regrant = false }
+          revertStep ]
+
     let t47Cases () : obj array seq =
         t47Scripts |> Seq.map (fun (name, _) -> [| box name |])
 
@@ -328,7 +385,17 @@ type IncrementalParityTests() =
 
         match parsed.Mode with
         | Corpus.Run -> Assert.Equal(Some parsed.ExitCode, initial.Run |> Option.map (fun (exit, _, _) -> exit))
-        | Corpus.Fail -> Assert.NotEqual(0, initial.Exit)
+        | Corpus.Fail ->
+            // It fails for the header's reasons: exactly the expected IDs (a multiset).
+            use document = JsonDocument.Parse initial.Diagnostics
+
+            let reported =
+                document.RootElement.GetProperty("diagnostics").EnumerateArray()
+                |> Seq.map (fun diagnostic -> diagnostic.GetProperty("id").GetString())
+                |> Seq.sort
+                |> Seq.toList
+
+            Assert.Equal<string list>(parsed.Errors |> List.map _.Code |> List.sort, reported)
         | Corpus.Check -> Assert.Equal(0, initial.Exit)
 
     [<Fact; Trait("Category", "Dogfood")>]
@@ -347,6 +414,48 @@ type IncrementalParityTests() =
         let reports = IncrementalParity.run pin steps
         Assert.Equal(Some 42, reports.Head.Retained.Run |> Option.map (fun (exit, _, _) -> exit))
 
+    [<Fact>]
+    member _.``an edited path library's incremental builds equal clean builds``() =
+        let pin, steps = IncrementalParityPins.library ()
+        let reports = IncrementalParity.run pin steps
+        Assert.Equal(Some 42, reports.Head.Retained.Run |> Option.map (fun (exit, _, _) -> exit))
+        // The library's interface is published and compared at every step.
+        Assert.Contains(
+            reports.Head.Retained.Files,
+            fun (name, _) -> name.EndsWith("parity-lib.bki#payload", StringComparison.Ordinal)
+        )
+
+    // `run` itself must fail when a step's retained observation is stale: here the retained
+    // build of the second step returns the first step's observation.
+    [<Fact>]
+    member _.``run fails naming the step when a retained observation is stale``() =
+        let pin = IncrementalParityPins.fixture ()
+
+        let observed =
+            Collections.Generic.List<IncrementalParity.Observation * Buk.Semantics.QueryExecutor option>()
+
+        let stale pin context output =
+            let fresh = IncrementalParity.observe pin context output
+            observed.Add fresh
+            // Calls: 0 initial, 1 first step, 2 second step (served the first step's result).
+            if observed.Count = 3 then observed[1] else fresh
+
+        let steps: IncrementalParity.Step list =
+            [ { Name = "limit-19"
+                Edits = [ IncrementalParity.Replace("src/base.buk", "Limit: i32 = 20;", "Limit: i32 = 19;") ]
+                Regrant = false }
+              { Name = "limit-18"
+                Edits = [ IncrementalParity.Replace("src/base.buk", "Limit: i32 = 19;", "Limit: i32 = 18;") ]
+                Regrant = false } ]
+
+        let problem =
+            Assert.ThrowsAny<exn>(fun () -> IncrementalParity.runWith stale pin steps |> ignore)
+
+        Assert.Contains("step limit-18", problem.Message)
+        Assert.Contains("files:", problem.Message)
+        Assert.Contains("run:", problem.Message)
+        Assert.DoesNotContain("step limit-19", problem.Message)
+
     // The oracle must see a stale retained result: an observation of one tree compared with a
     // clean build of an edited tree differs in exactly the fields the edit changes.
     [<Fact>]
@@ -357,9 +466,10 @@ type IncrementalParityTests() =
             { IncrementalParity.Memo = LibraryCompilationMemo.create LibraryCompilationMemo.defaultCapacity
               IncrementalParity.Store = Path.Combine(pin.Root, "parity", name, "store") }
 
-        let observe name =
+        let observeWithQueries name =
             IncrementalParity.observe pin (fresh name) (Path.Combine(pin.Root, "parity", name, "out"))
-            |> fst
+
+        let observe name = observeWithQueries name |> fst
 
         let edit before after =
             let path = Path.Combine(pin.Root, "src", "base.buk")
@@ -390,7 +500,10 @@ type IncrementalParityTests() =
 
         // A compile failure against a success: exit and diagnostics.
         edit "return value * 2 + Extra(0);" "return value * true;"
-        let failed = observe "failed"
+        let failed, failedQueries = observeWithQueries "failed"
+        // A failed build still reports its request's executor and work (ruling R29).
+        Assert.True(failedQueries.IsSome, "a failed build lost its request's QueryExecutor")
+        Assert.Contains(failed.Work, fun (limit, amount) -> limit = "inference-work" && amount > 0L)
         Assert.Contains("exit:", IncrementalParity.differences grown failed |> String.concat "\n")
         // The same error one line lower: only its position differs.
         edit "{ return value * true; }" "{\n    return value * true;\n}"
@@ -401,11 +514,10 @@ type IncrementalParityTests() =
 [<Trait("Slice", "driver"); Trait("Category", "IncrementalParityScale")>]
 type IncrementalParityScaleTests() =
 
-    // The 50k program of the `scale` workload (seed 1, one edit variant), generated by
-    // tools/generate-scale.ps1 itself: the generator's own one-module edit, then revert (the
-    // insert step runs on the smaller pins: with it the pin took 5 min 14 s of one test thread at
-    // base, over the about-3-minute budget). Every built program also meets scale.json's exit and
-    // stdout.
+    // The 50k program of the `scale` workload (seed 1), generated by tools/generate-scale.ps1
+    // itself: insert a comment and a private function before the first declaration of its first
+    // module (shifting every later offset and dense ID of the program), then revert (ruling of
+    // review r1 F2). Every built program also meets scale.json's exit and stdout.
     [<Fact>]
     member _.``the 50k program's incremental builds equal clean builds``() =
         let root = Helpers.testArtifactRoot "incremental-parity-50k"
@@ -434,8 +546,6 @@ type IncrementalParityScaleTests() =
             JsonDocument.Parse(File.ReadAllText(Path.Combine(program, "scale.json")))
 
         let scale = description.RootElement
-        let editPath = scale.GetProperty("editPath").GetString()
-        let edit = scale.GetProperty("edits")[0]
         let manifest = Path.Combine(program, "buk.toml")
 
         let packages = Corpus.grantedPackages [ "Std.Kernel"; "Std.Platform" ]
@@ -447,17 +557,8 @@ type IncrementalParityScaleTests() =
               Grant = Some(fun () -> Service.grantResolvedAuthority manifest packages |> Helpers.get |> ignore)
               Run = Some { Arguments = [] } }
 
-        let generatorEdit: IncrementalParity.Step =
-            { Name = "generator-edit-1"
-              Edits =
-                [ IncrementalParity.Write(
-                      editPath,
-                      File.ReadAllText(Path.Combine(program, edit.GetProperty("replacement").GetString()))
-                  ) ]
-              Regrant = false }
-
         let reports =
-            IncrementalParity.run pin [ generatorEdit; IncrementalParityPins.revertStep ]
+            IncrementalParity.run pin [ IncrementalParityPins.insertStep manifest; IncrementalParityPins.revertStep ]
 
         let expect (report: IncrementalParity.StepReport) (element: JsonElement) =
             let exit = element.GetProperty("expectedExit").GetInt32()
@@ -469,6 +570,5 @@ type IncrementalParityScaleTests() =
                 Assert.Equal(stdout, text)
             | None -> failwithf "%s did not run" report.Step
 
-        expect reports[0] scale
-        expect reports[1] edit
-        expect reports[2] scale
+        for report in reports do
+            expect report scale

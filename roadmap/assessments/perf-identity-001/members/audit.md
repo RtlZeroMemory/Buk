@@ -80,11 +80,13 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`,
   to it (revert) compares against it instead of building a third time (clean results
   are cached per pin by the tree's content hash).
 - **R10 hook.** Each step returns `StepReport = { Step; Retained: Observation; Clean:
-  Observation; Counters: Map<string, int64> }` where `Counters` holds the retained
-  request's `QueryExecutor.Counters()` and phase call counts (`PhaseRecords`).
-  `IncrementalParity.counter name report` reads one (0 when absent); owners add
-  counters (`files-parsed`, `bodies-bound`, MIRQ's) and assert reuse in their own
-  tests with their own scripts.
+  Observation; Queries: QueryExecutor option }` (the retained request's executor; None only
+  when the build failed before its work existed). `IncrementalParity.counter name report`
+  reads a request counter (`QueryExecutor.Counters()`, 0 when absent) and
+  `IncrementalParity.calls name report` a phase's call count (`PhaseRecords`); owners add
+  counters (`files-parsed`, `bodies-bound`, MIRQ's) and assert reuse in their own tests with
+  their own scripts. `IncrementalParity.runWith` takes the retained observer, so a self-test
+  can serve a stale observation.
 - **Pins (`IncrementalParityTests`, a Theory row per pin, counted).**
   - bsum (`TrackedPackages.copy`: private `lib/` and package): insert into the first
     module file; a private body edit in `output.buk`; a private Std.Kernel body edit
@@ -124,8 +126,12 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`,
   - 50k (`Category=IncrementalParityScale`): `tools/generate-scale.ps1 -Lines 50000
     -Language buk -Seed 1 -Edits 1 -StdRoot <repo>/lib` in a child pwsh (the `scale`
     generator itself, never a copy); steps: insert before the first declaration of the
-    first module; the generator's edit variant 1 (`Write` of `edit/1/<editPath>`);
-    revert. Runs against `scale.json`'s expected exit and stdout as well.
+    first module; revert (review r1 F2: the identity-shifting edit, four builds). Every step
+    meets `scale.json`'s expected exit and stdout.
+  - A path library (review r1 F5): an application over a two-file library with a closure, a
+    defer and an exported generic using a closure; insert before the first declaration of
+    the library's first file, a generic body edit in its second file, revert; the library's
+    `.bki` payload is compared at every step.
 - **At base.** Every pin must pass; a failure is an existing reuse defect, reported
   with data (`BLOCKED`/`QUESTION`), never hidden or weakened.
 
@@ -181,10 +187,13 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`,
 | B8 | Edit scripts (1) insert, (2) private body edit, (3) revert | done | every corpus pin and bsum | insertion offset from the parser's tokens (after the module header and imports) |
 | B9 | Pin bsum (incl. Std.Kernel private edit) | done | bsum Fact passed (34.3 s) | regrant after the Std edit and the revert |
 | B10 | Pins: 20 corpus cases, reasons listed | done | 20 Theory rows passed (TRX `f4e8d46e…`) | reasons beside each case in `IncrementalParityPins.corpus` |
-| B11 | Pin 50k (`Category=IncrementalParityScale`), duration measured | done | passed, 3 min 2 s one test thread (`DOTNET_PROCESSOR_COUNT=2`, shared machine; TRX `3f8d528b…`); with the insert step 5 min 14 s (TRX `60de59b3…`), so the insert step was trimmed | steps: generator edit 1, revert; expected exit and stdout from `scale.json` at each |
+| B11 | Pin 50k (`Category=IncrementalParityScale`), duration measured | done | review r1 F2 ruling: script [insert before the first declaration of the first module; revert], 4 builds; passed 1/1 in 1 min 47 s one test thread (heavy slot, `DOTNET_PROCESSOR_COUNT=2`; TRX `47ea4015…`) | history: [insert; generator edit; revert] 5 min 14 s (TRX `60de59b3…`); [generator edit; revert] 3 min 2 s (TRX `3f8d528b…`), both superseded; every step meets `scale.json` exit and stdout |
 | B12 | T4.7 named scripts | done | 4 Theory rows passed: signature-edit, declaration-shadows-import, constant-value-change, generic-body-change | inline three-module fixture, no Std |
 | B13 | Every script passes at base | done | 26/26 and 1/1 at `68061041` + comparator | no reuse defect found at base |
-| B14 | Comparator self-test (oracle strength) | done | "the comparator detects a stale retained result": files, run, work, exit, diagnostic position each detected | |
+| B14 | Comparator self-tests (oracle strength) | done | "the comparator detects a stale retained result" (`differences`: files, run, work, exit, diagnostic position; R29: a failed observation has `Some` queries and `inference-work` > 0) and "run fails naming the step when a retained observation is stale" (`runWith` with a stale retained observer: throws naming `step limit-18`, `files:` and `run:`) | review r1 F1 |
+| B15 | Fail pins fail for the header's reasons | done | the four fail pins assert the header's `expect-error` IDs (multiset) in the initial diagnostics document | review r1 F3 |
+| B16 | Edited path-library pin (closure, defer, exported generic) | done | "an edited path library's incremental builds equal clean builds": insert into the library's first file, generic body edit, revert; `parity-lib.bki` payload compared each step | review r1 F5 |
+| B17 | Review r1 fixes evidence | done | `Category=IncrementalParity` 28/28 (TRX `8a811010…`, 3 min); `Category=IncrementalParityScale` 1/1 (TRX `47ea4015…`) | F4: design note, file headers and the leak table routing (R60, R62, R66, R68, R71) corrected |
 | T1 | New test files: traits, affinity rule, fsproj order | done | `Slice=driver`, `Category=IncrementalParity`/`IncrementalParityScale`; rule `^tests/Buk\.Tests/IncrementalParity(Tests)?\.fs$` | R31: INT adds the src rules |
 | T2 | `Slice=architecture`, `PerfParity`, R29 caller classes, `check` | done | `Slice=architecture|Category=PerfParity|ImportFactsTests|LibraryArtifactCacheTests|LibraryCompilationMemoTests|LinkReceiptTests|EarlyCutoffTests`: 737/739 (TRX `e952e926…`); the 2 failures were R29 test fallout (a receipt test compared two Results carrying executors), fixed in `25b0bc1d`, class rerun 48/49 (TRX `a9d1943d…`) with the 49th an OutOfMemoryException (machine, R70), passed alone 1/1; `check` passed at `25b0bc1d` (architecture 33/33) | |
 | K1 | KILL: none (spec) | n/a | | |

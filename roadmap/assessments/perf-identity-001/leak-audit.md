@@ -4,8 +4,8 @@ Member AUDIT, base `68061041`. A *leak* is a dense, allocation-ordered or packag
 value that reaches an output which must be stable under an unrelated edit (plan §4.3,
 §4.5): a symbol, a product/query/store key or fingerprint, `.bki` bytes, diagnostic text,
 diagnostic selection or output order. Line numbers are those of `68061041`. Owners follow
-the sprint partition (journal "Shape", R3); *route?* marks a row whose owner the coordinator
-assigns. Status `open` means the owning task has not landed; rows the audit judged
+the sprint partition (journal "Shape", R3) and the coordinator's routing (R60, R62, R66, R68,
+R71). Status `open` means the owning task has not landed; rows the audit judged
 non-leaks are in "Ruled out".
 
 ## Where the unstable values come from
@@ -64,6 +64,8 @@ non-leaks are in "Ruled out".
 | B7 | `Mir/MirFlowVerification.fs:148-153, 251-264` `compatibleFlow` | dense IDs in `FlowEnvironment` (`Map<FunctionId,…>`, `Constants: Map<TypeId,TypeId>`) | flow-certificate reuse key | MIRQ T4.11(b) (same mechanism as B6) | open (new row) |
 | B8 | `Compiler/LibraryCompilationMemo.fs:195-203` + `ProjectionBundle.fs:617-625` `key` | transitive: hashes every `.bki` section (C1-C5) | persistent library memo key | removed by C1-C5's owners | open (transitive) |
 | B9 | `LibraryCompilationMemo.fs:537` `obtainExecutable` | transitive: object bytes (A1) | executable query fingerprint | removed by A-rows' owner (SYMBOLS) | open (transitive) |
+| B10 | `Compiler/NativeBuild.fs` `linkReceiptKey` | transitive: hashes object bytes (A-rows) | completed-link receipt key | removed by A-rows' owner (SYMBOLS) | open (transitive; review r1 note) |
+| B11 | `QueryCapacity.Key` text | can embed the `ParseFile:{path}:{Base}` key (B1) | user CLI capacity output | R66 (DK1) | open |
 
 ## C. `.bki` bytes
 
@@ -72,7 +74,7 @@ non-leaks are in "Ruled out".
 | C1 | `Binding/ClosureBinding.fs:1015, 1064` `thunk` → `ProjectionSourceIndex.fs:785-787, 1004-1021` `functionPath`/`addFunctionKey` | `closure_at_{closureRange.Start}` | `.bki` declaration key (`ProjectionDeclarations.fs:929`), code symbol (A20) | SYNTAX T4.3 | open |
 | C2 | `ClosureBinding.fs:1398, 1437` `deferThunk` | `defer_at_{range.Start}` | `.bki` key and code symbol; resolved on import (`ProjectionRehydration.fs:1137`) | SYNTAX T4.3 | open |
 | C3 | `ClosureBinding.fs:100` `environmentDefinition` → `DeclarationCompletion.fs:6092-6108` → `Binding.fs:2033` → `ProjectionSourceIndex.fs:598-624` | `Closure{TypeId}` | `.bki` type key `…/type/Closure<TypeId>` and its `…/field/capture{i}` keys; type display (D6) | SYNTAX T4.3 (name the environment from its closure key) | open (new row, verified) |
-| C4 | `ProjectionSourceIndex.fs:692-698` `prepare` | `List.indexed` over distinct generative domains in `FunctionApplications` order | `.bki` type key `…/generative/{index}` | *route?* recommend SYNTAX T4.3 (generated declarations named from origins, ID1) | open (new row, verified; order depends on application allocation) |
+| C4 | `ProjectionSourceIndex.fs:692-698` `prepare` | `List.indexed` over distinct generative domains in `FunctionApplications` order | `.bki` type key `…/generative/{index}` | SYNTAX (R60; lands in `FunctionKeys.generativeDomainPaths`, R71) | open (new row, verified; order depends on application allocation) |
 | C5 | `Projection/ProjectionGenericBody.fs:248-254, 263-268` `unsafeEvidence`, `unsafeCallEvidence` | `range.Start`/`site.Origin.Start` (package space) | generic capsule numbers in `.bki` (read back `ProjectionRehydration.fs:104-108, 142`) | SYNTAX T4.2 (file-relative ranges) | open (new row, verified) |
 
 ## D. Diagnostic text
@@ -93,7 +95,7 @@ pinned by tests in G2):
 
 | # | Site | IDs | Owner | Status |
 | --- | --- | --- | --- | --- |
-| D7 | `Mir/MirContracts.fs:3769` MIR056 | `function#`, offset | *route?* recommend MIRID (renumbering) | open |
+| D7 | `Mir/MirContracts.fs:3769` MIR056 | `function#`, offset | R60/R62 (invariant text only; not a stable output) | open |
 | D8 | `Mir/MirFlowVerification.fs:2650-2662` | `FunctionId`, `BlockId`, `LocalId`, `TypeId` | MIRID | open |
 | D9 | `Mir/BorrowSolve.fs:92` MIR052 | `LocalId` | MIRID | open |
 | D10 | `Mir/MirAsync.fs:1273, 1279, 1956` MIR087 | `BlockId`, `FunctionId` | MIRID | open |
@@ -103,7 +105,7 @@ pinned by tests in G2):
 | D14 | `Hir/HirVerification.fs:536, 557, 585, 659` HIR022 | `FunctionId`, offset | FRONT | open |
 | D15 | `Hir/HirCallContracts.fs:1700, 1723, 1870-1885, 1967-2025`; `HirCallSummaries.fs:911` | `ConformanceId`, `FunctionId`, `InterfaceId`, `TypeId` (`App(#…)`) | FRONT | open |
 | D16 | `Hir/HirTypes.fs:3326, 3335` | `FunctionId`, offset, `TypeId`, `ConformanceId` | FRONT | suspected |
-| D17 | `Projection/Projection.fs:57-58, 88`; `ProjectionSourceIndex.fs:313`; `Imports/ImportedDeclarations.fs:821` BKI211/BKI239 | `FunctionId`, `ConformanceId`, `TypeId` | *route?* recommend SYNTAX | open |
+| D17 | `Projection/Projection.fs:57-58, 88`; `ProjectionSourceIndex.fs:313`; `Imports/ImportedDeclarations.fs:821` BKI211/BKI239 | `FunctionId`, `ConformanceId`, `TypeId` | R60/R62 (invariant text only; not a stable output) | open |
 | D18 | `Codegen/RuntimePlan.fs:536, 541, 553, 1213`; `RuntimeProgramVerify.fs:114, 164, 304, 318, 328`; `LlvmTypes.fs:314`; `LlvmAsyncTypes.fs:28` ABI018 | `FunctionId`, `TypeId`, `CaseId` | SYMBOLS | open |
 
 Recommendation for D7-D18: invariant text is not a stable product (it only reports a compiler
@@ -124,9 +126,9 @@ which member updates the tests that pin it (G2).
 
 | # | Site | Leak | Output | Owner | Status |
 | --- | --- | --- | --- | --- | --- |
-| F1 | `Semantics/Concurrency.fs:264-270` `renderPlace` (518, 561, 579, 750-751, 803-804) → `SemanticOperations.fs:485-494` | `local#{LocalId}` | `facts concurrency` before/after (SEM305 stays clean, `Binding.fs:2236-2247`) | *route?* recommend DIAG | open |
-| F2 | `Mir/BorrowDiagnostics.fs:71, 77` vs `SemanticOperations.fs:429-447` | `function {FunctionId}` via union `ToString` ("FunctionId N") vs replacement keys `function {FunctionId.value}` | `facts borrow`; the replacement likely never matches, and "function 1" also matches inside "function 12" | *route?* recommend DIAG | suspected (possible existing defect) |
-| F3 | `SemanticOperations.fs:490` | `function#{FunctionId}` fallback | facts subject | *route?* recommend DIAG | open |
+| F1 | `Semantics/Concurrency.fs:264-270` `renderPlace` (518, 561, 579, 750-751, 803-804) → `SemanticOperations.fs:485-494` | `local#{LocalId}` | `facts concurrency` before/after (SEM305 stays clean, `Binding.fs:2236-2247`) | DIAG follow-up | open |
+| F2 | `Mir/BorrowDiagnostics.fs:71, 77` vs `SemanticOperations.fs:429-447` | `function {FunctionId}` via union `ToString` ("FunctionId N") vs replacement keys `function {FunctionId.value}` | `facts borrow`; the replacement likely never matches, and "function 1" also matches inside "function 12" | DIAG fix (R68) | suspected (possible existing defect) |
+| F3 | `SemanticOperations.fs:490` | `function#{FunctionId}` fallback | facts subject | DIAG follow-up | open |
 | F4 | `Compiler/SemanticExplanations.fs:88, 91, 103, 370, 589` | `FunctionId`, `TypeId` | explain JSON; hashed into a query fingerprint (`CompilerSession.fs:721`) | MIRQ (R17, explain as a query) | open |
 | F5 | `SemanticExplanations.fs:376, 426, 472, 750, 791, 804-814`; `CompilerSession.fs:619, 682` | package offsets | explain identities and text | MIRQ (R17) | open |
 | F6 | `SemanticOperations.fs:809, 817-825` `unsafeMap` | package offset (sort key and printed value) | unsafe-map text/JSON | SYNTAX T4.2 (file-relative ranges) | open |

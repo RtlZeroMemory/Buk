@@ -10,8 +10,9 @@
 // and a new empty store). It compares, exactly: the outcome and exit code, the diagnostics
 // document and human lines, the request's warnings, every output file (objects and executables
 // by bytes, `.bki` files by their signature-free projection payload), the run of the executable
-// where the pin runs, and the request's work totals (mir-work, inference-work and every other
-// charged limit, ruling R11). Each step also returns the retained request's QueryExecutor and
+// where the pin runs, and the request's work totals (ruling R11: every limit the request charged;
+// an ordinary build charges inference-work only, mir-work and verify-work being charged by
+// aggregate sessions, ruling R65). Each step also returns the retained request's QueryExecutor and
 // counters (ruling R10), so a later task asserts its own reuse.
 // Why and how:
 // Every reuse of the sprint is wrong if an identity shifts under an unrelated edit, and a clean
@@ -389,7 +390,9 @@ module internal IncrementalParity =
     /// Runs `steps` over the pin through one retained context. The first build (step "initial")
     /// runs before any edit in the still-fresh context; every later step is compared with a
     /// fresh-context build of the same tree, and a difference fails with every differing field.
-    let run (pin: Pin) (steps: Step list) =
+    /// `retainedObserve` builds through the retained context: `observe` itself, or in the
+    /// comparator's self-tests a stand-in that returns a stale observation.
+    let runWith retainedObserve (pin: Pin) (steps: Step list) =
         let parity = Path.Combine(pin.Root, "parity")
         let retained = context (Path.Combine(parity, "retained", "store"))
         let retainedOutput = Path.Combine(parity, "retained", "out")
@@ -397,7 +400,7 @@ module internal IncrementalParity =
         let clean = Dictionary<string, Observation>(StringComparer.Ordinal)
         pin.Grant |> Option.iter (fun grant -> grant ())
 
-        let initial, initialQueries = observe pin retained retainedOutput
+        let initial, initialQueries = retainedObserve pin retained retainedOutput
         clean[tree.Identity()] <- initial
 
         let first =
@@ -415,7 +418,7 @@ module internal IncrementalParity =
                 if step.Regrant then
                     pin.Grant |> Option.iter (fun grant -> grant ())
 
-                let observed, queries = observe pin retained retainedOutput
+                let observed, queries = retainedObserve pin retained retainedOutput
                 let identity = tree.Identity()
 
                 let expected =
@@ -443,3 +446,6 @@ module internal IncrementalParity =
                   Queries = queries })
 
         first :: later
+
+    /// `runWith observe`: the comparator over the real retained context.
+    let run pin steps = runWith observe pin steps
