@@ -40,6 +40,7 @@ other order is the coordinator's.
 | 1 | REPEAT (T3.8 `skipped-ruling(R34)`, T3.13) | `95d8978c` (tree `15c9e113`) | `4275c8dc` | none (first merge) | 292/292 and 349/349, see [REPEAT merge](#1-repeat) |
 | 2 | HIR (T3.9, T3.10 `measured-short`) | `69a8b328` (tree `0f6dc7e2`) | `34acc8de` | none textual (`test-affinity.json`, `compiler-architecture.json`, `Buk.Tests.fsproj` auto-merged) | 2,062/2,062 and 292/292, see [HIR merge](#2-hir) |
 | 3 | DENSE (T3.7 re-scoped by R46, T3.12 `measured-short`, R43) | `fc335b86` (tree `c91684bb`) | `1516792d` | none textual (`test-affinity.json`, `compiler-architecture.json`, `Buk.Tests.fsproj` auto-merged) | 919/919 and corpus 4,746/4,746, see [DENSE merge](#3-dense) |
+| 4 | MEAS (T3.16, T3.15) | `a27321ea` (tree `df3d3774`) | `f01f8d3c` | none textual (`tools/compile-scale.ps1`, `compiler/incremental-compilation.md` auto-merged) | 320/320, `harness-test` and `harness-test -WithCompiler` passed, see [MEAS merge](#4-meas) |
 
 ## 1. REPEAT
 
@@ -102,6 +103,34 @@ other order is the coordinator's.
   diagnostic text; a later decided change that moves it is re-captured only
   under a recorded delta (its header's rule).
 
+## 4. MEAS
+
+- Merge `f01f8d3c` = `17f4045a` + `a27321ea`; no textual conflict.
+  `tools/compile-scale.ps1` auto-merged DENSE's pathology region (the
+  `chained-generic` shape, `Get-PathologyGrowthFits`, its fixture checks) with
+  MEAS's `-ViaHost` route, edit recipes, oracles and self-test; the merged
+  script parses with no error and both harness self-tests below pass over it.
+  `compiler/incremental-compilation.md` auto-merged REPEAT's selection-index
+  paragraph with MEAS's text. `TestHelpers.fs`: only MEAS's one-line
+  `Helpers.run` change (R49) so far; the POLICY merge reconciles it.
+- MEAS touched no HIR, REPEAT or DENSE source file (DENSE's
+  `compile-scale.ps1` region is covered by the harness self-tests), so their
+  selections were not rerun.
+- Build passed (0 errors); `grants` passed (compiler changed).
+- MEAS's READY selection plus `Slice=architecture` on the combined tree:
+  `Slice=client|FullyQualifiedName~RequestInputTests|FullyQualifiedName~CompilerClientTests|FullyQualifiedName~LibraryArtifactCacheTests|Category=CompileHost|Category=LinkReceipt|Category=StoreIndex|Category=LibraryCache|Category=PreparedStd|Slice=architecture`
+  320/320 passed (TRX `.buk/test-results/75353b7850c54def9f291c04daa69f68`).
+- `harness-test`: exit 0 (harness-state, architecture, architecture-self-test
+  46 rejection cases, harness-self-test).
+- `harness-test -WithCompiler`: exit 0, including `PASS scale workloads:
+  generated 1k program builds and exits 42, one-shot and through the compile
+  host (a new edit per round, compiled)` (the real 1k `-ViaHost` smoke run).
+- Linux paths (R14), members merged so far: MEAS's Linux lane ran on its own
+  branch. REPEAT, HIR and DENSE changed no Linux path (`LinkPlan`,
+  `CompilationHost` process code, client, store, backend platform code;
+  DENSE's `MirStoreRecovery.fs` is borrow store recovery, not the artifact
+  store). To be completed after the remaining merges.
+
 ## Integration-only work (once, after the last merge)
 
 | Item | Ruling | State |
@@ -117,7 +146,7 @@ other order is the coordinator's.
 | FP1 re-capture of sealed-MIR StructuralFingerprint goldens with `#decided-delta` | R9 | open |
 | mirWork (numeric policy, Production) against 6,983,797 | T3.5 | open |
 | T3.14 attribution (Kernel private edit → bsum) | R13 | open |
-| Linux path report | R14 | open |
+| Linux path report | R14 | open (REPEAT, HIR, DENSE: none; see the MEAS merge) |
 | §10.4 text amendments (T3.8 key, T3.2 shape, insertion point) | R27, R29, R32 | open |
 | Carried tasks into PERF-IDENTITY-001 | R34, R44, R47 | open |
 | PERF-PARALLEL-001 note: `HirCallSummaryOracle` is request-scoped and single-threaded | HIR review r1 F4 | open |
