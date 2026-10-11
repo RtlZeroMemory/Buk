@@ -22,22 +22,22 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 | --- | --- | --- | --- | --- |
 | F-a1 | Inventory every cross-body function fact: producer, consumers, today's order | done (reading) | §Design 2 (code reading at `68061041`) | The fact edit scripts (F-a3) give it executed evidence |
 | F-a2 | Explicit nodes: Headers, HeaderBodyScc, DeclarationLayer, Body, DefaultWitnesses, Conformances, plus the fact nodes, behind unchanged entry points (R14) | implemented-unverified (F1) | Run on the F1 tree: `Slice=semantics or Category=BinderNodes` 1339/1341, 2 skipped (R63). `Slice=architecture or Category=BinderNodes or Category=PerfParity` 619/621. `Category=Corpus` 4784/4796; all 12 failures are infrastructure, CMP001 1455 paging file or LLVM out of memory on the shared machine; 4 reruns passed and the others are still to rerun. `CompileHostTests` 15/18 with OutOfMemoryException and broken pipe; still to rerun | `Binding/BinderNodes.fs`: HeaderBodyScc (`headerFailures`), Body and its commit, ordinaryBodies, DefaultWitnesses, Conformances, ApplicationClosure plus applicationLocals, RecursiveStorage, and the function-fact nodes in one `functionFacts`. Headers and DeclarationConformances stay as the `bindModuleCore` prefix and Publish as its suffix (R46) |
-| F-a3 | One edit script per fact, written now as a test of today's behavior | done (partial) | `Category=Corpus&DisplayName~binder-facts` 12/12 | Pairs `tests/corpus/check/binder-facts/*` (before) and `fail/binder-facts/*` (after): execution (SEM230 in the caller and the caller's caller), panic exits and effects (SEM309), bare-fails (SEM127 at the caller), a constant value (SEM391), an instance (SEM415). Still open: Take (SEM174), entry failure, default-noop, conformance added; import shadowing is AUDIT's script |
+| F-a3 | One edit script per fact, written now as a test of today's behavior | done | `Category=Corpus&DisplayName~binder-facts` 20/20 at `688552fb` | Ten pairs, `check/` or `run/` before and `fail/` after: execution (SEM230 in the caller and in the caller's caller), panic exits and effects (SEM309), bare-fails (SEM127 at the caller), a constant value (SEM391), an instance (SEM415), Take dispositions (a bare-`fails` callee gains a failure: SEM174 at the unchanged generic caller), entry failure (the failure type loses its cleanup: SEM138 at Main; before runs, exit 1), default-noop witnesses (the slot payload becomes `must_drop`: SEM144), conformance added (SEM095 before, admitted after). Import shadowing is AUDIT's script |
 | F-a4 | Delete the replaced sequencing inside `bindModuleCore` | implemented-unverified (F1) | | The sequencing is moved, not duplicated: the rounds loop, body loop, witnesses, drains, RS2 walk and fact solvers left `Binding.fs` |
-| F-b1 | Stable key for every shared entry a body creates; allocation without a key fails closed | open | | Stage F2 |
+| F-b1 | Stable key for every shared entry a body creates; allocation without a key fails closed | done (F2) | Fail-closed check active over `Category=Corpus|Slice=projection|Category=PerfParity|Slice=architecture` 5695/5695 at the F2 tree (no BND002); `Slice=semantics` 1341/1341 | `OverlayKey`: `ShapeKey` (content, `stableTypeKey`), `DerivedKey(role, subjects)`, `OwnedKey role` (ordinal within the body). `LayerScope.EndBody` throws BND002 for any identity the frame allocated (locals and cleanups excepted) that no created entry claims. The first discovery run found two unkeyed sites (body constant initializers, default-noop admission); both keyed |
 | F-b2 | Layered stores: a frozen layer plus a body overlay; body binding writes only its overlay | implemented-unverified (F3a: frames, journaled stores) | 7035/7035 broad run (see F-b5) | `Types/LayerTable.fs`: `LayerScope` frames plus `LayerMap`/`LayerSet`/`LayerList`, with an undo journal while a speculative frame is open. Layered: every `SemanticTypeCatalog` store; the `TypeNormalization` rules (R48: PATH's bucket index must join the journal at INT); function-application drafts, headers, interfaces and growth; type-application index and template index; application definitions and templates; conformance declarations (drafts, results, defaults, bindings); boundary contracts; constants (values, failed, prepared, conformance values, associated results); the type-syntax alias cache; signature and extern results; and the DC.State origins, growth set, generative origins, cleanup lists, finite-scalar functions and synthetic types. Unjournaled stores are keyed by identities that are never reused, because a discarded frame does not rewind the cursor. Body frames that record touches come in F3b |
-| F-b3 | Merge: dense IDs in sorted stable-key order; products translated; additions registered | open | | Stage F3 |
-| F-b4 | Body-local ordinals for locals and cleanups | open | | Stage F3 |
+| F-b3 | Merge: dense IDs in canonical commit order (R67, replacing sorted stable-key order); products translated; additions registered | done (F3c) | `BinderNodeTests`: shifted re-commit 1/1 (every identity maps by exactly the shift), fresh-versus-replay 1/1 | `BinderNodes.replayCommit` with `spellEntries`; `BoundRewrite.function'` translates. Fresh binds allocate serially from the frontier, which equals the commit, so outputs are unchanged. Store registration of replayed entries is FRONT2's replay (T4.7 d) |
+| F-b4 | Body-local ordinals for locals and cleanups | done (F3c) | fresh-versus-replay test maps B's locals exactly | Locals and cleanups are body ordinals: `replayCommit` allocates the body's own and those of its new entries last, in product order. Known limit for FRONT2: a shared entry first created by an earlier body that claims locals (collection cleanup) is ordered before the body's own locals on replay; exact interleaving needs the local cursor per touch |
 | F-b5 | Speculative bare-`fails` binds run in a discarded overlay, so no orphans remain | done (F3a) | `Category=Corpus|Slice=architecture|Category=PerfParity|Slice=semantics|Slice=projection|Category=BinderNodes` 7035/7035 through heavy.ps1 (TRX `.buk/test-results/ae98e067…`). The existing PerfParity goldens pass unchanged, so no parity-pinned `.bki` or object changes. Still owed for R45: a full-diagnostics and `.bki` comparison over Std and dogfood. Focused run 2699/2699, covering `Category=BinderNodes`, `FailureSet`, `TryMarker` and every `fail/` corpus case; both regressions (§6.1, §6.2) now pass | `BinderNodes.headerFailures` runs each inference bind in `Layers.Speculate`. The cursor is not rewound, so identity numbering stays as today; only the published orphans disappear (R45, R63) |
-| F-b6 | Function-application draft order preserved (R34) | open | | Commit order equals today's request order (Q3) |
-| F-i1 | Identical outputs, except the renumbering classes owned by SYMBOLS, DIAG, FP1 and ID1 | open | | Needs a full-diagnostics comparison against the parent and a classified `PerfParity` delta |
-| F-i2 | Meta re-entrancy stays expressible: a node demands another while binding | open | | Constants and associated constants use nested overlays |
+| F-b6 | Function-application draft order preserved (R34) | done | Fresh route unchanged (serial allocation, same request order); 5695/5695 including PerfParity goldens | Commit order equals today's request order |
+| F-i1 | Identical outputs, except the renumbering classes owned by SYMBOLS, DIAG, FP1 and ID1 | done | Full-diagnostics comparison (R59; Sprint 3 INT `diag-dump.patch`, uncommitted, reverted): whole corpus at base `68061041` 4784/4784 and at head `688552fb` 4804/4804; all 4756 common cases byte-identical (complete outcome: `ok` or the full failure document with related spans); the 20 head-only cases are the new fact scripts. `.bki` payloads, objects and executables of Std, corpus and dogfood: `PerfParity` goldens (NativeOutputParity among them) pass unchanged at the F2 tree | No difference of any class: fresh binds keep today's serial numbering (R67), so no renumbering reaches outputs on this branch. The F3a orphan removal changes no output (R45, R63: no `.bki`/object delta). Dumps under `.buk/front-logs/dump-{base,head}` |
+| F-i2 | Meta re-entrancy stays expressible: a node demands another while binding | done | Corpus 5695/5695: no nested body frame (BND002 "opened inside another") | Constant initializers and re-entrant demands bind inside the demanding body's frame; their allocations are keyed entries of that body (`OwnedKey "initializer"`) |
 | F-i3 | mirWork unchanged at the parent and at the head (R11) | open | | `numeric-policy -Strict` |
-| F-t1 | Body-order independence: binding bodies in reverse order gives an identical BoundModule fingerprint | open | | The strongest oracle of overlay isolation |
+| F-t1 | Body-order independence oracle | skipped-ruling(R67) | | R67 replaces it with the ID-shifted re-commit oracle and the fresh-versus-replay case (F-b3) |
 | F-t2 | Regressions for the pre-existing leaks (§Design 6), failing at the parent | done (red at base) | `BinderNodeTests` at `68061041`: the generic bare-fails template test fails with SEM129 (control passes); the closure-environment test finds 3 environments for 1 closure. The dangling TypeApplications probe passes, so the hypothesis is not reproduced | Both carry Skip until F3 (R63). Stub GENERIC-FAILS-HEADER-ORDER-001 |
 | F-p1 | Pricing: overlay additions per body, merge and rewrite cost, `sf-bind` A/B | open | | §Design 8 |
-| F-k1 | KILL watch: a binder state that cannot be keyed, or a replay that is not exact after two approaches | open | | Fallback: the module as compute unit |
-| F-d1 | Phase-2 design note (product, dependencies, rebase, replay, unsupported shapes, query interface) | done (draft) | §Design 9 | Refined at READY |
+| F-k1 | KILL watch: a binder state that cannot be keyed, or a replay that is not exact after two approaches | done (no KILL) | 5695/5695 with fail-closed keys; R67 iii tests pass | Every body allocation over the corpus is keyed. Not keyed by identity: unjournaled caches keyed by never-reused IDs (F-b2) |
+| F-d1 | Phase-2 design note (product, dependencies, rebase, replay, unsupported shapes, query interface) | done | §Design 4, 9, 11 | Refreshed to R67 and R73 (optimization readiness) |
 | F-e1 | READY evidence: whole corpus, projection/`.bki`, binder suites, `Slice=architecture`, PerfParity (classified), mirWork, `check` | open | | |
 
 ## Design note
@@ -139,22 +139,31 @@ results (R14).
   - extern completions; boundary contracts; default conformances; finite-scalar and collection-cleanup lists; synthetic types and templates; generative origins;
   - first-wins origins; growth ledger; associated constants.
 
-  `TypeNormalization` rules are layered with PATH's index (§7). `DeclarationCompletion.State`
-  gets `mutable Overlay: BodyOverlay option`. A nested demand (constant initializer, Meta)
-  pushes a child overlay that folds into its parent on success and is discarded on failure.
-- **Provisional IDs.** Overlay allocations come from a provisional cursor in a reserved
-  range (for example ≥ 2^30). The cursor is distinct per domain, so a provisional ID is
-  never mistaken for a committed one. The shared cursor is not advanced while a body
-  binds, which removes `synchronize`'s high-water merge for bodies.
-- **Merge (F-b3).** The merge proceeds in three steps:
-  1. Collect the keyed additions of all products and deduplicate them by key.
-  2. Within each ID domain, assign dense IDs from the layer frontier in sorted key order (plan §4.3).
-  3. Translate every product and every overlay entry (provisional → dense), then insert the entries into the base.
-
-  Worklist order is separate from ID order: function-application drafts and requested
-  type applications are appended in commit order (bodies in header order, demand order
-  within a body), which is today's canonical request order (R34, F-b6). First-wins
-  diagnostics and origins go to the first body in commit order, as today.
+  `TypeNormalization` rules are layered with PATH's index (§7). As built (F3a), one
+  `LayerScope` per package binding (`DeclarationCompletion.State.Layers`) owns every layered
+  store; a nested demand (constant initializer, Meta) binds inside the demanding body's frame,
+  and its allocations are keyed entries of that body.
+- **Body frames and touch sequences (as built, R67).** Each ordinary body binds in a
+  commit-only body frame (`LayerScope.BeginBody`/`EndBody`; no journal). The frame records the
+  body's ordered touch sequence: every keyed entry it creates (`Created`) and every entry an
+  earlier body created that it reads (`Referenced`, first touch only). An entry records its
+  claims and the entries its creation created or read, in order, so a hit re-emits the whole
+  entry. Keys as built: `ShapeKey` (every `SemanticTypeCatalog` shape request, hit and miss);
+  `DerivedKey` roles `application` and `interface-application` (template and arguments),
+  `materialization` and `representation` (the application), `cleanup` (owner type),
+  `default-noop` (interface and payload), `erased` (interface and arguments); `OwnedKey` roles
+  `function` (closure and thunk function and body), `environment`, `domain`, `initializer`,
+  `opaque`.
+- **Commit (F-b3, R67 replaces the sorted-key merge).** Dense IDs are assigned in canonical
+  commit order: bodies in header (source) order, each contributing its touch sequence and
+  skipping entries already assigned. A fresh bind allocates serially from the frozen frontier,
+  which equals that commit, so no output changes and the fresh path pays no rewrite.
+  `BinderNodes.replayCommit` is the commit for a product bound elsewhere: entries the target
+  holds (by `spellEntries` key) map onto their identities there; every other entry gets fresh
+  identities at its touch; locals and cleanups are body ordinals, allocated last. Tests:
+  shifted re-commit (exact shift) and fresh-versus-replay (R67 iii).
+- **Sprint 5 (R67 iv).** Parallel binding binds bodies isolated against the frozen layer with
+  provisional identities and merges each product through `replayCommit` in canonical order.
 - **Translator.** A new `Binding/BoundRewrite.fs` holds one total ID rewriter over
   `BoundFunction` and the bound expression and statement trees (47 expression cases),
   plus the catalog value types, reusing the `SemanticIdentity` record maps. Replay
@@ -226,7 +235,7 @@ parent and a `PerfParity` delta classified by kind.
 
 ### 9. Phase-2 design (FRONT2; R14, R25)
 
-1. **`BodyProduct`** = `{ Key; ContentKey; Function; Thunks; Additions; Requests; Facts; Diagnostics; Observed; Work; Replayable }`:
+1. **`BodyProduct`** (phase 1 has `Header; Function; Thunks; Context; Touches; Before; After`; FRONT2 adds the rest) = `{ Key; ContentKey; Function; Thunks; Touches; Requests; Facts; Diagnostics; Observed; Work; Replayable }`:
    - `ContentKey` = declaration key, body text hash and parser identity.
    - `Function` and `Thunks` are in layer IDs plus provisional IDs.
    - `Additions` are keyed overlay entries.
@@ -245,7 +254,7 @@ parent and a `PerfParity` delta classified by kind.
 
    Execution, effects, exits and Take are fact nodes and are never body dependencies.
 3. **Ranges.** Products store ranges relative to the declaration's start (file plus offset). Retrieval rebases them through SYNTAX's T4.2 rebase function, so a product survives an edit to another body of the same file.
-4. **Replay.** Replay is exactly the merge of §4:
+4. **Replay.** Replay is exactly the commit of §4 (`replayCommit`), extended by FRONT2 to register the entries in the stores:
    - register the additions in sorted key order, deduplicating against the snapshot;
    - translate provisional IDs to snapshot IDs; rebase ranges;
    - replay the work trace (`QueryExecutor.ReplayWork`);
@@ -272,3 +281,31 @@ parent and a `PerfParity` delta classified by kind.
   - lazy `completeNominal` or `publishFiniteScalarMembers` from bodies (a declaration-layer write after freeze, which must move before freeze or become keyed);
   - `TypeNormalization` rules added from bodies (`ensureDefaultNoopConformance`).
 - **Soundness.** Per-SCC bare-`fails` rounds could accept a program that SEM413 rejects today (a chain of more than 64 inferred functions declared callee-last). Phase 1 therefore keeps today's global round loop as one node (Q2).
+
+### 11. Optimization readiness (R73)
+
+A per-body front-end or HIR optimization pass is one more query kind after `Body`, with no
+binder or driver rewrite:
+- **Key and product.** `Pass<name>:<pkg>/<decl key>`. Its product is the transformed body
+  (bound or HIR) in body-relative ordinals, plus the pass's own facts and diagnostics. It never
+  edits the `Body` product; `Body` stays the binder's product.
+- **Dependencies.** The fingerprint of the `Body(key)` product it reads, plus each other
+  product it consults (a callee's fact-node result, a declaration-layer lookup), recorded
+  through the same read API as the binder's (§9.2). A pass that reads only its body depends
+  only on `Body(key)`.
+- **Cutoff.** The `StructuralFingerprint` of its keyed (dense-free) product: an unchanged
+  output stops propagation to later passes and to whole-program consumers.
+- **Replay.** Its product is translated into the snapshot through the same commit map
+  (`replayCommit`) and `BoundRewrite` (HIR through its own total rewriter). A pass that needs a
+  new shared semantic identity runs in its own body frame and creates keyed entries with the
+  same `LayerScope.Open/Claim/Close` API; `EndBody` then fails closed on any unkeyed allocation,
+  exactly as for binding.
+
+Checked for phase-specific assumptions:
+- Node structure: nodes are top-level functions demanded in order; a new kind is a new node
+  between `Body` and the whole-program consumers. Nothing enumerates a fixed phase list.
+- `BodyProduct`: binder-only fields; passes get their own products, so the shape needs no change.
+- Touch sequence and replay: keyed by `OverlayKey` (content, role and subjects, owned role),
+  independent of which phase allocates; frames are not tied to binding.
+- One constraint, stated rather than assumed: a pass must not allocate semantic identities
+  outside a frame (today only body frames record). The rule is enforceable by the same check.

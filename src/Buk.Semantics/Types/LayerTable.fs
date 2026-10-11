@@ -188,9 +188,14 @@ type LayerScope() =
     /// created are registered, so a read of the declaration layer records nothing.
     member _.Read(primary: IdentityClaim) =
         if not (isNull body) then
-            match entries.TryGetValue primary with
-            | true, entry -> touch entry
-            | _ -> ()
+            match frontier with
+            // A body-created entry's primary identity lies past the frozen frontier, so a read
+            // of the declaration layer needs no lookup.
+            | Some frontier when primary.Value < SemanticContext.next primary.Domain frontier -> ()
+            | _ ->
+                match entries.TryGetValue primary with
+                | true, entry -> touch entry
+                | _ -> ()
 
     /// Records a read of an existing derived entry by its role and subjects.
     member _.ReadDerived(role: string, subjects: IdentityClaim list) =
