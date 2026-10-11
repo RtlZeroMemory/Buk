@@ -41,7 +41,7 @@
   "run/memory-safety/carried-loan-channel-create.buk": "524d3ad198edb47a76db3bafe89d3dce824c85d7cfe55ab9d9b92b2544eacf7c",
   "run/memory-safety/g1b-rv-rr25-helper-other-fails.buk": "7dc2246b67d5af2b4c4c5d36711f5369b395369dc2fe36671867f9a945cc0469",
   "run/qualification/borrowed-iterator-storage.buk": "ed73936ad844df22143d13d55a1eeb618a4aeb2294be6ae64e9b221b8b827b6c",
-  "run/recursive-storage/bounded-template-async-consumed.buk": "48b5b5b98922b9dc7345c5e3053fc2b57bb05d4216e677b48da324abb4547710",
+  "run/recursive-storage/bounded-template-async-consumed.buk": "833a0ab2f1651c32904251bbd2613f78d76c05536f95d6b137ff9b36cb83a7bc",
   "run/recursive-storage/composed-template-policy-discharge.buk": "f5525735cddfb9b45b84af0e5a1482c50908b196c68654bd23a63caff94b91fd",
   "run/recursive-storage/list-of-holders-policy.buk": "80f453cf5b8cf68459becf78d6d292ed87dd3bc9c51257f113200426520e844d",
   "run/recursive-storage/storage-mustdrop-policy.buk": "568fad9d375b6ee01546fb5b1dc703dc99db2ca7008dfa1eb7a388bcca3dd869",

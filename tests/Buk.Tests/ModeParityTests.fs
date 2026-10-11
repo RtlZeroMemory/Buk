@@ -5,7 +5,7 @@
 // Builds each program in process twice, with requests that differ only in BUK_VERIFY (Production,
 // then Paranoid), and compares the outcome: acceptance, the ordered diagnostics (ID, file and
 // range), the object and executable bytes and every emitted `.bki` image. The pinned theory covers
-// 50 representative corpus cases (run, fail, async, defer, generics; no exclusion) and the bsum
+// 53 representative corpus cases (run, fail, async, defer, generics; no exclusion) and the bsum
 // dogfood program; the full entry, gated by BUK_MODE_PARITY_SCOPE, covers the whole corpus, the
 // dogfood programs, every Std package and any package BUK_MODE_PARITY_PACKAGES names.
 // Why and how:
@@ -176,7 +176,12 @@ type ModeParityTests() =
           "fail/borrow-structure-live-pair-loan.buk"
           "fail/fixed-array-literal-codes.buk"
           "fail/try-for-unmarked.buk"
-          "fail/derive-missing-field.buk" ]
+          "fail/derive-missing-field.buk"
+          // R68: a Selectable body resolved Suspending whose Span crosses its await only
+          // through a pending defer (return exit, fail exit, inner block).
+          "fail/memory-safety/await-selectable-suspending-defer-span.buk"
+          "fail/memory-safety/await-selectable-suspending-defer-span-on-fail.buk"
+          "fail/memory-safety/await-selectable-suspending-defer-span-in-scope.buk" ]
         |> Seq.map (fun path -> [| box path |])
 
     [<Theory; MemberData(nameof ModeParityTests.Cases)>]

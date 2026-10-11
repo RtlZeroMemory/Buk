@@ -2046,6 +2046,15 @@ module internal MirTransforms =
                 (Map.tryFind DischargeProtocol instantiated.AuthenticatedProtocols)
                 selections
                 (instantiated.CExports |> List.map fst |> Set.ofList)
+                // The Specialized verifier's planned uses (R23, R68): the same producer over the
+                // body as it enters the Specialized phase, defers still registered.
+                (lazy
+                    (MirVerification.semanticPlannedUses
+                        checkWork
+                        builtins
+                        (instantiated.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+                        { instantiated with
+                            Phase = Specialized }))
                 functions
             |> Result.bind (fun (types, functions, suspensionConflicts) ->
                 let erasedInterfaceIds =
