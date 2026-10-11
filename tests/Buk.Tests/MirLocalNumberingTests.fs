@@ -191,3 +191,75 @@ type MirLocalNumberingTests() =
 
         // Removing exactly one function's sequence from the edited program gives the original's.
         Assert.Contains([ 0 .. edited.Length - 1 ], fun index -> List.removeAt index edited = original)
+
+    [<Fact>]
+    member _.``a new local of a function comes from that function's own space``() =
+        for function' in loweredFunctions ("module Main; " + shapes) do
+            let locals = localSequence function'
+            let expected = (0 :: locals |> List.max) + 1
+            Assert.Equal(LocalId.create expected, MirFunctionLocals.next function')
+
+    [<Fact>]
+    member _.``the boundary-loan program rejects a template local the application does not map``() =
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let produced =
+            MirLowering.lower builtins hir
+            |> MirSummaryScheduler.produceWithWork ignore builtins
+
+        let body = produced.Body
+        let sourceLocals = Set.ofList body.SourceLocals
+
+        // Drop one declared-local row of the application, as a corrupted sealed mapping would.
+        let application, row =
+            body.ApplicationLocals
+            |> List.pick (fun application ->
+                application.LocalIds
+                |> List.tryFind (fun (template, _) -> sourceLocals.Contains(application.TemplateFunctionId, template))
+                |> Option.map (fun row -> application, row))
+
+        let program (applications: MirApplicationLocals list) =
+            let definitions = body.Types |> List.map (fun row -> row.TypeId, row) |> Map.ofList
+            let arrays = body.FixedArrays |> List.map (fun row -> row.TypeId, row) |> Map.ofList
+
+            BorrowModel.boundaryLoanProgram
+                body.Phase
+                ignore
+                (MirFacts.functionStructures ())
+                builtins
+                (body.TypeConstructors |> List.map (fun row -> row.TypeId, row) |> Map.ofList)
+                (body.TypeApplications |> List.map (fun row -> row.TypeId, row) |> Map.ofList)
+                definitions
+                arrays
+                (MirFacts.createCrossingFacts builtins definitions arrays)
+                (body.Functions |> List.map (fun row -> row.FunctionId, row) |> Map.ofList)
+                (MirFacts.closureCaptureParameters ignore (fun _ _ -> ()) body body.Functions)
+                (body.ImportedFunctions
+                 |> List.map (fun row -> row.FunctionId, row)
+                 |> Map.ofList)
+                Map.empty
+                (MirFacts.conformanceIndex body.Conformances)
+                produced.States
+                sourceLocals
+                (Set.ofList body.SourcePatternLocals)
+                applications
+                (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                (MirFacts.genericParameterTypes body)
+                (MirFacts.copyBoundTypes body)
+                Map.empty
+
+        program body.ApplicationLocals |> ignore
+
+        let forged =
+            body.ApplicationLocals
+            |> List.map (fun candidate ->
+                if candidate = application then
+                    { candidate with
+                        LocalIds = candidate.LocalIds |> List.filter ((<>) row) }
+                else
+                    candidate)
+
+        Assert.Throws<InvalidOperationException>(fun () -> program forged |> ignore)
+        |> ignore

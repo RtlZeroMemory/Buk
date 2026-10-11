@@ -81,11 +81,13 @@ module MirWork =
     let private record recorder owner charges =
         recorder.Segments.Add { Owner = owner; Charges = charges }
 
-    /// Runs `compute` as `owner`'s segment and returns its value and charges; nested in an open
-    /// segment it runs uncaptured (its work is the open segment's) and returns no charges.
+    /// Runs `compute` as `owner`'s segment and returns its value and the charges it made. The
+    /// charges are always captured (the executor's captures nest), so a product computed inside
+    /// another segment still replays exactly; the segment is recorded only at the outermost level
+    /// (outermost attribution), where nested work belongs to the open segment.
     let segmentWithCharges (recorder: MirWorkRecorder) owner (compute: unit -> 'T) =
         if recorder.Open then
-            compute (), []
+            recorder.Work.Traces.Capture compute
         else
             recorder.Open <- true
 

@@ -58,7 +58,7 @@ module internal MirWorkCheck =
     /// One lowering of `hir` under a fresh request whose mir-work is capped at `maximum`, after
     /// `prefix` units of earlier mir-work: the body (or the capacity crossing) and the request's
     /// mir-work.
-    let lowering maximum prefix previous builtins hir =
+    let loweringWith (wrap: MirWork -> MirWork) maximum prefix previous builtins hir =
         let queries =
             QueryExecutor(
                 { QueryLimits.defaults with
@@ -81,6 +81,7 @@ module internal MirWorkCheck =
                             CancellationToken.None
                             (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", maximum))
                             ignore
+                        |> wrap
 
                     body <- Some(Pipeline.lowerWithReuseWithWork Production work previous builtins hir)
                     (Ok 0: Result<int, string>)),
@@ -96,6 +97,20 @@ module internal MirWorkCheck =
         | Ok _ -> Ok(body.Value, work)
         | Error(Capacity capacity) -> Error capacity
         | Error other -> failwithf "unexpected lowering outcome %A" other
+
+    let lowering maximum prefix previous builtins hir =
+        loweringWith id maximum prefix previous builtins hir
+
+    /// `work` counting the captured segments it replays.
+    let countingReplays (replays: int ref) (work: MirWork) =
+        { work with
+            Traces =
+                { new IMirWorkCapture with
+                    member _.Capture<'T>(compute: unit -> 'T) = work.Traces.Capture compute
+
+                    member _.Replay charges =
+                        replays.Value <- replays.Value + 1
+                        work.Traces.Replay charges } }
 
     /// The request limit of the lowering tests.
     let maximum = 1000000
@@ -238,14 +253,15 @@ type MirWorkTests() =
 
         let fresh, total = MirWorkCheck.lowering maximum 0L None builtins hir |> Helpers.get
 
-        let lowered =
+        let functionSegments =
             (Pipeline.workTrace fresh).Segments
             |> List.filter (fun segment ->
                 match segment.Owner with
                 | FunctionWork _ -> true
                 | ProgramWork _ -> false)
-            |> List.collect _.Charges
-            |> MirWorkCheck.total "mir-work"
+
+        let lowered =
+            functionSegments |> List.collect _.Charges |> MirWorkCheck.total "mir-work"
 
         Assert.True(lowered > 1L, "the bodies' lowering charges mir-work")
 
@@ -257,13 +273,27 @@ type MirWorkTests() =
         for crossing in [ 1L; lowered / 2L; lowered; min (lowered + 1L) total; total ] do
             let prefix = room + total - crossing + 1L
             let freshCrossing = MirWorkCheck.lowering maximum prefix None builtins hir
-            let reusedCrossing = MirWorkCheck.lowering maximum prefix seed builtins hir
+            let replays = ref 0
+
+            let reusedCrossing =
+                MirWorkCheck.loweringWith (MirWorkCheck.countingReplays replays) maximum prefix seed builtins hir
 
             match freshCrossing, reusedCrossing with
             | Error fresh, Error reused ->
                 Assert.Equal(fresh, reused)
                 Assert.Equal("mir-work", fresh.Limit)
                 Assert.Equal(int64 maximum + 1L, reused.Observed)
+
+                // A crossing inside the bodies' lowering is raised by the replay that crosses: no
+                // later body is reused (or lowered) after it.
+                if crossing <= lowered then
+                    let crossingBody =
+                        functionSegments
+                        |> List.scan (fun charged segment -> charged + MirWorkCheck.total "mir-work" segment.Charges) 0L
+                        |> List.tail
+                        |> List.findIndex (fun charged -> charged >= crossing)
+
+                    Assert.Equal(crossingBody + 1, replays.Value)
             | other -> failwithf "unit %d: expected both to cross, got %A" crossing other
 
         Assert.True((MirWorkCheck.lowering maximum room seed builtins hir).IsOk)
@@ -302,3 +332,46 @@ type MirWorkTests() =
     member _.``each phase's segments compose the request's MIR work for a corpus sample``() =
         for path in PrimitiveParity.golden "t1-4" |> Map.keys |> Seq.truncate 6 do
             PrimitiveParity.caseSession "mir-work" path (MirWorkCheck.checkSession path)
+
+    [<Fact>]
+    member _.``a nested segment captures its own charges and only the outermost segment is recorded``() =
+        let queries = QueryExecutor()
+
+        let check () =
+            queries.CheckWork(CancellationToken.None, "mir-work", 1000)
+
+        let mutable nested = []
+        let mutable trace = MirWork.empty
+
+        queries.Evaluate(
+            QueryKey.create<int> "nested",
+            CancellationToken.None,
+            (fun () ->
+                let work = MirWork.ofExecutor queries CancellationToken.None check ignore
+
+                let (), phase =
+                    MirWork.phase work (fun recorder ->
+                        MirWork.segment recorder (ProgramWork "outer") (fun () ->
+                            check ()
+
+                            let (), charges =
+                                MirWork.segmentWithCharges recorder (FunctionWork(FunctionId.create 1)) (fun () ->
+                                    check ()
+                                    check ())
+
+                            nested <- charges
+                            check ()))
+
+                trace <- phase
+                (Ok 0: Result<int, string>)),
+            ContentHash.ofString << string
+        )
+        |> Helpers.get
+        |> ignore
+
+        // The nested product keeps its charges for an exact replay; its work belongs to the open
+        // segment, the only one recorded.
+        Assert.Equal(2L, MirWorkCheck.total "mir-work" nested)
+        Assert.Equal<MirWorkOwner list>([ ProgramWork "outer" ], trace.Segments |> List.map _.Owner)
+        Assert.Equal(4L, MirWorkCheck.total "mir-work" trace.Segments.Head.Charges)
+        Assert.Equal(4L, MirWorkCheck.total "mir-work" trace.Phase)
