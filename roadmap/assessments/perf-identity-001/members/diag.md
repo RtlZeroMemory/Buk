@@ -59,9 +59,9 @@ function the selection already picked.
     `PackageSources.create` places members at consecutive bases in ordinal relative-path order;
     after SYNTAX's T4.2 ranges are rebased into package space on retrieval (plan §10.5), so this
     is already the post-T4.2 order. Functions without an origin sort after, by stable key.
-  - `PointKey = { BlockPosition: int; Index: int; Rule: string }`: block source position = the
+  - `PointKey = { BlockPosition: int; Index: int; Rule: int; Block: int }`: block source position = the
     block's first instruction's `SourcePoints` origin, else the function's origin start
-    (§10.5 T4.4); then instruction index; then the rule's diagnostic ID by an exhaustive match.
+    (§10.5 T4.4); then instruction index; then the rule's rank by an exhaustive match (as built: conflicts at the point before crossings, escapes and contract problems; see the T4.4 rows).
   - Selection keeps today's class precedence (a `SourceViolation` dominates an
     `InvariantViolation`, documented rationale) and takes the minimum `FunctionKey` within it.
 - **Within a function** (explicit comparator where an analysis holds several candidates):
@@ -142,30 +142,101 @@ function the selection already picked.
 | T4.11(g) unit test: spawn options set no console | done | `RequestInputTests` "a child process starts without a console and with redirected streams"; `FullyQualifiedName~RequestInputTests` 16/16 passed at `abbfb5e1` (the test cannot compile at the parent: `prepare` is new) | |
 | T4.11(g) A/B host `link-execute` within the one-shot band | done (indicative, under load) | `scale -Workloads bsum -ViaHost -OrdinaryBuilds`, base `68061041` (experiment worktree) interleaved with head `abbfb5e1`, N=5 each (base r1 failed: another member's host served the base image; replaced by r6), plus head one-shot N=3 in the same window. Host `link-execute` medians (ranges): private-edit base 608.3 (555.0-1038.2) -> head 88.5 (69.0-276.5) ms; cold 551.6 -> 109.6; dependency-warm 610.6 -> 96.9; missing-output 612.5 -> 102.8; public-dependent 673.6 -> 95.1. Head one-shot private-edit `link-execute` 80.4 (72.9-151.3) ms: host is within the one-shot band. Host private-edit total 1445.6 -> 921.2 ms median. Nine writers shared the machine: indicative only | raw in `.buk/perf/ab-g/` (ignored) |
 | T4.11(g) Linux: flag inert | done | `ChildProcess.fs` header: .NET ignores `CreateNoWindow` on Linux | |
-| T4.4 first failing function by (path, offset, stable key) | implemented-unverified (WIP, unbuilt) | `MirDiagnosticOrder.sortFunctions` at `MirVerification` problem selection | stable key interim per R32/R37: `stableKey` returns "", list order on equal origins; INT swaps in SYMBOLS' `MirFunction.StableKey` text |
-| T4.4 explicit within-function comparator | implemented-unverified (WIP, unbuilt) | R33/R42: `RecoveryProblem.setRule` min by PointKey (ties: last wins as before); `BorrowSolve` errors/witnesses sorted by PointKey, structured first conflict minBy PointKey; `BorrowTokenReach.firstSharedWrite` min over per-block firsts; `BorrowExports.irreducibleWitness` returns sorted; flow post-passes rerun in point order only on failure. Early-exit worklists left (R33) | MIR048-050 pre-scan, MIR059, transfer placement, cleanupFlowProblem: invariant-only text (R60), unchanged |
-| T4.4 `Relations` explicit key record | implemented-unverified (WIP) | `RelationErrorKey` {Point; Error}, `RelationError.compare` | |
+| T4.4 first failing function by (path, offset, stable key) | done | `MirDiagnosticOrder.functionKey`/`sortFunctions` at `MirVerification.verifyScopedWithStructures` (source class first, then the least key); tests "the first failing function is the first in source order, not in ID order", "a member file that sorts first reports first" (pass at `a210b9e2`, fail at `68061041`); corpus `generic-guard-across-await` now reports `Cross` (declared first) | stable key interim per R32/R37: `stableKey` returns "", list order on equal origins (marked interim in code); INT swaps in SYMBOLS' `MirFunction.StableKey` text |
+| T4.4 explicit within-function comparator | done | `MirPointKey` (block position, index, rule rank, block); R33/R42: `RecoveryProblem.setRule` keeps the least key (ties: the later record, as before); `BorrowSolve.inPointOrder` orders errors and witnesses (stable, solver order breaks ties), structured first conflict min by key; `BorrowTokenReach.firstSharedWrite` min over per-block firsts; `BorrowExports` irreducible witness sorted; flow post-passes rerun in block order only on failure. Early-exit worklists left (R33). Rule rank (`ruleRank`, exhaustive): first build ranked by case name, which picked escapes over conflicts at one point (20 corpus expectation changes); the second by declaration order (21); the kept rank puts conflicts at the point first (write authority, borrow, argument, access), then crossings, escapes, relation and contract problems (6 changes). Test "recovery rules keep the least point and rule rank in either order" | MIR048-050 pre-scan, MIR059, transfer placement, cleanupFlowProblem: invariant-only text (R60), unchanged |
+| T4.4 `Relations` explicit key record | done | `RelationErrorKey` {Point; Error}, `RelationError.compare`; `finalErrors` sorts with it (no `sortBy string`); test "relation errors order by point number, not by text" passes at `a210b9e2` | the textual order put `PointId 10` before `PointId 9`; within one point loans compare numerically (function-local) |
 | T4.4 SEM080/SEM385 site selection (R16) | done | R34: no dense ID; today's order recorded canonical in `compiler/diagnostics.md`; test "instantiation growth is reported at one site whatever body enters the cycle": the site is line 4 (`Pong`'s call of `Ping`) when only `Main` requests, when a type member requests `Pong` first and when a free function does; passes at `c0d63a65` | observed: the reported site is the request inside the cycle that crosses the limit, independent of the entering body |
-| T4.4 INVARIANT single-error programs unchanged | open | | full-diagnostics comparison |
-| T4.4 INVARIANT multi-error changes listed (old and new first error) | open | | |
-| T4.4 KILL more than 2% of fail expectations change | open | | 2,597 fail cases at base |
+| T4.4 INVARIANT single-error programs unchanged | done | every changed selection is a minimum over two or more candidates (functions, rules, solver errors, witnesses), so a single candidate is chosen unchanged; the full-diagnostics comparison changed only programs with several candidates (list below: two functions, two rules, two conflicting loans or witnesses at one point, or two failing points) | |
+| T4.4 INVARIANT multi-error changes listed (old and new first error) | done | full-diagnostics comparison (R59 tool) `68061041` vs `a210b9e2`: corpus 4,756 cases, 45 changed outputs; matrix sample 3,005 cases, 48 changed; 0 cases only on one side; list in "DS1 change list" below | dumps and `compare-v3.md` in `.buk/int-diag`, `.buk/diag-logs` (ignored) |
+| T4.4 KILL more than 2% of fail expectations change | done (not hit) | 6 of 2,597 corpus fail expectations change (0.23%; limit 51); 45 full outputs change (1.73%) | plus 1 matrix-sample verdict (`g4a2/w5`) |
 | T4.4 TEST reverse-ID multi-error fixture | done | `DiagnosticSelectionTests` "the first failing function is the first in source order, not in ID order" (type method declared first, numbered after the free function) and "a member file that sorts first reports first" (`src/a.buk` before `src/main.buk`); `c0d63a65` 6/6 passed (`FullyQualifiedName~DiagnosticSelectionTests`); fail-before at `68061041` (copy of the four behavioral tests in a detached worktree): 4 of 4 failed (reported at 462 = `Late`; member file reported `main.buk`; facts label `function FunctionId 1`) | log `.buk/diag-logs/failbefore-68061041.log` (ignored) |
 | T4.4 ACCEPTANCE renumbering does not change the reported error | done | "inserting a declaration earlier leaves the reported error unchanged" (adds a free function and a type with a method before the fixture): passes at `c0d63a65`, fails at `68061041` | |
-| T4.4 corpus expectations updated only under DS1 | open | | |
-| T4.4 mirWork unchanged | open | | parent 5,925,947 |
-| T4.11(f) `%A` shrink-only allowlist | open | 25 occurrences, 20 lines, 14 files at `68061041` | |
-| T4.11(f) `%O`, `GetType()`, `string` sort keys | open | | |
-| T4.11(f) union `ToString`/`string` residual | open | | Q4 |
-| T4.11(f) self-test cases (`harness-test`) | done (architecture part) | `profile-step -Step architecture` runs `Test-Architecture` and `Test-ArchitectureSelfTest`: PASS, 61 rejection cases, at `c0d63a65`. Full `harness-test` twice stopped by machine resource failures in unrelated cases (git read-tree 0xC000009A; train case git reset 0xC000012D), infrastructure (R70) | |
-| READY `Slice=architecture`, `PerfParity`, corpus, borrow-matrix sample, `check` | open | | |
+| T4.4 corpus expectations updated only under DS1 | done | `a210b9e2`: `generic-guard-across-await` SEM349 27:5 -> 20:5 (first failing function); `carrier-change-rearranges-field` and `-live` SEM351 16:5 -> 14:5, `carried-loan-change-to-change-swap` SEM351 10:71 -> 10:64, `copy-environment` SEM354 9:5 -> 9:19 (least point); `g4a2-w5-change-mutview-param-reassigned-field-store` corpus and matrix SEM202 (10:53) -> SEM351 (10:40) (least point). Whole corpus at `a210b9e2`: `Category=Corpus` 4,784/4,784 passed; `Category=BorrowMatrixSample` 4/4 passed | no line moved (header edits keep line numbers) |
+| T4.4 mirWork unchanged | done | `numeric-policy -Strict` at `a210b9e2` (after `grants`): mirWork 5,925,947 = parent; distinctMirWork 1,102,345 | keys are built only when a selection compares candidates |
+| T4.11(f) `%A` shrink-only allowlist | done | `$script:ReflectionFormatDebt`: 25 uses in 13 files (exact per file; stale and unknown rows refused); live check passes at `c0d63a65` | the `Relations` `string` sort and the `TypeDisplay` `%+A` fallback are gone |
+| T4.11(f) `%O`, `GetType()`, `string` sort keys | done | refused by `Test-Architecture` (`%O` anywhere, `GetType()` outside the reflection debt sources, `sortBy`, `sortByDescending`, `distinctBy`, `groupBy`, `countBy`, `minBy`, `maxBy` over `string` or `sprintf`); self-test cases per pattern | |
+| T4.11(f) union `ToString`/`string` residual | out-of-scope(R35: needs types; type-aware IL check is a follow-up; known sites forwarded to AUDIT) | R69: the async ABI digest's uses are named rows | |
+| T4.11(f) self-test cases (`harness-test`) | done | `harness-test` at `5a4142c3`: PASS harness-self-test, architecture self-test 61 rejection cases (through heavy.ps1). Two earlier runs stopped on machine resource failures in unrelated cases (git read-tree 0xC000009A; train case git reset 0xC000012D): infrastructure (R70) | |
+| READY `Slice=architecture`, `PerfParity`, corpus, borrow-matrix sample, `check` | done | at `5a4142c3`: `Category=Corpus` 4,784/4,784; `Category=BorrowMatrixSample` 4/4; one selection of `Slice=architecture`, `PerfParity`, `FactProducerGate`, `PrimitiveInventory` and `DiagnosticSelectionTests`: 225/225; `DiagnosticSelectionTests`, `ReflectionTextTests`, `RequestInputTests`, `MirBorrowTests`: 78/78 (at `a210b9e2`); `check` see the READY event | FactProducerGate first failed on `solveBoundaryLoans` size; fixed by the `inPointOrder` helper (no allowlist change) |
 | R35/H1 StableIdentity passing-mode names | done | `StableIdentity.passingModeName`; `ReflectionTextTests` "callable identities name passing modes as before" (every case, byte-identical to `string mode`) passed at `c0d63a65` | byte-identical; no key change |
 | R60/H3 SignatureBinding access kind text | done | `SignatureBinding.accessKindName`; `ReflectionTextTests` "access contract errors name the access kind as before" (all 5 cases) passed at `c0d63a65` | byte-identical |
-| R68/H9 TypeDisplay relation fallback | implemented-unverified (WIP) | uses the existing explicit owner `StableIdentity.relationAtom` (ProjectionPresentation.describeRelation already renders through it via ProjectionEncoding), not a move to Buk.Base | listed fallback text change; confirm with full-diagnostics comparison |
+| R68/H9 TypeDisplay relation fallback | done | the fallback renders through the existing explicit owner `StableIdentity.relationAtom` (R68 amended by the coordinator: no Buk.Base move); no corpus output changed (comparison above: no SEM case with a relation fallback text) | fallback text changes from F#'s `%+A` layout to the atom rendering (unreached) |
 | R68/F2 facts borrow function labels | done | `BorrowDiagnostics` emits `function {FunctionId.value}`; `SemanticOperations` replaces the whole label line; test "borrow facts name functions by their source name" passes at `c0d63a65`, fails at `68061041` (label `function FunctionId 1`) | defect fix (DRIVER file, approved). `explain borrow` prints the same labels: `function FunctionId 1` becomes `function 1` (still a dense number: follow-up with F1/F3, explain-borrow is MIRQ's CARRIED query) |
-| R60/E4 SEM150 per-syntax choice | implemented-unverified (WIP) | `TypeDefinitions.recursiveTypeProblems` iterates applications sorted by displayed type (stable) | confirm no corpus change |
+| R60/E4 SEM150 per-syntax choice | done | `TypeDefinitions.recursiveTypeProblems` iterates applications sorted by displayed type; the comparison shows no SEM150 case changed | |
 | R60/F1, F3 | out-of-scope(follow-up: facts concurrency `local#`/`function#` text needs a local-name map; facts output only, R68) | | |
 | R60 D1-D5, H2, H5-H7 (not ruled) | out-of-scope(follow-up: fallback render texts D1-D3, synthetic local names `<for:{offset}>` D4 and `$catch{LocalId}` D5, low debt H2/H5-H7; recorded for AUDIT's follow-up list) | | |
 | R69 async ABI digest reflective `string` uses | done | named rows of `$script:ReflectiveTextDebt` in `tools/buk.ps1` (`RuntimePlan.fs` 3 rows: body parameter modes, passing, program text; `RuntimePrograms.fs` 6 rows: the three program texts and their block texts); each row's code must still exist; self-test cases "architecture NR1 stale text debt", "architecture NR1 unknown text debt" and a passing fixture row; `profile-step -Step architecture` PASS (61 rejection cases) at `c0d63a65` | follow-up by INT (R69) |
 | R62/D17 BKI211, BKI239 | skipped-ruling(R60: invariant-only; BKI211 is a projection VerificationFailed, BKI239 an inconsistent-.bki admission failure; no test or user path) | | |
-| T4.11(f) gate code | implemented-unverified (WIP) | `tools/buk.ps1`: `-KeepLiterals`, `$script:ReflectionFormatDebt` (25 uses, 13 files), `Get-ReflectiveFormatCount`, checks in `Test-Architecture`, self-test cases | run `harness-test` and `Slice=architecture` |
+| T4.11(f) gate code | done | `tools/buk.ps1`: `Get-ArchitectureCode -KeepLiterals`, `$script:ReflectionFormatDebt`, `$script:ReflectiveTextDebt`, `Get-ReflectiveFormatCount`, checks in `Test-Architecture`; `fsharp-code-standards.md` NR1 bullet | |
 
+## DS1 change list
+
+Full-diagnostics comparison of `68061041` against `a210b9e2` (R59 tool; every corpus case and the
+seeded borrow-matrix sample). Kinds: `point` (a lesser point of the same rule: earlier statement
+or inner expression), `rule` (another rule at a lesser point), `witness` (same ID and position,
+another conflicting loan, event or holder at that point; the first change shown as old -> new
+message), `related` (the related spans of one diagnostic reordered). Corpus: 11 point, 1 rule,
+33 witness.
+
+| Case | Kind | Old -> new |
+| --- | --- | --- |
+| `fail/borrow-fix-g4b2b1/g4b2b1-for-take-holder-field-then-read.buk` | witness | SEM202[0] 'arr' goes out of scope here while 'v' -> 'arr' is moved here while 'v' |
+| `fail/borrow-fix-g4b2b1/g4b2b1-for-take-realloc-then-read.buk` | witness | SEM202[0] 'arr' goes out of scope here while 'v' -> 'arr' is moved here while 'v' |
+| `fail/borrow-fix-g4b2b1/g4b2b1-for-take-view-generic-call-then-read.buk` | witness | SEM202[0] 'arr' goes out of scope here while 'v' -> 'arr' is moved here while 'v' |
+| `fail/borrow-fix-g4b2b1/g4b2b1-for-take-view-in-struct-then-read.buk` | witness | SEM202[0] 'arr' goes out of scope here while 's' -> 'arr' is moved here while 's' |
+| `fail/borrow-fix-g4b2b1/g4b2b1-g4b2a-i1-for-take-then-read.buk` | witness | SEM202[0] 'arr' goes out of scope here while 'v' -> 'arr' is moved here while 'v' |
+| `fail/borrow-fix-g4b2b1/g4b2b1-list-for-take-then-read.buk` | witness | SEM202[0] 'list' goes out of scope here while 'v' -> 'list' is moved here while 'v' |
+| `fail/borrow-fix-g4b2b2/g4b2b2-generic-for-take-view-live.buk` | witness | SEM202[0] 'a' is moved here while 'v' -> 'a' is changed here while 'v' |
+| `fail/borrow-fix-g4b2b2/g4b2b2-intoiter-for-take-then-read.buk` | witness | SEM202[0] 'arr' goes out of scope here while 'v' -> 'arr' is moved here while 'v' |
+| `fail/borrow-fix-g4b2b2/g4b2b2-list-mustdrop-for-take-view-in-loop.buk` | witness | SEM202[0] 'list' is moved here while 'v' -> 'list' is changed here while 'v' |
+| `fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-for-take-view-after-next.buk` | witness | SEM202[0] the borrowed place is moved here while 'v' -> the borrowed place is changed here while 'v' |
+| `fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-intoiter-chain-next-then-read.buk` | witness | SEM202[0] the borrowed place is moved here while 'v' -> the borrowed place is changed here while 'v' |
+| `fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-next-discarded-then-read.buk` | witness | SEM202[0] the borrowed place is moved here while 'v' -> the borrowed place is changed here while 'v' |
+| `fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-while-body-read-before-next.buk` | witness | SEM202[0] the borrowed place is moved here while 'v' -> the borrowed place is changed here while 'v' |
+| `fail/borrow-fix-g4b2b2/g4b2b2-mustdrop-while-next-view-after-drain.buk` | witness | SEM202[0] the borrowed place is moved here while 'v' -> the borrowed place is changed here while 'v' |
+| `fail/borrow-precision/carrier-change-rearranges-field-live.buk` | point | SEM351 16:5-16:31 -> 14:5-14:30 |
+| `fail/borrow-precision/carrier-change-rearranges-field.buk` | point | SEM351 16:5-16:31 -> 14:5-14:30 |
+| `fail/borrow-precision/fr25-indexed-element-mutspan-caller-write.buk` | point | SEM202 13:5-13:23 -> 13:5-13:15 |
+| `fail/borrow-precision/fr25-indexed-element-span-caller-write.buk` | point | SEM202 14:5-14:20 -> 14:5-14:12 |
+| `fail/borrow-precision/fr25-span-of-nested-array-element-write.buk` | point | SEM202 12:5-12:17 -> 12:5-12:9 |
+| `fail/borrow-precision/indexed-field-same-source.buk` | point | SEM202 14:5-14:19 -> 14:5-14:11 |
+| `fail/borrow-precision/nested-let-array-loop-escape.buk` | witness | SEM202[0] the borrowed place goes out of scope here while 'seen' -> the borrowed place is moved here while 'seen' |
+| `fail/box-element-access/backing-drop-live.buk` | witness | SEM202[0] 'a' is moved here while 'payload' -> 'a' is moved here while 'result' |
+| `fail/box-element-access/backing-write-live.buk` | witness | SEM202[0] 'a' is changed here while 'payload' -> 'a' is changed here while 'result' |
+| `fail/callable-result-backing/copy-environment.buk` | point | SEM354 9:5-9:57 -> 9:19-9:55 |
+| `fail/diagnostics/generic-guard-across-await.buk` | point | SEM349 27:5-27:58 -> 20:5-20:42 |
+| `fail/memory-safety/affine-index-change-call.buk` | witness | SEM202[1] 'arr' is changed here while 's' -> 'arr' is changed here while 'a' |
+| `fail/memory-safety/aggregate-edges-q5.buk` | witness | SEM202[0] the borrowed place is moved here while 'v' -> the borrowed place is changed here while 'v' |
+| `fail/memory-safety/aggregate-edges-q6.buk` | witness | SEM202[0] the borrowed place is moved here while 'v' -> the borrowed place is changed here while 'v' |
+| `fail/memory-safety/carried-loan-change-to-change-swap.buk` | point | SEM351 10:71-10:77 -> 10:64-10:70 |
+| `fail/memory-safety/carried-loan-weak-closure-write.buk` | witness | SEM202[0] 'a' is changed here while 'w' -> 'a' is changed here while 's' |
+| `fail/memory-safety/g10-rr11-helper-scratch-escape.buk` | witness | SEM351[0] a closure in 'Make' escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame -> a borrowed value in 'Make' escapes into storage, a result or a failure that outlives 'ScratchBytes' |
+| `fail/memory-safety/g10-rr11-scratch-escape-take-capture.buk` | witness | SEM351[0] a closure in 'Make' escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame -> a borrowed value in 'Make' escapes into storage, a result or a failure that outlives 'ScratchBytes' |
+| `fail/memory-safety/g2c2-callable-change-swap.buk` | point | SEM351 9:81-9:87 -> 9:74-9:80 |
+| `fail/memory-safety/g4a2-w5-change-mutview-param-reassigned-field-store.buk` | rule | SEM202@10:53-10:62 -> SEM351@10:40-10:52 |
+| `fail/memory-safety/g4b-y14-option-in-struct-drop-read.buk` | witness | SEM202[1] the borrowed place goes out of scope here while 'v' -> the borrowed place is moved here while 'v' |
+| `fail/memory-safety/g9-rr02b-is-binding-twice-var-holder.buk` | witness | SEM202[0] 'h' is read here while 'r' -> 'h' is changed here while 'x' |
+| `fail/memory-safety/g9b-esc-loop-span-return.buk` | point | SEM202 10:121-10:130 -> 10:82-10:91 |
+| `fail/memory-safety/generic-callable-result-struct.buk` | witness | SEM202[0] 'a' is changed here while 'd' -> 'a' is changed here while 'w' |
+| `fail/memory-safety/shared-pointer-carriers-owner-read.buk` | witness | SEM202[0] 'holder' is read here while 'second' -> 'holder' is read here while 'first' |
+| `fail/memory-safety/split-source-overwrite-overlap-cur-reused.buk` | witness | SEM202[0] 'cur' is changed here (borrowed) -> 'a' is changed here while 'cur' |
+| `fail/memory-safety/split-source-overwrite-overlap.buk` | witness | SEM202[0] 'cur' is changed here (borrowed) -> 'a' is changed here while 'cur' |
+| `fail/memory-safety/split-source-span-write.buk` | witness | SEM202[5] 'v' is changed here while 'h' -> 'v' is changed here while 's' |
+| `fail/relations/g2a-wc15-copy-after-change-pass.buk` | witness | SEM202[0] 'a' is changed here while 'r' -> 'a' is changed here while 'H' |
+| `fail/relations/g2a-wc15-q22-getter-after-change-pass.buk` | witness | SEM202[0] 'a' is changed here while 'r' -> 'a' is changed here while 'h' |
+| `fail/relations/g2a-wc15-result-field-after-change-pass.buk` | witness | SEM202[0] 'a' is changed here while 'r' -> 'a' is changed here while 'H' |
+
+Matrix sample: 4 point, 1 rule, 3 related, 40 witness (the witness cases repeat the corpus
+patterns: `for take` moves reported as the move instead of the scope end, `change` before
+`move` at one point, another holder of the same owner).
+
+| Case | Kind | Old -> new |
+| --- | --- | --- |
+| `generated/pairs/m-split-field-assign-loop-after-generic.buk` | point | SEM202 77:20-77:78 -> 77:20-77:25 |
+| `generated/pairs/m-split-varalias-assign-match-after-generic.buk` | related | [3] SEM202 related spans reordered |
+| `tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk` | related | [0] SEM202 related spans reordered |
+| `tests/borrow-matrix/g2b2/rr15b-pull-item-kept-across-write.buk` | related | [0] SEM202 related spans reordered |
+| `tests/borrow-matrix/g2c2/callable-change-swap.buk` | point | SEM351 7:81-7:87 -> 7:74-7:80 |
+| `tests/borrow-matrix/g4a2/w5-change-mutview-param-reassigned-field-store.buk` | rule | SEM202@9:53-9:62 -> SEM351@9:40-9:52 |
+| `tests/borrow-matrix/g9b/esc-loop-span-return.buk` | point | SEM202 9:121-9:130 -> 9:82-9:91 |
+| `tests/borrow-matrix/m7/i2-user-swap-change.buk` | point | SEM351 9:71-9:77 -> 9:64-9:70 |
