@@ -1698,7 +1698,7 @@ type QueryTests() =
         match check (source.Length - 1) with
         | Error(CompilationCapacity capacity) ->
             Assert.Equal("syntax-characters", capacity.Limit)
-            Assert.Equal("ParsePackage", capacity.Key)
+            Assert.StartsWith("ParsePackage:", capacity.Key)
             Assert.Equal(int64 source.Length, capacity.Observed)
         | other -> failwithf "expected syntax capacity, got %A" other
 
@@ -2403,7 +2403,7 @@ type QueryTests() =
             match Service.codegenUnitRequest manifest CancellationToken.None limited with
             | Error(CompilationCapacity capacity) ->
                 Assert.Equal("inference-work", capacity.Limit)
-                Assert.Equal("BindModule:entry", capacity.Key)
+                Assert.StartsWith("Bind:", capacity.Key)
                 Assert.Equal(int64 singleWork + 1L, capacity.Observed)
                 capacity
             | other -> failwithf "expected nested array capacity crossing, got %A" other
@@ -2530,7 +2530,7 @@ type QueryTests() =
             match Service.codegenUnitRequest manifest CancellationToken.None limited with
             | Error(CompilationCapacity capacity) ->
                 Assert.Equal("inference-work", capacity.Limit)
-                Assert.Equal("BindModule:entry", capacity.Key)
+                Assert.StartsWith("Bind:", capacity.Key)
                 Assert.Equal(int64 singleWork + 1L, capacity.Observed)
                 capacity
             | other -> failwithf "expected aggregate inference capacity, got %A" other

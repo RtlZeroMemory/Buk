@@ -413,8 +413,16 @@ type internal CompilationDriver
         |> CompilerFailure.ofQueryResult
         |> Result.bind (Result.mapError UserDiagnostics)
 
+    // Every phase demands the parse so that its query records the dependency; the route's parse
+    // span times only this driver's first demand (later demands are retained hits), one span per
+    // compile as at the base.
+    let mutable parseMeasured = false
+
     let parse () =
-        measure route.Spans.Parse (fun () ->
+        let span = if parseMeasured then None else route.Spans.Parse
+        parseMeasured <- true
+
+        measure span (fun () ->
             DriverParse.parsePackage
                 queries
                 cancellation

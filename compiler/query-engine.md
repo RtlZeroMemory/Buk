@@ -62,12 +62,20 @@ An outer child failure has no stable result fingerprint. A caller that handles
 one may return its result, but it and observing ancestors remain unretained.
 Source diagnostics represented as successful inner results remain cacheable.
 
-`CompilationDriver` now owns the five admitted MIR transitions for sessions,
-leaf libraries and source-free compilation. Sessions retain typed phase queries;
-physical compilation keeps phase products within its existing request envelope.
-Every session binds through the prepared-import provider, including packages
-without dependencies. Import preparation stays lazy; candidate repairs prepare
-their own source snapshot through the same provider.
+`CompilationDriver` is the one package driver (PERF-IDENTITY-001 T4.7 item 6).
+Sessions, roots, leaf and dependent libraries and source-free consumers demand
+the same phases from it: per-file `ParseFile`, `Imports`, `Bind`, `Program`,
+`HirLower`, `VerifyHir`, the five admitted MIR transitions, `CodegenUnit` and
+the consumer `Emit`. Each phase is a retained typed query on the caller's
+executor keyed `<Phase>:<package>@<first 16 hex>` (decision DK1): the hex hashes
+the package's content identity, the route, the verification policy, the
+physical compile's root and authority scopes (`DriverInputs.Context`) and,
+from `Imports` on, the imports' identity; never a path, request object or
+dense ID. One envelope: a source rejection is a fingerprinted inner result;
+cancellation, capacity and compiler failures are outer and never cached. The
+base's route differences are explicit `DriverRoute` inputs (session-only
+syntax capacity, FFI treaty authentication, localized failures and MIR reuse
+facts; leaf libraries bind without import selection).
 This consolidation does not yet implement stable per-body products, source-edit
 rehydration or persistent query storage.
 

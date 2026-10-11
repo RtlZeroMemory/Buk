@@ -125,6 +125,7 @@
     <Compile Include="ImportAdmissionTests.fs" />
     <Compile Include="LibraryArtifactCacheTests.fs" />
     <Compile Include="LinkReceiptTests.fs" />
+    <Compile Include="CompilationDriverTests.fs" />
     <Compile Include="ArtifactStoreIndexTests.fs" />
     <Compile Include="EarlyCutoffTests.fs" />
     <Compile Include="VerificationPolicyTests.fs" />
