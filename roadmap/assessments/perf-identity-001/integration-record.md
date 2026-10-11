@@ -43,6 +43,7 @@ the member matrices (`members/<member>.md`, merged with each member).
 | 2 | SCC (T4.11(a)) | `2e8ed996` (tree `eb521b0f`) | `276f24b4` | none textual (`test-affinity.json`, `Buk.Tests.fsproj` auto-merged) | corpus + sample 4,788/4,788; focused 1,127/1,127; mirWork 5,344,379, see [SCC](#2-scc) |
 | 3 | DRIVER (T4.7 item 6, T4.10 `measured-short`, R24, DK1, QC1) | `624e11ec` (tree `90da7af1`) | `51b43eae` | none textual; R29 interaction fixed in `f5ffc138` | corpus 4,784/4,784; focused 1,176/1,176; Scale 1/1; `harness-test -WithCompiler` pass; mirWork 5,344,379, see [DRIVER](#3-driver) |
 | 4 | PATH (T4.11(d), T4.11(c)) | `89a02ce1` (tree `e17a0a61`) | `32552e9f` | `test-affinity.json`, `Buk.Tests.fsproj` (union) | corpus + sample 4,788/4,788; focused 1,111/1,111, see [PATH](#4-path) |
+| 5 | SYNTAX (T4.2, T4.3 ID1, C3/C4/C5, ID1b) | `b0b80655` (tree `a15252cc`) | `38f3bdce` | `CompilerSession.fs` (R25: Parse moves into `DriverParse.parsePackage`), `QueryTests.fs` (parse-key assertion) | corpus 4,788/4,788; focused 1,035/1,302 with 267 decided golden rows; Scale 1/1, see [SYNTAX](#5-syntax) |
 
 ## 1. AUDIT
 
@@ -122,3 +123,41 @@ the member matrices (`members/<member>.md`, merged with each member).
 - `Category=PathologyAnalysis|~PathologyParity|~BorrowRelation|~MirVerifier|~Recovery|~Forwarding|~FactProducerGate|Category=PerfParity|Slice=architecture|Category=IncrementalParity`
   1,111/1,111 (TRX `.buk/test-results/e23af48e30f84da48f448aec201f0b64`, heavy
   slot; includes `t4-11d`, `t4-11a`).
+
+## 5. SYNTAX
+
+- Merge `38f3bdce` = `cdb0c1ce` + `b0b80655`. Conflicts and resolutions:
+  - `src/Buk.Compiler/CompilerSession.fs` (R25): DRIVER's side kept
+    (`Parse()` = `driver.Parse()`); SYNTAX's `Parse()` body moved into DRIVER's
+    `DriverParse.parsePackage` in `CompilationDriver.fs`: member key
+    `ParseFile:{len}:{RelativePath}:{content hash}:{Parser.identity}`, compute
+    `Parser.parseFile` counted under `files-parsed`, fingerprint = hash of the key,
+    then `Parser.rebase member'` on retrieval; the package query (session route,
+    syntax capacity) fingerprints with `Parser.packageFingerprint sources`. The
+    R75 file id leaves the key: the file-relative product takes its member's file id
+    and base only in `Parser.rebase`, so two packages sharing a member share the
+    product and keep their own identities (R75's regression passes, below). SYNTAX's
+    `ModuleHeader` change has no target (DRIVER deleted that query).
+  - `tests/Buk.Tests/QueryTests.fs`: DRIVER's DK1 phase assertions kept; the member
+    parse key assertion takes SYNTAX's `ParseFile:12:src/main.buk:` prefix.
+  - Same prefix in `CompilationDriverTests` (`a build parses its root once`).
+- Build passed (0 warnings, 0 errors, 100.5 s); `grants` passed.
+- `Category=Corpus` 4,788/4,788 (TRX `.buk/test-results/32ba02b5942f4cb9be5e1fcd29615d01`).
+- `SourceParseTests|GeneratedNameTests|ClosureContextTests|EarlyCutoffTests|ProjectionHostileTests|ProjectionConcurrencyTests|AsyncExecutionTests|Category=Projection|Slice=projection|Slice=architecture|Category=PerfParity|Category=IncrementalParity|CompilationDriverTests`:
+  1,302 run, 1,035 passed, 267 failed (TRX
+  `.buk/test-results/775aebfd51d94d39aa0fc15ed6b3e014`). The failed set (recomputed
+  by name from both TRX files) is SYNTAX's E7/r2 set of 266 decided golden rows
+  (SYNTAX TRX `23b524dc`: 266 common, 0 SYNTAX-only) plus one interaction row:
+  `ContractScheduleParityTests.pinned borrow cases admit the parent's contracts`
+  (SCC's `t4-11a`). Its digest orders and labels bodies by HIR name, and ID1's
+  display names (R58: `closure_at_<offset>` → `closure_<n>`, `defer_<n>`) are in that
+  name column: a head capture (`BUK_PERF_PARITY_CAPTURE=1`, not committed) changes
+  33 of 100 rows, every one a case with a closure or a `defer`; no row without one
+  changes. Decided (ID1), re-captured once at the FP1 step (R8).
+  `CompilationDriverTests` (incl. the R75 two-package parse regression) and
+  `EarlyCutoffTests` (R78(5)) pass.
+- `Category=IncrementalParityScale` 1/1 (TRX `.buk/test-results/7b0de35279924376b922944fb4872d39`).
+- Integration-only rows carried: R86 (SEM420 → `CompilerInvariantFailure`, after
+  FRONT), R71 (C4 spelling into `FunctionKeys.generativeDomainPaths` at SYMBOLS),
+  R38/R55 (ID1 branch into `FunctionKeys.declaration` at SYMBOLS), R81 F2 (one
+  rollback mechanism: FRONT's discard supersedes SYNTAX's `SyntheticTypes` truncation).
