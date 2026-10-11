@@ -180,11 +180,11 @@ and `ProjectionIdentity.genericFunctionApplicationKey` (moved), the tests' `buk_
 
 | Row | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
-| K.1 | `FunctionKeys` owner: declaration rule, instance, digest, text | open | | C1 |
-| K.2 | `HirBody.StableKey` for every local body; imported templates by `DeclarationKey` | open | | |
-| K.3 | `MirFunction.StableKey` at lowering; `MirFunctionApplication.StableKey` at both creation sites; materialization and `applicationMember` read it | open | | |
-| K.4 | `MirTypeKeys` resolver for instance arguments and helper names | open | | |
-| K.5 | Projection computes function keys through the owner (no second rule) | open | | Q1 |
+| K.1 | `FunctionKeys` owner: declaration rule, instance, digest, text | implemented-unverified | commit 8b4a8c94 (`src/Buk.Semantics/FunctionKeys.fs`) | C1/R37; projection rule moved (R38); `entry` kind for `$Main*` reporters |
+| K.2 | `HirBody.StableKey` for every local body; imported templates by `DeclarationKey` | implemented-unverified | 8b4a8c94 (`HirLowering`, `ImportedDeclarations`); interface slots get `HirInterfaceMethod.StableKey` (interface applications instantiate slots) | `BoundModule.IdentityPackage` (R50) |
+| K.3 | `MirFunction.StableKey` at lowering; `MirFunctionApplication.StableKey` at both creation sites; materialization and `applicationMember` read it | implemented-unverified | 8b4a8c94 | applications keyed after the record is built (drafts keep local allocation order) |
+| K.4 | `MirTypeKeys` resolver for instance arguments and helper names | implemented-unverified | 8b4a8c94 (`src/Buk.Mir/MirTypeKeys.fs`, over the structural substitution catalog, no work charged) | |
+| K.5 | Projection computes function keys through the owner (no second rule) | implemented-unverified | 8b4a8c94; proof pending: Std `.bki` payload goldens + key-parity test | R38 |
 | K.6 | No key from a dense ID, counter or offset | dependency(SYNTAX) | | closures/defers via ID1 (R7) |
 | K.7 | A body without a key is an invariant failure | open | | |
 | S.1 | `__buk_<pkg8>_<fn64>` replaces `buk_fn_{FunctionId}` (`LlvmDeclarations` both sites) | open | | R5 |
@@ -202,9 +202,12 @@ and `ProjectionIdentity.genericFunctionApplicationKey` (moved), the tests' `buk_
 | T.3 | Cross-package literal dedupe, exactmatch, runtime evidence | open | | |
 | T.4 | ELF `comdat any` | open | | |
 | T.5 | Key parity with projection (Std) | open | | |
+| RUN.1 | Focused run at WIP commit (filter `NativeSymbolTests|UTF-8 text literal|FiniteScalarNativeTests|reclaim`) | open | output truncated by a `Select-Object -First 30` pipe (no TRX, no counts); 13 failures seen: NativeSymbolTests insertion test (run exit != 42), NativeSymbolTests COMDAT test (test source SEM019 u64 vs usize: test bug), PlanEqualityTests `the Specialized reclaim plan is the reclaims Primitive inserts` x11 (all async cases; not diagnosed) | generation 1 stopped here (ROTATE); see handoff-g2 |
 | T.6 | Migrate `FiniteScalarNativeTests` ~333, `NativeCollectionTests` ~991, `BackendTests` ~1084/~1372, `InterfaceRequestTests` comment | open | | |
 | P.1 | mirWork unchanged (base 5,925,947) | open | | |
 | P.2 | Time indicative: bsum, 50k (`llvm-emit`, `link-execute`, total) | open | | |
 | P.3 | Object size and allocation | open | | |
 | D.1 | `compiler/llvm-backend.md` "Native symbol names"; architecture rows; test-affinity rule | open | | |
+| H4 | AsyncAbiDigest renders runtime programs with `string`/%A | skipped-ruling(R69) | | NR1 debt on DIAG's %A allowlist; follow-up when the runtime program grammar changes; no anchor change |
+| R.1 | Code-symbol rule: projection EmittedSymbols (every library bound function) unchanged; every other local function private `__buk_<pkg8>_<fn64>` | implemented-unverified | | one private-symbol owner; table checked whole (CGN010) |
 | E.1 | READY evidence: corpus, native suites, link/`LinkReceiptTests`, `PerfParity`, `Slice=architecture`, primitive inventory, `check` | open | | |

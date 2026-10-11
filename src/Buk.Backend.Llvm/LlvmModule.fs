@@ -21,6 +21,7 @@ open System.Runtime.InteropServices
 open Microsoft.FSharp.NativeInterop
 open LLVMSharp.Interop
 open Buk.Codegen
+open Buk.Mir
 open LlvmLowering
 
 module internal LlvmModule =
@@ -155,68 +156,85 @@ module internal LlvmModule =
         let facts = Abi.value unit
 
         try
-            initialization.Force()
-            let mutable context = LLVMContextRef.Create()
+            // The module symbol table is fixed before any declaration: two functions with one
+            // symbol fail here, deterministically, instead of inside LLVM (NativeSymbols).
+            let mir = Pipeline.value facts.Mir
 
-            withCleanup (fun () -> context.Dispose()) (fun () ->
-                let mutable llvmModule = context.CreateModuleWithName facts.ModuleName
+            match
+                NativeSymbols.functionTable
+                    mir.IdentityPackage
+                    functionSymbols
+                    (mir.Functions
+                     |> List.map (fun function' -> function'.FunctionId, function'.StableKey))
+            with
+            | Error problem -> Error problem
+            | Ok symbols ->
+                initialization.Force()
+                let mutable context = LLVMContextRef.Create()
 
-                withCleanup (fun () -> llvmModule.Dispose()) (fun () ->
-                    LlvmLowering.emit
-                        functionSymbols
-                        emitStartup
-                        providedAsyncAbiAnchor
-                        requiredAsyncAbiAnchors
-                        unit
-                        context
-                        llvmModule
+                withCleanup (fun () -> context.Dispose()) (fun () ->
+                    let mutable llvmModule = context.CreateModuleWithName facts.ModuleName
 
-                    let mutable verificationError = ""
+                    withCleanup (fun () -> llvmModule.Dispose()) (fun () ->
+                        LlvmLowering.emit
+                            functionSymbols
+                            symbols
+                            emitStartup
+                            providedAsyncAbiAnchor
+                            requiredAsyncAbiAnchors
+                            unit
+                            context
+                            llvmModule
 
-                    if
-                        not (
-                            llvmModule.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, &verificationError)
-                        )
-                    then
-                        Error $"LLVM004 verification: {verificationError}"
-                    else
-                        let mutable renderCount = 0
+                        let mutable verificationError = ""
 
-                        let renderText () =
-                            renderCount <- renderCount + 1
-                            llvmModule.PrintToString()
-
-                        let rawLlvmText = if captureInspection then Some(renderText ()) else None
-                        let pipeline = (Abi.value unit).Policy.PassPipeline
-
-                        let run machine =
-                            let act () =
-                                action llvmModule machine rawLlvmText renderText (fun () -> renderCount)
-
-                            match pipeline with
-                            // No pass ran: the module is exactly the one verified above.
-                            | None -> act ()
-                            | Some value ->
-                                optimize verifyEachPass llvmModule machine value
-                                |> Result.bind (fun () ->
-                                    let mutable postVerificationError = ""
-
-                                    if
-                                        llvmModule.TryVerify(
-                                            LLVMVerifierFailureAction.LLVMReturnStatusAction,
-                                            &postVerificationError
-                                        )
-                                    then
-                                        act ()
-                                    else
-                                        Error $"LLVM004 post-pass verification: {postVerificationError}")
-
-                        if needsTargetMachine || pipeline.IsSome then
-                            targetMachine unit
-                            |> Result.bind (fun machine ->
-                                withCleanup (fun () -> LLVM.DisposeTargetMachine machine) (fun () -> run machine))
+                        if
+                            not (
+                                llvmModule.TryVerify(
+                                    LLVMVerifierFailureAction.LLVMReturnStatusAction,
+                                    &verificationError
+                                )
+                            )
+                        then
+                            Error $"LLVM004 verification: {verificationError}"
                         else
-                            run Unchecked.defaultof<LLVMTargetMachineRef>))
+                            let mutable renderCount = 0
+
+                            let renderText () =
+                                renderCount <- renderCount + 1
+                                llvmModule.PrintToString()
+
+                            let rawLlvmText = if captureInspection then Some(renderText ()) else None
+                            let pipeline = (Abi.value unit).Policy.PassPipeline
+
+                            let run machine =
+                                let act () =
+                                    action llvmModule machine rawLlvmText renderText (fun () -> renderCount)
+
+                                match pipeline with
+                                // No pass ran: the module is exactly the one verified above.
+                                | None -> act ()
+                                | Some value ->
+                                    optimize verifyEachPass llvmModule machine value
+                                    |> Result.bind (fun () ->
+                                        let mutable postVerificationError = ""
+
+                                        if
+                                            llvmModule.TryVerify(
+                                                LLVMVerifierFailureAction.LLVMReturnStatusAction,
+                                                &postVerificationError
+                                            )
+                                        then
+                                            act ()
+                                        else
+                                            Error $"LLVM004 post-pass verification: {postVerificationError}")
+
+                            if needsTargetMachine || pipeline.IsSome then
+                                targetMachine unit
+                                |> Result.bind (fun machine ->
+                                    withCleanup (fun () -> LLVM.DisposeTargetMachine machine) (fun () -> run machine))
+                            else
+                                run Unchecked.defaultof<LLVMTargetMachineRef>))
         // These are infrastructure/invariant categories, not source diagnostics.
         // Preserve ToString (including the invariant message, stack and inner cause).
         // Cancellation, OOM, native faults and other exceptions propagate unchanged.

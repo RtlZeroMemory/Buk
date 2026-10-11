@@ -330,7 +330,7 @@ export func Main(): i32 {
         let hashFunctions =
             System.Text.RegularExpressions.Regex.Matches(
                 artifact.Inspection.Value.LlvmText,
-                @"define private (?<type>%\S+) @(?<name>buk_fn_\d+)\(i32 %0\) \{(?<body>.*?)\n\}",
+                @"define private (?<type>%\S+) @(?<name>__buk_[0-9a-f]{8}_[0-9a-f]{64})\(i32 %0\) \{(?<body>.*?)\n\}",
                 System.Text.RegularExpressions.RegexOptions.Singleline
             )
             |> Seq.cast<System.Text.RegularExpressions.Match>

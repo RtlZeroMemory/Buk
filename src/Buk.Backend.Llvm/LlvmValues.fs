@@ -27,6 +27,7 @@ module internal LlvmValues =
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
         (stringViewType: LLVMTypeRef)
+        (naming: HelperNaming)
         (stringLiterals: Dictionary<string, LLVMValueRef>)
         (bytes: ImmutableBytes)
         =
@@ -43,18 +44,14 @@ module internal LlvmValues =
                 | false, _ ->
                     let arrayType = LLVMTypeRef.CreateArray2(context.Int8Type, uint64 bytes.Length)
 
-                    let mutable globalValue =
-                        llvmModule.AddGlobal(arrayType, $"buk_text_{stringLiterals.Count}")
-
-                    globalValue.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-                    globalValue.IsGlobalConstant <- true
-
-                    globalValue.Initializer <-
-                        LLVMValueRef.CreateConstArray(
-                            context.Int8Type,
-                            Array.init bytes.Length (fun index ->
-                                LLVMValueRef.CreateConstInt(context.Int8Type, uint64 bytes[index], false))
-                        )
+                    // Content-named (CS-NATIVE2, R6): equal text in two objects is one COMDAT.
+                    let globalValue =
+                        literalConstant llvmModule naming "text" arrayType 1u (bytes.AsSpan().ToArray()) (fun () ->
+                            LLVMValueRef.CreateConstArray(
+                                context.Int8Type,
+                                Array.init bytes.Length (fun index ->
+                                    LLVMValueRef.CreateConstInt(context.Int8Type, uint64 bytes[index], false))
+                            ))
 
                     let zero = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
 
@@ -798,7 +795,10 @@ module internal LlvmValues =
                         )
                         |> ignore
                     | None ->
-                        let mutable constant = llvmModule.AddGlobal(innerType, "buk_repeat")
+                        // Owner-named (R41): its content spells dense struct type names.
+                        let mutable constant =
+                            addUniqueGlobal llvmModule (siteHelperName caches.Naming builder "repeat") innerType
+
                         constant.Linkage <- LLVMLinkage.LLVMPrivateLinkage
                         constant.IsGlobalConstant <- true
                         constant.HasUnnamedAddr <- true

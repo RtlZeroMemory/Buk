@@ -419,8 +419,8 @@ module internal LlvmCleanup =
             | _ -> ()
 
     // RS4: the StorageReclaim of a storage-recursive component is one routine per LLVM
-    // module, `buk_reclaim_recursive_<id>(i32 owner, ptr value)`, created on first use with
-    // private linkage. It visits the node an owner holds in pre-order over its inline
+    // module, `(i32 owner, ptr value)`, named from its members' stable type keys
+    // (`__buk_helper_...`, NativeSymbols), created on first use with private linkage. It visits the node an owner holds in pre-order over its inline
     // representation (fields and the active case in declaration order, elements in index
     // order), expanding the component's non-owner members inline and offering each of its
     // owners. An offered owner that is empty is reclaimed on the spot; of the occupied ones,
@@ -442,6 +442,7 @@ module internal LlvmCleanup =
         (pointerType: LLVMTypeRef)
         allocatorReclaim
         reclaimValueWith
+        (naming: HelperNaming)
         (routines: Dictionary<int, LLVMValueRef * LLVMTypeRef>)
         =
         let plan = unit.Layout.Cleanup.Recursive
@@ -479,8 +480,17 @@ module internal LlvmCleanup =
             match routines.TryGetValue component'.Id with
             | true, (routine, _) -> routine
             | _ ->
+                // Named by its members' stable type keys, never by the component's ordinal.
                 let mutable routine =
-                    llvmModule.AddFunction($"buk_reclaim_recursive_{component'.Id}", routineType)
+                    addUniqueFunction
+                        llvmModule
+                        (keyedHelperName
+                            naming
+                            "reclaim-recursive"
+                            (component'.Members
+                             |> List.map (naming.TypeKey >> StableKey.value)
+                             |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))))
+                        routineType
 
                 routine.Linkage <- LLVMLinkage.LLVMPrivateLinkage
                 routines[component'.Id] <- (routine, routineType)

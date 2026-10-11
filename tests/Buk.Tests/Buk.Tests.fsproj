@@ -145,6 +145,7 @@
     <Compile Include="ModeParityTests.fs" />
     <Compile Include="CompileHostTests.fs" />
     <Compile Include="NativeOutputParityTests.fs" />
+    <Compile Include="NativeSymbolTests.fs" />
     <Compile Include="InterfaceRequestTests.fs" />
     <Compile Include="ImportFactsTests.fs" />
     <Compile Include="WireClosureParityTests.fs" />

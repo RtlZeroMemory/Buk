@@ -1008,6 +1008,7 @@
       "files": [
         "src/Buk.Codegen/RuntimePlanModel.fs",
         "src/Buk.Codegen/CodegenModel.fs",
+        "src/Buk.Codegen/NativeSymbols.fs",
         "src/Buk.Codegen/LinkPlanModel.fs",
         "src/Buk.Codegen/LayoutPlan.fs",
         "src/Buk.Codegen/NativeThreadPlan.fs",

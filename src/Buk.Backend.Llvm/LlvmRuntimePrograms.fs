@@ -553,6 +553,7 @@ module internal LlvmRuntimePrograms =
         runtimeHeaderIndex
         runtimeSchedulerIndex
         (asyncSchedulerPointerType: LLVMTypeRef)
+        (naming: HelperNaming)
         =
         use builder = context.CreateBuilder()
 
@@ -605,7 +606,9 @@ module internal LlvmRuntimePrograms =
             unit.Runtime.RuntimeHosts
             |> Map.map (fun functionId host ->
                 let functionType, functionValue =
-                    (emitRuntimeProgram builder) $"buk_runtime_program_host_{FunctionId.value functionId}" host.Program
+                    (emitRuntimeProgram builder)
+                        (keyedHelperName naming "runtime-host" [ naming.FunctionIdentity functionId ])
+                        host.Program
 
                 runtimeProgramFunctions.Add(host.Program.Role, (functionType, functionValue))
                 functionType, functionValue)
