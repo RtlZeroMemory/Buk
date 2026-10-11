@@ -257,6 +257,9 @@ module internal BodyBinding =
         let syntheticTypeTemplates = moduleState.SyntheticTypeTemplates
 
         let firstProblem = errors.Count
+        // The body's own expression-inference facts start here: a default note is found among
+        // them only, so the lookup never reads another body's facts (PERF-IDENTITY-001 T4.7, F6).
+        let firstInferenceFact = moduleState.ExpressionInferenceFacts.Count
 
         let inferredSubstitution =
             (match initializer with
@@ -4869,9 +4872,10 @@ module internal BodyBinding =
                                     // Discovery records actual defaults, never guesses
                                     // from an i32 solution. Keep the ordinary conflict
                                     // and locate the literal that preceded it.
+                                    let facts = moduleState.ExpressionInferenceFacts
+
                                     let defaults =
-                                        moduleState.ExpressionInferenceFacts
-                                        |> Seq.rev
+                                        seq { for index in facts.Count - 1 .. -1 .. firstInferenceFact -> facts[index] }
                                         |> Seq.tryFind (fun fact ->
                                             fact.Region = range && fact.SelectedName = name.Text)
                                         |> Option.map (fun fact ->

@@ -37,8 +37,9 @@ open Buk.SourceSyntax
 /// `bukc facts` and `bukc build` resolve every name alike.
 module internal ConsumerBinding =
     /// Binds the package tree against the prepared imports.
-    let bind checkWork prepared rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority tree =
+    let bind reuse checkWork prepared rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority tree =
         Binding.bindModuleWithImportsWithWork
+            reuse
             checkWork
             (ImportedGenericHir.imports prepared)
             rawFfiPackage
@@ -527,6 +528,32 @@ type internal CompilationDriver
         | ExecutableShape -> "executable"
         | LibraryShape -> "library"
 
+    // The `Body` family's inputs (FRONT2, T4.7 d): only an executor retained across a workspace's
+    // requests keeps body products. The environment names everything the binding reads outside the
+    // package source: the imports' selection and authorities, the route and the request policy.
+    let bodyReuse (product: DriverImportProduct) =
+        if queries.Retained then
+            Some
+                { Queries = queries
+                  Cancellation = cancellation
+                  Package = inputs.Package
+                  Environment =
+                    DriverKey.hash (
+                        [ "bind-environment"
+                          inputs.Package
+                          inputs.Policy
+                          inputs.LoaderProfile
+                          inputs.Target.Triple
+                          inputs.ToolchainIdentity
+                          product.Identity
+                          (match product.Imports with
+                           | ConsumerImports consumer -> consumer.Selection
+                           | LeafImports -> "leaf") ]
+                        @ inputs.Context
+                    ) }
+        else
+            None
+
     let bound () =
         phase "Bind" [] (fun product ->
             match parse () with
@@ -537,6 +564,7 @@ type internal CompilationDriver
                         match product.Imports with
                         | ConsumerImports consumer ->
                             ConsumerBinding.bind
+                                (bodyReuse product)
                                 inputs.Work.Inference
                                 consumer.Prepared
                                 inputs.Package
@@ -546,6 +574,7 @@ type internal CompilationDriver
                                 tree
                         | LeafImports ->
                             Binding.bindPackageModuleWithWork
+                                (bodyReuse product)
                                 inputs.Work.Inference
                                 inputs.Package
                                 product.RawFfi

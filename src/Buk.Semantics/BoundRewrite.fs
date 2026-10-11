@@ -3,11 +3,12 @@
 // What it does:
 // Rebuilds a BoundFunction, its parameters, statements, expressions, patterns, call failures
 // and take-failure dispositions with every dense identity passed through one mapping per
-// identity domain.
+// identity domain and every source range through one range mapping.
 // Why and how:
 // A body product is committed into a snapshot whose frontier can differ from the one it was
 // bound against (R67): the commit translates the product's identities through this rewriter,
-// and a replayed product goes through the same route. The mapping is a record of functions,
+// and a replayed product goes through the same route; a product replayed in a later request
+// also moves its source ranges (FRONT2, T4.7 d). The mapping is a record of functions,
 // so the same traversal also enumerates identities (an identity mapping that records what it
 // sees). SemanticIdentity's typed record rewrites delegate their shared leaves here.
 namespace Buk.Semantics
@@ -24,7 +25,8 @@ type internal IdentityMapping =
       Local: LocalId -> LocalId
       Cleanup: CleanupId -> CleanupId
       Interface: InterfaceId -> InterfaceId
-      Conformance: ConformanceId -> ConformanceId }
+      Conformance: ConformanceId -> ConformanceId
+      Range: TextRange -> TextRange }
 
 [<RequireQualifiedAccess>]
 module internal BoundRewrite =
@@ -37,7 +39,8 @@ module internal BoundRewrite =
           Local = id
           Cleanup = id
           Interface = id
-          Conformance = id }
+          Conformance = id
+          Range = id }
 
     let associatedSelection mapping (value: AssociatedConstantSelection) =
         { value with
@@ -214,7 +217,7 @@ module internal BoundRewrite =
     let rec private pattern mapping =
         function
         | BoundWildcard -> BoundWildcard
-        | BoundBinding(local, mutable', origin) -> BoundBinding(mapping.Local local, mutable', origin)
+        | BoundBinding(local, mutable', origin) -> BoundBinding(mapping.Local local, mutable', mapping.Range origin)
         | BoundScalarPattern(typeId, lower, upper) -> BoundScalarPattern(mapping.Type typeId, lower, upper)
         | BoundBooleanPattern value -> BoundBooleanPattern value
         | BoundCasePattern(typeId, caseId, items) ->
@@ -398,33 +401,34 @@ module internal BoundRewrite =
 
         { Kind = kind
           Type = typeOf value.Type
-          Origin = value.Origin }
+          Origin = mapping.Range value.Origin }
 
     and private arm mapping (value: BoundMatchArm) =
         { Pattern = pattern mapping value.Pattern
           Selection = Option.map mapping.Type value.Selection
           Condition = Option.map (expression mapping) value.Condition
           Value = expression mapping value.Value
-          Origin = value.Origin }
+          Origin = mapping.Range value.Origin }
 
     and statement mapping (value: BoundStatement) : BoundStatement =
         let expression' = expression mapping
         let statements = List.map (statement mapping)
+        let range = mapping.Range
 
         match value with
         | BoundLocalDeclaration(local, mutable', initializer, origin) ->
-            BoundLocalDeclaration(mapping.Local local, mutable', expression' initializer, origin)
-        | BoundAssignment(local, value, origin) -> BoundAssignment(mapping.Local local, expression' value, origin)
+            BoundLocalDeclaration(mapping.Local local, mutable', expression' initializer, range origin)
+        | BoundAssignment(local, value, origin) -> BoundAssignment(mapping.Local local, expression' value, range origin)
         | BoundFieldAssignment(place, value, origin) ->
-            BoundFieldAssignment(expression' place, expression' value, origin)
-        | BoundExpressionStatement(value, origin) -> BoundExpressionStatement(expression' value, origin)
-        | BoundReturn(local, value, origin) -> BoundReturn(mapping.Local local, expression' value, origin)
+            BoundFieldAssignment(expression' place, expression' value, range origin)
+        | BoundExpressionStatement(value, origin) -> BoundExpressionStatement(expression' value, range origin)
+        | BoundReturn(local, value, origin) -> BoundReturn(mapping.Local local, expression' value, range origin)
         | BoundIf(condition, whenTrue, whenFalse, origin) ->
-            BoundIf(expression' condition, statements whenTrue, statements whenFalse, origin)
-        | BoundWhile(condition, body, origin) -> BoundWhile(expression' condition, statements body, origin)
-        | BoundLoop(body, origin) -> BoundLoop(statements body, origin)
-        | BoundBreak _
-        | BoundContinue _ -> value
+            BoundIf(expression' condition, statements whenTrue, statements whenFalse, range origin)
+        | BoundWhile(condition, body, origin) -> BoundWhile(expression' condition, statements body, range origin)
+        | BoundLoop(body, origin) -> BoundLoop(statements body, range origin)
+        | BoundBreak origin -> BoundBreak(range origin)
+        | BoundContinue origin -> BoundContinue(range origin)
         | BoundDefer(cleanup, target, captures, origin) ->
             BoundDefer(
                 mapping.Cleanup cleanup,
@@ -432,7 +436,7 @@ module internal BoundRewrite =
                 captures
                 |> List.map (fun (local, mode, typeId, held) ->
                     mapping.Local local, mode, mapping.Type typeId, Option.map mapping.Cleanup held),
-                origin
+                range origin
             )
         | BoundUse(cleanup, local, target, value, origin) ->
             let target =
@@ -440,14 +444,15 @@ module internal BoundRewrite =
                 | StaticCleanupTarget function' -> StaticCleanupTarget(mapping.Function function')
                 | CallableEnvironmentCleanupTarget typeId -> CallableEnvironmentCleanupTarget(mapping.Type typeId)
 
-            BoundUse(mapping.Cleanup cleanup, mapping.Local local, target, expression' value, origin)
-        | BoundAwaitFor(body, origin) -> BoundAwaitFor(statements body, origin)
-        | BoundBlock(body, origin) -> BoundBlock(statements body, origin)
+            BoundUse(mapping.Cleanup cleanup, mapping.Local local, target, expression' value, range origin)
+        | BoundAwaitFor(body, origin) -> BoundAwaitFor(statements body, range origin)
+        | BoundBlock(body, origin) -> BoundBlock(statements body, range origin)
 
     let private parameter mapping (value: BoundParameter) =
         { value with
             LocalId = mapping.Local value.LocalId
-            Type = mapping.Type value.Type }
+            Type = mapping.Type value.Type
+            Origin = mapping.Range value.Origin }
 
     /// Rewrites every identity of one bound function.
     let function' mapping (value: BoundFunction) =
@@ -464,4 +469,5 @@ module internal BoundRewrite =
                 { ResultType = mapping.Type value.Body.ResultType
                   FailureType = Option.map mapping.Type value.Body.FailureType
                   Parameters = List.map (parameter mapping) value.Body.Parameters
-                  Statements = List.map (statement mapping) value.Body.Statements } }
+                  Statements = List.map (statement mapping) value.Body.Statements }
+            Origin = mapping.Range value.Origin }

@@ -332,7 +332,11 @@ type SourceFreeConsumerImports =
       ProjectionTypeApplications: TypeApplicationContract list
       Prepared: PreparedImportedDeclarations
       Types: Map<StableKey, TypeId>
-      Builtins: BuiltinTypes }
+      Builtins: BuiltinTypes
+      /// The identity of the selection these imports were prepared from (each dependency's
+      /// admission and required keys, the resolved names and member demand, the target): the
+      /// prepared layer, dense identities included, is a function of it (FRONT2, T4.7 d).
+      Selection: string }
 
 type SourceFreeConsumerFailure =
     | DependencyFailure of BkiError

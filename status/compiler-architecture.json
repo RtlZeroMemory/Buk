@@ -713,6 +713,7 @@
         "src/Buk.Semantics/SemanticModel.fs",
         "src/Buk.Semantics/BoundRewrite.fs",
         "src/Buk.Semantics/StableIdentity.fs",
+        "src/Buk.Semantics/ValueRewrite.fs",
         "src/Buk.Semantics/SemanticIdentity.fs",
         "src/Buk.Semantics/PatternCoverage.fs",
         "src/Buk.Semantics/Meta.fs",

@@ -192,17 +192,20 @@ module internal CompilationHost =
 
     /// The work of one request; an invalid BUK_VERIFY is the request's error (the same text on
     /// every route), never a default policy.
-    let compilationWorkMeasured (request: BuildRequest) limits measure =
+    let compilationWorkOn (request: BuildRequest) (queries: QueryExecutor) =
         BuildRequest.verification request
         |> Result.mapError InfrastructureFailure
         |> Result.map (fun verification ->
             { Request = request
               Verification = verification
               ShadowFindings = ShadowFindingCount()
-              Queries = QueryExecutor(limits, measure = measure)
+              Queries = queries
               BoundAggregateWork = false
               Imports = ImportAdmission.create ()
               Attribution = WorkAttribution() })
+
+    let compilationWorkMeasured (request: BuildRequest) limits measure =
+        compilationWorkOn request (QueryExecutor(limits, measure = measure))
 
     let compilationWork request limits =
         compilationWorkMeasured request limits false

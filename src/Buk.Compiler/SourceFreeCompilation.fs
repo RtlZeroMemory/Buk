@@ -274,6 +274,58 @@ module internal SourceFreeCompilationHost =
                                 asyncAbiAnchors
                         ))
 
+    // The identity of a consumer's import selection (FRONT2, T4.7 d): each dependency's admission
+    // identity and cohort with the keys required from it, the names, packages and member demand its
+    // imports resolved, and the target. Preparation is deterministic, so equal identities prepare
+    // equal binding imports at an equal frontier. An unadmitted bundle has no identity: its
+    // selection never equals another.
+    let private selectionIdentity triple (dependencies: (StableKey list * SourceFreeDependency) list) (names: ImportedNameSelection) =
+        let text = StringBuilder()
+
+        let field (value: string) =
+            text.Append(value.Length).Append(':').Append(value) |> ignore
+
+        field "buk.import-selection.v1"
+        field triple
+
+        for required, dependency in dependencies do
+            match Projection.admittedIdentity (Projection.admission dependency.Bundle) with
+            | Some identity -> field (ContentHash.value identity)
+            | None -> field (Guid.NewGuid().ToString "N")
+
+            field dependency.Cohort
+            field (string required.Length)
+
+            for key in required do
+                field (StableKey.value key)
+
+        for KeyValue(module', entries) in names.Modules do
+            field module'
+            field (string entries.Length)
+
+            for name, key in entries do
+                field name
+                field (StableKey.value key)
+
+        for package in names.DirectPackages do
+            field package
+
+        field "importable"
+
+        for key in names.Importable do
+            field (StableKey.value key)
+
+        field "members"
+
+        for name in names.MemberDemand.Names do
+            field name
+
+        for identity, name in names.MemberDemand.BuiltinStatic do
+            field (string identity)
+            field name
+
+        ContentHash.value (ContentHash.ofString (text.ToString()))
+
     /// The dependency facts a consumer package binds against: every loaded bundle's selected
     /// closure, verified, combined and prepared into binding imports once. Builds and the semantic
     /// services (`bukc facts`) share this preparation and ConsumerBinding, so both resolve a
@@ -356,7 +408,8 @@ module internal SourceFreeCompilationHost =
                       Prepared =
                         queries.Measure("import-generic-inventory", fun () -> ImportedGenericHir.prepare prepared)
                       Types = ImportedTypeCatalog.typeIndex catalog
-                      Builtins = builtins })
+                      Builtins = builtins
+                      Selection = selectionIdentity target.Triple dependencies names })
                 |> Result.mapError ConsumerVerification))
 
     // Single-source entry points compile one admitted file as a one-module package.
