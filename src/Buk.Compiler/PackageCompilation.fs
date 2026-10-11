@@ -541,85 +541,47 @@ module internal PackageCompilation =
         |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
         |> Result.bind (verifiedImageBytes work trust package cohort)
 
+    // A leaf library binds in a fresh context without import selection (R21) and orders a binding
+    // rejection; its failures leave in its own member files.
     let compileLeafLibrary work authorities signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
         let raw, trusted, canonical = FfiBindgen.authoritiesFor authorities snapshot
-        let context = SemanticContext.create ()
-        let builtins = SemanticContext.builtins context
 
-        let package =
-            StableKey.create snapshot.Manifest.Name |> Result.mapError InfrastructureFailure
-
-        package
-        |> Result.bind (fun package ->
-            work.Queries.Measure(
-                "leaf-parse-bind",
-                fun () ->
-                    Parser.parsePackageWithCancellation work.Cancellation snapshot.Sources
-                    |> Binding.bindPackageModuleWithWork
-                        (checkInferenceWork work)
-                        snapshot.Manifest.Name
-                        raw
-                        trusted
-                        canonical
-                        context
-                    |> Result.mapError (Diagnostics.order >> UserDiagnostics)
+        let driver =
+            CompilationDriver(
+                work.Queries,
+                work.Cancellation,
+                DriverInputs.ofSnapshot
+                    work
+                    snapshot
+                    snapshot.Profile
+                    snapshot.ToolchainIdentity
+                    (fun _ ->
+                        Ok(
+                            { Imports = LeafImports
+                              RawFfi = raw
+                              Trusted = trusted
+                              Canonical = canonical
+                              PresentBind = Diagnostics.order
+                              Identity = DriverImportIdentity.ofAuthorities "leaf" raw trusted canonical }
+                            : DriverImportProduct
+                        )),
+                DriverRoute.leaf
             )
+
+        StableKey.create snapshot.Manifest.Name
+        |> Result.mapError InfrastructureFailure
+        |> Result.bind (fun package ->
+            driver.Bound()
             |> Result.bind (fun bound ->
-                let program = { Module = bound; Main = None }
-
-                VerificationShadow.create
-                    work.Verification
-                    work.ShadowFindings
-                    work.Request
-                    (IO.Path.GetDirectoryName snapshot.ManifestPath)
-                    snapshot.Sources
-                |> Result.mapError InfrastructureFailure
-                |> Result.bind (fun verification ->
-                    work.Queries.Measure(
-                        "leaf-hir-lower-verify",
-                        fun () ->
-                            Hir.lower program
-                            |> HirVerification.verifyLibrary
-                                (VerificationShadow.hirContractCheck verification.Policy)
-                                builtins
-                            |> VerificationShadow.reportHir verification
-                            |> Result.mapError CompilerInvariantFailure
-                            |> Result.bind (Result.mapError InfrastructureFailure)
-                    )
-                    |> Result.map (fun hir -> verification, hir))
-                |> Result.bind (fun (verification, hir) ->
-                    work.Queries.Measure(
-                        "leaf-mir",
-                        fun () ->
-                            let driver =
-                                CompilationDriver(
-                                    PhysicalPhases(work.Queries, "leaf-"),
-                                    builtins,
-                                    checkMirWork work,
-                                    checkVerifyWork work,
-                                    verification,
-                                    (fun generic ->
-                                        MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
-                                        >> CompilerFailure.localize snapshot.Sources),
-                                    fun () -> Ok hir
-                                )
-
-                            driver.Generic()
-                            |> Result.bind (fun generic ->
-                                driver.Mir() |> Result.map (fun mir -> Pipeline.contracts generic, mir))
-                    )
-                    |> Result.bind (fun (contracts, mir) ->
-                        work.Queries.Measure(
-                            "leaf-abi-plan",
-                            fun () ->
-                                Abi.planVerifiedForLoaderProfile
-                                    snapshot.Profile
-                                    snapshot.Target
-                                    (ToolchainObservation.create snapshot.ToolchainIdentity)
-                                    mir
-                        )
-                        |> Result.mapError CompilerFailure.ofCodegen
+                driver.Hir LibraryShape
+                |> Result.bind (fun hir ->
+                    driver.Generic LibraryShape
+                    |> Result.bind (fun generic ->
+                        driver.Mir LibraryShape |> Result.map (fun _ -> Pipeline.contracts generic))
+                    |> Result.bind (fun contracts ->
+                        driver.CodegenUnit LibraryShape
                         |> Result.bind (fun verified ->
+                            let builtins = SemanticContext.builtins (SemanticContext.create ())
                             let unit = Abi.value verified
 
                             work.Queries.Measure(
@@ -681,7 +643,7 @@ module internal PackageCompilation =
                                             verifiedBundleBytes work trust package cohort bundlePath
                                             |> Result.map (fun bundle ->
                                                 { LibraryCompilationMemo.Bundle = bundle
-                                                  LibraryCompilationMemo.Object = artifact.ObjectBytes }))))))))))
+                                                  LibraryCompilationMemo.Object = artifact.ObjectBytes })))))))))
 
     // Why a module of a source dependency does not export a member: a declaration it declares
     // without `export` is reported with its declaring file.
@@ -732,7 +694,7 @@ module internal PackageCompilation =
     /// declarations the package's imports select from it (DependencyImports), and the names those
     /// imports bind per member module. Transitive dependencies are loaded for the capsules they
     /// own and serve no import path.
-    let sourceFreeImports work authorities (snapshot: WorkspaceSnapshot) dependencies =
+    let sourceFreeImports work authorities (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) dependencies =
         let canonicalTypeKeys (dependency: WorkspaceSnapshot) =
             let pending = Stack<WorkspaceSnapshot>()
             let visited = HashSet<string>(StringComparer.Ordinal)
@@ -760,9 +722,6 @@ module internal PackageCompilation =
                     current.Dependencies |> List.iter (snd >> pending.Push)
 
             keys
-
-        let tree =
-            work.Queries.Measure("import-parse", fun () -> Parser.parsePackage snapshot.Sources)
 
         let isDirect (library: WorkspaceSnapshot) =
             snapshot.Dependencies
@@ -893,30 +852,39 @@ module internal PackageCompilation =
         =
         let raw, trusted, canonical = FfiBindgen.authoritiesFor authorities snapshot
 
+        let driver =
+            CompilationDriver(
+                work.Queries,
+                work.Cancellation,
+                DriverInputs.ofSnapshot work snapshot root.Profile root.ToolchainIdentity (fun tree ->
+                    sourceFreeImports work authorities snapshot tree dependencies
+                    |> Result.bind (fun imports ->
+                        work.Queries.Measure(
+                            "sf-import-prepare",
+                            fun () -> prepareConsumerImports reuse work.Cancellation work.Queries snapshot.Target imports
+                        )
+                        |> Result.mapError sourceFreeFailure)
+                    |> Result.map (DriverImportProduct.consumer raw trusted canonical)),
+                DriverRoute.consumer
+            )
+
         StableKey.create snapshot.Manifest.Name
         |> Result.mapError InfrastructureFailure
         |> Result.bind (fun package ->
-            sourceFreeImports work authorities snapshot dependencies
-            |> Result.bind (fun imports ->
+            driver.Imports()
+            |> Result.bind (fun _ ->
                 work.Queries.Measure(
                     "source-free-compile",
                     fun () ->
-                        compileSourceFreeModules
-                            reuse
-                            work
-                            snapshot.Manifest.Name
-                            raw
-                            trusted
-                            canonical
-                            root.Profile
-                            (ToolchainObservation.create root.ToolchainIdentity)
+                        driver.Emitted(
+                            LibraryShape,
+                            Some
+                                { Key = package
+                                  Native = None },
                             false
-                            (Some package)
-                            snapshot.Target
-                            snapshot.Sources
-                            imports
+                        )
                 )
-                |> Result.mapError sourceFreeFailure
+                |> Result.mapError (DriverFailure.consumer driver.Verification >> sourceFreeFailure))
                 |> Result.bind (fun compilation ->
                     let native =
                         ffiNativeCompanionWithContracts
@@ -1225,8 +1193,12 @@ module internal PackageCompilation =
             authorities
             |> Result.bind (fun authorities ->
                 work.Queries.Evaluate(
-                    QueryKey.create
-                        $"LibraryCompilation:{root.ManifestPath}:{ContentHash.value root.Identity}:{snapshot.ManifestPath}",
+                    QueryKey.create (
+                        DriverKey.name
+                            "LibraryCompilation"
+                            snapshot.Manifest.Name
+                            (DriverKey.hash [ ContentHash.value root.Identity; ContentHash.value snapshot.Identity ])
+                    ),
                     work.Cancellation,
                     (fun () -> compileDependency authorities snapshot),
                     (fun _ -> snapshot.Identity)
@@ -1235,7 +1207,9 @@ module internal PackageCompilation =
 
         let load dependencies =
             work.Queries.Evaluate(
-                QueryKey.create $"LibraryImports:{root.ManifestPath}:{ContentHash.value root.Identity}",
+                QueryKey.create (
+                    DriverKey.name "LibraryImports" root.Manifest.Name (DriverKey.hash [ ContentHash.value root.Identity ])
+                ),
                 work.Cancellation,
                 (fun () -> loadDependencyClosure dependencies),
                 (fun _ -> root.Identity)
@@ -1287,7 +1261,13 @@ module internal PackageCompilation =
                     |> Result.bind (fun authorities ->
                         queries.Measure(
                             "import-selection",
-                            fun () -> sourceFreeImports work authorities snapshot dependencies
+                            fun () ->
+                                sourceFreeImports
+                                    work
+                                    authorities
+                                    snapshot
+                                    (queries.Measure("import-parse", fun () -> Parser.parsePackage snapshot.Sources))
+                                    dependencies
                         )
                         |> Result.bind (fun imports ->
                             prepareConsumerImports

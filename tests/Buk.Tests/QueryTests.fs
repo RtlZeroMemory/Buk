@@ -2066,9 +2066,10 @@ type QueryTests() =
                                                    |> Map.ofList))
                         )
 
-                        for key in [ "HirBody:Main"; "MirGeneric:Main"; "InstantiateMir:Main"; "CodegenUnit:Main" ] do
+                        for name in [ "HirLower:"; "MirGeneric:"; "InstantiateMir:"; "CodegenUnit:" ] do
                             Assert.True(
-                                (records |> List.find (fun record -> record.Key = key)).BackingGeneration.IsSome
+                                (records |> List.find (fun record -> record.Key.StartsWith(name, StringComparison.Ordinal)))
+                                    .BackingGeneration.IsSome
                             )
 
                     if operation = "codegen-after-explain" then
@@ -2245,37 +2246,46 @@ type QueryTests() =
 
         let records = Service.queryTrace (Path.Combine(root, "buk.toml")) |> Helpers.get
 
-        let byKey = records |> List.map (fun record -> record.Key, record) |> Map.ofList
+        // Driver phases are keyed `<Phase>:<package>@<identity>` (decision DK1); session services
+        // keep their own keys.
+        let phase (name: string) =
+            records
+            |> List.tryFind (fun record -> record.Key.StartsWith(name + ":", StringComparison.Ordinal))
+            |> Option.defaultWith (fun () -> failwith $"missing production query record {name}")
 
-        for key in
-            [ "Manifest:package"
-              "ParsePackage"
-              "ModuleHeader:entry"
-              "TypecheckBody:Main"
-              "Diagnostics:entry"
-              "HirBody:Main"
-              "VerifyHir:Main"
-              "MirGeneric:Main"
-              "InstantiateMir:Main"
-              "SpecializeMir:Main"
-              "PrimitiveMir:Main"
-              "CodegenReadyMir:Main"
-              "CodegenUnit:Main" ] do
-            Assert.True(byKey.ContainsKey key, $"missing production query record {key}")
+        for name in
+            [ "Imports"
+              "Bind"
+              "Program"
+              "HirLower"
+              "VerifyHir"
+              "MirGeneric"
+              "InstantiateMir"
+              "SpecializeMir"
+              "PrimitiveMir"
+              "CodegenReadyMir"
+              "CodegenUnit" ] do
+            // A driver key names no path (decision DK1).
+            Assert.DoesNotContain("/", (phase name).Key)
 
-        Assert.Contains("Manifest:package", byKey["ParsePackage"].Dependencies)
+        let diagnostics = records |> List.find (fun record -> record.Key = "Diagnostics:entry")
 
-        // Each member file is parsed by its own query, keyed by path, base offset and content.
+        // Each member file is parsed by its own query, keyed by path, base offset and content; the
+        // session parses inside its package query, which checks the package-wide syntax capacity.
         let memberParse =
             records
             |> List.filter (fun record -> record.Key.StartsWith("ParseFile:src/main.buk:0:", StringComparison.Ordinal))
 
         Assert.Single memberParse |> ignore
-        Assert.Contains(memberParse.Head.Key, byKey["ParsePackage"].Dependencies)
-        Assert.Contains("TypecheckBody:Main", byKey["Diagnostics:entry"].Dependencies)
-        Assert.Contains("CodegenReadyMir:Main", byKey["Diagnostics:entry"].Dependencies)
-        Assert.Contains("VerifyHir:Main", byKey["MirGeneric:Main"].Dependencies)
-        Assert.Contains("PrimitiveMir:Main", byKey["CodegenReadyMir:Main"].Dependencies)
+        Assert.Contains(memberParse.Head.Key, (phase "ParsePackage").Dependencies)
+        Assert.Contains((phase "Program").Key, diagnostics.Dependencies)
+        Assert.Contains((phase "CodegenReadyMir").Key, diagnostics.Dependencies)
+        Assert.Contains((phase "VerifyHir").Key, (phase "MirGeneric").Dependencies)
+        Assert.Contains((phase "PrimitiveMir").Key, (phase "CodegenReadyMir").Dependencies)
+
+        for record in records do
+            Assert.DoesNotContain("\\", record.Key)
+            Assert.False(Text.RegularExpressions.Regex.IsMatch(record.Key, "[A-Za-z]:[\\\\/]"), record.Key)
 
     [<Fact; Trait("Category", "Query")>]
     member _.``dependency changes invalidate consumers and unchanged results cut off``() =

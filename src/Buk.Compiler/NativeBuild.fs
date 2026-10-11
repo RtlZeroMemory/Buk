@@ -373,55 +373,77 @@ module internal NativeBuild =
                 let authorityInputs () =
                     FfiBindgen.authorityInputs work.Cancellation work.Queries.Limits session.Snapshot
 
+                // The root's preparation of one work's driver: the selection this build made, prepared
+                // for that work (the build's own, or an inspection's fresh accounting).
+                let selection = ref None
+
+                let rawAuthority, trustedAuthority, canonicalAuthority =
+                    match authorities with
+                    | Ok authority -> FfiBindgen.authoritiesFor authority session.Snapshot
+                    | Error _ -> None, None, None
+
+                let driverFor (driverWork: CompilationWork) =
+                    CompilationDriver(
+                        driverWork.Queries,
+                        driverWork.Cancellation,
+                        DriverInputs.ofSnapshot
+                            driverWork
+                            session.Snapshot
+                            session.Snapshot.Profile
+                            session.Snapshot.ToolchainIdentity
+                            (fun _ ->
+                                match selection.Value with
+                                | None -> Error(CompilerInvariantFailure "root imports were not selected")
+                                | Some imports ->
+                                    driverWork.Queries.Measure(
+                                        "sf-import-prepare",
+                                        fun () ->
+                                            prepareConsumerImports
+                                                (LibraryCompilationMemo.importReuse libraries)
+                                                driverWork.Cancellation
+                                                driverWork.Queries
+                                                session.Snapshot.Target
+                                                imports
+                                    )
+                                    |> Result.mapError sourceFreeFailure
+                                    |> Result.map (
+                                        DriverImportProduct.consumer rawAuthority trustedAuthority canonicalAuthority
+                                    )),
+                        DriverRoute.consumer
+                    )
+
+                let driver = driverFor work
+
                 compiledDependencies
                 |> Result.bind (fun () -> authorities)
                 |> Result.bind (fun authority ->
                     loadDependencyClosure session.Snapshot.Dependencies
-                    |> Result.bind (sourceFreeImports work authority session.Snapshot)
-                    |> Result.map (fun imports -> authority, imports))
+                    |> Result.bind (fun dependencies ->
+                        driver.Parse()
+                        |> Result.bind (fun tree -> sourceFreeImports work authority session.Snapshot tree dependencies))
+                    |> Result.map (fun imports ->
+                        selection.Value <- Some imports
+                        authority, imports))
                 |> Result.bind (fun (authority, imports) ->
                     // Capture authority and admitted imports while staging exists. Inspection
                     // later uses these exact inputs, with its own work accounting, never files.
-                    let rawAuthority, trustedAuthority, canonicalAuthority =
-                        FfiBindgen.authoritiesFor authority session.Snapshot
-
                     let explainAuthority = FfiBindgen.explainWithCaptured authority session.Snapshot
 
-                    let prepare (inspectionWork: CompilationWork) =
-                        inspectionWork.Queries.Measure(
-                            "sf-import-prepare",
-                            fun () ->
-                                prepareConsumerImports
-                                    (LibraryCompilationMemo.importReuse libraries)
-                                    inspectionWork.Cancellation
-                                    inspectionWork.Queries
-                                    session.Snapshot.Target
-                                    imports
-                        )
-                        |> Result.mapError sourceFreeFailure
+                    let prepare (driver: CompilationDriver) =
+                        driver.Imports()
+                        |> Result.bind (fun product ->
+                            match product.Imports with
+                            | ConsumerImports consumer -> Ok consumer
+                            | LeafImports -> Error(CompilerInvariantFailure "a root has consumer imports"))
 
-                    let compilePrepared inspectionWork consumer =
-                        querySourceFree inspectionWork (fun () ->
-                            inspectionWork.Queries.Measure(
-                                "compile-consumer",
-                                fun () ->
-                                    compilePreparedSourceFreeModules
-                                        inspectionWork
-                                        session.Snapshot.Manifest.Name
-                                        rawAuthority
-                                        trustedAuthority
-                                        canonicalAuthority
-                                        session.Snapshot.Profile
-                                        (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
-                                        true
-                                        options.Inspect
-                                        None
-                                        session.Snapshot.Target
-                                        session.Snapshot.Sources
-                                        consumer
-                            ))
+                    let compilePrepared (driverWork: CompilationWork) (driver: CompilationDriver) =
+                        driverWork.Queries.Measure(
+                            "compile-consumer",
+                            fun () -> driver.Emitted(ExecutableShape, None, options.Inspect)
+                        )
                         |> Result.mapError (
-                            sourceFreeFailure
+                            DriverFailure.consumer driver.Verification
+                            >> sourceFreeFailure
                             >> function
                                 | UserDiagnostics diagnostics -> UserDiagnostics(explainAuthority diagnostics)
                                 | failure -> failure
@@ -430,16 +452,17 @@ module internal NativeBuild =
                     let mutable produced = None
 
                     let compile inspectionWork =
-                        prepare inspectionWork |> Result.bind (compilePrepared inspectionWork)
+                        let driver = driverFor inspectionWork
+                        prepare driver |> Result.bind (fun _ -> compilePrepared inspectionWork driver)
 
-                    let compilePhysical consumer =
-                        compilePrepared work consumer
+                    let compilePhysical () =
+                        compilePrepared work driver
                         |> Result.map (fun compilation ->
                             produced <- Some compilation
                             compilation.Artifact)
 
                     let compileFresh () =
-                        prepare work |> Result.bind compilePhysical
+                        prepare driver |> Result.bind (fun _ -> compilePhysical ())
 
                     let physical =
                         if LibraryCompilationMemo.executableReuseEnabled libraries work then
@@ -491,12 +514,12 @@ module internal NativeBuild =
                                         (authorityBracketed
                                             authorityInputs
                                             (FfiBindgen.capturedInputs authority)
-                                            (fun () -> prepare work))
-                                        (fun consumer ->
+                                            (fun () -> prepare driver))
+                                        (fun _ ->
                                             (authorityBracketed
                                                 authorityInputs
                                                 (FfiBindgen.capturedInputs authority)
-                                                (fun () -> compilePhysical consumer)) ())
+                                                compilePhysical) ())
                                     |> Result.map (fun artifact -> artifact, Some key)
                         else
                             compileFresh () |> Result.map (fun artifact -> artifact, None)

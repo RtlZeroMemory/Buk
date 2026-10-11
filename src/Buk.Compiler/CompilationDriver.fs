@@ -1,191 +1,882 @@
 // What this file is:
-// CompilationDriver is the compiler's shared admitted MIR phase spine.
+// CompilationDriver is the compiler's one package driver (PERF-IDENTITY-001 T4.7 item 6).
 // What it does:
-// Demands generic, instantiated, specialized, primitive and codegen-ready products from verified HIR.
+// Demands a package's parse, imports, binding, executable check, HIR, the five admitted MIR
+// transitions, ABI plan and emission as typed queries on the executor its caller supplies. Root,
+// library, source-free and semantic-session compiles are demands on it; ConsumerBinding is the
+// one binding route against prepared dependency imports.
 // Why and how:
-// Every host uses these same transitions and failure presentation. Retained sessions demand typed
-// queries; physical compilation keeps request-local lazy phase products inside its existing query
-// envelope, preserving query capacity and preparation-error precedence during driver consolidation.
-// Deterministic source rejections are fingerprinted inner query products; cancellation, capacity
-// and compiler failures remain outer failures and never acquire successful cache entries.
-// Each transition runs under the request's verification policy (decision VC1); the rejections a
-// Shadow transition records are rendered through this driver's failure presentation and reported
-// by VerificationShadow (a ShadowAssert finding is an outer failure, never cached).
+// Each phase product is a retained `QueryExecutor.Evaluate` value keyed `<Phase>:<package>@<16 hex>`
+// (decision DK1, ruling R66): the hex is a SHA-256 over the driver's stable inputs (the package's
+// content identity, the route, the verification policy and, from Imports on, the imports' identity),
+// never a path, request object or dense ID, so a host can keep one executor per workspace (T4.9).
+// Deterministic source rejections are fingerprinted inner products; cancellation, capacity and
+// compiler failures stay outer and never acquire cache entries. A product is a function of its key,
+// so its fingerprint is that key's identity (structural fingerprints of large products are not
+// recomputed). Request inputs (cancellation, work checks, verification sinks) are supplied per
+// request and never captured in a retained key. Route differences that exist at the base (R21, R51)
+// are explicit DriverRoute inputs, one per difference: the session alone checks package-wide syntax
+// capacity, authenticates FFI treaties and retains MIR reuse facts; a leaf library binds without
+// import selection; spans keep each route's names (R22). Each MIR transition runs under the
+// request's verification policy (decision VC1); the rejections a Shadow transition records are
+// rendered through the route's failure presentation and reported by VerificationShadow.
 namespace Buk.Compiler
 
+open System.Text
 open System.Threading
+open Buk.Backend.Llvm
 open Buk.Base
+open Buk.Codegen
 open Buk.Mir
+open Buk.Project
 open Buk.Semantics
+open Buk.SourceSyntax
 
-type internal CompilationPhaseScope =
-    | RetainedPhases of QueryExecutor * CancellationToken * string
-    | PhysicalPhases of QueryExecutor * string
+/// The one route that binds a package against its prepared dependency imports. Builds and the
+/// semantic services (a CompilerSession given the same prepared imports) both bind here, so
+/// `bukc facts` and `bukc build` resolve every name alike.
+module internal ConsumerBinding =
+    /// Binds the package tree against the prepared imports.
+    let bind checkWork prepared rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority tree =
+        Binding.bindModuleWithImportsWithWork
+            checkWork
+            (ImportedGenericHir.imports prepared)
+            rawFfiPackage
+            rawFfiAuthority
+            trustedAuthority
+            canonicalStdAuthority
+            (ImportedGenericHir.context prepared)
+            tree
+
+    /// Lowers a bound program to HIR, completed with the imported generic templates it uses.
+    let lowerHir prepared (program: ExecutableProgram) =
+        ImportedGenericHir.complete prepared program (Hir.lower program)
+        |> Result.map _.Hir
+
+    /// Pairs imported templates with their resolved keys when publishing a consumer.
+    let projectionBound (imports: BindingImports) (bound: BoundModule) =
+        { bound with
+            TypeTemplates =
+                ((imports.TypeTemplates
+                  |> List.map (fun template ->
+                      { template with
+                          Definition =
+                              { template.Definition with
+                                  Exported = false } }))
+                 @ bound.TypeTemplates)
+                |> List.distinctBy _.Definition.TypeId
+            TypeApplications =
+                ((imports.TypeApplications |> List.filter _.Concrete) @ bound.TypeApplications)
+                |> List.distinctBy _.TypeId
+            FixedArrays = (imports.FixedArrays @ bound.FixedArrays) |> List.distinctBy _.TypeId
+            ImportedFunctions = bound.ImportedFunctions |> List.distinctBy _.FunctionId
+            ImportedFunctionTemplates = imports.FunctionTemplates |> List.map _.Function |> List.distinctBy _.FunctionId }
+
+/// The program shape a HIR chain is admitted as: an executable (validated `Main`, `verify`) or a
+/// library (`verifyLibrary`).
+type internal DriverShape =
+    | ExecutableShape
+    | LibraryShape
+
+/// What a package binds against.
+type internal DriverImports =
+    /// Prepared consumer imports: every consumer, root, dependent library and session.
+    | ConsumerImports of SourceFreeConsumerImports
+    /// A leaf library binds in a fresh context without import selection (base route difference,
+    /// R21: no DependencyImports.select runs for it).
+    | LeafImports
+
+/// The frozen bottom layer a package binds on (rulings R23, R49): the bindings its imports supply
+/// and the semantic context at the imports' allocation frontier. Read-only.
+type internal ImportLayer =
+    { Imports: BindingImports
+      Frontier: SemanticContext }
+
+/// The Imports product: what the package binds against, under which captured authority.
+type internal DriverImportProduct =
+    { Imports: DriverImports
+      RawFfi: RawFfiAuthority option
+      Trusted: TrustedAuthority option
+      Canonical: CanonicalStdAuthority option
+      /// How the route presents a binding rejection: the session explains it by missing captured
+      /// authority, a leaf library orders it, the consumer routes keep it as bound.
+      PresentBind: Diagnostic list -> Diagnostic list
+      /// The stable identity of these imports and authorities; every later phase key binds it.
+      Identity: string }
+
+/// The measurement span of each phase on one route (R22); None runs the phase unmeasured.
+type internal DriverSpans =
+    { Parse: string option
+      Bind: string option
+      HirLower: string option
+      HirVerify: string option
+      Mir: string option
+      AbiPlan: string option }
+
+[<RequireQualifiedAccess>]
+module internal DriverSpans =
+    /// Root, dependent-library and source-free consumers.
+    let consumer =
+        { Parse = Some "sf-parse"
+          Bind = Some "sf-bind"
+          HirLower = Some "sf-hir-lower"
+          HirVerify = Some "sf-hir-verify"
+          Mir = Some "sf-"
+          AbiPlan = Some "source-free-abi-plan" }
+
+    /// Leaf libraries (R22 split the former leaf-parse-bind and leaf-hir-lower-verify).
+    let leaf =
+        { Parse = Some "leaf-parse"
+          Bind = Some "leaf-bind"
+          HirLower = Some "leaf-hir-lower"
+          HirVerify = Some "leaf-hir-verify"
+          Mir = Some "leaf-"
+          AbiPlan = Some "leaf-abi-plan" }
+
+    /// Semantic sessions: only source binding is measured.
+    let session =
+        { Parse = None
+          Bind = Some "source-binding"
+          HirLower = None
+          HirVerify = None
+          Mir = None
+          AbiPlan = None }
+
+/// Route inputs that differ at the base (R21, R51); each is one input so its follow-up is one line.
+type internal DriverRoute =
+    {
+        /// Session only; the build route has no package-wide syntax capacity
+        /// (BUILD-SYNTAX-CAPACITY-001).
+        SyntaxCapacity: bool
+        /// Session only; the build route authenticates no FFI treaty (BUILD-FFI-TREATY-001).
+        Treaties: WorkspaceSnapshot option
+        /// Whether failures leave in member-file coordinates (session, leaf library) or in the
+        /// package space the consumer routes localize at their own boundary.
+        Localized: bool
+        /// Session only: MIR lowering retains its reuse facts (until MIRQ) and reuses these.
+        MirReuse: MirReuseFacts option option
+        Spans: DriverSpans
+    }
+
+/// The work checks of one request (R52 builds them in one place).
+type internal DriverWork =
+    { Inference: unit -> unit
+      Mir: unit -> unit
+      Verify: unit -> unit }
+
+/// Everything a driver reads besides its executor and the request's cancellation.
+type internal DriverInputs =
+    {
+        /// The package name in keys and the raw-FFI package the binder authorizes ("" for a
+        /// source-free consumer).
+        Package: string
+        Sources: PackageSources
+        /// The content identity of every input the driver reads besides the request and the
+        /// Imports product (sources, manifest, dependency graph, target, profile, toolchain).
+        Identity: ContentHash
+        /// The request's verification policy name (a key input).
+        Policy: string
+        /// Prepares the imports of the parsed package (import selection reads the tree).
+        Imports: SyntaxTree -> Result<DriverImportProduct, CompilerFailure>
+        Verification: Lazy<Result<DriverVerification, CompilerFailure>>
+        Work: DriverWork
+        LoaderProfile: string
+        Target: TargetIdentity
+        ToolchainIdentity: string
+    }
+
+/// A library emission: the package key and the native companion its projection publishes.
+type internal DriverLibrary =
+    { Key: StableKey
+      Native: NativeCompanion option }
+
+[<RequireQualifiedAccess>]
+module internal DriverKey =
+    /// SHA-256 over length-prefixed fields.
+    let hash (fields: string list) =
+        let text = StringBuilder()
+
+        for field in "buk.driver.v1" :: fields do
+            text.Append(field.Length).Append(':').Append(field).Append('\n') |> ignore
+
+        ContentHash.value (ContentHash.ofString (text.ToString()))
+
+    /// The readable key of one phase (decision DK1): `<Phase>:<package>@<first 16 hex>`.
+    let name phase (package: string) (identity: string) =
+        let package = if package = "" then "consumer" else package
+        $"{phase}:{package}@{identity.Substring(0, 16)}"
+
+[<RequireQualifiedAccess>]
+module internal DriverRoute =
+    /// Root, dependent-library and source-free consumers: package-space failures, no reuse facts.
+    let consumer =
+        { SyntaxCapacity = false
+          Treaties = None
+          Localized = false
+          MirReuse = None
+          Spans = DriverSpans.consumer }
+
+    /// Leaf libraries: member-file failures (the library attributes them to its own sources).
+    let leaf =
+        { SyntaxCapacity = false
+          Treaties = None
+          Localized = true
+          MirReuse = None
+          Spans = DriverSpans.leaf }
+
+[<RequireQualifiedAccess>]
+module internal DriverWork =
+    /// The work checks of a physical compile (R52's one construction site on this base).
+    let ofCompilation (work: CompilationWork) =
+        { Inference = CompilationHost.checkInferenceWork work
+          Mir = CompilationHost.checkMirWork work
+          Verify = CompilationHost.checkVerifyWork work }
+
+[<RequireQualifiedAccess>]
+module internal DriverInputs =
+    /// The verification of a physical compile of sources, created when HIR first verifies; a
+    /// `shadow` request without its directory is the request's error.
+    let verification (work: CompilationWork) (sources: PackageSources) =
+        lazy
+            (VerificationShadow.create
+                work.Verification
+                work.ShadowFindings
+                work.Request
+                (System.IO.Path.GetDirectoryName(PackageSources.manifest sources))
+                sources
+             |> Result.mapError InfrastructureFailure)
+
+    /// The inputs of a physical compile of a loaded package.
+    let ofSnapshot (work: CompilationWork) (snapshot: WorkspaceSnapshot) loaderProfile toolchainIdentity imports =
+        ({ Package = snapshot.Manifest.Name
+           Sources = snapshot.Sources
+           Identity = snapshot.Identity
+           Policy = string work.Verification
+           Imports = imports
+           Verification = verification work snapshot.Sources
+           Work = DriverWork.ofCompilation work
+           LoaderProfile = loaderProfile
+           Target = snapshot.Target
+           ToolchainIdentity = toolchainIdentity }
+        : DriverInputs)
+
+/// The identity of a package's imports: given the driver's content identity, which covers the
+/// whole dependency graph, prepared imports are a function of the compiler and the authority scopes
+/// the package binds under.
+[<RequireQualifiedAccess>]
+module internal DriverImportIdentity =
+    let ofAuthorities kind raw trusted canonical =
+        DriverKey.hash
+            [ kind
+              raw |> Option.map Ffi.rawFfiScope |> Option.defaultValue "none"
+              trusted |> Option.map Ffi.trustedScope |> Option.defaultValue "none"
+              canonical |> Option.map Ffi.canonicalStdScope |> Option.defaultValue "none" ]
+
+[<RequireQualifiedAccess>]
+module internal DriverImportProduct =
+    /// Prepared consumer imports under the captured authorities; the consumer routes keep a
+    /// binding rejection as bound.
+    let consumer raw trusted canonical consumer =
+        ({ Imports = ConsumerImports consumer
+           RawFfi = raw
+           Trusted = trusted
+           Canonical = canonical
+           PresentBind = id
+           Identity = DriverImportIdentity.ofAuthorities "consumer" raw trusted canonical }
+        : DriverImportProduct)
+
+/// How the consumer routes presented a failure at the base (as SourceFreeConsumerFailure): the
+/// request's own verification error is ConsumerRequest, every other failure as consumerFailure.
+[<RequireQualifiedAccess>]
+module internal DriverFailure =
+    let consumer (verification: Lazy<Result<DriverVerification, CompilerFailure>>) failure =
+        match failure with
+        | InfrastructureFailure message when
+            verification.IsValueCreated
+            && (match verification.Value with
+                | Error(InfrastructureFailure expected) -> expected = message
+                | _ -> false)
+            ->
+            ConsumerRequest message
+        | failure -> CompilationHost.consumerFailure failure
+
+/// The parse of a package: each member file by its own query, keyed by its path, package-space base
+/// and content; the package tree merges the member trees in member order. SYNTAX owns this body
+/// (moved verbatim from CompilerSession.Parse, ruling R25). With `syntaxCapacity` (the session
+/// route) the files parse inside one package query that first checks the package-wide syntax
+/// capacity; without it the file queries are demanded directly, so a build's parse adds no
+/// enclosing query before its import preparation.
+module internal DriverParse =
+    let parsePackage
+        (queries: QueryExecutor)
+        (cancellation: CancellationToken)
+        (key: string)
+        (syntaxCapacity: bool)
+        (sources: PackageSources)
+        =
+        let query key compute fingerprint =
+            queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint)
+            |> CompilerFailure.ofQueryResult
+
+        let members () =
+            PackageSources.members sources
+            |> List.map (fun member' ->
+                query
+                    $"ParseFile:{member'.RelativePath}:{member'.Base}:{ContentHash.value (Text.hash member'.Source)}"
+                    (fun () -> Ok(Parser.parseMember cancellation member'))
+                    (Parser.dump >> ContentHash.ofString))
+            |> List.fold
+                (fun state tree ->
+                    state
+                    |> Result.bind (fun trees -> tree |> Result.map (fun tree -> tree :: trees)))
+                (Ok [])
+            |> Result.map (List.rev >> Parser.mergeMembers sources)
+
+        if syntaxCapacity then
+            query
+                key
+                (fun () ->
+                    queries.CheckCapacity(
+                        "syntax-characters",
+                        queries.Limits.MaxSyntaxCharacters,
+                        int64 (Text.content (PackageSources.text sources)).Length
+                    )
+                    |> CompilerFailure.ofQueryResult
+                    |> Result.bind members)
+                (Parser.dump >> ContentHash.ofString)
+        else
+            members ()
 
 type internal CompilationDriver
-    (
-        scope: CompilationPhaseScope,
-        builtins: BuiltinTypes,
-        checkWork: unit -> unit,
-        checkVerifyWork: unit -> unit,
-        verification: DriverVerification,
-        failure: MirBody<SemanticGenericState> -> MirRejection -> CompilerFailure,
-        hir: unit -> Result<VerifiedHir, CompilerFailure>,
-        ?previousMir: MirReuseFacts
-    ) =
+    (queries: QueryExecutor, cancellation: CancellationToken, inputs: DriverInputs, route: DriverRoute) =
 
-    let demand kind phase compute fingerprint =
-        match scope with
-        | RetainedPhases(queries, cancellation, suffix) ->
-            fun () ->
-                queries.Evaluate(
-                    QueryKey.create (kind + suffix),
-                    cancellation,
-                    (fun () ->
-                        match compute () with
-                        | Ok value -> Ok(Ok value)
-                        | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
-                        | Error failure -> Error failure),
-                    (function
-                    | Ok value -> ContentHash.ofString ("ok|" + ContentHash.value (fingerprint value))
-                    | Error diagnostics ->
-                        diagnostics
-                        |> Diagnostics.order
-                        |> List.map Diagnostics.render
-                        |> String.concat "\n"
-                        |> fun text -> ContentHash.ofString ("error|" + text))
-                )
-                |> CompilerFailure.ofQueryResult
-                |> Result.bind (Result.mapError UserDiagnostics)
-        | PhysicalPhases(queries, prefix) ->
-            // These products live only for this physical request. Repeated dependencies in the
-            // spine demand the same admitted value rather than rerunning a phase or charging it twice.
-            let product = lazy (queries.Measure(prefix + phase, compute))
-            fun () -> product.Value
+    let measure (span: string option) compute =
+        match span with
+        | Some name -> queries.Measure(name, compute)
+        | None -> compute ()
 
-    let generic =
-        let lower =
-            match scope with
-            | RetainedPhases _ -> Pipeline.lowerWithReuseWithWork verification.Policy checkWork previousMir builtins
-            | PhysicalPhases _ -> Pipeline.lowerWithWork checkWork builtins
+    let baseIdentity =
+        DriverKey.hash
+            [ ContentHash.value inputs.Identity
+              ContentHash.value (PackageSources.identity inputs.Sources)
+              string (SourceFileId.value (Text.fileId (PackageSources.text inputs.Sources)))
+              inputs.Package
+              inputs.Policy
+              inputs.LoaderProfile
+              inputs.Target.Triple
+              inputs.ToolchainIdentity
+              string route.SyntaxCapacity
+              string route.Treaties.IsSome
+              string route.Localized
+              string route.MirReuse.IsSome ]
 
-        demand "MirGeneric" "mir-lower" (fun () -> hir () |> Result.map lower) Pipeline.fingerprint
+    let identityOf (product: DriverImportProduct) phase (detail: string list) =
+        DriverKey.hash (baseIdentity :: product.Identity :: phase :: detail)
 
-    // Whether a Shadow transition of this chain recorded a rejection (PERF-VERIFY-001 T3.1).
-    let shadowed = ref false
+    // One envelope for every phase: a source rejection is an inner, fingerprinted product;
+    // cancellation, capacity and compiler failures are outer and never cached.
+    let evaluate name compute =
+        queries.Evaluate(
+            QueryKey.create name,
+            cancellation,
+            (fun () ->
+                match compute () with
+                | Ok value -> Ok(Ok value)
+                | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
+                | Error failure -> Error failure),
+            (function
+            | Ok _ -> ContentHash.ofString ("ok|" + name)
+            | Error diagnostics ->
+                diagnostics
+                |> Diagnostics.order
+                |> List.map Diagnostics.render
+                |> String.concat "\n"
+                |> fun text -> ContentHash.ofString ("error|" + text))
+        )
+        |> CompilerFailure.ofQueryResult
+        |> Result.bind (Result.mapError UserDiagnostics)
 
-    // Runs one transition under the request's policy (VerificationShadow.transition).
-    let transition phase generic step rejections =
-        VerificationShadow.transition verification shadowed (failure generic) phase step rejections
+    let parse () =
+        measure route.Spans.Parse (fun () ->
+            DriverParse.parsePackage
+                queries
+                cancellation
+                (DriverKey.name "ParsePackage" inputs.Package baseIdentity)
+                route.SyntaxCapacity
+                inputs.Sources)
+
+    let imports () =
+        let name = DriverKey.name "Imports" inputs.Package baseIdentity
+
+        parse ()
+        |> Result.bind (fun tree ->
+            queries.Evaluate(
+                QueryKey.create name,
+                cancellation,
+                (fun () ->
+                    match inputs.Imports tree with
+                    | Ok product -> Ok(Ok product)
+                    | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
+                    | Error failure -> Error failure),
+                (function
+                | Ok product -> ContentHash.ofString ("ok|" + name + "|" + product.Identity)
+                | Error diagnostics ->
+                    diagnostics
+                    |> Diagnostics.order
+                    |> List.map Diagnostics.render
+                    |> String.concat "\n"
+                    |> fun text -> ContentHash.ofString ("error|" + text))
+            )
+            |> CompilerFailure.ofQueryResult)
+
+    // A phase after Imports: its key binds the imports' identity. Import resolution problems
+    // (SEM211, SEM212, ...) are this package's source diagnostics: no binding ran.
+    let phase phase (detail: string list) compute =
+        imports ()
+        |> Result.bind (function
+            | Error diagnostics -> Error(UserDiagnostics diagnostics)
+            | Ok product ->
+                evaluate
+                    (DriverKey.name phase inputs.Package (identityOf product phase detail))
+                    (fun () -> compute product))
+
+    let text = PackageSources.text inputs.Sources
+
+    let localize failure =
+        if route.Localized then
+            CompilerFailure.localize inputs.Sources failure
+        else
+            failure
+
+    let mirFailure generic =
+        MirSourceDiagnostics.failure text generic >> localize
+
+    let builtinsOf (product: DriverImportProduct) =
+        match product.Imports with
+        | ConsumerImports consumer -> consumer.Builtins
+        | LeafImports -> SemanticContext.builtins (SemanticContext.create ())
+
+    let shapeName =
+        function
+        | ExecutableShape -> "executable"
+        | LibraryShape -> "library"
+
+    let bound () =
+        phase "Bind" [] (fun product ->
+            match parse () with
+            | Error failure -> Error failure
+            | Ok tree ->
+                let bound =
+                    measure route.Spans.Bind (fun () ->
+                        match product.Imports with
+                        | ConsumerImports consumer ->
+                            ConsumerBinding.bind
+                                inputs.Work.Inference
+                                consumer.Prepared
+                                inputs.Package
+                                product.RawFfi
+                                product.Trusted
+                                product.Canonical
+                                tree
+                        | LeafImports ->
+                            Binding.bindPackageModuleWithWork
+                                inputs.Work.Inference
+                                inputs.Package
+                                product.RawFfi
+                                product.Trusted
+                                product.Canonical
+                                (SemanticContext.create ())
+                                tree)
+
+                match bound, route.Treaties with
+                | Error diagnostics, _ -> Error(UserDiagnostics(product.PresentBind diagnostics))
+                | Ok module', None -> Ok module'
+                | Ok module', Some snapshot ->
+                    TreatyVerifier.authenticateModule snapshot module'
+                    |> Result.map fst
+                    |> Result.mapError (
+                        String.concat "; "
+                        >> fun message -> InfrastructureFailure("FFI treaty verification failed: " + message)
+                    ))
+
+    let program shape =
+        phase "Program" [ shapeName shape ] (fun product ->
+            bound ()
+            |> Result.bind (fun bound ->
+                match shape with
+                | ExecutableShape ->
+                    EntryPoint.validateExecutable (builtinsOf product) bound
+                    |> Result.mapError UserDiagnostics
+                | LibraryShape -> Ok { Module = bound; Main = None }))
+
+    let hirLowered shape =
+        phase "HirLower" [ shapeName shape ] (fun product ->
+            program shape
+            |> Result.bind (fun program ->
+                measure route.Spans.HirLower (fun () ->
+                    match product.Imports with
+                    | LeafImports -> Ok(Hir.lower program)
+                    | ConsumerImports consumer ->
+                        ConsumerBinding.lowerHir consumer.Prepared program
+                        |> Result.mapError (function
+                            | ImportedCompletionDiagnostics diagnostics ->
+                                if route.Localized then
+                                    diagnostics
+                                    |> List.map (Diagnostics.localize inputs.Sources)
+                                    |> Diagnostics.order
+                                    |> UserDiagnostics
+                                else
+                                    UserDiagnostics diagnostics
+                            | ImportedCompletionInvalid problem -> InfrastructureFailure problem))))
+
+    let hirVerified shape =
+        phase "VerifyHir" [ shapeName shape ] (fun product ->
+            hirLowered shape
+            |> Result.bind (fun hir ->
+                inputs.Verification.Force()
+                |> Result.bind (fun verification ->
+                    measure route.Spans.HirVerify (fun () ->
+                        hir
+                        |> (match shape with
+                            | ExecutableShape -> HirVerification.verify
+                            | LibraryShape -> HirVerification.verifyLibrary)
+                            (VerificationShadow.hirContractCheck verification.Policy)
+                            (builtinsOf product)
+                        |> VerificationShadow.reportHir verification
+                        |> Result.mapError CompilerInvariantFailure
+                        |> Result.bind (Result.mapError InfrastructureFailure)))))
+
+    // Whether a Shadow transition of a chain recorded a rejection (PERF-VERIFY-001 T3.1), per shape.
+    let shadowed =
+        dict [ ExecutableShape, ref false; LibraryShape, ref false ]
+
+    let mirSpan name =
+        route.Spans.Mir |> Option.map (fun prefix -> prefix + name)
 
     let observeReuse stage counts value =
-        let queries =
-            match scope with
-            | RetainedPhases(queries, _, _)
-            | PhysicalPhases(queries, _) -> queries
-
         for name, amount in counts value do
             queries.Count(stage + "-" + name, amount)
 
         value
 
-    let instantiated =
-        demand
-            "InstantiateMir"
-            "mir-instantiate"
-            (fun () ->
-                generic ()
-                |> Result.bind (fun body ->
+    let generic shape =
+        phase "MirGeneric" [ shapeName shape ] (fun product ->
+            hirVerified shape
+            |> Result.bind (fun hir ->
+                inputs.Verification.Force()
+                |> Result.map (fun verification ->
+                    measure (mirSpan "mir-lower") (fun () ->
+                        match route.MirReuse with
+                        | Some previous ->
+                            Pipeline.lowerWithReuseWithWork
+                                verification.Policy
+                                inputs.Work.Mir
+                                previous
+                                (builtinsOf product)
+                                hir
+                        | None -> Pipeline.lowerWithWork inputs.Work.Mir (builtinsOf product) hir))))
+
+    // Runs one transition under the request's policy (VerificationShadow.transition).
+    let transition shape name body step rejections =
+        inputs.Verification.Force()
+        |> Result.bind (fun verification ->
+            VerificationShadow.transition verification shadowed[shape] (mirFailure body) name step rejections)
+
+    // A MIR transition: today's physical spans are inclusive of the transitions they demand.
+    let mirPhase name (shape: DriverShape) span compute =
+        phase name [ shapeName shape ] (fun _ -> measure (mirSpan span) compute)
+
+    let instantiated shape =
+        mirPhase "InstantiateMir" shape "mir-instantiate" (fun () ->
+            generic shape
+            |> Result.bind (fun body ->
+                inputs.Verification.Force()
+                |> Result.bind (fun verification ->
                     transition
+                        shape
                         "Instantiated"
                         body
-                        (fun () -> Pipeline.instantiateWithWork verification.Policy checkVerifyWork checkWork body)
-                        Pipeline.shadowRejections)
-                |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts))
-            Pipeline.fingerprint
+                        (fun () ->
+                            Pipeline.instantiateWithWork verification.Policy inputs.Work.Verify inputs.Work.Mir body)
+                        Pipeline.shadowRejections))
+            |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts))
 
-    let specialized =
-        demand
-            "SpecializeMir"
-            "mir-specialize"
-            (fun () ->
-                generic ()
-                |> Result.bind (fun body ->
-                    instantiated ()
-                    |> Result.bind (fun instantiated ->
+    let specialized shape =
+        mirPhase "SpecializeMir" shape "mir-specialize" (fun () ->
+            generic shape
+            |> Result.bind (fun body ->
+                instantiated shape
+                |> Result.bind (fun instantiated ->
+                    inputs.Verification.Force()
+                    |> Result.bind (fun verification ->
                         transition
+                            shape
                             "Specialized"
                             body
                             (fun () ->
                                 Pipeline.specializeWithWork
                                     verification.Policy
-                                    checkVerifyWork
-                                    checkWork
+                                    inputs.Work.Verify
+                                    inputs.Work.Mir
                                     instantiated)
-                            Pipeline.shadowRejections))
-                |> Result.map (observeReuse "specialized" Pipeline.reuseCounts))
-            Pipeline.fingerprint
+                            Pipeline.shadowRejections)))
+            |> Result.map (observeReuse "specialized" Pipeline.reuseCounts))
 
-    let primitive =
-        demand
-            "PrimitiveMir"
-            "mir-primitive"
-            (fun () ->
-                generic ()
-                |> Result.bind (fun body ->
-                    specialized ()
-                    |> Result.bind (fun specialized ->
+    let primitive shape =
+        mirPhase "PrimitiveMir" shape "mir-primitive" (fun () ->
+            generic shape
+            |> Result.bind (fun body ->
+                specialized shape
+                |> Result.bind (fun specialized ->
+                    inputs.Verification.Force()
+                    |> Result.bind (fun verification ->
                         transition
+                            shape
                             "Primitive"
                             body
                             (fun () ->
-                                Pipeline.primitiveWithWork verification.Policy checkVerifyWork checkWork specialized)
-                            Pipeline.shadowRejections)
-                    |> Result.map (observeReuse "primitive" Pipeline.reuseCounts)))
-            Pipeline.fingerprint
+                                Pipeline.primitiveWithWork
+                                    verification.Policy
+                                    inputs.Work.Verify
+                                    inputs.Work.Mir
+                                    specialized)
+                            Pipeline.shadowRejections))
+                |> Result.map (observeReuse "primitive" Pipeline.reuseCounts)))
 
-    let ready =
-        demand
-            "CodegenReadyMir"
-            "mir-codegen-ready"
-            (fun () ->
-                generic ()
-                |> Result.bind (fun body ->
-                    primitive ()
-                    |> Result.bind (fun primitive ->
+    let ready shape =
+        mirPhase "CodegenReadyMir" shape "mir-codegen-ready" (fun () ->
+            generic shape
+            |> Result.bind (fun body ->
+                primitive shape
+                |> Result.bind (fun primitive ->
+                    inputs.Verification.Force()
+                    |> Result.bind (fun verification ->
                         transition
+                            shape
                             "CodegenReady"
                             body
                             (fun () ->
                                 Pipeline.codegenReadyWithWork
                                     verification.Policy
-                                    checkVerifyWork
-                                    checkWork
+                                    inputs.Work.Verify
+                                    inputs.Work.Mir
                                     primitive)
-                            Pipeline.verifiedShadowRejections)
-                    |> Result.map (observeReuse "codegen-ready" Pipeline.verifiedReuseCounts)))
-            Pipeline.verifiedFingerprint
+                            Pipeline.verifiedShadowRejections))
+                |> Result.map (observeReuse "codegen-ready" Pipeline.verifiedReuseCounts)))
 
-    member _.Generic() = generic ()
-    member _.Instantiated() = instantiated ()
-    member _.Specialized() = specialized ()
-    member _.Primitive() = primitive ()
-    member _.Mir() = ready ()
+    let codegenUnit shape =
+        phase "CodegenUnit" [ shapeName shape ] (fun _ ->
+            ready shape
+            |> Result.bind (fun mir ->
+                measure route.Spans.AbiPlan (fun () ->
+                    Abi.planVerifiedForLoaderProfile
+                        inputs.LoaderProfile
+                        inputs.Target
+                        (ToolchainObservation.create inputs.ToolchainIdentity)
+                        mir)
+                |> Result.mapError CompilerFailure.ofCodegen))
 
-    // Snapshot only completed current query backing, including its cancellation and
-    // capacity fence. Release/invalidation remove eligibility; observing it never
-    // forces a phase or retains this driver/executor in the candidate session.
+    let verifiesEachLlvmPass () =
+        inputs.Verification.Force()
+        |> Result.map (fun verification -> VerificationPolicy.verifiesEachLlvmPass verification.Policy)
+
+    // The consumer emission: the layout agreement with the imported target overlay, then the
+    // executable object, or the library's projection with symbols and its object.
+    let emitted shape (library: DriverLibrary option) inspect =
+        let detail =
+            [ shapeName shape
+              string inspect
+              library |> Option.map (_.Key >> StableKey.value) |> Option.defaultValue ""
+              library
+              |> Option.bind _.Native
+              |> Option.map (StructuralFingerprint.ofValue >> ContentHash.value)
+              |> Option.defaultValue "" ]
+
+        phase "Emit" detail (fun product ->
+            match product.Imports with
+            | LeafImports -> Error(CompilerInvariantFailure "a leaf library has no consumer emission")
+            | ConsumerImports consumer ->
+                bound ()
+                |> Result.bind (fun bound ->
+                    hirVerified shape
+                    |> Result.bind (fun hir ->
+                        generic shape
+                        |> Result.bind (fun generic ->
+                            ready shape
+                            |> Result.bind (fun mir ->
+                                codegenUnit shape
+                                |> Result.bind (fun verified ->
+                                    verifiesEachLlvmPass ()
+                                    |> Result.bind (fun verifyEach ->
+                                        let targetOverlay = consumer.TargetOverlay
+                                        let compilation = consumer.Compilation
+                                        let unit = Abi.value verified
+                                        let imports = ImportedGenericHir.imports consumer.Prepared
+                                        let projectionBound = ConsumerBinding.projectionBound imports bound
+
+                                        let planned =
+                                            unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                                        let mismatch =
+                                            targetOverlay.Layouts
+                                            |> List.tryPick (fun (key, contract) ->
+                                                if contract.Size = 0 && contract.Alignment = 1 then
+                                                    None
+                                                else
+                                                    match Map.tryFind key consumer.Types with
+                                                    | None -> None
+                                                    | Some typeId ->
+                                                        match Map.tryFind typeId planned with
+                                                        | Some layout when
+                                                            layout.Size = contract.Size
+                                                            && layout.Alignment = contract.Alignment
+                                                            ->
+                                                            None
+                                                        | Some _ -> Some(StableKey.value key)
+                                                        | None -> None)
+
+                                        let typeApplications =
+                                            compilation.TypeApplications @ consumer.ProjectionTypeApplications
+                                            |> List.distinctBy _.TypeKey
+
+                                        match mismatch, library with
+                                        | Some key, _ -> Error(InfrastructureFailure $"BKI503 target layout mismatch for '{key}'")
+                                        | None, None ->
+                                            // An inspected build renders both texts in this one emission.
+                                            let emit =
+                                                (if inspect then
+                                                     Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                                                 else
+                                                     Backend.emitVerifiedObjectWithAsyncAbiAnchors) verifyEach
+
+                                            queries.Measure(
+                                                "llvm-emit",
+                                                fun () -> emit targetOverlay.AsyncAbiAnchors verified
+                                            )
+                                            |> Result.mapError InfrastructureFailure
+                                            |> Result.map (fun artifact -> artifact, Map.empty)
+                                        | None, Some library ->
+                                            let provided =
+                                                Projection.asyncAbiAnchor library.Key unit.Runtime.AsyncAbiDigest
+
+                                            queries.Measure(
+                                                "sf-projection",
+                                                fun () ->
+                                                    Projection.projectModuleWithClosureAndSymbols
+                                                        compilation.Contracts
+                                                        compilation.Generics
+                                                        compilation.Relations
+                                                        typeApplications
+                                                        library.Key
+                                                        ProjectionCohort.current
+                                                        consumer.Builtins
+                                                        projectionBound
+                                                        hir
+                                                        (Pipeline.contracts generic)
+                                                        []
+                                                        None
+                                                        library.Native
+                                            )
+                                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                            |> Result.bind (fun (_, symbols) ->
+                                                let emit =
+                                                    (if inspect then
+                                                         Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+                                                     else
+                                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors) verifyEach
+
+                                                queries.Measure(
+                                                    "llvm-emit",
+                                                    fun () ->
+                                                        emit symbols provided targetOverlay.AsyncAbiAnchors verified
+                                                )
+                                                |> Result.mapError InfrastructureFailure
+                                                |> Result.map (fun artifact -> artifact, symbols))
+                                        |> Result.map (fun (artifact, symbols) ->
+                                            queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
+
+                                            { Bound = bound
+                                              FunctionSymbols = symbols
+                                              ProjectionBound = projectionBound
+                                              ProjectionDeclarations = compilation.Contracts
+                                              ProjectionGenerics = compilation.Generics
+                                              ProjectionRelations = compilation.Relations
+                                              ProjectionTypeApplications = typeApplications
+                                              Hir = hir
+                                              Contracts = Pipeline.contracts generic
+                                              Mir = mir
+                                              Abi = unit
+                                              Artifact = artifact }))))))))
+
+    /// The request's verification of this driver (created when HIR first verifies).
+    member _.Verification = inputs.Verification
+
+    member _.Imports() =
+        imports () |> Result.bind (Result.mapError UserDiagnostics)
+
+    /// The frozen bottom layer the package binds on (R49).
+    member _.ImportLayer() =
+        imports ()
+        |> Result.bind (Result.mapError UserDiagnostics)
+        |> Result.map (fun product ->
+            match product.Imports with
+            | ConsumerImports consumer ->
+                ({ Imports = ImportedGenericHir.imports consumer.Prepared
+                   Frontier = ImportedGenericHir.context consumer.Prepared }
+                : ImportLayer)
+            | LeafImports ->
+                ({ Imports = BindingImports.empty
+                   Frontier = SemanticContext.create () }
+                : ImportLayer))
+
+    member _.Parse() = parse ()
+    member _.Bound() = bound ()
+    member _.Program(shape) = program shape
+    member _.HirLowered(shape) = hirLowered shape
+    member _.Hir(shape) = hirVerified shape
+    member _.Generic(shape) = generic shape
+    member _.Instantiated(shape) = instantiated shape
+    member _.Specialized(shape) = specialized shape
+    member _.Primitive(shape) = primitive shape
+    member _.Mir(shape) = ready shape
+    member _.CodegenUnit(shape) = codegenUnit shape
+    member _.VerifiesEachLlvmPass() = verifiesEachLlvmPass ()
+
+    /// The consumer compilation of an executable (library = None) or a library.
+    member _.Emitted(shape, library, inspect) = emitted shape library inspect
+
+    /// The builtins the package binds with.
+    member _.Builtins() =
+        imports ()
+        |> Result.bind (Result.mapError UserDiagnostics)
+        |> Result.map builtinsOf
+
+    // Snapshot only completed current query backing, including its cancellation and capacity
+    // fence. Observing it never forces a phase or retains this driver in the candidate session.
     member _.ReuseFacts() =
-        match scope with
-        | PhysicalPhases _ -> None
-        | RetainedPhases(queries, _, suffix) ->
-            let peek name (facts: 'T -> MirReuseFacts option) =
-                queries.TryPeekCompleted<Result<'T, Diagnostic list>>(QueryKey.create (name + suffix))
-                |> Option.bind Result.toOption
-                |> Option.bind facts
+        match route.MirReuse with
+        | None -> None
+        | Some _ ->
+            queries.TryPeekCompleted<Result<DriverImportProduct, Diagnostic list>>(
+                QueryKey.create (DriverKey.name "Imports" inputs.Package baseIdentity)
+            )
+            |> Option.bind Result.toOption
+            |> Option.bind (fun product ->
+                let peek name (facts: 'T -> MirReuseFacts option) =
+                    queries.TryPeekCompleted<Result<'T, Diagnostic list>>(
+                        QueryKey.create (
+                            DriverKey.name
+                                name
+                                inputs.Package
+                                (identityOf product name [ shapeName ExecutableShape ])
+                        )
+                    )
+                    |> Option.bind Result.toOption
+                    |> Option.bind facts
 
-            [ (fun () -> peek "CodegenReadyMir" Pipeline.verifiedReuseFacts)
-              (fun () -> peek "PrimitiveMir" (fun (body: MirBody<PrimitiveState>) -> Pipeline.reuseFacts body))
-              (fun () -> peek "SpecializeMir" (fun (body: MirBody<SpecializedState>) -> Pipeline.reuseFacts body))
-              (fun () -> peek "InstantiateMir" (fun (body: MirBody<InstantiatedState>) -> Pipeline.reuseFacts body)) ]
-            |> List.tryPick (fun read -> read ())
+                [ (fun () -> peek "CodegenReadyMir" Pipeline.verifiedReuseFacts)
+                  (fun () -> peek "PrimitiveMir" (fun (body: MirBody<PrimitiveState>) -> Pipeline.reuseFacts body))
+                  (fun () -> peek "SpecializeMir" (fun (body: MirBody<SpecializedState>) -> Pipeline.reuseFacts body))
+                  (fun () ->
+                      peek "InstantiateMir" (fun (body: MirBody<InstantiatedState>) -> Pipeline.reuseFacts body)) ]
+                |> List.tryPick (fun read -> read ()))
