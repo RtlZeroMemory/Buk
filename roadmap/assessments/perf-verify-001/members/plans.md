@@ -177,6 +177,7 @@ planned points), R40, R42. Commits: `0633b876` (goldens and tests at the parent)
 | --- | --- | --- | --- |
 | `fail/borrow-aliases/write-before-pending-defer` | SEM202 @ 10:7 | SEM202 @ 10:74 | the base located the conflict through Primitive indices shifted by `expandDefers` (deleted `MirRegisterCleanup`), unrelocated; SG names the conflicting write `W(h.S)` (R33) |
 | `fail/memory-safety/g10b-ownedarray-set-outer` | SEM329 @ 18:5 | SEM329 @ 13:5 (Primitive, with the repaired relocation) | same class (R40): 18:5 was the shifted index, 13:5 the scratch statement's true conflict origin; header updated; T3.3 must give SG the same 13:5 |
+| `fail/borrow-fix-defer-alias/defer-alias-holder-read-while-pending` | SEM202 @ 13:1 (whole-line fallback) | SEM202 @ 13:127 (the true read) | listed by the integration writer (R58): the base had no SemanticGeneric defer fact and located the Primitive conflict at the line's start; SG names the read of the holder while the deferred write is pending |
 
 ## T3.3 One reclaim-liveness plan
 
@@ -295,3 +296,25 @@ Review: `F:/Buk-worktrees/perf-verify-001/.buk/reviews/perf-verify-001/plans-r1.
 | reviewer p49 / `split-source-defer-read-generic-unapplied` | accepted (42) | SEM202 at the template |
 | reviewer p42 / `defer-alias-generic-applied-holder-write` | SEM125 @ 8:85 (probe lines) | SEM202 @ 8:85 (probe lines) |
 | reviewer p51 / `defer-alias-await-generic-holder-write` | SEM125 @ 14:70 (probe lines) | SEM202 @ 14:70 (probe lines) |
+
+## Ruling R58: the used-later witness
+
+Commit `d632308b`. Found by the integration writer on this branch alone at `8e6ab3e3`:
+`fail/borrow-fix-g10b2/g10b2-temp-direct-escapes` kept SEM329 @ 15:5, but its related span
+"'outer' is used later here" moved from 20:5 (`return i32.Truncate(Head(outer.AsSpan()))`) to 19:13
+(`Clobber()`): the planned reclaim point before that statement won the nearest-use search.
+
+Rule (code comment at `RelationInput.SyntheticPoints` and `Relations.nearestUseAmong`): a planned
+point (an execution or reclaim of `MirFacts.withPlannedPoints`, `MirFacts.isPlannedPoint`) may be a
+conflict, but a conflict's "used later" witness is the nearest use of the loan at a point outside
+the synthetic set; a planned use is the witness only when no other use is reachable. `BorrowSolve`
+passes the planned points of the solve's graph; every other solve passes none (unchanged search).
+The edit is in `Relations.fs` and `BorrowSolve.fs` (outside PLANS' region, made under R58's "fix at
+the owner").
+
+| # | Obligation | Disposition | Evidence |
+| --- | --- | --- | --- |
+| R58.1 | g10b2-temp-direct-escapes used-later span at the read | done | `WitnessUseTests` pins SEM329 with "'outer' is used later here" at 20:5 (fails at `8e6ab3e3`: 19:13, reproduced by the integration writer) |
+| R58.2 | Siblings | done | `WitnessUseTests` theory: every used-later span of `g10b2-temp-{aggregate,case,tuple,let-result}-escapes` is on a line naming the borrower (4/4); `temp-change-param-escapes` has no used-later span (the borrower is a Change parameter) |
+| R58.3 | Every R33/R40/R42/R51/R57 case keeps its diagnostics | done | whole corpus 4762/4762 (TRX `.buk/test-results/7d5262d2decb46beb79f77e25dc74cdf/`), headers unchanged |
+| R58.4 | Suites | done | BorrowMatrixSample 4/4 (`ff53aa8d22d848f2a182e92f4a20264c`); 1683/1683 (`b4b64b6f69c4411aa5772b5a55d5f0be`): PerfParity (PrimitiveParity 50, t3-2 122, t3-3 168), FactProducerGate 28, `Slice=architecture`, MirPlans (FactPlan 19, PlanEquality 556, PlannedUses 3, PlannedPoints 2, DeferPlan 9, PrimitiveOrigin 2, WitnessUse 5), BorrowDiagnostic 52, BorrowRelation 129, MirBorrow, MirVerifier |
