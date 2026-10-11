@@ -138,7 +138,10 @@ under DS1, above).
     after an interleaved `RecoveryProblem.set None` / `setRule` leaves the cell as the
     unmemoized walk leaves it (last-writer case).
   - rule index: buckets equal the filtered origin lists after interleaved registrations
-    (including a re-registration), and the three scans' candidates are unchanged.
+    (including a re-registration). The design note's "the three scans' candidates are
+    unchanged" was not a test until review r1 F1: the skip is now pinned per target shape
+    and under a reconstruction (row C-SKIP); the candidates' equality is the proof in C-IDX
+    plus the corpus and full-diagnostics evidence, not a dedicated test.
 - Parity golden `tests/fixtures/perf-parity/t4-11d.json`, captured at `68061041`: per case the
   instantiated admission result (diagnostics) and SemanticGeneric borrow conflicts with
   charged work, over the pathology shapes at small counts (chained, chained-generic,
@@ -198,3 +201,5 @@ under DS1, above).
 | EV-CHECK | `pwsh ./tools/buk.ps1 check` | done | PASS at the READY commit's tree (truth, format -Check, build, architecture gate tests, lock-check, scalars, diff-check) | |
 | DOC | `compiler/borrow-solver.md`: the shared exit walk (callee check) and the transient memo (MIR facts) | done | This commit | |
 | ORDER | Commit order | done | `06c7c1b9` (T4.11(c)) precedes `d71c5f05` (T4.11(d)) because `PathologyAnalysisTests` (committed with (d)) also pins the (c) buckets | The packet's work order ((d) first) was kept |
+| C-SKIP | Review r1 F1: the plain-target skip pinned by tests that fail under its mutants | done | `PathologyAnalysisTests."a rule with a shaped or parameter target still proves a different subject"` (rules targeting a tuple, a callable, a fixed array, a one-member failure set, a rule parameter and a plain type; `provesPrerequisites` and `matchConformance` agree on each, and `plainShape` classifies each) and `"a reconstruction charges the match work of every same-interface rule"` (three plain-target rules, a non-matching subject under `beginReconstruction`: `matchWork` = 3, through the new internal accessor `TypeNormalization.matchWork`). Mutants applied locally and reverted: dropping `plainShape`'s `tryTuple` clause fails the first ("tuple: plain shape"); dropping `targetExcludes`' `Reconstruction.IsNone` guard fails the second. `matchShape` carries a cross-reference: `plainShape` must change with its arms. Selection `Category=PathologyAnalysis|FullyQualifiedName~PathologyParityTests|FullyQualifiedName~FactProducerGate`: 36/36 passed (TRX `.buk/test-results/edfb7c417d9f43269e5dbb38cb698629/`) | |
+| C-API | Review r1 F2: no new public surface | done | `TypeNormalization.interfaceRules`, `plainShape` and the new `matchWork` are `internal` (Buk.Semantics exposes internals to Buk.Tests) | |

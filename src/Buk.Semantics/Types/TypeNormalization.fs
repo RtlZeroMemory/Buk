@@ -126,6 +126,9 @@ module TypeNormalization =
         state.Reconstruction <- Some reconstruction
         reconstruction
 
+    /// The conformance-matching work charged so far (tests read the budget's input).
+    let internal matchWork (reconstruction: Reconstruction) = reconstruction.MatchWork
+
     let takeRepresentedProducts reconstruction =
         let products = reconstruction.Products |> Seq.toList
         reconstruction.Products.Clear()
@@ -277,7 +280,7 @@ module TypeNormalization =
 
     /// The rules of one origin and interface, in registration order: the origin's rule list
     /// filtered by interface.
-    let interfaceRules state origin interfaceId : IReadOnlyList<ConformanceId> =
+    let internal interfaceRules state origin interfaceId : IReadOnlyList<ConformanceId> =
         match state.RulesByInterface.TryGetValue((origin, interfaceId)) with
         | true, rules -> rules
         | _ -> [||]
@@ -399,6 +402,8 @@ module TypeNormalization =
                 |> Option.map (fun set -> Members [ parameter, set ])
         | _ -> None
 
+    // Every arm needs a shape on the expected side; `plainShape` below lists them and must
+    // change with this function (PERF-IDENTITY-001 T4.11(c): the plain-target skip).
     let matchShape catalog expected found =
         // A const-argument recipe consisting solely of a parameter is that
         // parameter's matching edge. Keep its published catalog identity intact.
@@ -490,7 +495,7 @@ module TypeNormalization =
     /// constant parameter recipe or constant-kinded parameter, constructor, application,
     /// callable, tuple, fixed array or failure set (each arm of matchShape needs one of these
     /// on the expected side). Read at each use, so a later catalog registration is seen.
-    let plainShape catalog typeId =
+    let internal plainShape catalog typeId =
         (SemanticTypeCatalog.tryConstantArgument catalog typeId).IsNone
         && (match SemanticTypeCatalog.tryParameter catalog typeId with
             | Some { Kind = ConstKind _ } -> false

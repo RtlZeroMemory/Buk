@@ -10,7 +10,10 @@
 // temporary inside its own chain, cyclic temporaries), checks that `memoizedWalk` returns the
 // unmemoized walk's facts and leaves the recovery problem cell as the unmemoized walk does,
 // with invariant and rule writes interleaved. Checks that the interface buckets of
-// `TypeNormalization` list each origin's rules of one interface in registration order.
+// `TypeNormalization` list each origin's rules of one interface in registration order, that a
+// rule with a shaped (tuple, callable, fixed array, failure set) or parameter target still
+// proves a different subject while a plain target proves only itself, and that a
+// reconstruction still charges the match work of every same-interface rule.
 // Why and how:
 // Each replacement is exact by construction (the matrix of member PATH states the argument);
 // these tests pin the argument's premises on adversarial shapes no corpus case reaches.
@@ -404,3 +407,154 @@ type PathologyAnalysisTests() =
                             expected,
                             TypeNormalization.interfaceRules state origin queried |> Seq.toList
                         )
+
+    // The plain-target skip (T4.11(c)): a rule whose target has a shape matches a different
+    // subject of that shape through matchShape, so the skip must keep it; only a target with
+    // no shape and no rule parameter matches nothing but itself.
+    [<Fact>]
+    member _.``a rule with a shaped or parameter target still proves a different subject``() =
+        let module' =
+            "module Main; type Check = func(value: i32): bool; export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        let builtins = Helpers.builtins module'.Context
+
+        let contract =
+            module'.Types
+            |> List.pick (fun value ->
+                match value.Kind with
+                | CallableType contract -> Some contract
+                | _ -> None)
+
+        let catalog =
+            SemanticTypeCatalog.create module'.Types module'.FixedArrays module'.TypeConstructors
+
+        let next = ref 900000
+
+        let fresh () =
+            next.Value <- next.Value + 1
+            TypeId.create next.Value
+
+        let i32, bool = builtins.I32, builtins.Bool
+
+        // Each shape twice: the rule's target and a different subject of the same shape.
+        let tuple () =
+            let id = fresh ()
+            SemanticTypeCatalog.registerTupleIdentity catalog id [ i32; bool ]
+            id
+
+        let callable () =
+            let id = fresh ()
+            SemanticTypeCatalog.registerCallableIdentity catalog id contract
+            id
+
+        let array () =
+            let id = fresh ()
+
+            SemanticTypeCatalog.registerFixedArray
+                catalog
+                { TypeId = id
+                  ElementTypeId = i32
+                  Length = KnownExtent 2UL }
+
+            id
+
+        let failureSet () =
+            let id = fresh ()
+            SemanticTypeCatalog.registerFailureSetIdentity catalog id [ i32 ]
+            id
+
+        let parameter = fresh ()
+
+        // (name, target, subject, the target's shape is plain, the subject is proved)
+        let cases =
+            [ "tuple", tuple (), tuple (), false, true
+              "callable", callable (), callable (), false, true
+              "fixed array", array (), array (), false, true
+              // A one-member set matches its member (matchShape's failure-set arm).
+              "failure set", failureSet (), i32, false, true
+              "parameter", parameter, bool, true, true
+              "plain, other subject", i32, bool, true, false
+              "plain, same subject", i32, i32, true, true ]
+
+        for name, target, subject, plain, proves in cases do
+            Assert.True((TypeNormalization.plainShape catalog target = plain), $"{name}: plain shape")
+            Assert.True(((target = subject) = (name = "plain, same subject")), $"{name}: subject differs")
+            let state = TypeNormalization.create catalog
+            let interfaceId = InterfaceId.create 900001
+
+            TypeNormalization.registerRule
+                state
+                TypeNormalization.DeclaredRule
+                { ConformanceId = ConformanceId.create 1
+                  Parent = None
+                  Parameters =
+                    if target = parameter then
+                        [ { TypeId = parameter
+                            Name = "T"
+                            Kind = ConcreteTypeKind } ]
+                    else
+                        []
+                  Target = target
+                  InterfaceId = interfaceId
+                  Arguments = []
+                  Prerequisites = []
+                  AssociatedTypes = None }
+
+            let proof =
+                TypeNormalization.provesPrerequisites
+                    state
+                    module'.Context
+                    []
+                    Map.empty
+                    [ { Subject = subject
+                        InterfaceId = interfaceId
+                        Arguments = [] } ]
+
+            Assert.True((proof.Value = proves), $"{name}: proved {proof.Value}")
+
+            // The direct match agrees: the skip removes only rules matchHead rejects.
+            let direct =
+                TypeNormalization.matchConformance state module'.Context (ConformanceId.create 1) subject []
+
+            Assert.True((direct.Value.IsSome = proves), $"{name}: matched {direct.Value.IsSome}")
+
+    // Under a reconstruction every rule's target pair is matched and charged: the skip is off.
+    [<Fact>]
+    member _.``a reconstruction charges the match work of every same-interface rule``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let catalog = SemanticTypeCatalog.create [] [] []
+        let state = TypeNormalization.create catalog
+        let interfaceId = InterfaceId.create 900001
+
+        for index in 1..3 do
+            TypeNormalization.registerRule
+                state
+                TypeNormalization.ImportedRule
+                { ConformanceId = ConformanceId.create index
+                  Parent = None
+                  Parameters = []
+                  Target = builtins.I32
+                  InterfaceId = interfaceId
+                  Arguments = []
+                  Prerequisites = []
+                  AssociatedTypes = None }
+
+        let reconstruction = TypeNormalization.beginReconstruction state Set.empty [] []
+
+        let proof =
+            TypeNormalization.provesPrerequisites
+                state
+                context
+                []
+                Map.empty
+                [ { Subject = builtins.Bool
+                    InterfaceId = interfaceId
+                    Arguments = [] } ]
+
+        Assert.False(proof.Value)
+        // One target pair popped and charged per rule, none matched.
+        Assert.Equal(3, TypeNormalization.matchWork reconstruction)
