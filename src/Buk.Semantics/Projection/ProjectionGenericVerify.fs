@@ -253,21 +253,29 @@ module internal ProjectionGenericVerify =
             capsule.Applications
             |> List.exists (fun application -> not (functionReferences.Contains application.ApplicationKey))
 
-        let generativeDomainPrefix =
-            allDeclarations
-            |> List.tryFind (fun declaration -> declaration.DeclarationKey = capsule.DefinitionKey)
-            |> Option.map (fun declaration -> StableKey.value declaration.ModuleKey + "/generative/")
+        // A generative domain is keyed below the capsule definition whose body allocates it
+        // (decision ID1): `<definition key>/generative/<n>`, for a capsule whose declaration is
+        // published.
+        let generativeDomainOwners =
+            if
+                allDeclarations
+                |> List.exists (fun declaration -> declaration.DeclarationKey = capsule.DefinitionKey)
+            then
+                capsule.Definitions
+                |> List.map (fun definition -> StableKey.value definition.DefinitionKey + "/generative/")
+            else
+                []
 
         let invalidGenerativeDomainKey =
             generativeDomains
             |> List.exists (fun domain ->
-                match generativeDomainPrefix with
-                | None -> true
-                | Some prefix ->
-                    let value = StableKey.value domain
+                let value = StableKey.value domain
 
-                    not (value.StartsWith(prefix, StringComparison.Ordinal))
-                    || not (Regex.IsMatch(value.Substring(prefix.Length), "^(0|[1-9][0-9]*)$")))
+                generativeDomainOwners
+                |> List.exists (fun prefix ->
+                    value.StartsWith(prefix, StringComparison.Ordinal)
+                    && Regex.IsMatch(value.Substring(prefix.Length), "^(0|[1-9][0-9]*)$"))
+                |> not)
 
         let invalidEscapingGenerativeCallable =
             allDeclarations

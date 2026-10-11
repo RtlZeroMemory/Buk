@@ -99,6 +99,9 @@ module Binding =
                 let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
                 let patternCallChecks = ResizeArray<FunctionId * Diagnostic>()
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
+                let generatedFunctions = ResizeArray<FunctionId * GeneratedOrigin>()
+                let generatedEnvironments = ResizeArray<TypeId * GeneratedOrigin>()
+                let generativeSites = ResizeArray<TypeId * FunctionId * TextRange>()
                 let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
                 let suspensionHolds = ResizeArray<TypeId * string * TextRange>()
@@ -475,7 +478,6 @@ module Binding =
                       RawFfiPackage = rawFfiPackage
                       Scope = scope
                       ModuleAt = moduleAt
-                      GenerativeDomainOrigins = Dictionary()
                       RawFfiAuthorizedAt = fun range -> moduleAuthorized (moduleAt range)
                       CanonicalStdAuthority = canonicalStdAuthority
                       TrustedAuthority = trustedAuthority
@@ -533,7 +535,10 @@ module Binding =
                       PatternCallChecks = patternCallChecks
                       SyntheticTypeTemplates = syntheticTypeTemplates
                       SuspensionHolds = suspensionHolds
-                      CancellationEdges = cancellationEdges }
+                      CancellationEdges = cancellationEdges
+                      GeneratedFunctions = generatedFunctions
+                      GeneratedEnvironments = generatedEnvironments
+                      GenerativeSites = generativeSites }
 
                 // Preparation returns before recursive constants execute. This is
                 // the sole reverse edge from declaration completion into bodies;
@@ -1986,6 +1991,36 @@ module Binding =
                                             "opaque return has no verified concrete implementer"
                                     )
 
+                            // Every published closure environment was allocated by a closure the
+                            // body walk named (ID1): an inference round's environments are rolled back.
+                            // One environment per closure origin: HIR's per-module name check exempts
+                            // environments (HirTypeModules), so their origins are their uniqueness.
+                            let environments =
+                                Seq.append syntheticTypes (syntheticTypeTemplates |> Seq.map _.Definition)
+                                |> Seq.toList
+
+                            let originOf = generatedEnvironments |> Map.ofSeq
+                            let shared = generatedEnvironments |> Seq.countBy snd |> Map.ofSeq
+
+                            for definition in environments do
+                                let problem =
+                                    Map.tryFind definition.TypeId originOf
+                                    |> function
+                                        | None -> Some "has no generated origin"
+                                        | Some origin when shared[origin] > 1 ->
+                                            Some "shares its generated origin with another environment"
+                                        | Some _ -> None
+
+                                problem
+                                |> Option.iter (fun problem ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM420"
+                                            tree
+                                            definition.Origin
+                                            $"compiler invariant: closure environment '{definition.Name}' {problem}"
+                                    ))
+
                             if errors.Count > 0 || not (ModuleScope.reported scope).IsEmpty then
                                 Error(collected ())
                             else
@@ -2009,7 +2044,9 @@ module Binding =
                                           Conformances = Map.empty
                                           Aliases = Map.empty
                                           Constants = Map.empty
-                                          GenerativeDomains = Map.empty }
+                                          GeneratedFunctions = Map.empty
+                                          ClosureEnvironments = Map.empty
+                                          GenerativeSites = Map.empty }
                                       AuthenticatedTypes = authenticatedTypes
                                       AuthenticatedProtocols = authenticatedProtocols
                                       FileId = tree.FileId
@@ -2226,9 +2263,28 @@ module Binding =
                                                     | ConstantOwner.Imported _
                                                     | ConstantOwner.Type _ -> None)
                                                 |> Map.ofSeq
-                                              GenerativeDomains =
-                                                declarationState.GenerativeDomainOrigins
-                                                |> Seq.map (fun (KeyValue(domain, origin)) -> domain, moduleAt origin)
+                                              GeneratedFunctions =
+                                                let published =
+                                                    bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
+                                                    |> List.map _.FunctionId
+                                                    |> Set.ofList
+
+                                                generatedFunctions
+                                                |> Seq.filter (fst >> published.Contains)
+                                                |> Map.ofSeq
+                                              ClosureEnvironments =
+                                                let published =
+                                                    bound.Types @ (bound.TypeTemplates |> List.map _.Definition)
+                                                    |> List.map _.TypeId
+                                                    |> Set.ofList
+
+                                                generatedEnvironments
+                                                |> Seq.filter (fst >> published.Contains)
+                                                |> Map.ofSeq
+                                              GenerativeSites =
+                                                generativeSites
+                                                |> Seq.map (fun (domain, declaration, site) ->
+                                                    domain, (declaration, site))
                                                 |> Map.ofSeq
                                               Members = tree.Modules |> List.map PackageModules.name } }
 

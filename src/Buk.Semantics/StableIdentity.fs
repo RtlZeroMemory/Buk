@@ -22,15 +22,87 @@ module StableKey =
     let private pattern =
         Regex("^[A-Za-z][A-Za-z0-9_]*(?:[./-][A-Za-z0-9_]+)*$", RegexOptions.CultureInvariant)
 
+    // Generated steps (decision ID1): a closure or defer thunk is keyed by its parent's key (its
+    // declaration's, or its enclosing closure's or defer's) followed by `closure/<n>` or
+    // `defer/<n>`, and a closure's environment type by its closure's key followed by the leaf
+    // `environment`.
+    let private generatedKinds = [| "closure"; "defer" |]
+
+    let private declarationKinds =
+        [| "type"; "function"; "interface"; "const"; "alias"; "conformance"; "ffi" |]
+
+    [<Literal>]
+    let private EnvironmentLeaf = "environment"
+
+    // A declaration key holds at most 240 characters. A generated key appends compiler-derived
+    // steps to an already valid declaration key, one per enclosing closure or defer, so its own
+    // documented cap is 1024: nesting deep enough to exceed it is reported (BKI101) at creation.
+    [<Literal>]
+    let private MaximumDeclarationLength = 240
+
+    [<Literal>]
+    let private MaximumGeneratedLength = 1024
+
+    // True when the key's first generated step (a `closure` or `defer` at a kind position) follows
+    // a declaration prefix: `<package>/<module>/<kind>/<name>` for a declaration kind, then only
+    // `member/<name>` or `default/<name>` steps; or, for a compiler-owned `buk.*` root, a
+    // structural member (`.../member/<name>`), which owns its thunks. Only such keys are generated
+    // keys and take the generated cap. Kinds are read by position, never by searching the text.
+    let private hasGeneratedSteps (value: string) =
+        let parts = value.Split('/')
+        let compilerOwned = parts[0].StartsWith("buk.", StringComparison.Ordinal)
+        let start = if compilerOwned then 1 else 2
+
+        let generatedAt index =
+            index < parts.Length - 1 && Array.contains parts[index] generatedKinds
+
+        match seq { start..2 .. parts.Length - 1 } |> Seq.tryFind generatedAt with
+        | None -> false
+        | Some first when compilerOwned -> first >= start + 2 && parts[first - 2] = "member"
+        | Some first ->
+            first >= 4
+            && Array.contains parts[2] declarationKinds
+            && seq { 4..2 .. first - 2 }
+               |> Seq.forall (fun index -> parts[index] = "member" || parts[index] = "default")
+
     let create value =
         if
             not (String.IsNullOrWhiteSpace value)
-            && value.Length <= 240
+            && value.Length <= MaximumGeneratedLength
             && pattern.IsMatch value
+            && (value.Length <= MaximumDeclarationLength || hasGeneratedSteps value)
         then
             Ok(StableKey value)
         else
             Error $"BKI101 invalid stable key '{value}'"
+
+    /// The key spelling of a generated function below `owner` (a declaration key): one
+    /// `closure/<n>` or `defer/<n>` step per entry of `steps`, outermost first.
+    let generated owner (steps: GeneratedStep list) =
+        steps
+        |> List.map (function
+            | ClosureStep ordinal -> $"/closure/{ordinal}"
+            | DeferStep ordinal -> $"/defer/{ordinal}")
+        |> String.concat ""
+        |> (+) owner
+
+    /// The key spelling of the environment type of the closure keyed `closure`.
+    let environment closure = closure + "/" + EnvironmentLeaf
+
+    // The one display spelling of a generated step and of a closure's environment.
+    let private generatedName kind ordinal = $"{kind}_{ordinal}"
+    let private environmentName closureName = $"{closureName}_{EnvironmentLeaf}"
+
+    /// The display name of a generated function: its last step, `closure_<n>` or `defer_<n>`.
+    let generatedFunctionName (steps: GeneratedStep list) =
+        match List.tryLast steps with
+        | Some(ClosureStep ordinal) -> generatedName "closure" ordinal
+        | Some(DeferStep ordinal) -> generatedName "defer" ordinal
+        | None -> invalidOp "a generated function has at least one step"
+
+    /// The display name of a closure's environment type.
+    let generatedEnvironmentName steps =
+        environmentName (generatedFunctionName steps)
 
     let value (StableKey value) = value
 
@@ -66,6 +138,33 @@ module StableKey =
         prefix key index
         |> Option.map (fun owner -> owner, kind, String.Join('/', parts, index + 1, parts.Length - index - 1))
 
+    /// The name a key's declaration is shown by: its last segment, or for a generated step
+    /// (decision ID1) `closure_<n>` / `defer_<n>`, and `closure_<n>_environment` for a closure's
+    /// environment, exactly as the producer names them.
+    let name key =
+        let parts = segments key
+        let start = firstStep parts
+
+        let isKind index =
+            index >= start && (index - start) % 2 = 0
+
+        let generatedAt index =
+            isKind index && Array.contains parts[index] generatedKinds
+
+        let last = parts.Length - 1
+
+        if
+            last >= 2
+            && parts[last] = EnvironmentLeaf
+            && isKind last
+            && generatedAt (last - 2)
+        then
+            environmentName (generatedName parts[last - 2] parts[last - 1])
+        elif last >= 1 && generatedAt (last - 1) then
+            generatedName parts[last - 1] parts[last]
+        else
+            parts[last]
+
     /// The last step whose kind is one of `kinds`: its owner key, kind and the path after it.
     let lastStep (kinds: string list) key =
         steps key
@@ -89,8 +188,6 @@ module StableKey =
             prefix key index |> Option.map (fun owner -> owner, name)
         | _ -> None
 
-    let private declarationKinds =
-        [| "type"; "function"; "interface"; "const"; "alias"; "conformance"; "ffi" |]
 
     let private segmentIs (text: string) start length (candidate: string) =
         candidate.Length = length
@@ -99,7 +196,8 @@ module StableKey =
     /// True when a package-rooted key is a declaration key of the grammar:
     /// `<package>/<module>/<kind>/<name>` for a type, function, interface, constant (`const`),
     /// alias, conformance or foreign function (`ffi`), then only `member/<name>` or
-    /// `default/<name>` steps, and no leaf. A compiler-owned `buk.*` identity (a structural type
+    /// `default/<name>` steps, then only generated `closure/<n>` or `defer/<n>` steps (decision
+    /// ID1), and no leaf but a closure's `environment`. A compiler-owned `buk.*` identity (a structural type
     /// or application and its members) has its own compiler-produced spelling and is not a
     /// package declaration key. Verification reads every declaration key, so this scans the text
     /// in place instead of splitting it.
@@ -113,6 +211,9 @@ module StableKey =
             let mutable valid = true
             let mutable index = 0
             let mutable start = 0
+            // The kind of the last generated step (closure or defer), once one was read.
+            let mutable lastGenerated = ""
+            let mutable leaf = false
 
             while valid && start <= text.Length do
                 let slash = text.IndexOf('/', start)
@@ -127,12 +228,36 @@ module StableKey =
                         valid <- segmentIs text start length declarationKinds[kind]
                         kind <- kind + 1
                 elif index > 2 && index % 2 = 0 then
-                    valid <- segmentIs text start length "member" || segmentIs text start length "default"
+                    let generatedStep =
+                        segmentIs text start length "closure" || segmentIs text start length "defer"
+
+                    let environment =
+                        lastGenerated = "closure"
+                        && finish = text.Length
+                        && segmentIs text start length EnvironmentLeaf
+
+                    if generatedStep then
+                        lastGenerated <- text.Substring(start, length)
+                        valid <- true
+                    elif environment then
+                        valid <- true
+                        leaf <- true
+                    else
+                        valid <-
+                            String.IsNullOrEmpty lastGenerated
+                            && (segmentIs text start length "member" || segmentIs text start length "default")
+                elif index > 2 && not (String.IsNullOrEmpty lastGenerated) then
+                    // A generated step's name is its decimal ordinal.
+                    let mutable digit = 0
+
+                    while valid && digit < length do
+                        valid <- Char.IsAsciiDigit text[start + digit]
+                        digit <- digit + 1
 
                 index <- index + 1
                 start <- finish + 1
 
-            valid && index >= 4 && index % 2 = 0
+            valid && index >= 4 && (index % 2 = 0 || leaf)
 
     /// True when the key names a member of a type, interface or conformance.
     let isMember key = (memberOf key).IsSome

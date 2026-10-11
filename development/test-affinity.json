@@ -28,6 +28,8 @@
     { "pattern": "^tests/Buk\\.Tests/NativeOutputParityTests\\.fs$", "filters": ["Slice=backend"] },
     { "pattern": "^tests/Buk\\.Tests/ToolchainFileLeaseTests\\.fs$", "filters": ["Slice=native"] },
     { "pattern": "^tests/Buk\\.Tests/(BindingHir|BlockClosure|ClosureContext|GenericCallbackContext|MemberResolution|ModuleNamespace|ModulePackage|Package|Range|SourceSyntax)Tests\\.fs$", "filters": ["Slice=syntax"] },
+    { "pattern": "^tests/Buk\\.Tests/SourceParseTests\\.fs$", "filters": ["Slice=syntax"] },
+    { "pattern": "^tests/Buk\\.Tests/GeneratedNameTests\\.fs$", "filters": ["Slice=projection"] },
     { "pattern": "^tests/Buk\\.Tests/(Boolean|CheckedArithmeticSemantic|Comparison|ConstantParameterHeader|ExpressionInference|FiniteScalarSemantic|Hkt|MustDropUse|NativeAdmission|ResourceConstruction|SemanticClosure|SemanticFoundation|SemanticFoundationGeneric|SemanticFoundationNative|SemanticFoundationOwnership|SharedWeak|Specialization)Tests\\.fs$", "filters": ["Slice=semantics"] },
     { "pattern": "^tests/Buk\\.Tests/(OwnershipAgreementTests|OwnershipDefinitionGateTests|FactProducerGateTests|FactProducerGateAllowlist)\\.fs$", "filters": ["Slice=semantics"] },
     { "pattern": "^tests/Buk\\.Tests/(BoxParameter|ExecutionErgonomics|FailureSet|TryMarker)Tests\\.fs$", "filters": ["Slice=semantics"] },

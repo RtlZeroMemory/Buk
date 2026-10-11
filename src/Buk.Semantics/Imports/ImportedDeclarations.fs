@@ -706,9 +706,7 @@ module ImportedDeclarations =
                                   BodyId = bodyId
                                   Name =
                                     Map.tryFind functionId defaultTemplateNames
-                                    |> Option.defaultValue (
-                                        (StableKey.value definition.DefinitionKey).Split('/') |> Array.last
-                                    )
+                                    |> Option.defaultValue (StableKey.name definition.DefinitionKey)
                                   DeclarationKey = StableKey.value definition.DefinitionKey
                                   LinkName = StableKey.value definition.DefinitionKey
                                   Ffi = None

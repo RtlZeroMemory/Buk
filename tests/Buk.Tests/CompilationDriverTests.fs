@@ -258,7 +258,7 @@ type CompilationDriverTests() =
 
         Assert.Single(
             queries.Records()
-            |> List.filter (fun record -> record.Key.StartsWith("ParseFile:src/main.buk:", StringComparison.Ordinal))
+            |> List.filter (fun record -> record.Key.StartsWith("ParseFile:12:src/main.buk:", StringComparison.Ordinal))
         )
         |> ignore
 

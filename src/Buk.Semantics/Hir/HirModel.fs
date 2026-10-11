@@ -1240,11 +1240,38 @@ module internal HirTypeModules =
         | [| package; module'; _; _ |] -> $"{package}/{module'}"
         | _ -> key
 
-    /// Source types by their module record (MD1), imported types by the key their import resolved.
+    let private closureEnvironmentLeaf = "/<closure environment>"
+
+    // A closure environment is named within its closure (decision ID1: keyed
+    // `<closure key>/environment`, displayed `closure_<n>_environment`), so its display name is not
+    // unique in its module. Its uniqueness is its generated origin, one environment per closure
+    // origin, which binding asserts (SEM420). Its namespace marks it exempt from the per-module
+    // name check and carries no semantic ID.
+    let private closureEnvironment (bound: BoundModule) typeId =
+        (Map.tryFind typeId bound.Modules.Types |> Option.defaultValue "")
+        + closureEnvironmentLeaf
+
+    /// Whether a namespace is a module's closure-environment namespace (exempt from HIR011's
+    /// per-module name check).
+    let isClosureEnvironment (moduleName: string) =
+        moduleName.EndsWith(closureEnvironmentLeaf, System.StringComparison.Ordinal)
+
+    /// Source types by their module record (MD1), imported types by the key their import resolved,
+    /// closure environments by their closure.
     let ofBound (bound: BoundModule) =
-        bound.ImportedKeys.Types
-        |> Map.map (fun _ key -> ofKey key)
-        |> Map.fold (fun modules typeId module' -> Map.add typeId module' modules) bound.Modules.Types
+        let modules =
+            bound.ImportedKeys.Types
+            |> Map.map (fun _ key -> ofKey key)
+            |> Map.fold (fun modules typeId module' -> Map.add typeId module' modules) bound.Modules.Types
+
+        bound.Modules.ClosureEnvironments
+        |> Map.fold
+            (fun modules typeId _ ->
+                if Map.containsKey typeId modules then
+                    Map.add typeId (closureEnvironment bound typeId) modules
+                else
+                    modules)
+            modules
 
     /// Adds imported types a completion brought in, by their resolved keys.
     let withImported (keys: ImportedDeclarationKeys) (modules: Map<TypeId, string>) =

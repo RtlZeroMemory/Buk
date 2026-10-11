@@ -796,6 +796,7 @@
         "src/Buk.Semantics/Binding/NumericBinding.fs",
         "src/Buk.Semantics/Binding/RangeIdentity.fs",
         "src/Buk.Semantics/Binding/AtomicBinding.fs",
+        "src/Buk.Semantics/Binding/GeneratedNames.fs",
         "src/Buk.Semantics/Binding/BodyState.fs",
         "src/Buk.Semantics/Binding/PatternBinding.fs",
         "src/Buk.Semantics/Binding/ArgumentBinding.fs",

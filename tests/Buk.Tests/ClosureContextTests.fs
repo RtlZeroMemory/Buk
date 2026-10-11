@@ -15,6 +15,17 @@ open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
+// A closure thunk is the bound function whose recorded origin ends in a closure step (decision ID1).
+module private GeneratedClosures =
+    let isClosure (program: ExecutableProgram) (value: BoundFunction) =
+        program.Module.Modules.GeneratedFunctions
+        |> Map.tryFind value.FunctionId
+        |> Option.exists (fun origin ->
+            match List.tryLast origin.Steps with
+            | Some(ClosureStep _) -> true
+            | Some(DeferStep _)
+            | None -> false)
+
 [<Trait("Slice", "syntax")>]
 type ClosureContextTests() =
 
@@ -326,8 +337,7 @@ type ClosureContextTests() =
         match Helpers.bind source with
         | Ok program when admitted ->
             let closure =
-                program.Module.Functions
-                |> List.find (fun value -> value.Name.StartsWith("closure_at_"))
+                program.Module.Functions |> List.find (GeneratedClosures.isClosure program)
 
             Assert.Equal(Look, (Assert.Single closure.Parameters).Mode)
         | Error diagnostics when not admitted -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM015")
@@ -353,7 +363,7 @@ type ClosureContextTests() =
 
             let captureModes =
                 program.Module.Functions
-                |> List.filter (fun value -> value.Name.StartsWith("closure_at_"))
+                |> List.filter (GeneratedClosures.isClosure program)
                 |> List.map (fun value -> value.Parameters |> List.map _.Mode)
 
             Assert.All(captureModes, fun modes -> Assert.Equal(Change, Assert.Single modes))
@@ -363,7 +373,7 @@ type ClosureContextTests() =
                 let outer, innerId, innerCaptures =
                     program.Module.Functions
                     |> List.pick (fun value ->
-                        if value.Name.StartsWith("closure_at_") then
+                        if GeneratedClosures.isClosure program value then
                             match value.Body.Statements with
                             | [ BoundReturn(_,
                                             { Kind = BoundCall(_,
@@ -475,8 +485,7 @@ type ClosureContextTests() =
                 |> Helpers.get
 
             let closure =
-                program.Module.Functions
-                |> List.find (fun value -> value.Name.StartsWith("closure_at_"))
+                program.Module.Functions |> List.find (GeneratedClosures.isClosure program)
 
             let hir = program |> Hir.lower |> Hir.verify builtins |> Helpers.get
 

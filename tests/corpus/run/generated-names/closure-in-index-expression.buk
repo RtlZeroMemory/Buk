@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 42
+// PERF-IDENTITY-001 ID1 (review r1 F1): a closure inside an index bracket is numbered by the
+// declaration walk like any other closure; the bracket item is parsed where the binder parses it.
+module Main;
+
+func Pick(func choose(): usize): usize { return choose(); }
+
+export func Main(): i32
+{
+    let two: usize = 2;
+    let values = [40, 41, 42];
+    return values[Pick(|| two)];
+}

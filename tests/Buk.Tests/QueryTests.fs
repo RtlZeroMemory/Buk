@@ -2273,12 +2273,13 @@ type QueryTests() =
         let diagnostics =
             records |> List.find (fun record -> record.Key = "Diagnostics:entry")
 
-        // Each member file is parsed by its own query, keyed by path, file id, base offset and content; the
-        // session parses inside its package query, which checks the package-wide syntax capacity.
+        // Each member file is parsed by its own query, keyed by its relative path, content and the
+        // parser identity, never by its package-space base or file id (PERF-IDENTITY-001 T4.2,
+        // R75); the session parses inside its package query, which checks the package-wide syntax
+        // capacity.
         let memberParse =
             records
-            |> List.filter (fun record ->
-                record.Key.StartsWith("ParseFile:src/main.buk:1:0:", StringComparison.Ordinal))
+            |> List.filter (fun record -> record.Key.StartsWith("ParseFile:12:src/main.buk:", StringComparison.Ordinal))
 
         Assert.Single memberParse |> ignore
         Assert.Contains(memberParse.Head.Key, (phase "ParsePackage").Dependencies)

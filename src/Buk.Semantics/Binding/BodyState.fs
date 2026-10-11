@@ -107,6 +107,8 @@ type internal BodyBindingState =
       // The Take captures of each closed thunk this body created, in capture order,
       // for the environment check where the thunk receives its callable type (SEM418).
       ClosureTakeCaptures: Dictionary<FunctionId, ClosureTakeCapture list>
+      // The origins of the declaration body's closures and defers (decision ID1).
+      GeneratedOrigins: GeneratedNames.BodyOrigins
       // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
       // Each is stored as a MutView of the payload (the field's exclusive loan) and named
       // in source as the payload place itself.
@@ -117,7 +119,7 @@ type internal BodyBindingState =
 module internal BodyState =
     open BindingModel
 
-    let create (header: FunctionHeader) initialContext inheritedConstants : BodyBindingState =
+    let create (header: FunctionHeader) initialContext inheritedConstants generatedOrigins : BodyBindingState =
         { AmbientFailureType = header.FailureType
           BodyResultType = header.ResultType
           InferredReturnTypes = None
@@ -162,6 +164,7 @@ module internal BodyState =
           DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
           NestedTargets = HashSet<FunctionId>()
           ClosureTakeCaptures = Dictionary<FunctionId, ClosureTakeCapture list>()
+          GeneratedOrigins = generatedOrigins
           FieldAliases = HashSet<LocalId>() }
 
     // Recomputes the lexical-scope entry of one name after a write to Locals or

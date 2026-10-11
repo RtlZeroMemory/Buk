@@ -23,14 +23,20 @@ implementation; redundant `suspends` and every body-bearing `suspends always`
 are rejected. Bodyless and callable declarations retain explicit execution
 contracts. Execution never enters generic or `requires` syntax.
 
-    ParseFile(SourceFileId)
-      -> SyntaxTree + SyntaxDiagnostic array
+    ParseFile(relative path, content hash, parser identity)
+      -> file-relative SyntaxTree + SyntaxDiagnostic array
 
 A package's member files share one package source space (`PackageSources`).
 Members are ordered by ordinal path relative to the manifest, numbered as
-SourceFileIds from one, and each is lexed at its own base offset, so every
+SourceFileIds from one, and each occupies its own base offset, so every
 token, trivia and syntax range is unique within the package. `ParseFile` runs
-once per member, keyed by its path, base and content hash; the package tree
+once per member and produces a file-relative tree (the member lexed and parsed
+at offset zero), keyed by the member's relative path, content hash and the
+parser identity (`Parser.identity`, the module version ids of the parser
+assemblies), and counted as `files-parsed` when computed; `Parser.rebase` places
+a product at its member's base and file id when it is retrieved, so an edit that
+shifts or renumbers a member leaves every other member's product reusable and no
+consumer sees a file-relative range. The package tree
 merges member declarations in member order and lists each member's module
 header (file id, extent, module path, attributes, imports), primary member
 first. A one-member package is its file exactly: base zero, the file's own id

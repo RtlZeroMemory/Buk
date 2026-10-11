@@ -51,6 +51,7 @@
     <Compile Include="Binding/NumericBinding.fs" />
     <Compile Include="Binding/RangeIdentity.fs" />
     <Compile Include="Binding/AtomicBinding.fs" />
+    <Compile Include="Binding/GeneratedNames.fs" />
     <Compile Include="Binding/BodyState.fs" />
     <Compile Include="Binding/PatternBinding.fs" />
     <Compile Include="Binding/ArgumentBinding.fs" />

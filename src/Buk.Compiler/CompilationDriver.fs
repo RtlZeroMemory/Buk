@@ -325,9 +325,13 @@ module internal DriverFailure =
             ConsumerRequest message
         | failure, _ -> CompilationHost.consumerFailure failure
 
-/// The parse of a package: each member file by its own query, keyed by its path, package-space base
-/// and content; the package tree merges the member trees in member order. SYNTAX owns this body
-/// (moved verbatim from CompilerSession.Parse, ruling R25). With `syntaxCapacity` (the session
+/// The parse of a package. Each member file's parse product is file-relative, keyed by (relative
+/// path, content hash, parser identity) and counted under `files-parsed` when computed, so an edit
+/// that shifts or renumbers a member leaves every other member's product reusable; `Parser.rebase`
+/// places each product at its member's base and file id on retrieval, and the package tree merges
+/// them in member order. Every product is a pure function of its inputs, so the hash of those
+/// inputs is its exact fingerprint (`Parser.dump` names only declarations and could cut off a
+/// changed tree). SYNTAX owns this body (moved from CompilerSession.Parse, ruling R25). With `syntaxCapacity` (the session
 /// route) the files parse inside one package query that first checks the package-wide syntax
 /// capacity; without it the file queries are demanded directly, so a build's parse adds no
 /// enclosing query before its import preparation.
@@ -343,15 +347,22 @@ module internal DriverParse =
             queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint, QueryAccounting.Internal)
             |> CompilerFailure.ofQueryResult
 
-        // The member tree carries its file id (its index in its package), so the key binds it:
-        // two packages of one executor may share a member's path, base and content (ruling R75).
+        // The product is file-relative and takes its member's file id and base only in
+        // `Parser.rebase`, so two packages of one executor that share a member's path and content
+        // share the product and each keeps its own file identity (ruling R75).
         let members () =
             PackageSources.members sources
             |> List.map (fun member' ->
+                let fileKey =
+                    $"ParseFile:{member'.RelativePath.Length}:{member'.RelativePath}:{ContentHash.value (Text.hash member'.Source)}:{Parser.identity}"
+
                 query
-                    $"ParseFile:{member'.RelativePath}:{SourceFileId.value (Text.fileId member'.Source)}:{member'.Base}:{ContentHash.value (Text.hash member'.Source)}"
-                    (fun () -> Ok(Parser.parseMember cancellation member'))
-                    (Parser.dump >> ContentHash.ofString))
+                    fileKey
+                    (fun () ->
+                        queries.Count "files-parsed"
+                        Ok(Parser.parseFile cancellation member'.Source))
+                    (fun _ -> ContentHash.ofString fileKey)
+                |> Result.map (Parser.rebase member'))
             |> List.fold
                 (fun state tree ->
                     state
@@ -370,7 +381,7 @@ module internal DriverParse =
                     )
                     |> CompilerFailure.ofQueryResult
                     |> Result.bind members)
-                (Parser.dump >> ContentHash.ofString)
+                (fun _ -> Parser.packageFingerprint sources)
         else
             members ()
 

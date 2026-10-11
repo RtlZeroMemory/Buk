@@ -38,7 +38,14 @@ module internal BodyBinding =
           SuspensionHolds: ResizeArray<TypeId * string * TextRange>
           // A suspension point's cancellation-exit reports (decision EI-CANCEL-MUSTDROP),
           // emitted after K42's suspension check so that a SEM150 there is the one report.
-          CancellationEdges: ResizeArray<Diagnostic> }
+          CancellationEdges: ResizeArray<Diagnostic>
+          // The origin of each closure and defer thunk and each closure environment type the
+          // bodies created (decision ID1); an inference round truncates its own.
+          GeneratedFunctions: ResizeArray<FunctionId * GeneratedOrigin>
+          GeneratedEnvironments: ResizeArray<TypeId * GeneratedOrigin>
+          // Each generative domain with the declaration whose body allocates it and the call
+          // that allocates it (decision ID1: domains are keyed from their origin).
+          GenerativeSites: ResizeArray<TypeId * FunctionId * TextRange> }
 
     /// Where an ordinary transfer's value goes.
     type private TransferDestination =
@@ -203,6 +210,15 @@ module internal BodyBinding =
                 resolved
         | _ -> resolved
 
+    // A closure or defer the origin walk did not see is a compiler invariant failure. It is
+    // reported as a deterministic binding error (SEM420), never thrown.
+    let private generatedSteps (bodyState: BodyBindingState) tree range fallback steps =
+        match steps with
+        | Ok steps -> steps
+        | Error problem ->
+            bodyState.Errors.Add(diagnostic "SEM420" tree range problem)
+            [ fallback ]
+
     let private prepareDefinition
         (moduleState: ModuleState)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
@@ -232,6 +248,9 @@ module internal BodyBinding =
         let ownedConstantNames = moduleState.OwnedConstantNames
         let canonicalFixCandidates = moduleState.CanonicalFixCandidates
         let closureAuthorityFacts = moduleState.ClosureAuthorityFacts
+        let generatedFunctions = moduleState.GeneratedFunctions
+        let generatedEnvironments = moduleState.GeneratedEnvironments
+        let generativeSites = moduleState.GenerativeSites
         let unsafeOperations = moduleState.UnsafeOperations
         let patternCallChecks = moduleState.PatternCallChecks
         let cancellationEdges = moduleState.CancellationEdges
@@ -358,6 +377,9 @@ module internal BodyBinding =
                     (initializer
                      |> Option.map (fun (_, _, scope) -> scope)
                      |> Option.defaultValue Map.empty)
+                    (match initializer with
+                     | Some(value, _, _) -> GeneratedNames.ofExpression tree.FileId value
+                     | None -> GeneratedNames.ofBody tree.FileId header.Syntax.Body)
 
             // Bare `fails` inference (IT4) binds the body like an inferring closure:
             // every marked escaping failure is captured, never converted, and the
@@ -717,7 +739,6 @@ module internal BodyBinding =
                 (fun () ->
                     let typeId, next = SemanticContext.addType declarationState.Context
                     declarationState.Context <- next
-                    declarationState.GenerativeDomainOrigins[typeId] <- header.Syntax.Range
                     typeId)
 
             let bodyAllocateFunctionBody: unit -> FunctionId * BodyId =
@@ -734,7 +755,7 @@ module internal BodyBinding =
             let bodyUnsafeCategory = fun a -> synchronize (fun () -> bodyUnsafeCategory a)
 
             let bodyAllocateClosureEnvironment =
-                fun a b c -> synchronize (fun () -> bodyAllocateClosureEnvironment a b c)
+                fun a b c d -> synchronize (fun () -> bodyAllocateClosureEnvironment a b c d)
 
             let bodyAllocateFunctionBody =
                 fun () -> synchronize (fun () -> bodyAllocateFunctionBody ())
@@ -3599,10 +3620,19 @@ module internal BodyBinding =
                                     | ClosureBlockBody _, _ -> statements
                                     | _ -> invalidOp "expression callback lost its single bound value"
 
+                                let generated =
+                                    { Declaration = header.FunctionId
+                                      Steps =
+                                        GeneratedNames.closure bodyState.GeneratedOrigins closureRange
+                                        |> generatedSteps bodyState bodyTree closureRange (ClosureStep 0) }
+
+                                generatedFunctions.Add(functionId, generated)
+
                                 let thunk, thunkHeader =
                                     ClosureBinding.thunk
                                         header
                                         closureRange
+                                        generated.Steps
                                         functionId
                                         bodyId
                                         parameters
@@ -3636,8 +3666,14 @@ module internal BodyBinding =
                                                 "generative domain cannot escape in a captured callable environment"
                                         )
 
-                                    let environmentType, fields =
-                                        bodyAllocateClosureEnvironment closureRange header.GenericParameters captures
+                                    let environmentType, fields, environmentDefinition =
+                                        bodyAllocateClosureEnvironment
+                                            closureRange
+                                            generated.Steps
+                                            header.GenericParameters
+                                            captures
+
+                                    generatedEnvironments.Add(environmentDefinition, generated)
 
                                     bodyState.ClosureTakeCaptures[functionId] <- takeWitnesses |> Seq.toList
 
@@ -5278,6 +5314,13 @@ module internal BodyBinding =
                             | None -> explicitArguments
                             | Some index ->
                                 let domain = bodyAllocateGenerativeDomain ()
+
+                                generativeSites.Add(
+                                    domain,
+                                    header.FunctionId,
+                                    explicitRange |> Option.defaultValue range
+                                )
+
                                 explicitArguments |> List.updateAt index (Some domain))
 
                     match explicitArguments with
@@ -13002,8 +13045,24 @@ module internal BodyBinding =
                                     range
                                 ) ]
 
+                        let generated =
+                            { Declaration = header.FunctionId
+                              Steps =
+                                GeneratedNames.deferAt bodyState.GeneratedOrigins range
+                                |> generatedSteps bodyState bodyTree range (DeferStep 0) }
+
+                        generatedFunctions.Add(functionId, generated)
+
                         let thunk, thunkHeader =
-                            ClosureBinding.deferThunk header range builtins.Unit functionId bodyId parameters statements
+                            ClosureBinding.deferThunk
+                                header
+                                range
+                                generated.Steps
+                                builtins.Unit
+                                functionId
+                                bodyId
+                                parameters
+                                statements
 
                         BodyState.publishThunk bodyState header.GenericParameters thunk thunkHeader
 
@@ -13141,6 +13200,11 @@ module internal BodyBinding =
         let unsafeOperations = state.UnsafeOperations.Count
         let patternChecks = state.PatternCallChecks.Count
         let templates = state.SyntheticTypeTemplates.Count
+        // The round's closure environments: a round publishes no type (R81 F2).
+        let environments = state.Declaration.SyntheticTypes.Count
+        let generatedFunctions = state.GeneratedFunctions.Count
+        let generatedEnvironments = state.GeneratedEnvironments.Count
+        let generativeSites = state.GenerativeSites.Count
         let suspensionHolds = state.SuspensionHolds.Count
         let cancellationEdges = state.CancellationEdges.Count
 
@@ -13159,6 +13223,10 @@ module internal BodyBinding =
         truncate state.UnsafeOperations unsafeOperations
         truncate state.PatternCallChecks patternChecks
         truncate state.SyntheticTypeTemplates templates
+        truncate state.Declaration.SyntheticTypes environments
+        truncate state.GeneratedFunctions generatedFunctions
+        truncate state.GeneratedEnvironments generatedEnvironments
+        truncate state.GenerativeSites generativeSites
         truncate state.SuspensionHolds suspensionHolds
         truncate state.CancellationEdges cancellationEdges
         result
