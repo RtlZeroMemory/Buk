@@ -198,6 +198,7 @@ type LibraryCompilationMemoTests() =
             QueryLimits.defaults
             importQueries
             session.Snapshot
+            (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) QueryLimits.defaults session.Snapshot)
         |> Helpers.get
         |> ignore
 

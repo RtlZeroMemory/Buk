@@ -54,7 +54,23 @@ child demands. A new request replays each current query product once, including
 shared children, with the original charging query as the capacity owner. A
 fingerprint cutoff resolves a child's current work recipe; recomputation replaces
 the query's recipe even when its value fingerprint is unchanged. Query-depth,
-evaluation and retention limits still count actual `Evaluate` attempts.
+evaluation and retention limits count actual `Evaluate` attempts of demand-class
+queries only (decision QC1, rulings R76 and R79). Capacity depends on the program,
+never on how finely the compiler partitions its work: the queries the compile
+driver creates for its own phases, member files and (later) bodies and functions
+pass `QueryAccounting.Internal` and count toward no query limit. They are bounded
+by the source and package limits and the host's memory ceiling, and their nesting
+is bounded by construction (a fixed phase chain per package, packages nested at
+most `MaxLoadDepth` deep). An internal query therefore never nests by
+data-dependent recursion: body and function chains are scheduled iteratively, and
+re-entrant semantic or Meta demands stay demand-class. No build the base accepted
+is refused at any limit; builds whose only base crossing was the deleted
+demand-class root wrapper `SourceFreeCompilation` (`MaxRetainedQueries` or
+`MaxEvaluations` exactly at the base usage, `MaxDepth` 1 on the executable-reuse
+path) now build, as do semantic services refused only for retained-query count,
+evaluation count or depth (ruling R82). A capacity crossing shows a
+key that ends in `@` and a SHA-256 digest with the digest's first 16 hex digits
+(decision DK1); the retained key keeps the full digest.
 Explicit receipt captures observe a child once within that capture even if it
 already ran before the capture began. Internal replay does not duplicate that
 receipt observation or record child charges as parent self work.
@@ -62,12 +78,20 @@ An outer child failure has no stable result fingerprint. A caller that handles
 one may return its result, but it and observing ancestors remain unretained.
 Source diagnostics represented as successful inner results remain cacheable.
 
-`CompilationDriver` now owns the five admitted MIR transitions for sessions,
-leaf libraries and source-free compilation. Sessions retain typed phase queries;
-physical compilation keeps phase products within its existing request envelope.
-Every session binds through the prepared-import provider, including packages
-without dependencies. Import preparation stays lazy; candidate repairs prepare
-their own source snapshot through the same provider.
+`CompilationDriver` is the one package driver (PERF-IDENTITY-001 T4.7 item 6).
+Sessions, roots, leaf and dependent libraries and source-free consumers demand
+the same phases from it: per-file `ParseFile`, `Imports`, `Bind`, `Program`,
+`HirLower`, `VerifyHir`, the five admitted MIR transitions, `CodegenUnit` and
+the consumer `Emit`. Each phase is a retained typed query on the caller's
+executor keyed `<Phase>:<package>@<first 16 hex>` (decision DK1): the hex hashes
+the package's content identity, the route, the verification policy, the
+physical compile's root and authority scopes (`DriverInputs.Context`) and,
+from `Imports` on, the imports' identity; never a path, request object or
+dense ID. One envelope: a source rejection is a fingerprinted inner result;
+cancellation, capacity and compiler failures are outer and never cached. The
+base's route differences are explicit `DriverRoute` inputs (session-only
+syntax capacity, FFI treaty authentication, localized failures and MIR reuse
+facts; leaf libraries bind without import selection).
 This consolidation does not yet implement stable per-body products, source-edit
 rehydration or persistent query storage.
 

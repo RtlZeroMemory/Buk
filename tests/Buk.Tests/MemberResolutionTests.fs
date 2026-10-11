@@ -543,6 +543,7 @@ func Use[U](boxed: Boxed[U]): i32
                     session.Queries.Limits
                     session.Queries
                     session.Snapshot
+                    (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) session.Queries.Limits session.Snapshot)
                 |> Helpers.get
                 |> snd
                 |> _.Prepared

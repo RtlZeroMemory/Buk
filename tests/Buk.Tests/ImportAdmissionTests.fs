@@ -1685,8 +1685,13 @@ type ImportAdmissionTests() =
 
                       let work = Helpers.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
 
-                      let _, _, compile, _ =
-                          PackageCompilation.libraryCompiler (LibraryCompilationMemo.create 0) work snapshot output
+                      let _, _, compile =
+                          PackageCompilation.libraryCompiler
+                              (LibraryCompilationMemo.create 0)
+                              work
+                              snapshot
+                              output
+                              (PackageCompilation.captureAuthorities work snapshot)
 
                       compile snapshot |> Helpers.get |> ignore
                       FileInfo(Path.Combine(output, package + ".bki")).Length ]
@@ -1728,7 +1733,15 @@ type ImportAdmissionTests() =
 
             let output = Path.Combine(root, "replay", Guid.NewGuid().ToString("N"))
             Directory.CreateDirectory output |> ignore
-            let _, _, compile, _ = PackageCompilation.libraryCompiler memo work snapshot output
+
+            let _, _, compile =
+                PackageCompilation.libraryCompiler
+                    memo
+                    work
+                    snapshot
+                    output
+                    (PackageCompilation.captureAuthorities work snapshot)
+
             compile snapshot |> Helpers.get |> ignore
 
             let hits =
@@ -1778,7 +1791,15 @@ type ImportAdmissionTests() =
             let library = app.Dependencies |> List.exactlyOne |> snd
             let staging = Path.Combine(root, output)
             Directory.CreateDirectory staging |> ignore
-            let _, _, compile, _ = PackageCompilation.libraryCompiler memo work app staging
+
+            let _, _, compile =
+                PackageCompilation.libraryCompiler
+                    memo
+                    work
+                    app
+                    staging
+                    (PackageCompilation.captureAuthorities work app)
+
             compile library
 
         compileTrusted work granted "granted-out" |> Helpers.get |> ignore

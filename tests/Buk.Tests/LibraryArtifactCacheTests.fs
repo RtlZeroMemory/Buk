@@ -246,7 +246,7 @@ module private CacheFixture =
 
     // The library compiler's own spans: absent when every library came from the store.
     let compiledLibraries (sample: Sample) =
-        span "leaf-parse-bind" sample + span "final-projection" sample
+        span "leaf-bind" sample + span "final-projection" sample
 
     // Entry layout (LibraryArtifactStore): magic 8, key id 32, library key 64, three i32 lengths,
     // then bundle, object and trace, then a 32-byte HMAC.
@@ -1260,7 +1260,7 @@ type LibraryArtifactCacheTests() =
 
         Assert.Equal(int64 published, calls "library-store-hit")
         Assert.Equal(0L, calls "library-store-miss")
-        Assert.Equal(0L, calls "leaf-parse-bind")
+        Assert.Equal(0L, calls "leaf-bind")
         let warmExecutable, warmExit, warmOutput = build "warm"
         Assert.Equal<byte>(coldExecutable, warmExecutable)
         Assert.Equal(coldExit, warmExit)

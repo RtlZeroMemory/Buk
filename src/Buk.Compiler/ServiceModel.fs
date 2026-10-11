@@ -347,6 +347,9 @@ type SourceFreeConsumerFailure =
 
 type SourceFreeConsumerCompilation =
     { Bound: BoundModule
+      // A library emission's projection with symbols (its preliminary interface, carrying the
+      // native companion); None for an executable.
+      Projection: ProjectionInput option
       FunctionSymbols: Map<FunctionId, string>
       ProjectionBound: BoundModule
       ProjectionDeclarations: DeclarationContract list

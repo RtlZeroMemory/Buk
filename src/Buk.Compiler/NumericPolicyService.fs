@@ -475,8 +475,13 @@ module internal NumericPolicyService =
                                                     Directory.CreateDirectory staging |> ignore
 
                                                     try
-                                                        let _, _, compileLibrary, _ =
-                                                            libraryCompiler memo work snapshot staging
+                                                        let _, _, compileLibrary =
+                                                            libraryCompiler
+                                                                memo
+                                                                work
+                                                                snapshot
+                                                                staging
+                                                                (captureAuthorities work snapshot)
 
                                                         compileLibrary snapshot
                                                         |> Result.bind (fun _ ->

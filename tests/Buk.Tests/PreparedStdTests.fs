@@ -147,7 +147,7 @@ type PreparedStdTests() =
 
         Assert.Equal(shared, PreparedFixture.span "library-store-hit" riftSpans)
         Assert.Equal(0L, PreparedFixture.span "library-store-miss" riftSpans)
-        Assert.Equal(0L, PreparedFixture.span "leaf-parse-bind" riftSpans)
+        Assert.Equal(0L, PreparedFixture.span "leaf-bind" riftSpans)
 
         let _, _, cleanExecutable =
             PreparedFixture.build (PreparedFixture.withoutStore root) rift (Path.Combine(root, "rift-clean"))

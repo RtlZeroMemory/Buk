@@ -1,13 +1,16 @@
 // What this file is:
-// SourceFreeCompilation.
+// SourceFreeCompilation: consumer import preparation and the source-free compile entries.
 // What it does:
-// Source-free overlay, source binding and emission orchestration
+// Prepares a consumer's dependency imports (target overlays, wire closure, type catalog, declarations
+// and generic inventory) and compiles sources against published bundles through the one
+// CompilationDriver.
 // Why and how:
-// Combines dependency facts before the ordinary binding/HIR/MIR/ABI/backend pipeline; target claims are checked before semantic compilation.
-// Each dependency's per-bundle target overlay is a BundleImportFacts value that LibraryCompilationMemo's role import-facts
-// shares across the compiles of a process (keyed by admission identity, compiler, triple and cohort); everything per root stays here.
-// Opt-in spans on this existing owner time each phase (sf-import-prepare, sf-parse, sf-bind, sf-hir-*, sf-mir-*,
-// sf-projection), ABI planning and LLVM emission for `bukc measure`; with measurement off they only call the phase. The planned CodegenUnit is part of the consumer compilation so dependent package emission can reuse it.
+// Combines dependency facts before the driver binds; target claims are checked before semantic
+// compilation. Each dependency's per-bundle target overlay is a BundleImportFacts value that
+// LibraryCompilationMemo's role import-facts shares across the compiles of a process (keyed by admission
+// identity, compiler, triple and cohort); everything per root stays here. The driver's own spans time
+// each phase (sf-parse, sf-bind, sf-hir-*, sf-mir-*, sf-projection, ABI planning and LLVM emission);
+// sf-import-prepare times the preparation. With measurement off they only call the phase.
 namespace Buk.Compiler
 
 open System
@@ -356,269 +359,6 @@ module internal SourceFreeCompilationHost =
                       Builtins = builtins })
                 |> Result.mapError ConsumerVerification))
 
-    let compilePreparedSourceFreeModules
-        work
-        rawFfiPackage
-        rawFfiAuthority
-        trustedAuthority
-        canonicalStdAuthority
-        loaderProfile
-        toolchainObservation
-        requireExecutable
-        inspect
-        package
-        target
-        (sources: PackageSources)
-        (consumer: SourceFreeConsumerImports)
-        =
-        let targetOverlay = consumer.TargetOverlay
-        let compilation = consumer.Compilation
-        let builtins = consumer.Builtins
-        let prepared = consumer.Prepared
-        let types = consumer.Types
-
-        let text = PackageSources.text sources
-
-        let parsed =
-            work.Queries.Measure("sf-parse", fun () -> Parser.parsePackageWithCancellation work.Cancellation sources)
-
-        work.Queries.Measure(
-            "sf-bind",
-            fun () ->
-                parsed
-                |> ConsumerBinding.bind
-                    (checkInferenceWork work)
-                    prepared
-                    rawFfiPackage
-                    rawFfiAuthority
-                    trustedAuthority
-                    canonicalStdAuthority
-        )
-        |> Result.mapError ConsumerDiagnostics
-        |> Result.map (fun bound -> text, bound)
-        |> Result.bind (fun (text, bound) ->
-            (if requireExecutable then
-                 EntryPoint.validateExecutable builtins bound
-             else
-                 match package with
-                 | None -> Error []
-                 | Some _ -> Ok { Module = bound; Main = None })
-            |> Result.mapError ConsumerDiagnostics
-            |> Result.bind (fun program ->
-                work.Queries.Measure("sf-hir-lower", fun () -> ConsumerBinding.lowerHir prepared program)
-                |> Result.mapError (function
-                    | ImportedCompletionDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
-                    | ImportedCompletionInvalid problem -> ConsumerVerification problem))
-            |> Result.bind (fun hir ->
-                VerificationShadow.create
-                    work.Verification
-                    work.ShadowFindings
-                    work.Request
-                    (Path.GetDirectoryName(PackageSources.manifest sources))
-                    sources
-                |> Result.mapError ConsumerRequest
-                |> Result.bind (fun verification ->
-                    work.Queries.Measure(
-                        "sf-hir-verify",
-                        fun () ->
-                            (if requireExecutable then
-                                 HirVerification.verify
-                             else
-                                 HirVerification.verifyLibrary)
-                                (VerificationShadow.hirContractCheck verification.Policy)
-                                builtins
-                                hir
-                            |> VerificationShadow.reportHir verification
-                    )
-                    |> Result.mapError ConsumerInvariant
-                    |> Result.bind (Result.mapError ConsumerVerification)
-                    |> Result.map (fun hir -> hir, verification)))
-            |> Result.map (fun (hir, verification) ->
-                text, bound, ImportedGenericHir.imports prepared, types, hir, verification))
-        |> Result.bind (fun (text, bound, imports, types, hir, verification) ->
-            let driver =
-                CompilationDriver(
-                    PhysicalPhases(work.Queries, "sf-"),
-                    builtins,
-                    checkMirWork work,
-                    checkVerifyWork work,
-                    verification,
-                    MirSourceDiagnostics.failure text,
-                    fun () -> Ok hir
-                )
-
-            let generic =
-                driver.Generic()
-                |> Result.defaultWith (fun _ -> invalidOp "verified HIR lowering failed")
-
-            // Imported templates join by identity; projection pairs each with the key its
-            // import resolved, so a local type of the same name never displaces one.
-            let projectionBound = ConsumerBinding.projectionBound imports bound
-
-            driver.Mir()
-            |> Result.mapError consumerFailure
-            |> Result.bind (fun mir ->
-                work.Queries.Measure(
-                    "source-free-abi-plan",
-                    fun () -> Abi.planVerifiedForLoaderProfile loaderProfile target toolchainObservation mir
-                )
-                |> Result.mapError (function
-                    | CodegenRejected message -> ConsumerVerification message
-                    | CodegenInvariant message -> ConsumerInvariant message)
-                |> Result.bind (fun verified ->
-                    (let unit = Abi.value verified
-
-                     let planned =
-                         unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
-
-                     let mismatch =
-                         targetOverlay.Layouts
-                         |> List.tryPick (fun (key, contract) ->
-                             if contract.Size = 0 && contract.Alignment = 1 then
-                                 None
-                             else
-                                 match Map.tryFind key types with
-                                 | None -> None
-                                 | Some typeId ->
-                                     match Map.tryFind typeId planned with
-                                     | Some layout when
-                                         layout.Size = contract.Size && layout.Alignment = contract.Alignment
-                                         ->
-                                         None
-                                     | Some _ -> Some(StableKey.value key)
-                                     | None -> None)
-
-                     match mismatch with
-                     | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
-                     | None when requireExecutable ->
-                         // An inspected build renders both texts in this one emission.
-                         let emit =
-                             (if inspect then
-                                  Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
-                              else
-                                  Backend.emitVerifiedObjectWithAsyncAbiAnchors) (
-                                 VerificationPolicy.verifiesEachLlvmPass work.Verification
-                             )
-
-                         work.Queries.Measure("llvm-emit", fun () -> emit targetOverlay.AsyncAbiAnchors verified)
-                         |> Result.map (fun artifact ->
-                             work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
-                             artifact, Map.empty, unit)
-                     | None ->
-                         let provided =
-                             package
-                             |> Option.map (fun package ->
-                                 Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
-                             |> Option.defaultValue unit.Runtime.AsyncAbiSymbol
-
-                         match package with
-                         | None -> Error "library emission requires a package identity"
-                         | Some package ->
-                             work.Queries.Measure(
-                                 "sf-projection",
-                                 fun () ->
-                                     Projection.projectModuleWithClosureAndSymbols
-                                         compilation.Contracts
-                                         compilation.Generics
-                                         compilation.Relations
-                                         (compilation.TypeApplications @ consumer.ProjectionTypeApplications
-                                          |> List.distinctBy _.TypeKey)
-                                         package
-                                         projectionCohort
-                                         builtins
-                                         projectionBound
-                                         hir
-                                         (Pipeline.contracts generic)
-                                         []
-                                         None
-                                         None
-                             )
-                             |> Result.mapError (sprintf "%A")
-                             |> Result.bind (fun (_, symbols) ->
-                                 let emit =
-                                     (if inspect then
-                                          Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
-                                      else
-                                          Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors) (
-                                         VerificationPolicy.verifiesEachLlvmPass work.Verification
-                                     )
-
-                                 work.Queries.Measure(
-                                     "llvm-emit",
-                                     fun () -> emit symbols provided targetOverlay.AsyncAbiAnchors verified
-                                 )
-                                 |> Result.map (fun artifact ->
-                                     work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
-                                     artifact, symbols, unit)))
-                    |> Result.mapError ConsumerVerification)
-                |> Result.map (fun (artifact, symbols, codegenUnit) ->
-                    { Bound = bound
-                      FunctionSymbols = symbols
-                      ProjectionBound = projectionBound
-                      ProjectionDeclarations = compilation.Contracts
-                      ProjectionGenerics = compilation.Generics
-                      ProjectionRelations = compilation.Relations
-                      ProjectionTypeApplications =
-                        compilation.TypeApplications @ consumer.ProjectionTypeApplications
-                        |> List.distinctBy _.TypeKey
-                      Hir = hir
-                      Contracts = Pipeline.contracts generic
-                      Mir = mir
-                      Abi = codegenUnit
-                      Artifact = artifact })))
-
-    // All source-free compilation demands enter one preparation owner. A native physical
-    // receipt can defer this demand only under exact admitted dependency-content identity.
-    let compileSourceFreeModules
-        reuse
-        work
-        rawFfiPackage
-        rawFfiAuthority
-        trustedAuthority
-        canonicalStdAuthority
-        loaderProfile
-        toolchainObservation
-        requireExecutable
-        package
-        target
-        sources
-        imports
-        =
-        work.Queries.Measure(
-            "sf-import-prepare",
-            fun () -> prepareConsumerImports reuse work.Cancellation work.Queries target imports
-        )
-        |> Result.bind (
-            compilePreparedSourceFreeModules
-                work
-                rawFfiPackage
-                rawFfiAuthority
-                trustedAuthority
-                canonicalStdAuthority
-                loaderProfile
-                toolchainObservation
-                requireExecutable
-                false
-                package
-                target
-                sources
-        )
-
-    let querySourceFree work compute =
-        work.Queries.Evaluate(
-            QueryKey.create "SourceFreeCompilation",
-            work.Cancellation,
-            compute,
-            fun (compilation: SourceFreeConsumerCompilation) -> ContentHash.ofBytes compilation.Artifact.ObjectBytes
-        )
-        |> function
-            | Ok value -> Ok value
-            | Error(QueryError.Failed failure) -> Error failure
-            | Error QueryError.Cancelled -> Error ConsumerCancelled
-            | Error(QueryError.Capacity capacity) -> Error(ConsumerCapacity capacity)
-            | Error(QueryError.Cycle keys) ->
-                Error(ConsumerVerification("QRY002 query cycle: " + String.concat " -> " keys))
-
     // Single-source entry points compile one admitted file as a one-module package.
     let private singleSource fileId source =
         Text.admit fileId source
@@ -629,8 +369,7 @@ module internal SourceFreeCompilationHost =
     // one import owner (DependencyImports), exactly as a build does; `direct` bundles are the
     // consumer's declared dependencies, the others are loaded only for the capsules they own and
     // serve no import path (decision CP4).
-    let private selectPublished (sources: PackageSources) (loaded: (SourceFreeDependency * bool) list) =
-        let tree = Parser.parsePackage sources
+    let private selectPublished (sources: PackageSources) tree (loaded: (SourceFreeDependency * bool) list) =
         let fileId = Some(Text.fileId (PackageSources.text sources))
 
         let direct =
@@ -683,43 +422,98 @@ module internal SourceFreeCompilationHost =
         |> Result.mapError consumerRequestFailure
         |> Result.bind compile
 
-    let private compileSourceFreeModuleIn
+    /// The one driver of a source-free consumer of `sources` (package "", no raw-FFI authority) whose
+    /// Imports demand runs `imports`; `identity` covers every input besides the sources and the request.
+    let consumerDriver
         (work: CompilationWork)
-        requireExecutable
-        package
+        loaderProfile
+        toolchain
         target
-        fileId
-        source
-        dependency
+        (sources: PackageSources)
+        identity
+        imports
         =
+        CompilationDriver(
+            work.Queries,
+            work.Cancellation,
+            ({ Package = ""
+               Sources = sources
+               Identity = identity
+               Context = []
+               Policy = string work.Verification
+               Imports = imports
+               ImportScope = lazy []
+               Verification = DriverInputs.verification work sources
+               Work = DriverWork.ofCompilation work
+               LoaderProfile = loaderProfile
+               Target = target
+               ToolchainIdentity = toolchain }
+            : DriverInputs),
+            DriverRoute.consumer
+        )
+
+    // Compiles sources against loaded published bundles through the one driver: the driver parses,
+    // the consumer's imports select and prepare (no process reuse), and the driver emits. The
+    // content identity covers every loaded bundle's admitted image; a failure is presented as the
+    // consumer routes present it (DriverFailure.consumer).
+    let private compileAgainstPublished
+        (work: CompilationWork)
+        loaderProfile
+        toolchain
+        target
+        (sources: PackageSources)
+        (loaded: (SourceFreeDependency * bool) list)
+        library
+        =
+        let prepared = ref None
+
+        let identity =
+            loaded
+            |> List.map (fun (dependency, direct) ->
+                [ ContentHash.value (StructuralFingerprint.ofValue (Projection.interfaceVector dependency.Bundle))
+                  dependency.Cohort
+                  string direct
+                  dependency.AuthenticatedTypeKeys
+                  |> Set.toList
+                  |> List.map StableKey.value
+                  |> String.concat "," ]
+                |> String.concat "|")
+            |> fun fields -> ContentHash.ofString (DriverKey.hash ("source-free" :: fields))
+
+        let driver =
+            consumerDriver work loaderProfile toolchain target sources identity (fun _ ->
+                prepared.Value
+                |> Option.defaultValue (Error(CompilerInvariantFailure "source-free imports were not prepared")))
+
+        driver.Parse()
+        |> Result.mapError consumerFailure
+        |> Result.bind (fun tree -> selectPublished sources tree loaded)
+        |> Result.bind (fun imports ->
+            work.Queries.Measure(
+                "sf-import-prepare",
+                fun () -> prepareConsumerImports noImportReuse work.Cancellation work.Queries target imports
+            ))
+        |> Result.bind (fun consumer ->
+            prepared.Value <- Some(Ok(DriverImportProduct.consumer None None None consumer))
+
+            driver.Emitted(
+                (match library with
+                 | None -> ExecutableShape
+                 | Some _ -> LibraryShape),
+                library,
+                false
+            )
+            |> Result.mapError (DriverFailure.consumer driver.Verification))
+
+    let private compileSourceFreeConsumerIn (work: CompilationWork) target fileId source dependency =
         match findLinker work.Request, singleSource fileId source with
         | None, _ -> Error(ConsumerVerification "TOOL001 native linker was not found")
         | _, Error problem -> Error problem
         | Some linker, Ok sources ->
-            querySourceFree work (fun () ->
-                selectPublished sources [ dependency, true ]
-                |> Result.bind (
-                    compileSourceFreeModules
-                        noImportReuse
-                        work
-                        ""
-                        None
-                        None
-                        None
-                        "release"
-                        (toolchainObservation linker)
-                        requireExecutable
-                        package
-                        target
-                        sources
-                ))
-
-    let compileSourceFreeModule requireExecutable package target fileId source dependency =
-        withProcessWork (fun work ->
-            compileSourceFreeModuleIn work requireExecutable package target fileId source dependency)
+            compileAgainstPublished work "release" (toolchainIdentity linker) target sources [ dependency, true ] None
 
     let compileSourceFreeConsumer target fileId source dependency =
-        compileSourceFreeModule true None target fileId source dependency
+        withProcessWork (fun work -> compileSourceFreeConsumerIn work target fileId source dependency)
 
     // Compiles a consumer package (one or more member files) against published bundles only. Each
     // package is (identity, bundle path, direct): a direct bundle is a declared dependency whose
@@ -735,8 +529,6 @@ module internal SourceFreeCompilationHost =
         | Error message, _ -> Error(ConsumerVerification message)
         | _, None -> Error(ConsumerVerification "TOOL001 native linker was not found")
         | Ok selected, Some linker ->
-            let observation = toolchainObservation linker
-
             let rec load context dependencies remaining =
                 match remaining with
                 | [] -> Ok(List.rev dependencies)
@@ -798,24 +590,9 @@ module internal SourceFreeCompilationHost =
                             ((dependency, direct) :: dependencies)
                             rest)
 
-            querySourceFree work (fun () ->
-                load (SemanticContext.create ()) [] packages
-                |> Result.bind (selectPublished sources)
-                |> Result.bind (
-                    compileSourceFreeModules
-                        noImportReuse
-                        work
-                        ""
-                        None
-                        None
-                        None
-                        selected
-                        observation
-                        true
-                        None
-                        target
-                        sources
-                ))
+            load (SemanticContext.create ()) [] packages
+            |> Result.bind (fun loaded ->
+                compileAgainstPublished work selected (toolchainIdentity linker) target sources loaded None)
             // Consumer diagnostics leave in the member files' coordinates.
             |> Result.mapError (function
                 | ConsumerDiagnostics diagnostics ->

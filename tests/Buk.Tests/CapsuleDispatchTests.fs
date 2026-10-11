@@ -1056,22 +1056,17 @@ type CapsuleDispatchTests() =
 
             let linker = CompilationHost.findLinker (BuildRequest.ofProcess ()) |> Option.get
 
-            SourceFreeCompilationHost.querySourceFree work (fun () ->
-                SourceFreeCompilationHost.compilePreparedSourceFreeModules
+            let driver =
+                SourceFreeCompilationHost.consumerDriver
                     work
-                    ""
-                    None
-                    None
-                    None
                     "release"
-                    (CompilationHost.toolchainObservation linker)
-                    true
-                    false
-                    None
+                    (CompilationHost.toolchainIdentity linker)
                     target
                     sources
-                    imports)
-            |> Helpers.get
+                    (ContentHash.ofString "capsule-dispatch-reuse")
+                    (fun _ -> Ok(DriverImportProduct.consumer None None None imports))
+
+            driver.Emitted(ExecutableShape, None, false) |> Helpers.get
 
         let freshCompilation = compile expected
         let reusedCompilation = compile current

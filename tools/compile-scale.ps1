@@ -315,7 +315,7 @@ function Assert-ScenarioWork([string] $Id, [string] $Scenario, $Phases, [string]
         }
     }
     # Each requirement names alternative spans, one of which must have run.
-    $required = if ($Scenario -ceq 'std-private-edit') { @('library-store-miss', 'sf-bind|leaf-parse-bind', 'sf-mir-lower|leaf-mir-lower', 'llvm-emit') }
+    $required = if ($Scenario -ceq 'std-private-edit') { @('library-store-miss', 'sf-bind|leaf-bind', 'sf-mir-lower|leaf-mir-lower', 'llvm-emit') }
         elseif ($premise -ceq 'edit' -or ($Scenario -ceq 'dependency-warm' -and -not $memoryHits)) { @('compile-consumer', 'sf-bind', 'sf-hir-lower', 'sf-mir-lower', 'llvm-emit') }
         else { @() }
     foreach ($names in $required) {
@@ -971,7 +971,7 @@ function Measure-SessionEdit($Program, [int] $Round) {
     }
 }
 
-# Exclusive span times per phase group. The sf-* spans of compileSourceFreeModules
+# Exclusive span times per phase group. The sf-* spans of the driver's consumer route
 # also run inside compile-dependencies, including producer admission on cache
 # hits. Name-aggregated phases have no owner scope, so these groups may overlap
 # the inclusive dependency/root totals; they are never an exact wall-time split.
@@ -1678,9 +1678,9 @@ function Test-HostEditRoute {
     $accepted = @(
         @('cold', 'host', $memory), @('dependency-warm', 'host', $memory), @('prepared', 'host', $memory), @('dependency-warm', 'host', $compiled),
         @('unchanged', 'host', $memory), @('missing-output', 'host', @('executable-store-hit')), @('edit', 'host', $compiled), @('private-edit', 'host', $compiled),
-        @('public-dependent', 'host', $compiled), @('std-private-edit', 'host', @('executable-cache-hit', 'library-store-miss', 'leaf-parse-bind', 'leaf-mir-lower', 'llvm-emit')), @('std-private-edit', 'host', @('executable-store-hit', 'library-store-miss', 'sf-bind', 'sf-mir-lower', 'llvm-emit')),
+        @('public-dependent', 'host', $compiled), @('std-private-edit', 'host', @('executable-cache-hit', 'library-store-miss', 'leaf-bind', 'leaf-mir-lower', 'llvm-emit')), @('std-private-edit', 'host', @('executable-store-hit', 'library-store-miss', 'sf-bind', 'sf-mir-lower', 'llvm-emit')),
         @('cold', 'client', $compiled), @('dependency-warm', 'client', $compiled), @('unchanged', 'client', @('executable-store-hit')), @('edit', 'client', $compiled),
-        @('std-private-edit', 'client', @('executable-store-hit', 'library-store-miss', 'leaf-parse-bind', 'leaf-mir-lower', 'llvm-emit')))
+        @('std-private-edit', 'client', @('executable-store-hit', 'library-store-miss', 'leaf-bind', 'leaf-mir-lower', 'llvm-emit')))
     foreach ($case in $accepted) { Assert-ScenarioWork 'self-test' $case[0] (New-Phases $case[2]) $case[1] -Candidate }
     $rejected = @(
         @('edit', 'host', $memory), @('private-edit', 'host', $memory), @('public-dependent', 'host', $memory), @('private-edit', 'host', (@('executable-store-hit') + $root)),

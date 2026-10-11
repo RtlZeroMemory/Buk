@@ -71,7 +71,8 @@ module internal WireClosureParity =
                     (BuildRequest.ofProcess ())
                     QueryLimits.defaults
                     (QueryExecutor(QueryLimits.defaults, measure = false))
-                    session.Snapshot)
+                    session.Snapshot
+                    (FfiBindgen.captureAuthorities (BuildRequest.ofProcess ()) QueryLimits.defaults session.Snapshot))
             |> function
                 | Ok(_, prepared) ->
                     let compilation = prepared.Compilation

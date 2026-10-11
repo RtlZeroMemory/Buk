@@ -4,7 +4,7 @@ This document owns invalidation identities, reuse, lifetimes, hashing,
 telemetry, and clean/warm equivalence.
 
 Session measurement separates `consumer-imports` from `source-binding` within
-the existing `BindModule` query. The former measures the actual import provider
+the driver's `Bind` query. The former measures the actual import provider
 once inside its lazy preparation; later reads do not count as preparation. The
 provider has separate work accounting, so query exclusive time alone cannot
 identify source binding cost. These spans are diagnostic accounting and do not
@@ -15,6 +15,12 @@ closure/merge, type catalog construction, declaration rehydration and generic
 inventory. Candidate sessions pass their own diagnostic executor to the same
 provider, so an edit records its own preparation while keeping the provider's
 original work policy.
+Physical compiles measure each driver phase under its route's span names:
+`sf-parse`, `sf-bind`, `sf-hir-lower`, `sf-hir-verify`, `sf-mir-*` and
+`source-free-abi-plan` for roots, dependent libraries and source-free
+consumers; `leaf-parse`, `leaf-bind`, `leaf-hir-lower`, `leaf-hir-verify`,
+`leaf-mir-*` and `leaf-abi-plan` for libraries without dependencies (ruling
+R22). A root parses once: its import selection reads the driver's parsed tree.
 
 PublicContractIdentity covers canonical public semantics in .bki and controls
 dependent binding/projection fan-out.

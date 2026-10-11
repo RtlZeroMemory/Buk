@@ -493,23 +493,20 @@ type QueryTests() =
         Assert.Equal(Error QueryError.Cancelled, result)
         Assert.True((queries.TryPeekCompleted key).IsNone)
 
-        let driver =
-            CompilationDriver(
-                RetainedPhases(queries, CancellationToken.None, ":Main"),
-                builtins,
-                ignore,
-                ignore,
-                { Policy = Production
-                  Case = ""
-                  FileName = string
-                  Locate = fun offset -> "", offset
-                  Directory = None
-                  Findings = ShadowFindingCount() },
-                (fun _ _ -> CompilerInvariantFailure "unused"),
-                (fun () -> Ok hir)
-            )
+        // The one driver exports reuse facts only from completed phase queries: a MIR demand the
+        // request cancels leaves none behind.
+        use requestCancellation = new CancellationTokenSource()
 
-        Assert.True((driver.ReuseFacts()).IsNone)
+        let cancelled, _ =
+            PackageCompilation.createSessionFor
+                (BuildRequest.withCancellation requestCancellation.Token (BuildRequest.ofProcess ()))
+                (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        cancelled.Hir() |> Helpers.get |> ignore
+        requestCancellation.Cancel()
+        Assert.Equal(Error CompilationCancelled, cancelled.Mir() |> Result.map ignore)
+        Assert.True((cancelled.Driver.ReuseFacts()).IsNone)
 
     [<Fact; Trait("Category", "Query")>]
     member _.``retained MIR source rejection keeps diagnostics and request work``() =
@@ -1701,7 +1698,7 @@ type QueryTests() =
         match check (source.Length - 1) with
         | Error(CompilationCapacity capacity) ->
             Assert.Equal("syntax-characters", capacity.Limit)
-            Assert.Equal("ParsePackage", capacity.Key)
+            Assert.StartsWith("ParsePackage:", capacity.Key)
             Assert.Equal(int64 source.Length, capacity.Observed)
         | other -> failwithf "expected syntax capacity, got %A" other
 
@@ -1999,18 +1996,22 @@ type QueryTests() =
         let root = Helpers.tempPackage 42
         let manifest = Path.Combine(root, "buk.toml")
 
-        for maximum in [ 0; 3 ] do
-            match
-                Service.entryTypecheckRequest
-                    manifest
-                    CancellationToken.None
-                    { QueryLimits.defaults with
-                        MaxEvaluations = maximum }
-            with
-            | Error(CompilationCapacity capacity) ->
-                Assert.Equal("evaluations", capacity.Limit)
-                Assert.Equal(int64 maximum + 1L, capacity.Observed)
-            | other -> failwithf "expected compiler capacity, got %A" other
+        let check maximum =
+            Service.entryTypecheckRequest
+                manifest
+                CancellationToken.None
+                { QueryLimits.defaults with
+                    MaxEvaluations = maximum }
+
+        match check 0 with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("evaluations", capacity.Limit)
+            Assert.Equal(1L, capacity.Observed)
+        | other -> failwithf "expected compiler capacity, got %A" other
+
+        // Decision QC1: the driver's own phase and file queries count toward no query limit, so
+        // the request's few demand queries fit a small evaluation budget.
+        Assert.Equal(Ok [], check 3)
 
         Assert.Empty(
             Service.entryTypecheckRequest manifest CancellationToken.None QueryLimits.defaults
@@ -2066,9 +2067,11 @@ type QueryTests() =
                                                    |> Map.ofList))
                         )
 
-                        for key in [ "HirBody:Main"; "MirGeneric:Main"; "InstantiateMir:Main"; "CodegenUnit:Main" ] do
+                        for name in [ "HirLower:"; "MirGeneric:"; "InstantiateMir:"; "CodegenUnit:" ] do
                             Assert.True(
-                                (records |> List.find (fun record -> record.Key = key)).BackingGeneration.IsSome
+                                (records
+                                 |> List.find (fun record -> record.Key.StartsWith(name, StringComparison.Ordinal)))
+                                    .BackingGeneration.IsSome
                             )
 
                     if operation = "codegen-after-explain" then
@@ -2245,37 +2248,48 @@ type QueryTests() =
 
         let records = Service.queryTrace (Path.Combine(root, "buk.toml")) |> Helpers.get
 
-        let byKey = records |> List.map (fun record -> record.Key, record) |> Map.ofList
+        // Driver phases are keyed `<Phase>:<package>@<identity>` (decision DK1); session services
+        // keep their own keys.
+        let phase (name: string) =
+            records
+            |> List.tryFind (fun record -> record.Key.StartsWith(name + ":", StringComparison.Ordinal))
+            |> Option.defaultWith (fun () -> failwith $"missing production query record {name}")
 
-        for key in
-            [ "Manifest:package"
-              "ParsePackage"
-              "ModuleHeader:entry"
-              "TypecheckBody:Main"
-              "Diagnostics:entry"
-              "HirBody:Main"
-              "VerifyHir:Main"
-              "MirGeneric:Main"
-              "InstantiateMir:Main"
-              "SpecializeMir:Main"
-              "PrimitiveMir:Main"
-              "CodegenReadyMir:Main"
-              "CodegenUnit:Main" ] do
-            Assert.True(byKey.ContainsKey key, $"missing production query record {key}")
+        for name in
+            [ "Imports"
+              "Bind"
+              "Program"
+              "HirLower"
+              "VerifyHir"
+              "MirGeneric"
+              "InstantiateMir"
+              "SpecializeMir"
+              "PrimitiveMir"
+              "CodegenReadyMir"
+              "CodegenUnit" ] do
+            // A driver key names no path (decision DK1).
+            Assert.DoesNotContain("/", (phase name).Key)
 
-        Assert.Contains("Manifest:package", byKey["ParsePackage"].Dependencies)
+        let diagnostics =
+            records |> List.find (fun record -> record.Key = "Diagnostics:entry")
 
-        // Each member file is parsed by its own query, keyed by path, base offset and content.
+        // Each member file is parsed by its own query, keyed by path, file id, base offset and content; the
+        // session parses inside its package query, which checks the package-wide syntax capacity.
         let memberParse =
             records
-            |> List.filter (fun record -> record.Key.StartsWith("ParseFile:src/main.buk:0:", StringComparison.Ordinal))
+            |> List.filter (fun record ->
+                record.Key.StartsWith("ParseFile:src/main.buk:1:0:", StringComparison.Ordinal))
 
         Assert.Single memberParse |> ignore
-        Assert.Contains(memberParse.Head.Key, byKey["ParsePackage"].Dependencies)
-        Assert.Contains("TypecheckBody:Main", byKey["Diagnostics:entry"].Dependencies)
-        Assert.Contains("CodegenReadyMir:Main", byKey["Diagnostics:entry"].Dependencies)
-        Assert.Contains("VerifyHir:Main", byKey["MirGeneric:Main"].Dependencies)
-        Assert.Contains("PrimitiveMir:Main", byKey["CodegenReadyMir:Main"].Dependencies)
+        Assert.Contains(memberParse.Head.Key, (phase "ParsePackage").Dependencies)
+        Assert.Contains((phase "Program").Key, diagnostics.Dependencies)
+        Assert.Contains((phase "CodegenReadyMir").Key, diagnostics.Dependencies)
+        Assert.Contains((phase "VerifyHir").Key, (phase "MirGeneric").Dependencies)
+        Assert.Contains((phase "PrimitiveMir").Key, (phase "CodegenReadyMir").Dependencies)
+
+        for record in records do
+            Assert.DoesNotContain("\\", record.Key)
+            Assert.False(Text.RegularExpressions.Regex.IsMatch(record.Key, "[A-Za-z]:[\\\\/]"), record.Key)
 
     [<Fact; Trait("Category", "Query")>]
     member _.``dependency changes invalidate consumers and unchanged results cut off``() =
@@ -2394,7 +2408,7 @@ type QueryTests() =
             match Service.codegenUnitRequest manifest CancellationToken.None limited with
             | Error(CompilationCapacity capacity) ->
                 Assert.Equal("inference-work", capacity.Limit)
-                Assert.Equal("BindModule:entry", capacity.Key)
+                Assert.StartsWith("Bind:", capacity.Key)
                 Assert.Equal(int64 singleWork + 1L, capacity.Observed)
                 capacity
             | other -> failwithf "expected nested array capacity crossing, got %A" other
@@ -2521,7 +2535,7 @@ type QueryTests() =
             match Service.codegenUnitRequest manifest CancellationToken.None limited with
             | Error(CompilationCapacity capacity) ->
                 Assert.Equal("inference-work", capacity.Limit)
-                Assert.Equal("BindModule:entry", capacity.Key)
+                Assert.StartsWith("Bind:", capacity.Key)
                 Assert.Equal(int64 singleWork + 1L, capacity.Observed)
                 capacity
             | other -> failwithf "expected aggregate inference capacity, got %A" other

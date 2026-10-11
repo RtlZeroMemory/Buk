@@ -56,6 +56,7 @@
     { "pattern": "^tests/Buk\\.Tests/CallableIdentityTests\\.fs$", "filters": ["Category=CallableIdentity"] },
     { "pattern": "^tests/Buk\\.Tests/LibraryArtifactCacheTests\\.fs$", "filters": ["Category=LibraryCache"] },
     { "pattern": "^tests/Buk\\.Tests/LinkReceiptTests\\.fs$", "filters": ["Category=LinkReceipt"] },
+    { "pattern": "^tests/Buk\\.Tests/CompilationDriverTests\\.fs$", "filters": ["Category=Driver"] },
     { "pattern": "^tests/Buk\\.Tests/ArtifactStoreIndexTests\\.fs$", "filters": ["Category=StoreIndex"] },
     { "pattern": "^tests/Buk\\.Tests/EarlyCutoffTests\\.fs$", "filters": ["Category=EarlyCutoff"] },
     { "pattern": "^tests/Buk\\.Tests/IncrementalParity(Tests)?\\.fs$", "filters": ["Category=IncrementalParity", "Category=IncrementalParityScale"] },
