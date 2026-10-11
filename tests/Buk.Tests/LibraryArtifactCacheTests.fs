@@ -1708,9 +1708,9 @@ type LibraryArtifactCacheTests() =
             let fresh, _ = this.MemoWithStore root
 
             match buildWith fresh (storeRequest root) QueryLimits.defaults root output with
-            | Error(InfrastructureFailure problem, _) as result ->
+            | Error(InfrastructureFailure problem, _) ->
                 Assert.Contains(expected, problem)
-                result
+                problem
             | Error(other, _) -> failwithf "changed %s contents failed through another owner: %A" kind other
             | Ok _ -> failwithf "root receipt hid changed %s contents" kind
 
