@@ -97,7 +97,9 @@ module internal BorrowSolve =
                 solved
             else
                 { solved with
-                    Errors = solved.Errors |> List.sortWith (fun left right -> compare (errorKey left) (errorKey right))
+                    Errors =
+                        solved.Errors
+                        |> List.sortWith (fun left right -> compare (errorKey left) (errorKey right))
                     ConflictWitnesses =
                         solved.ConflictWitnesses
                         |> List.sortWith (fun (left, _, _) (right, _, _) -> compare (errorKey left) (errorKey right)) }

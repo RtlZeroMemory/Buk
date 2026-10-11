@@ -26,11 +26,13 @@ open Buk.SourceSyntax
 
 /// A function's place in the selection order: the start of its declaration (Int32.MaxValue when
 /// it has no source origin), then its stable key, compared ordinally.
+[<RequireQualifiedAccess>]
 type MirFunctionKey = { Origin: int; StableKey: string }
 
 /// A point's place in one function's selection order: its block's source position, the
 /// instruction index, the rule's identifier, then the block's body-local ID (blocks with one
 /// position and index are told apart by the function's own MIR, never by another function).
+[<RequireQualifiedAccess>]
 type MirPointKey =
     { BlockPosition: int
       Index: int
@@ -75,8 +77,8 @@ module MirDiagnosticOrder =
     let private stableKey (_: MirFunction) = ""
 
     let functionKey (body: UncheckedMir) (function': MirFunction) =
-        { Origin = origin body function'.FunctionId |> Option.defaultValue Int32.MaxValue
-          StableKey = stableKey function' }
+        { MirFunctionKey.Origin = origin body function'.FunctionId |> Option.defaultValue Int32.MaxValue
+          MirFunctionKey.StableKey = stableKey function' }
 
     /// `candidates` in selection order (a stable sort: equal keys keep their order).
     let sortFunctions (body: UncheckedMir) (function': 'Candidate -> MirFunction) (candidates: 'Candidate list) =
@@ -113,24 +115,29 @@ module MirDiagnosticOrder =
 
                  positions :> IReadOnlyDictionary<BlockId, int>, start) }
 
+    /// The point order of a function without a source map: every block at one position, so
+    /// points order by instruction index, rule and block.
+    let unmapped =
+        { Positions = lazy (Dictionary<BlockId, int>() :> IReadOnlyDictionary<BlockId, int>, Int32.MaxValue) }
+
     /// The key of a problem of `rule` without a point: after every located point.
     let unlocated rule =
-        { BlockPosition = Int32.MaxValue
-          Index = Int32.MaxValue
-          Rule = rule
-          Block = Int32.MaxValue }
+        { MirPointKey.BlockPosition = Int32.MaxValue
+          MirPointKey.Index = Int32.MaxValue
+          MirPointKey.Rule = rule
+          MirPointKey.Block = Int32.MaxValue }
 
     /// The key of the point at instruction `index` of `block` for a problem of `rule`.
     let pointKey (order: MirPointOrder) rule (block: BlockId, index: int) =
         let positions, start = order.Positions.Value
 
-        { BlockPosition =
+        { MirPointKey.BlockPosition =
             match positions.TryGetValue block with
             | true, value -> value
             | _ -> start
-          Index = index
-          Rule = rule
-          Block = BlockId.value block }
+          MirPointKey.Index = index
+          MirPointKey.Rule = rule
+          MirPointKey.Block = BlockId.value block }
 
     /// The identifier of a source rule in the selection order (its case name).
     let ruleName =

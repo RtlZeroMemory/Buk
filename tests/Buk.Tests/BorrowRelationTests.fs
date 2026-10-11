@@ -148,6 +148,7 @@ type BorrowRelationTests() =
             (MirFacts.genericParameterTypes body)
             (MirFacts.copyBoundTypes body)
             Map.empty
+            (MirDiagnosticOrder.pointOrder body)
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Query")>]
     member _.``borrow certificates observe body reads and keep root and environment guards``() =
@@ -1867,7 +1868,7 @@ type BorrowRelationTests() =
               MutableLocals = Set.empty
               ScopeBodyCaptures = None
               PointIds = graph.PointIds
-              Problem = ({ Problem = None; Rule = None }: BorrowRecoveryProblem) }
+              Problem = RecoveryProblem.create MirDiagnosticOrder.unmapped }
 
         let stored = [ point 1, number 1, [] ]
         // After the move: the plain walk ends at the retiring transfer, the walk through
@@ -5067,6 +5068,7 @@ export func Main(): i32 {{
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)
                 Map.empty
+                (MirDiagnosticOrder.pointOrder body)
 
         let shared = program ()
 

@@ -1818,6 +1818,27 @@ $script:ReflectionFormatDebt = [ordered]@{
     'src/Buk.Semantics/SignatureBinding.fs' = 2
 }
 
+# NR1 reflective text debt (PERF-IDENTITY-001 R69): named uses of `string` on structured values
+# that the gate cannot see without types, kept because a digest is built from them (the async ABI
+# digest: runtime program texts and host plans). Each row is an exact live-code fragment that
+# must still occur in its source: a removed use is removed here in the same change (a stale row is
+# refused). A type-aware check of new uses is a follow-up (R35).
+$script:ReflectiveTextDebt = [ordered]@{
+    'src/Buk.Codegen/RuntimePlan.fs' = @(
+        'host.BodyParameterModes |> List.map string'
+        'host.BodyParameterPassing |> List.map string'
+        'string program ]'
+    )
+    'src/Buk.Codegen/RuntimePrograms.fs' = @(
+        'lazy (string enqueueProgram)'
+        'lazy (string allocateFrameProgram)'
+        'lazy (string releaseFrameProgram)'
+        'lazy (string enqueueProgram.ProgramBlocks)'
+        'lazy (string allocateFrameProgram.ProgramBlocks)'
+        'lazy (string releaseFrameProgram.ProgramBlocks)'
+    )
+}
+
 # The reflective format specifiers `%A` and `%O` (with flags, width and precision; `%%` is an
 # escaped percent) of one source, counted inside string literals only: $Literals masks comments
 # and keeps literals, $Code masks both, so a match counts only where $Code is blank.
@@ -1829,7 +1850,7 @@ function Get-ReflectiveFormatCount([string] $Code, [string] $Literals, [string] 
     return $count
 }
 
-function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture, $FormatDebt) {
+function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture, $FormatDebt, $TextDebt) {
     $expected = @(
         'Buk.Base', 'Buk.SourceSyntax', 'Buk.Project', 'Buk.Semantics',
         'Buk.Mir', 'Buk.Codegen', 'Buk.Backend.Llvm', 'Buk.Compiler', 'Buk.Client'
@@ -1890,6 +1911,10 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
     foreach ($debtPath in @($FormatDebt.Keys)) {
         if ($debtPath -cnotin $compiled) { throw "NR1 format allowlist names a source that is not compiled: '$debtPath'" }
     }
+    if ($null -eq $TextDebt) { $TextDebt = if ($Root -eq $script:RepositoryRoot) { $script:ReflectiveTextDebt } else { @{} } }
+    foreach ($debtPath in @($TextDebt.Keys)) {
+        if ($debtPath -cnotin $compiled) { throw "NR1 reflective text allowlist names a source that is not compiled: '$debtPath'" }
+    }
     # Finite R11 spelling checks use masked live code, not a semantic dependency parser.
     # Signatures/compiler checks own inferred types and constructor visibility.
     foreach ($path in $compiled) {
@@ -1914,6 +1939,11 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
         if ($structured -gt $allowed) { throw "reflective format %A in compiler code (NR1) in '$path' ($structured, allowed $allowed)" }
         if ($structured -lt $allowed) { throw "NR1 format allowlist is stale for '$path' ($structured, listed $allowed): shrink it" }
         if ((Get-ReflectiveFormatCount $code $literals 'O') -gt 0) { throw "reflective format %O in compiler code (NR1) in '$path'" }
+        if ($TextDebt.Contains($path)) {
+            foreach ($fragment in @($TextDebt[$path])) {
+                if (-not $code.Contains([string] $fragment, [StringComparison]::Ordinal)) { throw "NR1 reflective text allowlist is stale for '$path' ('$fragment'): shrink it" }
+            }
+        }
         if ($path -cnotin $script:ReflectionDebtSources -and $code -cmatch '\bGetType\s*\(\s*\)') {
             throw "GetType() dispatch in compiler code (NR1) in '$path'"
         }
@@ -3345,6 +3375,11 @@ let structuredScopeShapeDescription = "a distinct identifier is not a displaced 
         Assert-HarnessRejects 'architecture NR1 unlisted format' 'reflective format %A in compiler code (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
         Assert-HarnessRejects 'architecture NR1 stale format debt' 'NR1 format allowlist is stale' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 2 } }
         Assert-HarnessRejects 'architecture NR1 unknown format debt' 'NR1 format allowlist names a source that is not compiled' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1; 'src/Buk.Base/Missing.fs' = 1 } }
+        # The NR1 reflective text rows are named: a present fragment passes, a removed one and an
+        # unknown path fail.
+        Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1 } -TextDebt @{ 'src/Buk.Base/Fixture.fs' = @('let value = 0') }
+        Assert-HarnessRejects 'architecture NR1 stale text debt' 'NR1 reflective text allowlist is stale' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1 } -TextDebt @{ 'src/Buk.Base/Fixture.fs' = @('lazy (string removed)') } }
+        Assert-HarnessRejects 'architecture NR1 unknown text debt' 'NR1 reflective text allowlist names a source that is not compiled' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1 } -TextDebt @{ 'src/Buk.Base/Missing.fs' = @('x') } }
         # The ratchet independently of the live exemption count: an edited exempt
         # source and a restored exemption are refused; a documented source passes.
         $inventory = Read-Json (Join-Path $root 'roadmap/compiler-modularization/source-inventory.json')

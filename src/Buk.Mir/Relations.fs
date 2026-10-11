@@ -314,7 +314,8 @@ module RelationError =
           Error = error }
 
     /// The solver's error order.
-    let compare (left: RelationError) (right: RelationError) = Operators.compare (key left) (key right)
+    let compare (left: RelationError) (right: RelationError) =
+        Operators.compare (key left) (key right)
 
 [<RequireQualifiedAccess>]
 module Relations =
@@ -1460,7 +1461,8 @@ module Relations =
                 nearestUseAmong (input.SyntheticPoints.Contains >> not) loan start
                 |> Option.orElseWith (fun () -> nearestUseAmong (fun _ -> true) loan start)
 
-        let finalErrors = errors |> Seq.distinct |> Seq.sortWith RelationError.compare |> Seq.toList
+        let finalErrors =
+            errors |> Seq.distinct |> Seq.sortWith RelationError.compare |> Seq.toList
 
         let conflictWitnesses =
             finalErrors

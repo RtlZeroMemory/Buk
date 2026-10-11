@@ -353,7 +353,10 @@ module internal BorrowExports =
                 let returns =
                     returns
                     |> List.sortBy (fun block ->
-                        MirDiagnosticOrder.pointKey context.Recovery.Problem.Order "" (block.Id, block.Instructions.Length))
+                        MirDiagnosticOrder.pointKey
+                            context.Recovery.Problem.Order
+                            ""
+                            (block.Id, block.Instructions.Length))
 
                 let witness =
                     returns

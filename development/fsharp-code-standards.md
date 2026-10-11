@@ -193,7 +193,10 @@ hot spots:
   debt is listed per file with its exact count (`$script:ReflectionFormatDebt` in
   `tools/buk.ps1`): removing a use removes it from the list in the same change. A
   union's `ToString()` or `string` elsewhere is not decidable without types; review
-  refuses it, and identity or diagnostic text spells each case out.
+  refuses it, and identity or diagnostic text spells each case out. The known
+  pre-existing uses that build a digest (the async ABI digest's runtime program and
+  host plan texts) are named rows of `$script:ReflectiveTextDebt`: each row's code
+  must still exist, so removing a use removes its row.
 - **Measure before and after.** Interleave the base and candidate runs at least
   three times, use scratch `BUK_CACHE_DIR` and `BUK_CACHE_KEY_DIR` directories,
   report wall time, CPU and managed allocation, and state that a shared machine

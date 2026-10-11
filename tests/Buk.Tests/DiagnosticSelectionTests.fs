@@ -57,7 +57,8 @@ type DiagnosticSelectionTests() =
 
     // The member path and text of the one reported diagnostic with `id`, and its local range.
     static let reported id (diagnostics: Diagnostic list, sources) =
-        let value = diagnostics |> List.filter (fun value -> value.Id = id) |> List.exactlyOne
+        let value =
+            diagnostics |> List.filter (fun value -> value.Id = id) |> List.exactlyOne
 
         let source =
             sources
@@ -95,27 +96,40 @@ type DiagnosticSelectionTests() =
     static let growthSite name (roots: string) =
         let text = "module Main;\n" + growing + roots
         let source, range = build name [ "src/main.buk", text ] |> reported "SEM385"
-        (Text.content source.Content).Substring(range.Start, 5)
+        let content = Text.content source.Content
+        let line = content.Substring(0, range.Start).Split('\n').Length
+        $"{line}:{content.Substring(range.Start, 5)}"
 
     [<Fact>]
     member _.``the first failing function is the first in source order, not in ID order``() =
-        let source, range = build "selection-method" [ "src/main.buk", main methodFirst ] |> reported "SEM202"
+        let source, range =
+            build "selection-method" [ "src/main.buk", main methodFirst ]
+            |> reported "SEM202"
+
         let text = Text.content source.Content
         Assert.True(within text "func Early" range, $"reported at {range.Start}")
 
     [<Fact>]
     member _.``inserting a declaration earlier leaves the reported error unchanged``() =
-        let before = build "selection-insert-a" [ "src/main.buk", main methodFirst ] |> reported "SEM202"
+        let before =
+            build "selection-insert-a" [ "src/main.buk", main methodFirst ]
+            |> reported "SEM202"
 
         let inserted =
             "func Extra(value: i32): i32 { return value; }\n"
             + "struct Other { Value: i32; func Get(self): i32 { return self.Value; } }\n"
             + methodFirst
 
-        let after = build "selection-insert-b" [ "src/main.buk", main inserted ] |> reported "SEM202"
+        let after =
+            build "selection-insert-b" [ "src/main.buk", main inserted ]
+            |> reported "SEM202"
+
         let textBefore = Text.content (fst before).Content
         let textAfter = Text.content (fst after).Content
-        let line (text: string) (range: TextRange) = text.Substring(range.Start, range.Length)
+
+        let line (text: string) (range: TextRange) =
+            text.Substring(range.Start, range.Length)
+
         Assert.Equal(line textBefore (snd before), line textAfter (snd after))
         Assert.True(within textAfter "func Early" (snd after))
 
@@ -163,11 +177,13 @@ type DiagnosticSelectionTests() =
 
     // SEM385 follows canonical request order (R34): requesting bodies in declaration-phase
     // order (free functions before type members), then syntax order, breadth first, one report
-    // per cycle. A mutual growth cycle is entered from the first requesting body, which decides
-    // the reported site; a type member declared earlier in the source still requests later.
+    // per cycle. The reported site is the request inside the cycle that crosses the limit (line
+    // 4, `Pong`'s call of `Ping`), the same whichever body, free function or type member, enters
+    // the cycle first.
     [<Fact>]
-    member _.``instantiation growth is reported in canonical request order``() =
-        let mainOnly = growthSite "selection-growth-main" "export func Main(): i32 { return Ping(1, 3) + 42; }\n"
+    member _.``instantiation growth is reported at one site whatever body enters the cycle``() =
+        let mainOnly =
+            growthSite "selection-growth-main" "export func Main(): i32 { return Ping(1, 3) + 42; }\n"
 
         let memberFirst =
             growthSite
@@ -181,9 +197,9 @@ type DiagnosticSelectionTests() =
                 ("func Run(): i32 { return Pong(1, 3); }\n"
                  + "export func Main(): i32 { return Ping(1, 3) + 42; }\n")
 
-        Assert.Equal("Ping(", mainOnly)
+        Assert.Equal("4:Ping(", mainOnly)
         Assert.Equal(mainOnly, memberFirst)
-        Assert.Equal("EXPECTED_FREE_FIRST", freeFirst)
+        Assert.Equal(mainOnly, freeFirst)
 
     // AUDIT F2 (R60): `facts borrow` names each boundary by its source name; the relation text
     // never shows a dense function ID.
@@ -196,7 +212,9 @@ type DiagnosticSelectionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            main "func Keep(cell: Cell): i32 { let view = Borrow(cell); return view.Value; }\n"
+            "module Main;\nstruct Cell { Value: i32; }\n"
+            + "func Lend(values: Span[Cell]): Span[Cell] { return values.Prefix(1); }\n"
+            + "export func Main(): i32 { return 42; }\n"
         )
 
         let report = Service.semanticReport "borrow" manifest |> Helpers.get
@@ -207,8 +225,9 @@ type DiagnosticSelectionTests() =
             |> List.filter (fst >> (=) "normalized-relation")
             |> List.map snd
 
+        Assert.Empty report.Diagnostics
         Assert.NotEmpty relations
-        Assert.Contains(relations, fun text -> text.StartsWith("function Borrow\n", StringComparison.Ordinal))
+        Assert.Contains(relations, fun text -> text.StartsWith("function Lend\n", StringComparison.Ordinal))
         Assert.DoesNotContain(relations, fun text -> text.Contains("FunctionId", StringComparison.Ordinal))
 
 // NR1 replacements of reflective union text in identities and user diagnostics

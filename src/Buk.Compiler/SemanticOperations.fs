@@ -444,14 +444,15 @@ module internal SemanticOperations =
             let named (fact: string) =
                 let split = fact.IndexOf '\n'
                 let label = if split < 0 then fact else fact.Substring(0, split)
-                (Map.tryFind label names |> Option.defaultValue label) + fact.Substring label.Length
+
+                (Map.tryFind label names |> Option.defaultValue label)
+                + fact.Substring label.Length
 
             borrowFacts
             |> List.map (fun fact ->
                 { Kind = "borrow"
                   Subject = bound.Name
-                  Properties =
-                    [ "normalized-relation", named fact ] })
+                  Properties = [ "normalized-relation", named fact ] })
         | "iterator" -> iteratorFacts ()
         | "ownership" -> ownershipFacts ()
         | "failure" -> failureFacts ()
