@@ -237,7 +237,7 @@ type QueryTests() =
         Assert.Equal<Diagnostic list>(freshDiagnostics, reusedDiagnostics)
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
-    member _.``retained lowering replays generated locals through the current allocation owner``() =
+    member _.``retained lowering reuses every unchanged body wherever the package's locals moved``() =
         let source =
             "module Main; func Pair(left: i32, right: i32): i32 [pure, noalloc, no_panic, no_trap] { return left; } func Identity[T](value: T, other: i32): T [pure, noalloc, no_panic, no_trap] requires T: Copy { Pair(other, other); return value; } func Buffered(value: i32): i32 [pure, noalloc, no_panic, no_trap] { return Pair(value, Identity[i32](value, value)); } func Later(value: i32): i32 [pure, noalloc, no_panic, no_trap] { return Pair(value, value); } export func Main(): i32 { return Buffered(42); }"
 
@@ -266,7 +266,6 @@ type QueryTests() =
 
         Assert.Equal(total, repeatedCounts["lowering-attempts"])
         Assert.Equal(total, repeatedCounts["lowering-hits"])
-        Assert.True(repeatedCounts["lowering-replayed-locals"] > 0L)
         Assert.Equal(Pipeline.fingerprint (Pipeline.lower builtins hir), Pipeline.fingerprint repeatedGeneric)
         let raw = MirLowering.lower builtins hir
 
@@ -295,9 +294,9 @@ type QueryTests() =
         let movedFresh = Pipeline.lowerWithReuse Production None builtins moved
         let movedReused = Pipeline.lowerWithReuse Production seed builtins moved
         let movedCounts = Pipeline.reuseCounts movedReused |> Map.ofList
-        Assert.True(movedCounts["lowering-hits"] > 0L)
-        Assert.True(movedCounts["lowering-hits"] < total)
-        Assert.Equal(0L, movedCounts["lowering-replayed-locals"])
+        // Locals are numbered per function (PERF-IDENTITY-001 T4.5): a moved package frontier
+        // changes no lowered body.
+        Assert.Equal(total, movedCounts["lowering-hits"])
         Assert.Equal(Pipeline.fingerprint movedFresh, Pipeline.fingerprint movedReused)
 
         Assert.Equal(
@@ -334,8 +333,8 @@ type QueryTests() =
         let fewerFresh = Pipeline.lowerWithReuse Production None builtins fewerTemps
         let fewerReused = Pipeline.lowerWithReuse Production seed builtins fewerTemps
         let fewerCounts = Pipeline.reuseCounts fewerReused |> Map.ofList
-        Assert.True(fewerCounts["lowering-hits"] > 0L)
-        Assert.True(fewerCounts["lowering-hits"] <= total - 2L)
+        // Only the edited body lowers again; the bodies after it keep their numbering (T4.5).
+        Assert.Equal(total - 1L, fewerCounts["lowering-hits"])
         Assert.Equal(Pipeline.fingerprint fewerFresh, Pipeline.fingerprint fewerReused)
 
         Assert.Equal(

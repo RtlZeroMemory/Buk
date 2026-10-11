@@ -3,9 +3,10 @@
 // What it does:
 // Preserves ordered operand evaluation, local allocation and source correspondence.
 // Why and how:
-// Mutable drafts remain invocation-local. Retained candidates compare complete
-// immutable body/catalog inputs and replay hidden-local allocations through the
-// same ID owner; source authentication, summaries and admission still run fresh.
+// Mutable drafts remain invocation-local. Each lowered function numbers its locals in
+// its own space (LocalNumbering, PERF-IDENTITY-001 T4.5), so a retained candidate reuses
+// a body whose immutable body/catalog inputs are equal, wherever other bodies moved;
+// source authentication, summaries and admission still run fresh.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -18,8 +19,9 @@ type private BlockDraft =
       mutable Terminator: MirTerminator option }
 
 // Renames the local and cleanup identities of lowered MIR, exhaustively over every
-// form that names one. Lowering uses it to give a guard copy (one per binding
-// variant of an alternative) fresh identities for what the guard declares.
+// form that names one: the one local-renaming owner. Lowering uses it to give a guard
+// copy (one per binding variant of an alternative) fresh identities for what the guard
+// declares, and to put each complete function into its own local numbering (T4.5).
 module private MirIdentityRename =
     let private place local (place: MirRollbackPlace) = { place with Root = local place.Root }
 
@@ -226,6 +228,63 @@ module private MirIdentityRename =
         | MirGoto _
         | MirUnreachable -> terminator'
 
+// A lowered function's locals in its own numbering (PERF-IDENTITY-001 T4.5): its HIR locals
+// take 1..h in ascending HIR id (binder order within the body), and the temporaries lowering
+// allocates take h + 1, ... in allocation order. That is the relative order these locals had
+// in the former package-wide numbering (temporaries were allocated above every HIR local), so
+// each LocalId-ordered use inside one function keeps its order, and the numbering depends only
+// on the function's own body. While a body lowers, its temporaries are drawn above
+// `temporaryBase`, disjoint from every binder id; `local` renames both into the function's
+// space and fails closed on a HIR local of another body.
+type private LocalNumbering =
+    { NumberedFunction: FunctionId
+      Ranks: Map<LocalId, LocalId>
+      HirCount: int }
+
+module private LocalNumbering =
+    let temporaryBase = 1 <<< 30
+
+    // The HIR locals a lowered body names: parameters, declarations, operands and every
+    // pattern binding (an alternative's members included).
+    let ofBody (body: HirBody) =
+        let locals =
+            Hir.bodyLocals body
+            @ Hir.bodyPatternLocals body
+            @ (Hir.bodyPatternOrigins body |> List.map fst)
+            |> List.distinct
+            |> List.sort
+
+        match List.tryLast locals with
+        | Some last when LocalId.value last >= temporaryBase ->
+            invalidOp $"HIR local #{LocalId.value last} reaches the lowering temporary range"
+        | _ -> ()
+
+        { NumberedFunction = body.FunctionId
+          Ranks =
+            locals
+            |> List.mapi (fun index local -> local, LocalId.create (index + 1))
+            |> Map.ofList
+          HirCount = locals.Length }
+
+    // The function-local identity of a HIR local or a raw temporary of this body.
+    let local numbering (raw: LocalId) =
+        match Map.tryFind raw numbering.Ranks with
+        | Some local -> local
+        | None when LocalId.value raw >= temporaryBase ->
+            LocalId.create (numbering.HirCount + 1 + LocalId.value raw - temporaryBase)
+        | None ->
+            invalidOp
+                $"function #{FunctionId.value numbering.NumberedFunction} lowered HIR local #{LocalId.value raw} outside its body"
+
+    // The application copies' numbering: the HIR copies in ascending HIR id, then the
+    // snapshot copies in order (they were allocated above every HIR local, in that order).
+    let applicationCopies (hirCopies: LocalId list) =
+        hirCopies
+        |> List.distinct
+        |> List.sort
+        |> List.mapi (fun index local -> local, LocalId.create (index + 1))
+        |> Map.ofList
+
 
 module internal MirLowering =
     open MirFacts
@@ -259,9 +318,7 @@ module internal MirLowering =
 
     type private LoweredBody =
         { Input: HirBody
-          Output: MirFunction * MirSourcePoint list
-          FirstLocal: LocalId option
-          LocalCount: int }
+          Output: MirFunction * MirSourcePoint list }
 
     // Admission publishes this bounded immutable product only after the whole
     // SemanticGeneric phase succeeds. No context, closure or mutable draft escapes.
@@ -341,7 +398,7 @@ module internal MirLowering =
 
     let private lowerFunction
         (checkWork: unit -> unit)
-        (allocateLocal: unit -> LocalId)
+        (numbering: LocalNumbering)
         (unresolvedTypes: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
         (builtins: BuiltinTypes)
@@ -364,6 +421,15 @@ module internal MirLowering =
         (runtimeHostRoles: Map<FunctionId, RuntimeHostSemanticRoles>)
         (body: HirBody)
         =
+        // This body's temporaries, drawn above every binder id and renamed into the function's
+        // own numbering when the function is complete (LocalNumbering).
+        let mutable nextTemporary = LocalNumbering.temporaryBase
+
+        let allocateLocal () =
+            let local = LocalId.create nextTemporary
+            nextTemporary <- nextTemporary + 1
+            local
+
         let drafts = ResizeArray<BlockDraft>()
         let sourcePoints = ResizeArray<MirSourcePoint>()
         // The position of the first source point at each (block, instruction index), so
@@ -5180,13 +5246,24 @@ module internal MirLowering =
                 | Some local when not (activations[(draft.Id, index)].Contains local) -> retractInstruction draft index
                 | _ -> ()
 
+        // The complete function in its own local numbering (T4.5).
+        let local = LocalNumbering.local numbering
+
         { function' with
+            Parameters =
+                function'.Parameters
+                |> List.map (fun parameter ->
+                    { parameter with
+                        LocalId = local parameter.LocalId })
             Blocks =
                 drafts
                 |> Seq.map (fun draft ->
                     ({ Id = draft.Id
-                       Instructions = List.ofSeq draft.Instructions
-                       Terminator = draft.Terminator }
+                       Instructions =
+                         draft.Instructions
+                         |> Seq.map (MirIdentityRename.instruction local id)
+                         |> List.ofSeq
+                       Terminator = draft.Terminator |> Option.map (MirIdentityRename.terminator local id) }
                     : MirBlock))
                 |> Seq.toList },
         (sourcePoints |> Seq.toList)
@@ -5612,22 +5689,16 @@ module internal MirLowering =
                       Type = value.Type }
                 | None -> invalidOp "verified associated constant is outside the admitted scalar recipe language"
 
-        let mutable localContext =
-            [ yield! hir.Bodies |> List.collect Hir.bodyLocals
-              yield!
-                  hir.FunctionTemplates
-                  |> List.collect (fun template -> Hir.bodyLocals template.Body)
-              yield!
-                  hir.FunctionApplications
-                  |> List.collect (fun application ->
-                      application.LocalIds
-                      |> List.collect (fun (source, target) -> [ source; target ])) ]
-            |> List.fold (fun context local -> SemanticContext.reserveLocalsThrough local context) hir.Context
+        // Each lowered body's own local numbering (T4.5), by function.
+        let numberings =
+            (hir.FunctionTemplates |> List.map _.Body) @ hir.Bodies
+            |> List.map (fun body -> body.FunctionId, LocalNumbering.ofBody body)
+            |> Map.ofList
 
-        let allocateLocal () =
-            let local, next = SemanticContext.addLocal localContext
-            localContext <- next
-            local
+        let numberingOf functionId =
+            match Map.tryFind functionId numberings with
+            | Some numbering -> numbering
+            | None -> invalidOp $"function #{FunctionId.value functionId} has no lowered body to number its locals"
 
         let cleanupFunctions =
             [ yield!
@@ -5805,10 +5876,10 @@ module internal MirLowering =
             | HirFailureSet members -> SemanticTypeCatalog.registerFailureSetIdentity failureCatalog identity members
             | _ -> ()
 
-        let lowerBodyFresh allocateLocal =
+        let lowerBodyFresh (body: HirBody) =
             lowerFunction
                 checkWork
-                allocateLocal
+                (numberingOf body.FunctionId)
                 unresolvedTypes
                 copyBound
                 builtins
@@ -5829,56 +5900,29 @@ module internal MirLowering =
                 interfaceMethods
                 carriesView
                 runtimeHostRoles
+                body
 
         let mutable candidates = Map.empty
         let mutable attempts = 0L
         let mutable hits = 0L
-        let mutable replayedLocals = 0L
 
+        // A lowered body depends only on its HIR body and the lowering environment: its locals
+        // are numbered in its own space (T4.5), so an equal body under an equal environment
+        // reuses its previous lowering wherever the package's other bodies moved.
         let lowerBody body =
             if not retain then
-                lowerBodyFresh allocateLocal body
+                lowerBodyFresh body
             else
                 attempts <- attempts + 1L
 
-                let previous =
-                    Map.tryFind body.FunctionId previousBodies
-                    |> Option.filter (fun previous ->
-                        previous.Input = body
-                        && (previous.FirstLocal.IsNone
-                            || Some(fst (SemanticContext.addLocal localContext)) = previous.FirstLocal))
-
                 let current =
-                    match previous with
-                    | Some previous ->
-                        // The allocator is still the sole ID owner. Replaying its
-                        // calls preserves the frontier for every subsequent body
-                        // and the later generic-application snapshot allocations.
-                        for _ in 1 .. previous.LocalCount do
-                            allocateLocal () |> ignore
-
+                    match Map.tryFind body.FunctionId previousBodies with
+                    | Some previous when previous.Input = body ->
                         hits <- hits + 1L
-                        replayedLocals <- replayedLocals + int64 previous.LocalCount
                         { previous with Input = body }
-                    | None ->
-                        let mutable firstLocal = None
-                        let mutable localCount = 0
-
-                        let observedAllocateLocal () =
-                            let local = allocateLocal ()
-
-                            if firstLocal.IsNone then
-                                firstLocal <- Some local
-
-                            localCount <- localCount + 1
-                            local
-
-                        let output = lowerBodyFresh observedAllocateLocal body
-
+                    | _ ->
                         { Input = body
-                          Output = output
-                          FirstLocal = firstLocal
-                          LocalCount = localCount }
+                          Output = lowerBodyFresh body }
 
                 candidates <- Map.add body.FunctionId current candidates
                 current.Output
@@ -5969,10 +6013,17 @@ module internal MirLowering =
                     PublishedPanic = publishesExits && panicFunctions.Contains function'.FunctionId },
                  points))
 
+        // A HIR local of a lowered body in that body's own numbering (T4.5).
+        let hirLocal functionId local =
+            LocalNumbering.local (numberingOf functionId) local
+
         let templateSnapshots =
             loweredTemplates
             |> List.map (fun (template, (function', _)) ->
-                let existing = Hir.bodyLocals template.Body |> Set.ofList
+                let existing =
+                    Hir.bodyLocals template.Body
+                    |> List.map (hirLocal template.Body.FunctionId)
+                    |> Set.ofList
 
                 let snapshots =
                     function'.Blocks
@@ -6019,11 +6070,13 @@ module internal MirLowering =
                    |> List.collect (localOrigins body.FunctionId)
                    |> List.map (fun origin -> origin.FunctionId, origin.LocalId)))
             |> List.distinct
+            |> List.map (fun (functionId, local) -> functionId, hirLocal functionId local)
 
         let sourcePatternLocals =
             ((hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies)
             |> List.collect (fun body -> Hir.bodyPatternLocals body |> List.map (fun local -> body.FunctionId, local))
             |> List.distinct
+            |> List.map (fun (functionId, local) -> functionId, hirLocal functionId local)
 
         let unsafeCalls =
             (hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies
@@ -6212,8 +6265,24 @@ module internal MirLowering =
                        { FunctionId = body.FunctionId
                          LocalId = local
                          Origin = origin })))
+            |> List.map (fun origin ->
+                { origin with
+                    LocalId = hirLocal origin.FunctionId origin.LocalId })
 
-        // The only local allocation of the record below: application snapshot locals.
+        // An application's template-to-copy rows: each template local in the template's own
+        // numbering, each copy in the application's (T4.5): its HIR copies ranked in ascending
+        // HIR id, then the copies of the template's snapshot locals in order.
+        let applicationLocalIds templateFunctionId (rows: (LocalId * LocalId) list) =
+            let copies = LocalNumbering.applicationCopies (rows |> List.map snd)
+
+            let snapshots =
+                Map.tryFind templateFunctionId templateSnapshots |> Option.defaultValue []
+
+            (rows
+             |> List.map (fun (source, copy) -> hirLocal templateFunctionId source, Map.find copy copies))
+            @ (snapshots
+               |> List.mapi (fun index local -> local, LocalId.create (copies.Count + index + 1)))
+
         let functionApplications: MirFunctionApplication list =
             hir.FunctionApplications
             |> List.map (fun application ->
@@ -6225,17 +6294,13 @@ module internal MirLowering =
                   Blocking = application.Blocking
                   Arguments = application.Arguments
                   GenerativeDomain = application.GenerativeDomain
-                  LocalIds =
-                    application.LocalIds
-                    @ (Map.tryFind application.TemplateFunctionId templateSnapshots
-                       |> Option.defaultValue []
-                       |> List.map (fun local -> local, allocateLocal ()))
+                  LocalIds = applicationLocalIds application.TemplateFunctionId application.LocalIds
                   InstantiationOrigin = application.InstantiationOrigin
                   Concrete = application.Concrete
                   Relations = application.Relations })
 
         let lowered =
-            { Context = localContext
+            { Context = hir.Context
               Phase = SemanticGeneric
               ModuleName = hir.ModuleName
               StableTypeKeys = hir.StableTypeKeys
@@ -6584,10 +6649,6 @@ module internal MirLowering =
               LocalOrigins = sourceLocalOrigins
               Functions = loweredBodies |> List.map (fun (_, (function', _)) -> function') }
 
-        // Application snapshot locals are allocated while constructing the
-        // record. Publish the completed frontier, not the earlier field value.
-        let lowered = { lowered with Context = localContext }
-
         // Await points are a property of the body: plan them here, over the type facts the
         // SemanticGeneric frame check reads (its definitions and its materialized type
         // applications', MirMaterialization.semanticClosureTypesOf; T3.4, plan §10.4, R63).
@@ -6609,8 +6670,7 @@ module internal MirLowering =
         (if retain then
              [ "lowering-attempts", attempts
                "lowering-hits", hits
-               "lowering-captured", int64 candidates.Count
-               "lowering-replayed-locals", replayedLocals ]
+               "lowering-captured", int64 candidates.Count ]
          else
              [])
 

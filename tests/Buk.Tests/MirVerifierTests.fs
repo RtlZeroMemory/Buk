@@ -4483,8 +4483,9 @@ type MirVerifierTests() =
             | Ok _ -> "admitted"
             | Error message -> message
 
-        Assert.Equal<int list>([ 4; 5 ], owners)
-        Assert.Equal("MIR055 MustDrop owner 4 in function 2 escapes edge 1->3", verdict)
+        // Locals are numbered per function (PERF-IDENTITY-001 T4.5): Run's parameters are 1 and 2.
+        Assert.Equal<int list>([ 1; 2 ], owners)
+        Assert.Equal("MIR055 MustDrop owner 1 in function 2 escapes edge 1->3", verdict)
 
     // PERF-REDUNDANT-001 (R15, T1.10c): flow verification checks each controlled exit against
     // per-function owner candidates instead of scanning the exit's available set. A chain of

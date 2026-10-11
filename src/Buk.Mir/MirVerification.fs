@@ -967,6 +967,8 @@ module internal MirVerification =
 
             let invalidCleanupRoles = MirContracts.invalidCleanupRoles typeFacts
 
+            // Each function's parameters and declared locals, in that function's own local
+            // numbering (PERF-IDENTITY-001 T4.5).
             let localIds =
                 effectiveFunctions
                 |> List.collect (fun function' ->
@@ -976,7 +978,8 @@ module internal MirVerification =
                            block.Instructions
                            |> List.choose (function
                                | MirDeclareLocal(local, _, _) -> Some local
-                               | _ -> None))))
+                               | _ -> None)))
+                    |> List.map (fun local -> function'.FunctionId, local))
 
             let interfaceIds = body.Interfaces |> List.map _.InterfaceId |> Set.ofList
             let conformanceIds = body.Conformances |> List.map _.ConformanceId |> Set.ofList

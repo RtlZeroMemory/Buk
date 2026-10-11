@@ -1671,16 +1671,15 @@ module internal MirMaterialization =
     // These applications are discovered by materialization. Their lowered call sites
     // already use the template contract; discovery has no additional source origin.
     let private concreteFunctionApplication
-        (catalog: MirSubstitutionCatalog)
         functionId
         bodyId
         templateId
         arguments
         (template: MirFunctionTemplate)
         : MirFunctionApplication =
-        // Each discovered application owns fresh lowered locals, including
-        // snapshots introduced by MIR lowering. Reusing template locals aliases
-        // distinct concrete bodies and violates the global LocalId frontier.
+        // Each discovered application numbers its own locals (PERF-IDENTITY-001 T4.5): the
+        // template's parameters, then its declarations (snapshots introduced by MIR lowering
+        // included) in block order, from 1.
         let locals =
             [ yield! template.Function.Parameters |> List.map _.LocalId
               for block in template.Function.Blocks do
@@ -1688,10 +1687,7 @@ module internal MirMaterialization =
                       block.Instructions
                       |> List.choose (MirInstruction.declaration >> Option.map (fun (local, _, _) -> local)) ]
             |> List.distinct
-            |> List.map (fun source ->
-                let target, context = SemanticContext.addLocal catalog.Context
-                catalog.Context <- context
-                source, target)
+            |> List.mapi (fun index source -> source, LocalId.create (index + 1))
 
         { FunctionId = functionId
           BodyId = bodyId
@@ -1796,7 +1792,7 @@ module internal MirMaterialization =
             template.Function.ConcurrencyPrimitive.IsSome
             || template.Function.CompilerPrimitive.IsSome
 
-        let intern catalog templateId arguments (template: MirFunctionTemplate) =
+        let intern templateId arguments (template: MirFunctionTemplate) =
             if skipInternTemplate template then
                 false
             elif not (residualGeneric arguments) && existing.Add((templateId, arguments)) then
@@ -1804,7 +1800,7 @@ module internal MirMaterialization =
                 let bodyId = BodyId.create (snd nextIdentity)
                 nextIdentity <- fst nextIdentity + 1, snd nextIdentity + 1
 
-                extras.Add(concreteFunctionApplication catalog functionId bodyId templateId arguments template)
+                extras.Add(concreteFunctionApplication functionId bodyId templateId arguments template)
 
                 true
             else
@@ -1999,7 +1995,7 @@ module internal MirMaterialization =
 
                                 match internArgs with
                                 | Some arguments ->
-                                    if intern catalog binding.Target arguments template then
+                                    if intern binding.Target arguments template then
                                         internedConformances.Add conformance.ConformanceId |> ignore
 
                                     let subst =
@@ -2332,9 +2328,7 @@ module internal MirMaterialization =
                 internedFailures[functionId] <-
                     collapseNever (template.Function.FailureType |> Option.map (substituteType substitution))
 
-                pendingApplications.Enqueue(
-                    concreteFunctionApplication substitutionCatalog functionId bodyId templateId arguments template
-                )
+                pendingApplications.Enqueue(concreteFunctionApplication functionId bodyId templateId arguments template)
 
                 functionId
 
