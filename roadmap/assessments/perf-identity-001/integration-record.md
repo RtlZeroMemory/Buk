@@ -42,6 +42,7 @@ the member matrices (`members/<member>.md`, merged with each member).
 | 1 | AUDIT (T4.1) | `e8a3c591` (tree `86326434`) | `f2421089` | none (first merge); R31 affinity rows in the record commit | 767/767 and 1/1, see [AUDIT](#1-audit) |
 | 2 | SCC (T4.11(a)) | `2e8ed996` (tree `eb521b0f`) | `276f24b4` | none textual (`test-affinity.json`, `Buk.Tests.fsproj` auto-merged) | corpus + sample 4,788/4,788; focused 1,127/1,127; mirWork 5,344,379, see [SCC](#2-scc) |
 | 3 | DRIVER (T4.7 item 6, T4.10 `measured-short`, R24, DK1, QC1) | `624e11ec` (tree `90da7af1`) | `51b43eae` | none textual; R29 interaction fixed in `f5ffc138` | corpus 4,784/4,784; focused 1,176/1,176; Scale 1/1; `harness-test -WithCompiler` pass; mirWork 5,344,379, see [DRIVER](#3-driver) |
+| 4 | PATH (T4.11(d), T4.11(c)) | `89a02ce1` (tree `e17a0a61`) | `32552e9f` | `test-affinity.json`, `Buk.Tests.fsproj` (union) | corpus + sample 4,788/4,788; focused 1,111/1,111, see [PATH](#4-path) |
 
 ## 1. AUDIT
 
@@ -106,3 +107,18 @@ the member matrices (`members/<member>.md`, merged with each member).
   FRONT's `LayerTable`), C5 (R52 `DriverWork` ↔ MIRID's `MirWork`), R1F1 (rerun the
   R75 two-package parse regression after SYNTAX). Decision rows QC1 and DK1 are
   added in the once-on-the-combined-tree records step.
+
+## 4. PATH
+
+- Merge `32552e9f` = `5d6f9f25` + `89a02ce1`; conflicts only in
+  `development/test-affinity.json` and `tests/Buk.Tests/Buk.Tests.fsproj`, resolved
+  as the union (SCC's `ContractScheduleTests` beside PATH's `PathologyParityTests`;
+  PATH's `PathologyAnalysisTests` rule). `compiler/borrow-solver.md` auto-merged.
+  R28: SCC did not copy the multi-start walk, so nothing is deduplicated. R48 is
+  reconciled when FRONT merges.
+- Build passed (0 warnings, 0 errors, 114.8 s); `grants` passed.
+- `Category=Corpus|Category=BorrowMatrixSample` 4,788/4,788 (TRX
+  `.buk/test-results/cb972a931ef544e98866057ee2f6f6f5`, heavy slot).
+- `Category=PathologyAnalysis|~PathologyParity|~BorrowRelation|~MirVerifier|~Recovery|~Forwarding|~FactProducerGate|Category=PerfParity|Slice=architecture|Category=IncrementalParity`
+  1,111/1,111 (TRX `.buk/test-results/e23af48e30f84da48f448aec201f0b64`, heavy
+  slot; includes `t4-11d`, `t4-11a`).
