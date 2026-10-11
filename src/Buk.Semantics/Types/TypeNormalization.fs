@@ -69,14 +69,16 @@ module TypeNormalization =
             { Catalog: SemanticTypeCatalog.Catalog
               Interfaces: Dictionary<InterfaceId, InterfaceFacts>
               Slots: Dictionary<TypeId, AssociatedTypeSlot>
-              Rules: Dictionary<ConformanceId, ConformanceRule>
+              Rules: LayerMap<ConformanceId, ConformanceRule>
               AssociatedConstants: Dictionary<ConformanceId, (string * ScalarConstantTerm) list>
               AssociatedConstantDefaults: Dictionary<InterfaceId, (string * ScalarConstantTerm) list>
-              ImportedRules: ResizeArray<ConformanceId>
-              DeclaredRules: ResizeArray<ConformanceId>
+              ImportedRules: LayerList<ConformanceId>
+              DeclaredRules: LayerList<ConformanceId>
               // Per origin and interface, that origin's rules of the interface in
-              // registration order (PERF-IDENTITY-001 T4.11(c)).
-              RulesByInterface: Dictionary<RuleOrigin * InterfaceId, ResizeArray<ConformanceId>>
+              // registration order (PERF-IDENTITY-001 T4.11(c)), journaled with the rules
+              // (R48): a discarded frame leaves no bucket entry.
+              RulesByInterface: LayerMap<RuleOrigin * InterfaceId, LayerList<ConformanceId>>
+              RuleScope: LayerScope
               ActiveAssociated: HashSet<TypeId * TypeId list>
               mutable Reconstruction: Reconstruction option
               mutable AssociatedReady: bool
@@ -86,16 +88,18 @@ module TypeNormalization =
               // type definitions; without it a Copy row holds only where a bound proves it.
               mutable CopyProof: (SemanticConstraint list -> TypeId -> bool) option }
 
-    let create catalog =
+    /// A normalization state whose rule registrations the binder's frames journal.
+    let createIn scope catalog =
         { Catalog = catalog
           Interfaces = Dictionary()
           Slots = Dictionary()
-          Rules = Dictionary()
+          Rules = LayerMap(scope, Dictionary())
           AssociatedConstants = Dictionary()
           AssociatedConstantDefaults = Dictionary()
-          ImportedRules = ResizeArray()
-          DeclaredRules = ResizeArray()
-          RulesByInterface = Dictionary()
+          ImportedRules = LayerList(scope, ResizeArray())
+          DeclaredRules = LayerList(scope, ResizeArray())
+          RulesByInterface = LayerMap(scope, Dictionary())
+          RuleScope = scope
           ActiveAssociated = HashSet()
           Reconstruction = None
           AssociatedReady = false
@@ -103,9 +107,12 @@ module TypeNormalization =
           NeverType = None
           CopyProof = None }
 
+    let create catalog = createIn (LayerScope()) catalog
+
     // Represented applications carry exact field/case recipes. Their reconstruction
     // queries and work budgets live for this compilation, while the catalogue owns
     // each resulting representation. Open declaration substitution has no recipes.
+
     let beginReconstruction state symbolicTypes (templates: SemanticTypeTemplate list) applications =
         applications
         |> List.iter (SemanticTypeCatalog.registerRepresentation state.Catalog)
@@ -252,7 +259,7 @@ module TypeNormalization =
     let private addToInterface state origin interfaceId conformanceId =
         match state.RulesByInterface.TryGetValue((origin, interfaceId)) with
         | true, rules -> rules.Add conformanceId
-        | _ -> state.RulesByInterface[(origin, interfaceId)] <- ResizeArray [ conformanceId ]
+        | _ -> state.RulesByInterface[(origin, interfaceId)] <- LayerList(state.RuleScope, [ conformanceId ])
 
     // A re-registration that moves a rule to another interface rebuilds the buckets from
     // the ordered origin lists, so each bucket stays its origin list filtered by interface.
@@ -282,7 +289,7 @@ module TypeNormalization =
     /// filtered by interface.
     let internal interfaceRules state origin interfaceId : IReadOnlyList<ConformanceId> =
         match state.RulesByInterface.TryGetValue((origin, interfaceId)) with
-        | true, rules -> rules
+        | true, rules -> rules :> IReadOnlyList<ConformanceId>
         | _ -> [||]
 
     let setParent state conformanceId parent =
@@ -1124,6 +1131,8 @@ module TypeNormalization =
         | None ->
             match SemanticTypeCatalog.tryApplication catalog application.TemplateTypeId arguments with
             | Some replacement ->
+                (SemanticTypeCatalog.layers catalog).ReadDerived("representation", [ IdentityClaim.ofType replacement ])
+
                 closeRepresentationIn run reconstruction replacement application.TemplateTypeId arguments
                 replacement
             | None when arguments = application.Arguments -> application.TypeId
@@ -1150,6 +1159,14 @@ module TypeNormalization =
                         let caseId, context = SemanticContext.addCase run.Context
                         run.Context <- context
                         template, caseId)
+
+                // The represented members are one keyed entry of the demanding body's frame.
+                (SemanticTypeCatalog.layers catalog)
+                    .Created(
+                        DerivedKey("representation", [ IdentityClaim.ofType replacement ]),
+                        (fields |> List.map (snd >> IdentityClaim.ofField))
+                        @ (cases |> List.map (snd >> IdentityClaim.ofCase))
+                    )
 
                 let generated =
                     { TypeId = replacement

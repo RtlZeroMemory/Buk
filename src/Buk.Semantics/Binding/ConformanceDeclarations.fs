@@ -21,26 +21,30 @@ module internal ConformanceDeclarations =
 
     type State =
         private
-            { Drafts: ResizeArray<ConformanceDraft>
-              Results: Dictionary<ConformanceSyntax, Result<ConformanceDraft, Diagnostic list>>
+            { Drafts: LayerList<ConformanceDraft>
+              Results: LayerMap<ConformanceSyntax, Result<ConformanceDraft, Diagnostic list>>
               Active: HashSet<ConformanceSyntax>
-              DefaultKeys: HashSet<InterfaceId * TypeId list>
-              Defaults: Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>
-              Parents: Dictionary<ConformanceId, ConformanceId option>
-              Completed: Dictionary<ConformanceId, SemanticConformance>
-              Fulfilled: HashSet<ConformanceId>
-              DefaultBindings: Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId> }
+              DefaultKeys: LayerSet<InterfaceId * TypeId list>
+              Defaults: LayerMap<ConformanceId, SemanticInterfaceMethod * TypeId>
+              Parents: LayerMap<ConformanceId, ConformanceId option>
+              Completed: LayerMap<ConformanceId, SemanticConformance>
+              Fulfilled: LayerSet<ConformanceId>
+              DefaultBindings: LayerMap<ConformanceId, SemanticInterfaceMethod * FunctionId> }
 
-    let create () =
-        { Drafts = ResizeArray<ConformanceDraft>()
-          Results = Dictionary<ConformanceSyntax, Result<ConformanceDraft, Diagnostic list>>(HashIdentity.Reference)
+    let create scope =
+        { Drafts = LayerList(scope, ResizeArray<ConformanceDraft>())
+          Results =
+            LayerMap(
+                scope,
+                Dictionary<ConformanceSyntax, Result<ConformanceDraft, Diagnostic list>>(HashIdentity.Reference)
+            )
           Active = HashSet<ConformanceSyntax>(HashIdentity.Reference)
-          DefaultKeys = HashSet<InterfaceId * TypeId list>()
-          Defaults = Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>()
-          Parents = Dictionary<ConformanceId, ConformanceId option>()
-          Completed = Dictionary<ConformanceId, SemanticConformance>()
-          Fulfilled = HashSet<ConformanceId>()
-          DefaultBindings = Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>() }
+          DefaultKeys = LayerSet(scope, HashSet<InterfaceId * TypeId list>())
+          Defaults = LayerMap(scope, Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>())
+          Parents = LayerMap(scope, Dictionary<ConformanceId, ConformanceId option>())
+          Completed = LayerMap(scope, Dictionary<ConformanceId, SemanticConformance>())
+          Fulfilled = LayerSet(scope, HashSet<ConformanceId>())
+          DefaultBindings = LayerMap(scope, Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>()) }
 
     let registerDraft state normalization (draft: ConformanceDraft) =
         state.Drafts.Add draft

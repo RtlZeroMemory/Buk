@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 1
+// PERF-IDENTITY-001 T4.7 fact script (entry failure), before: Main's failure type is a
+// must_drop struct with a cleanup, so the generated entry reporter discharges it. The pair
+// edits only the failure type's declaration; it loses its cleanup.
+module Main;
+
+@must_drop struct Problem
+{
+    Marker: i32;
+    @cleanup func Close(take self) { }
+}
+
+export func Main() fails Problem { fail Problem { Marker: 42 }; }

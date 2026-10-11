@@ -34,6 +34,7 @@
     { "pattern": "^tests/Buk\\.Tests/(Boolean|CheckedArithmeticSemantic|Comparison|ConstantParameterHeader|ExpressionInference|FiniteScalarSemantic|Hkt|MustDropUse|NativeAdmission|ResourceConstruction|SemanticClosure|SemanticFoundation|SemanticFoundationGeneric|SemanticFoundationNative|SemanticFoundationOwnership|SharedWeak|Specialization)Tests\\.fs$", "filters": ["Slice=semantics"] },
     { "pattern": "^tests/Buk\\.Tests/(OwnershipAgreementTests|OwnershipDefinitionGateTests|FactProducerGateTests|FactProducerGateAllowlist)\\.fs$", "filters": ["Slice=semantics"] },
     { "pattern": "^tests/Buk\\.Tests/(BoxParameter|ExecutionErgonomics|FailureSet|TryMarker)Tests\\.fs$", "filters": ["Slice=semantics"] },
+    { "pattern": "^tests/Buk\\.Tests/BinderNodeTests\\.fs$", "filters": ["Category=BinderNodes"] },
     { "pattern": "^tests/Buk\\.Tests/PatternCoverageTests\\.fs$", "filters": ["Category=PatternCoverage"] },
     { "pattern": "^tests/Buk\\.Tests/(ArgumentAuthority|BorrowDiagnostic|BorrowRelation|BorrowRelationNative|PrimitiveMemory|SemanticExplanation|SharedDowngrade|SummaryProduction)Tests\\.fs$", "filters": ["Slice=borrow"] },
     { "pattern": "^tests/Buk\\.Tests/(CapsuleDispatch|CheckedArithmeticNative|GenericCopyBound|FiniteScalarNative|Iterator|NativeCallable|NativeCollection|NativeExecution|NativeGeneric|NativeIo[A-Za-z]*|NativePublishedReader|NativeResidualPayload|NativeStartup|NativeWriteFailure|PublishedExitNative|ImportedCleanupNative|ScratchStorage)Tests\\.fs$", "filters": ["Slice=native"] },

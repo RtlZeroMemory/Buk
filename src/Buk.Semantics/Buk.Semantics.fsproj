@@ -10,11 +10,13 @@
     <Compile Include="Query.fs" />
     <Compile Include="Builtins.fs" />
     <Compile Include="SemanticContext.fs" />
+    <Compile Include="Types/LayerTable.fs" />
     <Compile Include="Effects.fs" />
     <Compile Include="Ffi.fs" />
     <Compile Include="Execution.fs" />
     <Compile Include="AtomicSemantics.fs" />
     <Compile Include="SemanticModel.fs" />
+    <Compile Include="BoundRewrite.fs" />
     <Compile Include="StableIdentity.fs" />
     <Compile Include="SemanticIdentity.fs" />
     <Compile Include="PatternCoverage.fs" />
@@ -70,6 +72,7 @@
     <Compile Include="Binding/FunctionSummaries.fs" />
     <Compile Include="Binding/ExecutionBinding.fs" />
     <Compile Include="Binding/EntryFailureBinding.fs" />
+    <Compile Include="Binding/BinderNodes.fs" />
     <Compile Include="Binding/Binding.fs" />
     <Compile Include="FunctionKeys.fs" />
     <Compile Include="EntryPoint.fs" />

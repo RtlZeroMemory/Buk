@@ -1,0 +1,23 @@
+// corpus: check
+// deps: Std.Kernel, Std.Runtime
+// PERF-IDENTITY-001 T4.7 fact script (execution), before: the private callee does not
+// suspend, so its caller needs no await. The pair fail/binder-facts/execution-callee-gains-await
+// edits only the callee's body; the caller then gets SEM230.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+func Later[C](runtime: Runtime[C], n: i32): i32
+{
+    return n;
+}
+
+func Serve[C](runtime: Runtime[C]): i32
+{
+    return Later(runtime, 42);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, };
+    return RuntimeHost.Run(config, |runtime| Serve(runtime), in: storage) catch { _ => 0, };
+}

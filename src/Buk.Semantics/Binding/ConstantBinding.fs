@@ -20,23 +20,23 @@ module internal ConstantBinding =
 
     type State =
         private
-            { Values: Dictionary<ConstantOwner * string, SemanticConstant>
+            { Values: LayerMap<ConstantOwner * string, SemanticConstant>
               Depths: Dictionary<ConstantOwner * string, int>
-              Failed: Dictionary<ConstantOwner * string, Diagnostic>
+              Failed: LayerMap<ConstantOwner * string, Diagnostic>
               Active: HashSet<ConstantOwner * string>
               Frames: Dictionary<ConstantOwner * string, int>
               Stack: ResizeArray<ConstantOwner * string>
-              Prepared: Dictionary<ConstantOwner * string, FunctionHeader>
+              Prepared: LayerMap<ConstantOwner * string, FunctionHeader>
               ConformanceValues:
-                  Dictionary<
+                  LayerMap<
                       ConformanceId,
                       Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>
                    >
               Budget: ConstantEvaluationBudget
               AssociatedActive: HashSet<ConformanceId * TypeId * string>
-              AssociatedResults: Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>> }
+              AssociatedResults: LayerMap<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>> }
 
-    let create tree (imports: ImportedConstant list) =
+    let create scope tree (imports: ImportedConstant list) =
         let values = Dictionary<ConstantOwner * string, SemanticConstant>()
         let depths = Dictionary<ConstantOwner * string, int>()
         let failed = Dictionary<ConstantOwner * string, Diagnostic>()
@@ -56,18 +56,25 @@ module internal ConstantBinding =
             else
                 depths[key] <- 1
 
-        { Values = values
+        { Values = LayerMap(scope, values)
           Depths = depths
-          Failed = failed
+          Failed = LayerMap(scope, failed)
           Active = active
           Frames = frames
           Stack = stack
-          Prepared = prepared
+          Prepared = LayerMap(scope, prepared)
           ConformanceValues =
-            Dictionary<ConformanceId, Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>>()
+            LayerMap(
+                scope,
+                Dictionary<
+                    ConformanceId,
+                    Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>
+                 >()
+            )
           Budget = budget
           AssociatedActive = HashSet<ConformanceId * TypeId * string>()
-          AssociatedResults = Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>>() },
+          AssociatedResults =
+            LayerMap(scope, Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>>()) },
         problems |> Seq.toList
 
     // None requests source lookup. The driver must perform that indexed lookup

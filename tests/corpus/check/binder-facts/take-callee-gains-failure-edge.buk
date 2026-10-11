@@ -1,0 +1,23 @@
+// corpus: check
+// deps: Std.Kernel
+// PERF-IDENTITY-001 T4.7 fact script (Take dispositions), before: the private bare `fails`
+// callee infers no failure, so the generic caller's Take owner has no failure edge. The pair
+// edits only the callee's body; it gains a failure.
+module Main;
+
+union Bad { Value }
+
+func Check(ok: bool): i32 fails
+{
+    return 0;
+}
+
+func Keep[T](take x: T, ok: bool): T fails
+{
+    let z = try Check(ok);
+    return x;
+}
+
+func Run(): i32 fails { return try Keep(42, true); }
+
+export func Main(): i32 { return 42; }

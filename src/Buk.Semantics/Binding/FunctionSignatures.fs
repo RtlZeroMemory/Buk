@@ -24,20 +24,20 @@ module internal FunctionSignatures =
 
     type State =
         private
-            { Results: Dictionary<FunctionId, Result<FunctionHeader, Diagnostic list>>
+            { Results: LayerMap<FunctionId, Result<FunctionHeader, Diagnostic list>>
               Active: HashSet<FunctionId> }
 
     type ExternState =
         private
-            { Results: Dictionary<FunctionId, Result<ImportedFunction, Diagnostic list>>
+            { Results: LayerMap<FunctionId, Result<ImportedFunction, Diagnostic list>>
               Active: HashSet<FunctionId> }
 
-    let create () : State =
-        { Results = Dictionary<FunctionId, Result<FunctionHeader, Diagnostic list>>()
+    let create scope : State =
+        { Results = LayerMap(scope, Dictionary<FunctionId, Result<FunctionHeader, Diagnostic list>>())
           Active = HashSet<FunctionId>() }
 
-    let createExtern () : ExternState =
-        { Results = Dictionary<FunctionId, Result<ImportedFunction, Diagnostic list>>()
+    let createExtern scope : ExternState =
+        { Results = LayerMap(scope, Dictionary<FunctionId, Result<ImportedFunction, Diagnostic list>>())
           Active = HashSet<FunctionId>() }
 
     let sourceGenericParameters (header: FunctionHeader) =

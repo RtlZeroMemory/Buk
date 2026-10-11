@@ -146,3 +146,57 @@ type/discharge plan, Send/Share/Sync/ThreadLocal/NoSuspend, Lock and
 abstract partition, Guard, pending synchronization, channel transfer, Permit,
 AtomicPlan/order, happens-before edge, and LockOrderSummary. None is a string or
 backend attribute.
+
+## Binder nodes, layers and body frames (PERF-IDENTITY-001 T4.7 phase 1)
+
+`Binding.bindModuleCore` demands the binder's cross-body steps as nodes
+(`Binding/BinderNodes.fs`), in canonical order:
+- the `Headers` and `DeclarationConformances` prefix (one package node, R46);
+- `HeaderBodyScc`: today's global bare-`fails` round loop (R44); each inference bind runs
+  in a speculative `LayerScope` frame that is discarded, so it leaves no orphan state (R45, R63);
+- `DeclarationLayer`: the frontier freezes after `HeaderBodyScc`;
+- `Body(declaration key)` for every ordinary body in header order, each committed in that order;
+- `DefaultWitnesses`, `Conformances`, `ApplicationClosure` (canonical request order, R34),
+  `RecursiveStorage` and the function-fact nodes (`Exits`, `Effects`, `Take`, `Execution`),
+  each with its own diagnostic slice;
+- the `Publish` suffix.
+
+`Types/LayerTable.fs` owns the frames over every shared binder store:
+- `LayerMap`, `LayerSet` and `LayerList` journal their writes only while a speculative frame
+  is open. A discarded frame undoes them in reverse order. For a frame that only adds, this
+  keeps every store's enumeration order (removals refill the freed slots in insertion order);
+  undoing a `Remove` restores the entry but may move it to a new slot, so a store with removals
+  keeps its contents, not necessarily its enumeration order. The cursor is never rewound, so
+  no identity is reused. The binder's module-state lists (synthetic type templates, pattern
+  call checks, fixes, inference and authority facts, unsafe operations, suspension holds,
+  cancellation edges) are `LayerList`s of the same scope: one rollback mechanism (R83).
+- A body frame (`BeginBody`/`EndBody`) journals nothing. It records the body's **touch
+  sequence**: in order, every keyed overlay entry the body creates and every one it reads that
+  an earlier body created (R67 i). An entry (`OverlayEntry`) lists the identities it claims
+  and the entries its creation created or read, so a hit re-emits the whole entry.
+- Keys (`OverlayKey`): a structural shape is keyed by its content (`stableTypeKey`); a
+  derived entry by its role and subjects (a function or interface application by template
+  and arguments, a materialization or representation by its application, a collection
+  cleanup by its owner, a default-noop conformance by interface and payload, an erased
+  boundary by interface and arguments); an owned entry (closure or thunk function, closure
+  environment, generative domain, constant initializer, opaque boundary) by its role and
+  ordinal within the body. Locals and cleanups are body ordinals.
+- At `EndBody` every identity the frame allocated, locals and cleanups excepted, must be
+  claimed by an entry the frame created; otherwise the bind fails closed (`BND002`).
+- Every read API of the shared stores records its hit at the read site: the catalog's
+  `try*` lookups (by identity and by shape), the materialized field and case lookups of
+  `TypeDefinitions` (the application's shape, then its `materialization` entry), and the
+  representation read. After `EndBody`, `BinderNodes.body` enumerates the product's function
+  and thunks through `BoundRewrite` and fails closed (`BND003`) on any overlay identity that
+  the touch closure (every claim of every entry touched, transitively) does not claim, its
+  own locals and cleanups excepted (R83).
+
+Dense identities are assigned in canonical commit order (R67): bodies commit in header order
+and each contributes its touch sequence, skipping entries already assigned. A fresh bind
+allocates serially from the frontier, which equals that merge, so outputs are unchanged.
+`BinderNodes.replayCommit` is the commit itself: it maps a product's identities into a target
+snapshot, reusing the identities of entries the target already holds (by spelled key,
+`spellEntries`) and allocating the rest in the product's order. `BoundRewrite` is the one total
+identity rewriter over bound functions; the commit translates a product through it. Sprint 5
+binds bodies isolated against the frozen layer with provisional identities and merges them
+through the same commit (R67 iv).

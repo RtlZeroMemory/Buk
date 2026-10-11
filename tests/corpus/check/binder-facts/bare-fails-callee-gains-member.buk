@@ -1,0 +1,34 @@
+// corpus: check
+// deps: Std.Kernel
+// PERF-IDENTITY-001 T4.7 fact script (bare-fails inference), before: the private bare
+// `fails` callee infers ReadError, which its caller's catch handles. The pair edits only
+// the callee's body; its inferred set gains ParseError.
+module Main;
+
+enum ReadError { Missing }
+enum ParseError { Bad }
+
+func ReadA(code: i32): i32 fails ReadError
+{
+    if code < 0 { fail ReadError.Missing; }
+    return code;
+}
+
+func ParseB(code: i32): i32 fails ParseError
+{
+    if code > 100 { fail ParseError.Bad; }
+    return code;
+}
+
+func Both(code: i32): i32 fails
+{
+    return try ReadA(code);
+}
+
+export func Main(): i32
+{
+    return Both(42) catch
+    {
+        error: ReadError => 0,
+    };
+}
