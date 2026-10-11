@@ -343,3 +343,61 @@ Bisected on the member heads (a detached `perf-s4-int-exp` worktree, removed aft
 - `Category=IncrementalParityScale|WireClosureParity`: 34 run, 7 passed, 27 failed (TRX
   `.buk/test-results/cdfa2e27ffcd4c53bd5b9c4acd643482`): the 27 are SYNTAX's decided
   WireClosure rows; Scale passes.
+
+## 9. FRONT
+
+- Merge `714ff0b1` = `26e33c80` + `dc90a858`. Conflicts and resolutions:
+  - R81 (one rollback mechanism): SYNTAX's ID1 origin stores (`GeneratedFunctions`,
+    `GeneratedEnvironments`, `GenerativeSites`) become `LayerList`s in the binding's
+    `LayerScope`; SYNTAX's `inferFailureMembers` truncation is deleted (FRONT's speculative
+    frame discards every layered store).
+  - FRONT's `GenerativeDomainOrigins` map is dropped: it fed the base's `GenerativeDomains`
+    module table, which SYNTAX replaced by `GenerativeSites`; FRONT's owned `domain` claim stays.
+  - `DeclarationCompletion`: FRONT's `Layers.Close()` before SYNTAX's environment-origin triple.
+  - R48: PATH's per-interface rule buckets are a `LayerMap` of `LayerList`s in the rules' scope
+    (`TypeNormalization.RulesByInterface`, `RuleScope`), so a discarded frame leaves no bucket
+    entry and buckets keep registration order.
+  - `status/compiler-architecture.json`: `BinderNodes.fs`, `Binding.fs`, `FunctionKeys.fs`.
+- Seams (`bdd64802`):
+  - R86: a generated function or closure environment without its own origin is a binder result
+    of category `Invariant` (`BND004`, `BindingModel.invariantDiagnostic`); the one driver route
+    (session and source-free, after DRIVER) classifies a failed binding holding one as
+    `CompilerInvariantFailure` (`DriverBindFailure.classify`); SEM420 is removed (code,
+    `compiler/projection-interface.md`, `HirModel` comment); test "a closure without a generated
+    origin is a compiler invariant failure" forces the missing-origin path.
+  - R84: `SemanticContext.reserveLocalsThrough` deleted; `QueryTests` advances the frontier
+    through `SemanticContext.addLocal`.
+  - R83: DIAG's R34 pin ("instantiation growth is reported at one site whatever body enters
+    the cycle") has no bare-`fails` requester, so it encodes no rounds-first order: unchanged.
+  - Three `BinderNodeTests` environment counts filtered by the former `Closure` name prefix;
+    with ID1 names (`closure_<n>_environment`) they select environments by origin
+    (`Modules.ClosureEnvironments`).
+  - `members/front.md`: F-i1 cell count, F-p1 repeated clause.
+  - R47 (R89): satisfied by construction, no change: FRONT spells generated functions,
+    environments and domains as body-local owned entries (`owned/<role>/<ordinal>`,
+    `BinderNodes.spellEntries`) that never cross a product boundary; the cross-product identity
+    is ID1's `FunctionKeys` key.
+  - R49/DRIVER C4 (R89): `CompilationDriver.ImportLayer()` feeding the `LayerTable` bottom layer
+    is carried to FRONT2.
+- Build passed; `grants` passed.
+- `Category=Corpus|Category=BorrowMatrixSample|Category=Native`: 5,964 run, 5,888 passed,
+  76 failed (TRX `.buk/test-results/5b2175911b5d4017917d33c6656a83c5`): exactly the 76 of the
+  SYMBOLS run (72 SYNTAX ID1 + 4 NativeOutputParity T4.5 x CS-NATIVE2 rows).
+- Focused (`Category=BinderNodes|Slice=semantics|Category=Projection|Slice=projection|CompileHostTests|Slice=architecture|Category=PerfParity|Category=IncrementalParity|Category=IncrementalParityScale|PathologyAnalysisTests|QueryTests|NativeSymbolTests|DiagnosticSelectionTests|MirVerifierTests|MirLocalNumbering|WireClosureParity|FactProducerGate|FunctionKeyParity`):
+  2,867 run, 2,394 passed, 473 failed (TRX `.buk/test-results/982a66206b8e41f5b46e34526c8911eb`);
+  every failing name is in SYMBOLS' FP1 set, SYNTAX's ID1 set or the classified rows of §7a/§8.
+  BinderNodes (incl. the corpus-wide re-commit oracle), semantics, projection, CompileHost,
+  `PathologyAnalysisTests` (R42 memo rerun), IncrementalParity and Scale pass.
+- `numeric-policy -Strict`: 0 violations, mirWork 5,344,379 (unchanged since SCC);
+  `harness-test` passed.
+
+## Phase-1 failure ledger (all awaiting the single FP1 re-capture, R8)
+
+| Set | Rows | Tests |
+| --- | --- | --- |
+| SYNTAX ID1/ID1b/C5 | 266 | DeferPlan, ReclaimPlan, SpecializationResidual, Primitive, ImportFacts T2.1, WireClosure T3.13, NativeOutput T1.11, SealedShape, InterfaceRequest T1.7 |
+| SYMBOLS CS-NATIVE2 + stable keys (MIR fingerprints) | 392 (overlapping SYNTAX's) | DeferPlan, ReclaimPlan, SpecializationResidual, Primitive, Materialization, SealedShape |
+| T4.5 x CS-NATIVE2 overlay overlap | 4 | NativeOutput T1.11 corpus rows (§8) |
+| ID1 display names (SCC) | 1 | ContractScheduleParity t4-11a (§5) |
+| DS1 | 2 | DenseParity t3-7 (7 cases), PathologyParity t4-11d (3 cases) (§6, §7a) |
+| ID1 + DS1 in rank forms | 1 | MirRenumberingParity t4-5 (193 ID1 + 7 DS1 rows, §7a) |
