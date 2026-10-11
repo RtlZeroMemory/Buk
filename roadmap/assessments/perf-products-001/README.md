@@ -32,10 +32,10 @@ machine.
 
 | # | Gate | Baseline (`8c1767cb`) | Sprint 1 (GT1) | Sprint 2 target | Sprint 2 result |
 | --- | --- | ---: | ---: | ---: | --- |
-| 1a | Host: bsum unchanged | — | — | ≤ 60 ms | not measured to protocol: `scale -ViaHost` cannot yet measure bsum (PERF-VERIFY-001 T3.16); indicative samples from the warm-up round and the first timed round, 94 and 82 ms (N = 2) |
-| 1b | Host: bsum private edit | — | — | ≤ 1.3 s | not measured to protocol (T3.16); indicative first-time edit in the warm-up round 1.02 s (N = 1) |
-| 1c | Host: 50k private edit | — | — | ≤ 45 s | not measured to protocol: the `-ViaHost` edit repeats one edit, which the host serves from memory after round 0 (0.60 s, invalid as an edit); indicative warm-up-round edit 32.3 s (N = 1, not a gate value); T3.16. CLI one-shot 50k edit is 36.35 s (row 2e) |
-| 1d | Host: Std.Kernel private edit → bsum | — | — | ≤ 3.0 s | not measured (T3.16); CLI one-shot already 3.39 s (row 2d) |
+| 1a | Host: bsum unchanged | — | — | ≤ 60 ms | **met**: 58.7 ms [57.0–75.7] (measured 11 October 2026 on `efbff990` (Sprint 2's compiler; docs-only diff from `f5ba5310`) with PERF-VERIFY-001 T3.16's landed `-ViaHost` route (ruling R2), N = 5) |
+| 1b | Host: bsum private edit | — | — | ≤ 1.3 s | **met**: 0.999 s [0.987–1.010] (R2 run, as 1a) |
+| 1c | Host: 50k private edit | — | — | ≤ 45 s | **met**: 33.27 s [32.81–33.63] (R2 run, as 1a; a new edit each round, compiled by the host); CLI one-shot 50k edit is 36.35 s (row 2e) |
+| 1d | Host: Std.Kernel private edit → bsum | — | — | ≤ 3.0 s | **met**: 1.541 s [1.504–1.640] (R2 run, as 1a); CLI one-shot 3.39 s (row 2d) |
 | 2a | CLI one-shot: bsum unchanged | 0.85 s | 0.702 s | ≤ 0.60 s | **missed**: 0.707 s [0.677–0.784] (client, `BUK_HOST=0`); direct `bukc-host` 0.645 s [0.627–0.666] |
 | 2b | CLI one-shot: bsum private edit | 3.78 s | 3.153 s | ≤ 2.9 s | **missed**: 3.140 s [3.040–3.175]; direct 3.055 s |
 | 2c | CLI one-shot: first build with prepared Std | — (cold, Std from source: 10.17 s) | — (cold: 8.11 s) | ≤ 2.9 s | **missed narrowly**: 2.962 s [2.959–3.371]; cold with Std from source 7.03 s |
@@ -112,7 +112,13 @@ Every test-spawned compiler now uses a private store (R36).
   serves from memory after the first round. The 50k `-ViaHost` rows (cold 0.61 s,
   edit 0.60 s) are memory hits, not edits; only the `warm` (unchanged) row (0.189 s
   [0.153–0.221]) is valid. Rows 1a–1d move to PERF-VERIFY-001 T3.16 (per-round
-  edits and host-aware oracles, then M3). The host stayed under its memory
+  edits and host-aware oracles, then M3). They were measured after Sprint 3 landed,
+  on this sprint's compiler with T3.16's route (ruling R2, 11 October 2026), and all
+  four are met (table above). The run used a detached worktree at `efbff990` with only
+  `tools/compile-scale.ps1` and `tools/generate-scale.ps1` from `2f25b663` overlaid,
+  uncommitted; T3.16 changed no compiler file the host uses. It ran one host, with 60
+  valid samples and 14 discarded warm-up samples; raw data is in the coordination
+  directory `perf-s3/gate-s3/r2/`. The host stayed under its memory
   ceiling on the 50k program (peak working set 2.43 GB against the 4 GB
   managed-heap ceiling), so R8's KILL does not apply.
 - **SGC1 re-check.** Direct `bukc-host` bsum rows under server GC against the

@@ -299,6 +299,12 @@ after T4.7 and T4.8, then do it or record it `measured-short`.
   contract SCC that records the facts each summary read, so an unchanged SCC is
   not re-inferred (the plan §4.2 MIR layer; T4.8's query family). mirWork must
   replay reused charges (plan §4.3).
+  **Acceptance (PERF-VERIFY-001 R75, decision GT3):** mirWork ≤ 5.5M (Production),
+  measured by `numeric-policy -Strict`. Sprint 3's gate row 3 missed it on the landed
+  tree `2f25b663`: 5,925,947 (−15.1% from Sprint 2's 6,983,797), carried here under plan
+  §5.9. Pricing: Kernel is 81.4% of the metric at 15 charges (own 321,676, replayed
+  4,503,464), so the missing 425,947 is, for example, 8.8% of Kernel's own work. No budget
+  is raised; a metric change stays a separate decision (MW1).
 - **(b) SemanticGeneric borrow certificates keyed by stable identities** (ruling
   R44). For packages that import Kernel/Std, the previous and current
   `BorrowEnvironment` differ only in dense `TypeId`s (applications, definitions,
@@ -338,8 +344,20 @@ after T4.7 and T4.8, then do it or record it `measured-short`.
   `%A` and reflective `sprintf`, reflective union `ToString()` and `GetType()`
   dispatch. At Sprint 3, 20 `%A` uses remain in `src`, none added by the sprint.
   Extend the gate with a shrink-only allowlist of the existing uses.
-- **DEPENDS / TIER / SURFACES.** (a), (e) T4.8; (b) T4.1; (c) T4.7; (d), (f) none /
-  C / MIR, HIR, harness.
+- **(g) Host child processes start without a console** (PERF-VERIFY-001 post-landing
+  gate, ruling R76). The client starts `bukc-host` with `DETACHED_PROCESS`
+  (`HostLaunch.fs`), and `ChildProcess.run` does not set `CreateNoWindow`, so every console
+  tool the host spawns (the linker) gets a new console allocated. Measured on `2f25b663`:
+  host `link-execute` about 335 ms against about 46 ms one-shot, in every host scenario
+  that links (also on Sprint 2's compiler). A throwaway probe (`lld-link --version`, ten
+  interleaved starts from a process without a console) took 305 ms with
+  `CreateNoWindow=false` and 26 ms with `true`. It is about 37% of the host bsum private
+  edit (0.789 s), so it serves gate 2's ≤ 0.5 s. Fix at the one spawn owner,
+  `ChildProcess.run`: `CreateNoWindow=true` for every redirected tool spawn. Acceptance:
+  host `link-execute` within the one-shot band, and a test that the spawn options set no
+  console. Sprint 4 picks it up because it serves that sprint's target.
+- **DEPENDS / TIER / SURFACES.** (a), (e) T4.8; (b) T4.1; (c) T4.7; (d), (f), (g) none /
+  C / MIR, HIR, harness, host.
 
 ## Acceptance (sprint gate)
 

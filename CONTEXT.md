@@ -26,10 +26,11 @@
 > measured under decision GT1). Sprint 2, PERF-PRODUCTS-001, landed
 > ([sprint record](roadmap/assessments/perf-products-001/README.md): early cutoff, prepared Std,
 > completed-link receipts, the compile host `bukc-host` and its client `bukc`; timing gates
-> measured after landing). Sprint 3, PERF-VERIFY-001, landed at *pending*
+> measured after landing). Sprint 3, PERF-VERIFY-001, landed at `2f25b663`
 > ([sprint record](roadmap/assessments/perf-verify-001/README.md): Production verifies MIR once at
 > SemanticGeneric with Paranoid and Shadow modes for tests and S3, defer, reclaim and await facts at
-> SemanticGeneric, dense analysis state, APPFACTS1 and CONFREF1; gate measured after landing);
+> SemanticGeneric, dense analysis state, APPFACTS1 and CONFREF1; gate measured after landing
+> under decision GT3, every row met except mirWork, carried to PERF-IDENTITY-001);
 > PERF-IDENTITY-001 is next. The [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the

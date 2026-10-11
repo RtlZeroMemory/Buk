@@ -10,7 +10,7 @@
 | Unblocks | PERF-IDENTITY-001 |
 | Decisions | VC1, VC1-R, CORPUS1, FP1 (decided; plan §7 and §10.4) |
 | Profile | stdlib-core |
-| Status | landed (Sprint 3 of the [compiler performance plan](../compiler-performance-plan.md); seven members plus APPFACTS and CONFREF (owner ruling of 11 October) integrated on one branch; landing commit *pending*, filled by the post-landing gate; [sprint record](../assessments/perf-verify-001/README.md)) |
+| Status | landed (Sprint 3 of the [compiler performance plan](../compiler-performance-plan.md); seven members plus APPFACTS and CONFREF (owner ruling of 11 October) integrated on one branch; landed at `2f25b663` (S3 receipt: 10,789 tests under Shadow-assert, 12.0 min; gate measured after landing, decision GT3: every row met except mirWork 5,925,947, carried to PERF-IDENTITY-001 T4.11(a)); [sprint record](../assessments/perf-verify-001/README.md)) |
 | Supersedes | [VERIFY-CONSOLIDATE-001](VERIFY-CONSOLIDATE-001.md) (all items); [COMPILE-SCALE-003](COMPILE-SCALE-003.md) item 3 |
 
 Line numbers are those of `8c1767cb`; re-anchor by function name.

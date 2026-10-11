@@ -10,8 +10,10 @@ PLANS, AWAIT, DENSE, HIR, REPEAT and MEAS, joined after the owner's ruling of
 `efbff990` (CONFREF from the integration branch), and all were merged `--no-ff` into
 `slice/perf-verify-001`.
 
-> Landing commit: *pending* (filled by the post-landing gate's docs slice, which also
-> measures the sprint gate below).
+> Landed at `2f25b663` on 11 October 2026 by `land -Rebase` (a fast-forward from `efbff990`, no
+> pull request), with the S3 receipt `stdlib-core/efbff990…-8cbca51f….json` (10,789 tests under
+> Shadow-assert, 12.0 min end to end). The sprint gate below was measured after landing (decision
+> GT3).
 
 - [Integration record](integration-record.md): every merge, conflict decision,
   interaction fix, post-merge selection and the once-only integration work.
@@ -26,20 +28,28 @@ PLANS, AWAIT, DENSE, HIR, REPEAT and MEAS, joined after the owner's ruling of
 
 ## Sprint gate (plan §6)
 
-Measured after landing on a quiet machine at the plan's N (≥ 5), as Sprints 1 and 2
-were (GT1, GT2); the host rows 1a–1d of Sprint 2 are measured first, on Sprint 2's
-compiler, with T3.16's route (ruling R2). Member and integration numbers are
-indicative (shared machine).
+Measured on the landed commit `2f25b663` on 11 October 2026 in a detached worktree, at N = 5
+(M1 N = 3), as Sprints 1 and 2 were (GT1, GT2; decision GT3). Nothing was tuned or re-run. Sprint 2's
+host rows 1a–1d were measured first, on Sprint 2's compiler with T3.16's route (ruling R2), and
+are recorded in the [Sprint 2 record](../perf-products-001/README.md#sprint-gate-plan-6) (all met).
+The machine was quiet: S3 slot free, CPU 0–5% before every step, no other compiler process, no
+`DOTNET_*`, `BUK_VERIFY` or `BUK_HOST` variable, Windows Defender not running (Bitdefender
+installed). Plan §6 asks for at least 16 GB of free commit. That was not met in 9 of 12
+snapshots, which read 15.6–15.8 GB, while free physical memory stayed above 23 GB. Raw data and
+the gate report are in the coordination directory `perf-s3/gate-s3/` (`gate.md`). Member and
+integration numbers are indicative (shared machine).
 
 | # | Gate | Baseline (`8c1767cb`) | Sprint 1 (GT1) | Sprint 2 (GT2) | Sprint 3 target | Sprint 3 result |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | 1 | Shadow list empty; mode parity zero differences | 21 later-phase-only programs | — | — | empty; zero | shadow list empty on the final tree (6,209 rows, R70); mode parity zero differences (COMPARE on `939ced87`); diagnostics on the code-final tree `77705cd5`: the same 58 listed changes against the base, none against `939ced87` (R71) |
-| 2a | Host: 50k private edit | — | — | not measured to protocol (T3.16) | ≤ 25 s | measured after landing |
-| 2b | Host: bsum private edit | — | — | not measured to protocol (T3.16) | ≤ 0.8 s | measured after landing |
-| 2c | Std.Kernel private edit → bsum (T3.14, R13) | 9.94 s (CLI) | 7.89 s (CLI) | 3.391 s (CLI) | CLI ≤ 4.0 s, host ≤ 3.0 s | measured after landing; attributed in the post-landing gate (R71) |
-| 3 | mirWork (Production) | 9,655,514 | 6,983,797 | 6,983,797 | ≤ 5.5M | measured after landing; candidate 5,925,947 (−15.1%; 7,165,127 after PLANS, before POLICY, R22) |
-| 4 | 50k allocation | — | — | 41.6 GB (one-shot) | ≤ 20 GB | measured after landing |
-| 5 | S3 end to end (tests step under Shadow-assert) | 31.5 min | — | 11.1 min | ≤ 19 min | measured after landing |
+| 2a | Host: 50k private edit | — | — | 33.27 s (R2, measured after Sprint 3) | ≤ 25 s | **met**: 18.97 s [18.95–19.34] (`-ViaHost`, M3) |
+| 2b | Host: bsum private edit | — | — | 0.999 s (R2, measured after Sprint 3) | ≤ 0.8 s | **met by 11 ms**: 0.789 s [0.775–0.797]. About 335 ms of it is the host's linker start, against 46 ms one-shot (T3.14 below; PERF-IDENTITY-001 T4.11(g)) |
+| 2c | Std.Kernel private edit → bsum (T3.14, R13) | 9.94 s (CLI) | 7.89 s (CLI) | 3.391 s (CLI); host 1.541 s (R2) | CLI ≤ 4.0 s, host ≤ 3.0 s | **met**: CLI 2.709 s [2.681–2.718], host 1.152 s [1.133–1.257]. The edit recipe changed in T3.16 (R24 Q2): a distinct Kernel body each round, same kind and size. Attribution in T3.14 below |
+| 3 | mirWork (Production) | 9,655,514 | 6,983,797 | 6,983,797 | ≤ 5.5M | **missed**: 5,925,947 in all three runs (−15.1%; +7.7% over the gate). Std.Kernel is 81.4% of the metric at 15 charges. Carried under plan §5.9 to PERF-IDENTITY-001 T4.11(a) (R75, GT3); no budget raised |
+| 4 | 50k allocation | — | — | 41.6 GB (one-shot) | ≤ 20 GB | **met**: 19.0 GB (one-shot `edit`, M2 `gcAllocatedBytes`); host 18.3 GB |
+| 5 | S3 end to end (tests step under Shadow-assert) | 31.5 min | — | 11.1 min | ≤ 19 min | **met**: 12.0 min (receipt `startedUtc` 08:36:27 → `completedUtc` 08:48:27 UTC); tests step 593 s wall, 6,763 test-seconds, 10,789 passed (M4) |
+| 6 | Pathology (M5, informative; no regression against GT2) | — | 0.96 / 3.59 / 44.57 s | 0.99 / 3.57 / 41.62 s | must not regress | met: `[42; 4096]` 0.90 s [0.89–0.92], independent 8,000 2.58 s, chained 8,000 6.66 s (all improved). The new chained-generic 8,000 fixture (T3.12) fails in all five runs with `BND001` reported as `CMP001` exit 2. That is the known [RELATION-BUDGET-CAPACITY-001](../../slices/RELATION-BUDGET-CAPACITY-001.md) class, not a regression: the fixture has no earlier baseline, and its remainder is PERF-IDENTITY-001 T4.11(d) |
+| 7 | CLI one-shot rows (M2, informative) | 0.85 / 3.78 / 67.4 s | 0.702 / 3.153 / 46.59 s | 0.707 / 3.140 / 36.35 s | — | bsum unchanged 0.599 s, bsum private edit 2.623 s, 50k private edit 26.22 s, 50k cold 29.36 s, bsum first build with prepared Std 2.614 s |
 
 ## Member results
 
@@ -58,7 +68,7 @@ indicative (shared machine).
 | T3.11 Shape pre-pass | POLICY | done | `MirValueVerification.verifyShapes` (MIR021) before every fact producer in every policy; precedence R56; no source program changes; P6 ordering carried to T4.11(e) |
 | T3.12 Borrow analyses on dense state, pathology | DENSE | `measured-short` | chained 8,000 12.4 s (target ≤ 3 s); chained-generic exponent 1.75; remainder T4.11(d) |
 | T3.13 Incremental wire closure | REPEAT | `measured-short` | closure time 268.9 → 106.6 test-s (−162; target −200); corpus test-s medians 2,658 → 2,427 |
-| T3.14 Kernel edit → bsum attribution | integration (R13) | attributed in the post-landing gate (R71) | a one-shot timing on the shared machine during the final round would mean nothing (R71) |
+| T3.14 Kernel edit → bsum attribution | post-landing gate (R13, R71) | done | host 1,152 ms against 1,541 ms for Sprint 2's compiler on the same route. Sprint 3 removed 389 ms of Kernel's later-phase verification (`leaf-mir-specialize` 108 → 0, `leaf-mir-primitive` 49 → 9, `leaf-mir-codegen-ready` 26 → 0) and part of instantiate (303 → 154). What remains: Kernel's own recompile, about 470 ms of front end, MIR and projection (PERF-IDENTITY-001 T4.10 body-level reuse over T4.7/T4.8), plus `llvm-emit` 240 ms (PERF-PARALLEL-001 T5.4/T5.5); `link-execute` 334 ms, mostly the host's linker console start (T4.11(g)) |
 | T3.15 Linux lane | MEAS | done (bounded, R48) | Linux store identity fixed at `CompilerBuildIdentity` |
 | T3.16 `scale -ViaHost` edits and oracles; SGC1 outcome | MEAS | done | SGC1 re-check: one-shot server GC reverted (R19) |
 | APPFACTS1 (R61, R62, R64) | APPFACTS | done | `MirApplicationLocals` keep each application's template source-local facts at every phase; `runtime-spawn-direct-change-parent-write` runs (exit 46) |
@@ -161,10 +171,14 @@ The [integration record](integration-record.md) logs every merge and the once-on
 ## Findings carried to later sprints
 
 - [PERF-IDENTITY-001](../../slices/PERF-IDENTITY-001.md) T4.11: (a) contract inference
-  by SCC with dependency recording (R34); (b) SemanticGeneric borrow certificates keyed
+  by SCC with dependency recording (R34), which now also carries gate row 3, mirWork ≤ 5.5M
+  (R75); (b) SemanticGeneric borrow certificates keyed
   by stable identities (R44); (c) the binder `TypeNormalization` remainder of HIR
   verification (R47); (d) the chained-statement pathology remainder (T3.12); (e) the
-  shape pre-pass ahead of P6 refinement (R56).
+  shape pre-pass ahead of P6 refinement (R56); (f) the NR1 architecture gate beyond the
+  reflection API (FINAL-POLICY F4); (g) host child processes start without a
+  console, found by the post-landing gate (R76): host `link-execute` about 335 ms against
+  46 ms one-shot (probe 305 → 26 ms with `CreateNoWindow`).
 - [PERF-PARALLEL-001](../../slices/PERF-PARALLEL-001.md) T5.2: `HirCallSummaryOracle` is
   request-scoped and single-threaded (HIR review r1 F4).
 - Bug stubs: [RELATION-BUDGET-CAPACITY-001](../../slices/RELATION-BUDGET-CAPACITY-001.md)
