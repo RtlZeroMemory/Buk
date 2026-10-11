@@ -466,3 +466,29 @@ type GeneratedNameTests() =
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
         | Error failure -> Assert.Contains("HIR083", sprintf "%A" failure)
         | Ok _ -> failwith "the raw-view site defect is fixed: make this a build-and-run case"
+
+    // R86: a closure the origin walk did not see (the missing-origin path) is a compiler
+    // invariant, never a user diagnostic: the binder reports it with category `Invariant`, and
+    // the driver classifies any failed binding holding one as `CompilerInvariantFailure`.
+    [<Fact>]
+    member _.``a closure without a generated origin is a compiler invariant failure``() =
+        let tree = Helpers.parse "module Main; export func Main(): i32 { return 42; }"
+        let range = TextRange.create 7 3
+
+        let problem =
+            match GeneratedNames.closure (GeneratedNames.ofBody tree.FileId []) range with
+            | Error problem -> problem
+            | Ok _ -> failwith "an empty body has no closure origin"
+
+        let invariant = BindingModel.invariantDiagnostic tree range problem
+        let user = BindingModel.diagnostic "SEM001" tree range "a user problem"
+
+        match DriverBindFailure.classify id [ user; invariant ] with
+        | CompilerInvariantFailure message ->
+            Assert.Contains("has no generated origin", message)
+            Assert.DoesNotContain("SEM", message)
+        | other -> failwith $"classified as {other}"
+
+        match DriverBindFailure.classify id [ user ] with
+        | UserDiagnostics [ only ] -> Assert.Equal("SEM001", only.Id)
+        | other -> failwith $"classified as {other}"

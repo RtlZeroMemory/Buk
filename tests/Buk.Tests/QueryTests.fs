@@ -285,9 +285,14 @@ type QueryTests() =
         Assert.Equal(Pipeline.verifiedFingerprint original, Pipeline.verifiedFingerprint repeated)
         Pipeline.tryAdmitCodegenReadyUnchecked id repeated |> Helpers.get
 
+        // The package-wide local frontier moved far ahead, as the binder moves it (R84).
         let moved =
             { Hir.value hir with
-                Context = SemanticContext.reserveLocalsThrough (LocalId.create 10000) (Hir.value hir).Context }
+                Context =
+                    Seq.fold
+                        (fun context _ -> SemanticContext.addLocal context |> snd)
+                        (Hir.value hir).Context
+                        (seq { 1..10000 }) }
             |> Hir.verify builtins
             |> Helpers.get
 

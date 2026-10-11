@@ -239,6 +239,16 @@ module internal DriverRoute =
           Spans = DriverSpans.leaf }
 
 [<RequireQualifiedAccess>]
+module internal DriverBindFailure =
+    /// The outcome of a failed binding on every route: a binder invariant (category `Invariant`,
+    /// PERF-IDENTITY-001 R86) is a compiler invariant failure whatever else was reported;
+    /// otherwise the user's diagnostics, presented.
+    let classify (present: Diagnostic list -> Diagnostic list) (diagnostics: Diagnostic list) =
+        match diagnostics |> List.tryFind (fun diagnostic -> diagnostic.Category = Invariant) with
+        | Some invariant -> CompilerInvariantFailure(Diagnostics.render invariant)
+        | None -> UserDiagnostics(present diagnostics)
+
+[<RequireQualifiedAccess>]
 module internal DriverWork =
     /// The work checks of a physical compile (R52's one construction site on this base).
     let ofCompilation (work: CompilationHost.CompilationWork) =
@@ -545,7 +555,7 @@ type internal CompilationDriver
                                 tree)
 
                 match bound, route.Treaties with
-                | Error diagnostics, _ -> Error(UserDiagnostics(product.PresentBind diagnostics))
+                | Error diagnostics, _ -> Error(DriverBindFailure.classify product.PresentBind diagnostics)
                 | Ok module', None -> Ok module'
                 | Ok module', Some snapshot ->
                     TreatyVerifier.authenticateModule snapshot module'

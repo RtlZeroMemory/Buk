@@ -206,7 +206,7 @@ type BinderNodeTests() =
 
         let environments =
             program.Module.Types
-            |> List.filter (fun definition -> definition.Name.StartsWith "Closure")
+            |> List.filter (fun definition -> program.Module.Modules.ClosureEnvironments.ContainsKey definition.TypeId)
 
         Assert.Single environments |> ignore
 
@@ -225,7 +225,7 @@ type BinderNodeTests() =
 
         let environments =
             program.Module.Types
-            |> List.filter (fun definition -> definition.Name.StartsWith "Closure")
+            |> List.filter (fun definition -> program.Module.Modules.ClosureEnvironments.ContainsKey definition.TypeId)
 
         Assert.Single environments |> ignore
 
@@ -289,7 +289,8 @@ type BinderNodeTests() =
 
         let environments =
             program.Module.TypeTemplates
-            |> List.filter (fun template -> template.Definition.Name.StartsWith "Closure")
+            |> List.filter (fun template ->
+                program.Module.Modules.ClosureEnvironments.ContainsKey template.Definition.TypeId)
 
         Assert.Single environments |> ignore
 

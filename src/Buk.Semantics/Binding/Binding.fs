@@ -1653,8 +1653,7 @@ module Binding =
                                 problem
                                 |> Option.iter (fun problem ->
                                     errors.Add(
-                                        diagnostic
-                                            "SEM420"
+                                        invariantDiagnostic
                                             tree
                                             definition.Origin
                                             $"compiler invariant: closure environment '{definition.Name}' {problem}"

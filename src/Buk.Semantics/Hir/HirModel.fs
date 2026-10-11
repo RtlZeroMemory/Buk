@@ -1255,7 +1255,7 @@ module internal HirTypeModules =
     // A closure environment is named within its closure (decision ID1: keyed
     // `<closure key>/environment`, displayed `closure_<n>_environment`), so its display name is not
     // unique in its module. Its uniqueness is its generated origin, one environment per closure
-    // origin, which binding asserts (SEM420). Its namespace marks it exempt from the per-module
+    // origin, which binding asserts (BND004, a compiler invariant). Its namespace marks it exempt from the per-module
     // name check and carries no semantic ID.
     let private closureEnvironment (bound: BoundModule) typeId =
         (Map.tryFind typeId bound.Modules.Types |> Option.defaultValue "")

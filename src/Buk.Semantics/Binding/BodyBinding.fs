@@ -210,13 +210,13 @@ module internal BodyBinding =
                 resolved
         | _ -> resolved
 
-    // A closure or defer the origin walk did not see is a compiler invariant failure. It is
-    // reported as a deterministic binding error (SEM420), never thrown.
+    // A closure or defer the origin walk did not see is a compiler invariant failure (R86):
+    // a deterministic invariant result of the binding, never thrown, never a user diagnostic.
     let private generatedSteps (bodyState: BodyBindingState) tree range fallback steps =
         match steps with
         | Ok steps -> steps
         | Error problem ->
-            bodyState.Errors.Add(diagnostic "SEM420" tree range problem)
+            bodyState.Errors.Add(invariantDiagnostic tree range problem)
             [ fallback ]
 
     let private prepareDefinition

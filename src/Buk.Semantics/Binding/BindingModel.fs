@@ -342,6 +342,19 @@ module internal BindingModel =
               Related = []
               Notes = [] }
 
+    /// A compiler invariant the binder detects (a generated function or environment without
+    /// its own origin, PERF-IDENTITY-001 R86): category `Invariant`, which the driver reports
+    /// as a compiler invariant failure, never as a user diagnostic.
+    let invariantDiagnostic (tree: SyntaxTree) range message =
+        { Id = "BND004"
+          Category = Invariant
+          Stage = "binding"
+          FileId = Some tree.FileId
+          Range = Some range
+          Message = message
+          Related = []
+          Notes = [] }
+
     /// A problem at `range` when the producer has one, otherwise package-level.
     let diagnosticAt id tree (range: TextRange option) message =
         match range with

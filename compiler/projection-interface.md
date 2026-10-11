@@ -163,7 +163,7 @@ key followed by the leaf `environment` (decision ID1); its display name is
 `closure_<n>`, `defer_<n>` or `closure_<n>_environment`, on the producer and on
 every consumer. An environment's name is unique within its closure, not its
 module: its uniqueness is its origin, one environment per closure origin, and
-every published environment has one (binding asserts both, SEM420), so HIR's
+every published environment has one (binding asserts both as a compiler invariant, BND004), so HIR's
 per-module type-name check (HIR011) exempts environments. A generative domain is
 keyed `<declaration key>/generative/<k>`, `k` its allocating call's source order
 among that declaration's domains. A declaration key holds at most 240 characters;

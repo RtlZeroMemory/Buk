@@ -323,10 +323,6 @@ module SemanticContext =
         { context with
             NextType = max context.NextType (TypeId.value typeId + 1) }
 
-    let reserveLocalsThrough localId context =
-        { context with
-            NextLocal = max context.NextLocal (LocalId.value localId + 1) }
-
     /// The next unused identity of one domain: a frame's frontier in that domain.
     let next domain context =
         match domain with
