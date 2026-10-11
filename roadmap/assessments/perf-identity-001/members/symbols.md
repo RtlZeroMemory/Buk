@@ -1,0 +1,210 @@
+# PERF-IDENTITY-001 member SYMBOLS: completion matrix
+
+Member SYMBOLS of the Sprint 4 integration wave of
+[PERF-IDENTITY-001](../../../slices/PERF-IDENTITY-001.md): T4.5 (the `MirFunction`
+stable key) and T4.6 (stable private symbols, decision CS-NATIVE2 symbol half), on
+branch `slice/perf-identity-001-symbols`, base `68061041`. Rulings: plan §10.1 and
+§10.5, journal R5, R6, R7, R8, R11. Tier C; review surface: LLVM symbols, function
+keys and object determinism (M2 pre-review, R4). Numbers are member evidence on a
+shared machine; sprint gates are measured by the coordinator.
+
+Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `killed`,
+`skipped-ruling`, `dependency(<member>)`, `integration-only(<what>)`,
+`out-of-scope(<reason>, <spec>)`.
+
+## Design note (Phase A, at `68061041`)
+
+### Facts that decide the design
+
+1. **Where `MirFunction`s are born.** Three constructions and one re-identifying copy:
+   `MirLowering.lowerFunction` (~5132, from a `HirBody`: ordinary functions, methods,
+   conformance members, interface defaults, closures, defers, default-noop witnesses,
+   entry reporters, templates), `MirMaterialization` (~3578, every instance, both the
+   HIR-requested applications and the ones MIR interns itself in
+   `internConcreteApplication` ~2318 and `internConcreteConformanceMethods` ~1799),
+   and `MirSummaryScheduler.applicationMember` (~673, `{ template with FunctionId =
+   application.FunctionId }`, a view used by P3b, the verifier and P6). No MIR-level
+   synthetic function exists; thunks, adapters, cleanup routines, runtime programs and
+   startup code are LLVM-only helpers.
+2. **The declaration key already exists, in projection only.**
+   `ProjectionSourceIndex.prepare` computes `FunctionKeys` (`functionPath` ~785,
+   `functionOwnerPath` ~971: conformance member `{conformance}/member/{name}`, interface
+   default `{interface}/default/{name}`, owner type `{type}/member/{name}`, otherwise
+   `{package}/{module}/function/{name}`; local extern `{prefix}/ffi/{name}`; interface
+   slot `{interface}/member/{name}`; application `genericFunctionApplicationKey`
+   (`ProjectionIdentity` ~341) `{template}/application/{hash(args)}`). It runs only for
+   libraries; executables never compute function keys. The binder computes a different
+   function key (`Binding.fs` ~409-433, owner type for conformance members) only to key
+   generic parameters, and does not store it.
+3. **Type keys exist without projection.** The binder registers declared, imported,
+   builtin and parameter type keys (`Binding.fs` ~245-300) and snapshots them into
+   `HirProgram.StableTypeKeys` → `MirProgram.StableTypeKeys`; `SemanticTypeCatalog.
+   stableTypeKey` derives structural keys from them (MIR already rebuilds such a catalog
+   in `MirMaterialization` ~128 and `MirLowering` ~5797).
+4. **Today's private names.** `buk_fn_{FunctionId}` (`LlvmDeclarations` ~277, ~425) for
+   every function without a projection-owned symbol: every function of an executable,
+   instances in a library. Library functions keep `buk_<32 hex>` from
+   `ProjectionIdentity.codeSymbol` (public, `.bki`-visible: unchanged, KILL). Async
+   companions are `__buk_async_init_<sha256(symbol)>_<digest>`: they follow the symbol.
+   LLVM silently renames a duplicate `AddFunction` name (`.1`), so a duplicate is not even
+   detected today.
+
+### Contract C1 (proposed): one function key
+
+- **Type** `FunctionKey = { Declaration: StableKey; Arguments: StableKey list }`
+  (`Arguments` empty for a declared function; the instance's argument type keys in
+  order). `FunctionKey.text` is the canonical spelling (ordinal comparison; DIAG's DS1
+  tiebreak and MIRQ's family keys read it); `FunctionKey.digest` is the full SHA-256
+  (64 hex) of a length-prefixed UTF-8 encoding of declaration and arguments (R5 `fn64`).
+- **Owner** `src/Buk.Semantics/FunctionKeys.fs` (compile order after `Binding/Binding.fs`,
+  before `Hir/HirModel.fs`; `status/compiler-architecture.json` row): `declaration`
+  (projection's rule above, moved verbatim, over resolvers for module prefix, type,
+  conformance and interface keys), `instance template arguments`, `digest`, `text`.
+  `genericFunctionApplicationKey` moves here (projection calls it). Projection's
+  `functionPath`/`functionOwnerPath`/extern/slot code is replaced by calls (QUESTION Q1);
+  unchanged `.bki` payload goldens prove the move exact.
+- **Recording.** `HirLowering.lowerBody` sets a new `HirBody.StableKey` from
+  `FunctionKeys.declaration` with resolvers over the HIR catalog (binder type keys,
+  conformance keys by `SemanticTypeCatalog.conformanceKey`, interface keys); imported
+  template bodies take their `DeclarationKey`. `MirLowering` copies it into
+  `MirFunction.StableKey`. `MirFunctionApplication.StableKey` is set where applications
+  are created (`MirLowering` ~6221 from HIR applications; `MirMaterialization.
+  concreteFunctionApplication` ~1680) by `FunctionKeys.instance (template key)
+  (argument keys)`; materialization (~3578) and `applicationMember` read it. Argument
+  keys come from one MIR type-key resolver (`MirTypeKeys`, new small module in
+  `Buk.Mir`, over `MirProgram.StableTypeKeys` plus the program's structural types),
+  which the backend also uses for helper names. A body without a derivable key is an
+  invariant failure, never a fallback.
+- **Closures and defers** get whatever name the binder records (`closure_at_<offset>` at
+  base); SYNTAX's ID1 spelling (R7) arrives through the same `declaration` function with
+  no change on my side (Q2).
+
+### Symbols (T4.6, R5, R6)
+
+- **Private functions** `__buk_<pkg8>_<fn64>`: `pkg8` = first 8 hex of
+  SHA-256(`CodegenUnit.ModuleName`, the package stable key; verify equality with the
+  projection package key), `fn64` = `FunctionKey.digest`. One owner
+  `src/Buk.Codegen/NativeSymbols.fs` (`privateFunction`, `literal`, `helper`,
+  `comdatSelection`). The symbol table (exported/C names first, private names for the
+  rest) is built once before declaration by `NativeSymbols.functionTable`, which rejects
+  two distinct functions with one symbol deterministically (sorted by key text; message
+  names both keys) as an invariant failure, never a link error. Every module symbol
+  creation goes through one `addUnique` that refuses LLVM's silent renaming.
+- **Literals** (`buk_text_{count}`, `LlvmValues` ~47): `__buk_lit_<64 hex>` over (kind,
+  LLVM type `[N x i8]`, alignment, bytes, `CodegenPolicy.identity`), `linkonce_odr`,
+  constant, explicit alignment, in a COMDAT of the same name; selection from
+  `Target.classifyCodegen` (the one target owner): `WindowsX64` → `exactmatch`,
+  `LinuxX64Llvm` → `any` (R6).
+- **Helpers** (38 `"buk_` sites at base; row S.4 lists each): counter- or dense-ID-named
+  helpers become `__buk_helper_<64 hex>` over (package, owner, role, discriminator):
+  per-site thunks (`buk_callable_N`, `buk_async_callable_N`, `buk_callable_cleanup_N`,
+  `buk_thread_N`, `buk_structured_child_N`) by owner symbol (a new `FunctionState.Owner`,
+  the symbol of the function or helper being emitted) plus a per-owner ordinal in
+  emission order; module-cached helpers by their cache identity in stable keys: callable
+  adapters (target `FunctionKey`, callable type key), structured event discharge (event
+  type key), erased thunks (target member `FunctionKey`, slot), recursive reclaim routines
+  (sorted member type keys), runtime host programs (host `FunctionKey`). `buk_repeat`
+  constants (RA1) are owner-named (Q5). Fixed one-per-module names (allocator providers
+  and routines, `buk_runtime_program_enqueue`/`allocate_frame`/`release_frame`,
+  `buk_async_request_cancel`, `buk.trap`) are already stable: unchanged. LLVM named
+  struct types (`buk_type_N`, `buk_exit_N`, `buk_async_frame_N`,
+  `buk_callable_exit_N`, `buk_shared_control_N`) are not symbols and never reach an
+  object (debug info `none`): unchanged (Q4).
+
+### Deleted code
+
+The `buk_fn_{FunctionId}` fallback (both sites), `HelperCaches.NativeThreadThunkIndex`,
+the `stringLiterals.Count` naming, projection's private copy of the function-key rule
+and `ProjectionIdentity.genericFunctionApplicationKey` (moved), the tests' `buk_fn_\d+`,
+`buk_text_0` and `buk_reclaim_recursive_\d+` pins (migrated).
+
+### Contracts with other members
+
+- SYNTAX: closure/defer key spelling inside `FunctionKeys.declaration` (Q1, Q2);
+  projection edit is theirs unless ruled otherwise.
+- MIRID: one field `MirFunction.StableKey` (and `MirFunctionApplication.StableKey`) plus
+  the lines that set it in `MirLowering`/`MirMaterialization`; numbering untouched.
+- SCC: one line in `MirSummaryScheduler.applicationMember` (`StableKey =
+  application.StableKey`).
+- DIAG: reads `FunctionKey.text` for the DS1 tiebreak at integration.
+- FRONT: none (no `Binding/` edit); HIR model and lowering get one field and one line.
+- AUDIT: raw-ID test owners (`FiniteScalarNativeTests`, `NativeCollectionTests`
+  `buk_text_0`, `BackendTests` reclaim names) are mine for CS-NATIVE2.
+- INT: comparator over ID1 names and stable symbols together; parity golden composition.
+
+### Tests (new file `tests/Buk.Tests/NativeSymbolTests.fs`, Slice=backend)
+
+1. Module insertion: an executable of two modules; inserting a function at the top of one
+   module leaves every private symbol of the other (functions, instances, helpers,
+   literals) unchanged, compared on the LLVM module and on the COFF object symbol tables
+   (a small COFF reader in the test); fails at the parent (renumbered `buk_fn_N`).
+2. Duplicate symbol: `NativeSymbols.functionTable` with an injected duplicate key fails
+   with the deterministic invariant message (both orders give the same message).
+3. Literal dedupe: a library and an executable both using one text literal; both objects
+   define `__buk_lit_<h>` in an `exactmatch` COMDAT; link succeeds; the run returns the
+   expected code.
+4. ELF: IR for `x86_64-unknown-linux-gnu` carries `comdat any`; Windows `exactmatch`.
+5. Same-policy determinism: fresh build and rebuild give byte-identical objects and
+   executables (bsum and a corpus sample).
+6. Key parity: for every Std library, `MirFunction.StableKey.Declaration` of each local
+   declared function equals projection's `FunctionKeys` entry.
+7. Migrations listed above; `PerfParity` deltas (Q3).
+
+### Pricing and measurement plan
+
+- mirWork: `numeric-policy -Strict` at parent and head; expected exactly 5,925,947
+  (key computation charges no work).
+- Time (indicative, R13, `BUK_HOST=0`, A/B interleaved N ≥ 5): bsum and 50k private
+  edit, `llvm-emit` and `link-execute` columns (COMDAT literals add sections; hashing
+  adds string work).
+- Size: total bytes of Std objects and bsum executable, parent vs head; `scale`
+  allocation column.
+- Proof of the decided delta: parent-vs-head LLVM text of every parity case,
+  rename-normalized (names mapped by first occurrence; literal linkage/COMDAT lines
+  normalized) must be identical; counts by kind (functions, literals, helpers).
+
+### Risks
+
+1. HIR-side resolvers could give a key different from projection's for some function
+   (conformance key or structural owner type): test 6, and projection reading the same
+   owner, catch it.
+2. Two legitimate functions with one key would turn an accepted program into an
+   invariant failure: the whole corpus and Std run the check; a hit stops and is reported.
+3. `stableTypeKey` may lack an owner for some codegen type (BND001): corpus evidence;
+   no fallback.
+4. COMDAT literals raise object size and link time: measured, reported.
+5. Shared-file conflicts (projection, HIR, MIR model, scheduler): kept to the listed
+   lines.
+
+## Matrix
+
+| Row | Obligation | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| K.1 | `FunctionKeys` owner: declaration rule, instance, digest, text | open | | C1 |
+| K.2 | `HirBody.StableKey` for every local body; imported templates by `DeclarationKey` | open | | |
+| K.3 | `MirFunction.StableKey` at lowering; `MirFunctionApplication.StableKey` at both creation sites; materialization and `applicationMember` read it | open | | |
+| K.4 | `MirTypeKeys` resolver for instance arguments and helper names | open | | |
+| K.5 | Projection computes function keys through the owner (no second rule) | open | | Q1 |
+| K.6 | No key from a dense ID, counter or offset | dependency(SYNTAX) | | closures/defers via ID1 (R7) |
+| K.7 | A body without a key is an invariant failure | open | | |
+| S.1 | `__buk_<pkg8>_<fn64>` replaces `buk_fn_{FunctionId}` (`LlvmDeclarations` both sites) | open | | R5 |
+| S.2 | Duplicate symbol check before declaration; `addUnique` for every symbol | open | | R5 |
+| S.3 | Literals `__buk_lit_<64 hex>`, `linkonce_odr`, COMDAT, selection by target owner | open | | R6 |
+| S.4 | 38 `"buk_` sites: callable cleanup/adapter/async adapter/async callable/callable/erased (`LlvmCallables` 211, 376, 452, 575, 685, 994), reclaim routine (`LlvmCleanup` 483), discharge/thread/structured child (`LlvmConcurrency` 680, 899, 1292), private function (`LlvmDeclarations` 277, 425), runtime host (`LlvmRuntimePrograms` 608) → stable; text/repeat (`LlvmValues` 47, 801) → literal/owner; fixed names (`LlvmRuntimePrograms` 590, 595, 600, 621; `LlvmStorage` 616-665 ×8) → unchanged; struct type names (`LlvmAsyncTypes` 60, 63, 104; `LlvmTypes` 133-452 ×8) → unchanged | open | | Q4, Q5 |
+| S.5 | Async companions and cancel symbols follow the new symbol | open | | no code change expected |
+| INV.1 | Same-policy determinism: fresh = rebuild byte parity (objects, executables) | open | | test 5 |
+| INV.2 | Public ABI, projection-owned symbols, `.bki` symbol facts unchanged | open | | KILL if violated |
+| INV.3 | Runtime unchanged: native suites, corpus run cases | open | | |
+| INV.4 | Diagnostics unchanged | open | | full-diagnostics comparison vs parent |
+| INV.5 | Parity goldens: CS-NATIVE2 delta listed with rename-normalized proof | open | | Q3, R8 |
+| T.1 | Module-insertion symbol test (fails at parent) | open | | |
+| T.2 | Duplicate-symbol injection test | open | | |
+| T.3 | Cross-package literal dedupe, exactmatch, runtime evidence | open | | |
+| T.4 | ELF `comdat any` | open | | |
+| T.5 | Key parity with projection (Std) | open | | |
+| T.6 | Migrate `FiniteScalarNativeTests` ~333, `NativeCollectionTests` ~991, `BackendTests` ~1084/~1372, `InterfaceRequestTests` comment | open | | |
+| P.1 | mirWork unchanged (base 5,925,947) | open | | |
+| P.2 | Time indicative: bsum, 50k (`llvm-emit`, `link-execute`, total) | open | | |
+| P.3 | Object size and allocation | open | | |
+| D.1 | `compiler/llvm-backend.md` "Native symbol names"; architecture rows; test-affinity rule | open | | |
+| E.1 | READY evidence: corpus, native suites, link/`LinkReceiptTests`, `PerfParity`, `Slice=architecture`, primitive inventory, `check` | open | | |
