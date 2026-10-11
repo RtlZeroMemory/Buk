@@ -6,7 +6,7 @@
 | Minimum review tier | C |
 | Depends on | COMPILE-SCALE-002 (landed) |
 | Profile | stdlib-core |
-| Status | superseded by the [compiler performance plan](../compiler-performance-plan.md) (COMPILER-PERF-PLAN-001, proposed 9 October 2026): items 1 and 6a → PERF-REDUNDANT-001 and PERF-PRODUCTS-001; 3 → PERF-VERIFY-001; 4 and 7 → PERF-PRODUCTS-001; 5 → PERF-PARALLEL-001; 8 → PERF-IDENTITY-001. Item 2 (Linux ReadyToRun qualification) and item 6's publisher self-test stay queued in lane H |
+| Status | superseded by the [compiler performance plan](../compiler-performance-plan.md) (COMPILER-PERF-PLAN-001, proposed 9 October 2026): items 1 and 6a → PERF-REDUNDANT-001 and PERF-PRODUCTS-001; 3 → PERF-VERIFY-001 (closed by it, [sprint record](../assessments/perf-verify-001/README.md)); 4 and 7 → PERF-PRODUCTS-001; 5 → PERF-PARALLEL-001; 8 → PERF-IDENTITY-001. Item 2 (Linux ReadyToRun qualification) and item 6's publisher self-test stay queued in lane H |
 
 ## Goal
 
@@ -64,7 +64,7 @@ report if two approaches miss its gate.
    affect it, with counts, failures and elapsed time.
 2. **Linux ReadyToRun.** Qualify locked restore, R2R publication and execution
    on Linux ([R2R-BUILD-001](R2R-BUILD-001.md) landed for Windows only).
-3. **Verify once** ([VERIFY-CONSOLIDATE-001](VERIFY-CONSOLIDATE-001.md) item 3).
+3. **Verify once** ([VERIFY-CONSOLIDATE-001](VERIFY-CONSOLIDATE-001.md) item 3). *Closed by [PERF-VERIFY-001](PERF-VERIFY-001.md).*
    Price it with a local flag that skips the four post-transform verifications.
    Run the corpus and the borrow matrix with those verifiers in record-only mode:
    any rejection of a program SemanticGeneric accepted is a transform defect or a

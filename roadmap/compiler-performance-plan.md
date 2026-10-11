@@ -495,11 +495,35 @@ decision for the implementer; nothing here is left to guess.
   accesses. Insertion point: the exit-edge access events of `BorrowAccesses`.
   Shape: `MirDeferPlan = Map<(BlockId * successor), DeferExecution list>` with
   `DeferExecution = { Thunk; Captures; Order }`.
+  **Amended (PERF-VERIFY-001 rulings R29, R32, R39):** the principle stands
+  (Primitive's call form with the action's contract, never raw place accesses; one
+  producer, consumed by `expandDefers`), the representation changed: `MirDeferPlan`
+  plans every registered cleanup action (thunk, static, intrinsic, callable) at its
+  real SemanticGeneric sites (`RunAt idx` for `MirRunCleanups`, `Unwind` for
+  `MirFail`/`MirPanic` terminators), and the solve sees each planned execution, and
+  each planned reclaim (T3.3), at its own synthetic flow point
+  (`MirFacts.withPlannedPoints`: one point per planned instruction, in Primitive's
+  order before its site or on its edge, mapped to its site for diagnostics), added
+  once in `MirBorrow.deriveBoundaryLoans` and only for bodies before Primitive.
+  Appending the executions to the roots of the site's point (the first approach)
+  rejected accepted programs and was abandoned (R39).
 - **T3.3.** A planned reclaim is a kill/write access event of the reclaimed
   storage at its program point in `BorrowAccesses`; `MirReclaimPlan` is, per
   block, a list of (instruction index, local).
 - **T3.4.** New `MirFunction.AwaitPlan` set at lowering; `Frame.AwaitPoints` is
   deleted; `MirAwait` carries the awaited call's result relation.
+  **Amended (rulings R20, R28, R52, R53):** `MirAwait` stores no relation: the
+  SemanticGeneric solver analyses the await-stripped body (`MirAsync.awaitStripped`,
+  the one strip Primitive uses), so an await's loans are the awaited call's, read
+  from the callee contract by the one shared classification (R20, R28). Production
+  keeps the Instantiated verifier, narrowed to the functions whose instantiated form
+  or verification facts differ from their SemanticGeneric form (every materialized
+  application and every function the instantiation rewrote), a set instantiation
+  reports (R52, R53). The owner ratified APPFACTS1 and CONFREF1 (ruling R61) and both
+  join this sprint; after they merge, the integration shadow-runs an empty
+  Instantiated scope: if nothing differs, Production verifies once at SemanticGeneric
+  and the narrowed scope is deleted, otherwise it keeps exactly the remaining
+  rewrite classes, each named (outcome recorded in the sprint report).
 - **KILL for T3.2–T3.4.** A single-error fail-corpus case whose ID or position
   changes stops the task; multi-error first-error changes are allowed under VC1
   and listed in the report.
@@ -517,6 +541,11 @@ decision for the implementer; nothing here is left to guess.
   admitted transforms from a verified SemanticGeneric body".
 - **T3.8.** Memo keyed by (point, value, target, pass number), cleared at each pass
   start; a result is stored only if no read in its subtree hit the cycle guard.
+  **Amended (rulings R27 Q3, R34):** the key's pass number became a generation
+  counter bumped on every write to the inference fact tables plus a reader tag
+  (finer than per-pass clearing, so at least as exact). The memo was priced at
+  under 0.2% of wall and not committed (R34); the remaining charge volume is carried
+  to PERF-IDENTITY-001 T4.11(a).
 
 ### 10.5 Sprint 4 (PERF-IDENTITY-001)
 

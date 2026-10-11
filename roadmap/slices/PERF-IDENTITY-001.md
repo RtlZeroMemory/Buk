@@ -283,6 +283,58 @@ graph.
   with its measured share.
 - **DEPENDS / TIER / SURFACES.** T4.7, T4.8 / C / query families.
 
+### T4.11 Carried from PERF-VERIFY-001 (priced remainders)
+
+Each row was measured in Sprint 3 and left there by ruling; the numbers are the
+Sprint 3 members' (indicative where timed on the shared machine). Price each again
+after T4.7 and T4.8, then do it or record it `measured-short`.
+
+- **(a) Contract inference by SCC with dependency recording** (PERF-VERIFY-001
+  T3.8, ruling R34). T3.8's 12.3% is charge volume of the summary scheduler's
+  pass structure, not time: an exact point-read memo of relation inference was
+  priced at < 0.2% of wall (Std numeric policy: 1,361 inference runs in 858 ms of
+  31.5 s, point reads 51 ms, 264 memo hits; 50k: 408 runs in 298 ms of a 44 s MIR
+  column) and not committed (patch and pricing source kept in the Sprint 3
+  coordination directory, `perf-s3/t38/`). The remaining lever is inference per
+  contract SCC that records the facts each summary read, so an unchanged SCC is
+  not re-inferred (the plan §4.2 MIR layer; T4.8's query family). mirWork must
+  replay reused charges (plan §4.3).
+- **(b) SemanticGeneric borrow certificates keyed by stable identities** (ruling
+  R44). For packages that import Kernel/Std, the previous and current
+  `BorrowEnvironment` differ only in dense `TypeId`s (applications, definitions,
+  arrays, type parameters, `CopyBound`), so SemanticGeneric certificates never
+  hit; before Sprint 3 the later phases hit and hid it. A dense-ID leak across a
+  product boundary (plan §4.3, K6), in T4.1's audit scope: key certificates by
+  stable keys. Affects the host private-edit rows of Std programs such as bsum.
+- **(c) Binder `TypeNormalization` remainder of HIR verification** (ruling R47).
+  After T3.9/T3.10 the largest owner left in `sf-hir-verify` at 50k is
+  `TypeNormalization` prove/matchHead through `HirTypes.prerequisitesSatisfied`
+  (144 MiB sampled, about 150 MB): an O(rules²) same-interface scan in binder
+  normalization with budget and `MatchWork` charges (declaration layer, T4.7).
+  T3.10 measured `sf-hir-verify` 1,349 → 940 MB (−30.3%, short of −40%).
+- **(d) The chained-statement pathology remainder** (PERF-VERIFY-001 T3.12,
+  `measured-short`). One-shot, indicative: chained 8,000 statements 12.4 s
+  (target ≤ 3 s); chained-generic 1,000/2,000 6.1/20.5 s, wall exponent 1.75
+  (target ≤ 1.2), 4,000 and above refused by the BND001 relation budget. Trace of
+  chained-generic 2,400: `deriveBoundaryLoans` 55% inclusive, of which
+  `BorrowForwarding.rejectEscapingStores` → `survivesBoundary` 28% (for every
+  exit, `MirStoreRecovery.originReaches` walks the target's reaching stores back
+  from that exit: exits × body length) and `BorrowArguments.transientFacts` 22%
+  through `BorrowExports.checkCallBoundaries` (every cleanup call the exit paths
+  repeat re-walks its argument's temporary chain). Each needs an algorithmic
+  change: reaching stores shared across exits; a per-function memo of transient
+  facts that keeps `RecoveryProblem.set`'s last-writer effect for cyclic
+  temporaries.
+- **(e) `MirVerification`'s shape pre-pass ahead of P6 refinement** (ruling R56).
+  T3.11's shape pre-pass runs after the header checks, SemanticGeneric
+  materialization and the P6 refinement check and before every fact producer;
+  moving it ahead of refinement needs the restructuring of
+  `verifyUncheckedWithStructures` that T4.8's MIR query families bring (a
+  forged-input precedence difference only; refinement is a source error that
+  dominates verifier invariants by design).
+- **DEPENDS / TIER / SURFACES.** (a), (e) T4.8; (b) T4.1; (c) T4.7; (d) none /
+  C / MIR, HIR.
+
 ## Acceptance (sprint gate)
 
 1. Comparator passes on every pinned program and edit script.

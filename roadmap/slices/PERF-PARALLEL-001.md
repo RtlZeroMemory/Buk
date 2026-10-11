@@ -69,6 +69,11 @@ with a per-partition object cache, so an edit re-emits only its partitions.
   bodies).
 - **TESTS.** jobs = 1, 2, 8: identical results over bsum, the 50k program and the
   corpus; capacity test; a re-entrant demand test.
+- **CARRIED (PERF-VERIFY-001, HIR review r1 F4).** HIR call contracts are checked
+  through `HirCallSummaryOracle`, which is request-scoped and single-threaded
+  (unsynchronized memos): parallel HIR verification of bodies gives each worker
+  its own oracle or makes the memos safe, never shares one instance across
+  threads.
 - **ACCEPTANCE.** 50k cold front end (parse through HIR verify) ≤1.5 s on 8 cores.
 - **KILL.** Any job-count-dependent result.
 - **DEPENDS / TIER / SURFACES.** T5.1 / C / binder, query engine.

@@ -8,7 +8,7 @@
 | Unblocks | cheaper feature slices, faster compiles, HIR-COLLAPSE-001, QUERY-DRIVER-001 |
 | Decisions | P2 |
 | Profile | stdlib-core |
-| Status | superseded by [PERF-VERIFY-001](PERF-VERIFY-001.md) (compiler performance plan, proposed 9 October 2026): measured data showed item 3's verify-once unsound until the defer, reclaim and await facts move to SemanticGeneric |
+| Status | closed by [PERF-VERIFY-001](PERF-VERIFY-001.md) (superseded 9 October 2026 by the compiler performance plan, because measured data showed item 3's verify-once unsound until the defer, reclaim and await facts move to SemanticGeneric; PERF-VERIFY-001 moved them and delivers item 3; its [sprint record](../assessments/perf-verify-001/README.md) holds the outcome) |
 
 ## Goal
 
