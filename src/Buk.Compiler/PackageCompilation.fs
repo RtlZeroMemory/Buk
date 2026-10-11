@@ -872,7 +872,14 @@ module internal PackageCompilation =
             |> Result.bind (fun _ ->
                 work.Queries.Measure(
                     "source-free-compile",
-                    fun () -> driver.Emitted(LibraryShape, Some { Key = package; Native = None }, false)
+                    fun () ->
+                        driver.Emitted(
+                            LibraryShape,
+                            Some
+                                { Key = package
+                                  Native = ffiNativeCompanionWithContracts package },
+                            false
+                        )
                 )
                 |> Result.mapError (DriverFailure.consumer driver.Verification >> sourceFreeFailure))
             |> Result.bind (fun compilation ->
@@ -882,25 +889,11 @@ module internal PackageCompilation =
                         compilation.ProjectionBound
                         compilation.ProjectionDeclarations
 
-                work.Queries.Measure(
-                    "preliminary-projection",
-                    fun () ->
-                        Projection.projectModuleWithClosure
-                            compilation.ProjectionDeclarations
-                            compilation.ProjectionGenerics
-                            compilation.ProjectionRelations
-                            compilation.ProjectionTypeApplications
-                            package
-                            cohort
-                            (SemanticContext.builtins compilation.Bound.Context)
-                            compilation.ProjectionBound
-                            compilation.Hir
-                            compilation.Contracts
-                            []
-                            None
-                            native
-                        |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                )
+                // The emission's projection with symbols carries the native companion: it is the
+                // preliminary interface, as for a leaf library (ruling R24).
+                compilation.Projection
+                |> Option.map Ok
+                |> Option.defaultValue (Error(CompilerInvariantFailure "a library emission has no projection"))
                 |> Result.bind (fun preliminary ->
                     let unit = work.Queries.Measure("dependent-abi-plan", fun () -> compilation.Abi)
 

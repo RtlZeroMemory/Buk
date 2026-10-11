@@ -192,10 +192,12 @@ type internal DriverInputs =
         ToolchainIdentity: string
     }
 
-/// A library emission: the package key and the native companion its projection publishes.
+/// A library emission: the package key and the native companion its projection publishes, a
+/// function of the projection-bound module and the imports' declaration contracts (so it is covered
+/// by the Emit key).
 type internal DriverLibrary =
     { Key: StableKey
-      Native: NativeCompanion option }
+      Native: BoundModule -> DeclarationContract list -> NativeCompanion option }
 
 [<RequireQualifiedAccess>]
 module internal DriverKey =
@@ -709,11 +711,7 @@ type internal CompilationDriver
         let detail =
             [ shapeName shape
               string inspect
-              library |> Option.map (_.Key >> StableKey.value) |> Option.defaultValue ""
-              library
-              |> Option.bind _.Native
-              |> Option.map (StructuralFingerprint.ofValue >> ContentHash.value)
-              |> Option.defaultValue "" ]
+              library |> Option.map (_.Key >> StableKey.value) |> Option.defaultValue "" ]
 
         phase "Emit" detail (fun product ->
             match product.Imports with
@@ -784,7 +782,7 @@ type internal CompilationDriver
                                                 fun () -> emit targetOverlay.AsyncAbiAnchors verified
                                             )
                                             |> Result.mapError InfrastructureFailure
-                                            |> Result.map (fun artifact -> artifact, Map.empty)
+                                            |> Result.map (fun artifact -> artifact, Map.empty, None)
                                         | None, Some library ->
                                             let provided =
                                                 Projection.asyncAbiAnchor library.Key unit.Runtime.AsyncAbiDigest
@@ -805,10 +803,10 @@ type internal CompilationDriver
                                                         (Pipeline.contracts generic)
                                                         []
                                                         None
-                                                        library.Native
+                                                        (library.Native projectionBound compilation.Contracts)
                                             )
                                             |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                                            |> Result.bind (fun (_, symbols) ->
+                                            |> Result.bind (fun (projection, symbols) ->
                                                 let emit =
                                                     (if inspect then
                                                          Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
@@ -826,14 +824,16 @@ type internal CompilationDriver
                                                             verified
                                                 )
                                                 |> Result.mapError InfrastructureFailure
-                                                |> Result.map (fun artifact -> artifact, symbols))
-                                        |> Result.map (fun (artifact, symbols) ->
+                                                |> Result.map (fun artifact ->
+                                                    artifact, symbols, Some projection))
+                                        |> Result.map (fun (artifact, symbols, projection) ->
                                             queries.Count(
                                                 "llvm-text-renders",
                                                 int64 artifact.LlvmTextRenderCount
                                             )
 
                                             { Bound = bound
+                                              Projection = projection
                                               FunctionSymbols = symbols
                                               ProjectionBound = projectionBound
                                               ProjectionDeclarations = compilation.Contracts
