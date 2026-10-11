@@ -4,9 +4,8 @@
 // What it does:
 // Shows that SemanticGeneric admission alone rejects the programs only later phases rejected
 // before (an awaited call's result loans, suspension demands of planned awaits), pins the
-// await plan producer's planned-use contract (R23) and its verification, and compares the
-// sealed MIR of the parity golden cases with their parent-commit shape (FP1, R9; plan content
-// from Specialized on, R63). Pins the functions instantiation reports as rewritten and the
+// await plan producer's planned-use contract (R23) and its verification (the FP1 comparison of
+// the parity goldens is SealedShape's, in ApplicationLocalsTests.fs). Pins the functions instantiation reports as rewritten and the
 // scoped Instantiated verifier (R52), and the Selectable functions specialization resolves
 // Suspending, for which SemanticGeneric takes no suspension demands (R21's fallback, R63).
 // Why and how:
@@ -458,101 +457,73 @@ module internal AwaitFacts =
     let suspendingSource =
         "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Suspend(waiter: erased Waiter): i32 { let before = 41; let resumed = await waiter.Wait(); return before + resumed; } export func Main(): i32 { return 42; }"
 
-// AwaitShape owns the FP1 (R9) comparison form of a sealed MIR body: the StructuralFingerprint of
-// its authority and body with each function's await field normalized. Before specialization the
-// field is left out (T3.4 plans awaits at SemanticGeneric and Instantiated, the parent planned
-// none); from Specialized on its await points are kept (`AwaitPlan`, the parent's
-// `Frame.AwaitPoints`; no frame is no point), so plan content is compared there (R63). Read by
-// reflection, so the same code hashes a parent body and a head body, and the two are equal
-// exactly when they differ only by the decided shape change.
-module internal AwaitShape =
+// AwaitLiveSets owns the R23 observation (integration): for a run program, the await live sets
+// SemanticGeneric plans (lowering's plan, with PLANS' planned uses) beside those Primitive plans
+// on the body whose defers and reclaims are expanded, per function and await point.
+module internal AwaitLiveSets =
     let private flags =
         System.Reflection.BindingFlags.Public
         ||| System.Reflection.BindingFlags.NonPublic
 
-    let private functionFields =
-        Microsoft.FSharp.Reflection.FSharpType.GetRecordFields(typeof<MirFunction>, flags)
-
-    // The await points a function's await field holds: `AwaitPlan` (a list) or `Frame` (an
-    // option of a record whose `AwaitPoints` is the list).
-    let private awaitPoints (field: System.Reflection.PropertyInfo) (value: obj) : obj option =
-        match field.Name with
-        | "AwaitPlan" -> Some value
-        | "Frame" ->
-            match value with
-            | null -> Some(box ([]: MirAwaitPoint list))
-            | frame ->
-                let plan = frame.GetType().GetProperty("Value").GetValue(frame)
-                Some(plan.GetType().GetProperty("AwaitPoints").GetValue(plan))
-        | _ -> None
-
-    let private withoutAwait (keepPoints: bool) (function': MirFunction) : obj array =
-        Array.zip functionFields (Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(function', flags))
-        |> Array.choose (fun (field, value) ->
-            match awaitPoints field value with
-            | None -> Some value
-            | Some points when keepPoints -> Some points
-            | Some _ -> None)
-
-    let private templateWithoutAwait keepPoints (template: MirFunctionTemplate) : obj array =
-        Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(template, flags)
-        |> Array.map (function
-            | :? MirFunction as function' -> box (withoutAwait keepPoints function')
-            | other -> other)
-
-    /// The await-shape-normalized fingerprint of a sealed body (any phase).
-    let fingerprint (admitted: obj) =
+    let private bodyOf (admitted: obj) =
         let _, fields =
             Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(admitted, admitted.GetType(), flags)
 
-        let body = fields[2] :?> UncheckedMir
+        fields[2] :?> UncheckedMir
 
-        let keepPoints =
-            match body.Phase with
-            | SemanticGeneric
-            | Instantiated -> false
-            | Specialized
-            | Primitive
-            | CodegenReady -> true
+    let private liveSets (function': MirFunction) =
+        function'.AwaitPlan
+        |> List.map (fun point -> point.Point, (Set.ofList point.LiveLocals, Set.ofList point.PendingLiveLocals))
 
-        StructuralFingerprint.ofValue (
-            fields[1],
-            { body with
-                Functions = []
-                FunctionTemplates = [] },
-            body.Functions |> List.map (withoutAwait keepPoints),
-            body.FunctionTemplates |> List.map (templateWithoutAwait keepPoints)
-        )
-        |> ContentHash.value
+    let private compare (generic: UncheckedMir) (primitive: UncheckedMir) =
 
-    /// Every sealed-MIR golden row of the parity fixtures (t1-4 Primitive, t1-6 Specialized,
-    /// t1-5 SemanticGeneric and Instantiated) with its await-shape-free fingerprint.
-    let rows (materializationSources: (string * string) list) =
-        let corpus task (admitted: CompilerSession -> obj) =
-            PrimitiveParity.golden task
-            |> Map.toList
-            |> List.map (fun (path, _) ->
-                $"{task}/{path}", PrimitiveParity.caseSession ("fp1-" + task) path (admitted >> fingerprint))
+        let primitiveFunctions =
+            primitive.Functions
+            |> List.map (fun function' -> function'.FunctionId, function')
+            |> Map.ofList
 
-        let sources =
-            materializationSources
-            |> List.collect (fun (name, source) ->
-                // A source the pinned test cannot compile has no row (as in t1-5).
-                try
-                    let bound = Helpers.bind source |> Helpers.get
-                    let builtins = Helpers.builtins bound.Module.Context
-                    let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
-                    let generic = Pipeline.lower builtins hir
-                    let instantiated = Pipeline.instantiate generic |> Helpers.get
+        let compared =
+            generic.Functions
+            |> List.filter (fun function' -> function'.Execution = Suspending && not function'.AwaitPlan.IsEmpty)
 
-                    [ $"t1-5/{name}/generic", fingerprint (box generic)
-                      $"t1-5/{name}/instantiated", fingerprint (box instantiated) ]
-                with _ ->
-                    [])
+        compared.Length,
+        compared
+        |> List.choose (fun function' ->
+            let final =
+                Map.tryFind function'.FunctionId primitiveFunctions
+                |> Option.map liveSets
+                |> Option.defaultValue []
 
-        corpus "t1-4" (fun session -> session.PrimitiveMir() |> Helpers.get |> box)
-        @ corpus "t1-6" (fun session -> session.SpecializedMir() |> Helpers.get |> box)
-        @ sources
+            if liveSets function' = final then
+                None
+            else
+                Some(FunctionId.value function'.FunctionId, liveSets function', final))
+
+    /// The functions whose SemanticGeneric and Primitive await live sets differ, from a session
+    /// whose program the build admits (a matrix file the build rejects compares nothing).
+    let differences (session: CompilerSession) =
+        match session.MirGeneric(), session.PrimitiveMir() with
+        | Ok generic, Ok primitive -> compare (box generic |> bodyOf) (box primitive |> bodyOf)
+        | _ -> 0, []
+
+    /// Every run corpus case and accepted borrow-matrix file whose source awaits.
+    let cases () =
+        let corpus =
+            Directory.GetFiles(Path.Combine(Corpus.directory (), "run"), "*.buk", SearchOption.AllDirectories)
+            |> Array.filter (fun file -> File.ReadAllText(file).Contains "await ")
+            |> Array.map (fun file -> "corpus", Path.GetRelativePath(Corpus.directory (), file).Replace('\\', '/'))
+
+        let matrixRoot =
+            Path.Combine(Corpus.directory (), "..", "borrow-matrix") |> Path.GetFullPath
+
+        let matrix =
+            Directory.GetFiles(matrixRoot, "*.buk", SearchOption.AllDirectories)
+            |> Array.filter (fun file ->
+                let text = File.ReadAllText file
+                text.Contains "await " && text.Contains "// expect-verdict: accept")
+            |> Array.map (fun file -> "matrix", Path.GetRelativePath(matrixRoot, file).Replace('\\', '/'))
+
+        Array.append corpus matrix |> Array.sort |> List.ofArray
 
 // InstantiationScope owns the R52 observation: a corpus case's SemanticGeneric body, its
 // Instantiated body and the functions instantiation reports as rewritten.
@@ -572,7 +543,9 @@ type AwaitFactTests() =
           "fail/memory-safety/await-applied-generic-span-template.buk"
           "fail/diagnostics/generic-guard-across-await-instance.buk"
           "fail/memory-safety/await-result-across-second-await.buk"
-          "fail/memory-safety/await-nested-generic-span-parameter.buk" ]
+          "fail/memory-safety/await-nested-generic-span-parameter.buk"
+          // R23 (integration): the await result is kept live only by a pending defer.
+          "fail/memory-safety/await-result-kept-by-defer.buk" ]
 
     static member AwaitCases: obj array seq = awaitCases |> Seq.map (fun path -> [| box path |])
 
@@ -582,6 +555,27 @@ type AwaitFactTests() =
     member _.``SemanticGeneric admission alone rejects an await case with its corpus diagnostic``(path: string) =
         let actual = AwaitFacts.semanticGenericDiagnostics path
         Assert.Equal<(string * Corpus.Position option) list>(AwaitFacts.expected path, actual)
+
+    // R23 (integration): with PLANS' planned uses in await planning, SemanticGeneric's await live
+    // sets equal those Primitive plans on the expanded body, for every awaiting run program of the
+    // corpus and every accepted awaiting borrow-matrix file.
+    static member LiveSetCases: obj array seq =
+        AwaitLiveSets.cases ()
+        |> Seq.map (fun (source, path) -> [| box source; box path |])
+
+    [<Theory; MemberData(nameof AwaitFactTests.LiveSetCases)>]
+    member _.``SemanticGeneric await live sets equal Primitive's``(source: string, path: string) =
+        let compared, differences =
+            if source = "corpus" then
+                AwaitFacts.caseSession "await-live" path (fun _ _ session -> AwaitLiveSets.differences session)
+            else
+                let name, write = AwaitFacts.matrixPackage path
+
+                Helpers.withArtifactRoot name (fun root ->
+                    let session, _ = PackageCompilation.createSession (write root) |> Helpers.get
+                    AwaitLiveSets.differences session)
+
+        Assert.True(differences.IsEmpty, $"{path}: {compared} compared, differing %A{differences}")
 
     // R38: the borrow-matrix awaits whose rejection only a later phase produced at the parent,
     // with the parent's diagnostics (line:column of src/main.buk).
@@ -823,7 +817,7 @@ type InstantiationScopeTests() =
     // corpus and the borrow-matrix sample.
     static member SampleCases: obj array seq =
         [ "check/generic-requires.buk"
-          "fail/borrow-fix-g1c2/runtime-spawn-direct-change-parent-write.buk"
+          "run/borrow-fix-g1c2/runtime-spawn-direct-change-parent-write.buk"
           "fail/borrow-fix-g2b1/default-result-generic-caller-change-after.buk"
           "fail/borrow-fix-g2b1/generic-conformance-override-and-default-change-after.buk"
           "fail/borrow-fix-g2b1/generic-member-exceeds-access-ceiling.buk"
@@ -1044,21 +1038,6 @@ type InstantiationScopeTests() =
         )
 
         Assert.True(verify (Some others) builtins forged |> Result.isOk)
-
-// FP1 (R9): the sealed-MIR parity goldens (t1-4, t1-5, t1-6) move only by T3.4's decided shape
-// change. Their await-shape-free fingerprints equal those captured at the parent commit
-// (tests/fixtures/perf-parity/t3-4.json, captured with this comparison form at efbff990).
-[<Trait("Slice", "mir")>]
-[<Trait("Category", "PerfParity")>]
-type AwaitShapeParityTests() =
-    [<Fact>]
-    member _.``sealed MIR parity goldens differ from the parent only by the await shape``() =
-        let parent = PrimitiveParity.golden "t3-4"
-        let actual = AwaitShape.rows MaterializationParityTests.Sources |> Map.ofList
-        Assert.Equal<Set<string>>(parent.Keys |> Set.ofSeq, actual.Keys |> Set.ofSeq)
-
-        for KeyValue(row, hash) in parent do
-            Assert.True((actual[row] = hash), $"{row}: {actual[row]} differs from the parent {hash}")
 
 // T3.4 through a capsule: a consumer instantiates an imported generic body that awaits, on the
 // source path and source-free; a consumer that applies the imported template with a Span kept

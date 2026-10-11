@@ -6,8 +6,9 @@
 // Pins the sealed template-to-copy local mapping (`UncheckedMir.ApplicationLocals`): equal to the
 // SemanticGeneric application rows, unchanged by instantiation, specialization, the Primitive
 // transforms and CodegenReady preparation although instantiation drops the application rows, and
-// rejected (MIR063) at every forged-input admission when forged. Compares the sealed MIR of the
-// parity golden cases with their parent-commit form with the mapping left out (FP1, R9, R64).
+// rejected (MIR063) at every forged-input admission when forged. SealedShape compares the sealed
+// MIR of the parity golden cases with the sprint base, both decided shape changes normalized
+// (FP1, R9, R64).
 // Why and how:
 // `BorrowModel.boundaryLoanProgram` maps a template's declared and pattern locals onto each
 // application through this mapping; it read the application rows before, which instantiation
@@ -39,50 +40,6 @@ module internal ApplicationLocalsShape =
             Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(box ready, typeof<VerifiedCodegenReady>, flags)
 
         fields[0]
-
-    // A record's field values without the mapping field (a parent record has none to leave out).
-    let private withoutMapping (record: obj) : obj array =
-        Array.zip
-            (Microsoft.FSharp.Reflection.FSharpType.GetRecordFields(record.GetType(), flags))
-            (Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(record, flags))
-        |> Array.filter (fun (field, _) -> field.Name <> "ApplicationLocals")
-        |> Array.map snd
-
-    /// The mapping-free fingerprint of a sealed body: authority and body field by field.
-    let fingerprint (admitted: obj) =
-        let authority, body = parts admitted
-
-        StructuralFingerprint.ofValue (withoutMapping (box authority), withoutMapping (box body))
-        |> ContentHash.value
-
-    /// Every sealed-MIR golden row of the parity fixtures (t1-4 Primitive, t1-6 Specialized,
-    /// t1-5 SemanticGeneric and Instantiated) with its mapping-free fingerprint.
-    let rows (materializationSources: (string * string) list) =
-        let corpus task (admitted: Buk.Compiler.CompilerSession -> obj) =
-            PrimitiveParity.golden task
-            |> Map.toList
-            |> List.map (fun (path, _) ->
-                $"{task}/{path}", PrimitiveParity.caseSession ("appfacts-" + task) path (admitted >> fingerprint))
-
-        let sources =
-            materializationSources
-            |> List.collect (fun (name, source) ->
-                // A source the pinned test cannot compile has no row (as in t1-5).
-                try
-                    let bound = Helpers.bind source |> Helpers.get
-                    let builtins = Helpers.builtins bound.Module.Context
-                    let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
-                    let generic = Pipeline.lower builtins hir
-                    let instantiated = Pipeline.instantiate generic |> Helpers.get
-
-                    [ $"t1-5/{name}/generic", fingerprint (box generic)
-                      $"t1-5/{name}/instantiated", fingerprint (box instantiated) ]
-                with _ ->
-                    [])
-
-        corpus "t1-4" (fun session -> session.PrimitiveMir() |> Helpers.get |> box)
-        @ corpus "t1-6" (fun session -> session.SpecializedMir() |> Helpers.get |> box)
-        @ sources
 
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "ApplicationFacts")>]
@@ -187,20 +144,132 @@ type ApplicationLocalsTests() =
             Pipeline.tryAdmitCodegenReadyUnchecked (fun _ -> forged) ready
             |> rejectedAsAuthorityMismatch $"codegen-ready {label}"
 
-// FP1 (R9, R64): the sealed-MIR parity goldens move only by the APPFACTS1 mapping field. Their
-// mapping-free fingerprints equal those captured at the parent commit 8d6c5842
-// (tests/fixtures/perf-parity/t3-appfacts.json, captured with this comparison form).
+// SealedShape owns the sprint's one FP1 (R9, R64) comparison form of a sealed MIR body: the
+// StructuralFingerprint of its authority and body field by field, with the two decided shape
+// changes normalized. The APPFACTS1 mapping (`ApplicationLocals`, on the body and the authority)
+// is left out. Each function's await field is left out before specialization (T3.4 plans awaits
+// at SemanticGeneric and Instantiated, the parent planned none); from Specialized on its await
+// points are kept (`AwaitPlan`, the parent's `Frame.AwaitPoints`; no frame is no point), so plan
+// content is compared there (R63). Read by reflection, so the same code hashes a parent body and
+// a head body, and the two are equal exactly when they differ only by the decided changes.
+module internal SealedShape =
+    let private flags =
+        System.Reflection.BindingFlags.Public
+        ||| System.Reflection.BindingFlags.NonPublic
+
+    let private fieldsOf (record: obj) =
+        Array.zip
+            (Microsoft.FSharp.Reflection.FSharpType.GetRecordFields(record.GetType(), flags))
+            (Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(record, flags))
+
+    // A record's field values without the mapping field (a parent record has none to leave out).
+    let private withoutMapping (record: obj) : obj array =
+        fieldsOf record
+        |> Array.filter (fun (field, _) -> field.Name <> "ApplicationLocals")
+        |> Array.map snd
+
+    // The await points a function's await field holds: `AwaitPlan` (a list) or `Frame` (an
+    // option of a record whose `AwaitPoints` is the list).
+    let private awaitPoints (field: System.Reflection.PropertyInfo) (value: obj) : obj option =
+        match field.Name with
+        | "AwaitPlan" -> Some value
+        | "Frame" ->
+            match value with
+            | null -> Some(box ([]: MirAwaitPoint list))
+            | frame ->
+                let plan = frame.GetType().GetProperty("Value").GetValue(frame)
+                Some(plan.GetType().GetProperty("AwaitPoints").GetValue(plan))
+        | _ -> None
+
+    let private withoutAwait (keepPoints: bool) (function': MirFunction) : obj array =
+        fieldsOf (box function')
+        |> Array.choose (fun (field, value) ->
+            match awaitPoints field value with
+            | None -> Some value
+            | Some points when keepPoints -> Some points
+            | Some _ -> None)
+
+    let private templateWithoutAwait keepPoints (template: MirFunctionTemplate) : obj array =
+        Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(template, flags)
+        |> Array.map (function
+            | :? MirFunction as function' -> box (withoutAwait keepPoints function')
+            | other -> other)
+
+    /// The normalized fingerprint of a sealed body (any phase).
+    let fingerprint (admitted: obj) =
+        let _, fields =
+            Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(admitted, admitted.GetType(), flags)
+
+        let body = fields[2] :?> UncheckedMir
+
+        let keepPoints =
+            match body.Phase with
+            | SemanticGeneric
+            | Instantiated -> false
+            | Specialized
+            | Primitive
+            | CodegenReady -> true
+
+        StructuralFingerprint.ofValue (
+            withoutMapping fields[1],
+            withoutMapping (
+                box
+                    { body with
+                        Functions = []
+                        FunctionTemplates = [] }
+            ),
+            body.Functions |> List.map (withoutAwait keepPoints),
+            body.FunctionTemplates |> List.map (templateWithoutAwait keepPoints)
+        )
+        |> ContentHash.value
+
+    /// Every sealed-MIR golden row of the parity fixtures (t1-4, t3-2 and t3-3 Primitive, t1-6
+    /// Specialized, t1-5 SemanticGeneric and Instantiated) with its normalized fingerprint.
+    let rows (materializationSources: (string * string) list) =
+        let corpus task (admitted: Buk.Compiler.CompilerSession -> obj) =
+            PrimitiveParity.golden task
+            |> Map.toList
+            |> List.map (fun (path, _) ->
+                $"{task}/{path}", PrimitiveParity.caseSession ("fp1-" + task) path (admitted >> fingerprint))
+
+        let sources =
+            materializationSources
+            |> List.collect (fun (name, source) ->
+                // A source the pinned test cannot compile has no row (as in t1-5).
+                try
+                    let bound = Helpers.bind source |> Helpers.get
+                    let builtins = Helpers.builtins bound.Module.Context
+                    let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+                    let generic = Pipeline.lower builtins hir
+                    let instantiated = Pipeline.instantiate generic |> Helpers.get
+
+                    [ $"t1-5/{name}/generic", fingerprint (box generic)
+                      $"t1-5/{name}/instantiated", fingerprint (box instantiated) ]
+                with _ ->
+                    [])
+
+        let primitive (session: Buk.Compiler.CompilerSession) =
+            session.PrimitiveMir() |> Helpers.get |> box
+
+        corpus "t1-4" primitive
+        @ corpus "t3-2" primitive
+        @ corpus "t3-3" primitive
+        @ corpus "t1-6" (fun session -> session.SpecializedMir() |> Helpers.get |> box)
+        @ sources
+
+// FP1 (R9, R64): the sealed-MIR parity goldens (t1-4, t1-5, t1-6, t3-2, t3-3) moved only by the sprint's two
+// decided shape changes, T3.4's await plan and APPFACTS1's mapping: their normalized fingerprints on
+// this tree equal those captured with the same comparison form at the sprint base efbff990
+// (tests/fixtures/perf-parity/t3-fp1.json). The goldens themselves were re-captured once on the
+// combined tree (#decided-delta).
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
-type ApplicationLocalsParityTests() =
+type SealedShapeParityTests() =
     [<Fact>]
-    member _.``sealed MIR parity goldens differ from the parent only by the application mapping``() =
-        let parent = PrimitiveParity.golden "t3-appfacts"
-
-        let actual =
-            ApplicationLocalsShape.rows MaterializationParityTests.Sources |> Map.ofList
-
+    member _.``sealed MIR parity goldens differ from the sprint base only by the decided shape changes``() =
+        let parent = PrimitiveParity.golden "t3-fp1"
+        let actual = SealedShape.rows MaterializationParityTests.Sources |> Map.ofList
         Assert.Equal<Set<string>>(parent.Keys |> Set.ofSeq, actual.Keys |> Set.ofSeq)
 
         for KeyValue(row, hash) in parent do
-            Assert.True((actual[row] = hash), $"{row}: {actual[row]} differs from the parent {hash}")
+            Assert.True((actual[row] = hash), $"{row}: {actual[row]} differs from the sprint base {hash}")

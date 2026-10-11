@@ -161,7 +161,7 @@ type ModeParityTests() =
           "fail/borrow-aliases/write-before-pending-defer.buk"
           "fail/memory-safety/split-source-defer-read.buk"
           "fail/memory-safety/g10b-add-outer-loop.buk"
-          "fail/borrow-fix-g1c2/runtime-spawn-direct-change-parent-write.buk"
+          "run/borrow-fix-g1c2/runtime-spawn-direct-change-parent-write.buk"
           "fail/generics/argument-snapshot-generic-later-take-owned.buk"
           "fail/generics/copy-bound-atomic.buk"
           "fail/generics/catch-argument-handler-type.buk"
