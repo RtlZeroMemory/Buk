@@ -5706,7 +5706,7 @@ module internal MirLowering =
         // lowering is its own work segment; a reused body replays the work its lowering charged,
         // so reuse charges exactly what recomputing charges (R11).
         let lowerBody (body: HirBody) =
-            let owner = FunctionWork body.FunctionId
+            let owner = FunctionWork body.StableKey
 
             if not retain then
                 MirWork.segment recorder owner (fun () -> lowerBodyFresh body)

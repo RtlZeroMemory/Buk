@@ -82,6 +82,19 @@ type QueryAccounting =
     | Demand
     | Internal
 
+/// How a query takes a transient child result (PERF-IDENTITY-001 T4.8, ruling R95). A compute
+/// that read or wrote state owned by an enclosing computation (a shared verification catalog)
+/// calls `QueryExecutor.MarkTransient`: its value is returned but never cached, and its work is
+/// folded into its parent's own work. The query that owns that state's lifetime declares `Scope`
+/// and stays cacheable; a query in between declares `Propagate` and becomes transient itself;
+/// any other parent (`Refuse`, the default) fails closed, since a cacheable parent that kept a
+/// transient child's work would replay an order-dependent charge.
+[<RequireQualifiedAccess>]
+type QueryTransience =
+    | Refuse
+    | Propagate
+    | Scope
+
 type QueryError<'error> =
     | Cancelled
     | Cycle of string list
@@ -176,7 +189,11 @@ and private QueryWorkStep =
 type private QueryWorkCapture =
     { OwnWork: WorkCapture
       Steps: ResizeArray<QueryWorkStep>
-      mutable Cacheable: bool }
+      mutable Cacheable: bool
+      // Set by MarkTransient (ruling R95): the result is not cached and its steps fold into the
+      // parent capture, whose Transience decides whether that is allowed.
+      mutable Transient: bool
+      Transience: QueryTransience }
 
 type private QueryWorkReplayStep =
     | EnterWork of QueryWorkTrace
@@ -425,6 +442,30 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             // Outer failures have no stable outcome fingerprint. A caller that handles one
             // still returns its value, but it and its observing ancestors cannot cache it.
             | _ -> parent.Cacheable <- false
+
+    // A transient child's steps become its parent's own (ruling R95): the parent replays them as
+    // its own work and records no demand of the uncached child. Only a declared scope or a
+    // propagating parent may take them; a completed transient under any other parent is a
+    // compiler invariant failure.
+    let foldTransient (trace: QueryWorkTrace) completed =
+        if queryWorkCaptures.Count = 0 then
+            if completed then
+                invalidOp $"transient query '{trace.Owner.Name}' has no enclosing scope"
+        else
+            let parent = queryWorkCaptures[queryWorkCaptures.Count - 1]
+
+            match parent.Transience with
+            | QueryTransience.Scope -> ()
+            | QueryTransience.Propagate -> parent.Transient <- true
+            | QueryTransience.Refuse ->
+                if completed then
+                    invalidOp $"transient query '{trace.Owner.Name}' returned to a parent that declares no transient scope"
+
+            flushQueryWork parent
+            parent.Steps.AddRange trace.Steps
+
+            if not completed then
+                parent.Cacheable <- false
 
     let currentWork key fingerprint =
         match cache.TryGetValue key with
@@ -831,6 +872,14 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
 
             replayingQueryWork <- previousReplay
 
+    /// Marks the evaluating query's result transient (ruling R95): it is returned but not cached,
+    /// and its work folds into its parent (see QueryTransience).
+    member _.MarkTransient() =
+        if queryWorkCaptures.Count = 0 then
+            invalidOp "only an evaluating query can be marked transient"
+
+        queryWorkCaptures[queryWorkCaptures.Count - 1].Transient <- true
+
     member this.CheckWork(cancellation: CancellationToken, limit, maximum) =
         cancellation.ThrowIfCancellationRequested()
 
@@ -988,10 +1037,12 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             cancellation: CancellationToken,
             compute: unit -> Result<'T, 'error>,
             fingerprint: 'T -> ContentHash,
-            ?accounting: QueryAccounting
+            ?accounting: QueryAccounting,
+            ?transience: QueryTransience
         ) =
         let key = { Name = name; ResultType = typeof<'T> }
         let accounting = defaultArg accounting QueryAccounting.Demand
+        let transience = defaultArg transience QueryTransience.Refuse
 
         if
             accounting = QueryAccounting.Internal
@@ -1092,7 +1143,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                               RunMaximum = 0
                               RunCalls = 0L }
                           Steps = ResizeArray()
-                          Cacheable = true }
+                          Cacheable = true
+                          Transient = false
+                          Transience = transience }
 
                     queryWorkCaptures.Add capture
                     let mutable workTrace = Unchecked.defaultof<QueryWorkTrace>
@@ -1156,7 +1209,10 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                             for _, seen in workCaptures do
                                 seen.Add workTrace |> ignore
 
-                            recordDemand workTrace completedFingerprint capture.Cacheable
+                            if capture.Transient then
+                                foldTransient workTrace completedFingerprint.IsSome
+                            else
+                                recordDemand workTrace completedFingerprint capture.Cacheable
 
                     match computed with
                     | Error problem ->
@@ -1204,7 +1260,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
 
                         // Even a fingerprint cutoff stores the new value and backing generation.
                         // The cutoff permits clean parent reuse; it does not reuse stale objects.
-                        if capture.Cacheable then
+                        // A transient result is never cached (ruling R95).
+                        if capture.Cacheable && not capture.Transient then
                             cache[key] <-
                                 { Value = box value
                                   Fingerprint = resultFingerprint
@@ -1221,7 +1278,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                                 disposition
                                 why)
 
-                        if capture.Cacheable then
+                        if capture.Transient then
+                            dirty.Remove key |> ignore
+                        elif capture.Cacheable then
                             dirty.Remove key |> ignore
                         else
                             markDirty key
@@ -1236,3 +1295,32 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                 queryWorkCaptures[queryWorkCaptures.Count - 1].Cacheable <- false
 
             exitSpan ()
+
+
+    /// Evaluates a compiler-internal family query whose compute cannot fail at the source level
+    /// (PERF-IDENTITY-001 T4.8): its value, with cancellation and capacity raised exactly as the
+    /// recomputation's own CheckWork raises them, so a family query is transparent to its caller.
+    member this.EvaluateOrRaise<'T>
+        (
+            key: QueryKey<'T>,
+            cancellation: CancellationToken,
+            compute: unit -> 'T,
+            fingerprint: 'T -> ContentHash,
+            accounting: QueryAccounting,
+            transience: QueryTransience
+        ) : 'T =
+        match
+            this.Evaluate<'T, string>(
+                key,
+                cancellation,
+                (fun () -> Ok(compute ())),
+                fingerprint,
+                accounting,
+                transience
+            )
+        with
+        | Ok value -> value
+        | Error Cancelled -> raise (OperationCanceledException cancellation)
+        | Error(Capacity capacity) -> raise (QueryWorkCapacityExceeded capacity)
+        | Error(Cycle cycle) -> invalidOp ("family query cycle: " + String.concat " -> " cycle)
+        | Error(Failed message) -> invalidOp message

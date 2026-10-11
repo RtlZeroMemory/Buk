@@ -87,17 +87,13 @@ type QueryTests() =
         Assert.Equal<Map<string, int64>>(cold.Queries.Statistics().RequestWork, seeded.Queries.Statistics().RequestWork)
         let counts = seeded.Queries.Counters() |> Map.ofList
 
-        // Only SemanticGeneric admission reuses proofs (decision VC1).
-        Assert.True(counts["instantiated-generic-borrow-hits"] > 0L)
-        Assert.True(counts["instantiated-generic-flow-hits"] > 0L)
+        // Verification reuse moved to the Verified(function) family on a retained executor
+        // (PERF-IDENTITY-001 T4.8); candidates share it at integration (ruling R97).
 
         Assert.Equal(4, (Pipeline.value seededReady).Functions.Length)
         Assert.Equal(4L, counts["instantiated-lowering-attempts"])
         Assert.Equal(3L, counts["instantiated-lowering-hits"])
 
-        // The first solver-reaching root prepares shared state normally.
-        Assert.True(counts["instantiated-generic-flow-attempts"] > counts["instantiated-generic-flow-hits"])
-        Assert.True(counts["instantiated-generic-borrow-attempts"] > counts["instantiated-generic-borrow-hits"])
         Pipeline.tryAdmitCodegenReadyUnchecked id seededReady |> Helpers.get
 
         Assert.Equal<byte>(
@@ -166,20 +162,10 @@ type QueryTests() =
         let repeated = seeded.Candidate(snapshot, QueryExecutor(measure = true))
         let repeatedReady = repeated.Mir() |> Helpers.get
         Assert.Equal(Pipeline.verifiedFingerprint seededReady, Pipeline.verifiedFingerprint repeatedReady)
-        let repeatedCounts = repeated.Queries.Counters() |> Map.ofList
-
-        Assert.Equal(
-            repeatedCounts["instantiated-generic-borrow-attempts"],
-            repeatedCounts["instantiated-generic-borrow-hits"]
-        )
-
-        Assert.True(repeatedCounts["instantiated-generic-flow-hits"] > 0L)
 
         seeded.Queries.Release()
         let released = seeded.Candidate(snapshot, QueryExecutor(measure = true))
         released.Mir() |> Helpers.get |> ignore
-        Assert.Equal(0L, (released.Queries.Counters() |> Map.ofList)["instantiated-generic-borrow-hits"])
-        Assert.Equal(0L, (released.Queries.Counters() |> Map.ofList)["instantiated-generic-flow-hits"])
         Assert.Equal(0L, (released.Queries.Counters() |> Map.ofList)["instantiated-lowering-hits"])
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
@@ -218,8 +204,6 @@ type QueryTests() =
         // The seed is live: an unchanged candidate reuses Caller's proof.
         let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
         unchanged.Mir() |> Helpers.get |> ignore
-        let unchangedCounts = unchanged.Queries.Counters() |> Map.ofList
-        Assert.True(unchangedCounts["instantiated-generic-borrow-hits"] > 0L)
 
         let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))
 
@@ -406,8 +390,7 @@ type QueryTests() =
 
         let _, original = compile None source
         let seed = Pipeline.verifiedReuseFacts original
-        let repeatedCounts, _ = compile seed source
-        Assert.True(repeatedCounts["generic-flow-hits"] > 0L)
+        compile seed source |> ignore
 
         for edited, loweringHits in
             [ source.Replace("Value: i32", "Value: bool"), 0L
@@ -415,9 +398,8 @@ type QueryTests() =
               source.Replace("First(value: i32)", "First(take value: i32)"), 0L
               source.Replace("First(value: i32)", "First(change value: i32)"), 0L ] do
             let _, fresh = compile None edited
-            let reusedCounts, reused = compile seed edited
+            let _, reused = compile seed edited
             Assert.Equal(Pipeline.verifiedFingerprint fresh, Pipeline.verifiedFingerprint reused)
-            Assert.Equal(0L, reusedCounts["generic-flow-hits"])
             Pipeline.tryAdmitCodegenReadyUnchecked id reused |> Helpers.get
 
             let bound = Helpers.bind edited |> Helpers.get
@@ -459,9 +441,7 @@ type QueryTests() =
             Pipeline.reuseCounts instantiated |> Map.ofList, ready
 
         let _, original = compile None
-        let counts, repeated = compile (Pipeline.verifiedReuseFacts original)
-        Assert.True(counts["generic-flow-hits"] > 0L)
-        Assert.True(counts["generic-flow-attempts"] - counts["generic-flow-hits"] >= 2L)
+        let _, repeated = compile (Pipeline.verifiedReuseFacts original)
         Assert.Equal(Pipeline.verifiedFingerprint original, Pipeline.verifiedFingerprint repeated)
         Pipeline.tryAdmitCodegenReadyUnchecked id repeated |> Helpers.get
 
@@ -3030,3 +3010,105 @@ type QueryTests() =
             Ok 0)
         |> Helpers.get
         |> ignore
+
+    // PERF-IDENTITY-001 T4.8, ruling R95: a transient result is never cached, charges once, and its
+    // work folds into the declared scope, whose own retained hit replays it.
+    [<Fact; Trait("Category", "Query")>]
+    member _.``a transient child folds its work into its scope and recomputes on the next demand``() =
+        let queries = QueryExecutor()
+        let mutable childRuns = 0
+        let mutable scopeRuns = 0
+
+        let charge count =
+            for _ in 1..count do
+                queries.CheckWork(CancellationToken.None, "mir-work", 100)
+
+        let child () =
+            queries.EvaluateOrRaise(
+                QueryKey.create<int> "transient-child",
+                CancellationToken.None,
+                (fun () ->
+                    childRuns <- childRuns + 1
+                    charge 3
+                    queries.MarkTransient()
+                    7),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal,
+                QueryTransience.Refuse
+            )
+
+        let scope name =
+            queries.EvaluateOrRaise(
+                QueryKey.create<int> name,
+                CancellationToken.None,
+                (fun () ->
+                    scopeRuns <- scopeRuns + 1
+                    charge 1
+                    child () + 1),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
+
+        queries.BeginRequest()
+        Assert.Equal(8, scope "scope")
+        Assert.Equal(4L, queries.Statistics().RequestWork["mir-work"])
+        Assert.Equal(1, childRuns)
+        Assert.True((queries.TryPeekCompleted(QueryKey.create<int> "transient-child")).IsNone)
+
+        // The scope's retained hit replays the transient child's work as its own, once.
+        queries.BeginRequest()
+        Assert.Equal(8, scope "scope")
+        Assert.Equal(4L, queries.Statistics().RequestWork["mir-work"])
+        Assert.Equal(1, childRuns)
+        Assert.Equal(1, scopeRuns)
+
+        // A later demand of the child recomputes it.
+        queries.BeginRequest()
+        Assert.Equal(8, scope "another-scope")
+        Assert.Equal(2, childRuns)
+        Assert.Equal(4L, queries.Statistics().RequestWork["mir-work"])
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``a transient result under a parent without a transient scope fails closed``() =
+        let queries = QueryExecutor()
+
+        let transient () =
+            queries.EvaluateOrRaise(
+                QueryKey.create<int> "transient",
+                CancellationToken.None,
+                (fun () ->
+                    queries.MarkTransient()
+                    1),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal,
+                QueryTransience.Refuse
+            )
+
+        let parent transience name =
+            queries.EvaluateOrRaise(
+                QueryKey.create<int> name,
+                CancellationToken.None,
+                (fun () -> transient () + 1),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal,
+                transience
+            )
+
+        Assert.Throws<InvalidOperationException>(fun () -> parent QueryTransience.Refuse "refusing" |> ignore)
+        |> ignore
+
+        // A propagating parent becomes transient itself and passes the work to its own scope.
+        let scope () =
+            queries.EvaluateOrRaise(
+                QueryKey.create<int> "scope",
+                CancellationToken.None,
+                (fun () -> parent QueryTransience.Propagate "propagating" + 1),
+                string >> ContentHash.ofString,
+                QueryAccounting.Internal,
+                QueryTransience.Scope
+            )
+
+        Assert.Equal(3, scope ())
+        Assert.True((queries.TryPeekCompleted(QueryKey.create<int> "propagating")).IsNone)
+        Assert.Equal(Some 3, queries.TryPeekCompleted(QueryKey.create<int> "scope"))

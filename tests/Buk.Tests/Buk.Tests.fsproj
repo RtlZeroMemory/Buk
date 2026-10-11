@@ -165,6 +165,7 @@
     <Compile Include="ApplicationLocalsTests.fs" />
     <Compile Include="MirLocalNumberingTests.fs" />
     <Compile Include="MirWorkTests.fs" />
+    <Compile Include="MirQueryFamilyTests.fs" />
     <Compile Include="MirRenumberingParityTests.fs" />
     <Compile Include="SpecializationResidualTests.fs" />
     <Compile Include="ScalarsGeneratorTests.fs" />

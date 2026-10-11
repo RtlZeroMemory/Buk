@@ -428,8 +428,9 @@ type internal CompilationDriver
         DriverKey.hash (baseIdentity :: product.Identity :: phase :: detail)
 
     // One envelope for every phase: a source rejection is an inner, fingerprinted product;
-    // cancellation, capacity and compiler failures are outer and never cached.
-    let evaluate name compute =
+    // cancellation, capacity and compiler failures are outer and never cached. `transience` is
+    // `Scope` only for the phase that owns the shared verification catalogs (ruling R95).
+    let evaluateWith transience name compute =
         queries.Evaluate(
             QueryKey.create name,
             cancellation,
@@ -446,10 +447,14 @@ type internal CompilationDriver
                 |> List.map Diagnostics.render
                 |> String.concat "\n"
                 |> fun text -> ContentHash.ofString ("error|" + text)),
-            QueryAccounting.Internal
+            QueryAccounting.Internal,
+            transience
         )
         |> CompilerFailure.ofQueryResult
         |> Result.bind (Result.mapError UserDiagnostics)
+
+    let evaluate name compute =
+        evaluateWith QueryTransience.Refuse name compute
 
     // Every phase demands the parse so that its query records the dependency; the route's parse
     // span times only this driver's first demand (later demands are retained hits), one span per
@@ -498,13 +503,18 @@ type internal CompilationDriver
 
     // A phase after Imports: its key binds the imports' identity. Import resolution problems
     // (SEM211, SEM212, ...) are this package's source diagnostics: no binding ran.
-    let phase phase (detail: string list) compute =
+    let phaseWith transience phase (detail: string list) compute =
         imports ()
         |> Result.bind (function
             | Error diagnostics -> Error(UserDiagnostics diagnostics)
             | Ok product ->
-                evaluate (DriverKey.name phase inputs.Package (identityOf product phase detail)) (fun () ->
-                    compute product))
+                evaluateWith
+                    transience
+                    (DriverKey.name phase inputs.Package (identityOf product phase detail))
+                    (fun () -> compute product))
+
+    let phase phase detail compute =
+        phaseWith QueryTransience.Refuse phase detail compute
 
     let text = PackageSources.text inputs.Sources
 
@@ -651,8 +661,11 @@ type internal CompilationDriver
     let mirPhase name (shape: DriverShape) span compute =
         phase name [ shapeName shape ] (fun _ -> measure (mirSpan span) compute)
 
+    // Instantiation admits the SemanticGeneric body first: its query owns the verification catalogs'
+    // lifetime, so a transient Verified(function) product folds its work into it (ruling R95).
     let instantiated shape =
-        mirPhase "InstantiateMir" shape "mir-instantiate" (fun () ->
+        phaseWith QueryTransience.Scope "InstantiateMir" [ shapeName shape ] (fun _ ->
+          measure (mirSpan "mir-instantiate") (fun () ->
             generic shape
             |> Result.bind (fun body ->
                 inputs.Verification.Force()
@@ -663,7 +676,7 @@ type internal CompilationDriver
                         body
                         (fun () -> Pipeline.instantiateWithWork verification.Policy inputs.Work.Mir body)
                         Pipeline.shadowRejections))
-            |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts))
+            |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts)))
 
     let specialized shape =
         mirPhase "SpecializeMir" shape "mir-specialize" (fun () ->

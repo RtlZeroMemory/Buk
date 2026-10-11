@@ -163,6 +163,7 @@ module internal MirSummaryScheduler =
         let boundary observe functions conformances =
             { Calls =
                 { FunctionAt = BorrowModel.functionLookup observe functions
+                  BodyAt = BorrowModel.functionLookup observe functions
                   Imports = imports
                   InterfaceMethods = interfaceMethods
                   Definitions = typeDefinitions

@@ -740,7 +740,7 @@ module internal BorrowRecovery =
         success
         && (invokedClosure context graph at
             |> Option.exists (fun (target, captures) ->
-                match context.Boundary.Calls.FunctionAt target with
+                match context.Boundary.Calls.BodyAt target with
                 | Some callee when captures.Length <= callee.Parameters.Length ->
                     let calleeGraph = graphFor context.Boundary context.Graphs callee
 
@@ -2545,7 +2545,7 @@ module internal BorrowRecovery =
         let namedOrigins = callbackNamedOrigins query
 
         [ for target, captures in DenseMap.tryFind mutationPoint graph.Environments |> Option.defaultValue [] do
-              match context.Boundary.Calls.FunctionAt target with
+              match context.Boundary.Calls.BodyAt target with
               | Some callee when captures.Length <= callee.Parameters.Length ->
                   let parameters = List.take captures.Length callee.Parameters
 

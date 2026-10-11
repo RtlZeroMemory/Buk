@@ -28,23 +28,16 @@ namespace Buk.Mir
 open Buk.Base
 open Buk.Semantics
 
-// The SemanticGeneric admission products a retained session hands to its next candidate: the
-// borrow and flow certificates of the admitted functions and the lowered bodies. Bounded,
-// immutable and detached from queries, source sessions and mutable catalogs; their production
-// owners recheck current inputs after fresh binding, and this value grants no phase authority.
-// Only SemanticGeneric admission has them: the later phases are verified in Paranoid and Shadow
-// only, and fresh (decision VC1).
-type MirReuseFacts =
-    private | MirReuseFacts of
-        BorrowCertificates option *
-        MirFlowVerification.FlowCertificates option *
-        MirLowering.LoweredBodies option
+// The SemanticGeneric admission product a retained session hands to its next candidate: the
+// lowered bodies. Bounded, immutable and detached from queries, source sessions and mutable
+// catalogs; lowering rechecks current inputs after fresh binding, and this value grants no phase
+// authority. Verification is reused through the Verified(function) query family instead
+// (PERF-IDENTITY-001 T4.8).
+type MirReuseFacts = private | MirReuseFacts of MirLowering.LoweredBodies option
 
 type private MirPhaseFacts =
     { Structures: MirFunction -> MirFunctionStructure
       SourceMetadata: UncheckedMir -> MirContracts.SourceMetadata
-      // The previous candidate's facts (ignored under Paranoid).
-      Previous: MirReuseFacts option
       // Whether SemanticGeneric admission retains its facts for the next candidate.
       Retain: bool
       // The retained facts: set by SemanticGeneric admission, carried by the later phases.
@@ -83,54 +76,37 @@ module internal MirAdmission =
         let result, trace = MirWork.phase work step
         result |> Result.map (withWorkTrace trace)
 
-    // A function's verification as its own work segment (T4.5, ruling R53).
-    let private functionSegment recorder functionId verify =
-        MirWork.segment recorder (FunctionWork functionId) verify
+    // A function's verification as its own work segment (T4.5, ruling R53), owned by its stable key.
+    let private functionSegment recorder (function': MirFunction) verify =
+        MirWork.segment recorder (FunctionWork function'.StableKey) verify
 
     // Verification outside a transition's recorder (contract tables, forged inputs, explanations).
-    let private unsegmented (_: FunctionId) (verify: unit -> Result<unit, MirRejection>) = verify ()
+    let private unsegmented (_: MirFunction) (verify: unit -> Result<unit, MirRejection>) = verify ()
 
-    // SemanticGeneric admission's reuse: the previous candidate's certificates under Production
-    // and Shadow; none under Paranoid, which verifies fresh (decision VC1).
-    let private genericReuse policy facts =
+    // SemanticGeneric verification's Verified(function) family (PERF-IDENTITY-001 T4.8): Production
+    // reuses retained products; Shadow reuses them and compares each reused one with its
+    // recomputation (ruling R94); Paranoid verifies every function fresh (decision VC1).
+    let private verifiedFamily policy (work: MirWork) =
         match policy with
-        | Paranoid -> None, None
-        | Production
+        | Paranoid -> None
+        | Production ->
+            Some
+                { Families = work.Families
+                  Recheck = None }
         | Shadow _ ->
-            let borrows =
-                facts.Previous |> Option.bind (fun (MirReuseFacts(borrows, _, _)) -> borrows)
+            Some
+                { Families = work.Families
+                  Recheck = Some work.CheckVerify }
 
-            let flows =
-                facts.Previous |> Option.bind (fun (MirReuseFacts(_, flows, _)) -> flows)
-
-            Some(MirBorrow.borrowReuseFrom (Option.toList borrows)),
-            (if facts.Retain then
-                 Some(MirFlowVerification.flowReuse flows)
-             else
-                 None)
-
-    let private flowCounts reuse =
-        reuse
-        |> Option.map MirFlowVerification.flowReuseCounts
-        |> Option.defaultValue []
-
-    let private completedGeneric reuse flow facts =
+    // Facts of an admitted SemanticGeneric body: the lowered bodies it retains for the next candidate.
+    let private completedGeneric facts =
         { facts with
             Completed =
                 if facts.Retain then
-                    Some(
-                        MirReuseFacts(
-                            reuse |> Option.bind MirBorrow.borrowCertificates,
-                            flow |> Option.bind MirFlowVerification.flowCertificates,
-                            facts.PendingLowering
-                        )
-                    )
+                    Some(MirReuseFacts facts.PendingLowering)
                 else
                     None
-            PendingLowering = None
-            ReuseCounts =
-                (reuse |> Option.map MirBorrow.borrowReuseCounts |> Option.defaultValue [])
-                @ flowCounts flow }
+            PendingLowering = None }
 
     // P6's refinement check at SemanticGeneric: a contract that does not refine what its
     // source states is the program's error, which dominates the verifier's invariant for
@@ -191,8 +167,7 @@ module internal MirAdmission =
         (scope: Set<FunctionId> option)
         structureFor
         sourceMetadataFor
-        borrowReuse
-        flowReuse
+        families
         checkWork
         segment
         phase
@@ -212,8 +187,7 @@ module internal MirAdmission =
                 scope
                 structureFor
                 sourceMetadataFor
-                borrowReuse
-                flowReuse
+                families
                 checkWork
                 segment
                 phase
@@ -239,8 +213,7 @@ module internal MirAdmission =
     let private verifyCore
         structureFor
         sourceMetadataFor
-        borrowReuse
-        flowReuse
+        families
         checkWork
         segment
         phase
@@ -252,8 +225,7 @@ module internal MirAdmission =
             None
             structureFor
             sourceMetadataFor
-            borrowReuse
-            flowReuse
+            families
             checkWork
             segment
             phase
@@ -264,7 +236,7 @@ module internal MirAdmission =
     // A phase's whole verification, fresh: what a later phase's skipped check and every
     // forged-input entry run.
     let private verifyFresh structureFor sourceMetadataFor verifyWork segment phase builtins authority body =
-        verifyCore structureFor sourceMetadataFor None None verifyWork segment phase builtins authority body
+        verifyCore structureFor sourceMetadataFor None verifyWork segment phase builtins authority body
         |> Result.bind (fun verified ->
             if phase = SemanticGeneric then
                 verifyRederivation verifyWork builtins authority verified
@@ -296,7 +268,6 @@ module internal MirAdmission =
                  facts.Structures
                  facts.SourceMetadata
                  None
-                 None
                  checkWork
                  segment
                  phase
@@ -325,7 +296,7 @@ module internal MirAdmission =
     /// contract's state for P6.
     let private lowerWithFacts (work: MirWork) previous retain builtins verifiedHir : MirBody<SemanticGenericState> =
         let previousLowering =
-            previous |> Option.bind (fun (MirReuseFacts(_, _, lowered)) -> lowered)
+            previous |> Option.bind (fun (MirReuseFacts lowered) -> lowered)
 
         let lowerAndInfer recorder =
             let lowered, pending, counts =
@@ -342,7 +313,6 @@ module internal MirAdmission =
                 produced.Body,
                 { Structures = MirFacts.functionStructures ()
                   SourceMetadata = MirContracts.sourceMetadata ()
-                  Previous = previous
                   Retain = retain
                   Completed = None
                   PendingLowering = pending
@@ -409,7 +379,6 @@ module internal MirAdmission =
             facts.Structures
             facts.SourceMetadata
             None
-            None
             ignore
             unsegmented
             SemanticGeneric
@@ -444,17 +413,13 @@ module internal MirAdmission =
         (work: MirWork)
         (MirBody(builtins, authority, body, facts, _): MirBody<SemanticGenericState>)
         : Result<MirBody<InstantiatedState>, MirRejection> =
-        let reuse, flow = genericReuse policy facts
-        let loweringCounts = facts.ReuseCounts
-
         transition work (fun recorder ->
             let segment = functionSegment recorder
 
             verifyCore
                 facts.Structures
                 facts.SourceMetadata
-                reuse
-                flow
+                (verifiedFamily policy work)
                 work.Check
                 segment
                 SemanticGeneric
@@ -468,7 +433,7 @@ module internal MirAdmission =
                     (fun () -> verifyRederivation work.CheckVerify builtins authority body)
                     body)
             |> Result.bind (fun (_, derivationRejections) ->
-                let facts = completedGeneric reuse flow facts |> uncertified derivationRejections
+                let facts = completedGeneric facts |> uncertified derivationRejections
 
                 MirWork.segment recorder (ProgramWork "instantiate") (fun () ->
                     MirTransforms.instantiateWithWork work.Check builtins body)
@@ -497,10 +462,6 @@ module internal MirAdmission =
                             authority,
                             verified,
                             { facts with
-                                ReuseCounts =
-                                    loweringCounts
-                                    @ (facts.ReuseCounts
-                                       |> List.map (fun (name, amount) -> "generic-" + name, amount))
                                 ShadowRejections = derivationRejections @ instantiatedRejections }
                         )))))
 
