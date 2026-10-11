@@ -166,7 +166,8 @@ module internal DenseParity =
           RegionChildren = []
           Marks = []
           BackingsAfterMarks = []
-          Rewinds = [] }
+          Rewinds = []
+          SyntheticPoints = Set.empty }
 
     /// A seeded input's whole solution (loan states, witnesses, errors, work telemetry) or
     /// its budget refusal, hashed.

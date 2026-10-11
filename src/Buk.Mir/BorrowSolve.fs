@@ -375,7 +375,15 @@ module internal BorrowSolve =
                       RegionChildren = []
                       Marks = []
                       BackingsAfterMarks = []
-                      Rewinds = [] }
+                      Rewinds = []
+                      SyntheticPoints =
+                        pointIds
+                        |> Seq.choose (fun pair ->
+                            if MirFacts.isPlannedPoint pair.Key then
+                                Some pair.Value
+                            else
+                                None)
+                        |> Set.ofSeq }
 
             RecoveryProblem.set recoveryProblem <| solvedProblem
             conflicts.AddRange solved.Borrows

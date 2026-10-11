@@ -62,7 +62,8 @@ type BorrowRelationTests() =
           RegionChildren = []
           Marks = []
           BackingsAfterMarks = []
-          Rewinds = [] }
+          Rewinds = []
+          SyntheticPoints = Set.empty }
 
     let codegenReadySource source =
         let context = Helpers.semanticContext ()
