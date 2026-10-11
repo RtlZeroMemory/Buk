@@ -277,26 +277,22 @@ type DiagnosticSelectionTests() =
 
         Assert.Equal<BlockId list>([ inner; tail ], sorted)
 
-    // The solver's errors are taken in point order: of two conflicts in one function, the one in
-    // the loop body (whose blocks are numbered after the tail's) is reported first.
+    // Two conflicts on the loop's `row` while `seen` borrows it (the reassignment's move and the
+    // iteration's scope end): the solver's errors are taken in point order (BorrowSolve.inPointOrder),
+    // which names the move; the solver's own point-number order named the scope end.
     [<Fact>]
-    member _.``solver conflicts are reported in point order, not block numbering``() =
-        let body =
-            "func Twice(n: i32): i32\n{\n    var total = 0;\n    var i = 0;\n    while i < n\n    {\n"
-            + "        if i == 2 { var early = Cell { Value: 1 }; let first = Borrow(early); Drop(take early); total = total + first.Value; }\n"
-            + "        i = i + 1;\n    }\n"
-            + "    var late = Cell { Value: 2 };\n    let second = Borrow(late);\n    Drop(take late);\n    return total + second.Value;\n}\n"
+    member _.``the solver's first witness is the least point``() =
+        let text =
+            "module Main;\nexport func Main(in storage: Allocator): i32\n{\n"
+            + "    let first = OwnedArray[u8].Create(1, |j| 0) catch { _ => trap, };\n"
+            + "    var seen = first.AsSpan();\n    var i = 0;\n    while i < 2\n    {\n"
+            + "        let row = OwnedArray[u8].Create(4, |j| 1) catch { _ => trap, };\n"
+            + "        seen = row.AsSpan();\n        i = i + 1;\n    }\n"
+            + "    if seen.Count() == 4 { return 42; }\n    return 1;\n}\n"
 
-        let diagnostics, sources =
-            build "selection-solver-order" [ "src/main.buk", main body ]
-
-        let conflicts = diagnostics |> List.filter (fun value -> value.Id = "SEM202")
-        Assert.Equal(2, conflicts.Length)
-        let source = sources |> List.exactlyOne
-        let text = Text.content source.Content
-        let tail = text.IndexOf("var late", StringComparison.Ordinal)
-        Assert.True(conflicts.Head.Range.Value.Start < tail, "the loop's conflict is reported first")
-        Assert.True(conflicts[1].Range.Value.Start > tail)
+        let diagnostics, _ = build "selection-solver-witness" [ "src/main.buk", text ]
+        let conflict = diagnostics |> List.find (fun value -> value.Id = "SEM202")
+        Assert.Contains("is moved here while 'seen'", conflict.Message)
 
     // SEM150 (AUDIT E4): one request syntax reaches two obligation-carrying applications of a
     // recursive template; the report names the least by displayed type, whichever field (and so
