@@ -37,7 +37,7 @@ module internal BorrowDiagnostics =
                     let expansion =
                         match RelationDescriptor.relations descriptor with
                         | [] -> "Independent"
-                        | relations -> relations |> List.map string |> String.concat "; "
+                        | relations -> relations |> List.map RelationAtom.render |> String.concat "; "
 
                     Some $"{name} = {normalized}; expansion = {expansion}"
                 | ForwardedRelation -> None)
@@ -60,7 +60,7 @@ module internal BorrowDiagnostics =
             |> Option.map (fun normal ->
                 let facts =
                     RelationDescriptor.relations descriptor
-                    |> List.map (fun relation -> $"  {relation}")
+                    |> List.map (fun relation -> "  " + RelationAtom.render relation)
                     |> String.concat "\n"
 
                 $"{label}\ninferred presentation:\n  {normal}\nnormalized truth:\n{facts}\nsource requirement:\n  {sourceRequirement}")

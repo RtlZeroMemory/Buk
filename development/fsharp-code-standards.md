@@ -189,7 +189,11 @@ hot spots:
   debt (`StructuralFingerprint.fs`, `CommandLine.fs`) and only shrinks. The same
   check refuses reflective formatting (`%A` with any flags or width, in plain,
   verbatim, triple-quoted and interpolated literals; `%O`), `GetType()` dispatch,
-  and `string` or `sprintf` as a sort, dedupe, grouping or extremum key. The `%A`
+  and reflective text as a key: `string`, `sprintf` or `ToString` as the key of a
+  keyed sort, dedupe, grouping or extremum (`sortBy`, `sortWith`, `distinctBy`,
+  `groupBy`, `countBy`, `minBy`, `maxBy`; bare, `_.ToString()` or inside the key
+  lambda), and `map string` followed by `sort`, `distinct` or a set. Other spellings
+  (a key computed in a named helper) are left to review. The `%A`
   debt is listed per file with its exact count (`$script:ReflectionFormatDebt` in
   `tools/buk.ps1`): removing a use removes it from the list in the same change. A
   union's `ToString()` or `string` elsewhere is not decidable without types; review

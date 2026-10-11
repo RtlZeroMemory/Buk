@@ -96,7 +96,7 @@ module internal TypeDisplay =
                                     // No finite presentation: the explicit relation atoms, as
                                     // explain renders them (NR1, never reflective union text).
                                     RelationDescriptor.relations contract.Relations
-                                    |> List.map StableIdentity.relationAtom
+                                    |> List.map RelationAtom.render
                                     |> String.concat "; ")
 
                             $" [relation {description}]"

@@ -1844,10 +1844,27 @@ $script:ReflectiveTextDebt = [ordered]@{
 # and keeps literals, $Code masks both, so a match counts only where $Code is blank.
 function Get-ReflectiveFormatCount([string] $Code, [string] $Literals, [string] $Specifier) {
     $count = 0
-    foreach ($match in [regex]::Matches($Literals, "(?<!%)%[-+0]*(?:\d+|\*)?(?:\.(?:\d+|\*))?$Specifier")) {
+    foreach ($match in [regex]::Matches($Literals, "(?<!%)(?:%%)*%[-+0 ]*(?:\d+|\*)?(?:\.(?:\d+|\*))?$Specifier")) {
         if ([string]::IsNullOrWhiteSpace($Code.Substring($match.Index, $match.Length))) { $count++ }
     }
     return $count
+}
+
+# NR1 reflective text keys in masked live code: `string`, `sprintf` or `ToString` as the key of a
+# keyed sort, dedupe, grouping or extremum (bare, `_.ToString()`, or anywhere inside a lambda or
+# parenthesized key argument, including a `sortWith` comparer), and a `map string` (or
+# `map (sprintf ...)`) whose result is sorted, deduplicated or made a set.
+function Test-ReflectiveTextKey([string] $Code) {
+    $keyed = '\b(?:sortBy|sortByDescending|sortWith|distinctBy|groupBy|countBy|minBy|maxBy)'
+    if ($Code -cmatch "$keyed\s+(?:string|sprintf|_\s*\.\s*ToString)\b") { return $true }
+    $argument = "$keyed\s*(?<argument>\((?>[^()]+|\((?<depth>)|\)(?<-depth>))*(?(depth)(?!))\))"
+    foreach ($match in [regex]::Matches($Code, $argument)) {
+        # `string` as a type (`(path: string)`, `list<string>`) is not a key.
+        if ($match.Groups['argument'].Value -cmatch '(?<![:<]\s*)\b(?:string|sprintf)\b(?!\s*>)|\.\s*ToString\b') { return $true }
+    }
+    $mapped = '\bmap\s+(?:string\b|\(\s*(?:string|sprintf)\b(?>[^()]+|\((?<depth>)|\)(?<-depth>))*(?(depth)(?!))\))'
+    $ordered = '\|>\s*(?:(?:List|Seq|Array)\s*\.\s*(?:sort|sortDescending|sortWith|distinct)|Set\s*\.\s*of(?:List|Seq|Array))\b'
+    return $Code -cmatch "$mapped\s*$ordered"
 }
 
 function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture, $FormatDebt, $TextDebt) {
@@ -1947,7 +1964,7 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
         if ($path -cnotin $script:ReflectionDebtSources -and $code -cmatch '\bGetType\s*\(\s*\)') {
             throw "GetType() dispatch in compiler code (NR1) in '$path'"
         }
-        if ($code -cmatch '\b(?:sortBy|sortByDescending|distinctBy|groupBy|countBy|minBy|maxBy)\s+(?:string|sprintf)\b') {
+        if (Test-ReflectiveTextKey $code) {
             throw "reflective text as an order or grouping key (NR1) in '$path'"
         }
         if ($path.StartsWith('src/Buk.Backend.Llvm/', [StringComparison]::Ordinal)) {
@@ -3309,11 +3326,19 @@ function Test-ArchitectureSelfTest {
     foreach ($route in @('let shown = sprintf "%A" 1', 'let shown = sprintf "value %+A" 1', 'let shown = $"value %A{1}"', 'let shown = sprintf @"%-8A" 1', ('let shown = sprintf ' + ('"' * 3) + '%0.2A' + ('"' * 3) + ' 1'))) {
         $appends.Add(@("reflective format $route", 'reflective format %A in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', $route))
     }
+    # An escaped percent before a real specifier is still reflective (`%` runs count by parity).
+    $appends.Add(@('reflective format after an escaped percent', 'reflective format %A in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', 'let shown = sprintf "100%%%A" 1'))
     foreach ($route in @('let shown = sprintf "%O" 1', 'let shown = $"%O{1}"')) {
         $appends.Add(@("object format $route", 'reflective format %O in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', $route))
     }
     $appends.Add(@('GetType dispatch', 'GetType() dispatch in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', 'let kind = (box 1).GetType ()'))
-    foreach ($route in @('let sorted = [ 2; 10 ] |> List.sortBy string', 'let unique = [ 2; 10 ] |> Seq.distinctBy string', 'let counts = [ 2; 10 ] |> List.countBy string')) {
+    foreach ($route in @(
+            'let sorted = [ 2; 10 ] |> List.sortBy string', 'let unique = [ 2; 10 ] |> Seq.distinctBy string', 'let counts = [ 2; 10 ] |> List.countBy string',
+            'let sorted = [ 2; 10 ] |> List.sortBy (fun value -> string value)', "let sorted = [ 2; 10 ] |> List.sortBy (fun value ->`n    (string value).Length)",
+            'let sorted = [ 2; 10 ] |> List.sortBy _.ToString()', 'let least = [ 2; 10 ] |> List.minBy (fun value -> value.ToString())',
+            'let sorted = [ 2; 10 ] |> List.sortWith (fun left right -> compare (string left) (string right))',
+            'let sorted = [ 2; 10 ] |> List.map string |> List.sort', "let unique = [ 2; 10 ]`n    |> List.map string`n    |> List.distinct",
+            'let names = [ 2; 10 ] |> Seq.map string |> Set.ofSeq', 'let sorted = [ 2; 10 ] |> List.map (sprintf "%d") |> List.sortDescending')) {
         $appends.Add(@("reflective key $route", 'reflective text as an order or grouping key (NR1)', 'src/Buk.Base/Primitives.fs', $route))
     }
     foreach ($owner in @('BodyBindingServices', 'MirCore')) {
@@ -3358,6 +3383,10 @@ let interpolatedString = $"{"LLVMSharp"}"
 let escapedPercent = sprintf "100%%A %d %s" 1 "x"
 let plainType = typeof<int>.Name
 let sortedText = [ "b"; "a" ] |> List.sortBy id
+let keyedText = [ 2; 10 ] |> List.sortBy (fun value -> value + 1) |> List.map string |> String.concat ","
+let lengths = [ "b"; "a" ] |> List.map String.length |> List.sort
+let doubleEscape = sprintf "100%%%%A %d" 1
+let annotated = [ "b"; "a" ] |> List.sortWith (fun (left: string) (right: string) -> compare left right)
 '@
         Add-Content -LiteralPath (Join-Path $root 'src/Buk.Backend.Llvm/LlvmLowering.fs') -Value @'
 // BodyBindingServices MirCore Ffi.scalarLayout structuredScopeShape : CodegenUnit Abi.admit

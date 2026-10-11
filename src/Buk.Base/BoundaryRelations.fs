@@ -1224,6 +1224,70 @@ module RelationDescriptor =
                     | Owned _ -> true
                     | _ -> false))
 
+// RelationAtom is the one explicit text of a boundary relation: identity hashes, projection
+// encoding, presentation fallbacks and borrow explanations render relations through it, never
+// through reflective union text (NR1, PERF-IDENTITY-001 R68). Place names are base64 of their
+// UTF-8 bytes, so the separators never occur inside a name.
+[<RequireQualifiedAccess>]
+module RelationAtom =
+    let private utf8 = System.Text.UTF8Encoding(false, true)
+
+    let private encodeName (value: string) =
+        System.Convert.ToBase64String(utf8.GetBytes value)
+
+    let ofPlace (place: BoundaryPlace) =
+        let root =
+            match place.Root with
+            | ReceiverRoot -> "r"
+            | EnvironmentRoot -> "e"
+            | ResultRoot -> "o"
+            | ParameterRoot index -> $"p{index}"
+
+        String.concat "/" (root :: (place.Path |> List.map encodeName))
+
+    let ofEvent (event: BoundaryEvent) =
+        match event with
+        | NextChange place -> "n:" + ofPlace place
+        | Reset place -> "s:" + ofPlace place
+        | Rewind place -> "w:" + ofPlace place
+        | Release place -> "l:" + ofPlace place
+
+    let render (relation: BoundaryRelation) =
+        match relation with
+        | Owned place -> "owned|" + ofPlace place
+        | SharedBorrow(place, sources) ->
+            "shared|"
+            + ofPlace place
+            + "|"
+            + (sources |> List.map ofPlace |> String.concat ",")
+        | ExclusiveBorrow(place, sources) ->
+            "exclusive|"
+            + ofPlace place
+            + "|"
+            + (sources |> List.map ofPlace |> String.concat ",")
+        | BackedBy(place, sources) ->
+            "backed|"
+            + ofPlace place
+            + "|"
+            + (sources |> List.map ofPlace |> String.concat ",")
+        | InvalidatedBy(place, event) -> "invalidated|" + ofPlace place + "|" + ofEvent event
+        | RetainedUntil(place, event) -> "retained|" + ofPlace place + "|" + ofEvent event
+        | GenerationBound(place, source) -> "generation|" + ofPlace place + "|" + ofPlace source
+        | Disjoint(left, right) -> "disjoint|" + ofPlace left + "|" + ofPlace right
+        | NoSuspendWhileLive place -> "nosuspend|" + ofPlace place
+        | CrossingRequirement(place, fact) ->
+            let value =
+                match fact with
+                | ShareRequired -> "share"
+                | SendRequired -> "send"
+                | SyncRequired -> "sync"
+                | ThreadLocalRequired -> "thread-local"
+                | NoSendRequired -> "no-send"
+                | NoSuspendRequired -> "no-suspend"
+                | StableAddressRequired -> "stable"
+
+            "crossing|" + ofPlace place + "|" + value
+
 // AccessSummary removes covered accesses and checks actual accesses against a ceiling; root/path
 // prefixes and authority define coverage without body or type information.
 [<RequireQualifiedAccess>]

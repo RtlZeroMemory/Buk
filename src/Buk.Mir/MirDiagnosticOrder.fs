@@ -13,7 +13,9 @@
 // ordinal relative-path order, and file-relative ranges are rebased into that space on
 // retrieval, so the start of a range is the canonical source position. A materialized
 // application is keyed through its template, whose body and source points it copies (the
-// source map of BorrowDiagnostics.sourceOrigins). A block's source position is its first
+// source map of BorrowDiagnostics.sourceOrigins); an imported or capsule template's origin lies in
+// its own package's source space, which orders deterministically but is not (file path, offset)
+// of this package. A block's source position is its first
 // instruction that carries a source range, else the function's start (plan §10.5 T4.4); a
 // synthetic range is no position. Keys are built only when a selection compares candidates,
 // so an accepted program builds none.
@@ -103,16 +105,16 @@ module MirDiagnosticOrder =
                  for point in body.SourcePoints do
                      if point.FunctionId = source then
                          match position point.Origin with
-                         | Some start ->
+                         | Some pointStart ->
                              match first.TryGetValue point.BlockId with
                              | true, (index, _) when index <= point.Index -> ()
-                             | _ -> first[point.BlockId] <- (point.Index, start)
+                             | _ -> first[point.BlockId] <- (point.Index, pointStart)
                          | None -> ()
 
                  let positions = Dictionary<BlockId, int>()
 
-                 for KeyValue(block, (_, start)) in first do
-                     positions[block] <- start
+                 for KeyValue(block, (_, blockStart)) in first do
+                     positions[block] <- blockStart
 
                  positions :> IReadOnlyDictionary<BlockId, int>, start) }
 

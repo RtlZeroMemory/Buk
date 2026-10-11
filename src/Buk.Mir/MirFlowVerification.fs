@@ -3586,9 +3586,13 @@ module internal MirFlowVerification =
                     let allAssigned = locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
 
                     // Each block is checked once against its final state and reads no other
-                    // block's check, so the reported problem is the first in the function's
-                    // point order (decision DS1): the passes run in list order and, only when
-                    // one fails, again in point order from an empty problem cell.
+                    // block's check. The passes run in list order and, only when one fails, run
+                    // again from an empty problem cell over the blocks in point order (decision
+                    // DS1; reached blocks first, then unreached ones). Each pass stops at the
+                    // first block that records a problem, so the reported block is the first
+                    // failing block in point order; within that block the simulation's own
+                    // recording rules decide which problem is kept, and an invariant problem in
+                    // an earlier block is reported before a rule in a later one.
                     let postPasses (blocks: MirBlock list) =
                         for block in blocks do
                             if flowState.Problem.IsNone && reached.Contains block.Id then

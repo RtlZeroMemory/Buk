@@ -226,6 +226,99 @@ type DiagnosticSelectionTests() =
         Assert.Equal(Some write, kept write early)
         Assert.Equal(Some write, kept early write)
 
+    // A loop's exit block is numbered before the blocks of its body, so block numbering and source
+    // order disagree; a point's key follows its block's source position (plan §10.5 T4.4).
+    [<Fact>]
+    member _.``point keys follow block source position, not block numbering``() =
+        let source =
+            "module Main;\nfunc F(n: i32): i32 {\n  var total = 0;\n  var i = 0;\n  while i < n {\n    if i == 2 { total = total + 1; }\n    i = i + 1;\n  }\n  let after = total + 3;\n  return after;\n}\nexport func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let body =
+            (MirLowering.lower builtins hir
+             |> MirSummaryScheduler.produceWithWork ignore builtins)
+                .Body
+
+        let id =
+            (Hir.value hir).Bodies |> List.find (fun row -> row.Name = "F") |> _.FunctionId
+
+        let function' = body.Functions |> List.find (fun row -> row.FunctionId = id)
+
+        // The block whose first located instruction lies in [from, until).
+        let blockAt (from: string) (until: string) =
+            let start = source.IndexOf(from, StringComparison.Ordinal)
+            let finish = source.IndexOf(until, start, StringComparison.Ordinal)
+
+            body.SourcePoints
+            |> List.filter (fun point -> point.FunctionId = id)
+            |> List.groupBy _.BlockId
+            |> List.map (fun (block, points) -> block, (points |> List.minBy _.Index).Origin.Start)
+            |> List.filter (fun (_, position) -> position >= start && position < finish)
+            |> List.map fst
+            |> List.head
+
+        let inner = blockAt "total = total + 1" "i = i + 1"
+        let tail = blockAt "let after" "return after"
+        Assert.True(BlockId.value tail < BlockId.value inner, "the fixture needs numbering against source order")
+
+        let order = MirDiagnosticOrder.pointOrder body function'
+
+        Assert.True(
+            compare (MirDiagnosticOrder.pointKey order (inner, 0)) (MirDiagnosticOrder.pointKey order (tail, 0)) < 0
+        )
+
+        let sorted =
+            MirDiagnosticOrder.sortBlocks order function'.Blocks
+            |> List.map _.Id
+            |> List.filter (fun block -> block = inner || block = tail)
+
+        Assert.Equal<BlockId list>([ inner; tail ], sorted)
+
+    // The solver's errors are taken in point order: of two conflicts in one function, the one in
+    // the loop body (whose blocks are numbered after the tail's) is reported first.
+    [<Fact>]
+    member _.``solver conflicts are reported in point order, not block numbering``() =
+        let body =
+            "func Twice(n: i32): i32\n{\n    var total = 0;\n    var i = 0;\n    while i < n\n    {\n"
+            + "        if i == 2 { var early = Cell { Value: 1 }; let first = Borrow(early); Drop(take early); total = total + first.Value; }\n"
+            + "        i = i + 1;\n    }\n"
+            + "    var late = Cell { Value: 2 };\n    let second = Borrow(late);\n    Drop(take late);\n    return total + second.Value;\n}\n"
+
+        let diagnostics, sources =
+            build "selection-solver-order" [ "src/main.buk", main body ]
+
+        let conflicts = diagnostics |> List.filter (fun value -> value.Id = "SEM202")
+        Assert.Equal(2, conflicts.Length)
+        let source = sources |> List.exactlyOne
+        let text = Text.content source.Content
+        let tail = text.IndexOf("var late", StringComparison.Ordinal)
+        Assert.True(conflicts.Head.Range.Value.Start < tail, "the loop's conflict is reported first")
+        Assert.True(conflicts[1].Range.Value.Start > tail)
+
+    // SEM150 (AUDIT E4): one request syntax reaches two obligation-carrying applications of a
+    // recursive template; the report names the least by displayed type, whichever field (and so
+    // whichever type number) requests it first.
+    [<Theory>]
+    [<InlineData("Zed, Alpha")>]
+    [<InlineData("Alpha, Zed")>]
+    member _.``recursive storage reports the least displayed application at one syntax``(arguments: string) =
+        let text =
+            "module Main;\n"
+            + "@must_drop struct Zed { Id: i32; @cleanup func Close(take self) { return; } }\n"
+            + "@must_drop struct Alpha { Id: i32; @cleanup func Close(take self) { return; } }\n"
+            + "struct Tree[T] { Value: T; Kids: List[Tree[T]]; }\n"
+            + "struct Pair[A, B] { Left: Tree[A]; Right: Tree[B]; }\n"
+            + $"struct Forest {{ Both: Pair[{arguments}]; }}\n"
+            + "export func Main(): i32 { return 42; }\n"
+
+        let diagnostics, _ = build "selection-sem150" [ "src/main.buk", text ]
+        let reports = diagnostics |> List.filter (fun value -> value.Id = "SEM150")
+        let report = Assert.Single reports
+        Assert.Contains("'Tree[Alpha]'", report.Message)
+
     // AUDIT F2 (R60): `facts borrow` names each boundary by its source name; the relation text
     // never shows a dense function ID.
     [<Fact>]
@@ -254,6 +347,13 @@ type DiagnosticSelectionTests() =
         Assert.NotEmpty relations
         Assert.Contains(relations, fun text -> text.StartsWith("function Lend\n", StringComparison.Ordinal))
         Assert.DoesNotContain(relations, fun text -> text.Contains("FunctionId", StringComparison.Ordinal))
+        // R68: relations render through RelationAtom, never as reflective union text.
+        Assert.Contains(
+            relations,
+            fun text -> text.Contains("normalized truth:\n  shared|o|p0", StringComparison.Ordinal)
+        )
+
+        Assert.DoesNotContain(relations, fun text -> text.Contains("SharedBorrow", StringComparison.Ordinal))
 
 // NR1 replacements of reflective union text in identities and user diagnostics
 // (PERF-IDENTITY-001 R35, R60): each explicit rendering is byte-identical to the reflective text
