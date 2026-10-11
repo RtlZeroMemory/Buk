@@ -249,6 +249,28 @@ type NativeSymbolTests() =
         // Both objects define the one content-named literal; the linker keeps one copy.
         Assert.NotEmpty(Set.intersect (literalSymbols library) (literalSymbols application))
 
+    // CS-NATIVE2 changes native names only: its parity deltas (R40) replace objects, executables
+    // and LLVM texts, never an interface payload, a wire closure or an import fact.
+    [<Fact; Trait("Slice", "backend"); Trait("Category", "PerfParity")>]
+    member _.``the stable symbol parity deltas replace only native outputs``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        for delta in [ "t4-6-over-t1-11"; "t4-6-over-t1-7"; "t4-6-over-t2-1"; "t4-6-over-t3-13" ] do
+            let keys =
+                NativeOutputParity.golden repository delta
+                |> Seq.map _.Key
+                |> Seq.filter (fun key -> not (key.StartsWith '#'))
+                |> Seq.toList
+
+            Assert.NotEmpty keys
+
+            for key in keys do
+                Assert.True(
+                    [ ".obj"; ".exe"; "/raw.ll"; "/optimized.ll" ]
+                    |> List.exists (fun suffix -> key.EndsWith(suffix, StringComparison.Ordinal)),
+                    $"{delta} replaces {key}, which is not a native output"
+                )
+
     [<Fact; Trait("Slice", "backend"); Trait("Category", "LLVM")>]
     member _.``literal COMDAT selection follows the target object format``() =
         let windows = Target.resolve "x86_64-pc-windows-msvc" |> Helpers.get

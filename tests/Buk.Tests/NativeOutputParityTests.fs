@@ -112,8 +112,14 @@ module internal NativeOutputParity =
             values
 
     /// The golden chain of the native outputs at this commit: T1.11's parent golden, RA1's delta
-    /// and FB4-OBJ's delta over these keys (`int-t1-7-over-t1-11`, composed at integration).
-    let tasks = [ "t1-11"; "t1-10b"; "int-t1-7-over-t1-11"; "confref1-over-t1-11" ]
+    /// and FB4-OBJ's delta over these keys (`int-t1-7-over-t1-11`, composed at integration),
+    /// CONFREF1's and CS-NATIVE2's stable symbol names (`t4-6-over-t1-11`, PERF-IDENTITY-001).
+    let tasks =
+        [ "t1-11"
+          "t1-10b"
+          "int-t1-7-over-t1-11"
+          "confref1-over-t1-11"
+          "t4-6-over-t1-11" ]
 
     /// Compares one case's hashes with the task golden, or writes them under BUK_PARITY_CAPTURE.
     let check repository case (actual: (string * string) array) =

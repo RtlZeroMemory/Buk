@@ -54,7 +54,8 @@ module internal InterfaceRequestParity =
         |> Array.sortWith (fun (left, _, _) (right, _, _) -> String.CompareOrdinal(left, right))
 
     /// T1.7's parent golden, then RA1's delta over its Std objects (composed at integration).
-    let tasks = [ "t1-7"; "int-t1-10b-over-t1-7"; "confref1-over-t1-7" ]
+    let tasks =
+        [ "t1-7"; "int-t1-10b-over-t1-7"; "confref1-over-t1-7"; "t4-6-over-t1-7" ]
 
     /// Compares `actual` with the golden's entries under `prefix` (keys without `#`), or writes
     /// them, with a copy of each hashed file, under BUK_PARITY_CAPTURE.

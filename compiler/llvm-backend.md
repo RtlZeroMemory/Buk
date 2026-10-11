@@ -209,6 +209,10 @@ in one module renames nothing in another:
   of the package key (`IdentityPackage`), `fn64` the full SHA-256 of the
   function's `FunctionKey` (`MirFunction.StableKey`: declaration key, plus the
   argument type keys of an instance; `FunctionKeys` in Buk.Semantics owns it).
+  Argument keys read the program's type keys (`FunctionKeys.programTypeKeys`):
+  the binder's keys plus the keys projection publishes for types the binder
+  synthesizes without one, closure environments and generative domains
+  (`FunctionKeys.generativeDomainPaths`, the one owner of that rule).
   The whole table is built before declaration; two functions with one symbol
   fail deterministically (`CGN010`, the pair ordered by key text), never as an
   LLVM rename or a link error. Async initializer and cancel companions hash the
