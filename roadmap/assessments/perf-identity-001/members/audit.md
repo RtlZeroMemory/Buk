@@ -170,7 +170,7 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`,
 | A4 | T4.1(a) raw-ID tests: owner member per test | done | leak-audit.md G1-G8 | |
 | A5 | T4.1(a) context-isolation rows | done | leak-audit.md I1-I3 | I1 routed to DRIVER (R30) |
 | A6 | T4.1(a) table sent to `main` | done | `IMPLEMENTED AUDIT T4.1a e92de69c`; R35 rows added (H1-H9) | |
-| B1 | T4.1(b) comparator engine: retained context, fresh clean context, per-step comparison | done | `tests/Buk.Tests/IncrementalParity.fs` `run`; 26/26 `Category=IncrementalParity` (TRX `f4e8d46e…`, 255 s summed) | sessions from the context's memo (`sessionFromSnapshot`), never `LibraryCompilationMemo.shared` (I1) |
+| B1 | T4.1(b) comparator engine: retained context, fresh clean context, per-step comparison | done | `tests/Buk.Tests/IncrementalParity.fs` `run`; 26/26 `Category=IncrementalParity` at `25b0bc1d` (TRX `bb3a061d…`, heavy slot, 5 min 58 s; first pass `f4e8d46e…` 255 s summed); one earlier rerun failed on `LNK006 … LLVM ERROR: out of memory` (machine, R70, infrastructure; TRX `32d08af5…`) | sessions from the context's memo (`sessionFromSnapshot`), never `LibraryCompilationMemo.shared` (I1) |
 | B2 | Oracle: diagnostics (document and human lines), exit, warnings | done | `differences`; self-test "the comparator detects a stale retained result" (exit, diagnostic position) | |
 | B3 | Oracle: objects, executables, `.bki` payloads | done | `NativeOutputParity.fileHashes`; self-test (files) | a failed step is observed by the outputs it changed: a failed build leaves the previous request's outputs in place (first run at base: signature-edit and shadowing-import steps differed only by those stale files) |
 | B4 | Oracle: run of the executable (exit, stdout, stderr) | done | self-test (run); corpus pins assert their header (run exit, fail, check) on the initial build | |
@@ -186,5 +186,5 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`,
 | B13 | Every script passes at base | done | 26/26 and 1/1 at `68061041` + comparator | no reuse defect found at base |
 | B14 | Comparator self-test (oracle strength) | done | "the comparator detects a stale retained result": files, run, work, exit, diagnostic position each detected | |
 | T1 | New test files: traits, affinity rule, fsproj order | done | `Slice=driver`, `Category=IncrementalParity`/`IncrementalParityScale`; rule `^tests/Buk\.Tests/IncrementalParity(Tests)?\.fs$` | R31: INT adds the src rules |
-| T2 | `Slice=architecture`, `PerfParity`, R29 caller classes, `check` | open | | |
+| T2 | `Slice=architecture`, `PerfParity`, R29 caller classes, `check` | done | `Slice=architecture|Category=PerfParity|ImportFactsTests|LibraryArtifactCacheTests|LibraryCompilationMemoTests|LinkReceiptTests|EarlyCutoffTests`: 737/739 (TRX `e952e926…`); the 2 failures were R29 test fallout (a receipt test compared two Results carrying executors), fixed in `25b0bc1d`, class rerun 48/49 (TRX `a9d1943d…`) with the 49th an OutOfMemoryException (machine, R70), passed alone 1/1; `check` passed at `25b0bc1d` (architecture 33/33) | |
 | K1 | KILL: none (spec) | n/a | | |
