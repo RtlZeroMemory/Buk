@@ -287,7 +287,10 @@ graph.
 
 Each row was measured in Sprint 3 and left there by ruling; the numbers are the
 Sprint 3 members' (indicative where timed on the shared machine). Price each again
-after T4.7 and T4.8, then do it or record it `measured-short`.
+after T4.7 and T4.8, then do it or record it `measured-short`. Two rows differ: (a)'s
+acceptance is the carried plan §3 mirWork row, so if (a) ends `measured-short` the miss goes
+through plan §5.9 again with data; (g) depends on neither T4.7 nor T4.8 and is not bound to
+that pricing order.
 
 - **(a) Contract inference by SCC with dependency recording** (PERF-VERIFY-001
   T3.8, ruling R34). T3.8's 12.3% is charge volume of the summary scheduler's
@@ -302,9 +305,10 @@ after T4.7 and T4.8, then do it or record it `measured-short`.
   **Acceptance (PERF-VERIFY-001 R75, decision GT3):** mirWork ≤ 5.5M (Production),
   measured by `numeric-policy -Strict`. Sprint 3's gate row 3 missed it on the landed
   tree `2f25b663`: 5,925,947 (−15.1% from Sprint 2's 6,983,797), carried here under plan
-  §5.9. Pricing: Kernel is 81.4% of the metric at 15 charges (own 321,676, replayed
-  4,503,464), so the missing 425,947 is, for example, 8.8% of Kernel's own work. No budget
-  is raised; a metric change stays a separate decision (MW1).
+  §5.9. Pricing: Kernel is 81.4% of the metric at 15 charges per target (two targets; own
+  321,676, replayed 4,503,464), so cutting Kernel's own work by 8.8% removes 425,947 once its
+  replays are counted (two targets × 15 charges). No budget is raised; a metric change stays
+  a separate decision (MW1).
 - **(b) SemanticGeneric borrow certificates keyed by stable identities** (ruling
   R44). For packages that import Kernel/Std, the previous and current
   `BorrowEnvironment` differ only in dense `TypeId`s (applications, definitions,
@@ -366,6 +370,9 @@ after T4.7 and T4.8, then do it or record it `measured-short`.
 3. Memory plateau over 50 edit/revert cycles.
 4. Decided one-time changes only (ID1, DS1, CS-NATIVE2 symbols, MIR renumbering
    in dumps), each with its diff in the sprint report.
+5. Carried from PERF-VERIFY-001's gate (row 3, decision GT3): mirWork ≤ 5.5M
+   (Production, `numeric-policy -Strict`), owned by T4.11(a); a miss goes through plan
+   §5.9 again with data.
 
 ## Review surfaces
 

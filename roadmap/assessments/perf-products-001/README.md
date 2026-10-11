@@ -116,9 +116,13 @@ Every test-spawned compiler now uses a private store (R36).
   on this sprint's compiler with T3.16's route (ruling R2, 11 October 2026), and all
   four are met (table above). The run used a detached worktree at `efbff990` with only
   `tools/compile-scale.ps1` and `tools/generate-scale.ps1` from `2f25b663` overlaid,
-  uncommitted; T3.16 changed no compiler file the host uses. It ran one host, with 60
-  valid samples and 14 discarded warm-up samples; raw data is in the coordination
-  directory `perf-s3/gate-s3/r2/`. The host stayed under its memory
+  uncommitted. T3.16(a) changed only those two files, and T3.16(b)'s client change does
+  not affect host service (the host starts with server GC in both versions). It ran one
+  host, with 60 valid samples and 14 discarded warm-up samples; raw data is in the
+  coordination directory `perf-s3/gate-s3/r2/`. Free commit was below plan §6's 16 GB in
+  two of the run's three snapshots; the
+  [Sprint 3 gate environment](../perf-verify-001/README.md#sprint-gate-plan-6) records the
+  deviation for both runs. The host stayed under its memory
   ceiling on the 50k program (peak working set 2.43 GB against the 4 GB
   managed-heap ceiling), so R8's KILL does not apply.
 - **SGC1 re-check.** Direct `bukc-host` bsum rows under server GC against the
