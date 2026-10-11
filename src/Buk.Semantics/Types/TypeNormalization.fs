@@ -69,11 +69,11 @@ module TypeNormalization =
             { Catalog: SemanticTypeCatalog.Catalog
               Interfaces: Dictionary<InterfaceId, InterfaceFacts>
               Slots: Dictionary<TypeId, AssociatedTypeSlot>
-              Rules: Dictionary<ConformanceId, ConformanceRule>
+              Rules: LayerMap<ConformanceId, ConformanceRule>
               AssociatedConstants: Dictionary<ConformanceId, (string * ScalarConstantTerm) list>
               AssociatedConstantDefaults: Dictionary<InterfaceId, (string * ScalarConstantTerm) list>
-              ImportedRules: ResizeArray<ConformanceId>
-              DeclaredRules: ResizeArray<ConformanceId>
+              ImportedRules: LayerList<ConformanceId>
+              DeclaredRules: LayerList<ConformanceId>
               ActiveAssociated: HashSet<TypeId * TypeId list>
               mutable Reconstruction: Reconstruction option
               mutable AssociatedReady: bool
@@ -83,15 +83,16 @@ module TypeNormalization =
               // type definitions; without it a Copy row holds only where a bound proves it.
               mutable CopyProof: (SemanticConstraint list -> TypeId -> bool) option }
 
-    let create catalog =
+    /// A normalization state whose rule registrations the binder's frames journal.
+    let createIn scope catalog =
         { Catalog = catalog
           Interfaces = Dictionary()
           Slots = Dictionary()
-          Rules = Dictionary()
+          Rules = LayerMap(scope, Dictionary())
           AssociatedConstants = Dictionary()
           AssociatedConstantDefaults = Dictionary()
-          ImportedRules = ResizeArray()
-          DeclaredRules = ResizeArray()
+          ImportedRules = LayerList(scope, ResizeArray())
+          DeclaredRules = LayerList(scope, ResizeArray())
           ActiveAssociated = HashSet()
           Reconstruction = None
           AssociatedReady = false
@@ -99,9 +100,12 @@ module TypeNormalization =
           NeverType = None
           CopyProof = None }
 
+    let create catalog = createIn (LayerScope()) catalog
+
     // Represented applications carry exact field/case recipes. Their reconstruction
     // queries and work budgets live for this compilation, while the catalogue owns
     // each resulting representation. Open declaration substitution has no recipes.
+
     let beginReconstruction state symbolicTypes (templates: SemanticTypeTemplate list) applications =
         applications
         |> List.iter (SemanticTypeCatalog.registerRepresentation state.Catalog)

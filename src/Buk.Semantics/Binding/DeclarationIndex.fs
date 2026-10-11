@@ -837,12 +837,12 @@ module internal DeclarationIndex =
     // throws; they are not a new transaction or normalization engine.
     type ApplicationIndex =
         private
-            { Rows: ResizeArray<TypeApplicationDraft>
-              ById: Dictionary<TypeId, TypeApplicationDraft> }
+            { Rows: LayerList<TypeApplicationDraft>
+              ById: LayerMap<TypeId, TypeApplicationDraft> }
 
-    let createApplications () : ApplicationIndex =
-        { Rows = ResizeArray()
-          ById = Dictionary() }
+    let createApplications scope : ApplicationIndex =
+        { Rows = LayerList(scope, ResizeArray())
+          ById = LayerMap(scope, Dictionary()) }
 
     let applications (state: ApplicationIndex) =
         state.Rows :> IReadOnlyList<TypeApplicationDraft>
@@ -887,9 +887,9 @@ module internal DeclarationIndex =
     type TemplateIndex =
         private
             { Imported: Map<TypeId, TypeHeader>
-              ById: Dictionary<TypeId, TypeHeader> }
+              ById: LayerMap<TypeId, TypeHeader> }
 
-    let createTemplates (uniqueHeaders: TypeHeader list) (importedHeaders: TypeHeader list) : TemplateIndex =
+    let createTemplates scope (uniqueHeaders: TypeHeader list) (importedHeaders: TypeHeader list) : TemplateIndex =
         let imported =
             importedHeaders |> List.map (fun header -> header.TypeId, header) |> Map.ofList
 
@@ -902,7 +902,8 @@ module internal DeclarationIndex =
                 |> Seq.map (fun (typeId, header) -> KeyValuePair(typeId, header))
             )
 
-        { Imported = imported; ById = byId }
+        { Imported = imported
+          ById = LayerMap(scope, byId) }
 
     let templatesById (state: TemplateIndex) =
         state.ById :> IReadOnlyDictionary<TypeId, TypeHeader>

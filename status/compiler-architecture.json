@@ -740,6 +740,7 @@
         "type-normalization"
       ],
       "files": [
+        "src/Buk.Semantics/Types/LayerTable.fs",
         "src/Buk.Semantics/Types/SemanticTypeCatalog.fs",
         "src/Buk.Semantics/Types/TypeNormalization.fs"
       ],

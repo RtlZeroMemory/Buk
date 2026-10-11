@@ -120,10 +120,13 @@ module Binding =
                     @ (ModuleScope.reported scope
                        |> List.filter (fun problem -> not (List.contains problem current)))
 
+                // The frames of this package binding over every layered binder store.
+                let layers = LayerScope()
+
                 let constantDeclarations = DeclarationIndex.createConstantSources ()
 
                 let constantState, importConstantProblems =
-                    ConstantBinding.create tree importedConstants
+                    ConstantBinding.create layers tree importedConstants
 
                 errors.AddRange importConstantProblems
 
@@ -166,14 +169,14 @@ module Binding =
                 let uniqueInterfaceHeaders = names.UniqueInterfaceHeaders
                 let importedTypeHeaders = names.ImportedTypeHeaders
                 let authenticatedTypes = names.AuthenticatedTypes
-                let sourceApplications = DeclarationIndex.createApplications ()
+                let sourceApplications = DeclarationIndex.createApplications layers
                 let applications = DeclarationIndex.applications sourceApplications
                 let applicationsById = DeclarationIndex.applicationsById sourceApplications
 
                 let typeCatalog =
-                    SemanticTypeCatalog.create importedTypes importedFixedArrays importedTypeConstructors
+                    SemanticTypeCatalog.createIn layers importedTypes importedFixedArrays importedTypeConstructors
 
-                let normalization = TypeNormalization.create typeCatalog
+                let normalization = TypeNormalization.createIn layers typeCatalog
 
                 Map.tryFind NeverType authenticatedTypes
                 |> Option.iter (TypeNormalization.registerNeverType normalization)
@@ -297,7 +300,7 @@ module Binding =
                     |> Option.iter (DeclarationIndex.registerBuiltinApplication sourceApplications typeCatalog builtins)
 
                 let sourceTemplates =
-                    DeclarationIndex.createTemplates uniqueHeaders importedTypeHeaders
+                    DeclarationIndex.createTemplates layers uniqueHeaders importedTypeHeaders
 
                 DeclarationIndex.registerTemplateIds sourceTemplates typeCatalog
 
@@ -310,32 +313,32 @@ module Binding =
                         importedInterfaces
                         imported
 
-                let typeSyntax = TypeSyntaxBinding.create ()
+                let typeSyntax = TypeSyntaxBinding.create layers
 
 
-                let functionApplicationState = FunctionApplications.create ()
+                let functionApplicationState = FunctionApplications.create layers
 
-                let applicationDefinitions = TypeDefinitions.createApplications ()
+                let applicationDefinitions = TypeDefinitions.createApplications layers
 
                 let importedDefinitionsById =
                     importedTypes
                     |> List.map (fun definition -> definition.TypeId, definition)
                     |> Map.ofList
 
-                let typeDefinitions = TypeDefinitions.create importedTypeTemplates
+                let typeDefinitions = TypeDefinitions.create layers importedTypeTemplates
 
-                let functionSignatures = FunctionSignatures.create ()
-                let externCompletions = FunctionSignatures.createExtern ()
+                let functionSignatures = FunctionSignatures.create layers
+                let externCompletions = FunctionSignatures.createExtern layers
 
                 let completedCleanupHeaders = DeclarationContracts.createCleanupIndex ()
 
                 let typeContainment = TypeDefinitions.createContainment ()
 
-                let collectionCleanupHeaders = ResizeArray<FunctionHeader>()
+                let collectionCleanupHeaders = LayerList<FunctionHeader>(layers)
 
-                let collectionCleanupFunctions = ResizeArray<BoundFunction>()
+                let collectionCleanupFunctions = LayerList<BoundFunction>(layers)
 
-                let finiteScalarFunctions = ResizeArray<BoundFunction>()
+                let finiteScalarFunctions = LayerList<BoundFunction>(layers)
 
                 let functions = ResizeArray<BoundFunction>()
 
@@ -344,7 +347,7 @@ module Binding =
                 let entryFailureReports = Dictionary<FunctionId, EntryFailureReport>()
                 let syntheticHeaders = ResizeArray<FunctionHeader>()
 
-                let syntheticTypes = ResizeArray<SemanticTypeDefinition>()
+                let syntheticTypes = LayerList<SemanticTypeDefinition>(layers)
 
                 let syntheticTypeTemplates = ResizeArray<SemanticTypeTemplate>()
 
@@ -375,7 +378,7 @@ module Binding =
                         PackageModules.name module', DeclarationContracts.attributeArgument "link" module'.Attributes)
                     |> Map.ofList
 
-                let boundaryContracts = DeclarationContracts.createBoundaries ()
+                let boundaryContracts = DeclarationContracts.createBoundaries layers
 
                 let constantKeys =
                     Seq.append (DeclarationIndex.constantKeys constantDeclarations) (ConstantBinding.keys constantState)
@@ -435,7 +438,7 @@ module Binding =
                 let importedFunctionHeadersByName =
                     DeclarationIndex.importedFunctionHeadersByName scope importedHeaders importedTemplateHeaders
 
-                let conformanceDeclarations = ConformanceDeclarations.create ()
+                let conformanceDeclarations = ConformanceDeclarations.create layers
 
 
 
@@ -447,17 +450,18 @@ module Binding =
                 // Registration has finished. Transfer its context into the one declaration
                 // owner; later body demands and outer phases use that same advancing cursor.
                 let declarationState: DeclarationCompletion.State =
-                    { Context = currentContext
+                    { Layers = layers
+                      Context = currentContext
                       ResolvingTypeDepth = 0
                       NormalizationSites = Stack<DeclarationCompletion.NormalizationSite>()
-                      TypeApplicationOrigins = Dictionary<TypeId, TextRange>()
-                      FunctionApplicationOrigins = Dictionary<FunctionId, TextRange>()
+                      TypeApplicationOrigins = LayerMap<TypeId, TextRange>(layers)
+                      FunctionApplicationOrigins = LayerMap<FunctionId, TextRange>(layers)
                       ApplicationDemand =
                         { Parent = None
                           Member = None
                           RecordsRequests = true }
-                      TypeGrowth = InstantiationGrowth.create ()
-                      GrowingApplications = HashSet<TypeId>()
+                      TypeGrowth = InstantiationGrowth.createIn layers
+                      GrowingApplications = LayerSet<TypeId>(layers)
                       DefaultNoopEvidence = None
                       CallableIdentitiesSealed = false
                       CheckInferenceWork = checkInferenceWork
@@ -466,7 +470,7 @@ module Binding =
                       RawFfiPackage = rawFfiPackage
                       Scope = scope
                       ModuleAt = moduleAt
-                      GenerativeDomainOrigins = Dictionary()
+                      GenerativeDomainOrigins = LayerMap(layers)
                       RawFfiAuthorizedAt = fun range -> moduleAuthorized (moduleAt range)
                       CanonicalStdAuthority = canonicalStdAuthority
                       TrustedAuthority = trustedAuthority

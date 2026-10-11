@@ -64,9 +64,9 @@ module internal BinderNodes =
           SyntheticHeaders = ResizeArray() }
 
     /// Node `HeaderBodyScc` (R44: one node over every private bare-`fails` body). Each round
-    /// rebinds every inferred body under the current provisional contracts; members only
-    /// accumulate, so the rounds reach a fixed point for recursive and mutually recursive
-    /// groups. The product is the rewritten headers and SEM413.
+    /// rebinds every inferred body under the current provisional contracts in a discarded
+    /// frame; members only accumulate, so the rounds reach a fixed point for recursive and
+    /// mutually recursive groups. The product is the rewritten headers and SEM413.
     let headerFailures (moduleState: BodyBinding.ModuleState) bindInitializer =
         let state = moduleState.Declaration
         let headers = state.Headers
@@ -94,7 +94,13 @@ module internal BinderNodes =
                         let index = headers.FindIndex(fun header -> header.FunctionId = functionId)
                         let header = headers[index]
 
-                        match BodyBinding.inferFailureMembers moduleState bindInitializer header with
+                        // Each inference bind is speculative: its frame is discarded, so no
+                        // application, closure environment, draft or origin it created survives
+                        // (R45). Identities it allocated stay consumed, never reused.
+                        match
+                            state.Layers.Speculate(fun () ->
+                                BodyBinding.inferFailureMembers moduleState bindInitializer header)
+                        with
                         | Error _ -> rejected.Add functionId |> ignore
                         | Ok(members, next) ->
                             state.Context <- SemanticContext.merge state.Context next

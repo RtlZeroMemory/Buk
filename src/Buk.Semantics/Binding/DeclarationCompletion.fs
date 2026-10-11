@@ -45,6 +45,9 @@ module internal DeclarationCompletion =
     // even shape and ownership demands may advance it before returning a failure.
     type State =
         { CheckInferenceWork: unit -> unit
+          // The frames of this package binding: a speculative bind's writes to every layered
+          // store are undone when its frame is discarded (BinderNodes.headerFailures).
+          Layers: LayerScope
           mutable Context: SemanticContext
           mutable ResolvingTypeDepth: int
           // The sites of the types being normalized, innermost first. A type normalization
@@ -53,13 +56,13 @@ module internal DeclarationCompletion =
           NormalizationSites: Stack<NormalizationSite>
           // First real source demand for a completed application, retained until
           // final type admission; synthetic/imported origins never fabricate one.
-          TypeApplicationOrigins: Dictionary<TypeId, TextRange>
-          FunctionApplicationOrigins: Dictionary<FunctionId, TextRange>
+          TypeApplicationOrigins: LayerMap<TypeId, TextRange>
+          FunctionApplicationOrigins: LayerMap<FunctionId, TextRange>
           mutable ApplicationDemand: ApplicationDemand
           // GR1 over type applications (RS6): each application's demander, site and size.
           TypeGrowth: InstantiationGrowth.Ledger<TypeId, TypeApplicationSite>
           // The applications GR1 refused to materialize (SEM080 was reported).
-          GrowingApplications: HashSet<TypeId>
+          GrowingApplications: LayerSet<TypeId>
           // Actual call values distinguish closure resources from their callable
           // type. The retained body adapter sets and clears this same evidence.
           mutable DefaultNoopEvidence: BoundExpression list option
@@ -72,7 +75,7 @@ module internal DeclarationCompletion =
           Scope: ModuleScope.Scope
           ModuleAt: TextRange -> string
           // Generative domain -> the declaration range of the function whose body allocated it.
-          GenerativeDomainOrigins: Dictionary<TypeId, TextRange>
+          GenerativeDomainOrigins: LayerMap<TypeId, TextRange>
           // RawFfi authority of the member module containing a declaration.
           RawFfiAuthorizedAt: TextRange -> bool
           CanonicalStdAuthority: CanonicalStdAuthority option
@@ -104,12 +107,12 @@ module internal DeclarationCompletion =
           FunctionSignatures: FunctionSignatures.State
           ExternCompletions: FunctionSignatures.ExternState
           TypeContainment: TypeDefinitions.ContainmentState
-          CollectionCleanupHeaders: ResizeArray<FunctionHeader>
-          CollectionCleanupFunctions: ResizeArray<BoundFunction>
+          CollectionCleanupHeaders: LayerList<FunctionHeader>
+          CollectionCleanupFunctions: LayerList<BoundFunction>
           OwnedConstantNames: HashSet<TypeId * string>
           AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
-          FiniteScalarFunctions: ResizeArray<BoundFunction>
-          SyntheticTypes: ResizeArray<SemanticTypeDefinition>
+          FiniteScalarFunctions: LayerList<BoundFunction>
+          SyntheticTypes: LayerList<SemanticTypeDefinition>
           InterfaceCompletions: InterfaceBinding.State
           // The `@link` native key of the member module containing a declaration.
           ModuleLinkAt: TextRange -> string option
@@ -582,7 +585,11 @@ module internal DeclarationCompletion =
                 not (SyntheticOrigin.isSynthetic origin)
                 && not (List.contains origin application.Requests)
             then
-                application.Requests <- application.Requests @ [ origin ]
+                let previous = application.Requests
+                application.Requests <- previous @ [ origin ]
+
+                if state.Layers.Journaling then
+                    state.Layers.Record(fun () -> application.Requests <- previous)
 
     // The demand chain and source requests of `typeId`'s application, if it is one.
     let private recordDemand (state: State) (application: TypeApplicationDraft) =

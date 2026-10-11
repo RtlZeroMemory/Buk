@@ -39,14 +39,17 @@ module internal InstantiationGrowth =
           Size: int64
           Arguments: TypeId list }
 
-    type Ledger<'Instance, 'Site when 'Instance: equality> =
+    type Ledger<'Instance, 'Site when 'Instance: equality and 'Site: equality> =
         private
-            { Entries: Dictionary<'Instance, Entry<'Instance, 'Site>>
-              Reported: HashSet<'Site> }
+            { Entries: LayerMap<'Instance, Entry<'Instance, 'Site>>
+              Reported: LayerSet<'Site> }
 
-    let create () : Ledger<'Instance, 'Site> =
-        { Entries = Dictionary()
-          Reported = HashSet() }
+    /// A ledger whose writes the binder's frames journal (`LayerScope`).
+    let createIn scope : Ledger<'Instance, 'Site> =
+        { Entries = LayerMap(scope, Dictionary())
+          Reported = LayerSet(scope, HashSet()) }
+
+    let create () : Ledger<'Instance, 'Site> = createIn (LayerScope())
 
     // The weighted count of distinct identities reachable from the arguments. A growing
     // chain adds a new identity (or a larger constant) at each step, so the measure grows

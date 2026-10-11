@@ -10,6 +10,7 @@
     <Compile Include="Query.fs" />
     <Compile Include="Builtins.fs" />
     <Compile Include="SemanticContext.fs" />
+    <Compile Include="Types/LayerTable.fs" />
     <Compile Include="Effects.fs" />
     <Compile Include="Ffi.fs" />
     <Compile Include="Execution.fs" />

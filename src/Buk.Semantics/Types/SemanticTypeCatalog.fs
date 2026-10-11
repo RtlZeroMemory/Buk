@@ -117,57 +117,62 @@ module SemanticTypeCatalog =
 
     type Catalog =
         private
-            { AssociatedConstantSignatures: Dictionary<InterfaceId * string, int * TypeId>
-              ConstantArgumentsById: Dictionary<TypeId, SemanticConstantArgument>
-              ConstantArgumentsByTerm: Dictionary<ScalarConstantTerm, SemanticConstantArgument>
-              ForeignByShape: Dictionary<CCallingConvention * TypeId list * TypeId, SemanticTypeDefinition>
-              DefinitionsById: Dictionary<TypeId, SemanticTypeDefinition>
-              BorrowTypes: Dictionary<TypeId, BorrowTypeView<TypeId>>
-              ArraysById: Dictionary<TypeId, SemanticFixedArray>
-              CallablesByShape: Dictionary<CallableContract, TypeId>
-              CallablesById: Dictionary<TypeId, CallableContract>
-              TuplesByShape: Dictionary<TypeId list, TypeId>
-              TuplesById: Dictionary<TypeId, TypeId list>
-              FailureSetsByShape: Dictionary<TypeId list, TypeId>
-              FailureSetsById: Dictionary<TypeId, TypeId list>
-              StableTypeKeys: Dictionary<TypeId, StableKey>
-              StableInterfaceKeys: Dictionary<InterfaceId, StableKey>
-              ArraysByShape: Dictionary<TypeId * ConstantExtent, SemanticFixedArray>
-              ConstructorsById: Dictionary<TypeId, SemanticTypeConstructor>
-              ConstructorsByShape: Dictionary<TypeId * TypeId option list, SemanticTypeConstructor>
-              ApplicationsById: Dictionary<TypeId, Application>
-              ApplicationsByShape: Dictionary<TypeId * TypeId list, TypeId>
-              RepresentedApplications: Dictionary<TypeId, SemanticTypeApplication>
-              GeneratedApplications: ResizeArray<Application>
-              ParametersById: Dictionary<TypeId, SemanticGenericParameter>
-              DeclaredTemplates: HashSet<TypeId>
-              TemplateParameters: Dictionary<TypeId, TypeId list>
-              PendingCallables: HashSet<TypeId>
-              Foreign: ResizeArray<SemanticTypeDefinition>
-              Callables: ResizeArray<SemanticTypeDefinition>
-              Tuples: ResizeArray<SemanticTypeDefinition>
-              FailureSets: ResizeArray<SemanticTypeDefinition>
-              Arrays: ResizeArray<SemanticFixedArray>
-              Constructors: ResizeArray<SemanticTypeConstructor> }
+            { AssociatedConstantSignatures: LayerMap<InterfaceId * string, int * TypeId>
+              ConstantArgumentsById: LayerMap<TypeId, SemanticConstantArgument>
+              ConstantArgumentsByTerm: LayerMap<ScalarConstantTerm, SemanticConstantArgument>
+              ForeignByShape: LayerMap<CCallingConvention * TypeId list * TypeId, SemanticTypeDefinition>
+              DefinitionsById: LayerMap<TypeId, SemanticTypeDefinition>
+              BorrowTypes: LayerMap<TypeId, BorrowTypeView<TypeId>>
+              ArraysById: LayerMap<TypeId, SemanticFixedArray>
+              CallablesByShape: LayerMap<CallableContract, TypeId>
+              CallablesById: LayerMap<TypeId, CallableContract>
+              TuplesByShape: LayerMap<TypeId list, TypeId>
+              TuplesById: LayerMap<TypeId, TypeId list>
+              FailureSetsByShape: LayerMap<TypeId list, TypeId>
+              FailureSetsById: LayerMap<TypeId, TypeId list>
+              StableTypeKeys: LayerMap<TypeId, StableKey>
+              StableInterfaceKeys: LayerMap<InterfaceId, StableKey>
+              ArraysByShape: LayerMap<TypeId * ConstantExtent, SemanticFixedArray>
+              ConstructorsById: LayerMap<TypeId, SemanticTypeConstructor>
+              ConstructorsByShape: LayerMap<TypeId * TypeId option list, SemanticTypeConstructor>
+              ApplicationsById: LayerMap<TypeId, Application>
+              ApplicationsByShape: LayerMap<TypeId * TypeId list, TypeId>
+              RepresentedApplications: LayerMap<TypeId, SemanticTypeApplication>
+              GeneratedApplications: LayerList<Application>
+              ParametersById: LayerMap<TypeId, SemanticGenericParameter>
+              DeclaredTemplates: LayerSet<TypeId>
+              TemplateParameters: LayerMap<TypeId, TypeId list>
+              PendingCallables: LayerSet<TypeId>
+              Foreign: LayerList<SemanticTypeDefinition>
+              Callables: LayerList<SemanticTypeDefinition>
+              Tuples: LayerList<SemanticTypeDefinition>
+              FailureSets: LayerList<SemanticTypeDefinition>
+              Arrays: LayerList<SemanticFixedArray>
+              Constructors: LayerList<SemanticTypeConstructor> }
 
-    let create
+    /// A catalog whose writes the binder's frames journal (`LayerScope`).
+    let createIn
+        (scope: LayerScope)
         (definitions: SemanticTypeDefinition list)
         (arrays: SemanticFixedArray list)
         (constructors: SemanticTypeConstructor list)
         =
-        { AssociatedConstantSignatures = Dictionary()
-          ConstantArgumentsById = Dictionary()
-          ConstantArgumentsByTerm = Dictionary()
-          DefinitionsById = Dictionary<_, _>(definitions |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+        { AssociatedConstantSignatures = LayerMap(scope)
+          ConstantArgumentsById = LayerMap(scope)
+          ConstantArgumentsByTerm = LayerMap(scope)
+          DefinitionsById =
+            LayerMap<_, _>(scope, definitions |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
           BorrowTypes =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 definitions
                 |> List.map (fun value -> value.TypeId, SemanticBorrowTypes.describe value)
                 |> Map.ofList
             )
-          ArraysById = Dictionary<_, _>(arrays |> Seq.map (fun value -> KeyValuePair(value.TypeId, value)))
+          ArraysById = LayerMap<_, _>(scope, arrays |> Seq.map (fun value -> KeyValuePair(value.TypeId, value)))
           ForeignByShape =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 definitions
                 |> Seq.choose (fun definition ->
                     match definition.Kind with
@@ -176,7 +181,8 @@ module SemanticTypeCatalog =
                     | _ -> None)
             )
           CallablesById =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 definitions
                 |> Seq.choose (fun definition ->
                     match definition.Kind with
@@ -184,7 +190,8 @@ module SemanticTypeCatalog =
                     | _ -> None)
             )
           TuplesById =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 definitions
                 |> Seq.choose (fun definition ->
                     match definition.Kind with
@@ -192,7 +199,8 @@ module SemanticTypeCatalog =
                     | _ -> None)
             )
           CallablesByShape =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 definitions
                 |> Seq.choose (fun definition ->
                     match definition.Kind with
@@ -200,7 +208,8 @@ module SemanticTypeCatalog =
                     | _ -> None)
             )
           TuplesByShape =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 definitions
                 |> Seq.choose (fun definition ->
                     match definition.Kind with
@@ -208,12 +217,14 @@ module SemanticTypeCatalog =
                     | _ -> None)
             )
           ArraysByShape =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 arrays
                 |> Seq.map (fun array -> KeyValuePair((array.ElementTypeId, array.Length), array))
             )
           FailureSetsById =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 definitions
                 |> Seq.choose (fun definition ->
                     match definition.Kind with
@@ -221,35 +232,42 @@ module SemanticTypeCatalog =
                     | _ -> None)
             )
           FailureSetsByShape =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 definitions
                 |> Seq.choose (fun definition ->
                     match definition.Kind with
                     | FailureSetType members -> Some(KeyValuePair(members, definition.TypeId))
                     | _ -> None)
             )
-          StableTypeKeys = Dictionary()
-          StableInterfaceKeys = Dictionary()
-          ConstructorsById = Dictionary<_, _>(constructors |> Seq.map (fun value -> KeyValuePair(value.TypeId, value)))
+          StableTypeKeys = LayerMap(scope)
+          StableInterfaceKeys = LayerMap(scope)
+          ConstructorsById =
+            LayerMap<_, _>(scope, constructors |> Seq.map (fun value -> KeyValuePair(value.TypeId, value)))
           ConstructorsByShape =
-            Dictionary<_, _>(
+            LayerMap<_, _>(
+                scope,
                 constructors
                 |> Seq.map (fun value -> KeyValuePair((value.TemplateTypeId, value.Arguments), value))
             )
-          ApplicationsById = Dictionary()
-          ApplicationsByShape = Dictionary()
-          RepresentedApplications = Dictionary()
-          GeneratedApplications = ResizeArray()
-          ParametersById = Dictionary()
-          DeclaredTemplates = HashSet()
-          TemplateParameters = Dictionary()
-          PendingCallables = HashSet()
-          Foreign = ResizeArray()
-          Callables = ResizeArray()
-          Tuples = ResizeArray()
-          FailureSets = ResizeArray()
-          Arrays = ResizeArray(arrays)
-          Constructors = ResizeArray(constructors) }
+          ApplicationsById = LayerMap(scope)
+          ApplicationsByShape = LayerMap(scope)
+          RepresentedApplications = LayerMap(scope)
+          GeneratedApplications = LayerList(scope)
+          ParametersById = LayerMap(scope)
+          DeclaredTemplates = LayerSet(scope)
+          TemplateParameters = LayerMap(scope)
+          PendingCallables = LayerSet(scope)
+          Foreign = LayerList(scope)
+          Callables = LayerList(scope)
+          Tuples = LayerList(scope)
+          FailureSets = LayerList(scope)
+          Arrays = LayerList(scope, arrays)
+          Constructors = LayerList(scope, constructors) }
+
+    /// A catalog outside any package binding's frames.
+    let create definitions arrays constructors =
+        createIn (LayerScope()) definitions arrays constructors
 
     // These live read-only sequences preserve demand discovery. A body may intern
     // more types after its declaration input is prepared; freezing here loses them.
@@ -1340,14 +1358,14 @@ module SemanticTypeCatalog =
             |> Seq.filter (fun value -> SemanticIdentity.typeId current (getId value) = getId value)
             |> Seq.toList
 
-        let replace (table: Dictionary<'Key, 'Value>) rows =
+        let replace (table: LayerMap<'Key, 'Value>) rows =
             table.Clear()
 
             for key, value in rows do
                 checkWork ()
                 table[key] <- value
 
-        let replaceValues (values: ResizeArray<'Value>) getId rewrite =
+        let replaceValues (values: LayerList<'Value>) getId rewrite =
             let rows = representatives getId values |> List.map rewrite
             values.Clear()
             values.AddRange rows

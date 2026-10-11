@@ -124,14 +124,14 @@ module internal DeclarationContracts =
     // Published draft facts are immutable; selection/link updates stay here.
     type BoundaryState =
         private
-            { Opaque: Dictionary<TypeId, OpaqueInterfaceDraft>
-              Erased: Dictionary<TypeId, ErasedInterfaceDraft>
-              ErasedByContract: Dictionary<InterfaceId * TypeId list, ErasedInterfaceDraft> }
+            { Opaque: LayerMap<TypeId, OpaqueInterfaceDraft>
+              Erased: LayerMap<TypeId, ErasedInterfaceDraft>
+              ErasedByContract: LayerMap<InterfaceId * TypeId list, ErasedInterfaceDraft> }
 
-    let createBoundaries () =
-        { Opaque = Dictionary()
-          Erased = Dictionary()
-          ErasedByContract = Dictionary() }
+    let createBoundaries scope =
+        { Opaque = LayerMap(scope, Dictionary())
+          Erased = LayerMap(scope, Dictionary())
+          ErasedByContract = LayerMap(scope, Dictionary()) }
 
     let tryOpaque state typeId = state.Opaque.TryGetValue typeId
     let opaque state typeId = state.Opaque[typeId]

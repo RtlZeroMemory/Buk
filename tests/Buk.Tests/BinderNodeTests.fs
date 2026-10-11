@@ -41,9 +41,10 @@ type BinderNodeTests() =
 
         function'.FailureType
 
-    // Defect (PERF-IDENTITY-001 FRONT §6.2): a generic bare-`fails` template applied by an
-    // earlier inferred body keeps the applied header of its first request.
-    [<Fact(Skip = "defect FRONT §6.2 (SEM129 at 68061041); fixed by discarding speculative overlays (F3)")>]
+    // Regression (GENERIC-FAILS-HEADER-ORDER-001, PERF-IDENTITY-001 FRONT §6.2, R63): a generic
+    // bare-`fails` template applied by an earlier inferred body kept the applied header of its
+    // first, speculative request (SEM129 at 68061041); speculative frames are discarded now.
+    [<Fact>]
     member _.``a generic bare-fails template applied before its inference completes is admitted``() =
         let program =
             accepted (
@@ -68,9 +69,10 @@ type BinderNodeTests() =
 
         Assert.True((failureMembers program "F").IsSome)
 
-    // Defect (PERF-IDENTITY-001 FRONT §6.1): every inference round binds a bare-`fails` body
-    // again, and each round's closure environment type stays published.
-    [<Fact(Skip = "defect FRONT §6.1 (3 environments for 1 closure at 68061041); fixed by discarding speculative overlays (F3)")>]
+    // Regression (PERF-IDENTITY-001 FRONT §6.1, R63): every inference round binds a bare-`fails`
+    // body again; each round's closure environment type stayed published (3 for 1 closure at
+    // 68061041) until speculative frames were discarded.
+    [<Fact>]
     member _.``inference rounds publish one closure environment per closure``() =
         let program =
             accepted (

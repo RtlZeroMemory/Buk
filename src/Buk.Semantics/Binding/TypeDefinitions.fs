@@ -20,15 +20,18 @@ module internal TypeDefinitions =
 
     type State =
         private
-            { Templates: Dictionary<TypeId, SemanticTypeDefinition>
+            { Templates: LayerMap<TypeId, SemanticTypeDefinition>
               Active: HashSet<TypeId>
               Results: Dictionary<TypeId, Result<SemanticTypeDefinition, Diagnostic list>> }
 
-    let create (imports: SemanticTypeTemplate list) =
+    let create scope (imports: SemanticTypeTemplate list) =
         { Templates =
-            Dictionary<TypeId, SemanticTypeDefinition>(
-                imports
-                |> Seq.map (fun template -> KeyValuePair(template.Definition.TypeId, template.Definition))
+            LayerMap(
+                scope,
+                Dictionary<TypeId, SemanticTypeDefinition>(
+                    imports
+                    |> Seq.map (fun template -> KeyValuePair(template.Definition.TypeId, template.Definition))
+                )
             )
           Active = HashSet<TypeId>()
           Results = Dictionary<TypeId, Result<SemanticTypeDefinition, Diagnostic list>>() }
@@ -622,10 +625,10 @@ module internal TypeDefinitions =
 
     // Materialized application representations are distinct from nominal templates;
     // one result is added only after the driver's existing field/case demands.
-    type ApplicationState = private ApplicationState of Dictionary<TypeId, SemanticTypeDefinition>
+    type ApplicationState = private ApplicationState of LayerMap<TypeId, SemanticTypeDefinition>
 
-    let createApplications () =
-        ApplicationState(Dictionary<TypeId, SemanticTypeDefinition>())
+    let createApplications scope =
+        ApplicationState(LayerMap<TypeId, SemanticTypeDefinition>(scope))
 
     let hasApplication (ApplicationState values) typeId = values.ContainsKey typeId
     let tryApplication (ApplicationState values) typeId = values.TryGetValue typeId
