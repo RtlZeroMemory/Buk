@@ -765,7 +765,7 @@ type ProjectionConcurrencyTests() =
                     |> List.mapi (fun index argument -> if index = markerIndex then replacement else argument)
 
                 { application with
-                    ApplicationKey = Projection.genericFunctionApplicationKey application.TemplateKey arguments
+                    ApplicationKey = FunctionKeys.applicationKey application.TemplateKey arguments
                     ArgumentKeys = arguments
                     GenerativeDomain = Some replacement }
 
@@ -1327,7 +1327,7 @@ type ProjectionConcurrencyTests() =
                   Generics = [ divergent ] } ]
 
         let generativeApplication =
-            { ApplicationKey = Projection.genericFunctionApplicationKey ProjectionFixture.map [ ProjectionFixture.cell ]
+            { ApplicationKey = FunctionKeys.applicationKey ProjectionFixture.map [ ProjectionFixture.cell ]
               TemplateKey = ProjectionFixture.map
               ArgumentKeys = [ ProjectionFixture.cell ]
               GenerativeDomain = Some ProjectionFixture.iteratorSelf

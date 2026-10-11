@@ -243,7 +243,7 @@ module internal ProjectionBundle =
                             |> List.tryFind (fun application ->
                                 application.ApplicationKey = target
                                 && application.TemplateKey = declaration.DeclarationKey
-                                && genericFunctionApplicationKey application.TemplateKey application.ArgumentKeys = target
+                                && FunctionKeys.applicationKey application.TemplateKey application.ArgumentKeys = target
                                 && (capsule.Definitions
                                     |> List.exists (fun definition ->
                                         definition.DefinitionKey = application.TemplateKey

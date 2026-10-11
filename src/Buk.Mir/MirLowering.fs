@@ -5129,6 +5129,7 @@ module internal MirLowering =
 
         let function' =
             { FunctionId = body.FunctionId
+              StableKey = body.StableKey
               BodyId = body.BodyId
               OwnerTypeId = body.OwnerTypeId
               HasReceiver = body.HasReceiver
@@ -6213,31 +6214,38 @@ module internal MirLowering =
                          LocalId = local
                          Origin = origin })))
 
-        // The only local allocation of the record below: application snapshot locals.
-        let functionApplications: MirFunctionApplication list =
+        // The only local allocation of the record below: application snapshot locals. Each
+        // application is completed by its stable key once the program's type catalog exists.
+        let applicationDrafts: (HirFunctionApplication * (FunctionKey -> MirFunctionApplication)) list =
             hir.FunctionApplications
             |> List.map (fun application ->
-                { FunctionId = application.FunctionId
-                  BodyId = application.BodyId
-                  TemplateFunctionId = application.TemplateFunctionId
-                  ConcurrencyPrimitive = application.ConcurrencyPrimitive
-                  Effects = application.Effects
-                  Blocking = application.Blocking
-                  Arguments = application.Arguments
-                  GenerativeDomain = application.GenerativeDomain
-                  LocalIds =
+                let localIds =
                     application.LocalIds
                     @ (Map.tryFind application.TemplateFunctionId templateSnapshots
                        |> Option.defaultValue []
                        |> List.map (fun local -> local, allocateLocal ()))
-                  InstantiationOrigin = application.InstantiationOrigin
-                  Concrete = application.Concrete
-                  Relations = application.Relations })
+
+                application,
+                fun stableKey ->
+                    { FunctionId = application.FunctionId
+                      StableKey = stableKey
+                      BodyId = application.BodyId
+                      TemplateFunctionId = application.TemplateFunctionId
+                      ConcurrencyPrimitive = application.ConcurrencyPrimitive
+                      Effects = application.Effects
+                      Blocking = application.Blocking
+                      Arguments = application.Arguments
+                      GenerativeDomain = application.GenerativeDomain
+                      LocalIds = localIds
+                      InstantiationOrigin = application.InstantiationOrigin
+                      Concrete = application.Concrete
+                      Relations = application.Relations })
 
         let lowered =
             { Context = localContext
               Phase = SemanticGeneric
               ModuleName = hir.ModuleName
+              IdentityPackage = hir.IdentityPackage
               StableTypeKeys = hir.StableTypeKeys
               AuthenticatedTypes = hir.AuthenticatedTypes
               AuthenticatedProtocols = hir.AuthenticatedProtocols
@@ -6394,8 +6402,8 @@ module internal MirLowering =
                               Kind = parameter.Kind })
                       GenerativeParameter = template.GenerativeParameter
                       Constraints = template.Constraints })
-              FunctionApplications = functionApplications
-              ApplicationLocals = functionApplications |> List.map MirApplicationLocals.ofApplication
+              FunctionApplications = []
+              ApplicationLocals = []
               ImportedFunctionTemplateIds =
                 Set.union
                     (HirPrimitiveAuthority.importedFunctionTemplates hir.PrimitiveAuthority
@@ -6587,6 +6595,33 @@ module internal MirLowering =
         // Application snapshot locals are allocated while constructing the
         // record. Publish the completed frontier, not the earlier field value.
         let lowered = { lowered with Context = localContext }
+
+        // Applications are keyed by their template's key and their argument types' keys,
+        // resolved over the program's own type catalog (MirTypeKeys).
+        let lowered =
+            let resolve = MirTypeKeys.ofProgram builtins lowered
+
+            // A template body, or an interface slot (an interface application's template).
+            let templateKeys =
+                (lowered.FunctionTemplates
+                 |> List.map (fun template -> template.Function.FunctionId, template.Function.StableKey))
+                @ (hir.Interfaces
+                   |> List.collect (fun interface' ->
+                       interface'.Methods
+                       |> List.map (fun method' -> method'.FunctionId, method'.StableKey)))
+                |> Map.ofList
+
+            let functionApplications =
+                applicationDrafts
+                |> List.map (fun (application, complete) ->
+                    match Map.tryFind application.TemplateFunctionId templateKeys with
+                    | Some template -> complete (MirTypeKeys.instance resolve template application.Arguments)
+                    | None ->
+                        invalidOp $"generic application {application.FunctionId} has no template with a stable key")
+
+            { lowered with
+                FunctionApplications = functionApplications
+                ApplicationLocals = functionApplications |> List.map MirApplicationLocals.ofApplication }
 
         // Await points are a property of the body: plan them here, over the type facts the
         // SemanticGeneric frame check reads (its definitions and its materialized type

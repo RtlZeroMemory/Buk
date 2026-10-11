@@ -460,6 +460,8 @@ module internal HirLowering =
 
             sites |> Seq.toList
 
+        let functionKeys = lazy (FunctionKeys.localKeys program.Module)
+
         let lowerBody (function': BoundFunction) =
             let statements = function'.Body.Statements |> List.map lowerStatement
 
@@ -472,6 +474,10 @@ module internal HirLowering =
                 | Some module' -> module'
                 | None -> invalidOp $"no declaring module is recorded for function {function'.Name}"
               Name = function'.Name
+              StableKey =
+                match Map.tryFind function'.FunctionId functionKeys.Value with
+                | Some key -> key
+                | None -> invalidOp $"no stable key is derived for function {function'.Name}"
               OwnerTypeId = function'.OwnerTypeId
               HasReceiver = function'.HasReceiver
               IsCleanup = function'.IsCleanup
@@ -555,6 +561,7 @@ module internal HirLowering =
 
         { Context = program.Module.Context
           ModuleName = program.Module.Name
+          IdentityPackage = program.Module.IdentityPackage
           AuthenticatedTypes = program.Module.AuthenticatedTypes
           AuthenticatedProtocols = program.Module.AuthenticatedProtocols
           MainFunctionId = program.Main |> Option.map _.FunctionId
@@ -668,6 +675,10 @@ module internal HirLowering =
                     interface'.Methods
                     |> List.map (fun method' ->
                         { FunctionId = method'.FunctionId
+                          StableKey =
+                            match Map.tryFind method'.FunctionId functionKeys.Value with
+                            | Some key -> key
+                            | None -> invalidOp $"no stable key is derived for interface slot {method'.Name}"
                           Origin = method'.Origin
                           HasReceiver = method'.HasReceiver
                           Parameters =
@@ -769,6 +780,7 @@ module internal HirLowering =
     let createUnchecked context moduleName main types bodies =
         { Context = context
           ModuleName = moduleName
+          IdentityPackage = "buk.source"
           AuthenticatedTypes = Map.empty
           AuthenticatedProtocols = Map.empty
           MainFunctionId = Some main

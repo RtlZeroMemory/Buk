@@ -2809,6 +2809,9 @@ type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
       Name: string
+      // The package segment of every source stable key the binder spells (the package name, or
+      // `buk.source` for a standalone compilation); function keys read it (FunctionKeys).
+      IdentityPackage: string
       Modules: DeclarationModuleTable
       ImportedKeys: ImportedDeclarationKeys
       // The primary (entry) module's `module` path, the anchor of package-level entry problems.

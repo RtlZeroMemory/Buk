@@ -338,12 +338,6 @@ module internal ProjectionIdentity =
         "buk_"
         + (StableKey.value declarationKey |> ContentHash.ofString |> ContentHash.value).Substring(0, 32)
 
-    let genericFunctionApplicationKey (templateKey: StableKey) (argumentKeys: StableKey list) =
-        let shape = argumentKeys |> List.map StableKey.value |> String.concat ","
-
-        StableKey.create $"{StableKey.value templateKey}/application/{ContentHash.value (ContentHash.ofString shape)}"
-        |> Result.defaultWith invalidOp
-
     // A conformance that inherits an interface default binds the member to the default's
     // application [Self; interface arguments; associated types]. The application key names
     // those arguments exactly, so the row is reconstructed from the conformance and its
@@ -381,7 +375,7 @@ module internal ProjectionIdentity =
                         match binding.Kind, method'.DefaultImplementation with
                         | DefaultFulfillment, Some template when
                             method'.GenericParameters.IsEmpty
-                            && genericFunctionApplicationKey template arguments = binding.Target
+                            && FunctionKeys.applicationKey template arguments = binding.Target
                             ->
                             Some
                                 { ApplicationKey = binding.Target

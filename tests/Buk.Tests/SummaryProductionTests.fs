@@ -62,6 +62,7 @@ type SummaryProductionTests() =
 
         let application template instance concrete : MirFunctionApplication =
             { FunctionId = fid instance
+              StableKey = prototype.StableKey
               BodyId = BodyId.create (100000 + instance)
               TemplateFunctionId = fid template
               ConcurrencyPrimitive = None
@@ -427,6 +428,11 @@ type SummaryProductionTests() =
 
         let application index template concrete : MirFunctionApplication =
             { FunctionId = fid index
+              StableKey =
+                Buk.Semantics.FunctionKeys.declared (
+                    Buk.Semantics.StableKey.create $"test/main/function/application{index}"
+                    |> Result.defaultWith failwith
+                )
               BodyId = BodyId.create (100000 + index)
               TemplateFunctionId = fid template
               ConcurrencyPrimitive = None

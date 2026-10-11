@@ -624,6 +624,8 @@ type HirBody =
       FunctionId: FunctionId
       ModuleName: string
       Name: string
+      // The function's stable key (FunctionKeys): MIR and native symbols read it.
+      StableKey: FunctionKey
       OwnerTypeId: TypeId option
       IsCleanup: bool
       HasReceiver: bool
@@ -933,6 +935,8 @@ type HirFunctionApplication =
 
 type HirInterfaceMethod =
     { FunctionId: FunctionId
+      // The slot's stable key (FunctionKeys): interface applications instantiate it.
+      StableKey: FunctionKey
       Origin: TextRange
       HasReceiver: bool
       Parameters: HirGenericParameter list
@@ -1201,6 +1205,9 @@ module HirPrimitiveAuthority =
 type HirProgram =
     { Context: SemanticContext
       ModuleName: string
+      // The package segment of source stable keys (BoundModule.IdentityPackage); native symbols
+      // hash it as the package key.
+      IdentityPackage: string
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       MainFunctionId: FunctionId option

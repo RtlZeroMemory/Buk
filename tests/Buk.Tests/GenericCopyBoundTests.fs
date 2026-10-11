@@ -338,8 +338,7 @@ type GenericCopyBoundTests() =
                 let application = Assert.Single(capsule.Applications)
                 let arguments = [ key "Token" ]
 
-                let forgedKey =
-                    Projection.genericFunctionApplicationKey application.TemplateKey arguments
+                let forgedKey = FunctionKeys.applicationKey application.TemplateKey arguments
 
                 let rec rewrite (node: GenericHirNode) =
                     { node with

@@ -1993,6 +1993,7 @@ module Binding =
                                     { ModuleId = moduleId
                                       Context = declarationState.Context
                                       Name = moduleName
+                                      IdentityPackage = identityPackage
                                       ModuleOrigin =
                                         TextRange.create
                                             modulePath.Head.Range.Start

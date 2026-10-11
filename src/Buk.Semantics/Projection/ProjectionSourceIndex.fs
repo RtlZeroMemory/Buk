@@ -703,7 +703,7 @@ module internal ProjectionSourceIndex =
                 match importedInterfaceKey value with
                 | Some key -> Ok(value.InterfaceId, key)
                 | None ->
-                    stable $"{interfacePrefix prefixes value.InterfaceId}/interface/{value.Name}"
+                    stable (FunctionKeys.interfacePath (interfacePrefix prefixes value.InterfaceId) value.Name)
                     |> Result.map (fun key -> value.InterfaceId, key))
             |> collect
             |> Result.bind (fun values ->
@@ -781,13 +781,6 @@ module internal ProjectionSourceIndex =
 
             let typeChildren = typeChildren resolution
             let resolveType = resolvePreparedType resolution
-
-            let functionPath (function': BoundFunction) =
-                match function'.OwnerTypeId with
-                | None -> Ok $"{functionPrefix prefixes function'.FunctionId}/function/{function'.Name}"
-                | Some owner ->
-                    resolveType owner
-                    |> Result.map (fun owner -> $"{StableKey.value owner}/member/{function'.Name}")
 
             let semanticTypeIds =
                 seq {
@@ -940,14 +933,8 @@ module internal ProjectionSourceIndex =
                         | Some imported, _ -> stable imported
                         | None, None -> Error(VerificationFailed "BKI212 conformance interface has no stable owner")
                         | None, Some _ ->
-                            SemanticTypeCatalog.conformanceKey
-                                identityCatalog
-                                (conformancePrefix prefixes conformance.ConformanceId)
-                                conformance.InterfaceId
-                                conformance.TargetTypeId
-                                conformance.InterfaceArguments
-                                conformance.Parameters
-                            |> Ok
+                            FunctionKeys.conformanceKey identityCatalog (conformancePrefix prefixes) conformance
+                            |> Result.mapError VerificationFailed
 
                     boundModule.Conformances
                     |> List.map (fun conformance ->
@@ -968,25 +955,16 @@ module internal ProjectionSourceIndex =
                                               $"{StableKey.value owner}/parameter/{parameter.Name}" ]
                         |> collect
                         |> Result.bind (fun _ ->
-                            let functionOwnerPath (function': BoundFunction) =
-                                match
-                                    function'.ConformanceId
-                                    |> Option.bind (fun conformanceId -> Map.tryFind conformanceId conformanceKeys)
-                                with
-                                | Some conformance -> Ok $"{StableKey.value conformance}/member/{function'.Name}"
-                                | None ->
+                            // The function key rule's one owner (FunctionKeys), over this
+                            // projection's prepared type, conformance and interface keys.
+                            let functionOwnerPath =
+                                FunctionKeys.declarationPath
+                                    { ModulePrefix = functionPrefix prefixes
+                                      TypeKey = resolveType
+                                      ConformanceKey =
+                                        fun conformanceId -> Map.tryFind conformanceId conformanceKeys
+                                      InterfaceKey = fun interfaceId -> Map.tryFind interfaceId interfaceKeys }
                                     boundModule.Interfaces
-                                    |> List.tryPick (fun interface' ->
-                                        interface'.Methods
-                                        |> List.tryPick (fun method' ->
-                                            if method'.DefaultImplementation = Some function'.FunctionId then
-                                                Map.tryFind interface'.InterfaceId interfaceKeys
-                                                |> Option.map (fun owner ->
-                                                    let name = function'.Name.Replace('.', '_')
-                                                    Ok $"{StableKey.value owner}/default/{name}")
-                                            else
-                                                None))
-                                    |> Option.defaultWith (fun () -> functionPath function')
 
                             [ for template in boundModule.FunctionTemplates do
                                   for parameter in template.Parameters do
@@ -1029,7 +1007,11 @@ module internal ProjectionSourceIndex =
                              function'.Ffi.IsSome
                              && boundModule.Modules.Functions.ContainsKey function'.FunctionId
                          then
-                             stable $"{functionPrefix prefixes function'.FunctionId}/ffi/{function'.Name}"
+                             stable (
+                                 FunctionKeys.externPath
+                                     (functionPrefix prefixes function'.FunctionId)
+                                     function'.Name
+                             )
                          else
                              stable function'.DeclarationKey)
                         |> Result.map (fun key -> functionKeyValues.Add(function'.FunctionId, key)))
@@ -1039,7 +1021,9 @@ module internal ProjectionSourceIndex =
                     |> List.collect (fun interface' ->
                         interface'.Methods
                         |> List.map (fun method' ->
-                            stable $"{StableKey.value interfaceKeys[interface'.InterfaceId]}/member/{method'.Name}"
+                            stable (
+                                FunctionKeys.interfaceMemberPath interfaceKeys[interface'.InterfaceId] method'.Name
+                            )
                             |> Result.map (fun key -> functionKeyValues.Add(method'.FunctionId, key))))
                     |> collect)
                 |> Result.bind (fun _ ->
@@ -1062,7 +1046,7 @@ module internal ProjectionSourceIndex =
                             let argumentKeys =
                                 application.Arguments |> List.map (fun typeId -> typeKeys[typeId])
 
-                            let applicationKey = genericFunctionApplicationKey templateKey argumentKeys
+                            let applicationKey = FunctionKeys.applicationKey templateKey argumentKeys
 
                             application.FunctionId,
                             { ApplicationKey = applicationKey

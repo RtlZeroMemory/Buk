@@ -942,6 +942,9 @@ type MirAwaitPoint =
 
 type MirFunction =
     { FunctionId: FunctionId
+      // The function's stable key (FunctionKeys): its declaration key, or for an instance its
+      // template's key and argument type keys. Native private symbols hash it.
+      StableKey: FunctionKey
       BodyId: BodyId
       OwnerTypeId: TypeId option
       IsCleanup: bool
@@ -1631,6 +1634,8 @@ type MirFunctionTemplate =
 type MirFunctionApplication =
     {
         FunctionId: FunctionId
+        // The instance's stable key: its template's key and its argument type keys in order.
+        StableKey: FunctionKey
         BodyId: BodyId
         TemplateFunctionId: FunctionId
         ConcurrencyPrimitive: ConcurrencyPrimitive option
@@ -1990,6 +1995,8 @@ type UncheckedMir =
     { Context: SemanticContext
       Phase: MirPhase
       ModuleName: string
+      // The package key of native private symbols (HirProgram.IdentityPackage).
+      IdentityPackage: string
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       OptionRoles: Map<TypeId, OptionSemanticRoles>

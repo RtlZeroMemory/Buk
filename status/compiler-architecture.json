@@ -814,7 +814,8 @@
         "src/Buk.Semantics/Binding/FunctionSummaries.fs",
         "src/Buk.Semantics/Binding/ExecutionBinding.fs",
         "src/Buk.Semantics/Binding/EntryFailureBinding.fs",
-        "src/Buk.Semantics/Binding/Binding.fs"
+        "src/Buk.Semantics/Binding/Binding.fs",
+        "src/Buk.Semantics/FunctionKeys.fs"
       ],
       "uses": [
         "semantic-core",
@@ -960,6 +961,7 @@
         "src/Buk.Mir/MirStoreRecovery.fs",
         "src/Buk.Mir/MirRelationCatalog.fs",
         "src/Buk.Mir/MirMaterialization.fs",
+        "src/Buk.Mir/MirTypeKeys.fs",
         "src/Buk.Mir/BorrowModel.fs",
         "src/Buk.Mir/BorrowTokenReach.fs",
         "src/Buk.Mir/BorrowCalls.fs",

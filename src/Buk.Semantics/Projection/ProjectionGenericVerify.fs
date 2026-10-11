@@ -1609,7 +1609,7 @@ module internal ProjectionGenericVerify =
                                  || (argumentConstructorArity argument |> Option.isSome))
                      | _ -> true)
                     || application.ApplicationKey
-                       <> genericFunctionApplicationKey application.TemplateKey application.ArgumentKeys
+                       <> FunctionKeys.applicationKey application.TemplateKey application.ArgumentKeys
                     || application.GenerativeDomain <> expected
                     || leakedDomain
                     || instantiatedScopedTypeEscape))

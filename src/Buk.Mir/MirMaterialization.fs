@@ -1694,6 +1694,12 @@ module internal MirMaterialization =
                 source, target)
 
         { FunctionId = functionId
+          // The instance key over this catalog's type keys (MirTypeKeys resolves programs alike).
+          StableKey =
+            FunctionKeys.instance
+                template.Function.StableKey
+                (arguments
+                 |> List.map (SemanticTypeCatalog.stableTypeKey catalog.SemanticCatalog))
           BodyId = bodyId
           TemplateFunctionId = templateId
           ConcurrencyPrimitive = template.Function.ConcurrencyPrimitive
@@ -3575,6 +3581,7 @@ module internal MirMaterialization =
 
                     let materialized: MirFunction =
                         { FunctionId = application.FunctionId
+                          StableKey = application.StableKey
                           BodyId = application.BodyId
                           OwnerTypeId = template.Function.OwnerTypeId |> Option.map (substituteType substitution)
                           HasReceiver = template.Function.HasReceiver
