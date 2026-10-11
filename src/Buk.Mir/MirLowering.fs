@@ -6247,6 +6247,7 @@ module internal MirLowering =
               ModuleName = hir.ModuleName
               IdentityPackage = hir.IdentityPackage
               StableTypeKeys = hir.StableTypeKeys
+              StableInterfaceKeys = hir.StableInterfaceKeys
               AuthenticatedTypes = hir.AuthenticatedTypes
               AuthenticatedProtocols = hir.AuthenticatedProtocols
               OptionRoles = HirPrimitiveAuthority.options hir.PrimitiveAuthority

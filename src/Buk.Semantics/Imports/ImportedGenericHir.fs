@@ -1263,6 +1263,11 @@ module ImportedGenericHir =
                 StableTypeKeys =
                     SemanticTypeCatalog.stableTypeKeys typeCatalog
                     |> Map.map (fun _ key -> StableKey.value key)
+                StableInterfaceKeys =
+                    Map.fold
+                        (fun keys id key -> Map.add id key keys)
+                        hir.StableInterfaceKeys
+                        prepared.Imports.DeclarationKeys.Interfaces
                 TypeApplications = typeApplications
                 Bodies = hir.Bodies
                 FunctionTemplates =

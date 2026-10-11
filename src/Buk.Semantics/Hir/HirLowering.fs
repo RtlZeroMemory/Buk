@@ -568,6 +568,7 @@ module internal HirLowering =
           CExports = program.Module.CExports
           Types = program.Module.Types |> List.map lowerTypeDefinition
           StableTypeKeys = FunctionKeys.programTypeKeys program.Module
+          StableInterfaceKeys = FunctionKeys.programInterfaceKeys program.Module
           TypeTemplates =
             program.Module.TypeTemplates
             |> List.map (fun template ->
@@ -787,6 +788,7 @@ module internal HirLowering =
           CExports = []
           Types = types
           StableTypeKeys = Map.empty
+          StableInterfaceKeys = Map.empty
           TypeTemplates = []
           TypeApplications = []
           TypeConstructors = []

@@ -1215,6 +1215,9 @@ type HirProgram =
       CExports: (FunctionId * string) list
       Types: HirTypeDefinition list
       StableTypeKeys: Map<TypeId, string>
+      // Interface keys (FunctionKeys.programInterfaceKeys): type keys over associated constants
+      // read them when MIR keys generic instances.
+      StableInterfaceKeys: Map<InterfaceId, string>
       // The declaring module of each named type: a source type's module record (MD1), an imported
       // type's `<package>/<module>` from the key its import resolved. Names are unique per module.
       TypeModules: Map<TypeId, string>

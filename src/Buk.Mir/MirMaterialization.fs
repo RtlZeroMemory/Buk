@@ -133,6 +133,12 @@ module internal MirMaterialization =
                 identity
                 (StableKey.create key |> Result.defaultWith invalidOp)
 
+        for KeyValue(identity, key) in body.StableInterfaceKeys do
+            SemanticTypeCatalog.registerStableInterfaceKey
+                semanticCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
         for definition in body.Types do
             match definition.Kind with
             | MirFailureSet members ->

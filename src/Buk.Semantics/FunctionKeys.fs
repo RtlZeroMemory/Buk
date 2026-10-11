@@ -185,6 +185,21 @@ module FunctionKeys =
         generativeDomainPaths modulePrefix bound.FunctionApplications
         |> List.fold add keys
 
+    /// The stable key of every interface a bound module's program names: a source interface by its
+    /// module, an imported one by the key its import resolved, a builtin by its builtin key
+    /// (projection's interface keys). Type keys over associated constants read them.
+    let programInterfaceKeys (bound: BoundModule) =
+        [ for interface' in bound.Interfaces do
+              match Map.tryFind interface'.InterfaceId bound.Modules.Interfaces with
+              | Some module' ->
+                  yield interface'.InterfaceId, interfacePath (bound.IdentityPackage + "/" + module') interface'.Name
+              | None ->
+                  match Map.tryFind interface'.InterfaceId bound.ImportedKeys.Interfaces with
+                  | Some key -> yield interface'.InterfaceId, key
+                  | None -> ()
+          for interfaceId, key in BuiltinBoundIdentity.all -> interfaceId, key ]
+        |> Map.ofList
+
     /// The key of every local function of a bound module (functions, templates and interface
     /// slots, which generic interface applications instantiate), computed
     /// over the binder's recorded type keys with projection's rule: HIR lowering records them on
@@ -201,19 +216,7 @@ module FunctionKeys =
             StableKey.create path
             |> Result.defaultWith (fun problem -> invalidOp $"function key: {problem}")
 
-        // An imported interface takes the key its import resolved, a source one its module's key,
-        // a builtin its builtin key (projection's interface keys).
-        let interfaceKeys =
-            [ for interface' in bound.Interfaces do
-                  match Map.tryFind interface'.InterfaceId bound.Modules.Interfaces with
-                  | Some module' ->
-                      yield interface'.InterfaceId, stable (interfacePath (package + "/" + module') interface'.Name)
-                  | None ->
-                      match Map.tryFind interface'.InterfaceId bound.ImportedKeys.Interfaces with
-                      | Some key -> yield interface'.InterfaceId, stable key
-                      | None -> ()
-              for interfaceId, key in BuiltinBoundIdentity.all -> interfaceId, stable key ]
-            |> Map.ofList
+        let interfaceKeys = programInterfaceKeys bound |> Map.map (fun _ key -> stable key)
 
         let templateDefinitions = bound.TypeTemplates |> List.map _.Definition
         let templateIds = templateDefinitions |> List.map _.TypeId |> Set.ofList

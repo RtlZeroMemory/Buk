@@ -2006,6 +2006,8 @@ type UncheckedMir =
       RequireExecutableEntry: bool
       Types: MirTypeDefinition list
       StableTypeKeys: Map<TypeId, string>
+      // The program's interface keys (HirProgram.StableInterfaceKeys), for instance keys.
+      StableInterfaceKeys: Map<InterfaceId, string>
       TypeTemplates: MirTypeTemplate list
       TypeApplications: MirTypeApplication list
       TypeConstructors: MirTypeConstructor list
