@@ -391,6 +391,12 @@ module internal NativeBuild =
                             session.Snapshot
                             session.Snapshot.Profile
                             session.Snapshot.ToolchainIdentity
+                            [ "root"
+                              DriverImportIdentity.ofAuthorities
+                                  "consumer"
+                                  rawAuthority
+                                  trustedAuthority
+                                  canonicalAuthority ]
                             (fun _ ->
                                 match selection.Value with
                                 | None -> Error(CompilerInvariantFailure "root imports were not selected")
@@ -420,7 +426,8 @@ module internal NativeBuild =
                     loadDependencyClosure session.Snapshot.Dependencies
                     |> Result.bind (fun dependencies ->
                         driver.Parse()
-                        |> Result.bind (fun tree -> sourceFreeImports work authority session.Snapshot tree dependencies))
+                        |> Result.bind (fun tree ->
+                            sourceFreeImports work authority session.Snapshot tree dependencies))
                     |> Result.map (fun imports ->
                         selection.Value <- Some imports
                         authority, imports))

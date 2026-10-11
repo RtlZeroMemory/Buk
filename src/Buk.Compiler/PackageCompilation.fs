@@ -543,28 +543,23 @@ module internal PackageCompilation =
 
     // A leaf library binds in a fresh context without import selection (R21) and orders a binding
     // rejection; its failures leave in its own member files.
-    let compileLeafLibrary work authorities signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
+    let compileLeafLibrary work authorities signer trust cohort outputRoot context (snapshot: WorkspaceSnapshot) =
         let raw, trusted, canonical = FfiBindgen.authoritiesFor authorities snapshot
 
         let driver =
             CompilationDriver(
                 work.Queries,
                 work.Cancellation,
-                DriverInputs.ofSnapshot
-                    work
-                    snapshot
-                    snapshot.Profile
-                    snapshot.ToolchainIdentity
-                    (fun _ ->
-                        Ok(
-                            { Imports = LeafImports
-                              RawFfi = raw
-                              Trusted = trusted
-                              Canonical = canonical
-                              PresentBind = Diagnostics.order
-                              Identity = DriverImportIdentity.ofAuthorities "leaf" raw trusted canonical }
-                            : DriverImportProduct
-                        )),
+                DriverInputs.ofSnapshot work snapshot snapshot.Profile snapshot.ToolchainIdentity context (fun _ ->
+                    Ok(
+                        { Imports = LeafImports
+                          RawFfi = raw
+                          Trusted = trusted
+                          Canonical = canonical
+                          PresentBind = Diagnostics.order
+                          Identity = DriverImportIdentity.ofAuthorities "leaf" raw trusted canonical }
+                        : DriverImportProduct
+                    )),
                 DriverRoute.leaf
             )
 
@@ -643,7 +638,7 @@ module internal PackageCompilation =
                                             verifiedBundleBytes work trust package cohort bundlePath
                                             |> Result.map (fun bundle ->
                                                 { LibraryCompilationMemo.Bundle = bundle
-                                                  LibraryCompilationMemo.Object = artifact.ObjectBytes })))))))))
+                                                  LibraryCompilationMemo.Object = artifact.ObjectBytes }))))))))))
 
     // Why a module of a source dependency does not export a member: a declaration it declares
     // without `export` is reported with its declaring file.
@@ -847,6 +842,7 @@ module internal PackageCompilation =
         trust
         cohort
         outputRoot
+        context
         (snapshot: WorkspaceSnapshot)
         dependencies
         =
@@ -856,12 +852,13 @@ module internal PackageCompilation =
             CompilationDriver(
                 work.Queries,
                 work.Cancellation,
-                DriverInputs.ofSnapshot work snapshot root.Profile root.ToolchainIdentity (fun tree ->
+                DriverInputs.ofSnapshot work snapshot root.Profile root.ToolchainIdentity context (fun tree ->
                     sourceFreeImports work authorities snapshot tree dependencies
                     |> Result.bind (fun imports ->
                         work.Queries.Measure(
                             "sf-import-prepare",
-                            fun () -> prepareConsumerImports reuse work.Cancellation work.Queries snapshot.Target imports
+                            fun () ->
+                                prepareConsumerImports reuse work.Cancellation work.Queries snapshot.Target imports
                         )
                         |> Result.mapError sourceFreeFailure)
                     |> Result.map (DriverImportProduct.consumer raw trusted canonical)),
@@ -875,80 +872,73 @@ module internal PackageCompilation =
             |> Result.bind (fun _ ->
                 work.Queries.Measure(
                     "source-free-compile",
-                    fun () ->
-                        driver.Emitted(
-                            LibraryShape,
-                            Some
-                                { Key = package
-                                  Native = None },
-                            false
-                        )
+                    fun () -> driver.Emitted(LibraryShape, Some { Key = package; Native = None }, false)
                 )
                 |> Result.mapError (DriverFailure.consumer driver.Verification >> sourceFreeFailure))
-                |> Result.bind (fun compilation ->
-                    let native =
-                        ffiNativeCompanionWithContracts
-                            package
-                            compilation.ProjectionBound
+            |> Result.bind (fun compilation ->
+                let native =
+                    ffiNativeCompanionWithContracts
+                        package
+                        compilation.ProjectionBound
+                        compilation.ProjectionDeclarations
+
+                work.Queries.Measure(
+                    "preliminary-projection",
+                    fun () ->
+                        Projection.projectModuleWithClosure
                             compilation.ProjectionDeclarations
-
-                    work.Queries.Measure(
-                        "preliminary-projection",
-                        fun () ->
-                            Projection.projectModuleWithClosure
-                                compilation.ProjectionDeclarations
-                                compilation.ProjectionGenerics
-                                compilation.ProjectionRelations
-                                compilation.ProjectionTypeApplications
-                                package
-                                cohort
-                                (SemanticContext.builtins compilation.Bound.Context)
-                                compilation.ProjectionBound
-                                compilation.Hir
-                                compilation.Contracts
-                                []
-                                None
-                                native
-                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                    )
-                    |> Result.bind (fun preliminary ->
-                        let unit = work.Queries.Measure("dependent-abi-plan", fun () -> compilation.Abi)
-
-                        projectionTarget
-                            snapshot
+                            compilation.ProjectionGenerics
+                            compilation.ProjectionRelations
+                            compilation.ProjectionTypeApplications
+                            package
+                            cohort
                             (SemanticContext.builtins compilation.Bound.Context)
-                            compilation.Bound
-                            unit
-                            compilation.FunctionSymbols
-                            preliminary
-                        |> Result.bind (fun target ->
-                            let bundlePath, _ = libraryPaths outputRoot snapshot
+                            compilation.ProjectionBound
+                            compilation.Hir
+                            compilation.Contracts
+                            []
+                            None
+                            native
+                        |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                )
+                |> Result.bind (fun preliminary ->
+                    let unit = work.Queries.Measure("dependent-abi-plan", fun () -> compilation.Abi)
 
-                            work.Queries.Measure(
-                                "final-projection",
-                                fun () ->
-                                    Projection.projectModuleWithClosure
-                                        compilation.ProjectionDeclarations
-                                        compilation.ProjectionGenerics
-                                        compilation.ProjectionRelations
-                                        compilation.ProjectionTypeApplications
-                                        package
-                                        cohort
-                                        (SemanticContext.builtins compilation.Bound.Context)
-                                        compilation.ProjectionBound
-                                        compilation.Hir
-                                        compilation.Contracts
-                                        [ target ]
-                                        None
-                                        native
-                                    |> Result.bind (Projection.emit signer bundlePath)
-                                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                            )
-                            |> Result.bind (fun _ ->
-                                verifiedBundleBytes work trust package cohort bundlePath
-                                |> Result.map (fun bundle ->
-                                    { LibraryCompilationMemo.Bundle = bundle
-                                      LibraryCompilationMemo.Object = compilation.Artifact.ObjectBytes })))))))
+                    projectionTarget
+                        snapshot
+                        (SemanticContext.builtins compilation.Bound.Context)
+                        compilation.Bound
+                        unit
+                        compilation.FunctionSymbols
+                        preliminary
+                    |> Result.bind (fun target ->
+                        let bundlePath, _ = libraryPaths outputRoot snapshot
+
+                        work.Queries.Measure(
+                            "final-projection",
+                            fun () ->
+                                Projection.projectModuleWithClosure
+                                    compilation.ProjectionDeclarations
+                                    compilation.ProjectionGenerics
+                                    compilation.ProjectionRelations
+                                    compilation.ProjectionTypeApplications
+                                    package
+                                    cohort
+                                    (SemanticContext.builtins compilation.Bound.Context)
+                                    compilation.ProjectionBound
+                                    compilation.Hir
+                                    compilation.Contracts
+                                    [ target ]
+                                    None
+                                    native
+                                |> Result.bind (Projection.emit signer bundlePath)
+                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                        )
+                        |> Result.bind (fun _ ->
+                            verifiedBundleBytes work trust package cohort bundlePath
+                            |> Result.map (fun bundle ->
+                                { LibraryCompilationMemo.Bundle = bundle
+                                  LibraryCompilationMemo.Object = compilation.Artifact.ObjectBytes }))))))
 
     /// Runs compile and then rereads the authority inputs (grant and receipt content identities)
     /// that were read before it: a product compiled while they changed fails closed, so it is
@@ -1124,10 +1114,27 @@ module internal PackageCompilation =
                             |> CompilerFailure.localize snapshot.Sources
                         | failure -> failure
 
+                    // A library compile's products are keyed by its root and its memo key (which
+                    // covers the captured authority scopes and the dependency images): two roots
+                    // never share a driver product, as at the base, while the memo owns reuse.
+                    let context =
+                        [ "library"
+                          ContentHash.value root.Identity
+                          ContentHash.value (LibraryCompilationMemo.keyValue key) ]
+
                     let compileLibrary () =
                         let product =
                             match snapshot.Dependencies with
-                            | [] -> compileLeafLibrary work authorities (signer ()) (trust ()) cohort staging snapshot
+                            | [] ->
+                                compileLeafLibrary
+                                    work
+                                    authorities
+                                    (signer ())
+                                    (trust ())
+                                    cohort
+                                    staging
+                                    context
+                                    snapshot
                             | dependencies ->
                                 loadDependencyClosure dependencies
                                 |> Result.bind (
@@ -1140,6 +1147,7 @@ module internal PackageCompilation =
                                         (trust ())
                                         cohort
                                         staging
+                                        context
                                         snapshot
                                 )
 
@@ -1208,7 +1216,10 @@ module internal PackageCompilation =
         let load dependencies =
             work.Queries.Evaluate(
                 QueryKey.create (
-                    DriverKey.name "LibraryImports" root.Manifest.Name (DriverKey.hash [ ContentHash.value root.Identity ])
+                    DriverKey.name
+                        "LibraryImports"
+                        root.Manifest.Name
+                        (DriverKey.hash [ ContentHash.value root.Identity ])
                 ),
                 work.Cancellation,
                 (fun () -> loadDependencyClosure dependencies),

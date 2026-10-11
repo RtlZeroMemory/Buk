@@ -493,23 +493,20 @@ type QueryTests() =
         Assert.Equal(Error QueryError.Cancelled, result)
         Assert.True((queries.TryPeekCompleted key).IsNone)
 
-        let driver =
-            CompilationDriver(
-                RetainedPhases(queries, CancellationToken.None, ":Main"),
-                builtins,
-                ignore,
-                ignore,
-                { Policy = Production
-                  Case = ""
-                  FileName = string
-                  Locate = fun offset -> "", offset
-                  Directory = None
-                  Findings = ShadowFindingCount() },
-                (fun _ _ -> CompilerInvariantFailure "unused"),
-                (fun () -> Ok hir)
-            )
+        // The one driver exports reuse facts only from completed phase queries: a MIR demand the
+        // request cancels leaves none behind.
+        use requestCancellation = new CancellationTokenSource()
 
-        Assert.True((driver.ReuseFacts()).IsNone)
+        let cancelled, _ =
+            PackageCompilation.createSessionFor
+                (BuildRequest.withCancellation requestCancellation.Token (BuildRequest.ofProcess ()))
+                (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        cancelled.Hir() |> Helpers.get |> ignore
+        requestCancellation.Cancel()
+        Assert.Equal(Error CompilationCancelled, cancelled.Mir() |> Result.map ignore)
+        Assert.True((cancelled.Driver.ReuseFacts()).IsNone)
 
     [<Fact; Trait("Category", "Query")>]
     member _.``retained MIR source rejection keeps diagnostics and request work``() =
@@ -2068,7 +2065,8 @@ type QueryTests() =
 
                         for name in [ "HirLower:"; "MirGeneric:"; "InstantiateMir:"; "CodegenUnit:" ] do
                             Assert.True(
-                                (records |> List.find (fun record -> record.Key.StartsWith(name, StringComparison.Ordinal)))
+                                (records
+                                 |> List.find (fun record -> record.Key.StartsWith(name, StringComparison.Ordinal)))
                                     .BackingGeneration.IsSome
                             )
 
@@ -2268,7 +2266,8 @@ type QueryTests() =
             // A driver key names no path (decision DK1).
             Assert.DoesNotContain("/", (phase name).Key)
 
-        let diagnostics = records |> List.find (fun record -> record.Key = "Diagnostics:entry")
+        let diagnostics =
+            records |> List.find (fun record -> record.Key = "Diagnostics:entry")
 
         // Each member file is parsed by its own query, keyed by path, base offset and content; the
         // session parses inside its package query, which checks the package-wide syntax capacity.

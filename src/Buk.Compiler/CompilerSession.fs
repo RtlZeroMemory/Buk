@@ -145,39 +145,43 @@ type internal CompilerSession
     // The one driver on the session route (R21): the session alone checks the package-wide syntax
     // capacity, authenticates FFI treaties, explains a binding rejection by missing captured
     // authority, localizes its failures and retains MIR reuse facts for its candidates.
+    let importProduct _ =
+        preparedImports.Force()
+        |> Result.map (fun (authorities, consumer) ->
+            let raw, trusted, canonical = FfiBindgen.authoritiesFor authorities snapshot
+
+            ({ Imports = ConsumerImports consumer
+               RawFfi = raw
+               Trusted = trusted
+               Canonical = canonical
+               PresentBind = FfiBindgen.explainWithCaptured authorities snapshot
+               Identity = DriverImportIdentity.ofAuthorities "consumer" raw trusted canonical }
+            : DriverImportProduct))
+
+    let inputs: DriverInputs =
+        { Package = snapshot.Manifest.Name
+          Sources = snapshot.Sources
+          Identity = snapshot.Identity
+          Context = []
+          Policy =
+            BuildRequest.verification request
+            |> Result.map string
+            |> Result.defaultValue "invalid"
+          Imports = importProduct
+          Verification = lazy verification
+          Work =
+            { Inference = fun () -> queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
+              Mir = checkMirWork
+              Verify = checkVerifyWork }
+          LoaderProfile = snapshot.Profile
+          Target = snapshot.Target
+          ToolchainIdentity = snapshot.ToolchainIdentity }
+
     let driver =
         CompilationDriver(
             queries,
             cancellation,
-            { Package = snapshot.Manifest.Name
-              Sources = snapshot.Sources
-              Identity = snapshot.Identity
-              Policy =
-                BuildRequest.verification request
-                |> Result.map string
-                |> Result.defaultValue "invalid"
-              Imports =
-                fun _ ->
-                    preparedImports.Force()
-                    |> Result.map (fun (authorities, consumer) ->
-                        let raw, trusted, canonical = FfiBindgen.authoritiesFor authorities snapshot
-
-                        ({ Imports = ConsumerImports consumer
-                          RawFfi = raw
-                          Trusted = trusted
-                          Canonical = canonical
-                          PresentBind = FfiBindgen.explainWithCaptured authorities snapshot
-                          Identity = DriverImportIdentity.ofAuthorities "consumer" raw trusted canonical }
-                        : DriverImportProduct)
-              Verification = lazy verification
-              Work =
-                { Inference =
-                    fun () -> queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
-                  Mir = checkMirWork
-                  Verify = checkVerifyWork }
-              LoaderProfile = snapshot.Profile
-              Target = snapshot.Target
-              Toolchain = ToolchainObservation.create snapshot.ToolchainIdentity },
+            inputs,
             { SyntaxCapacity = true
               Treaties = Some snapshot
               Localized = true
@@ -221,8 +225,7 @@ type internal CompilerSession
     // Typecheck rather than narrowing the language-generic module binder.
     member _.TypecheckModule() = driver.Bound() |> inner
 
-    member _.Typecheck() =
-        driver.Program ExecutableShape |> inner
+    member _.Typecheck() = driver.Program ExecutableShape |> inner
 
     member this.Diagnostics() =
         query

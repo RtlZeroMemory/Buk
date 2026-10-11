@@ -94,15 +94,17 @@ type internal ImportLayer =
 
 /// The Imports product: what the package binds against, under which captured authority.
 type internal DriverImportProduct =
-    { Imports: DriverImports
-      RawFfi: RawFfiAuthority option
-      Trusted: TrustedAuthority option
-      Canonical: CanonicalStdAuthority option
-      /// How the route presents a binding rejection: the session explains it by missing captured
-      /// authority, a leaf library orders it, the consumer routes keep it as bound.
-      PresentBind: Diagnostic list -> Diagnostic list
-      /// The stable identity of these imports and authorities; every later phase key binds it.
-      Identity: string }
+    {
+        Imports: DriverImports
+        RawFfi: RawFfiAuthority option
+        Trusted: TrustedAuthority option
+        Canonical: CanonicalStdAuthority option
+        /// How the route presents a binding rejection: the session explains it by missing captured
+        /// authority, a leaf library orders it, the consumer routes keep it as bound.
+        PresentBind: Diagnostic list -> Diagnostic list
+        /// The stable identity of these imports and authorities; every later phase key binds it.
+        Identity: string
+    }
 
 /// The measurement span of each phase on one route (R22); None runs the phase unmeasured.
 type internal DriverSpans =
@@ -174,6 +176,11 @@ type internal DriverInputs =
         /// The content identity of every input the driver reads besides the request and the
         /// Imports product (sources, manifest, dependency graph, target, profile, toolchain).
         Identity: ContentHash
+        /// The compile's other key inputs: on the physical routes the compiling root and the
+        /// captured authority scopes, so two compiles the base kept apart (one per root and
+        /// authority scope) never share a product within a request and a product never outlives
+        /// the authority it was bound under.
+        Context: string list
         /// The request's verification policy name (a key input).
         Policy: string
         /// Prepares the imports of the parsed package (import selection reads the tree).
@@ -227,7 +234,7 @@ module internal DriverRoute =
 [<RequireQualifiedAccess>]
 module internal DriverWork =
     /// The work checks of a physical compile (R52's one construction site on this base).
-    let ofCompilation (work: CompilationWork) =
+    let ofCompilation (work: CompilationHost.CompilationWork) =
         { Inference = CompilationHost.checkInferenceWork work
           Mir = CompilationHost.checkMirWork work
           Verify = CompilationHost.checkVerifyWork work }
@@ -236,7 +243,7 @@ module internal DriverWork =
 module internal DriverInputs =
     /// The verification of a physical compile of sources, created when HIR first verifies; a
     /// `shadow` request without its directory is the request's error.
-    let verification (work: CompilationWork) (sources: PackageSources) =
+    let verification (work: CompilationHost.CompilationWork) (sources: PackageSources) =
         lazy
             (VerificationShadow.create
                 work.Verification
@@ -247,10 +254,18 @@ module internal DriverInputs =
              |> Result.mapError InfrastructureFailure)
 
     /// The inputs of a physical compile of a loaded package.
-    let ofSnapshot (work: CompilationWork) (snapshot: WorkspaceSnapshot) loaderProfile toolchainIdentity imports =
+    let ofSnapshot
+        (work: CompilationHost.CompilationWork)
+        (snapshot: WorkspaceSnapshot)
+        loaderProfile
+        toolchainIdentity
+        context
+        imports
+        =
         ({ Package = snapshot.Manifest.Name
            Sources = snapshot.Sources
            Identity = snapshot.Identity
+           Context = string work.BoundAggregateWork :: context
            Policy = string work.Verification
            Imports = imports
            Verification = verification work snapshot.Sources
@@ -356,7 +371,7 @@ type internal CompilationDriver
         | None -> compute ()
 
     let baseIdentity =
-        DriverKey.hash
+        DriverKey.hash (
             [ ContentHash.value inputs.Identity
               ContentHash.value (PackageSources.identity inputs.Sources)
               string (SourceFileId.value (Text.fileId (PackageSources.text inputs.Sources)))
@@ -369,6 +384,8 @@ type internal CompilationDriver
               string route.Treaties.IsSome
               string route.Localized
               string route.MirReuse.IsSome ]
+            @ inputs.Context
+        )
 
     let identityOf (product: DriverImportProduct) phase (detail: string list) =
         DriverKey.hash (baseIdentity :: product.Identity :: phase :: detail)
@@ -436,9 +453,8 @@ type internal CompilationDriver
         |> Result.bind (function
             | Error diagnostics -> Error(UserDiagnostics diagnostics)
             | Ok product ->
-                evaluate
-                    (DriverKey.name phase inputs.Package (identityOf product phase detail))
-                    (fun () -> compute product))
+                evaluate (DriverKey.name phase inputs.Package (identityOf product phase detail)) (fun () ->
+                    compute product))
 
     let text = PackageSources.text inputs.Sources
 
@@ -547,8 +563,7 @@ type internal CompilationDriver
                         |> Result.bind (Result.mapError InfrastructureFailure)))))
 
     // Whether a Shadow transition of a chain recorded a rejection (PERF-VERIFY-001 T3.1), per shape.
-    let shadowed =
-        dict [ ExecutableShape, ref false; LibraryShape, ref false ]
+    let shadowed = dict [ ExecutableShape, ref false; LibraryShape, ref false ]
 
     let mirSpan name =
         route.Spans.Mir |> Option.map (fun prefix -> prefix + name)
@@ -715,7 +730,9 @@ type internal CompilationDriver
                                         let projectionBound = ConsumerBinding.projectionBound imports bound
 
                                         let planned =
-                                            unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+                                            unit.Layout.Types
+                                            |> List.map (fun value -> value.TypeId, value)
+                                            |> Map.ofList
 
                                         let mismatch =
                                             targetOverlay.Layouts
@@ -740,14 +757,19 @@ type internal CompilationDriver
                                             |> List.distinctBy _.TypeKey
 
                                         match mismatch, library with
-                                        | Some key, _ -> Error(InfrastructureFailure $"BKI503 target layout mismatch for '{key}'")
+                                        | Some key, _ ->
+                                            Error(
+                                                InfrastructureFailure
+                                                    $"BKI503 target layout mismatch for '{key}'"
+                                            )
                                         | None, None ->
                                             // An inspected build renders both texts in this one emission.
                                             let emit =
                                                 (if inspect then
                                                      Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
                                                  else
-                                                     Backend.emitVerifiedObjectWithAsyncAbiAnchors) verifyEach
+                                                     Backend.emitVerifiedObjectWithAsyncAbiAnchors)
+                                                    verifyEach
 
                                             queries.Measure(
                                                 "llvm-emit",
@@ -783,17 +805,25 @@ type internal CompilationDriver
                                                     (if inspect then
                                                          Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
                                                      else
-                                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors) verifyEach
+                                                         Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors)
+                                                        verifyEach
 
                                                 queries.Measure(
                                                     "llvm-emit",
                                                     fun () ->
-                                                        emit symbols provided targetOverlay.AsyncAbiAnchors verified
+                                                        emit
+                                                            symbols
+                                                            provided
+                                                            targetOverlay.AsyncAbiAnchors
+                                                            verified
                                                 )
                                                 |> Result.mapError InfrastructureFailure
                                                 |> Result.map (fun artifact -> artifact, symbols))
                                         |> Result.map (fun (artifact, symbols) ->
-                                            queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
+                                            queries.Count(
+                                                "llvm-text-renders",
+                                                int64 artifact.LlvmTextRenderCount
+                                            )
 
                                             { Bound = bound
                                               FunctionSymbols = symbols
@@ -865,10 +895,7 @@ type internal CompilationDriver
                 let peek name (facts: 'T -> MirReuseFacts option) =
                     queries.TryPeekCompleted<Result<'T, Diagnostic list>>(
                         QueryKey.create (
-                            DriverKey.name
-                                name
-                                inputs.Package
-                                (identityOf product name [ shapeName ExecutableShape ])
+                            DriverKey.name name inputs.Package (identityOf product name [ shapeName ExecutableShape ])
                         )
                     )
                     |> Option.bind Result.toOption

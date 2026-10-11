@@ -424,13 +424,22 @@ module internal SourceFreeCompilationHost =
 
     /// The one driver of a source-free consumer of `sources` (package "", no raw-FFI authority) whose
     /// Imports demand runs `imports`; `identity` covers every input besides the sources and the request.
-    let consumerDriver (work: CompilationWork) loaderProfile toolchain target (sources: PackageSources) identity imports =
+    let consumerDriver
+        (work: CompilationWork)
+        loaderProfile
+        toolchain
+        target
+        (sources: PackageSources)
+        identity
+        imports
+        =
         CompilationDriver(
             work.Queries,
             work.Cancellation,
             ({ Package = ""
                Sources = sources
                Identity = identity
+               Context = []
                Policy = string work.Verification
                Imports = imports
                Verification = DriverInputs.verification work sources
