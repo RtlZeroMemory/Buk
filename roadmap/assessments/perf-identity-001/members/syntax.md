@@ -237,7 +237,7 @@ wrapper; TRX under `.buk/test-results/`):
 | T4.3 key grammar (R55), `isDeclarationKey` | done | `generated keys extend declaration keys by closure and defer steps` | `StableKey.generated`, `environment`, `name` |
 | T4.3 ordinals from a syntax walk (R59, R62 Q2) | done | `closures and defers are numbered per kind in source order within their parent` (nested, defer in closure, closure in defer, match arms, method, conformance member, interface default) | `GeneratedNames.fs` pre-order walk; a defer is a scope |
 | T4.3 display names (R58) | done | same test; consumer through `StableKey.name` | `closure_<n>`, `defer_<n>`; an interface default keeps its name `Shape.Twice.default` |
-| T4.3 environment names unique within their closure (HIR011) | done | `ClosureContextTests` failed `HIR011 duplicate type name in one module` before the fix; `Hold` and `Keep` both own a `closure_0_environment` in the names test | `HirTypeModules.ofBound` gives an environment its closure's origin as naming namespace (verification-local); the check is unchanged for every other type |
+| T4.3 environment names unique within their closure (HIR011) | done (revised in r1 F4) | `ClosureContextTests` failed `HIR011 duplicate type name in one module` before the fix; `Hold` and `Keep` both own a `closure_0_environment` in the names test | HIR011's per-module name check exempts closure environments (`HirTypeModules.isClosureEnvironment`; the namespace carries no semantic ID); binding asserts one environment per origin and an origin for every published environment (SEM420); the check is unchanged for every other type |
 | T4.3 KILL: uniqueness | done | `a duplicate function key is reported` (BKI252 over projected functions); no BKI252 in the corpus (E1, E3) or Std | declaration keys are unique (BKI217/204/203); ordinals are unique per kind within a parent; `closure`/`defer` are not declaration step kinds; thunks come only from `ClosureExpression`/`DeferStatement` syntax (desugaring creates none) |
 | T4.3 insertion before a function keeps its keys | done | `an insertion before the declarations changes no generated name`; `closure keys in the interface survive an insertion before their declaration` (`.bki` rows) | |
 | T4.3 closure in a constant initializer | done | `a closure in a constant initializer is still refused with SEM322` (2 cases, nested too); same diagnostic at parent and head (`bukc facts check`) | |
@@ -258,6 +258,36 @@ wrapper; TRX under `.buk/test-results/`):
 | Borrow-matrix sample | done | E3: 4/4 | |
 | mirWork unchanged (base 5,925,947) | done | `numeric-policy -Strict -Output .buk/perf/np-syntax.json` at `5dffdee5` after `grants`: mirWork 5,925,947 (distinct 1,102,345), 39 sources, 0 violations | unchanged |
 | `check` | done | `pwsh ./tools/buk.ps1 check` at the READY commit: truth, format, build, architecture (33/33), locks, scalars, diff-check passed | |
+
+## Review r1 fixes (generation 3, ruling R81)
+
+Review `syntax-r1.md` (blocked: F1, F2 P1; F3-F5 P3). Fixes at `69e9e894` and `34c6c97c`.
+Every regression fails at `57fa7cff`: the four corpus cases were built with the `57fa7cff`
+compiler (`bukc-host build`, private stores) before the fix: both index cases
+`CMP001 System.InvalidOperationException: no closure of the declaration body starts at source
+offset ...`, both bare-`fails` cases `HIR011 duplicate type name in one module`; after the fix
+all four build and exit 42 (corpus run, R1).
+
+- **R1** `34c6c97c`: `Category=Corpus|PerfParity|Projection|Slice=projection|Bki|Slice=architecture|`
+  `AsyncExecutionTests|SpecializationResidual|SealedShapeParity|ImportFacts|WireClosureParity|`
+  `ClosureContextTests|EarlyCutoffTests|SourceParseTests`, through the R70 slot wrapper:
+  6038 run, 5772 passed, 266 failed (the four new corpus cases passed). The failures are exactly E7's golden rows (normalized name diff against E7: equal
+  but for `ProjectionConcurrencyTests.generative contracts reject forged public scope metadata`,
+  fixed at `5dffdee5`); the legacy-spelling proof (E5) is unchanged. A first run at
+  `69e9e894` also failed `CompilerPrimitiveInventoryTests.the synthetic origin is never a
+  diagnostic location` (the duplicate-origin invariant fell back to a zero range); fixed at
+  `34c6c97c` by reporting both invariants at the environment's own origin.
+- **R2** focused: `GeneratedNameTests|ProjectionHostileTests|ClosureContextTests|EarlyCutoffTests|`
+  `SourceParseTests|ProjectionConcurrencyTests` 147/147 (with the take-failure forgery fixed),
+  `CompilerPrimitiveInventoryTests|GeneratedNameTests|ClosureContextTests` 85/85 at `34c6c97c`.
+
+| Finding | Disposition | Evidence | Notes |
+| --- | --- | --- | --- |
+| F1 (P1) closure in an index bracket crashed | done | corpus `run/generated-names/closure-in-index-expression`, `closure-in-index-place` (42; crash at `57fa7cff`); `closures inside index brackets are numbered in source position` pins the ordinals of an index expression, an index place and nested brackets (`|| zero` 0, `|| one` 1, `|| first` 2, `|| Pick(...)` 3, inner `3/0`) and binds | `GeneratedNames` walks `BracketExpression` explicitly: `nested`, then each item parsed by `Parser.parseExpressionTokens` (the binder's parser, same package-space tokens) in source position; generic-argument items parse harmlessly. A missed range is `SEM420 compiler invariant: ... has no generated origin` on the body, never an exception. Other `parseExpressionTokens` sites are declaration-level constant extents and attributes (no body closure) |
+| F2 (P1) bare-`fails` inference rounds published environments (HIR011) | done | corpus `run/generated-names/bare-fails-capturing-closure`, `bare-fails-capturing-closures-two-functions` (42; HIR011 at `57fa7cff`); `inference rounds of a bare fails body publish no closure environment` (library `.bki` builds, runs 42, no `/type/closure_` row) | `inferFailureMembers` truncates `Declaration.SyntheticTypes` beside the other round stores (the only writer is `allocateClosureEnvironment`; a generic environment's template is already truncated with `SyntheticTypeTemplates`). Binding asserts every published environment has an origin and no two share one (SEM420 at the environment's origin). Minimal rollback on SYNTAX's branch; FRONT's speculative-overlay discard supersedes it at integration (R45, R81) |
+| F3 (P3) decoders accepted noncanonical order | done | `conformance constraints out of canonical order are refused` (BKI115); `take-failure dispositions out of canonical order are refused` (BKI154, parameters and dispositions; the canonical forms decode) | the decoders compare the encoded spellings with the encoder's ordinal order |
+| F4 (P3) environment namespace carried a dense FunctionId | done | `ClosureContextTests`, names test, R1 (no HIR011) | chosen: exemption plus origin assertion (the handoff's second option). A structural `<module>/<declaration name>` namespace can collide for same-named methods of different owners or conformances and would reject valid programs; the stable declaration key lands HIR-side only with SYMBOLS' `FunctionKeys` (R38), where INT may name the namespace from it |
+| F5 (P3) header width; 1024 cap for any key with a generated kind | done | `only generated steps after a declaration key take the generated cap` (package declaration prefixes with `member`/`default`, structural `buk.*` members admitted; `buk.*` and non-declaration prefixes over 240 refused) | `PackageSource.fs` header reflowed |
 
 ## Generation 1 to 2 (rotation)
 
