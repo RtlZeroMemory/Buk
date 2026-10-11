@@ -23,6 +23,7 @@ owner.
 | R15 | No member except MEAS uses `scale -ViaHost` before T3.16 lands; member timings are one-shot or in-process. | Invalid edit rows must not produce numbers. |
 | R16 | POLICY runs T3.1 first and its shadow list is forwarded to PLANS and AWAIT. | VC1 needs the full matrix early. |
 | R22 | Fact-producer members may raise mirWork on their own branch (facts move earlier while later verifiers still run); reported exactly; gated on the combined tree; no corpus case may change outcome. | Honest member deltas; one gate. |
+| R67 | Owner asked for speed: POLICY merged before AWAIT (the intermediate tree's Production failures were exactly the listed await-fact cases); AWAIT+APPFACTS and CONFREF+FIX merged back to back with one combined run each; APPFACTS and CONFREF skipped early review and got dedicated final surfaces; the final round has four surfaces (FINAL-ANALYSES, FINAL-FACTS, FINAL-POLICY, FINAL-CONFREF), each started when its parts merged and rechecked the final tree by delta. | Nothing lands in between; a never-reviewed member gets a dedicated final surface. |
 
 ## Technical rulings
 
@@ -58,16 +59,19 @@ owner.
 | R57 (**decision-log VC1-T**) | PLANS | Owner-ratified BA12 ("templates are checked at the template"): a generic template whose only error is a type-independent defer or reclaim fact is now rejected at the template (accepted before only because the fact first existed at Primitive), and an applied template reports the error at the template with its true ID (SEM202 where the base said SEM125). Function-head fallback positions recorded, stub PLANNED-SITE-ORIGIN-001. | Implements a ratified semantic; no template special case. |
 | R58, R59 | PLANS, INT | The integration's full-diagnostics comparison (complete diagnostics including related spans, every fail case and the borrow-matrix sample) found unlisted changes: VC1-L-class location corrections (accepted only where a Primitive-only experiment reproduces them, all listed), a "used later" witness moved onto a planned point (7 cases) and "is changed here" rendered as "is moved here" at overwritten holders (11 cases), both fixed at their owner; extra related labels accepted only when reproduced by the Primitive-only experiment. The same comparison, base against the final candidate, is integration evidence. | Headers pin only ID and primary position; diagnostics are output. |
 | R47 | HIR | `FfiBinding.tryScalar` allocation-free; the `TypeNormalization` remainder carried to PERF-IDENTITY-001. | Exact cut at the owner. |
+| R60 | AWAIT | Three cases lose the related span "this call instantiates the generic body" because SemanticGeneric now rejects the template `Serve[C]` itself (its violation does not depend on `C`): accepted under VC1-T and listed. | BA12: a type-independent error is reported at the template; no instantiation is its cause. |
+| R61 (**owner**, **decision-log APPFACTS1, CONFREF1**) | AWAIT, CONFREF, INT | The owner ratified both recommended defaults on 2026-10-11 ("Go on and do your proposals and finish the sprint"); both joined the sprint. After both merged, the integration writer re-decided the Instantiated scope by a shadow run with the scope empty. | Owner ratification; the seam existed only for what the two rows did not cover. |
+| R62, R64 (**decision-log APPFACTS1**) | APPFACTS | `UncheckedMir.ApplicationLocals` (function, template, locals), projected at lowering from `FunctionApplications` (extended by conformance interning), sealed by `EventEffectAuthority.ApplicationLocals` (equality at every phase, MIR063), read only by `boundaryLoanProgram`; its shape delta joins the single FP1 re-capture. | The rows cannot survive instantiation; a narrow sealed field is the smallest owner; one FP1 re-capture. |
+| R63 | AWAIT | R21's fallback fired: SG takes no suspension demands for functions Selectable at SG; Production verifies the Specialized phase for exactly the functions Selectable at SG that resolve Suspending (`resolvedSuspending`); producer and checker share one type-facts function (`semanticClosureTypes`). | A Selectable application resolving Direct must stay accepted; one type-facts owner. |
+| R65, R66 (**decision-log CONFREF1**) | CONFREF | One refinement with a backing mode (`BoundaryRelations.refinesConformance`) at every conformance-versus-slot check: P6 SEM356 (internal `BackingMismatch`), P3b associated-relation inference (falls back to the member's exact relation, as `iteration.md` says), the verifier invariant, BKI202 for imports. Violators migrated: 9 corpus, 9 matrix and Std.Kernel `Iterator.Collect` (the slot states `backed_by(result, storage)`; Std `.bki` bytes change by exactly that relation; objects identical). No new public diagnostic ID or syntax. | One owner for refinement; migrate violators, never delete them. |
+| R68 | FIX, INT | FINAL-FACTS P1: a Selectable function resolving Suspending that keeps a local alive across the await only through a pending defer was accepted in Production. Fix at the plan producer: the Specialized await plan takes R23's planned uses (before `expandDefers`). The P2 codegen dependency on a skipped verifier's invariant became the structured internal-error class (CGN004) on every route. | R23's contract applied at every phase; Production never accepts what a later verifier rejects. |
+| R69 | INT | Interaction of AWAIT and CONFREF at the merge (ICE MIR061): with an exact conformance, `BorrowCalls.effectiveInterfaceRelations` resolves result paths against the bound member's result type. | The devirtualized call reads that type; one route. |
+| R70 (**decision-log VC1 amended**) | INT | R61's shadow run, both scopes empty: 4 programs, all Selectable at SG and Suspending at specialization; zero Instantiated records. The Instantiated seam is deleted. Production verifies once at SemanticGeneric, plus once at Specialized for exactly that class: the phase where its suspension facts become complete. Instantiated, devirtualized and residual interface-rewritten bodies rest on VC1-T and CONFREF1 (P6 for source, BKI202 for import), not on the verifier's conformance invariant (FINAL-CONFREF F3). Gate: the final-tree shadow run has 0 records. | Plan §4: one route, verify where the facts are complete, trust boundaries unchanged (Shadow detects, Paranoid verifies every phase), no interim seam. TEMPLATE-SUSPENSION-FACTS-001 owns removing the Specialized class. |
 
 ## Owner items
 
-- **APPFACTS1 (proposed, owner):** verify materialized applications with their template's
-  source-local facts; it would accept `runtime-spawn-direct-change-parent-write` (rejected
-  today only because instantiation loses the facts). Widens acceptance.
-- **CONFREF1 (proposed, owner):** enforce refinement at conformance admission (a method's
-  relations covered by the slot's instantiated contract; example
-  `run/memory-safety/g10b-collect-shared-claim-valid`). Tightens acceptance. With APPFACTS1,
-  it is what would let Production drop the narrowed Instantiated verifier.
+- **APPFACTS1, CONFREF1:** ratified by the owner on 2026-10-11 and implemented in this sprint (R61).
+- **Callable coercions (SEM359):** keep today's backing rule; the same asymmetry CONFREF1 removed for conformances (R65). This is a follow-up for the owner, outside CONFREF1's text.
 
 ## Process lessons
 
@@ -82,8 +86,8 @@ owner.
 - PERF-IDENTITY-001: contract inference by SCC with dependency recording (T3.8's 12.3% charge
   volume, R34); SG certificate keys by stable identity (R44); binder `TypeNormalization`
   remainder of HIR verification (R47); the chained-statement pathology remainder (DENSE:
-  `survivesBoundary` per exit, `transientFacts` per cleanup call); the narrowed Instantiated
-  verifier once APPFACTS1/CONFREF1 are ratified (R52).
+  `survivesBoundary` per exit, `transientFacts` per cleanup call).
+- The narrowed Instantiated verifier is deleted (R70). The remaining Specialized class (Selectable at SG, Suspending at specialization) goes to TEMPLATE-SUSPENSION-FACTS-001.
 - Bug-slice stubs: PLANNED-SITE-ORIGIN-001 (function-head fallback positions of planned
   sites); BND001 surfacing as CMP001 instead of a capacity diagnostic; BA12 completeness for
   type-independent suspension facts in unapplied templates.

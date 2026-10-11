@@ -144,7 +144,7 @@ module internal PrimitiveOrigins =
 
             let raw =
                 MirTransforms.instantiateWithWork ignore builtins produced.Body
-                |> Result.bind (fst >> MirTransforms.prepareSpecializationWithWork ignore builtins)
+                |> Result.bind (MirTransforms.prepareSpecializationWithWork ignore builtins)
                 |> Result.map (fst >> fst)
                 |> function
                     | Ok raw -> raw
@@ -358,7 +358,7 @@ module internal PlanEquality =
 
             let specialized =
                 MirTransforms.instantiateWithWork ignore builtins generic
-                |> Result.bind (fst >> MirTransforms.prepareSpecializationWithWork ignore builtins)
+                |> Result.bind (MirTransforms.prepareSpecializationWithWork ignore builtins)
                 |> Result.map (fst >> fst)
                 |> function
                     | Ok body -> body
@@ -397,7 +397,7 @@ module internal PlanEquality =
 
             let instantiated, specialized =
                 MirTransforms.instantiateWithWork ignore builtins generic
-                |> Result.bind (fun (instantiated, _) ->
+                |> Result.bind (fun instantiated ->
                     MirTransforms.prepareSpecializationWithWork ignore builtins instantiated
                     |> Result.map (fun ((specialized, _), _) -> instantiated, specialized))
                 |> function
@@ -512,7 +512,7 @@ module internal PlannedUses =
             let instantiated =
                 MirTransforms.instantiateWithWork ignore builtins produced.Body
                 |> function
-                    | Ok(body, _) -> body
+                    | Ok body -> body
                     | Error problem -> failwithf "%s: %s" path problem
 
             let facts = facts builtins instantiated

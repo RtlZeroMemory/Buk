@@ -30,11 +30,11 @@ indicative (shared machine).
 
 | # | Gate | Baseline (`8c1767cb`) | Sprint 1 (GT1) | Sprint 2 (GT2) | Sprint 3 target | Sprint 3 result |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 1 | Shadow list empty; mode parity zero differences | 21 later-phase-only programs | — | — | empty; zero | *pending* (integration) |
+| 1 | Shadow list empty; mode parity zero differences | 21 later-phase-only programs | — | — | empty; zero | shadow list empty on the final tree (6,209 rows, R70); mode parity zero differences (COMPARE on `939ced87`; final-tree rerun pending) |
 | 2a | Host: 50k private edit | — | — | not measured to protocol (T3.16) | ≤ 25 s | measured after landing |
 | 2b | Host: bsum private edit | — | — | not measured to protocol (T3.16) | ≤ 0.8 s | measured after landing |
 | 2c | Std.Kernel private edit → bsum (T3.14, R13) | 9.94 s (CLI) | 7.89 s (CLI) | 3.391 s (CLI) | CLI ≤ 4.0 s, host ≤ 3.0 s | measured after landing; integration attribution *pending* |
-| 3 | mirWork (Production) | 9,655,514 | 6,983,797 | 6,983,797 | ≤ 5.5M | measured after landing; candidate value *pending* (7,165,127 after PLANS, before POLICY, R22) |
+| 3 | mirWork (Production) | 9,655,514 | 6,983,797 | 6,983,797 | ≤ 5.5M | measured after landing; candidate 5,925,947 (−15.1%; 7,165,127 after PLANS, before POLICY, R22) |
 | 4 | 50k allocation | — | — | 41.6 GB (one-shot) | ≤ 20 GB | measured after landing |
 | 5 | S3 end to end (tests step under Shadow-assert) | 31.5 min | — | 11.1 min | ≤ 19 min | measured after landing |
 

@@ -245,17 +245,16 @@ module internal MirAdmission =
             else
                 Ok verified)
 
-    // A later phase's verifier as Production keeps it for the functions a transform rewrote
-    // (rulings R52, R53, R63): every policy verifies `scope` fresh as the compilation's own work
-    // (`checkWork`, mir-work); the functions outside it are a check Production skips (Paranoid
+    // The Specialized verifier as Production keeps it (rulings R63, R68, R70): every policy
+    // verifies `scope`, the functions Selectable at SemanticGeneric that specialization resolved
+    // Suspending, fresh as the compilation's own work (`checkWork`, mir-work); their suspension
+    // facts first exist there. The functions outside it are a check Production skips (Paranoid
     // verifies the whole body fresh, Shadow records what it rejects; `verifyWork`). The scope
-    // filters only the per-function loop; body-wide checks run whenever the scoped verification
-    // runs. `always` runs the scoped verification for an empty scope too (Instantiated, whose
-    // body-wide checks Production keeps); otherwise an empty scope verifies nothing in Production.
+    // filters only the per-function loop; body-wide checks run with it. An empty scope verifies
+    // nothing in Production.
     let private verifyRewritten
         policy
         (check: string)
-        (always: bool)
         facts
         verifyWork
         checkWork
@@ -264,7 +263,7 @@ module internal MirAdmission =
         authority
         (body, scope: Set<FunctionId>)
         =
-        (if always || not scope.IsEmpty then
+        (if not scope.IsEmpty then
              verifyScopedCore
                  (Some scope)
                  facts.Structures
@@ -414,20 +413,23 @@ module internal MirAdmission =
 
             MirTransforms.instantiateWithWork checkWork builtins body
             |> Result.mapError InvariantViolation
-            |> Result.bind (fun (instantiated, rewritten) ->
+            |> Result.bind (fun instantiated ->
                 let authority = MirAuthority.afterInstantiation authority instantiated
 
-                verifyRewritten
+                // Production verifies MIR once, at SemanticGeneric (VC1, ruling R70).
+                skippedCheck
                     policy
                     "Instantiated"
-                    true
-                    facts
-                    verifyWork
-                    checkWork
-                    Instantiated
-                    builtins
-                    authority
-                    (instantiated, rewritten)
+                    (fun () ->
+                        verifyFresh
+                            facts.Structures
+                            facts.SourceMetadata
+                            verifyWork
+                            Instantiated
+                            builtins
+                            authority
+                            instantiated)
+                    instantiated
                 |> Result.map (fun (verified, instantiatedRejections) ->
                     createBody (
                         builtins,
@@ -477,7 +479,6 @@ module internal MirAdmission =
                 verifyRewritten
                     policy
                     "Specialized"
-                    false
                     facts
                     verifyWork
                     checkWork

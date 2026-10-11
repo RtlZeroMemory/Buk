@@ -553,6 +553,52 @@ FIX merges, before the fix batch); raw files in the coordination directory
 The fix batch (`73958477`) changes one outcome class on purpose (s16, FINAL-FACTS F2) and the R61
 seam decision may change more, so COMPARE re-runs the candidate side on the final tree.
 
+## 11. R61 outcome: the Instantiated seam deleted (R70)
+
+- Shadow run with the current scopes on `73958477` (filter `Category=Corpus|Category=BorrowMatrixSample|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~Hostile|Category=Native`):
+  6,209/6,209, **0 programs, 0 records** (`.buk/perf/shadow-scoped.json`). Every check Production
+  skips (Instantiated outside its scope, Specialized outside `resolvedSuspending` including the
+  residual interface rewrites at specialization, Primitive, CodegenReady, P6 re-derivation)
+  agrees with Production's verdict: FINAL-FACTS F3's scoped-versus-full comparison.
+- Empty-scope shadow run (both scopes `Set.empty`, uncommitted experiment, reverted), same
+  filter: 6,205/6,209, **4 programs, 12 records**, all `SEM349` "suspension" at Specialized (and
+  again at Primitive and CodegenReady), all Selectable at SemanticGeneric and resolved Suspending
+  at specialization: `fail/memory-safety/await-selectable-suspending-span` (R63 F1),
+  `await-selectable-suspending-defer-span`, `-defer-span-on-fail`, `-defer-span-in-scope` (R68).
+  No Instantiated record, no matrix record; the four failing rows are exactly these cases.
+- Decision (R70, R61's pre-decided step): the Instantiated seam is deleted. Instantiation no
+  longer reports a rewritten set (`rewrittenFunctions` and the record-identity preservation that
+  served it are deleted), `MirAdmission.instantiateWithWork` runs the Instantiated verifier only
+  as a skipped check (Paranoid; Shadow records), and `verifyRewritten` serves the Specialized
+  scope alone. `InstantiationScopeTests`, the `InstantiationScope` module and its affinity
+  category are deleted. Replacement pins: `AwaitFactTests."Production runs no Instantiated
+  verification"` (Production charges no verify-work and the same mir-work checks as Paranoid's
+  own); the four Selectable-to-Suspending fail cases stay rejected in every policy; the R20 theory
+  now asserts that at a devirtualized await Primitive's loans are a subset of SemanticGeneric's
+  (CONFREF1).
+- The Specialized scope keeps exactly one named class: functions Selectable at SemanticGeneric
+  and resolved Suspending at specialization (R63, R68). Residual interface rewrites stay outside
+  it: CONFREF1 makes slot contracts cover concrete members (P6, BKI202; not the MIR verifier's
+  conformance invariant, FINAL-CONFREF F3), and the scoped shadow run above found no record.
+- Gate after the deletion: final-tree shadow run, same filter: 6,209/6,209, 0 programs, 0 records
+  (`.buk/perf/shadow-final.json`); corpus Paranoid 4,784/4,784; focused 2,044/2,044 (AwaitFacts, AwaitCapsule, FactPlan, MirPlans, ModeParity, VerificationPolicy, Query, Ffi, MirAsync, architecture, FactProducerGate, PerfParity, ApplicationFacts, Specialization, SummaryProduction, CLI, SourceFree).
+- mirWork: 5,925,947 (-160,478; -15.1% against the base) (`.buk/perf/np-int-final.json`) against 6,086,425 before the deletion
+  (`939ced87`; the fix batch moved no MIR work) and the base 6,983,797.
+- Decision-log VC1 amended (the text above); `compiler/borrow-solver.md` and
+  `status/compiler-architecture.json` follow.
+
+## 12. Linux-path report (R14)
+
+Beyond MEAS (T3.15: `ChildProcess`, `CompilerBuildIdentity`, client `HostLaunch`, run in the
+Linux container by MEAS), no merged member changed Linux process, store, link or client code:
+REPEAT, HIR, DENSE, PLANS, APPFACTS, FIX: MIR or semantics only. AWAIT: MIR, `Codegen.RuntimePlan`
+and `LlvmFunctions` consume the await plan (platform-neutral). POLICY: `CompilationHost` (the work
+record's `Verification` and `verify-work`, no process code), `BuildRequest` (`BUK_VERIFY`),
+`NativeBuild`/`SingleFlightLru` (Result plumbing), `LlvmModule`/`BackendApi` (per-pass verify
+policy): platform-neutral. CONFREF: Base, MIR, projection, the portable Std.Kernel source and the
+lock files. INT: the codegen failure type and host mapping, `tools/buk.ps1` (validate environment
+clearing). Recommendation: no Linux rerun; the coordinator decides.
+
 ## Integration-only work (once, after the last merge)
 
 | Item | Ruling | State |
