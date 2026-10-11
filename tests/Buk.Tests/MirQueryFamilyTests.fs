@@ -122,16 +122,15 @@ type MirQueryFamilyTests() =
         Assert.Equal<Map<string, int64>>(clean.Work, reused.Work)
         Assert.True(reused.Verified < clean.Verified, $"reused {reused.Verified}, clean {clean.Verified}")
 
-        Assert.Equal(
-            Pipeline.fingerprint (Helpers.get clean.Body),
-            Pipeline.fingerprint (Helpers.get reused.Body)
-        )
+        Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get reused.Body))
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``a function that touches the shared substitution catalog is transient and charges once``() =
-        // Keep[T]'s instance verification substitutes types through the shared catalog (R95).
+        // Measure[T]'s `item.Value.Check()` is an interface call on a type parameter: its
+        // SemanticGeneric verification substitutes the method contract through the shared
+        // catalog (R95). (A generic without interface calls makes no substitution request.)
         let first, reused, clean =
-            MirFamilyRun.editedTwice Production (genericDefer 20) (genericDefer 21)
+            MirFamilyRun.editedTwice Production (useCleanup 13) (useCleanup 14)
 
         Assert.True(first.Transient > 0L, $"transient {first.Transient}")
         Assert.Equal(clean.Transient, reused.Transient)
@@ -141,7 +140,11 @@ type MirQueryFamilyTests() =
     member _.``an equal-contract body edit re-verifies one function and a contract edit propagates``() =
         let original = calls "func Leaf(value: i32): i32 { return value + 1; }"
         let bodyEdit = calls "func Leaf(value: i32): i32 { return value + 2; }"
-        let contractEdit = calls "func Leaf(value: i32): i32 { let kept = value; return kept + 1; } func Unused(take value: i32): i32 { return value; }"
+
+        let contractEdit =
+            calls
+                "func Leaf(value: i32): i32 { let kept = value; return kept + 1; } func Unused(take value: i32): i32 { return value; }"
+
         let retained = QueryExecutor()
         let first = MirFamilyRun.compile retained Production original
         Assert.True(first.Verified >= 4L, $"verified {first.Verified}")
@@ -152,7 +155,11 @@ type MirQueryFamilyTests() =
         let contract = MirFamilyRun.compile retained Production contractEdit
         // A new declaration changes every function's header catalog: stage 1 keys bind it whole.
         Assert.True(contract.Verified >= first.Verified, $"verified {contract.Verified}")
-        Assert.Equal<Map<string, int64>>((MirFamilyRun.compile (QueryExecutor()) Production contractEdit).Work, contract.Work)
+
+        Assert.Equal<Map<string, int64>>(
+            (MirFamilyRun.compile (QueryExecutor()) Production contractEdit).Work,
+            contract.Work
+        )
 
     [<Fact; Trait("Category", "MirFamily")>]
     member _.``Shadow compares every reused product and Paranoid reuses none``() =
@@ -180,7 +187,9 @@ type MirQueryFamilyTests() =
             |> String.concat " "
 
         let source =
-            "module Main; " + functions + " export func Main(): i32 { return F0(0) - 1958; }"
+            "module Main; "
+            + functions
+            + " export func Main(): i32 { return F0(0) - 1958; }"
 
         let retained = QueryExecutor()
         let first = MirFamilyRun.compile retained Production source
@@ -201,10 +210,7 @@ type MirQueryFamilyTests() =
               source.Replace("First(value: i32)", "First(change value: i32)") ] do
             let _, reused, clean = MirFamilyRun.editedTwice Production source edited
 
-            Assert.Equal(
-                Pipeline.fingerprint (Helpers.get clean.Body),
-                Pipeline.fingerprint (Helpers.get reused.Body)
-            )
+            Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get reused.Body))
 
             Assert.Equal(clean.Verified, reused.Verified)
             Assert.Equal<Map<string, int64>>(clean.Work, reused.Work)
@@ -219,7 +225,4 @@ type MirQueryFamilyTests() =
         Assert.Equal(reused.Transient, reused.Verified)
         Assert.Equal<Map<string, int64>>(clean.Work, reused.Work)
 
-        Assert.Equal(
-            Pipeline.fingerprint (Helpers.get clean.Body),
-            Pipeline.fingerprint (Helpers.get reused.Body)
-        )
+        Assert.Equal(Pipeline.fingerprint (Helpers.get clean.Body), Pipeline.fingerprint (Helpers.get reused.Body))

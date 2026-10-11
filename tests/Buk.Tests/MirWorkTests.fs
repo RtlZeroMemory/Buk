@@ -355,9 +355,17 @@ type MirWorkTests() =
                             check ()
 
                             let (), charges =
-                                MirWork.segmentWithCharges recorder (FunctionWork(FunctionKeys.declared (StableKey.create "test/main/function/Main" |> Result.defaultWith invalidOp))) (fun () ->
-                                    check ()
-                                    check ())
+                                MirWork.segmentWithCharges
+                                    recorder
+                                    (FunctionWork(
+                                        FunctionKeys.declared (
+                                            StableKey.create "test/main/function/Main"
+                                            |> Result.defaultWith invalidOp
+                                        )
+                                    ))
+                                    (fun () ->
+                                        check ()
+                                        check ())
 
                             nested <- charges
                             check ()))

@@ -33,7 +33,7 @@ open Buk.Semantics
 // catalogs; lowering rechecks current inputs after fresh binding, and this value grants no phase
 // authority. Verification is reused through the Verified(function) query family instead
 // (PERF-IDENTITY-001 T4.8).
-type MirReuseFacts = private | MirReuseFacts of MirLowering.LoweredBodies option
+type MirReuseFacts = private MirReuseFacts of MirLowering.LoweredBodies option
 
 type private MirPhaseFacts =
     { Structures: MirFunction -> MirFunctionStructure
@@ -210,28 +210,8 @@ module internal MirAdmission =
             else
                 Ok verified)
 
-    let private verifyCore
-        structureFor
-        sourceMetadataFor
-        families
-        checkWork
-        segment
-        phase
-        builtins
-        authority
-        body
-        =
-        verifyScopedCore
-            None
-            structureFor
-            sourceMetadataFor
-            families
-            checkWork
-            segment
-            phase
-            builtins
-            authority
-            body
+    let private verifyCore structureFor sourceMetadataFor families checkWork segment phase builtins authority body =
+        verifyScopedCore None structureFor sourceMetadataFor families checkWork segment phase builtins authority body
 
     // A phase's whole verification, fresh: what a later phase's skipped check and every
     // forged-input entry run.
@@ -375,16 +355,7 @@ module internal MirAdmission =
         policy
         (MirBody(builtins, authority, body, facts, _) as generic: MirBody<SemanticGenericState>)
         =
-        verifyCore
-            facts.Structures
-            facts.SourceMetadata
-            None
-            ignore
-            unsegmented
-            SemanticGeneric
-            builtins
-            authority
-            body
+        verifyCore facts.Structures facts.SourceMetadata None ignore unsegmented SemanticGeneric builtins authority body
         |> Result.bind (fun verified ->
             match policy with
             | Paranoid -> verifyRederivation ignore builtins authority verified

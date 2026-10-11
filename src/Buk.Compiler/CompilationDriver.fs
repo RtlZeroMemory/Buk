@@ -665,18 +665,18 @@ type internal CompilationDriver
     // lifetime, so a transient Verified(function) product folds its work into it (ruling R95).
     let instantiated shape =
         phaseWith QueryTransience.Scope "InstantiateMir" [ shapeName shape ] (fun _ ->
-          measure (mirSpan "mir-instantiate") (fun () ->
-            generic shape
-            |> Result.bind (fun body ->
-                inputs.Verification.Force()
-                |> Result.bind (fun verification ->
-                    transition
-                        shape
-                        "Instantiated"
-                        body
-                        (fun () -> Pipeline.instantiateWithWork verification.Policy inputs.Work.Mir body)
-                        Pipeline.shadowRejections))
-            |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts)))
+            measure (mirSpan "mir-instantiate") (fun () ->
+                generic shape
+                |> Result.bind (fun body ->
+                    inputs.Verification.Force()
+                    |> Result.bind (fun verification ->
+                        transition
+                            shape
+                            "Instantiated"
+                            body
+                            (fun () -> Pipeline.instantiateWithWork verification.Policy inputs.Work.Mir body)
+                            Pipeline.shadowRejections))
+                |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts)))
 
     let specialized shape =
         mirPhase "SpecializeMir" shape "mir-specialize" (fun () ->

@@ -3642,7 +3642,11 @@ module internal MirFlowVerification =
             order.Add -2
             functionValues function' |> List.iter visit
 
-        order |> Seq.map string |> String.concat "," |> ContentHash.ofString |> ContentHash.value
+        order
+        |> Seq.map string
+        |> String.concat ","
+        |> ContentHash.ofString
+        |> ContentHash.value
 
     // The closures a function creates: the rows its body reads may walk (Recovery), so their whole
     // rows enter its key.
@@ -3670,7 +3674,10 @@ module internal MirFlowVerification =
     /// boundary-loan program at this fixed point, before any function is verified, so whether a
     /// function's product is reused never moves that program's work into another function.
     let environmentDigest (context: MirFunctionVerificationFacts) =
-        StructuralFingerprint.ofValue (flowEnvironment context, MirBorrow.environmentFingerprint context.BoundaryLoans.Value)
+        StructuralFingerprint.ofValue (
+            flowEnvironment context,
+            MirBorrow.environmentFingerprint context.BoundaryLoans.Value
+        )
         |> ContentHash.value
 
     // Every other shared verification state a function's compute may touch (ruling R95).
@@ -3692,12 +3699,22 @@ module internal MirFlowVerification =
              Option.map header (Map.tryFind target context.Types.Functions) = Option.map header row))
         && (reads.Bodies
             |> List.forall (fun (target, row) ->
-                List.contains target closures && Map.tryFind target context.Types.Functions = row))
+                List.contains target closures
+                && Map.tryFind target context.Types.Functions = row))
 
     /// One SemanticGeneric function's verification as its `Verified(function)` product
     /// (PERF-IDENTITY-001 T4.8): reused when the executor retains a product under the same key,
-    /// else computed; `functions-verified` counts computes, transient ones included.
-    let verifiedFunction (family: MirVerifiedFamily) (environment: string) checkWork context (function': MirFunction) =
+    /// else computed; `functions-verified` counts computes, transient ones included. The key is
+    /// `Verified:<package>/<function key digest>@<input hash>` (ruling R93), `package` the identity
+    /// package of the program being verified.
+    let verifiedFunction
+        (family: MirVerifiedFamily)
+        (package: string)
+        (environment: string)
+        checkWork
+        context
+        (function': MirFunction)
+        =
         let families = family.Families
         let mutable computed = false
 
@@ -3724,7 +3741,12 @@ module internal MirFlowVerification =
             |> ContentHash.value
 
         families.Product(
-            "Verified:" + FunctionKeys.digest function'.StableKey + "@" + input,
+            "Verified:"
+            + package
+            + "/"
+            + FunctionKeys.digest function'.StableKey
+            + "@"
+            + input,
             (fun () ->
                 computed <- true
                 families.Count "functions-verified"

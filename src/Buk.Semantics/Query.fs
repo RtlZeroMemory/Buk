@@ -459,7 +459,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             | QueryTransience.Propagate -> parent.Transient <- true
             | QueryTransience.Refuse ->
                 if completed then
-                    invalidOp $"transient query '{trace.Owner.Name}' returned to a parent that declares no transient scope"
+                    invalidOp
+                        $"transient query '{trace.Owner.Name}' returned to a parent that declares no transient scope"
 
             flushQueryWork parent
             parent.Steps.AddRange trace.Steps
@@ -1278,12 +1279,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                                 disposition
                                 why)
 
-                        if capture.Transient then
-                            dirty.Remove key |> ignore
-                        elif capture.Cacheable then
-                            dirty.Remove key |> ignore
-                        else
-                            markDirty key
+                        if capture.Transient then dirty.Remove key |> ignore
+                        elif capture.Cacheable then dirty.Remove key |> ignore
+                        else markDirty key
 
                         if disposition = Cutoff then
                             clearCleanDependents key

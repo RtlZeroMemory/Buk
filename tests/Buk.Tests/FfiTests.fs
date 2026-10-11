@@ -243,7 +243,9 @@ type FfiTests() =
 
         let instantiate (queries: QueryExecutor) generic =
             queries.BeginRequest()
-            let work = MirWork.ofExecutor queries System.Threading.CancellationToken.None ignore ignore
+
+            let work =
+                MirWork.ofExecutor queries System.Threading.CancellationToken.None ignore ignore
 
             let counted =
                 { work with

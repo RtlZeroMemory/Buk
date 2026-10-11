@@ -1184,7 +1184,13 @@ module internal MirVerification =
                         typeFacts.ClosureEnvironments.Force() |> ignore
                         typeFacts.PlannedUses.Force() |> ignore
                         let environment = MirFlowVerification.environmentDigest functionFacts
-                        MirFlowVerification.verifiedFunction families environment checkWork functionFacts
+
+                        MirFlowVerification.verifiedFunction
+                            families
+                            body.IdentityPackage
+                            environment
+                            checkWork
+                            functionFacts
                     | _ -> MirFlowVerification.verifyFunction checkWork functionFacts
 
                 cleanupFlowProblem
