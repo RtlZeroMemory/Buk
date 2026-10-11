@@ -5,14 +5,15 @@
 // accepted values plus hostile-mutation checks which never publish forged values.
 // Why and how:
 // The signature hides both representations from every later compilation unit.
-// Initial SemanticGeneric is trusted VerifiedHir lowering; instantiation performs
-// its first full MIR check. The verification policy is an explicit parameter of every
-// transition (decision VC1 as amended by ruling R52, amending WB3): Production verifies
+// Initial SemanticGeneric is trusted VerifiedHir lowering; its admission performs
+// the first full MIR check. The verification policy is an explicit parameter of every
+// transition (decision VC1 as amended by ruling R70, amending WB3): Production verifies
 // SemanticGeneric (authority, refinement, structure, borrow, flow, cleanup and P6 contract
-// states) and the Instantiated body, and trusts the admitted transforms after it; Paranoid also
-// verifies the Specialized, Primitive and CodegenReady bodies, fresh, with their exact phase and
-// authority, plus P6 re-derivation (VC1-R); Shadow runs Production's route and those checks,
-// recording their rejections. Verification is a pure predicate, so a transition
+// states), plus at Specialized the functions Selectable at SemanticGeneric that specialization
+// resolved Suspending (R63, R68), and trusts the admitted transforms otherwise; Paranoid also
+// verifies the Instantiated, Specialized, Primitive and CodegenReady bodies, fresh, with their
+// exact phase and authority, plus P6 re-derivation (VC1-R); Shadow runs Production's route and
+// those checks, recording their rejections. Verification is a pure predicate, so a transition
 // verifies only the body it produces and never re-verifies its sealed input. Only
 // SemanticGeneric admission reuses the previous candidate's certificates (never under
 // Paranoid). Each transition retains the original sealed authority
@@ -56,9 +57,10 @@ type private MirPhaseFacts =
 type MirBody<'phase> =
     private | MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir * MirPhaseFacts * Lazy<ContentHash>
 
-/// In Production, a VerifiedCodegenReady body was produced by admitted transforms from verified
-/// SemanticGeneric and Instantiated bodies (decision VC1, ruling R52); in Paranoid and Shadow every
-/// phase's verifier also accepted it.
+/// In Production, a VerifiedCodegenReady body was produced by admitted transforms from a verified
+/// SemanticGeneric body, with the functions Selectable at SemanticGeneric that resolved Suspending
+/// also verified at Specialized (decision VC1, rulings R63, R68, R70); in Paranoid every phase's
+/// verifier also accepted it (Shadow records their rejections).
 type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>
 
 module internal MirAdmission =
@@ -141,7 +143,8 @@ module internal MirAdmission =
         |> Result.map (fun () -> verified)
         |> Result.mapError InvariantViolation
 
-    // A check Production skips (decision VC1, ruling R52): the Specialized, Primitive or
+    // A check Production skips (decision VC1, ruling R70): the Instantiated verifier, the
+    // Specialized verifier outside the resolved-Suspending functions, the Primitive or
     // CodegenReady verifier, or P6 re-derivation.
     // Paranoid runs it and rejects; Shadow runs it, records its rejection and continues with the
     // unverified body (PERF-VERIFY-001 T3.1). Its work is charged to `verify` (verify-work).

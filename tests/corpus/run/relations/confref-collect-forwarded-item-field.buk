@@ -3,9 +3,10 @@
 // expect-exit: 42
 // PERF-VERIFY-001 R69 (interaction of T3.4 and CONFREF1): Iterator Collect awaits the generic
 // `I.Next` inside CollectStep, which stays an interface call until specialization. The conformance
-// forwards its member's relation into a field of the item (`result.Some.State`), so the
-// Instantiated verifier resolves that path in the result type the devirtualized call reads (the
-// bound member's `Option[Resource]`), not in the slot's abstract `Option[Self.Item]`.
+// forwards its member's relation into a field of the item (`result.Some.State`), so the borrow
+// solver resolves that path in the result type the devirtualized call reads (the bound member's
+// `Option[Resource]`), not in the slot's abstract `Option[Self.Item]`: at SemanticGeneric for the
+// application bodies in every policy, and again at Instantiated under Paranoid only (R70).
 module Main;
 import Std.Kernel.{Discharge, Iterator};
 

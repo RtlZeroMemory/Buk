@@ -1979,9 +1979,12 @@ module internal MirTransforms =
                 None)
         |> Set.ofList
 
-    // The planned uses the Specialized await plan reads (R23, R68): the producer the Specialized
-    // verifier's frame check reads, over the body as it enters the Specialized phase, defers
-    // still registered.
+    // The planned uses the Specialized await plan reads (R23, R68), computed over the body as it
+    // enters the Specialized phase (instantiated types, functions before the residual interface
+    // rewrites, defers still registered). The Specialized verifier's frame check computes them
+    // over the specialized body's effective definitions; both agree because planned uses depend
+    // only on runtime types and on cleanup owners keyed by ID, which the residual rewrites and the
+    // removal of interface-dependent types do not change (FINAL-FACTS r2 N1).
     let private specializedPlannedUses checkWork builtins (instantiated: UncheckedMir) =
         lazy
             (MirVerification.semanticPlannedUses

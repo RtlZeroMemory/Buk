@@ -249,9 +249,11 @@ module internal VerificationShadow =
           File = file
           Offset = offset }
 
-    /// Reports the contract differences a Shadow HIR admission returned (empty in Production and
-    /// Paranoid, whose HIR admission fails on the first one itself) and returns HIR's own outcome;
-    /// the outer error is a ShadowAssert failure's text, which each caller fails as an invariant.
+    /// Reports the contract differences a HIR admission returned and returns HIR's own outcome; the
+    /// outer error is a ShadowAssert failure's text, which each caller fails as an invariant. The
+    /// list is empty in Production. Under Paranoid (ResolvedComparison) a difference fails the
+    /// admission with HIR088 and is also returned, so a `contract:` record is written when a shadow
+    /// directory is set; the request fails with HIR088 either way.
     let reportHir verification (admission: HirAdmission) =
         admission.ContractDifferences
         |> List.map (hirRecord verification)
