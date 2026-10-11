@@ -553,6 +553,20 @@ FIX merges, before the fix batch); raw files in the coordination directory
 The fix batch (`73958477`) changes one outcome class on purpose (s16, FINAL-FACTS F2) and the R61
 seam decision may change more, so COMPARE re-runs the candidate side on the final tree.
 
+## 10a. COMPARE on the code-final tree (R71)
+
+COMPARE re-ran the candidate side on `77705cd5` (code final under R70), files in the same
+evidence directory:
+
+- `compare-efbff990-vs-77705cd5.md`: base against the final code: 58 changed (29 corpus, 29
+  matrix), all listed, the same set as on `939ced87`; corpus 4,717 in both, 1 only before (the
+  APPFACTS1 `fail/` case that became a run case), 39 only after.
+- `compare-939ced87-vs-77705cd5.md`: 0 existing cases changed (corpus 4,755 in both, matrix
+  3,005 in both); 1 new case, `fail/relations/confref-exempt-transfer-escape` (probe p7, SEM351,
+  as its header states). R70 moved no diagnostic and no outcome.
+- After `77705cd5`, R72 and the `ModeParityTests` case (FINAL-CONFREF r2 N1) change no corpus
+  case ([§13](#13-records-and-r72)).
+
 ## 11. R61 outcome: the Instantiated seam deleted (R70)
 
 - Shadow run with the current scopes on `73958477` (filter `Category=Corpus|Category=BorrowMatrixSample|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~Hostile|Category=Native`):
@@ -608,15 +622,58 @@ clearing). Recommendation: no Linux rerun; the coordinator decides.
 | Wire PLANS' `plannedUses` into AWAIT's `MirAsync.plan`; test SemanticGeneric await live sets equal Primitive's (corpus, borrow-matrix sample) | R23, R29 | done (`67c2f376`, test `fef43407`) |
 | Compose the `deriveBoundaryLoans` lines (AWAIT strip and `collectBoundaryLoans`, PLANS planned points, DENSE internals) | R32, R41 | done (`67c2f376`) |
 | Re-apply DENSE's PointId-table transformation rule to code other members added | R46 | done for AWAIT (`67c2f376`); CONFREF needed none (branched after DENSE) |
-| Dead `MirAwait` arm cleanup list | R28, R41 | open |
-| Shadow run empty (`test -VerifyShadow`: corpus, borrow-matrix sample, MIR verifier, hostile, native) | R5, R7 | open |
-| Mode parity Production vs Paranoid; pinned 50-case test | T3.6 | open |
+| Dead `MirAwait` arm cleanup list | R28, R41, R72 | done ([§13](#13-records-and-r72)): solver arms collapsed to `MirAsync.unstrippedAwait`; the remaining arms are live (R41); the duplicated await detection in `MirFlowVerification` deleted (R72) |
+| Shadow run empty (`test -VerifyShadow`: corpus, borrow-matrix sample, MIR verifier, hostile, native) | R5, R7 | done: 6,209/6,209, 0 records on the final code ([§11](#11-r61-outcome-the-instantiated-seam-deleted-r70)) |
+| Mode parity Production vs Paranoid; pinned 50-case test | T3.6 | done: full entry zero differences (COMPARE, [§10](#10-base-versus-candidate-comparison-and-mode-parity-evidence-helper-compare)); pinned test in every focused run; candidate side re-run on `77705cd5` ([§10a](#10a-compare-on-the-code-final-tree-r71)) |
 | FP1 re-capture of sealed-MIR StructuralFingerprint goldens with `#decided-delta` | R9 | done (`fef43407`) |
-| mirWork (numeric policy, Production) against 6,983,797 | T3.5 | open |
-| T3.14 attribution (Kernel private edit → bsum) | R13 | open |
-| Linux path report | R14 | open (REPEAT, HIR, DENSE: none; see the MEAS merge) |
-| §10.4 text amendments (T3.8 key, T3.2 shape, insertion point) | R27, R29, R32 | open |
-| Carried tasks into PERF-IDENTITY-001 | R34, R44, R47 | open |
-| PERF-PARALLEL-001 note: `HirCallSummaryOracle` is request-scoped and single-threaded | HIR review r1 F4 | open |
-| APPFACTS1 owner item in the sprint report | R45 | open |
-| Records (spec status, ledgers, architecture, roadmap/CONTEXT, sprint report skeleton) | packet §9 | open |
+| mirWork (numeric policy, Production) against 6,983,797 | T3.5 | done: 5,925,947 (−15.1%, [§11](#11-r61-outcome-the-instantiated-seam-deleted-r70)) |
+| T3.14 attribution (Kernel private edit → bsum) | R13, R71 | moved to the post-landing gate (R71): quiet machine, landed commit |
+| Linux path report | R14 | done ([§12](#12-linux-path-report-r14)): no rerun recommended |
+| §10.4 text amendments (T3.8 key, T3.2 shape, insertion point) | R27, R29, R32 | done (plan §10.4, "Amended" paragraphs) |
+| Carried tasks into PERF-IDENTITY-001 | R34, R44, R47, R56 | done (PERF-IDENTITY-001 T4.11 (a)–(f)) |
+| PERF-PARALLEL-001 note: `HirCallSummaryOracle` is request-scoped and single-threaded | HIR review r1 F4 | done (PERF-PARALLEL-001 T5.2) |
+| APPFACTS1 owner item in the sprint report | R45, R61 | done: ratified by the owner (R61); README "Owner-ratified acceptance changes" |
+| Records (spec status, ledgers, architecture, roadmap/CONTEXT, sprint report) | packet §9 | done ([§13](#13-records-and-r72)) |
+
+## 13. Records and R72
+
+- R72 (`933cc417`, code): `MirFlowVerification.verifyFunction` kept a local copy of the await
+  walk; R23 makes `MirAsync.containsAwait` the one await detection of MIR. The copy and its
+  FactProducerGate allowlist row (`verifyFunction/containsAwait`) are deleted; the async-phase
+  check calls `MirAsync.containsAwait` (compiled before `MirFlowVerification`). Behaviour is
+  identical. The dead-arm list (R28, R41) is otherwise empty: the borrow solver's `MirAwait`
+  arms (`BorrowAccesses`, `BorrowIssue`) are one invariant, `MirAsync.unstrippedAwait`, and the
+  arms in `BorrowForms`, `BorrowAffine`, `BorrowRecovery`, relation inference and the
+  verifiers are live (relation inference and verification read unstripped bodies, R41).
+  The same commit adds FINAL-CONFREF r2 N1: `ModeParityTests.Cases` gains the R69 pin
+  `run/relations/confref-collect-forwarded-item-field`, which after R70 discriminates only under
+  Paranoid, so the default test run fails if R69 is reverted.
+  Evidence after a build (before N1): `MirVerifierTests`, FactProducerGate, `AwaitFactTests`,
+  `MirAsyncTests`, `VerificationPolicyTests`, `AsyncExecutionTests` and the corpus `await`
+  cases, 637/637 (TRX `.buk/test-results/020bc5ddf500423798327d22962e6964`).
+- FINAL-POLICY r2 F5 (`76a670f6`, comments and documentation only): the `MirAdmission` header,
+  the `VerifiedCodegenReady` doc, the skipped-check comment, the transition doc in
+  `MirAdmission.fsi` and the tests-step paragraph of `development/validation-policy.md` follow
+  R70 (Production verifies SemanticGeneric plus the Specialized resolved-Suspending class;
+  Instantiated only under Paranoid, recorded under Shadow). The same commit carries FINAL-ANALYSES
+  r2 N1 and N2 (comments only): `VerificationShadow.reportHir`'s doc states that Paranoid's HIR088
+  admission also returns its contract differences (a `contract:` record when a shadow directory is
+  set; the request fails either way), and the header of
+  `run/relations/confref-collect-forwarded-item-field` says the path is resolved at SemanticGeneric
+  in every policy and again at Instantiated under Paranoid only. It also carries FINAL-FACTS r2
+  N1 (comment only): `MirTransforms.specializedPlannedUses` states why its inputs (instantiated
+  types, functions before the residual rewrites) agree with the frame check's (the specialized
+  body's effective definitions); unifying them is listed in TEMPLATE-SUSPENSION-FACTS-001.
+- Evidence after the F5 and ANALYSES comment fixes (build, then `Category=ModeParity`, `VerificationPolicyTests`
+  and the corpus `confref` cases): 77/77 (TRX `.buk/test-results/96d0c39e81e74ff48f551eb904301a73`),
+  including the R69 row added to `ModeParityTests.Cases`.
+- Records: the spec's Status is `landed` (the gate docs slice fills the commit), with R70's
+  amendment of T3.5 item 2; the README's remaining cells, the multi-error and owner-ratified
+  lists and the carried stubs; the roadmap's Delivery-order row and lane C (nine bug stubs, the
+  last FORWARDED-LENDING-DEFAULT-ICE-001: FINAL-CONFREF r2's MIR062 internal error, present at
+  the base, fails closed) and CONTEXT's current work (Sprint 3 landed, PERF-IDENTITY-001 next, gate after landing).
+  VERIFY-CONSOLIDATE-001 and COMPILE-SCALE-003 item 3 were already marked closed by this sprint;
+  the ledgers (`status/compiler-architecture.json`, the `lang.borrow-core` and `std.kernel`
+  evidence) were updated with their members.
+- T3.14 (R71): not run here; four final reviewers and an evidence run share the machine. Its
+  attribution belongs to the post-landing gate.

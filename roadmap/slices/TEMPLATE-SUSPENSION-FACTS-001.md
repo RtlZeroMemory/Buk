@@ -38,3 +38,7 @@ error is accepted. R57 names this as BA12 completeness work outside the sprint.
   whose crossing depends on its type argument (unchanged: checked per application).
 - Acceptance change (an unapplied template becomes rejected) is BA12's semantics; list each
   case as VC1-T does.
+- Unify the Specialized planned-uses producer's inputs with the checker's (FINAL-FACTS r2
+  N1): `MirTransforms.specializedPlannedUses` reads the instantiated types and the functions
+  before the residual rewrites, while the frame check reads the specialized body's effective
+  definitions.

@@ -10,7 +10,7 @@
 | Unblocks | PERF-IDENTITY-001 |
 | Decisions | VC1, VC1-R, CORPUS1, FP1 (decided; plan §7 and §10.4) |
 | Profile | stdlib-core |
-| Status | queued (sprint of the accepted [compiler performance plan](../compiler-performance-plan.md); read its §10 rulings first) |
+| Status | landed (Sprint 3 of the [compiler performance plan](../compiler-performance-plan.md); seven members plus APPFACTS and CONFREF (owner ruling of 11 October) integrated on one branch; landing commit *pending*, filled by the post-landing gate; [sprint record](../assessments/perf-verify-001/README.md)) |
 | Supersedes | [VERIFY-CONSOLIDATE-001](VERIFY-CONSOLIDATE-001.md) (all items); [COMPILE-SCALE-003](COMPILE-SCALE-003.md) item 3 |
 
 Line numbers are those of `8c1767cb`; re-anchor by function name.
@@ -169,6 +169,11 @@ change (M3).
      verifications and P6 re-derivation (VC1-R) do not run. Paranoid: today's five
      verifications, fresh, without certificates, plus re-derivation and LLVM
      per-pass verification. Shadow: T3.1.
+     *Amended by ruling R70 (decision-log VC1):* Production also verifies, at
+     Specialized, exactly the functions that are Selectable at SemanticGeneric and
+     that specialization resolves Suspending (the phase where their suspension facts
+     complete); the narrowed Instantiated verifier of R52 is deleted. Removing the
+     Specialized class is TEMPLATE-SUSPENSION-FACTS-001.
   3. The policy is part of every memo and store key; Paranoid bypasses process
      and persistent reuse. *Overridden by plan §10.4 and ruling R6:* Paranoid
      bypasses only MIR reuse facts and certificates; its library, link and store
