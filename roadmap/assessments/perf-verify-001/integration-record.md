@@ -43,6 +43,7 @@ other order is the coordinator's.
 | 4 | MEAS (T3.16, T3.15) | `a27321ea` (tree `df3d3774`) | `f01f8d3c` | none textual (`tools/compile-scale.ps1`, `compiler/incremental-compilation.md` auto-merged) | 320/320, `harness-test` and `harness-test -WithCompiler` passed, see [MEAS merge](#4-meas) |
 | 5 | PLANS (T3.2, T3.3) | `8e6ab3e3` (tree `0058ba68`) | `3cb31062` | `test-affinity.json`, `Buk.Tests.fsproj` (union); R46 rule applied in the merge | corpus 4,762/4,762; focused 1,953/1,954 (`t3-7`, R58), see [PLANS merge](#5-plans) |
 | 5a | PLANS fixes (R58, R59) | `977d45b9` (tree `41d25ad8`) | `374468a5` | none textual; interaction fix in the merge (`DenseParityTests` `SyntheticPoints`) | corpus 4,762/4,762; focused 1,964/1,965 then `t3-7` re-captured (`55bc76c4`); comparison: listed classes only, see [PLANS fixes](#5a-plans-fixes) |
+| 6 | POLICY (T3.1, T3.5, T3.11, T3.6 pinned test), ahead of AWAIT by R67 | `6839381f` | `81f64c37` | `PackageCompilation.projectPackageInterface` (HIR claim check vs request policy); R11 mapping in the merge | focused 4,097/4,098; corpus + sample 4,760/4,766; every failure an AWAIT-moved await case, see [POLICY merge](#6-policy) |
 
 ## 1. REPEAT
 
@@ -265,12 +266,74 @@ other order is the coordinator's.
   hashes come from a dump of each pinned case at `374468a5`; the capture mode
   was not used because PLANS' new corpus cases would change its fresh pick.
 
+
+## 6. POLICY
+
+- Order: R67 relaxes R5 deliberately; POLICY merges before AWAIT and APPFACTS
+  (nothing lands in between). The intermediate tree's Production failures must be
+  exactly the await-fact cases AWAIT moves.
+- Merge `81f64c37` = `5d446b59` + `6839381f`. One textual conflict:
+  `PackageCompilation.projectPackageInterface` (HIR's `HirContractCheck.PublishedClaims`
+  argument against POLICY's request policy, which had called the `Hir.verifyLibrary`
+  test facade). The other shared files auto-merged, among them `TestHelpers.fs`
+  (MEAS's `Helpers.run` line, R49, and POLICY's helpers both kept),
+  `CompilationHost.fs`, `CompilerSession.fs`, `SourceFreeCompilation.fs`,
+  `MirBorrow.fs`, `MirVerification.fs`, `FactProducerGateAllowlist.fs`,
+  `test-affinity.json`, `compiler-architecture.json`, `tools/buk.ps1` and
+  `tools/compile-scale.ps1`.
+- R11/R30 mapping, done in the merge: `VerificationShadow.hirContractCheck`
+  (Production → `PublishedClaims`, Paranoid → `ResolvedComparison`, Shadow →
+  `ResolvedReport`) and `VerificationShadow.reportHir`. `reportHir` turns each Shadow
+  contract difference into a shadow record (phase `HIR`, rule `contract:<contract>`,
+  ID HIR088, located at the function's origin through the new
+  `DriverVerification.Locate`). It keeps HIR's canonical order, and shadow-assert fails
+  the request with every record. All five HIR call sites use it: `CompilerSession`
+  `Hir` and `PublicProjection`, `PackageCompilation` interface and leaf, and
+  `SourceFreeCompilation`. The leaf and source-free routes now create the driver
+  verification before HIR. The interface-only projection uses
+  `VerificationShadow.forBoundModule`, whose records have no case.
+- R12: `SourceFreeDependencies.fs` (the incremental wire closure) reads no policy.
+- Interaction fix: `FactPlanTests` calls `Pipeline.verifiedContracts Paranoid`
+  (SemanticGeneric admission with re-derivation, as before POLICY).
+- POLICY's end-to-end Shadow defer test was retargeted, not deleted. With PLANS'
+  planned defer events, its fixture (`defer-alias-read-after-holder-write`) is
+  rejected at SemanticGeneric. The test now asserts that Production, Paranoid, Shadow
+  and shadow-assert report the same SEM outcome and that Shadow writes no record.
+  POLICY's skipped-check, record and driver-transition tests still pin the recording
+  mechanism. New test: `VerificationPolicyTests."each policy selects its HIR contract
+  check and Shadow records every contract difference"`.
+- `Instantiated` stays verified for every function (`MirAdmission.verifyInstantiated`)
+  until AWAIT's rewritten set is wired (R52, R53).
+- Build passed; `grants` passed.
+- Focused selection (POLICY's READY set plus HIR's and PLANS∪DENSE's):
+  4,097/4,098 (TRX `.buk/test-results/a19c3c26812f469e9dd176f3777df8dc`). The
+  one failure is `ModeParityTests` `fail/memory-safety/await-result-loan-write-next-statement`
+  (Production accepts it, Paranoid rejects it), one of the three await cases.
+- Corpus + `BorrowMatrixSample` in Production: 4,760/4,766 (TRX
+  `.buk/test-results/df484005bf2e46d9b3bd505128fe216e`). Corpus failures: the three
+  await cases `fail/memory-safety/await-call-result-loan-write`,
+  `await-result-loan-write-next-statement` and `await-result-loan-write-later-statement`.
+  Matrix shards 0 to 2 fail on the three g2b2 iterator-pull mirrors from POLICY's
+  shadow list. `rr15b-pull-item-kept-across-write` is accepted (wrong-code, exit 7).
+  `rr15b-generic-iterator-pull` and `rr15d-generic-iterator-first-item` are accepted
+  where a known failure is recorded (stale-known-failure). AWAIT's matrix row
+  T3.4-shadow lists exactly these three as rejected by SemanticGeneric through the
+  R20 strip on its branch. `runtime-spawn-direct-change-parent-write` stays rejected
+  (the kept Instantiated verifier, R52). Nothing else changed: no other interaction.
+- `harness-test`: PASS (architecture-self-test 50 rejection cases).
+- mirWork: 6,153,419 (`.buk/perf/np-int-policy.json`, Production). That is
+  -1,011,708 against the PLANS-fixes tree (7,165,127) and -830,378 (-11.9%) against
+  the base 6,983,797. The two members' deltas would add up to 6,173,724 (POLICY's
+  branch after R52 was 5,992,394, -991,403; PLANS was +181,330). The combined tree
+  is 20,305 lower. My reading: SemanticGeneric work is reused when PLANS' charges and
+  POLICY's skipped later-phase verification meet. Not separately measured.
+
 ## Integration-only work (once, after the last merge)
 
 | Item | Ruling | State |
 | --- | --- | --- |
-| Map `VerificationPolicy` to HIR's claim-check parameter at the call sites (Production → `PublishedClaims`, Paranoid → `ResolvedComparison`, Shadow → `ResolvedReport` with its differences mapped to POLICY's shadow records) | R11, R30 | open (after POLICY) |
-| Incremental wire closure has no policy branch | R12 | open |
+| Map `VerificationPolicy` to HIR's claim-check parameter at the call sites (Production → `PublishedClaims`, Paranoid → `ResolvedComparison`, Shadow → `ResolvedReport` with its differences mapped to POLICY's shadow records) | R11, R30 | done in `81f64c37` ([POLICY merge](#6-policy)) |
+| Incremental wire closure has no policy branch | R12 | done (no policy read in `SourceFreeDependencies.fs`) |
 | Wire PLANS' `plannedUses` into AWAIT's `MirAsync.plan`; test SemanticGeneric await live sets equal Primitive's (corpus, borrow-matrix sample) | R23, R29 | open |
 | Compose the `deriveBoundaryLoans` lines (AWAIT strip and `collectBoundaryLoans`, PLANS planned points, DENSE internals) | R32, R41 | open |
 | Re-apply DENSE's PointId-table transformation rule to code other members added | R46 | open |
