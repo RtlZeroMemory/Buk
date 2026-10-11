@@ -1,0 +1,26 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM356 @ 17:5
+// CONFREF1: a member whose result is a claim retained from its receiver backs the result by
+// the receiver's allocation; a slot that states nothing does not admit that backing.
+module Main;
+struct Counter { Value: i32; }
+interface Source { func Claim(self): Shared[Counter]; }
+@must_drop struct Owner
+{
+    State: Shared[Counter];
+    @cleanup func Close(take self) { self.State.Release(); return; }
+    func Create(take state: Shared[Counter]): Owner { return Owner { State: take state }; }
+}
+conform Owner to Source
+{
+    func Claim(self): Shared[Counter] { return self.State.Retain(); }
+}
+func ClaimThrough[S](source: S): Shared[Counter] requires S: Source + MustDrop { return source.Claim(); }
+export func Main(in storage: Allocator): i32
+{
+    use state = Shared[Counter].Create(Counter { Value: 42 }) catch { _ => trap, };
+    use owner = Owner.Create(state.Retain());
+    use claim = ClaimThrough(owner);
+    return claim.Get().Value;
+}

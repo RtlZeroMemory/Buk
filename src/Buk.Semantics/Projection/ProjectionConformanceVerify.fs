@@ -1218,7 +1218,8 @@ module internal ProjectionConformanceVerify =
                                     |> Result.bind (fun actual ->
                                         // A Take input whose projected type holds no view carries
                                         // only allocation backing, so its transfer is not compared
-                                        // (ruling B4, as on the source side).
+                                        // (ruling B4, as on the source side); every other backing
+                                        // is compared (decision CONFREF1).
                                         let holdsNoView place =
                                             BoundarySignature.item
                                                 bound.HasReceiver
@@ -1227,7 +1228,7 @@ module internal ProjectionConformanceVerify =
                                             |> Option.exists (projectedHoldsNoView byKey applications fixedArrays)
 
                                         let relationsMatch =
-                                            RelationDescriptor.refines
+                                            RelationDescriptor.refinesConformance
                                                 (BoundarySignature.create
                                                     bound.HasReceiver
                                                     None

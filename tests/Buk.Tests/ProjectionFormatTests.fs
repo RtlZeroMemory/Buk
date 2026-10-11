@@ -1578,6 +1578,94 @@ type ProjectionFormatTests() =
         | other -> failwithf "expected substituted prerequisite rejection, got %A" other
 
     [<Fact; Trait("Category", "Projection")>]
+    member _.``projected conformance rejects member allocation backing its slot does not state``() =
+        // CONFREF1 (hostile): a forged member contract that backs its result by the Change
+        // receiver's field refines a slot that states nothing only if allocation backing is
+        // not compared; an imported conformance is verified with backing compared (BKI202).
+        let bound =
+            Helpers.bind
+                "module Main; export struct Holder { Value: i32; } export interface Reader { func Read(change self): Holder; } export struct Adapter { Inner: Holder; export func Read(change self): Holder { return self.Inner; } } conform Adapter to Reader; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let input, _ =
+            Projection.projectModuleWithClosureAndSymbols
+                []
+                []
+                []
+                []
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound.Module
+                verified
+                (Helpers.contracts builtins verified)
+                []
+                None
+                None
+            |> Helpers.get
+
+        let forgedHash = ContentHash.ofString "confref1-forged-member-backing"
+
+        let forgedDescriptor =
+            RelationDescriptor.create
+                [ BackedBy(
+                      { Root = ResultRoot; Path = [] },
+                      [ { Root = ReceiverRoot
+                          Path = [ "Inner" ] } ]
+                  ) ]
+            |> Helpers.get
+
+        let verify declarations =
+            Projection.verifyConformanceSemantics
+                (fun hash ->
+                    if hash = forgedHash then
+                        Some forgedDescriptor
+                    else
+                        input.Relations
+                        |> List.tryFind (fun value -> value.Hash = hash)
+                        |> Option.map _.Descriptor)
+                declarations
+                input.TypeApplications
+                input.FixedArrays
+                (input.Generics
+                 |> List.collect _.Definitions
+                 |> List.map (fun definition -> definition.DefinitionKey, definition)
+                 |> Map.ofList)
+                (input.Generics
+                 |> List.collect _.Applications
+                 |> List.distinctBy _.ApplicationKey)
+                input.Conformances
+                (Assert.Single input.Conformances)
+
+        verify input.Declarations |> Helpers.get
+
+        let selected = (Assert.Single input.Conformances).MemberBindings |> Assert.Single
+
+        let forged =
+            input.Declarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey <> selected.Target then
+                    declaration
+                else
+                    match declaration.Shape with
+                    | FunctionDeclaration _ ->
+                        Assert.Empty declaration.Relations
+
+                        { declaration with
+                            Relations = [ forgedHash ] }
+                    | _ -> failwith "selected conformance member is not a function")
+
+        match verify forged with
+        | Error(VerificationFailed message) ->
+            Assert.Contains("BKI202 conformance member contract mismatch for 'Read'", message)
+            Assert.Contains("relations=False", message)
+            Assert.Contains("accesses=True", message)
+        | other -> failwithf "forged member allocation backing was admitted: %A" other
+
+    [<Fact; Trait("Category", "Projection")>]
     member _.``projected conformance rejects selected access above its ceiling``() =
         let bound =
             Helpers.bind

@@ -636,16 +636,11 @@ module internal MirSummaryScheduler =
                 |> List.fold (Option.map2 (@)) (Some [])
                 |> Option.bind (RelationDescriptor.create >> Result.toOption)
 
-    /// P3b: a conformance's associated relations, each forwarded one derived from its
-    /// members' final contracts (HirRelations' normalizeAssociatedRelations, moved). A
-    /// member that is independent or exactly forwards the calls it returns gives the
-    /// relation by unapplying its contract; otherwise the one preset every member refines
-    /// is chosen. The conformance is unchanged when a relation stays forwarded or the
-    /// derived set does not hold for every member.
-    /// Whether a body's relations refine `expected` in the body's coordinates, where a
-    /// transfer from an input that holds no view is allocation backing
-    /// (RelationDescriptor.refines). A generic parameter's type is not known to
-    /// `classifier`, so its transfer is compared.
+    /// Whether a conformance member's relations refine its slot's `expected` contract in
+    /// the member's coordinates (RelationDescriptor.refinesConformance, decision CONFREF1):
+    /// allocation backing is compared, and only a transfer from an input that holds no view
+    /// is not. A generic parameter's type is not known to `classifier`, so its transfer is
+    /// compared.
     /// An empty slot reading (a generic Self result) cannot name the Owned fact a
     /// specialized body infers for a result that can carry a borrow (`bottom`): that fact
     /// only adds the guarantee that the result holds none, so it refines the empty reading,
@@ -667,7 +662,7 @@ module internal MirSummaryScheduler =
             else
                 function'.Relations
 
-        RelationDescriptor.refines
+        RelationDescriptor.refinesConformance
             (MirFacts.functionSignature function')
             (BorrowClassifier.holdsNoView classifier function'.HasReceiver (function'.Parameters |> List.map _.Type))
             expected
@@ -681,6 +676,16 @@ module internal MirSummaryScheduler =
             BodyId = application.BodyId
             Relations = relations }
 
+    /// P3b: a conformance's associated relations, each forwarded one derived from its
+    /// members' final contracts (HirRelations' normalizeAssociatedRelations, moved). A
+    /// member that is independent or exactly forwards the calls it returns gives the
+    /// relation by unapplying its contract; otherwise the one preset every member refines
+    /// is chosen; otherwise a member independent but for allocation backing gives the
+    /// relation by unapplying its contract, the unique normalized relation of the slot's
+    /// target to its source (iteration.md's sealed Iterator inference; CONFREF1: no preset
+    /// states backing alone, and the member keeps it). The conformance is
+    /// unchanged when a relation stays forwarded or the derived set does not hold for
+    /// every member.
     let private associatedRelations
         (classifier: BorrowClassifier)
         (interfaces: Map<InterfaceId, MirInterface>)
@@ -710,13 +715,22 @@ module internal MirSummaryScheduler =
 
         let selected = conformance.AssociatedRelations |> Map.ofList
 
-        let derive name =
+        // A member independent but for allocation backing (CONFREF1): every relation backs a
+        // result path by inputs it does not take. No preset states such backing alone.
+        let backedOnly (member': MirFunction) =
+            let signature = MirFacts.functionSignature member'
+
+            RelationDescriptor.relations member'.Relations
+            |> List.forall (function
+                | BackedBy({ Root = ResultRoot }, sources) ->
+                    sources |> List.forall (BoundarySignature.isTransferSource signature >> not)
+                | _ -> false)
+
+        let derive eligible name =
             conformance.MethodBindings
             |> List.choose (fun { Slot = slot; Target = target } ->
                 match slotOf slot, Map.tryFind target targets with
-                | Some method', Some member' when
-                    member'.Relations = RelationDescriptor.independent || forwards member'
-                    ->
+                | Some method', Some member' when eligible member' ->
                     match method'.RelationApplications |> List.filter (fun value -> value.Name = name) with
                     | [ application ] when
                         method'.RelationApplications
@@ -758,7 +772,7 @@ module internal MirSummaryScheduler =
                 match value with
                 | ExactRelation _ -> name, value
                 | ForwardedRelation ->
-                    derive name
+                    derive (fun member' -> member'.Relations = RelationDescriptor.independent || forwards member') name
                     |> Option.orElseWith (fun () ->
                         [ RelationDescriptor.independent
                           RelationDescriptor.stableShared
@@ -770,6 +784,7 @@ module internal MirSummaryScheduler =
                         |> function
                             | [ descriptor ] -> Some descriptor
                             | _ -> None)
+                    |> Option.orElseWith (fun () -> derive backedOnly name)
                     |> Option.map (fun descriptor -> name, ExactRelation descriptor)
                     |> Option.defaultValue (name, value))
 
@@ -1809,12 +1824,44 @@ module internal MirSummaryScheduler =
 
         mismatch
 
+    // A member whose relations meet its slot's except for allocation backing (CONFREF1)
+    // names the first result path it backs by an input the slot's contract does not state.
     let private memberMismatch classifier (member': MirFunction) expected =
-        contractMismatch
-            (MirFacts.functionSignature member')
-            (BorrowClassifier.holdsNoView classifier member'.HasReceiver (member'.Parameters |> List.map _.Type))
-            expected
-            member'.Relations
+        let signature = MirFacts.functionSignature member'
+
+        let holdsNoView =
+            BorrowClassifier.holdsNoView classifier member'.HasReceiver (member'.Parameters |> List.map _.Type)
+
+        let covers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
+            broader.Root = narrower.Root
+            && broader.Path.Length <= narrower.Path.Length
+            && List.take broader.Path.Length narrower.Path = broader.Path
+
+        let unstatedBacking () =
+            let stated target source =
+                RelationDescriptor.relations expected
+                |> List.exists (function
+                    | BackedBy({ Root = ResultRoot } as backed, sources) ->
+                        covers backed target
+                        && sources |> List.exists (fun value -> covers value source)
+                    | _ -> false)
+
+            RelationDescriptor.relations member'.Relations
+            |> List.tryPick (function
+                | BackedBy({ Root = ResultRoot } as target, sources) ->
+                    match
+                        sources
+                        |> List.filter (fun source ->
+                            not (BoundarySignature.isTransferSource signature source)
+                            && not (stated target source))
+                    with
+                    | [] -> None
+                    | unstated -> Some(BackingMismatch(target, unstated))
+                | _ -> None)
+
+        match unstatedBacking () with
+        | Some mismatch when RelationDescriptor.satisfies signature holdsNoView expected member'.Relations -> mismatch
+        | _ -> contractMismatch signature holdsNoView expected member'.Relations
 
     let private witness target captures contract mismatch =
         { Mismatch = mismatch

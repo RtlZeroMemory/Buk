@@ -1,0 +1,35 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM356 @ 21:5
+// CONFREF1: an Iterator conformance that states `.Independent` while its Next returns an item
+// backed by the iterator's allocation does not refine the slot (the item needs the backing).
+module Main;
+import Std.Kernel.{Iterator};
+
+struct State { Value: i32; }
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Next(change self): Option[Shared[State]]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.State.Retain());
+    }
+}
+conform Resources to Iterator { type Item = Shared[State]; relation ItemRelation = .Independent; }
+
+export func Main(in storage: Allocator): i32
+{
+    use state = Shared[State].Create(State { Value: 42 }) catch { _ => trap, };
+    use source = Resources { Remaining: 1, State: state.Retain() };
+    return state.Get().Value;
+}

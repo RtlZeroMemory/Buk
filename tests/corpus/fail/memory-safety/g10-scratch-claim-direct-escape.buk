@@ -4,7 +4,11 @@
 // A claim retained from a scratch-backed Shared by a direct member call cannot leave the scratch.
 module Main;
 struct Counter { Value: i32; }
-interface Source { func Claim(self): Shared[Counter]; }
+interface Source
+{
+    relation ClaimRelation = .Independent;
+    func Claim(self): Shared[Counter] [applies(Self.ClaimRelation, result, self)];
+}
 @must_drop struct Owner
 {
     State: Shared[Counter];
@@ -13,6 +17,7 @@ interface Source { func Claim(self): Shared[Counter]; }
 }
 conform Owner to Source
 {
+    relation ClaimRelation = .Forwarded;
     func Claim(self): Shared[Counter] { return self.State.Retain(); }
 }
 func ClaimThrough[S](source: S): Shared[Counter] requires S: Source + MustDrop { return source.Claim(); }

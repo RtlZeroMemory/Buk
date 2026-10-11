@@ -177,6 +177,25 @@ dependency ceilings. Compare each relation constructor by its meaning; there
 is no universal direction for public-place prefix matching. Exact matching is
 conservative where a stronger implication has not been established.
 
+A conformance member refines its interface slot only when the slot's contract,
+instantiated with the conformance's associated relations, covers every relation
+the member has, allocation backing included (decision CONFREF1). A member whose
+result lives in an input's allocation (`backed_by(result, input)`: a retained
+`Shared` claim, a value allocated in an `in storage` destination) needs a slot
+that states that backing: on the slot itself (`Iterator.Collect` states
+`backed_by(result, storage)`), or through an associated relation the slot
+applies, which a conformance may leave `.Forwarded` so that it normalizes to the
+member's exact backing, field paths included
+(`relation ClaimRelation = .Independent;` with
+`func Claim(self): Shared[Counter] [applies(Self.ClaimRelation, result, self)];`).
+Otherwise SEM356 names the member, the backed result path and the input. A
+whole-input `backed_by(result, self)` is coarser than a member's
+`backed_by(result, self.State)`: callers then keep the whole receiver live. A call through the slot
+and the same call resolved to the member then make the same loans. Only a
+transfer from a Take input whose type holds no view is not compared: it carries
+no loan, only its own allocation. A callable type still admits allocation
+backing implicitly (its callers assume it of every allocation-backed argument).
+
 In particular, `Disjoint(A.Inner, B.Inner)` does not imply `Disjoint(A, B)`.
 Disjoint whole regions do imply disjoint contained regions when containment is
 established under the same region interpretation. Endpoint order is immaterial.

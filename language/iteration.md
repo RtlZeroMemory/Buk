@@ -49,7 +49,9 @@ CORE-ITER-PARTITION-001; this list is not an implementation inventory. There is 
 data, and their serialized/hash identity is the normalized finite relation
 truth rather than source spelling.
 
-- `.Independent` adds no item-to-iterator borrow or backing relation.
+- `.Independent` adds no item-to-iterator borrow or backing relation. A `Next`
+  whose item lives in the iterator's allocation (a claim retained from it) does
+  not refine it (SEM356, decision CONFREF1).
 - `.StableShared` adds a shared borrow from the Iterator's authenticated source
   closure and backing from its authenticated backing closure. A later
   `Next(change self)` does not itself invalidate the item; ordinary source
@@ -263,6 +265,13 @@ ItemRelation <- unique normalized relation of result.Some to iterator/source
 Next target  <- exact inherent body-bearing Next
 Execution    <- exact selected Next execution contract
 ```
+
+The inferred ItemRelation is a preset when one states exactly that relation;
+otherwise, for a `Next` independent but for allocation backing, it is that exact
+normalized relation (an item backed by the iterator's allocation without a
+borrow, which no preset states alone; decision CONFREF1). `.Forwarded`
+normalizes the same way; any other non-preset relation stays underivable
+(SEM356).
 
 The rule is admitted only when one exact inherent `Next(change self)` satisfies
 the interface, the signature/body is available at the conformance site, every

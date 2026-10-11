@@ -1830,6 +1830,9 @@ type RawReconstructionGap =
 type ContractMismatch =
     | ResultRelationMismatch of BoundaryPlace list
     | RetentionMismatch of BoundaryPlace list
+    /// A conformance member backs a result path by an input's allocation that its slot's
+    /// contract does not state (decision CONFREF1): the result path, then its sources.
+    | BackingMismatch of BoundaryPlace * BoundaryPlace list
     | AccessMismatch of BoundaryAccess
     | UninhabitableCallable of BoundaryPlace list
     | UndeterminedAssociatedRelation

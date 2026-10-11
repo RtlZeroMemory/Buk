@@ -1,0 +1,6 @@
+{
+  "#decided-delta": "CONFREF1 (rulings R61, R65): the source of these three run cases was migrated (the Source interface gains `relation ClaimRelation = .Independent;`, its Claim slot applies it and the Owner conformance forwards it), so their Primitive MIR changes with their source; outputs are unchanged (each still exits 42).",
+  "run/borrow-fix-g6a/hir004-scratch-use-catch-interface-claim-valid.buk": "ebfc5e4968dd35d9c93adf26253b51ee3d17ba1d6ba762c74cfb99f971dc1354",
+  "run/memory-safety/g10-interface-scratch-claim-inside-valid.buk": "89b041ba51f19362e607d7a2232f73b6eba4a345161ef80b5149e15e324b17a4",
+  "run/memory-safety/g10b-interface-claim-outer-valid.buk": "4c07b31e2fe6a9463a445a4bab6977cac7a9449f551caf53a03929884e61664b"
+}

@@ -1,0 +1,29 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// CONFREF1: a slot that states the receiver backing admits a member that returns a claim
+// retained from its receiver; the claim stays within the owner's lifetime.
+module Main;
+struct Counter { Value: i32; }
+interface Source { func Claim(self): Shared[Counter] [backed_by(result, self)]; }
+@must_drop struct Owner
+{
+    State: Shared[Counter];
+    @cleanup func Close(take self) { self.State.Release(); return; }
+    func Create(take state: Shared[Counter]): Owner { return Owner { State: take state }; }
+}
+conform Owner to Source
+{
+    func Claim(self): Shared[Counter] { return self.State.Retain(); }
+}
+func ClaimThrough[S](source: S): Shared[Counter] [backed_by(result, source)] requires S: Source + MustDrop
+{
+    return source.Claim();
+}
+export func Main(in storage: Allocator): i32
+{
+    use state = Shared[Counter].Create(Counter { Value: 42 }) catch { _ => trap, };
+    use owner = Owner.Create(state.Retain());
+    use claim = ClaimThrough(owner);
+    return claim.Get().Value;
+}

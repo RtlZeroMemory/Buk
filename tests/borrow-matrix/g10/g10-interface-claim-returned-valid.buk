@@ -1,10 +1,14 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// A claim obtained through a generic interface call is returned: the undescribed allocation-backed
-// result reads as independent (an internal MIR062 without the rule).
+// A claim obtained through a generic interface call is returned: the forwarded associated relation
+// states its allocation backing (CONFREF1), and the claim leaves without an internal MIR062.
 module Main;
 struct Counter { Value: i32; }
-interface Source { func Claim(self): Shared[Counter]; }
+interface Source
+{
+    relation ClaimRelation = .Independent;
+    func Claim(self): Shared[Counter] [applies(Self.ClaimRelation, result, self)];
+}
 @must_drop struct Owner
 {
     State: Shared[Counter];
@@ -13,6 +17,7 @@ interface Source { func Claim(self): Shared[Counter]; }
 }
 conform Owner to Source
 {
+    relation ClaimRelation = .Forwarded;
     func Claim(self): Shared[Counter] { return self.State.Retain(); }
 }
 func ClaimThrough[S](source: S): Shared[Counter] requires S: Source + MustDrop { return source.Claim(); }

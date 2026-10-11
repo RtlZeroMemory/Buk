@@ -1200,9 +1200,9 @@ module internal MirContracts =
         let functionNonBlocking = functionNonBlocking facts.Types facts.Calls
         let functionExitSafe = functionExitSafe facts.Types facts.Calls
 
-        // A transfer from a target input that holds no view is allocation backing
-        // (RelationDescriptor.refines); an input of an unknown target, or of a template
-        // target whose type is a type parameter, is compared.
+        // A transfer from a target input that holds no view is not compared
+        // (RelationDescriptor.refinesConformance); an input of an unknown target, or of a
+        // template target whose type is a type parameter, is compared.
         let targetHoldsNoView target =
             match Map.tryFind target functionsById with
             | Some(targetFunction: MirFunction) ->
@@ -1243,7 +1243,7 @@ module internal MirContracts =
                         not (RelationDescriptor.relations expected).IsEmpty
                         && (Map.tryFind target functionRelations
                             |> Option.exists (
-                                RelationDescriptor.refines
+                                RelationDescriptor.refinesConformance
                                     (BoundarySignature.create
                                         (method'.HasReceiver
                                          && (Map.tryFind target functionsById
