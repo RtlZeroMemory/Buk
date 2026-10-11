@@ -40,6 +40,17 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 | F-d1 | Phase-2 design note (product, dependencies, rebase, replay, unsupported shapes, query interface) | done | §Design 4, 9, 11 | Refreshed to R67 and R73 (optimization readiness) |
 | F-e1 | READY evidence | done | 7045/7045 (whole corpus, `Slice=architecture`, PerfParity, semantics, projection, BinderNodes); CompileHostTests 18/18; fact scripts 20/20; full-diagnostics comparison (F-i1); mirWork (F-i3); `check` PASS at `b381a2b8` | |
 
+## Review r1 (BLOCKED, R83): open at rotation (generation 2 → 3)
+
+| # | Finding | Disposition | Notes |
+| --- | --- | --- | --- |
+| R1-F1 | Touch sequence misses catalog/definition read-API reads; 3/460 corpus programs fail claim completeness | open | Reopens F-b1/F-b3: read touches at the read sites, fail-closed completeness at body end, corpus-wide oracle, new fresh-vs-replay case |
+| R1-F2 | Speculative discard changes draft order (SEM385 message p3, SEM415 order p1, renumbering p4) | open (approved defect fix, R83) | Corpus pairs p1/p3; listing; F-i1 and F-b6 below are corrected by the fix round |
+| R1-F3 | Two rollback mechanisms (`truncate` beside the journal) | open | ModuleState lists become LayerLists; delete `truncate` |
+| R1-F4 | BoundRewrite `unary`/`binary` wildcard | open | Enumerate every case |
+| R1-F5 | Ledger group of LayerTable; enumeration-order wording | open | |
+| R1-F6 | Seams unnamed; KILL candidates without disposition; binder-overlay run case passes at base | open | |
+
 ## Design note
 
 ### 1. Where the binder stands at `68061041`
