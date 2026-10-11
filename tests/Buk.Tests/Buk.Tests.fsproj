@@ -35,12 +35,14 @@
     <Compile Include="SourceErgonomicsPolicyTests.fs" />
     <Compile Include="NumericPolicyTests.fs" />
     <Compile Include="SourceSyntaxTests.fs" />
+    <Compile Include="SourceParseTests.fs" />
     <Compile Include="PackageTests.fs" />
     <Compile Include="CompilerCliTests.fs" />
     <Compile Include="RequestInputTests.fs" />
     <Compile Include="BlockClosureTests.fs" />
     <Compile Include="GenericCallbackContextTests.fs" />
     <Compile Include="ClosureContextTests.fs" />
+    <Compile Include="GeneratedNameTests.fs" />
     <Compile Include="BindingHirTests.fs" />
     <Compile Include="ExpressionInferenceTests.fs" />
     <Compile Include="ConstantParameterHeaderTests.fs" />

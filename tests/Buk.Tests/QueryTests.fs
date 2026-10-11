@@ -2265,10 +2265,11 @@ type QueryTests() =
 
         Assert.Contains("Manifest:package", byKey["ParsePackage"].Dependencies)
 
-        // Each member file is parsed by its own query, keyed by path, base offset and content.
+        // Each member file is parsed by its own query, keyed by its relative path, content and the
+        // parser identity, never by its package-space base (PERF-IDENTITY-001 T4.2).
         let memberParse =
             records
-            |> List.filter (fun record -> record.Key.StartsWith("ParseFile:src/main.buk:0:", StringComparison.Ordinal))
+            |> List.filter (fun record -> record.Key.StartsWith("ParseFile:12:src/main.buk:", StringComparison.Ordinal))
 
         Assert.Single memberParse |> ignore
         Assert.Contains(memberParse.Head.Key, byKey["ParsePackage"].Dependencies)

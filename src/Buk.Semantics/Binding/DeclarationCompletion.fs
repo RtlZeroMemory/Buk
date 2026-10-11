@@ -71,8 +71,6 @@ module internal DeclarationCompletion =
           RawFfiPackage: string
           Scope: ModuleScope.Scope
           ModuleAt: TextRange -> string
-          // Generative domain -> the declaration range of the function whose body allocated it.
-          GenerativeDomainOrigins: Dictionary<TypeId, TextRange>
           // RawFfi authority of the member module containing a declaration.
           RawFfiAuthorizedAt: TextRange -> bool
           CanonicalStdAuthority: CanonicalStdAuthority option
@@ -6041,6 +6039,7 @@ module internal DeclarationCompletion =
         bindInitializer
         (syntheticTypeTemplates: ResizeArray<SemanticTypeTemplate>)
         origin
+        (steps: GeneratedStep list)
         (enclosingParameters: SemanticGenericParameter list)
         (captures: (PassingMode * TypeId * TextRange) list)
         =
@@ -6089,11 +6088,11 @@ module internal DeclarationCompletion =
                         (substituteType state) parameterSubstitution captureType
                   Origin = captureOrigin })
 
-        let definition = ClosureBinding.environmentDefinition origin typeId fields
+        let definition = ClosureBinding.environmentDefinition origin steps typeId fields
 
         if environmentParameters.IsEmpty then
             state.SyntheticTypes.Add definition
-            typeId, (fields |> List.map _.FieldId)
+            typeId, (fields |> List.map _.FieldId), typeId
         else
             let templateHeader =
                 ClosureBinding.environmentHeader origin typeId definition.Name templateParameters
@@ -6117,7 +6116,7 @@ module internal DeclarationCompletion =
 
             (materializeApplication state) application
 
-            applicationTypeId, (application.FieldIds |> List.map snd)
+            applicationTypeId, (application.FieldIds |> List.map snd), typeId
 
     // Interface selection is owned by MemberBinding. This driver executes the
     // associated-type and generic-method demands it selects, preserving eager

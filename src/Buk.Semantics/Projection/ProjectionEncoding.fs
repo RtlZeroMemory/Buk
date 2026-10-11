@@ -403,6 +403,27 @@ module internal ProjectionCodec =
         | "foreign-thread-join" -> Ok(Some ForeignThreadJoinSupport)
         | _ -> Error(Malformed "BKI157 invalid runtime link role")
 
+    let encodeTakeFailureDisposition =
+        function
+        | ReturnedContract -> "r"
+        | TransferredContract key -> "t:" + StableKey.value key
+        | DischargedContract key -> "d:" + StableKey.value key
+        | EnvironmentDischargedContract key -> "e:" + StableKey.value key
+        | CommittedContract key -> "c:" + StableKey.value key
+        | InvokedContract key -> "i:" + StableKey.value key
+
+    /// The canonical order of take-failure dispositions (decision ID1b): parameters by index and
+    /// each parameter's dispositions by their stable-key spelling, never by a dense semantic ID.
+    /// Producers and the encoder use it, so in-memory and decoded contracts agree.
+    let canonicalTakeFailures (values: (int * TakeFailureDispositionContract list) list) =
+        values
+        |> List.sortBy fst
+        |> List.map (fun (index, dispositions) ->
+            index,
+            dispositions
+            |> List.sortWith (fun left right ->
+                String.CompareOrdinal(encodeTakeFailureDisposition left, encodeTakeFailureDisposition right)))
+
     let encodeConstraint (value: ConstraintContract) =
         String.concat
             ":"
@@ -790,19 +811,11 @@ module internal ProjectionCodec =
                   relationPlace value.Source ]
 
         let takeFailures values =
-            values
+            canonicalTakeFailures values
             |> List.map (fun (index, dispositions) ->
                 string index
                 + "="
-                + (dispositions
-                   |> List.map (function
-                       | ReturnedContract -> "r"
-                       | TransferredContract key -> "t:" + StableKey.value key
-                       | DischargedContract key -> "d:" + StableKey.value key
-                       | EnvironmentDischargedContract key -> "e:" + StableKey.value key
-                       | CommittedContract key -> "c:" + StableKey.value key
-                       | InvokedContract key -> "i:" + StableKey.value key)
-                   |> String.concat ";"))
+                + (dispositions |> List.map encodeTakeFailureDisposition |> String.concat ";"))
             |> String.concat ","
 
         let method' (value: InterfaceMethodContract) =
@@ -1925,8 +1938,11 @@ module internal ProjectionCodec =
                   value.InterfaceArguments |> List.map StableKey.value |> String.concat ","
                   associated
                   members
+                  // Derived constraints arrive in TypeId order; the row orders them by their
+                  // stable spelling (decision ID1b).
                   value.Constraints
                   |> List.map (encodeConstraint >> encodeText)
+                  |> List.sort
                   |> String.concat "," ])
         |> canonicalRows
         |> utf8.GetBytes

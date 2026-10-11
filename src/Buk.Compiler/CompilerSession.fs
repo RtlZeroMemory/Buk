@@ -234,8 +234,12 @@ type internal CompilerSession
     member _.Workspace() =
         query "Manifest:package" (fun () -> Ok snapshot) _.Identity
 
-    // Each member file is parsed by its own query, keyed by its path, package-space base and
-    // content; the package tree merges the member trees in member order.
+    // Each member file's parse product is file-relative, keyed by (relative path, content hash,
+    // parser identity) and counted under `files-parsed` when computed, so an edit that shifts or
+    // renumbers a member leaves every other member's product reusable; `Parser.rebase` places
+    // each product at its member's base and the package tree merges them in member order. Every
+    // product is a pure function of its inputs, so the hash of those inputs is its exact
+    // fingerprint (`Parser.dump` names only declarations and could cut off a changed tree).
     member this.Parse() =
         query
             "ParsePackage"
@@ -251,20 +255,26 @@ type internal CompilerSession
                     |> Result.bind (fun () ->
                         PackageSources.members workspace.Sources
                         |> List.map (fun member' ->
+                            let key =
+                                $"ParseFile:{member'.RelativePath.Length}:{member'.RelativePath}:{ContentHash.value (Text.hash member'.Source)}:{Parser.identity}"
+
                             query
-                                $"ParseFile:{member'.RelativePath}:{member'.Base}:{ContentHash.value (Text.hash member'.Source)}"
-                                (fun () -> Ok(Parser.parseMember cancellation member'))
-                                (Parser.dump >> ContentHash.ofString))
+                                key
+                                (fun () ->
+                                    queries.Count "files-parsed"
+                                    Ok(Parser.parseFile cancellation member'.Source))
+                                (fun _ -> ContentHash.ofString key)
+                            |> Result.map (Parser.rebase member'))
                         |> List.fold
                             (fun state tree ->
                                 state
                                 |> Result.bind (fun trees -> tree |> Result.map (fun tree -> tree :: trees)))
                             (Ok [])
                         |> Result.map (List.rev >> Parser.mergeMembers workspace.Sources))))
-            (Parser.dump >> ContentHash.ofString)
+            (fun _ -> Parser.packageFingerprint snapshot.Sources)
 
     member this.ModuleHeader() =
-        query "ModuleHeader:entry" (fun () -> this.Parse()) (Parser.dump >> ContentHash.ofString)
+        query "ModuleHeader:entry" (fun () -> this.Parse()) (fun _ -> Parser.packageFingerprint snapshot.Sources)
 
     // Cache source rejection as an inner Result so diagnostics remain a successful query
     // product. Host/treaty failure remains the outer failure; executable Main policy runs

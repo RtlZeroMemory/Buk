@@ -180,7 +180,20 @@ module internal ProjectionGenericBody =
         | BoundBreak _
         | BoundContinue _ -> ()
 
-    let genericHirBody (source: ProjectionSourceIndex.PreparedSourceIndex) (builtins: BuiltinTypes) (body: HirBody) =
+    // A capsule position is relative to its definition's origin (decision ID1b), so an edit before
+    // the definition leaves the capsule unchanged; a synthetic position stays synthetic.
+    let private definitionRelative (definition: TextRange) (range: TextRange) =
+        if Buk.SourceSyntax.SyntheticOrigin.isSynthetic range then
+            range
+        else
+            TextRange.create (range.Start - definition.Start) range.Length
+
+    let genericHirBody
+        (source: ProjectionSourceIndex.PreparedSourceIndex)
+        (builtins: BuiltinTypes)
+        (definition: TextRange)
+        (body: HirBody)
+        =
         let typeKeys = source.TypeKeys
         let interfaceKeys = source.InterfaceKeys
         let functionKeys = source.FunctionKeys
@@ -246,7 +259,7 @@ module internal ProjectionGenericBody =
             | Take -> "take"
 
         let unsafeEvidence (evidence: UnsafeReconstructionEvidence) =
-            let range = UnsafeSiteId.range evidence.Site
+            let range = UnsafeSiteId.range evidence.Site |> definitionRelative definition
 
             let asserted proof =
                 evidence.AssertedProofClasses.Contains proof
@@ -265,7 +278,9 @@ module internal ProjectionGenericBody =
             body.UnsafeCalls
             |> List.tryFind (fun site -> site.Target = target && site.Origin = origin)
             |> Option.map (fun site ->
-                [ int64 site.Origin.Start; int64 site.Origin.Length ],
+                let origin = definitionRelative definition site.Origin
+
+                [ int64 origin.Start; int64 origin.Length ],
                 [ StableKey.value functionKeys[body.FunctionId]
                   StableKey.value targetKey
                   category
@@ -1025,7 +1040,7 @@ module internal ProjectionGenericBody =
 
         let projectedBody =
             Map.tryFind template.Function.FunctionId hirTemplates
-            |> Option.map (_.Body >> genericHirBody)
+            |> Option.map (_.Body >> genericHirBody template.Function.Origin)
             |> Option.defaultValue (Error(VerificationFailed "BKI228 generic HIR template body is unavailable"))
 
         let takeFailureDispositions =
@@ -1054,6 +1069,7 @@ module internal ProjectionGenericBody =
                 |> collect
                 |> Result.map (fun dispositions -> index, dispositions))
             |> collect
+            |> Result.map ProjectionCodec.canonicalTakeFailures
 
         template.Parameters
         |> List.map (fun parameter -> resolveType parameter.TypeId)

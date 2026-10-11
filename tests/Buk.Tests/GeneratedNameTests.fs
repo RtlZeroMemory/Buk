@@ -1,0 +1,267 @@
+// What this file is:
+// GeneratedNameTests owns the origin names and stable keys of closures and defers (decision ID1).
+// What it does:
+// Pins the steps the binder records for nested, deferred and out-of-order closures and defers in
+// functions, methods, conformance members and interface defaults; proves that an insertion
+// before a declaration changes none of them, nor the `.bki` rows that carry them; and checks the
+// key grammar, display names, length caps and the duplicate-key invariant.
+// Why and how:
+// Names derive from the enclosing declaration's stable key and per-kind ordinals in depth-first
+// source order (PERF-IDENTITY-001 T4.3, rulings R7/R55/R58/R59/R62), never from offsets or IDs,
+// so every product keyed by them survives unrelated edits. The `.bki` checks read the archive's
+// section text directly, so they see exactly what a consumer admits.
+namespace Buk.Tests
+
+open System
+open System.Buffers.Binary
+open System.IO
+open System.Text
+open Buk.Base
+open Buk.Compiler
+open Buk.Semantics
+open Xunit
+
+module internal GeneratedNameFixture =
+    /// (declaration name, steps, generated function name) of every closure and defer, sorted.
+    let origins (program: ExecutableProgram) =
+        let functions =
+            program.Module.Functions @ (program.Module.FunctionTemplates |> List.map _.Function)
+            |> List.map (fun value -> value.FunctionId, value)
+            |> Map.ofList
+
+        program.Module.Modules.GeneratedFunctions
+        |> Map.toList
+        |> List.map (fun (functionId, origin) ->
+            functions[origin.Declaration].Name, origin.Steps, functions[functionId].Name)
+        |> List.sort
+
+    /// The names of the closure environment types with their origins' steps, sorted.
+    let environments (program: ExecutableProgram) =
+        let types =
+            program.Module.Types @ (program.Module.TypeTemplates |> List.map _.Definition)
+            |> List.map (fun value -> value.TypeId, value.Name)
+            |> Map.ofList
+
+        program.Module.Modules.ClosureEnvironments
+        |> Map.toList
+        |> List.map (fun (typeId, origin) -> types[typeId], origin.Steps)
+        |> List.sort
+
+    let bind source = Helpers.bind source |> Helpers.get
+
+    /// The text of every section of a `.bki` archive (magic, count, directory, sections).
+    let archiveText (path: string) =
+        let bytes = File.ReadAllBytes path
+        let magic = 8
+        let count = BinaryPrimitives.ReadInt32LittleEndian(ReadOnlySpan(bytes, magic, 4))
+        let mutable cursor = magic + 4
+        let text = StringBuilder()
+
+        for _ in 1..count do
+            let nameLength = int (BinaryPrimitives.ReadUInt16LittleEndian(ReadOnlySpan(bytes, cursor, 2)))
+            cursor <- cursor + 2 + nameLength
+            let offset = BinaryPrimitives.ReadInt64LittleEndian(ReadOnlySpan(bytes, cursor, 8))
+            let length = BinaryPrimitives.ReadInt32LittleEndian(ReadOnlySpan(bytes, cursor + 8, 4))
+            cursor <- cursor + 8 + 4 + 64
+            text.Append(Encoding.UTF8.GetString(bytes, int offset, length)).Append('\n') |> ignore
+
+        text.ToString()
+
+    let library =
+        "module Lib;\n"
+        + "func Apply(func action(): i32): i32 { return action(); }\n"
+        + "export func Make[T](value: T): i32 { return Apply(|| Apply(|| 42)); }\n"
+
+    /// Builds an executable over library `Lib` with `source` and returns the library's `.bki` text.
+    let libraryInterface name (source: string) =
+        let root = Helpers.testArtifactRoot name
+        let lib = Path.Combine(root, "Lib")
+        Directory.CreateDirectory(Path.Combine(lib, "src")) |> ignore
+        File.WriteAllText(Path.Combine(lib, "src", "lib.buk"), source)
+
+        File.WriteAllText(
+            Path.Combine(lib, "buk.toml"),
+            "[package]\nname = \"Lib\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main;\nimport Lib.{Make};\nexport func Main(): i32 { return Make[i32](1); }\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"Lib\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        archiveText (Path.Combine(output, "Lib.bki"))
+
+[<Trait("Slice", "projection")>]
+[<Trait("Category", "Projection")>]
+type GeneratedNameTests() =
+    static let source prefix =
+        "module Main;\n"
+        + prefix
+        + "func Apply(func action(): i32): i32 { return action(); }\n"
+        + "func Touch() { return; }\n"
+        + "interface Shape { func Area(self): i32; func Twice(self): i32 { return Apply(|| 2); } }\n"
+        + "struct Square { Side: i32; func Side2(self): i32 { return self.Side + Apply(|| 5); } }\n"
+        + "conform Square to Shape { func Area(self): i32 { return Apply(|| Apply(|| 3)); } }\n"
+        + "export func Main(): i32 {\n"
+        + "    var total = 0;\n"
+        + "    defer { Touch(); total = Apply(|| 1); }\n"
+        + "    let a = Apply(|| Apply(|| 2));\n"
+        + "    let b = Apply(|| { defer { Touch(); } return 3; });\n"
+        + "    let c = match a { 4 => Apply(|| 10), _ => Apply(|| 20) };\n"
+        + "    let seed = 1;\n"
+        + "    let work: func(): i32 = || 7 + seed;\n"
+        + "    return a + b + c + total + work() + Square { Side: 1 }.Area();\n"
+        + "}\n"
+
+    [<Fact>]
+    member _.``closures and defers are numbered per kind in source order within their parent``() =
+        let program = GeneratedNameFixture.bind (source "")
+
+        let expected =
+            [ "Area", [ ClosureStep 0 ], "closure_0"
+              "Area", [ ClosureStep 0; ClosureStep 0 ], "closure_0"
+              "Main", [ ClosureStep 0 ], "closure_0"
+              "Main", [ ClosureStep 0; ClosureStep 0 ], "closure_0"
+              "Main", [ ClosureStep 1 ], "closure_1"
+              "Main", [ ClosureStep 1; DeferStep 0 ], "defer_0"
+              "Main", [ ClosureStep 2 ], "closure_2"
+              "Main", [ ClosureStep 3 ], "closure_3"
+              "Main", [ ClosureStep 4 ], "closure_4"
+              "Main", [ DeferStep 0 ], "defer_0"
+              "Main", [ DeferStep 0; ClosureStep 0 ], "closure_0"
+              "Side2", [ ClosureStep 0 ], "closure_0"
+              "Twice", [ ClosureStep 0 ], "closure_0" ]
+            |> List.sort
+
+        Assert.Equal<(string * GeneratedStep list * string) list>(expected, GeneratedNameFixture.origins program)
+
+        Assert.Equal<(string * GeneratedStep list) list>(
+            [ "closure_4_environment", [ ClosureStep 4 ] ],
+            GeneratedNameFixture.environments program
+        )
+
+    // A declaration inserted before every other one moves every offset of the module and allocates
+    // a new function ID first; no origin, name or environment name changes.
+    [<Fact>]
+    member _.``an insertion before the declarations changes no generated name``() =
+        let before = GeneratedNameFixture.bind (source "")
+
+        let after =
+            GeneratedNameFixture.bind (source "func Shift(): i32 { return Apply(|| 0) + Apply(|| 1); }\n")
+
+        let withoutShift =
+            GeneratedNameFixture.origins after
+            |> List.filter (fun (declaration, _, _) -> declaration <> "Shift")
+
+        Assert.Equal<(string * GeneratedStep list * string) list>(GeneratedNameFixture.origins before, withoutShift)
+
+        Assert.Equal<(string * GeneratedStep list) list>(
+            GeneratedNameFixture.environments before,
+            GeneratedNameFixture.environments after
+        )
+
+    // The capsule of a generic function carries its closures under the function's key; an
+    // insertion before it leaves every closure row of the interface unchanged.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``closure keys in the interface survive an insertion before their declaration``() =
+        let closureRows (text: string) =
+            text.Split('\n')
+            |> Array.filter (fun row -> row.Contains("/closure/", StringComparison.Ordinal))
+            |> Array.sort
+
+        let before = GeneratedNameFixture.libraryInterface "generated-name-before" GeneratedNameFixture.library
+
+        let after =
+            GeneratedNameFixture.libraryInterface
+                "generated-name-after"
+                (GeneratedNameFixture.library.Replace(
+                    "module Lib;\n",
+                    "module Lib;\nfunc Shift(): i32 { return Apply(|| 0); }\n"
+                ))
+
+        Assert.Contains("Lib/Lib/function/Make/closure/0/closure/0", before)
+        Assert.DoesNotContain("closure_at_", before)
+        Assert.NotEmpty(closureRows before)
+        Assert.Equal<string array>(closureRows before, closureRows after)
+
+    [<Fact>]
+    member _.``generated keys extend declaration keys by closure and defer steps``() =
+        let key value = StableKey.create value |> Helpers.get
+        let owner = "app/Main/type/Square/member/Side2"
+        let generated = StableKey.generated owner [ ClosureStep 1; DeferStep 0; ClosureStep 2 ]
+        Assert.Equal("app/Main/type/Square/member/Side2/closure/1/defer/0/closure/2", generated)
+        Assert.True(StableKey.isDeclarationKey (key generated))
+        Assert.True(StableKey.isDeclarationKey (key (StableKey.environment generated)))
+        Assert.Equal("closure_2", StableKey.name (key generated))
+        Assert.Equal("closure_2_environment", StableKey.name (key (StableKey.environment generated)))
+        Assert.Equal("defer_0", StableKey.name (key (StableKey.generated owner [ DeferStep 0 ])))
+        Assert.Equal("Side2", StableKey.name (key owner))
+        // A generated key is not a member, and nothing but generated steps follows one.
+        Assert.False(StableKey.isMember (key generated))
+        Assert.False(StableKey.isDeclarationKey (key (generated + "/member/Area")))
+        Assert.False(StableKey.isDeclarationKey (key (owner + "/closure/first")))
+        Assert.False(StableKey.isDeclarationKey (key (StableKey.generated owner [ DeferStep 0 ] + "/environment")))
+        Assert.False(StableKey.isDeclarationKey (key (owner + "/environment")))
+
+    // Declaration keys keep their 240-character cap; generated keys have their own documented cap
+    // of 1024 (ruling R62), reported as BKI101 at creation, never thrown.
+    [<Fact>]
+    member _.``generated keys have their own length cap``() =
+        let declaration = "app/Main/function/" + String('F', 222)
+        Assert.Equal(240, declaration.Length)
+        Assert.True(StableKey.create declaration |> Result.isOk)
+        Assert.True(StableKey.create (declaration + "G") |> Result.isError)
+        let nested = StableKey.generated declaration [ for _ in 1..70 -> ClosureStep 0 ]
+        Assert.True(nested.Length > 240 && nested.Length <= 1024)
+        Assert.True(StableKey.create nested |> Result.isOk)
+        let deep = StableKey.generated declaration [ for _ in 1..80 -> ClosureStep 0 ]
+        Assert.True(deep.Length > 1024)
+
+        match StableKey.create deep with
+        | Error problem -> Assert.StartsWith("BKI101", problem)
+        | Ok _ -> failwith "a generated key over 1024 characters was admitted"
+
+    // Pre-existing (R59 confirmation): a generic application key of a declaration whose key is near
+    // 240 characters exceeds the declaration cap and is refused by invalidOp, not reported.
+    [<Fact>]
+    member _.``an application key over 240 characters is refused by invalidOp today``() =
+        let template = StableKey.create ("app/Main/function/" + String('F', 200)) |> Helpers.get
+
+        Assert.Throws<InvalidOperationException>(fun () ->
+            Projection.genericFunctionApplicationKey template [ template ] |> ignore)
+        |> ignore
+
+    // Two projected functions with one key are an invariant failure (BKI252), never resolved by
+    // keeping either; the smallest duplicated key is reported.
+    [<Fact>]
+    member _.``a duplicate function key is reported``() =
+        let key value = StableKey.create value |> Helpers.get
+        let one = key "app/Main/function/F/closure/0"
+        let two = key "app/Main/function/E/closure/0"
+
+        match
+            ProjectionSourceIndex.uniqueFunctionKeys
+                [ FunctionId.create 1, one
+                  FunctionId.create 2, one
+                  FunctionId.create 3, two
+                  FunctionId.create 4, two
+                  FunctionId.create 5, key "app/Main/function/F" ]
+        with
+        | Error(Malformed problem) ->
+            Assert.Equal("BKI252 two functions have the stable key 'app/Main/function/E/closure/0'", problem)
+        | other -> failwithf "expected BKI252, got %A" other
+
+        Assert.True(
+            ProjectionSourceIndex.uniqueFunctionKeys [ FunctionId.create 1, one; FunctionId.create 1, one ]
+            |> Result.isOk
+        )

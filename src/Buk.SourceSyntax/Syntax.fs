@@ -4,7 +4,9 @@
 // Retains source lexemes and produces declaration/expression trees with missing-token
 // and syntax diagnostics, including a token-list entry point for bracket expressions.
 // Why and how:
-// Parsing preserves spelling and source ranges without resolving names or types.
+// Parsing preserves spelling and source ranges without resolving names or types. A member file
+// is parsed file-relative (keyable by its content alone) and `Parser.rebase` is the one function
+// that places a product in the package source space.
 // Mutable cursors and builders belong to one parse call; consumers receive snapshots
 // and can reject diagnostics before assigning semantic meaning to recovery nodes.
 
@@ -4603,38 +4605,458 @@ module Parser =
 
         tree
 
-    let private rebase offset (range: TextRange) =
-        TextRange.create (range.Start + offset) range.Length
+    // Rebase maps a file-relative syntax product into the package source space: every syntax
+    // range moves by the member's base. Each record is rebuilt in full and every union is matched
+    // without a wildcard, so a new syntax field or form does not compile until it is rebased.
+    module private Rebase =
+        let range offset (value: TextRange) = TextRange.create (value.Start + offset) value.Length
 
-    // Lex one member at its base offset in the package source space, so every token, trivia,
-    // lexical diagnostic and derived syntax range is package-wide unique.
+        let token offset (value: Token) =
+            { Kind = value.Kind
+              Text = value.Text
+              Range = range offset value.Range }
+
+        let tokens offset values = List.map (token offset) values
+        let tokenOption offset value = Option.map (token offset) value
+
+        let lexeme offset value =
+            match value with
+            | Trivia(kind, text, at) -> Trivia(kind, text, range offset at)
+            | Token value -> Token(token offset value)
+
+        let diagnostic offset (value: SyntaxDiagnostic) =
+            { Id = value.Id
+              Range = range offset value.Range
+              Message = value.Message }
+
+        let missing offset (value: MissingToken) =
+            { Expected = value.Expected
+              Range = range offset value.Range }
+
+        let scalarLiteral offset (value: ScalarPatternLiteral) =
+            { Negative = value.Negative
+              Token = token offset value.Token
+              Range = range offset value.Range }
+
+        let rec boundary offset value =
+            match value with
+            | NamedTypeSyntax -> NamedTypeSyntax
+            | TupleSyntax values -> TupleSyntax(List.map (typeSyntax offset) values)
+            | FailureSetSyntax values -> FailureSetSyntax(List.map (typeSyntax offset) values)
+            | OpaqueInterfaceSyntax -> OpaqueInterfaceSyntax
+            | ErasedInterfaceSyntax -> ErasedInterfaceSyntax
+            | ForeignFunctionSyntax(convention, parameters, result) ->
+                ForeignFunctionSyntax(
+                    tokenOption offset convention,
+                    List.map (typeSyntax offset) parameters,
+                    Option.map (typeSyntax offset) result
+                )
+            | CallableSyntax value -> CallableSyntax(callable offset value)
+
+        and typeSyntax offset (value: TypeSyntax) : TypeSyntax =
+            { Boundary = boundary offset value.Boundary
+              Name = tokenOption offset value.Name
+              Arguments = List.map (bracketItem offset) value.Arguments
+              Associated = tokenOption offset value.Associated
+              FixedArray =
+                value.FixedArray
+                |> Option.map (fun (element, length) ->
+                    typeSyntax offset element, Option.map (expression offset) length)
+              Range = range offset value.Range }
+
+        and pattern offset value =
+            match value with
+            | WildcardPattern at -> WildcardPattern(range offset at)
+            | BindingPattern(name, isMutable) -> BindingPattern(token offset name, isMutable)
+            | TypeAscribedPattern(name, isMutable, annotation, at) ->
+                TypeAscribedPattern(token offset name, isMutable, typeSyntax offset annotation, range offset at)
+            | ScalarPattern literal -> ScalarPattern(scalarLiteral offset literal)
+            | BooleanPattern(value, truth) -> BooleanPattern(token offset value, truth)
+            | ScalarRangePattern(lower, upper, inclusive, at) ->
+                ScalarRangePattern(
+                    scalarLiteral offset lower,
+                    Option.map (scalarLiteral offset) upper,
+                    inclusive,
+                    range offset at
+                )
+            | CasePattern(owner, case, payload, at) ->
+                CasePattern(
+                    tokenOption offset owner,
+                    tokenOption offset case,
+                    List.map (pattern offset) payload,
+                    range offset at
+                )
+            | ProductPattern(name, fields, rest, at) ->
+                ProductPattern(
+                    token offset name,
+                    fields |> List.map (fun (field, value) -> tokenOption offset field, pattern offset value),
+                    rest,
+                    range offset at
+                )
+            | TuplePattern(values, at) -> TuplePattern(List.map (pattern offset) values, range offset at)
+            | AlternativePattern(left, right, at) ->
+                AlternativePattern(pattern offset left, pattern offset right, range offset at)
+
+        and callableParameter offset (value: CallableParameterSyntax) : CallableParameterSyntax =
+            { Mode = value.Mode
+              Type = typeSyntax offset value.Type
+              Name = tokenOption offset value.Name
+              Range = range offset value.Range }
+
+        and callable offset (value: CallableTypeSyntax) : CallableTypeSyntax =
+            { Unsafe = value.Unsafe
+              Scoped = value.Scoped
+              Escaping = value.Escaping
+              MustDrop = Option.map (range offset) value.MustDrop
+              NoAlloc = value.NoAlloc
+              NonBlocking = value.NonBlocking
+              NoPanic = value.NoPanic
+              NoTrap = value.NoTrap
+              Invocation = value.Invocation
+              Parameters = List.map (callableParameter offset) value.Parameters
+              Result = Option.map (typeSyntax offset) value.Result
+              Failure = Option.map (typeSyntax offset) value.Failure
+              Execution = value.Execution
+              Effects = List.map (bracketItem offset) value.Effects }
+
+        and bracketItem offset (value: BracketItemSyntax) : BracketItemSyntax =
+            { Tokens = tokens offset value.Tokens
+              Range = range offset value.Range }
+
+        and matchArm offset (value: MatchArmSyntax) : MatchArmSyntax =
+            { Pattern = pattern offset value.Pattern
+              Condition = Option.map (expression offset) value.Condition
+              Value = expression offset value.Value
+              Range = range offset value.Range }
+
+        and capture offset (value: ClosureCaptureSyntax) : ClosureCaptureSyntax =
+            { Mode = value.Mode
+              Name = token offset value.Name
+              Range = range offset value.Range }
+
+        and closureParameter offset (value: ClosureParameterSyntax) : ClosureParameterSyntax =
+            { Mode = value.Mode
+              Name = token offset value.Name
+              Type = Option.map (typeSyntax offset) value.Type
+              Range = range offset value.Range }
+
+        and fields offset values =
+            values |> List.map (fun (name, value) -> tokenOption offset name, expression offset value)
+
+        and expression offset value =
+            let expressions = List.map (expression offset)
+            let at = range offset
+
+            match value with
+            | IntegerExpression value -> IntegerExpression(token offset value)
+            | FloatExpression value -> FloatExpression(token offset value)
+            | CharacterExpression value -> CharacterExpression(token offset value)
+            | StringExpression value -> StringExpression(token offset value)
+            | InterpolationExpression(parts, span) ->
+                InterpolationExpression(List.map (formatPart offset) parts, at span)
+            | BooleanExpression(value, truth) -> BooleanExpression(token offset value, truth)
+            | NameExpression value -> NameExpression(token offset value)
+            | CaseExpression(name, span) -> CaseExpression(tokenOption offset name, at span)
+            | PassingExpression(mode, value, span) -> PassingExpression(mode, expression offset value, at span)
+            | WithUpdateExpression(mode, value, updates, span) ->
+                WithUpdateExpression(mode, expression offset value, fields offset updates, at span)
+            | FailExpression(value, span) -> FailExpression(expression offset value, at span)
+            | CatchExpression(value, arms, span) ->
+                CatchExpression(expression offset value, List.map (matchArm offset) arms, at span)
+            | AttemptExpression(value, span) -> AttemptExpression(expression offset value, at span)
+            | TryExpression(value, span) -> TryExpression(expression offset value, at span)
+            | AwaitExpression(value, span) -> AwaitExpression(expression offset value, at span)
+            | UnsafeExpression(reason, value, span) ->
+                UnsafeExpression(tokenOption offset reason, expression offset value, at span)
+            | PanicExpression span -> PanicExpression(at span)
+            | TrapExpression span -> TrapExpression(at span)
+            | LabeledExpression(label, value, span) ->
+                LabeledExpression(token offset label, expression offset value, at span)
+            | UnaryExpression(operator, value, span) -> UnaryExpression(operator, expression offset value, at span)
+            | BinaryExpression(left, operator, right, span) ->
+                BinaryExpression(expression offset left, operator, expression offset right, at span)
+            | RangeExpression(left, right, inclusive, span) ->
+                RangeExpression(expression offset left, expression offset right, inclusive, at span)
+            | GroupedExpression(value, span) -> GroupedExpression(expression offset value, at span)
+            | CallExpression(callee, arguments, span) ->
+                CallExpression(expression offset callee, expressions arguments, at span)
+            | MemberExpression(value, name, span) ->
+                MemberExpression(expression offset value, tokenOption offset name, at span)
+            | BracketExpression(value, items, span) ->
+                BracketExpression(expression offset value, List.map (bracketItem offset) items, at span)
+            | ProductExpression(value, values, span) ->
+                ProductExpression(expression offset value, fields offset values, at span)
+            | TupleExpression(values, span) -> TupleExpression(expressions values, at span)
+            | FixedArrayExpression(values, span) -> FixedArrayExpression(expressions values, at span)
+            | FixedArrayRepeatExpression(value, count, span) ->
+                FixedArrayRepeatExpression(expression offset value, expression offset count, at span)
+            | MatchExpression(value, arms, span) ->
+                MatchExpression(expression offset value, List.map (matchArm offset) arms, at span)
+            | ArmBlockExpression(body, tail, span) ->
+                ArmBlockExpression(statements offset body, Option.map (expression offset) tail, at span)
+            | IsExpression(value, negated, subject, span) ->
+                IsExpression(expression offset value, negated, pattern offset subject, at span)
+            | ClosureExpression(captures, parameters, body, span) ->
+                ClosureExpression(
+                    Option.map (List.map (capture offset)) captures,
+                    List.map (closureParameter offset) parameters,
+                    closureBody offset body,
+                    at span
+                )
+            | InvalidExpression span -> InvalidExpression(at span)
+
+        and formatPart offset value =
+            match value with
+            | FormatText value -> FormatText(token offset value)
+            | FormatHole(value, format, span) ->
+                FormatHole(expression offset value, tokenOption offset format, range offset span)
+
+        and closureBody offset value =
+            match value with
+            | ClosureExpressionBody value -> ClosureExpressionBody(expression offset value)
+            | ClosureBlockBody body -> ClosureBlockBody(statements offset body)
+
+        and statements offset values = List.map (statement offset) values
+
+        and statement offset value =
+            let at = range offset
+
+            match value with
+            | ConstantStatement value -> ConstantStatement(constant offset value)
+            | BindingStatement(kind, name, annotation, value, span) ->
+                BindingStatement(
+                    kind,
+                    tokenOption offset name,
+                    Option.map (typeSyntax offset) annotation,
+                    expression offset value,
+                    at span
+                )
+            | TupleBindingStatement(kind, names, value, span) ->
+                TupleBindingStatement(kind, tokens offset names, expression offset value, at span)
+            | AssignmentStatement(name, operator, value, span) ->
+                AssignmentStatement(token offset name, operator, expression offset value, at span)
+            | FieldAssignmentStatement(target, operator, value, span) ->
+                FieldAssignmentStatement(expression offset target, operator, expression offset value, at span)
+            | ExpressionStatement(value, span) -> ExpressionStatement(expression offset value, at span)
+            | DiscardStatement(value, span) -> DiscardStatement(expression offset value, at span)
+            | ReturnStatement(value, span) -> ReturnStatement(Option.map (expression offset) value, at span)
+            | IfStatement(condition, yes, no, valueIf, span) ->
+                IfStatement(expression offset condition, statements offset yes, statements offset no, valueIf, at span)
+            | WhileStatement(condition, body, span) ->
+                WhileStatement(expression offset condition, statements offset body, at span)
+            | ForStatement(binding, source, body, tryMarked, span) ->
+                ForStatement(pattern offset binding, expression offset source, statements offset body, tryMarked, at span)
+            | AwaitForStatement(binding, source, body, tryMarked, span) ->
+                AwaitForStatement(
+                    pattern offset binding,
+                    expression offset source,
+                    statements offset body,
+                    tryMarked,
+                    at span
+                )
+            | LoopStatement(body, span) -> LoopStatement(statements offset body, at span)
+            | BreakStatement span -> BreakStatement(at span)
+            | ContinueStatement span -> ContinueStatement(at span)
+            | DeferStatement(body, span) -> DeferStatement(statements offset body, at span)
+            | UseStatement(name, annotation, value, span) ->
+                UseStatement(tokenOption offset name, Option.map (typeSyntax offset) annotation, expression offset value, at span)
+            | ScratchStatement(storage, name, body, span) ->
+                ScratchStatement(expression offset storage, tokenOption offset name, statements offset body, at span)
+            | UnsafeStatement(reason, body, span) -> UnsafeStatement(tokenOption offset reason, statements offset body, at span)
+            | BlockStatement(body, span) -> BlockStatement(statements offset body, at span)
+
+        and constant offset (value: ConstantSyntax) : ConstantSyntax =
+            { Visibility = tokenOption offset value.Visibility
+              Name = tokenOption offset value.Name
+              Type = Option.map (typeSyntax offset) value.Type
+              Value = expression offset value.Value
+              Range = range offset value.Range }
+
+        let genericParameter offset value =
+            match value with
+            | TypeParameterSyntax name -> TypeParameterSyntax(token offset name)
+            | ConstParameterSyntax(name, valueType) ->
+                ConstParameterSyntax(token offset name, typeSyntax offset valueType)
+            | ConstructorParameterSyntax(name, arity) -> ConstructorParameterSyntax(token offset name, arity)
+
+        let parameter offset (value: ParameterSyntax) : ParameterSyntax =
+            { Role = value.Role
+              Mode = value.Mode
+              Type = typeSyntax offset value.Type
+              Name = tokenOption offset value.Name
+              Range = range offset value.Range }
+
+        let constraintSyntax offset (value: ConstraintSyntax) : ConstraintSyntax =
+            { Subject = typeSyntax offset value.Subject
+              Interfaces = List.map (typeSyntax offset) value.Interfaces
+              Range = range offset value.Range }
+
+        let functionSyntax offset (value: FunctionSyntax) : FunctionSyntax =
+            { Attributes = tokens offset value.Attributes
+              Visibility = tokenOption offset value.Visibility
+              Name = tokenOption offset value.Name
+              GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Receiver = value.Receiver
+              Parameters = List.map (parameter offset) value.Parameters
+              ReturnType = Option.map (typeSyntax offset) value.ReturnType
+              FailureType = Option.map (typeSyntax offset) value.FailureType
+              InferredFailure = Option.map (range offset) value.InferredFailure
+              Execution = value.Execution
+              Effects = List.map (bracketItem offset) value.Effects
+              Constraints = List.map (constraintSyntax offset) value.Constraints
+              DeclarationOnly = value.DeclarationOnly
+              Body = statements offset value.Body
+              Range = range offset value.Range }
+
+        let field offset (value: FieldSyntax) : FieldSyntax =
+            { Type = typeSyntax offset value.Type
+              Name = tokenOption offset value.Name
+              Range = range offset value.Range }
+
+        let case offset (value: CaseSyntax) : CaseSyntax =
+            { Name = tokenOption offset value.Name
+              Payload = List.map (typeSyntax offset) value.Payload
+              Discriminant = Option.map (expression offset) value.Discriminant
+              Range = range offset value.Range }
+
+        let typeDeclaration offset (value: TypeDeclarationSyntax) : TypeDeclarationSyntax =
+            { Attributes = tokens offset value.Attributes
+              Visibility = tokenOption offset value.Visibility
+              Sealed = value.Sealed
+              Kind = value.Kind
+              Name = tokenOption offset value.Name
+              GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Constraints = List.map (constraintSyntax offset) value.Constraints
+              Representation = Option.map (typeSyntax offset) value.Representation
+              Fields = List.map (field offset) value.Fields
+              Cases = List.map (case offset) value.Cases
+              Constants = List.map (constant offset) value.Constants
+              Methods = List.map (functionSyntax offset) value.Methods
+              Range = range offset value.Range }
+
+        let associatedType offset (value: AssociatedTypeSyntax) : AssociatedTypeSyntax =
+            { Name = tokenOption offset value.Name
+              ConstructorArity = value.ConstructorArity
+              Value = Option.map (typeSyntax offset) value.Value
+              Range = range offset value.Range }
+
+        let typeAlias offset (value: TypeAliasSyntax) : TypeAliasSyntax =
+            { Attributes = tokens offset value.Attributes
+              Visibility = tokenOption offset value.Visibility
+              Name = tokenOption offset value.Name
+              GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Value = typeSyntax offset value.Value
+              Range = range offset value.Range }
+
+        let associatedConst offset (value: AssociatedConstSyntax) : AssociatedConstSyntax =
+            { Name = tokenOption offset value.Name
+              Type = typeSyntax offset value.Type
+              Value = Option.map (expression offset) value.Value
+              Range = range offset value.Range }
+
+        let associatedRelation offset (value: AssociatedRelationSyntax) : AssociatedRelationSyntax =
+            { Name = tokenOption offset value.Name
+              Descriptor = tokens offset value.Descriptor
+              Range = range offset value.Range }
+
+        let interfaceSyntax offset (value: InterfaceSyntax) : InterfaceSyntax =
+            { Attributes = tokens offset value.Attributes
+              Visibility = tokenOption offset value.Visibility
+              Name = tokenOption offset value.Name
+              GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Constraints = List.map (constraintSyntax offset) value.Constraints
+              AssociatedTypes = List.map (associatedType offset) value.AssociatedTypes
+              AssociatedConsts = List.map (associatedConst offset) value.AssociatedConsts
+              AssociatedRelations = List.map (associatedRelation offset) value.AssociatedRelations
+              Methods = List.map (functionSyntax offset) value.Methods
+              Range = range offset value.Range }
+
+        let conformance offset (value: ConformanceSyntax) : ConformanceSyntax =
+            { GenericParameters = List.map (genericParameter offset) value.GenericParameters
+              Target = typeSyntax offset value.Target
+              Interface = typeSyntax offset value.Interface
+              Constraints = List.map (constraintSyntax offset) value.Constraints
+              AssociatedTypes = List.map (associatedType offset) value.AssociatedTypes
+              AssociatedConsts = List.map (associatedConst offset) value.AssociatedConsts
+              AssociatedRelations = List.map (associatedRelation offset) value.AssociatedRelations
+              Methods = List.map (functionSyntax offset) value.Methods
+              DeclarationOnly = value.DeclarationOnly
+              Range = range offset value.Range }
+
+        let import offset (value: ImportSyntax) : ImportSyntax =
+            { Path = tokens offset value.Path
+              Members = tokens offset value.Members
+              Alias = tokenOption offset value.Alias
+              Range = range offset value.Range }
+
+        let moduleSyntax offset fileId file (value: ModuleSyntax) : ModuleSyntax =
+            { FileId = fileId
+              File = file
+              Extent = range offset value.Extent
+              Attributes = tokens offset value.Attributes
+              Path = tokens offset value.Path
+              Imports = List.map (import offset) value.Imports }
+
+        // Base zero (a one-member package, or a package's first member) keeps every node; only the
+        // member's file identity is applied.
+        let tree offset fileId file (value: SyntaxTree) : SyntaxTree =
+            if offset = 0 then
+                { value with
+                    FileId = fileId
+                    Modules =
+                        value.Modules
+                        |> List.map (fun module' ->
+                            { module' with
+                                FileId = fileId
+                                File = file }) }
+            else
+                { FileId = fileId
+                  ModuleAttributes = tokens offset value.ModuleAttributes
+                  ModulePath = tokens offset value.ModulePath
+                  Modules = List.map (moduleSyntax offset fileId file) value.Modules
+                  Imports = List.map (import offset) value.Imports
+                  Functions = List.map (functionSyntax offset) value.Functions
+                  Constants = List.map (constant offset) value.Constants
+                  Types = List.map (typeDeclaration offset) value.Types
+                  TypeAliases = List.map (typeAlias offset) value.TypeAliases
+                  Interfaces = List.map (interfaceSyntax offset) value.Interfaces
+                  Conformances = List.map (conformance offset) value.Conformances
+                  ConstantInitializers = List.map (range offset) value.ConstantInitializers
+                  Lexemes = Array.map (lexeme offset) value.Lexemes
+                  Missing = List.map (missing offset) value.Missing
+                  Diagnostics = List.map (diagnostic offset) value.Diagnostics }
+
+    /// The file-relative parse product of one source file: lexed and parsed at offset zero. It is
+    /// a pure function of the file's text and the parser (`identity`), so a product computed for
+    /// one member position is valid at every other once `rebase` places it.
+    let parseFile (cancellation: CancellationToken) (source: SourceText) = parseWithCancellation cancellation source
+
+    /// Places a file-relative product at its member's position in the package source space: every
+    /// syntax range moves by the member's base, and the tree and its module headers take the
+    /// member's file id and relative path. This is the one route from a parse product to package
+    /// space; the parser is translation-equivariant (every range is a token range or a sum or
+    /// difference of token ranges), so the result equals lexing the member at its base.
+    let rebase (value: SourceMember) (tree: SyntaxTree) =
+        Rebase.tree value.Base (Text.fileId value.Source) value.RelativePath tree
+
+    /// The identity of the code that computes a parse product: the module version ids of the
+    /// lexer/parser assembly and of the base primitives it builds ranges and literals with. It
+    /// changes whenever parser output can change and never needs a manual bump.
+    let identity =
+        [ typeof<Token>.Assembly; typeof<TextRange>.Assembly ]
+        |> List.map (fun assembly -> assembly.ManifestModule.ModuleVersionId.ToString("N"))
+        |> String.concat "."
+
     let parseMember (cancellation: CancellationToken) (value: SourceMember) =
-        let lexemes, diagnostics = Lexer.lexWithCancellation cancellation value.Source
+        parseFile cancellation value.Source |> rebase value
 
-        let lexemes =
-            lexemes
-            |> Array.map (function
-                | Trivia(kind, text, range) -> Trivia(kind, text, rebase value.Base range)
-                | Token token ->
-                    Token
-                        { token with
-                            Range = rebase value.Base token.Range })
+    /// The exact fingerprint of a package's merged tree: its members' paths and contents in member
+    /// order, its primary member and the parser identity, of which the tree is a pure function.
+    let packageFingerprint (sources: PackageSources) =
+        let primary = (PackageSources.primary sources).RelativePath
 
-        let diagnostics =
-            diagnostics
-            |> List.map (fun (diagnostic: SyntaxDiagnostic) ->
-                { diagnostic with
-                    Range = rebase value.Base diagnostic.Range })
-
-        let tree, _, _ =
-            parseCore cancellation (Text.fileId value.Source) lexemes diagnostics File
-
-        { tree with
-            Modules =
-                tree.Modules
-                |> List.map (fun module' ->
-                    { module' with
-                        File = value.RelativePath }) }
+        ContentHash.ofString
+            $"{ContentHash.value (PackageSources.identity sources)}:{primary.Length}:{primary}:{identity}"
 
     /// Merges member trees, in member order, into one tree in the package source space. A
     /// one-member package's tree is its member's tree.

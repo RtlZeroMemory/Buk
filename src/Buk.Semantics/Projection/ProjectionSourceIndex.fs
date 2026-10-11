@@ -54,8 +54,19 @@ module internal ProjectionSourceIndex =
     let constantPrefix prefixes (constant: SemanticConstant) =
         recorded $"constant '{constant.Name}' at" constant.Origin prefixes.Modules.Constants prefixes
 
-    let generativePrefix prefixes domain =
-        recorded "generative domain" domain prefixes.Modules.GenerativeDomains prefixes
+    /// Every projected function has its own stable key (closure and defer keys are structural
+    /// under decision ID1): two functions with one key are an invariant failure, reported
+    /// deterministically (the smallest such key), never resolved by keeping either.
+    let uniqueFunctionKeys (values: (FunctionId * StableKey) list) =
+        values
+        |> List.groupBy snd
+        |> List.filter (fun (_, owners) -> (owners |> List.map fst |> List.distinct).Length > 1)
+        |> List.map (fst >> StableKey.value)
+        |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))
+        |> List.tryHead
+        |> function
+            | Some key -> Error(Malformed $"BKI252 two functions have the stable key '{key}'")
+            | None -> Ok()
 
     /// The module identity `<package>/<module>` for a recorded prefix.
     let moduleKey prefix =
@@ -602,6 +613,8 @@ module internal ProjectionSourceIndex =
                           || callableTypes.ContainsKey definition.TypeId
                           || tupleTypes.ContainsKey definition.TypeId
                           || failureSets.ContainsKey definition.TypeId
+                          // Closure environments are keyed by their closures, once function keys exist.
+                          || boundModule.Modules.ClosureEnvironments.ContainsKey definition.TypeId
                       )
                   then
                       match importedTypeKey definition with
@@ -612,7 +625,10 @@ module internal ProjectionSourceIndex =
                                   definition.TypeId
                                   $"{typePrefix prefixes definition.TypeId}/type/{definition.Name}"
 
-              for template in boundModule.TypeTemplates do
+              for template in
+                  boundModule.TypeTemplates
+                  |> List.filter (fun template ->
+                      not (boundModule.Modules.ClosureEnvironments.ContainsKey template.Definition.TypeId)) do
                   let imported = importedTypeKey template.Definition
 
                   match imported with
@@ -687,15 +703,7 @@ module internal ProjectionSourceIndex =
                   | Some definition when definition.GenericParameters.Length = template.Parameters.Length ->
                       for parameter, key in List.zip template.Parameters definition.GenericParameters do
                           yield addStableType parameter.TypeId key
-                  | _ -> ()
-
-              // A generative domain takes the module of the function whose body allocated it.
-              for index, domain in
-                  boundModule.FunctionApplications
-                  |> List.choose _.GenerativeDomain
-                  |> List.distinct
-                  |> List.indexed do
-                  yield addType domain $"{generativePrefix prefixes domain}/generative/{index}" ]
+                  | _ -> () ]
 
         let interfaceKeys =
             boundModule.Interfaces
@@ -781,6 +789,12 @@ module internal ProjectionSourceIndex =
 
             let typeChildren = typeChildren resolution
             let resolveType = resolvePreparedType resolution
+
+            // The bound functions a generated function's origin may name (decision ID1).
+            let generatedDeclarations =
+                boundModule.Functions @ (boundModule.FunctionTemplates |> List.map _.Function)
+                |> List.map (fun function' -> function'.FunctionId, function')
+                |> Map.ofList
 
             let functionPath (function': BoundFunction) =
                 match function'.OwnerTypeId with
@@ -968,7 +982,24 @@ module internal ProjectionSourceIndex =
                                               $"{StableKey.value owner}/parameter/{parameter.Name}" ]
                         |> collect
                         |> Result.bind (fun _ ->
-                            let functionOwnerPath (function': BoundFunction) =
+                            let rec functionOwnerPath (function': BoundFunction) =
+                                match Map.tryFind function'.FunctionId boundModule.Modules.GeneratedFunctions with
+                                | Some origin -> generatedPath origin
+                                | None -> declarationPath function'
+
+                            // A closure or defer thunk is keyed below its declaration (decision ID1).
+                            and generatedPath (origin: GeneratedOrigin) =
+                                match Map.tryFind origin.Declaration generatedDeclarations with
+                                | Some declaration ->
+                                    functionOwnerPath declaration
+                                    |> Result.map (fun owner -> StableKey.generated owner origin.Steps)
+                                | None ->
+                                    Error(
+                                        Malformed
+                                            $"BKI216 function {FunctionId.value origin.Declaration} holds a generated function but is not bound"
+                                    )
+
+                            and declarationPath (function': BoundFunction) =
                                 match
                                     function'.ConformanceId
                                     |> Option.bind (fun conformanceId -> Map.tryFind conformanceId conformanceKeys)
@@ -994,7 +1025,49 @@ module internal ProjectionSourceIndex =
                                           yield
                                               functionOwnerPath template.Function
                                               |> Result.bind (fun owner ->
-                                                  addType parameter.TypeId $"{owner}/parameter/{parameter.Name}") ]
+                                                  addType parameter.TypeId $"{owner}/parameter/{parameter.Name}")
+
+                              // A closure environment type is keyed by its closure (decision ID1), and a
+                              // generic environment's parameters below it.
+                              for KeyValue(typeId, origin) in boundModule.Modules.ClosureEnvironments do
+                                  let environment = generatedPath origin |> Result.map StableKey.environment
+                                  yield environment |> Result.bind (addType typeId)
+
+                                  for template in
+                                      boundModule.TypeTemplates
+                                      |> List.filter (fun template -> template.Definition.TypeId = typeId) do
+                                      for parameter in template.Parameters do
+                                          yield
+                                              environment
+                                              |> Result.bind (fun owner ->
+                                                  addType parameter.TypeId $"{owner}/parameter/{parameter.Name}")
+
+                              // A generative domain is keyed below the declaration whose body
+                              // allocates it, numbered by its call site's source order among that
+                              // declaration's sites (decision ID1), never by application order.
+                              for declaration, sites in
+                                  boundModule.FunctionApplications
+                                  |> List.choose _.GenerativeDomain
+                                  |> List.distinct
+                                  |> List.map (fun domain ->
+                                      domain, Map.tryFind domain boundModule.Modules.GenerativeSites)
+                                  |> List.groupBy (snd >> Option.map fst) do
+                                  let owner =
+                                      match declaration |> Option.bind (fun id -> Map.tryFind id generatedDeclarations) with
+                                      | Some function' -> functionOwnerPath function'
+                                      | None -> Error(Malformed "BKI216 a generative domain has no bound allocating declaration")
+
+                                  for index, (domain, site) in
+                                      sites
+                                      |> List.sortBy (fun (_, site) ->
+                                          site |> Option.map (fun (_, range) -> range.Start, range.Length))
+                                      |> List.indexed do
+                                      yield
+                                          owner
+                                          |> Result.bind (fun owner ->
+                                              match site with
+                                              | Some _ -> addType domain $"{owner}/generative/{index}"
+                                              | None -> Error(Malformed "BKI216 a generative domain has no recorded site")) ]
                             |> collect
                             |> Result.map (fun _ -> interfaceKeys, conformanceKeys, functionOwnerPath))))
 
@@ -1021,6 +1094,14 @@ module internal ProjectionSourceIndex =
                 allFunctions
                 |> List.map addFunctionKey
                 |> collect
+                |> Result.bind (fun _ ->
+                    let projected =
+                        projectedFunctions |> List.map _.FunctionId |> Set.ofList
+
+                    functionKeyValues
+                    |> Seq.filter (fst >> projected.Contains)
+                    |> Seq.toList
+                    |> uniqueFunctionKeys)
                 |> Result.bind (fun _ ->
                     importedFunctions
                     |> List.map (fun function' ->

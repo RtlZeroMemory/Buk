@@ -99,6 +99,9 @@ module Binding =
                 let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
                 let patternCallChecks = ResizeArray<FunctionId * Diagnostic>()
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
+                let generatedFunctions = ResizeArray<FunctionId * GeneratedOrigin>()
+                let generatedEnvironments = ResizeArray<TypeId * GeneratedOrigin>()
+                let generativeSites = ResizeArray<TypeId * FunctionId * TextRange>()
                 let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
                 let suspensionHolds = ResizeArray<TypeId * string * TextRange>()
@@ -475,7 +478,6 @@ module Binding =
                       RawFfiPackage = rawFfiPackage
                       Scope = scope
                       ModuleAt = moduleAt
-                      GenerativeDomainOrigins = Dictionary()
                       RawFfiAuthorizedAt = fun range -> moduleAuthorized (moduleAt range)
                       CanonicalStdAuthority = canonicalStdAuthority
                       TrustedAuthority = trustedAuthority
@@ -533,7 +535,10 @@ module Binding =
                       PatternCallChecks = patternCallChecks
                       SyntheticTypeTemplates = syntheticTypeTemplates
                       SuspensionHolds = suspensionHolds
-                      CancellationEdges = cancellationEdges }
+                      CancellationEdges = cancellationEdges
+                      GeneratedFunctions = generatedFunctions
+                      GeneratedEnvironments = generatedEnvironments
+                      GenerativeSites = generativeSites }
 
                 // Preparation returns before recursive constants execute. This is
                 // the sole reverse edge from declaration completion into bodies;
@@ -2009,7 +2014,9 @@ module Binding =
                                           Conformances = Map.empty
                                           Aliases = Map.empty
                                           Constants = Map.empty
-                                          GenerativeDomains = Map.empty }
+                                          GeneratedFunctions = Map.empty
+                                          ClosureEnvironments = Map.empty
+                                          GenerativeSites = Map.empty }
                                       AuthenticatedTypes = authenticatedTypes
                                       AuthenticatedProtocols = authenticatedProtocols
                                       FileId = tree.FileId
@@ -2226,10 +2233,28 @@ module Binding =
                                                     | ConstantOwner.Imported _
                                                     | ConstantOwner.Type _ -> None)
                                                 |> Map.ofSeq
-                                              GenerativeDomains =
-                                                declarationState.GenerativeDomainOrigins
-                                                |> Seq.map (fun (KeyValue(domain, origin)) -> domain, moduleAt origin)
-                                                |> Map.ofSeq
+                                              GeneratedFunctions =
+                                                  let published =
+                                                      bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
+                                                      |> List.map _.FunctionId
+                                                      |> Set.ofList
+
+                                                  generatedFunctions
+                                                  |> Seq.filter (fst >> published.Contains)
+                                                  |> Map.ofSeq
+                                              ClosureEnvironments =
+                                                  let published =
+                                                      bound.Types @ (bound.TypeTemplates |> List.map _.Definition)
+                                                      |> List.map _.TypeId
+                                                      |> Set.ofList
+
+                                                  generatedEnvironments
+                                                  |> Seq.filter (fst >> published.Contains)
+                                                  |> Map.ofSeq
+                                              GenerativeSites =
+                                                  generativeSites
+                                                  |> Seq.map (fun (domain, declaration, site) -> domain, (declaration, site))
+                                                  |> Map.ofSeq
                                               Members = tree.Modules |> List.map PackageModules.name } }
 
                                 let recursionDiagnostics =

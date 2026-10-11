@@ -174,29 +174,36 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 
 | Row | Disposition | Evidence | Notes |
 | --- | --- | --- | --- |
-| T4.2 file-relative products, one rebase beside `Syntax.fs` rebase | open | | |
-| T4.2 parse key (relative path, content hash, parser identity) | open | | parser identity: parser assemblies' MVIDs |
+| T4.2 file-relative products, one rebase beside `Syntax.fs` rebase | implemented-unverified | unbuilt (WIP commit) | `Parser.parseFile`, `Parser.rebase` (module `Rebase`, exhaustive), lex-at-base deleted |
+| T4.2 parse key (relative path, content hash, parser identity) | implemented-unverified | unbuilt | `Parser.identity` = MVIDs of Buk.SourceSyntax and Buk.Base; key `ParseFile:{len}:{rel}:{hash}:{identity}` |
 | T4.2 every parse site through the same key and rebase | open | | `Parse()` here; build routes via DRIVER's `parsePackage` (R25); QUESTION 1 |
-| T4.2 counter `files-parsed` (R10) | open | | |
-| T4.2 B1/B2: base-free key, exact `Parse()` fingerprints | open | | |
-| T4.2 test: insertion before file 1 recomputes file 1 only, diagnostics identical | open | | `SourceParseTests` |
-| T4.2 rebase oracle (corpus, `lib/`) and parent golden `t4-2.json` | open | | |
+| T4.2 counter `files-parsed` (R10) | implemented-unverified | unbuilt | `queries.Count "files-parsed"` in the ParseFile compute |
+| T4.2 B1/B2: base-free key, exact `Parse()` fingerprints | implemented-unverified | unbuilt | `Parser.packageFingerprint`; ModuleHeader fingerprint too (one line outside Parse(), report to DRIVER); outer key stays `ParsePackage` (capacity Key is user-visible) |
+| T4.2 test: insertion before file 1 recomputes file 1 only, diagnostics identical | implemented-unverified | unbuilt | `SourceParseTests` (shared executor + Invalidate Manifest:package) |
+| T4.2 rebase oracle (corpus, `lib/`) and parent golden `t4-2.json` | implemented-unverified | golden captured at parent 68061041 (91 packages, exp worktree) | oracle test unbuilt |
 | T4.2 acceptance: parse reuse 100% of unchanged files | open | | |
-| T4.3 key grammar (R55), `isDeclarationKey` | open | | |
-| T4.3 ordinals from a syntax walk (R59) | open | | QUESTION 2 |
-| T4.3 display names (R58), producer and consumer | open | | |
-| T4.3 KILL: uniqueness proof, duplicate-key invariant | open | | |
-| T4.3 tests (insertion, nested, generated, constant, conformance) | open | | `GeneratedNameTests` |
+| T4.3 key grammar (R55), `isDeclarationKey` | implemented-unverified | unbuilt | `StableKey.generated/environment/name`, caps 240/1024 (R62 Q3) |
+| T4.3 ordinals from a syntax walk (R59) | implemented-unverified | unbuilt | `GeneratedNames.fs`; defer is a scope (R62 Q2) |
+| T4.3 display names (R58), producer and consumer | implemented-unverified | unbuilt | |
+| T4.3 KILL: uniqueness proof, duplicate-key invariant | implemented-unverified | unbuilt | `ProjectionSourceIndex.uniqueFunctionKeys` BKI252 |
+| T4.3 tests (insertion, nested, generated, constant, conformance) | implemented-unverified | unbuilt | `GeneratedNameTests` (expected names of methods may need adjusting) |
 | T4.3 Std `.bki` diff by row kind | open | | |
-| G6 `ClosureContextTests` migration | open | | |
+| G6 `ClosureContextTests` migration | implemented-unverified | unbuilt | |
 | T4.3 key length versus 240 (R59) | open | | QUESTION 3 |
 | R59 confirmations: application key > 240; raw-view name mismatch | open | | |
-| C3/R43a/D6/A21 closure environment names and keys | open | | QUESTION 4 |
-| C4 generative domain keys from origins | open | | |
-| C5 capsule positions body-relative (priced first) | open | | |
-| R43b take-failure disposition order (ID1b) | open | | |
-| R43c derived constraint order (ID1b) | open | | |
+| C3/R43a/D6/A21 closure environment names and keys | implemented-unverified | unbuilt | R62 Q4 spelling |
+| C4 generative domain keys from origins | implemented-unverified | unbuilt | `GenerativeSites`; `GenerativeDomains`/`GenerativeDomainOrigins` deleted |
+| C5 capsule positions body-relative (priced first) | implemented-unverified | unbuilt; scope small (two encode sites) | price by `.bki` diff |
+| R43b take-failure disposition order (ID1b) | implemented-unverified | unbuilt | `ProjectionCodec.canonicalTakeFailures` |
+| R43c derived constraint order (ID1b) | implemented-unverified | unbuilt | conformance row sorts constraints |
 | Full-diagnostics comparison against parent | open | | |
 | Whole corpus, `Slice=architecture`, `PerfParity`, projection/`.bki` suites, `ClosureContextTests` | open | | |
 | mirWork unchanged (`numeric-policy -Strict`, base 5,925,947) | open | | |
 | `check` | open | | |
+
+## Generation 1 to 2 (rotation)
+
+Generation 1 wrote T4.2 and T4.3 unbuilt (WIP commit); parent captures are in the experiment
+worktree `F:/Buk-worktrees/perf-s4-syntax-exp` (detached `68061041`): `.buk/cap/t4-2.json`
+(committed as the golden), `.buk/bki/*.bki` (Std at parent), `.buk/diag/parent/` (full
+diagnostics dump). Handoff: `.buk/rotation/handoff-g2.md` (ignored).
