@@ -1163,6 +1163,7 @@ module internal MirVerification =
                                     genericParameterTypes
                                     copyBoundTypes
                                     aggregateProjectionStores
+                                    (MirDiagnosticOrder.pointOrder body)
 
                              { program with Copy = copyQueries }) }
 
@@ -1176,20 +1177,26 @@ module internal MirVerification =
                         effectiveFunctions
                         |> List.filter (fun function' ->
                             scope |> Option.forall (fun scope -> scope.Contains function'.FunctionId))
-                        |> List.map verifyFunction
+                        |> List.map (fun function' -> function', verifyFunction function')
                         |> List.choose (function
-                            | Error problem -> Some problem
-                            | Ok() -> None)
+                            | function', Error problem -> Some(function', problem)
+                            | _, Ok() -> None)
 
                     // A rejected source function can leave a caller's facts incomplete, so
                     // the user's located diagnostic is reported before another function's
-                    // invariant failure. The program is rejected either way.
-                    problems
-                    |> List.tryFind (function
-                        | SourceViolation _ -> true
-                        | InvariantViolation _ -> false)
-                    |> Option.orElse (List.tryHead problems)
-                    |> Option.map Error
+                    // invariant failure. The program is rejected either way. Within a class
+                    // the first failing function in canonical source order is reported
+                    // (decision DS1), never the first in list or ID order.
+                    let source, invariant =
+                        problems
+                        |> List.partition (function
+                            | _, SourceViolation _ -> true
+                            | _, InvariantViolation _ -> false)
+
+                    (if source.IsEmpty then invariant else source)
+                    |> MirDiagnosticOrder.sortFunctions body fst
+                    |> List.tryHead
+                    |> Option.map (snd >> Error)
                     |> Option.defaultValue (Ok()))
                 |> Result.bind (fun () ->
                     if constantFailures.Count = 0 then

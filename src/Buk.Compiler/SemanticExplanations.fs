@@ -282,7 +282,11 @@ module internal SemanticExplanations =
                             | AssociatedConstContract value -> string value
                             | AssociatedRelationContract hash ->
                                 Map.tryFind hash relationIndex
-                                |> Option.map (RelationDescriptor.relations >> List.map string >> String.concat "; ")
+                                |> Option.map (
+                                    RelationDescriptor.relations
+                                    >> List.map RelationAtom.render
+                                    >> String.concat "; "
+                                )
                                 |> Option.defaultValue ("unavailable relation: " + ContentHash.value hash))
 
                     { SubjectIdentity = key

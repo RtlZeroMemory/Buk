@@ -157,6 +157,31 @@ precise spans are not yet reported. An invariant is reported as an internal
 compiler error: the CLI prints the verifier's text and a note that the failure is
 a compiler bug to report, and exits with code 5.
 
+MIR selection is canonical (decision DS1, `MirDiagnosticOrder`). MIR verification
+rejects a program with one function's violation: of the failing functions (source
+violations before invariants) it reports the first in canonical source order, the
+start of the declaration in the package source space (members are placed in ordinal
+relative-path order, so this is file path, then offset; a generic application takes
+its template's position), then the function's stable key. Within one function, an
+analysis that holds several candidate problems (the solver's errors and witnesses,
+the recovery's rules, the shared-write scan, the irreducible-return witness, the
+flow post-passes) takes the least in point order: the block's source position (its
+first instruction with a source range, else the function's start), the instruction
+index, the rule (conflicts at the point, write authority, borrow, argument and
+access, precede crossings, escapes and relation or contract problems), then the
+block; the solver's errors
+at one point follow their explicit key (the error kind, then the function-local loan
+numbers). The flow fixpoint, the cleanup drain and the MIR055 edge check stop at their first problem in worklist order, which is a function of
+the function's own MIR alone. Instantiation-limit reports (SEM080, SEM385) follow
+canonical request order: requesting bodies in declaration-phase order (bare-`fails`
+inference rounds, free functions, type members, interface defaults, conformances;
+closures inside their body), then syntax order within a body, breadth first, one
+report per growth cycle. Dense IDs, list order and scheduling never select a
+diagnostic, with two interim exceptions: functions with one source origin (generic
+instances and closures of one declaration) keep list order until the function's
+stable key replaces the interim empty key (PERF-IDENTITY-001 R32, R37), and SEM150
+applications with equal displayed text keep type order.
+
 Lexer, parser, project, semantics, HIR, MIR, borrowing, projection, ABI/layout,
 and backend own their diagnostics. Later stages may attach context but cannot
 reinterpret error as success. Unsupported input fails closed.

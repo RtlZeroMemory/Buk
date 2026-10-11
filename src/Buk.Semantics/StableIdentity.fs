@@ -410,9 +410,6 @@ module internal StableIdentity =
 
     let private utf8 = UTF8Encoding(false, true)
 
-    let private encodeIdentityText (value: string) =
-        Convert.ToBase64String(utf8.GetBytes value)
-
     let effectIdentity domains blocking =
         (domains |> List.map EffectDomain.name |> String.concat ",")
         + ":"
@@ -421,62 +418,9 @@ module internal StableIdentity =
            | BlockingPolicy.Blocking -> "b"
            | BlockingPolicy.BlockingUnknown -> "u")
 
-    let relationPlace (place: BoundaryPlace) =
-        let root =
-            match place.Root with
-            | ReceiverRoot -> "r"
-            | EnvironmentRoot -> "e"
-            | ResultRoot -> "o"
-            | ParameterRoot index -> $"p{index}"
-
-        String.concat "/" (root :: (place.Path |> List.map encodeIdentityText))
-
-    let relationEvent (event: BoundaryEvent) =
-        match event with
-        | NextChange place -> "n:" + relationPlace place
-        | Reset place -> "s:" + relationPlace place
-        | Rewind place -> "w:" + relationPlace place
-        | Release place -> "l:" + relationPlace place
-
-    let relationAtom (relation: BoundaryRelation) =
-        match relation with
-        | Owned place -> "owned|" + relationPlace place
-        | SharedBorrow(place, sources) ->
-            "shared|"
-            + relationPlace place
-            + "|"
-            + (sources |> List.map relationPlace |> String.concat ",")
-        | ExclusiveBorrow(place, sources) ->
-            "exclusive|"
-            + relationPlace place
-            + "|"
-            + (sources |> List.map relationPlace |> String.concat ",")
-        | BackedBy(place, sources) ->
-            "backed|"
-            + relationPlace place
-            + "|"
-            + (sources |> List.map relationPlace |> String.concat ",")
-        | InvalidatedBy(place, event) -> "invalidated|" + relationPlace place + "|" + relationEvent event
-        | RetainedUntil(place, event) -> "retained|" + relationPlace place + "|" + relationEvent event
-        | GenerationBound(place, source) -> "generation|" + relationPlace place + "|" + relationPlace source
-        | Disjoint(left, right) -> "disjoint|" + relationPlace left + "|" + relationPlace right
-        | NoSuspendWhileLive place -> "nosuspend|" + relationPlace place
-        | CrossingRequirement(place, fact) ->
-            let value =
-                match fact with
-                | ShareRequired -> "share"
-                | SendRequired -> "send"
-                | SyncRequired -> "sync"
-                | ThreadLocalRequired -> "thread-local"
-                | NoSendRequired -> "no-send"
-                | NoSuspendRequired -> "no-suspend"
-                | StableAddressRequired -> "stable"
-
-            "crossing|" + relationPlace place + "|" + value
-
     let relationHash descriptor =
         RelationDescriptor.relations descriptor
-        |> List.map relationAtom
+        |> List.map RelationAtom.render
         |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
         |> String.concat "\n"
         |> fun value -> utf8.GetBytes(value + "\n")
@@ -550,6 +494,14 @@ module internal StableIdentity =
         |> fun identity -> StableKey.create $"buk.structural/type/tuple/{identity}"
         |> Result.defaultWith invalidOp
 
+    /// A passing mode's name in callable identities: the case name, spelled out (NR1), so the
+    /// identity text is unchanged from the reflective union text it replaces.
+    let passingModeName =
+        function
+        | Look -> "Look"
+        | Change -> "Change"
+        | Take -> "Take"
+
     let callableTypeIdentity
         (flags: CallableIdentityFlags)
         (invocation: PassingMode)
@@ -569,7 +521,7 @@ module internal StableIdentity =
                 | AccessInvalidate -> "i"
                 | AccessRetain -> "r"
 
-            kind + ":" + relationPlace value.Target
+            kind + ":" + RelationAtom.ofPlace value.Target
 
         String.concat
             "|"
@@ -581,8 +533,8 @@ module internal StableIdentity =
               string flags.NonBlocking
               string flags.NoPanic
               string flags.NoTrap
-              string invocation
-              String.concat "," (parameterModes |> List.map string)
+              passingModeName invocation
+              String.concat "," (parameterModes |> List.map passingModeName)
               String.concat "," (referencedTypes |> List.map StableKey.value)
               execution
               effects

@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM202 @ 13:37
+// DS1 (PERF-IDENTITY-001 T4.4): two writes through a Look holder's write token; the one inside the
+// loop comes first in source but its block is numbered after the tail's, so it is reported.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+func Poke(h: HV, n: i32)
+{
+    var i = 0;
+    while i < n
+    {
+        if i == 1 { var m = h.Slot; m.X = 7; }
+        i = i + 1;
+    }
+    var t = h.Slot;
+    t.X = 9;
+}
+export func Main(): i32 { return 42; }

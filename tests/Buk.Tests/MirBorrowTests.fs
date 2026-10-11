@@ -25,7 +25,8 @@ type MirBorrowTests() =
               Location = None
               SourceLocal = None }
 
-        let fresh () : BorrowRecoveryProblem = { Problem = None; Rule = None }
+        let fresh () =
+            RecoveryProblem.create MirDiagnosticOrder.unmapped
 
         let ruleThenInvariant = fresh ()
         RecoveryProblem.setRule ruleThenInvariant rule "MIR061 user"

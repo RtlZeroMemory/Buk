@@ -37,7 +37,7 @@ module internal BorrowDiagnostics =
                     let expansion =
                         match RelationDescriptor.relations descriptor with
                         | [] -> "Independent"
-                        | relations -> relations |> List.map string |> String.concat "; "
+                        | relations -> relations |> List.map RelationAtom.render |> String.concat "; "
 
                     Some $"{name} = {normalized}; expansion = {expansion}"
                 | ForwardedRelation -> None)
@@ -60,7 +60,7 @@ module internal BorrowDiagnostics =
             |> Option.map (fun normal ->
                 let facts =
                     RelationDescriptor.relations descriptor
-                    |> List.map (fun relation -> $"  {relation}")
+                    |> List.map (fun relation -> "  " + RelationAtom.render relation)
                     |> String.concat "\n"
 
                 $"{label}\ninferred presentation:\n  {normal}\nnormalized truth:\n{facts}\nsource requirement:\n  {sourceRequirement}")
@@ -68,13 +68,13 @@ module internal BorrowDiagnostics =
         let boundaries =
             (body.Functions
              |> List.choose (fun function' ->
-                 explain "none # body-bearing" $"function {function'.FunctionId}" function'.Relations))
+                 explain "none # body-bearing" $"function {FunctionId.value function'.FunctionId}" function'.Relations))
             @ (body.Interfaces
                |> List.collect _.Methods
                |> List.choose (fun method' ->
                    explain
                        "finite presentation or exact atoms # bodyless"
-                       $"interface method {method'.FunctionId}"
+                       $"interface method {FunctionId.value method'.FunctionId}"
                        method'.Relations))
 
         (associated @ boundaries) |> List.distinct

@@ -23,6 +23,11 @@
 // routes. When the request is cancelled (a host client that disconnects) the wait ends, the
 // child's whole process tree is killed and OperationCanceledException leaves `run`, so a program
 // that never ends cannot hold a compile host (PERF-PRODUCTS-001 R55).
+// Every child starts without a console (`CreateNoWindow`): its standard streams are redirected,
+// so it never needs one, and a compile host has none to share, so Windows would allocate a new
+// console for every console tool the host starts (about 300 ms per linker start; PERF-VERIFY-001
+// R76, PERF-IDENTITY-001 T4.11(g)). Host and one-shot children therefore start alike. .NET
+// ignores the flag on Linux, which has no console to allocate.
 // On Linux `start` retries a start that fails with ETXTBSY ("Text file busy"): a just-written
 // executable is busy while any child forked during the write still holds an inherited writer
 // descriptor until its own exec, and the compiler writes outputs in process while other threads
@@ -181,14 +186,16 @@ module internal ChildProcess =
     let start (cancellation: CancellationToken) (info: ProcessStartInfo) =
         startWith (OperatingSystem.IsWindows()) Process.Start cancellation info
 
-    /// Runs `info` for `request` with an empty standard input and both output streams
-    /// redirected, and returns after the child exits and both pipes reach end of stream. A
-    /// cancelled request kills the child's process tree and raises OperationCanceledException.
-    let run (request: BuildRequest) (info: ProcessStartInfo) =
+    /// The start options of every child `run` starts for `request`: no shell, all three
+    /// standard streams redirected, no console, the request's working directory (unless the
+    /// caller named one) and environment block, and the program resolved on the request's
+    /// search path.
+    let prepare (request: BuildRequest) (info: ProcessStartInfo) =
         info.UseShellExecute <- false
         info.RedirectStandardInput <- true
         info.RedirectStandardOutput <- true
         info.RedirectStandardError <- true
+        info.CreateNoWindow <- true
 
         if String.IsNullOrEmpty info.WorkingDirectory then
             info.WorkingDirectory <- request.WorkingDirectory
@@ -202,6 +209,12 @@ module internal ChildProcess =
         | Some program -> info.FileName <- program
         | None -> raise (notFound info.FileName info.WorkingDirectory)
 
+    /// Runs `info` for `request` with the options of `prepare` (an empty standard input, both
+    /// output streams redirected, no console), and returns after the child exits and both pipes
+    /// reach end of stream. A cancelled request kills the child's process tree and raises
+    /// OperationCanceledException.
+    let run (request: BuildRequest) (info: ProcessStartInfo) =
+        prepare request info
         use child = start request.Cancellation info
 
         let processorTime () =

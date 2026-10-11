@@ -201,9 +201,9 @@ module internal ProjectionCodec =
                                   Blocking = blocking }))
             | _ -> Error(Malformed "BKI156 invalid effect contract"))
 
-    let relationPlace = StableIdentity.relationPlace
-    let relationEvent = StableIdentity.relationEvent
-    let relationAtom = StableIdentity.relationAtom
+    let relationPlace = RelationAtom.ofPlace
+    let relationEvent = RelationAtom.ofEvent
+    let relationAtom = RelationAtom.render
 
     let parsePlace (value: string) =
         splitDelimited '/' 256 "BKI141 boundary place depth exceeds limit" value

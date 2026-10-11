@@ -497,6 +497,32 @@ type RequestInputTests() =
             ChildProcess.searchPathFor (request directory [ "PATH", Path.Combine(directory, "none") ]) name
         )
 
+    // PERF-IDENTITY-001 T4.11(g): every child of the one spawn owner starts without a console
+    // (a compile host has none, so Windows would allocate one per linker start), with no shell
+    // and all three standard streams redirected, on the host and the one-shot route alike.
+    [<Fact>]
+    member _.``a child process starts without a console and with redirected streams``() =
+        let directory = Helpers.testArtifactRoot "request-console"
+
+        let program = if OperatingSystem.IsWindows() then "cmd.exe" else "/bin/sh"
+
+        let variables =
+            if OperatingSystem.IsWindows() then
+                [ "SystemRoot", Environment.GetEnvironmentVariable "SystemRoot"
+                  "PATH", Environment.SystemDirectory ]
+            else
+                [ "PATH", "/usr/bin:/bin" ]
+
+        let start = ProcessStartInfo(program, UseShellExecute = true)
+        Assert.False(start.CreateNoWindow)
+        ChildProcess.prepare (request directory variables) start
+        Assert.True(start.CreateNoWindow)
+        Assert.False(start.UseShellExecute)
+        Assert.True(start.RedirectStandardInput)
+        Assert.True(start.RedirectStandardOutput)
+        Assert.True(start.RedirectStandardError)
+        Assert.Equal(directory, start.WorkingDirectory)
+
     // PERF-VERIFY-001 R49: only Linux ETXTBSY is a retryable start failure.
     [<Fact>]
     member _.``only a Linux text-file-busy start failure is retried``() =

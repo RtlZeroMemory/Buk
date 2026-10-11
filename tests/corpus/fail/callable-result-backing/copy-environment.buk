@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM354 @ 9:5
+// expect-error: SEM354 @ 9:19
 module Main;
 func Call[T](f: scoped func(): T): T { return f(); }
 func Id(s: Span[u8]): Span[u8] { return s; }

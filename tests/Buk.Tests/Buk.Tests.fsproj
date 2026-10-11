@@ -122,6 +122,7 @@
     <Compile Include="CapsuleDispatchTests.fs" />
     <Compile Include="CallableIdentityTests.fs" />
     <Compile Include="BorrowDiagnosticTests.fs" />
+    <Compile Include="DiagnosticSelectionTests.fs" />
     <Compile Include="GenericCopyBoundTests.fs" />
     <Compile Include="NativeStdTests.fs" />
     <Compile Include="LibraryCompilationMemoTests.fs" />

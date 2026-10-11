@@ -3583,16 +3583,37 @@ module internal MirFlowVerification =
                         | None -> ()
 
                 if flowState.Problem.IsNone then
-                    for block in function'.Blocks do
-                        if flowState.Problem.IsNone && reached.Contains block.Id then
-                            let assigned, available, facts = incoming[block.Id]
-                            simulate false true block assigned available facts
-
                     let allAssigned = locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
 
-                    for block in function'.Blocks do
-                        if flowState.Problem.IsNone && not (reached.Contains block.Id) then
-                            simulate false false block allAssigned allAssigned Set.empty
+                    // Each block is checked once against its final state and reads no other
+                    // block's check. The passes run in list order and, only when one fails, run
+                    // again from an empty problem cell over the blocks in point order (decision
+                    // DS1; reached blocks first, then unreached ones). Each pass stops at the
+                    // first block that records a problem, so the reported block is the first
+                    // failing block in point order; within that block the simulation's own
+                    // recording rules decide which problem is kept, and an invariant problem in
+                    // an earlier block is reported before a rule in a later one.
+                    let postPasses (blocks: MirBlock list) =
+                        for block in blocks do
+                            if flowState.Problem.IsNone && reached.Contains block.Id then
+                                let assigned, available, facts = incoming[block.Id]
+                                simulate false true block assigned available facts
+
+                        for block in blocks do
+                            if flowState.Problem.IsNone && not (reached.Contains block.Id) then
+                                simulate false false block allAssigned allAssigned Set.empty
+
+                    postPasses function'.Blocks
+
+                    if flowState.Problem.IsSome then
+                        flowState.Problem <- None
+                        flowState.Rule <- None
+
+                        postPasses (
+                            MirDiagnosticOrder.sortBlocks
+                                (MirDiagnosticOrder.pointOrder context.Types.Body function')
+                                function'.Blocks
+                        )
 
                 // The boundary solver ran first and seeded the flow state, so its problem is
                 // the reported one; only the solver can classify it as a source violation.

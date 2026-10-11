@@ -1311,7 +1311,11 @@ module internal TypeDefinitions =
                         )
                     | _ -> ()
 
-        for memberSet, typeId, application in applicationMembers do
+        // One report per request syntax: of the applications a syntax requested (directly or
+        // through its demand chain), the first by displayed type is reported, never the first by
+        // TypeId, which follows allocation order (decision DS1; the sort is stable).
+        for memberSet, typeId, application in
+            applicationMembers |> Seq.sortBy (fun (_, typeId, _) -> facts.Describe typeId) do
             let templateReported =
                 match application.Template with
                 | DeclaredTemplate template -> reportedDeclarations.Contains template
