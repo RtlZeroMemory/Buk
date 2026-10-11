@@ -252,3 +252,94 @@ the member matrices (`members/<member>.md`, merged with each member).
   INT generation 2 classifies or fixes them before SYMBOLS.
 - `roadmap/slices/ASYNC-GENERIC-CLOSURE-FRAME-001.md`: MIRID's CGN004 reproduction added
   as a second reproduction (fails at `68061041`).
+
+### 7a. Classification of the 10 open rows (ruling R88)
+
+Bisected on the member heads (a detached `perf-s4-int-exp` worktree, removed after use).
+
+- `BorrowRelationNativeTests.generic interface specialization applies exclusive
+  ItemRelation`: fails identically on DIAG `529caafa` alone (its built test assembly, filter
+  run): `explain-borrow`'s `expansion =` line prints `RelationAtom.render` text
+  (`exclusive|...`) instead of F#'s `ExclusiveBorrow(...)` layout. This is DIAG's listed r1 F4
+  explain/facts output change (DIAG never ran `Category=Native`). The handoff's "hash list"
+  description was wrong; the message is `Not found: "ExclusiveBorrow"`. **Decided**:
+  assertion now reads `ItemRelation = .ExclusiveLend; expansion = exclusive|` (`75e32463`).
+- `MirLocalNumberingTests.the boundary-loan program rejects a template local the application
+  does not map`: **interaction (test only)**. DIAG added `pointOrder` as the last parameter of
+  `BorrowModel.boundaryLoanProgram`; MIRID's test passed one argument fewer, so
+  `program forged |> ignore` built a partial application and never threw. The test passes
+  `MirDiagnosticOrder.pointOrder body` and types `program`'s result `BoundaryLoanProgram`, so an
+  arity drift cannot compile again (`75e32463`; passes on the combined tree).
+- `MirRenumberingParityTests`: rank-form text dumps (uncommitted instrumentation) of MIRID
+  `b5589458` alone and the combined tree: 200 rows differ. 193 are exactly SYNTAX's ID1 sets
+  (`t3-2` 67 = DeferPlanParity, `t3-3` 71 = ReclaimPlanParity, `t1-6` 44 =
+  SpecializationResidual, `t1-4` 11 = PrimitiveParity; per-golden case sets equal SYNTAX's
+  failing rows, `.buk/int/rankcmp.py`). 7 are `t3-7` rows: DIAG alone, with DenseParity's
+  stop-at-first-mismatch loop removed, moves exactly these 7 cases against the base golden,
+  and their conflict lists and admission text equal the combined tree's
+  (`g10b2b-readline-scratch-outer-reader-escapes`, `g4b2b2-mustdrop-for-take-view-after-next`
+  [SEM202 "moved" to "changed", in DIAG's list], `g4b2b5-fresh-span-aggregate-source-live`,
+  `g4b2b5-whole-alias-union-holder`, `rr20-take-self-caller-backing-rejected`,
+  `callback-stored-view-source-write`, `g2c-capture-view-store-owner-conflict`: SemanticGeneric
+  conflict lists in DS1 point order). **Decided** ID1 + DS1; recomposed at FP1.
+  Correction to §6: the DS1 set of `t3-7` is 7 cases, not 1 (the earlier dump stopped at
+  DenseParity's first mismatch); `t4-11d` keeps its 3.
+- Seven `MirVerifierTests.callable coercion retypes need an admitting contract in HIR and MIR`
+  rows: fail identically on DIAG alone (`MIR031`). The shared prefix declared the generic
+  `Through` (the bounded shape's site) before `Main`; under the forged contract both functions
+  fail (invariant class) and DS1 reports the first failing function in source order. Not a
+  weakened check (the program stays rejected). Per R88 the expectations are kept and `Through`
+  is declared only for the bounded shape, so each row reports its own rule (`4a9e2d84`).
+
+## 8. SYMBOLS
+
+- Merge `4de6dd66` = `75e32463` + `dc22d17a`. Conflicts and resolutions:
+  - `CompilerSession.fs`: SYMBOLS' `ProjectPublic` (one projection pipeline for the interface
+    and its symbol table) carries DRIVER's `driver.Hir LibraryShape` and MIRID's `mirWork`.
+  - `MirLowering.fs`: applications keep MIRID's per-application local numbering
+    (`applicationLocalIds`) and are completed by SYMBOLS' instance key over the program's type
+    catalog; SYMBOLS' lowering-time snapshot allocation and its `Context = localContext` line
+    are gone (no MIR local allocation remains there).
+  - `MirMaterialization.fs` (auto-merged, did not compile): discovered applications number
+    their own locals (MIRID) and take the materialization catalog again for their instance key
+    (SYMBOLS); `intern` passes it.
+  - `ProjectionSourceIndex.fs` + `FunctionKeys.fs` (R38/R55/R71, one owner of key spelling):
+    SYNTAX's ID1 branch (`GeneratedFunctions` origins, `StableKey.generated` steps) and its
+    generative-domain rule (allocating declaration + site order, `GenerativeSites`) move into
+    `FunctionKeys.ownerPath`/`generatedPath`/`generativeDomainPaths`; SYMBOLS' application-order
+    domain rule and its `GenerativeDomains` table (deleted by SYNTAX) are gone; the resolvers'
+    conformance key is computed on demand (`Result` option) with the caller's `Invariant`
+    error. Projection keeps no copy. HIR keys: `localKeys` keys closures and defers by ID1, and
+    `programTypeKeys` keys closure environments (`<closure key>/environment`) and generative
+    domains below their origins, nominal types as before.
+  - `NativeOutputParityTests.fs`: chains `t4-5-over-t1-11` and `t4-6-over-t1-11` (each captured
+    over the parent alone; keys both move are recomposed at FP1).
+  - `GeneratedNameTests.fs`: SYNTAX's R59 key-length test calls `FunctionKeys.applicationKey`
+    (SYMBOLS moved `Projection.genericFunctionApplicationKey`).
+- Seams (`4a9e2d84`): R32 (DS1 ties by `MirFunction.StableKey` text; test "functions with one
+  origin order by stable key, not by list order"); R85 (test "user functions named like former
+  closure and defer keys build beside them"; the module-insertion test gains a capturing
+  closure, a defer and a `RuntimeHost.Run` generative application in the observed module `Zed`
+  and a defer in the inserted function, and checks the closure and defer keys
+  `app/App.Zed/function/Zed/closure/0`, `.../Deferred/defer/0`).
+- Build passed; `grants` passed. Focused first run: 67 run, 66 passed; the insertion test
+  needed explicit `RuntimeHost.Run[_,i32,i32]` (SEM083 inference of `E` in a `let`), then
+  passed.
+- `Category=Corpus|Category=BorrowMatrixSample|Category=Native`: 5,939 run, 5,863 passed,
+  76 failed (TRX `.buk/test-results/8d34f828bc6d4f819b96148e8a989617`): 72 are SYNTAX's decided
+  rows (as at MIRID), the MIRID-time open row passes, and 4 are new
+  `NativeOutputParityTests` corpus rows (`generics/argument-snapshot-concrete-later-change`,
+  `modules-three`, `panic-exit-code`, `typed-failure-catch`): exactly the cases whose keys both
+  `t4-5-over-t1-11` (T4.5 LLVM local names) and `t4-6-over-t1-11` (CS-NATIVE2 symbols) move;
+  each overlay was captured over the parent alone, so the chained value is neither. Decided
+  (T4.5 x CS-NATIVE2), recomposed at FP1 (the other overlap cases already fail as SYNTAX rows).
+- Focused (`NativeSymbolTests|FunctionKeyParity|PlanEquality|NativeGenericTests|Link|DiagnosticSelectionTests|Category=PerfParity|Slice=architecture|Category=IncrementalParity|MirVerifierTests|MirLocalNumbering|Category=MirIdentity|GeneratedNameTests|ProjectionConcurrency|ImportFactsTests|FactProducerGate`):
+  1,643 run, 1,197 passed, 446 failed (TRX `.buk/test-results/78eda7bf56884208bbcd2a5808b496a0`).
+  Every failing name is in SYMBOLS' 392 by-design FP1 rows (member TRX
+  `f639b2d27b0d451b8d4abac2cf65493c`) or SYNTAX's 266 ID1 rows, except 8 already classified:
+  `t4-11a` (§5), `t3-7`, `t4-11d` (§6, §7a), `MirRenumberingParity` (§7a) and the 4
+  NativeOutputParity overlap rows above. All seven callable-coercion verifier rows, the
+  boundary-loan test, `Slice=architecture`, `Category=IncrementalParity` and the new tests pass.
+- `Category=IncrementalParityScale|WireClosureParity`: 34 run, 7 passed, 27 failed (TRX
+  `.buk/test-results/cdfa2e27ffcd4c53bd5b9c4acd643482`): the 27 are SYNTAX's decided
+  WireClosure rows; Scale passes.
