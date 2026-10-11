@@ -40,6 +40,7 @@ the member matrices (`members/<member>.md`, merged with each member).
 | # | Member | Member head (tree) | Merge commit | Conflicts | Post-merge selections |
 | --- | --- | --- | --- | --- | --- |
 | 1 | AUDIT (T4.1) | `e8a3c591` (tree `86326434`) | `f2421089` | none (first merge); R31 affinity rows in the record commit | 767/767 and 1/1, see [AUDIT](#1-audit) |
+| 2 | SCC (T4.11(a)) | `2e8ed996` (tree `eb521b0f`) | `276f24b4` | none textual (`test-affinity.json`, `Buk.Tests.fsproj` auto-merged) | corpus + sample 4,788/4,788; focused 1,127/1,127; mirWork 5,344,379, see [SCC](#2-scc) |
 
 ## 1. AUDIT
 
@@ -56,3 +57,21 @@ the member matrices (`members/<member>.md`, merged with each member).
   3 min 22 s); 28 of the rows are `IncrementalParityTests` (AUDIT's 28/28).
 - `Category=IncrementalParityScale` (50k pin) 1/1 passed (TRX
   `.buk/test-results/e3c3f659c08a412cbdb24159e1462010`, 1 min 34 s, heavy slot).
+
+## 2. SCC
+
+- Merge `276f24b4` = `98a8eb85` + `2e8ed996` (SCC CLEARED at r2, tree `eb521b0f`);
+  no textual conflicts (`test-affinity.json`, `Buk.Tests.fsproj` auto-merged). No
+  seam with AUDIT. R28: SCC did not apply the multi-start walk to
+  `MirRelationInference.survives` (its matrix A.4), so there is nothing to
+  deduplicate when PATH merges. SCC's F.6 (row-granular reads) is
+  `integration-only(MIRQ)`.
+- Build passed (0 warnings, 0 errors, 153.9 s); `grants` passed (compiler changed).
+- `Category=Corpus|Category=BorrowMatrixSample` 4,788/4,788 passed (TRX
+  `.buk/test-results/7bb2f6356088442f8d5d545d0b134ec4`, 7 min 16 s, heavy slot).
+- `FullyQualifiedName~ContractSchedule|~SummaryProduction|~BorrowRelation|~MirVerifier|~FactProducerGate|Category=PerfParity|Slice=architecture|Category=IncrementalParity`
+  1,127/1,127 passed (TRX `.buk/test-results/360c04e6892f40e2b14c1262ad2cfbd5`,
+  3 min 22 s, heavy slot); includes `t4-11a` and `IncrementalParity` 28/28.
+- `numeric-policy -Strict` (Production): 39 sources, 0 violations, compliant;
+  mirWork **5,344,379** (base 5,925,947; SCC's READY value reproduced on the
+  combined tree; `.buk/perf/np-int-scc.json`).
