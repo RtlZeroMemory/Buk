@@ -68,13 +68,13 @@ module internal BorrowDiagnostics =
         let boundaries =
             (body.Functions
              |> List.choose (fun function' ->
-                 explain "none # body-bearing" $"function {function'.FunctionId}" function'.Relations))
+                 explain "none # body-bearing" $"function {FunctionId.value function'.FunctionId}" function'.Relations))
             @ (body.Interfaces
                |> List.collect _.Methods
                |> List.choose (fun method' ->
                    explain
                        "finite presentation or exact atoms # bodyless"
-                       $"interface method {method'.FunctionId}"
+                       $"interface method {FunctionId.value method'.FunctionId}"
                        method'.Relations))
 
         (associated @ boundaries) |> List.distinct

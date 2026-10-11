@@ -55,6 +55,16 @@ module internal SignatureBinding =
               "ExclusiveUntilChange"
               "RetainedBy" ]
 
+    /// An access kind's source keyword, as `access <kind>` writes it, for diagnostics (NR1:
+    /// spelled out, never the union's reflective text).
+    let accessKindName =
+        function
+        | AccessLook -> "look"
+        | AccessChange -> "change"
+        | AccessTake -> "take"
+        | AccessInvalidate -> "invalidate"
+        | AccessRetain -> "retain"
+
     let private effectNames =
         set [ "pure"; "noalloc"; "nonblocking"; "no_panic"; "no_trap" ]
 
@@ -489,7 +499,7 @@ module internal SignatureBinding =
                     match sourceMode place with
                     | Some mode when AccessSummary.admits (lendsWrite place.Root) mode kind ->
                         Ok { AccessKind = kind; Target = place }
-                    | _ -> Error $"access {kind.ToString().Substring(6).ToLowerInvariant()} lacks parameter authority")
+                    | _ -> Error $"access {accessKindName kind} lacks parameter authority")
             | _ -> Error "access contract must be 'access <kind> <place>'"
 
         items

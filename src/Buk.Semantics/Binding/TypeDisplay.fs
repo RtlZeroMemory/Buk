@@ -93,8 +93,10 @@ module internal TypeDisplay =
                             let description =
                                 RelationDescriptor.presentation place contract.Relations
                                 |> Option.defaultWith (fun () ->
+                                    // No finite presentation: the explicit relation atoms, as
+                                    // explain renders them (NR1, never reflective union text).
                                     RelationDescriptor.relations contract.Relations
-                                    |> List.map string
+                                    |> List.map StableIdentity.relationAtom
                                     |> String.concat "; ")
 
                             $" [relation {description}]"

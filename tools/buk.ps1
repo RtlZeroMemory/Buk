@@ -1721,7 +1721,9 @@ function Test-CompilerDocumentation([string] $Root, $Compiled, $Architecture, $P
 # Nested F# block comments require a depth counter; strings are consumed as units
 # so comment delimiters inside them do not change that depth. This is a lexical
 # filter for finite checks, not an F# dependency/type analyzer.
-function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrings, [ref] $Cursor = ([ref] 0), [int] $ClosingBraces = 0) {
+# -KeepLiterals keeps the text of string and character literals (comments stay masked), for the
+# NR1 format-specifier check, which reads literals only.
+function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrings, [switch] $KeepLiterals, [ref] $Cursor = ([ref] 0), [int] $ClosingBraces = 0) {
     $result = [Text.StringBuilder]::new()
     $position = $Cursor.Value
     $depth = 0
@@ -1763,12 +1765,12 @@ function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrin
                     [void] $result.Append(' ' * $run); $position += $run
                     if ($run % (2 * $arity) -ge $arity) {
                         $hole = [ref] $position
-                        [void] $result.Append((Get-ArchitectureCode $Source -KeepNativeLibraryStrings:$KeepNativeLibraryStrings -Cursor $hole -ClosingBraces $arity))
+                        [void] $result.Append((Get-ArchitectureCode $Source -KeepNativeLibraryStrings:$KeepNativeLibraryStrings -KeepLiterals:$KeepLiterals -Cursor $hole -ClosingBraces $arity))
                         $position = $hole.Value
                     }
                     continue
                 }
-                [void] $result.Append($(if ($Source[$position] -in "`r", "`n") { $Source[$position] } else { ' ' }))
+                [void] $result.Append($(if ($KeepLiterals -or $Source[$position] -in "`r", "`n") { $Source[$position] } else { ' ' }))
                 $position++
             }
             continue
@@ -1786,7 +1788,7 @@ function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrin
         }
         if ($token -eq '(*') { $depth++ } elseif ($token -eq '*)') { $depth-- }
         $libraryLiteral = $KeepNativeLibraryStrings -and $token -match '^@?"libLLVM(?:[."]|$)'
-        [void] $result.Append($(if ($comment -or -not $libraryLiteral) { [regex]::Replace($token, '[^\r\n]', ' ') } else { $token }))
+        [void] $result.Append($(if ($comment -or -not ($libraryLiteral -or $KeepLiterals)) { [regex]::Replace($token, '[^\r\n]', ' ') } else { $token }))
         $position = $start + $token.Length
     }
     $Cursor.Value = $position
@@ -1797,7 +1799,37 @@ function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrin
 # removed by later work; never extended).
 $script:ReflectionDebtSources = @('src/Buk.Base/StructuralFingerprint.fs', 'src/Buk.Compiler/CommandLine.fs')
 
-function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture) {
+# NR1 reflective formatting debt (PERF-IDENTITY-001 T4.11(f)): the `%A` specifiers each compiler
+# source held when the gate was extended, counted exactly. The list only shrinks: a removed use is
+# removed here in the same change (a stale count is refused), and a new use is refused.
+$script:ReflectionFormatDebt = [ordered]@{
+    'src/Buk.Compiler/ImportAdmission.fs' = 1
+    'src/Buk.Compiler/PackageCompilation.fs' = 6
+    'src/Buk.Compiler/SourceFreeCompilation.fs' = 1
+    'src/Buk.Mir/MirAsync.fs' = 1
+    'src/Buk.Mir/MirCleanupVerification.fs' = 2
+    'src/Buk.Mir/MirValueVerification.fs' = 5
+    'src/Buk.Mir/Pipeline.fs' = 1
+    'src/Buk.Semantics/Binding/DeclarationCompletion.fs' = 1
+    'src/Buk.Semantics/Ffi.fs' = 1
+    'src/Buk.Semantics/FfiTreaty.fs' = 1
+    'src/Buk.Semantics/Hir/HirExpressionVerification.fs' = 2
+    'src/Buk.Semantics/Imports/ImportedDeclarations.fs' = 1
+    'src/Buk.Semantics/SignatureBinding.fs' = 2
+}
+
+# The reflective format specifiers `%A` and `%O` (with flags, width and precision; `%%` is an
+# escaped percent) of one source, counted inside string literals only: $Literals masks comments
+# and keeps literals, $Code masks both, so a match counts only where $Code is blank.
+function Get-ReflectiveFormatCount([string] $Code, [string] $Literals, [string] $Specifier) {
+    $count = 0
+    foreach ($match in [regex]::Matches($Literals, "(?<!%)%[-+0]*(?:\d+|\*)?(?:\.(?:\d+|\*))?$Specifier")) {
+        if ([string]::IsNullOrWhiteSpace($Code.Substring($match.Index, $match.Length))) { $count++ }
+    }
+    return $count
+}
+
+function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture, $FormatDebt) {
     $expected = @(
         'Buk.Base', 'Buk.SourceSyntax', 'Buk.Project', 'Buk.Semantics',
         'Buk.Mir', 'Buk.Codegen', 'Buk.Backend.Llvm', 'Buk.Compiler', 'Buk.Client'
@@ -1853,18 +1885,40 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
 
     $architecture = Read-Json (Join-Path $Root 'status/compiler-architecture.json')
     Test-ArchitectureInventory $Root $compiled $architecture
+    # The NR1 format debt of this checkout; a fixture names its own (none by default).
+    if ($null -eq $FormatDebt) { $FormatDebt = if ($Root -eq $script:RepositoryRoot) { $script:ReflectionFormatDebt } else { @{} } }
+    foreach ($debtPath in @($FormatDebt.Keys)) {
+        if ($debtPath -cnotin $compiled) { throw "NR1 format allowlist names a source that is not compiled: '$debtPath'" }
+    }
     # Finite R11 spelling checks use masked live code, not a semantic dependency parser.
     # Signatures/compiler checks own inferred types and constructor visibility.
     foreach ($path in $compiled) {
         if ([IO.Path]::GetFileNameWithoutExtension($path) -cin @('BodyBindingServices', 'MirCore')) {
             throw "displaced compiler owner path '$path'"
         }
-        $code = Get-ArchitectureCode (Get-Content -Raw -LiteralPath (Join-Path $Root $path))
+        $raw = Get-Content -Raw -LiteralPath (Join-Path $Root $path)
+        $code = Get-ArchitectureCode $raw
         if ($code -cmatch '\b(?:BodyBindingServices|MirCore)\b') { throw "displaced compiler owner reference in '$path'" }
         # NR1: no .NET reflection in compiler code. The allowlist is today's pre-existing debt and
         # only shrinks; a new use is refused.
         if ($path -cnotin $script:ReflectionDebtSources -and $code -cmatch '\bFSharp\s*\.\s*Reflection\b|\bFSharp(?:Value|Type)\b') {
             throw "reflection in compiler code (NR1) in '$path'"
+        }
+        # NR1 beyond the reflection API (PERF-IDENTITY-001 T4.11(f)): reflective formatting (`%A`,
+        # exact shrink-only debt; `%O`), `GetType()` dispatch, and reflective text used as an
+        # order, dedupe or grouping key. Union `ToString()`/`string` elsewhere needs types and is
+        # left to review.
+        $literals = Get-ArchitectureCode $raw -KeepLiterals
+        $structured = Get-ReflectiveFormatCount $code $literals 'A'
+        $allowed = if ($FormatDebt.Contains($path)) { [int] $FormatDebt[$path] } else { 0 }
+        if ($structured -gt $allowed) { throw "reflective format %A in compiler code (NR1) in '$path' ($structured, allowed $allowed)" }
+        if ($structured -lt $allowed) { throw "NR1 format allowlist is stale for '$path' ($structured, listed $allowed): shrink it" }
+        if ((Get-ReflectiveFormatCount $code $literals 'O') -gt 0) { throw "reflective format %O in compiler code (NR1) in '$path'" }
+        if ($path -cnotin $script:ReflectionDebtSources -and $code -cmatch '\bGetType\s*\(\s*\)') {
+            throw "GetType() dispatch in compiler code (NR1) in '$path'"
+        }
+        if ($code -cmatch '\b(?:sortBy|sortByDescending|distinctBy|groupBy|countBy|minBy|maxBy)\s+(?:string|sprintf)\b') {
+            throw "reflective text as an order or grouping key (NR1) in '$path'"
         }
         if ($path.StartsWith('src/Buk.Backend.Llvm/', [StringComparison]::Ordinal)) {
             $qualifiedScalar = $code -cmatch '\bFfi\s*\.\s*scalarLayout\b'
@@ -3220,6 +3274,18 @@ function Test-ArchitectureSelfTest {
     foreach ($route in @("open Microsoft.FSharp.Reflection`nlet reflected = 0", "open FSharp.Reflection`nlet reflected = 0", 'let reflected = FSharpValue.GetUnionFields(Some 1, typeof<int option>)', 'let reflected = FSharpType.IsUnion typeof<int>')) {
         $appends.Add(@("reflection $route", 'reflection in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', $route))
     }
+    # NR1 beyond the reflection API (T4.11(f)): reflective formats in plain, verbatim, triple-quoted
+    # and interpolated literals, with flags and width; GetType() dispatch; reflective sort keys.
+    foreach ($route in @('let shown = sprintf "%A" 1', 'let shown = sprintf "value %+A" 1', 'let shown = $"value %A{1}"', 'let shown = sprintf @"%-8A" 1', ('let shown = sprintf ' + ('"' * 3) + '%0.2A' + ('"' * 3) + ' 1'))) {
+        $appends.Add(@("reflective format $route", 'reflective format %A in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', $route))
+    }
+    foreach ($route in @('let shown = sprintf "%O" 1', 'let shown = $"%O{1}"')) {
+        $appends.Add(@("object format $route", 'reflective format %O in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', $route))
+    }
+    $appends.Add(@('GetType dispatch', 'GetType() dispatch in compiler code (NR1)', 'src/Buk.Base/Primitives.fs', 'let kind = (box 1).GetType ()'))
+    foreach ($route in @('let sorted = [ 2; 10 ] |> List.sortBy string', 'let unique = [ 2; 10 ] |> Seq.distinctBy string', 'let counts = [ 2; 10 ] |> List.countBy string')) {
+        $appends.Add(@("reflective key $route", 'reflective text as an order or grouping key (NR1)', 'src/Buk.Base/Primitives.fs', $route))
+    }
     foreach ($owner in @('BodyBindingServices', 'MirCore')) {
         $appends.Add(@("displaced $owner reference", 'displaced compiler owner reference', 'src/Buk.Base/Primitives.fs', "let displacedOwner = $owner.value"))
         $cases.Add(@("displaced $owner path", 'displaced compiler owner path', { param($r, $name) Add-ArchitectureFixtureSource $r 'Buk.Base' "src/Buk.Base/$name.fs" 'module Fixture = let value = 0' }, @($owner)))
@@ -3258,6 +3324,10 @@ let importExample = """DllImport("libLLVM")"""
 let quote = '"'
 let interpolatedLiteral = $"LLVMSharp {{LLVMValueRef}} {1}"
 let interpolatedString = $"{"LLVMSharp"}"
+// sprintf "%A" and "%O" in a comment, an escaped percent and other specifiers are not reflective.
+let escapedPercent = sprintf "100%%A %d %s" 1 "x"
+let plainType = typeof<int>.Name
+let sortedText = [ "b"; "a" ] |> List.sortBy id
 '@
         Add-Content -LiteralPath (Join-Path $root 'src/Buk.Backend.Llvm/LlvmLowering.fs') -Value @'
 // BodyBindingServices MirCore Ffi.scalarLayout structuredScopeShape : CodegenUnit Abi.admit
@@ -3269,6 +3339,12 @@ let structuredScopeShapeDescription = "a distinct identifier is not a displaced 
 '@
         $ledger = Read-Json (Join-Path $root 'status/compiler-architecture.json')
         Test-Architecture -Root $root -PreviousArchitecture $ledger
+        # The NR1 format debt is exact: a listed use passes, a stale count and an unknown path fail.
+        Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Fixture.fs') -Value 'let listed = sprintf "%A" 1'
+        Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1 }
+        Assert-HarnessRejects 'architecture NR1 unlisted format' 'reflective format %A in compiler code (NR1)' { Test-Architecture -Root $root -PreviousArchitecture $ledger }
+        Assert-HarnessRejects 'architecture NR1 stale format debt' 'NR1 format allowlist is stale' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 2 } }
+        Assert-HarnessRejects 'architecture NR1 unknown format debt' 'NR1 format allowlist names a source that is not compiled' { Test-Architecture -Root $root -PreviousArchitecture $ledger -FormatDebt @{ 'src/Buk.Base/Fixture.fs' = 1; 'src/Buk.Base/Missing.fs' = 1 } }
         # The ratchet independently of the live exemption count: an edited exempt
         # source and a restored exemption are refused; a documented source passes.
         $inventory = Read-Json (Join-Path $root 'roadmap/compiler-modularization/source-inventory.json')

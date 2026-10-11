@@ -17,23 +17,39 @@ open Buk.Semantics
 // dominates an invariant problem recorded before or after it. An invariant that the
 // user's error causes (such as relation inference failing on the escaping result) is
 // then reported as that error; once the program is fixed, an independent invariant
-// still fails the build as an internal compiler error.
+// still fails the build as an internal compiler error. Of two user-caused rules the one at
+// the least point is kept (decision DS1, MirDiagnosticOrder), never the one recorded last,
+// so the reported rule does not depend on the order the producers run in.
 type internal BorrowRecoveryProblem =
     { mutable Problem: string option
-      mutable Rule: MirRuleViolation option }
+      mutable Rule: MirRuleViolation option
+      Order: MirPointOrder }
 
 [<RequireQualifiedAccess>]
 module internal RecoveryProblem =
+    /// An empty problem cell of a function whose points `order` orders.
+    let create order : BorrowRecoveryProblem =
+        { Problem = None
+          Rule = None
+          Order = order }
+
     /// Records an invariant problem, or clears the problem, unless a user-caused rule is
     /// already recorded.
     let set (state: BorrowRecoveryProblem) problem =
         if state.Rule.IsNone then
             state.Problem <- problem
 
-    /// Records a user-caused rule violation with its verifier text.
+    /// Records a user-caused rule violation with its verifier text, unless a rule at a lesser
+    /// point is already recorded (a rule at the same point replaces it).
     let setRule (state: BorrowRecoveryProblem) rule problem =
-        state.Problem <- Some problem
-        state.Rule <- Some rule
+        let earlier =
+            state.Rule
+            |> Option.exists (fun current ->
+                compare (MirDiagnosticOrder.ruleKey state.Order current) (MirDiagnosticOrder.ruleKey state.Order rule) < 0)
+
+        if not earlier then
+            state.Problem <- Some problem
+            state.Rule <- Some rule
 
 /// The witnesses of one function's boundary check: borrow conflicts and suspension
 /// crossings with witness pairs, and user-caused rules reported without one.
@@ -160,7 +176,9 @@ type internal BoundaryLoanProgram =
       CallableTypes: Set<TypeId>
       // Whether a value of the first type can hold a value of the second, callable, type.
       CanHoldCallable: TypeId -> TypeId -> bool
-      StableOwners: StableOwnerGraph }
+      StableOwners: StableOwnerGraph
+      // Each function's point order for selecting among its problems (decision DS1).
+      PointOrder: MirFunction -> MirPointOrder }
 
 // The fact records the borrow stages pass to each other. They are scoped to this
 // module, which only the Borrow modules open.
@@ -492,6 +510,7 @@ module internal BorrowModel =
         (typeParameters: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
         (aggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>)
+        (pointOrder: MirFunction -> MirPointOrder)
         : BoundaryLoanProgram =
         // A function's locals, a generic instance's mapped from its template through the
         // body's sealed mapping, the same at every phase (APPFACTS1).
@@ -583,4 +602,5 @@ module internal BorrowModel =
           RelationCatalog = relationCatalog
           CallableTypes = relationCatalog.CallableTypes
           CanHoldCallable = callableHolders typeDefinitions fixedArrays
-          StableOwners = StableOwnerGraph.build typeDefinitions }
+          StableOwners = StableOwnerGraph.build typeDefinitions
+          PointOrder = pointOrder }

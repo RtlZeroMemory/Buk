@@ -424,7 +424,7 @@ module internal MirBorrow =
         let boundaryFacts, plannedLocations =
             BorrowAccesses.withPlannedPoints program boundaryFacts function'
 
-        let recoveryProblem: BorrowRecoveryProblem = { Problem = None; Rule = None }
+        let recoveryProblem = RecoveryProblem.create (program.PointOrder function')
 
         let scopeBodyCaptures =
             if program.ScopeBodies.Contains function'.FunctionId then
@@ -561,6 +561,7 @@ module internal MirBorrow =
         // A use that needs write authority from a downgraded token is the user's SEM202
         // (OD2b); the solve still runs, but reports the rule instead of conflicts.
         BorrowTokenReach.firstSharedWrite
+            recoveryProblem.Order
             program.TypeDefinitions
             program.Copy.Bound
             (Map.tryFind function'.FunctionId program.AggregateProjectionStores
@@ -715,7 +716,8 @@ module internal MirBorrow =
                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
                     (MirFacts.genericParameterTypes body)
                     (MirFacts.copyBoundTypes body)
-                    aggregateProjectionStores)
+                    aggregateProjectionStores
+                    (MirDiagnosticOrder.pointOrder body))
 
         functions
         |> List.collect (fun function' ->

@@ -270,6 +270,52 @@ and RelationTelemetry =
 
 // Relations interprets the input graph and loan facts into conflicts and witnesses.
 // Its per-call indexes share one budget; no state is retained between analyses.
+/// The explicit sort key of a relation error (decision DS1, NR1): its point (none sorts
+/// first), then the error itself in its structural order (case in declaration order, then its
+/// numeric identities), so `PointId 9` precedes `PointId 10`.
+type RelationErrorKey = { Point: int; Error: RelationError }
+
+[<RequireQualifiedAccess>]
+module RelationError =
+    /// The point an error is reported at, when it has one.
+    let point =
+        function
+        | InvalidPoint point
+        | DeadLoanUse(_, point)
+        | ConflictingLoans(point, _, _)
+        | ConflictingAccess(point, _, _)
+        | InvalidSharedClaimPoint(_, point)
+        | InvalidCrossingPoint point
+        | UnsatisfiedCrossingDemand(point, _, _)
+        | NoSuspendAcrossSuspension(point, _)
+        | MissingRetainedSuspensionBacking(point, _)
+        | UnsatisfiedSuspensionContext(point, _, _)
+        | InvalidatedLiveBacking(point, _, _) -> Some point
+        | DuplicateLoan _
+        | UnknownLoan _
+        | ActivationWithoutReservation _
+        | CompletionWithoutActivation _
+        | InvalidBacking _
+        | DuplicateBacking _
+        | InvalidMark _
+        | DuplicateMark _
+        | CyclicRegion _
+        | MultipleRegionParents _
+        | InvalidGeneration _
+        | ContradictoryDisjoint _
+        | ContradictoryDisjointLoan _
+        | DuplicateSharedClaim _
+        | InvalidSharedClaimLoan _
+        | ContradictorySharedLoanBacking _
+        | ContradictoryCrossingEvidence _ -> None
+
+    let key error =
+        { Point = point error |> Option.map PointId.value |> Option.defaultValue -1
+          Error = error }
+
+    /// The solver's error order.
+    let compare (left: RelationError) (right: RelationError) = Operators.compare (key left) (key right)
+
 [<RequireQualifiedAccess>]
 module Relations =
     // Unknown or exhausted affine proofs remain possible overlap. Only a proven
@@ -1414,7 +1460,7 @@ module Relations =
                 nearestUseAmong (input.SyntheticPoints.Contains >> not) loan start
                 |> Option.orElseWith (fun () -> nearestUseAmong (fun _ -> true) loan start)
 
-        let finalErrors = errors |> Seq.distinct |> Seq.sortBy string |> Seq.toList
+        let finalErrors = errors |> Seq.distinct |> Seq.sortWith RelationError.compare |> Seq.toList
 
         let conflictWitnesses =
             finalErrors

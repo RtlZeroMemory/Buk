@@ -425,6 +425,14 @@ module internal StableIdentity =
         |> fun identity -> StableKey.create $"buk.structural/type/tuple/{identity}"
         |> Result.defaultWith invalidOp
 
+    /// A passing mode's name in callable identities: the case name, spelled out (NR1), so the
+    /// identity text is unchanged from the reflective union text it replaces.
+    let passingModeName =
+        function
+        | Look -> "Look"
+        | Change -> "Change"
+        | Take -> "Take"
+
     let callableTypeIdentity
         (flags: CallableIdentityFlags)
         (invocation: PassingMode)
@@ -456,8 +464,8 @@ module internal StableIdentity =
               string flags.NonBlocking
               string flags.NoPanic
               string flags.NoTrap
-              string invocation
-              String.concat "," (parameterModes |> List.map string)
+              passingModeName invocation
+              String.concat "," (parameterModes |> List.map passingModeName)
               String.concat "," (referencedTypes |> List.map StableKey.value)
               execution
               effects

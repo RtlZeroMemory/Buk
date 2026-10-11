@@ -341,7 +341,8 @@ module internal BorrowExports =
 
     // Strict inference resolves every return before it may prove irreducibility.
     // Missing summaries, partial origins and forged Verified contracts stay internal.
-    // A join can fail while each return normalizes; anchor the first return then.
+    // A join can fail while each return normalizes; anchor the first return then. Returns
+    // are tried in the function's point order (decision DS1).
     let private irreducibleWitness (context: ExportContext) (returns: MirBlock list) inferred =
         if
             context.ContractState = Some Unavailable
@@ -349,6 +350,11 @@ module internal BorrowExports =
         then
             match inferred with
             | Error failure ->
+                let returns =
+                    returns
+                    |> List.sortBy (fun block ->
+                        MirDiagnosticOrder.pointKey context.Recovery.Problem.Order "" (block.Id, block.Instructions.Length))
+
                 let witness =
                     returns
                     |> List.tryFind (fun block -> inferReturning context ((=) block.Id) |> Result.isError)

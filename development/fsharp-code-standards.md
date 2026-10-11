@@ -186,7 +186,14 @@ hot spots:
 - **No reflection API (NR1).** Compiler code names no `FSharp.Reflection`,
   `FSharpValue` or `FSharpType`; name union cases with an exhaustive `match`. The
   architecture check refuses a new use; its allowlist holds only the pre-existing
-  debt (`StructuralFingerprint.fs`, `CommandLine.fs`) and only shrinks.
+  debt (`StructuralFingerprint.fs`, `CommandLine.fs`) and only shrinks. The same
+  check refuses reflective formatting (`%A` with any flags or width, in plain,
+  verbatim, triple-quoted and interpolated literals; `%O`), `GetType()` dispatch,
+  and `string` or `sprintf` as a sort, dedupe, grouping or extremum key. The `%A`
+  debt is listed per file with its exact count (`$script:ReflectionFormatDebt` in
+  `tools/buk.ps1`): removing a use removes it from the list in the same change. A
+  union's `ToString()` or `string` elsewhere is not decidable without types; review
+  refuses it, and identity or diagnostic text spells each case out.
 - **Measure before and after.** Interleave the base and candidate runs at least
   three times, use scratch `BUK_CACHE_DIR` and `BUK_CACHE_KEY_DIR` directories,
   report wall time, CPU and managed allocation, and state that a shared machine

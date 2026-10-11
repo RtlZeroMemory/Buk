@@ -201,7 +201,7 @@ module internal MirSummaryScheduler =
                     boundary
                     (structureFor function').MutableLocals
                     function'
-                    { Problem = None; Rule = None } }
+                    (RecoveryProblem.create (MirDiagnosticOrder.pointOrder body function')) }
 
     // A body's result needs a relation contract when it can carry a borrow or its
     // allocation backing depends on an input, and some path returns it.
