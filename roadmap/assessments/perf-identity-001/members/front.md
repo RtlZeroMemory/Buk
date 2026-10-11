@@ -14,14 +14,16 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 
 - GO with design accepted. R43 (Q1): Closure{TypeId} names → SYNTAX (ID1); Take-disposition and derived-constraint order → SYNTAX under ID1b; on this branch listed as owner-SYNTAX differences. R44 (Q2): global round loop kept as one HeaderBodyScc node. R45 (Q3): discard speculative overlays; enumerate every output change (corpus, Std, dogfood); STOP and QUESTION on any acceptance or single-error diagnostic change. R46 (Q4, Q5) accepted. R47 (Q6): local stand-in with SYMBOLS' FunctionKeys spelling; INT swaps it. R48 (Q7) accepted. R49: ImportLayer contract.
 
+- R67: dense IDs in canonical commit order. Bodies commit in canonical order (file path, then offset). Each product records its full ordered touch sequence. Structural shapes are key references, not dependencies. Tests: an ID-shifted re-commit oracle and a fresh-versus-replay case. Sprint 5 binds isolated bodies with provisional IDs through the same commit. R43–R50, R55–R57, R60 and R63 are recorded in the journal.
+
 ## Matrix
 
 | # | Obligation | Disposition | Evidence | Notes |
 | --- | --- | --- | --- | --- |
 | F-a1 | Inventory every cross-body function fact: producer, consumers, today's order | done (reading) | §Design 2 (code reading at `68061041`) | The fact edit scripts (F-a3) give it executed evidence |
-| F-a2 | Explicit nodes: Headers, HeaderBodyScc, DeclarationLayer, Body, DefaultWitnesses, Conformances, plus the fact nodes, behind unchanged entry points (R14) | open | | Stage F1 |
-| F-a3 | One edit script per fact, written now as a test of today's behavior | open | | `BinderFactTests.fs`, Stage F1 |
-| F-a4 | Delete the replaced sequencing inside `bindModuleCore` | open | | Stage F1 |
+| F-a2 | Explicit nodes: Headers, HeaderBodyScc, DeclarationLayer, Body, DefaultWitnesses, Conformances, plus the fact nodes, behind unchanged entry points (R14) | implemented-unverified (F1) | Run on the F1 tree: `Slice=semantics or Category=BinderNodes` 1339/1341, 2 skipped (R63). `Slice=architecture or Category=BinderNodes or Category=PerfParity` 619/621. `Category=Corpus` 4784/4796; all 12 failures are infrastructure, CMP001 1455 paging file or LLVM out of memory on the shared machine; 4 reruns passed and the others are still to rerun. `CompileHostTests` 15/18 with OutOfMemoryException and broken pipe; still to rerun | `Binding/BinderNodes.fs`: HeaderBodyScc (`headerFailures`), Body and its commit, ordinaryBodies, DefaultWitnesses, Conformances, ApplicationClosure plus applicationLocals, RecursiveStorage, and the function-fact nodes in one `functionFacts`. Headers and DeclarationConformances stay as the `bindModuleCore` prefix and Publish as its suffix (R46) |
+| F-a3 | One edit script per fact, written now as a test of today's behavior | done (partial) | `Category=Corpus&DisplayName~binder-facts` 12/12 | Pairs `tests/corpus/check/binder-facts/*` (before) and `fail/binder-facts/*` (after): execution (SEM230 in the caller and the caller's caller), panic exits and effects (SEM309), bare-fails (SEM127 at the caller), a constant value (SEM391), an instance (SEM415). Still open: Take (SEM174), entry failure, default-noop, conformance added; import shadowing is AUDIT's script |
+| F-a4 | Delete the replaced sequencing inside `bindModuleCore` | implemented-unverified (F1) | | The sequencing is moved, not duplicated: the rounds loop, body loop, witnesses, drains, RS2 walk and fact solvers left `Binding.fs` |
 | F-b1 | Stable key for every shared entry a body creates; allocation without a key fails closed | open | | Stage F2 |
 | F-b2 | Layered stores: a frozen layer plus a body overlay; body binding writes only its overlay | open | | Stage F3 |
 | F-b3 | Merge: dense IDs in sorted stable-key order; products translated; additions registered | open | | Stage F3 |
@@ -32,7 +34,7 @@ Dispositions: `open`, `implemented-unverified`, `done`, `measured-short`, `kille
 | F-i2 | Meta re-entrancy stays expressible: a node demands another while binding | open | | Constants and associated constants use nested overlays |
 | F-i3 | mirWork unchanged at the parent and at the head (R11) | open | | `numeric-policy -Strict` |
 | F-t1 | Body-order independence: binding bodies in reverse order gives an identical BoundModule fingerprint | open | | The strongest oracle of overlay isolation |
-| F-t2 | Regressions for the pre-existing leaks (§Design 6), failing at the parent | open | | |
+| F-t2 | Regressions for the pre-existing leaks (§Design 6), failing at the parent | done (red at base) | `BinderNodeTests` at `68061041`: the generic bare-fails template test fails with SEM129 (control passes); the closure-environment test finds 3 environments for 1 closure. The dangling TypeApplications probe passes, so the hypothesis is not reproduced | Both carry Skip until F3 (R63). Stub GENERIC-FAILS-HEADER-ORDER-001 |
 | F-p1 | Pricing: overlay additions per body, merge and rewrite cost, `sf-bind` A/B | open | | §Design 8 |
 | F-k1 | KILL watch: a binder state that cannot be keyed, or a replay that is not exact after two approaches | open | | Fallback: the module as compute unit |
 | F-d1 | Phase-2 design note (product, dependencies, rebase, replay, unsupported shapes, query interface) | done (draft) | §Design 9 | Refined at READY |

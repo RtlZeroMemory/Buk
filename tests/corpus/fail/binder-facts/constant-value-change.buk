@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM391 @ 15:40
+// deps: Std.Kernel
+// PERF-IDENTITY-001 T4.7 fact script (constant values), after: a module constant sizes an
+// array type another function's body uses. The pair edits only the constant's value.
+module Main;
+
+const Size: usize = 5;
+
+func Total(values: [i32; Size]): i32
+{
+    return values[0] + values[3];
+}
+
+export func Main(): i32 { return Total([20, 0, 0, 22]); }
