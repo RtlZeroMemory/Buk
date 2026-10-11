@@ -19,6 +19,7 @@ open Xunit
 open Buk.Base
 open Buk.Semantics
 open Buk.Mir
+open Buk.Compiler
 
 [<Trait("Slice", "borrow")>]
 type ContractScheduleTests() =
@@ -28,7 +29,9 @@ type ContractScheduleTests() =
         builtins, Hir.lower bound |> Hir.verify builtins |> Helpers.get
 
     let functionId hir name =
-        (Hir.value hir).Bodies
+        let program = Hir.value hir
+
+        program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
         |> List.find (fun body -> body.Name = name)
         |> _.FunctionId
 
@@ -54,6 +57,35 @@ type ContractScheduleTests() =
     // still moved: Alpha is not inferred again.
     let ring =
         "module Main; func Alpha(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { let _ = Beta(left, right, n); return left.AsSpan(); } func Beta(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return left.AsSpan(); } let _ = Gamma(left, right, n - 1); return left.AsSpan(); } func Gamma(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return right.AsSpan(); } let _ = Alpha(left, right, n - 1); return Delta(left, right, n - 1); } func Delta(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return left.AsSpan(); } return Gamma(left, right, n - 1); } export func Main(): i32 { return 42; }"
+
+    // A four-step chain closed into one component: only Fourth's base case borrows, and
+    // each pass moves the borrow one member back (Third, Second, First), so the fixed point
+    // needs five passes while every pass after the first infers only the member whose callee
+    // just changed.
+    let chain =
+        "module Main; func First(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { return Second(left, right, n - 1); } func Second(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { return Third(left, right, n - 1); } func Third(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { return Fourth(left, right, n - 1); } func Fourth(left: [u8; 4], right: [u8; 4], n: i32): Span[u8] { if n <= 0 { return right.AsSpan(); } return First(left, right, n - 1); } export func Main(): i32 { return 42; }"
+
+    // One component of mixed members: Ring (inferred), Stated (a stated contract, Explicit),
+    // Generic (a template, read by Ring through its application, P3c), Count (a non-describing
+    // result that calls a closure), and Cell.Borrow (a conformance member that adopts its
+    // slot's contract).
+    let mixed =
+        "module Main; view struct TestView { Value: i32; } type Step = func(a: i32): i32; interface Lending { func Borrow(self, other: TestView, n: i32): TestView; } struct Cell { Value: i32; func Borrow(self, other: TestView, n: i32): TestView { if n <= 0 { return other; } return Ring(other, other, n - 1); } } conform Cell to Lending; func Ring(left: TestView, right: TestView, n: i32): TestView { if n <= 0 { return left; } let c = Cell { Value: n }; let b = c.Borrow(right, n - 1); let k = Count(left, right, n - 1); return Stated(b, right, k); } func Stated(left: TestView, right: TestView, n: i32): TestView [borrows(result, left), borrows(result, right)] { if n <= 0 { return left; } return Generic[i32](left, right, n - 1); } func Generic[T](left: TestView, right: TestView, n: i32): TestView { if n <= 0 { return right; } return Ring(left, right, n - 1); } func Count(left: TestView, right: TestView, n: i32): i32 { let step: Step = |a| a + 1; if n <= 0 { return step(0); } let v = Ring(left, right, n - 1); return step(v.Value); } export func Main(): i32 { return 42; }"
+
+    // Each named body's relation contract and both states, one line per name.
+    let table names (hir: VerifiedHir) (produced: MirSummaryScheduler.ProducedContracts) =
+        names
+        |> List.map (fun name ->
+            let id = functionId hir name
+
+            let relations =
+                (produced.Body.Functions
+                 @ (produced.Body.FunctionTemplates |> List.map _.Function))
+                |> List.find (fun function' -> function'.FunctionId = id)
+                |> _.Relations
+
+            let states = produced.States[id]
+            sprintf "%s|%A|%A|%A" name relations states.RelationState states.AccessState)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``a non-recursive member is inferred once``() =
@@ -104,6 +136,71 @@ type ContractScheduleTests() =
         Assert.True([ first..8 ] |> List.forall reached)
         Assert.True([ 0 .. first - 1 ] |> List.forall (states >> List.forall ((=) Explicit)))
 
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``a component exhausted after a skip takes every ceiling as Explicit``() =
+        let names = [ "First"; "Second"; "Third"; "Fourth" ]
+
+        let run passes =
+            let _, hir, produced, charges = produce (fun _ -> passes) chain
+            table names hir produced, produced, hir, charges
+
+        let verifiedAt passes =
+            let _, produced, hir, _ = run passes
+
+            names
+            |> List.forall (fun name -> produced.States[functionId hir name].RelationState = Verified)
+
+        let first = [ 0..8 ] |> List.find verifiedAt
+        // Budget 4 (five passes) at the parent 68061041 as here.
+        Assert.Equal(4, first)
+
+        // Every budget that stops before the fixed point, including the last one, where
+        // members were already skipped, gives each member its signature's ceiling as Explicit:
+        // the same table as the one-pass budget.
+        let ceilings, _, _, _ = run 0
+
+        for passes in 0 .. first - 1 do
+            let rows, produced, hir, _ = run passes
+            Assert.Equal<string list>(ceilings, rows)
+
+            for name in names do
+                Assert.Equal(Explicit, produced.States[functionId hir name].RelationState)
+
+        // 2,792 charges at the parent with budget 3 (every member in every pass); here only
+        // the member whose callee changed is inferred after the first pass.
+        let _, _, _, charges = run (first - 1)
+        Assert.Equal(1172, charges)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``a mixed component reaches the parent's contracts``() =
+        let builtins, hir, produced, charges = produce ordinary mixed
+        let rows = table [ "Ring"; "Stated"; "Generic"; "Count"; "Borrow" ] hir produced
+
+        // The table at the parent 68061041.
+        let digest =
+            System.Convert
+                .ToHexString(
+                    System.Security.Cryptography.SHA256.HashData(
+                        System.Text.Encoding.UTF8.GetBytes(
+                            String.concat
+                                "
+"
+                                rows
+                        )
+                    )
+                )
+                .ToLowerInvariant()
+
+        Assert.Equal("9cbe9c32e737ba16afee5e58c792ffc0f539b554531fa801438409f4a34a4465", digest)
+        Assert.Equal(Explicit, produced.States[functionId hir "Stated"].RelationState)
+
+        for name in [ "Ring"; "Generic"; "Count"; "Borrow" ] do
+            Assert.Equal(Verified, produced.States[functionId hir name].RelationState)
+
+        // 3,018 charges at the parent 68061041.
+        Assert.Equal(1980, charges)
+        Assert.Equal(Ok(), MirSummaryScheduler.verifyRederivationWithWork ignore builtins produced.States produced.Body)
+
 module internal ContractScheduleParity =
     let goldenPath () = PrimitiveParity.goldenFile "t4-11a"
 
@@ -131,22 +228,36 @@ module internal ContractScheduleParity =
                     table.Functions
                     |> Map.toList
                     |> List.map (fun (id, contract) ->
-                        Map.tryFind id names |> Option.defaultValue "",
+                        let name = Map.tryFind id names |> Option.defaultValue ""
+
                         sprintf
-                            "%A|%A|%A|%A"
+                            "%s|%A|%A|%A|%A"
+                            name
                             contract.Relations
                             contract.RelationState
                             contract.AccessSummary
                             contract.AccessState)
                     |> List.sort
-                    |> List.map snd
 
                 let conformances =
                     table.Conformances |> Map.toList |> List.map (snd >> sprintf "%A") |> List.sort
 
                 hash (String.concat "\n" (functions @ [ "--" ] @ conformances))
-            | Error problems, _
-            | _, Error problems -> hash (sprintf "%A" problems))
+            // A failure hashes its kind and diagnostic IDs only: no dense ID reaches the digest.
+            | Error failure, _
+            | _, Error failure ->
+                match failure with
+                | UserDiagnostics diagnostics
+                | PackageDiagnostics(_, diagnostics) ->
+                    diagnostics
+                    |> List.map _.Id
+                    |> String.concat ","
+                    |> sprintf "diagnostics:%s"
+                    |> hash
+                | InfrastructureFailure _ -> hash "infrastructure"
+                | CompilerInvariantFailure _ -> hash "invariant"
+                | CompilationCancelled -> hash "cancelled"
+                | CompilationCapacity _ -> hash "capacity")
 
 [<Trait("Slice", "borrow")>]
 [<Trait("Category", "PerfParity")>]

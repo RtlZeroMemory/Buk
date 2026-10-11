@@ -76,8 +76,10 @@ module internal MirSummaryScheduler =
           Recovery: BorrowBoundaryFacts -> MirFunction -> BorrowRecoveryFacts }
 
     // The facts one member's latest inference read: every callee row it probed, found or
-    // absent, and the slot contracts and conformances it read. Within a component these
-    // are the only inputs that differ between passes; equal rows give an equal inference.
+    // absent, and the slot contracts and conformances it read. A member is inferred from
+    // its lowered row (componentPass), never its iterate, and everything else an inference
+    // reads is fixed for the production, so within a component these are the only inputs
+    // that differ between passes: equal reads give an equal inference.
     // Private to the schedule; the MIR query families make them Contracts(scc)'s
     // dependencies (ruling R20).
     type private ContractReads =
@@ -138,8 +140,6 @@ module internal MirSummaryScheduler =
         let substitute, substitution =
             MirMaterialization.structuralTypeSubstitutionCatalogWithWork ignore builtins constantFailures body
 
-        let mutable latestIndex: (MirConformance list * MirConformanceIndex) option = None
-
         let structureFor = MirFacts.functionStructures ()
         let copyBound = MirFacts.copyBoundTypes body
         let copy = MirFacts.copyQueries builtins typeDefinitions fixedArrays copyBound
@@ -160,15 +160,6 @@ module internal MirSummaryScheduler =
                  |> Map.ofList)
                 imports
 
-        // Conformances change only between components; their index is rebuilt only then.
-        let indexOf conformances =
-            match latestIndex with
-            | Some(previous, index) when obj.ReferenceEquals(previous, conformances) -> index
-            | _ ->
-                let index = conformanceIndex conformances
-                latestIndex <- Some(conformances, index)
-                index
-
         let boundary observe functions conformances =
             { Calls =
                 { FunctionAt = BorrowModel.functionLookup observe functions
@@ -180,7 +171,7 @@ module internal MirSummaryScheduler =
               Constructors = constructors
               TypeApplications = typeApplications
               FixedArrays = fixedArrays
-              Conformances = indexOf conformances
+              Conformances = conformanceIndex conformances
               CallReadings = BorrowModel.callReadings () }
 
         { Builtins = builtins
@@ -260,6 +251,10 @@ module internal MirSummaryScheduler =
     let private ownerBackingReading boundary function' =
         callOrigins boundary function' |> BorrowCalls.initializerStorageBacking
 
+    // A call reading outside a component's fixed point, which records nothing.
+    let private unrecordedReading (program: RelationProgram) functions conformances function' =
+        callReading (program.Boundary ignoreRead functions conformances) function'
+
     // The contract each conformance member may take from its interface method: the
     // method's relations at the conformance's associated relations (none while one is
     // forwarded), in the member's receiver form; a default body takes its method's own.
@@ -322,7 +317,9 @@ module internal MirSummaryScheduler =
     // the type arguments) states no result fact, where a described independent result is
     // an owned one: each application completes it by the EL1 reading of its substituted
     // signature (P3c, compiler/borrow-solver.md "Generic templates"). None when inference
-    // cannot describe any other body's result. Every callee row it reads passes `observe`.
+    // cannot describe any other body's result. Every callee row it reads passes `observe`;
+    // it reads no relation of `function'` itself except through that row, which keeps a
+    // recorded read the only way an iterate reaches it (ContractReads).
     let private inferContract
         observe
         checkWork
@@ -400,6 +397,36 @@ module internal MirSummaryScheduler =
                | Some read, Some row -> obj.ReferenceEquals(read, row)
                | Some _, None
                | None, Some _ -> false)
+
+    // One pass of a component: infers each member whose recorded reads changed since its
+    // latest inference, recording the result and the reads, and returns the members whose
+    // inference produced a contract, in member order. A member is inferred from its lowered
+    // row (`originals`), so its own iterate is an input only as a recorded read of its row.
+    // A member whose reads hold would repeat its latest inference exactly and is not
+    // inferred, so the pass yields the iterates of a pass over every member; the caller
+    // counts a pass with nothing to infer against the budget.
+    let private componentPass
+        checkWork
+        program
+        slots
+        functions
+        conformances
+        (originals: Map<FunctionId, MirFunction>)
+        (latest: Dictionary<FunctionId, RelationDescriptor option>)
+        (reads: Dictionary<FunctionId, ContractReads>)
+        inferred
+        =
+        inferred
+        |> List.choose (fun id ->
+            match reads.TryGetValue id with
+            | true, read when readsHold read slots conformances functions -> None
+            | _ ->
+                let result, read =
+                    inferRecorded checkWork program slots functions conformances (Map.find id originals)
+
+                latest[id] <- result
+                reads[id] <- read
+                result |> Option.map (fun relations -> id, relations))
 
     // The contract a member has before its component iterates: no facts (an owned
     // result when its result needs a contract), so no call reads a borrow from it.
@@ -1381,6 +1408,7 @@ module internal MirSummaryScheduler =
             |> List.map (fun function' -> function'.FunctionId, function')
             |> Map.ofList
 
+        let originals = current
         let mutable conformances = body.Conformances
         let hasForwardedConformances = body.Conformances |> List.exists forwarded
         let states = Dictionary<FunctionId, ContractState>()
@@ -1570,10 +1598,8 @@ module internal MirSummaryScheduler =
                 let functions = functionsNow ()
 
                 let forwards (member': MirFunction) =
-                    forwardedContract
-                        program
-                        (callReading (program.Boundary ignoreRead functions conformances) member')
-                        member' = Some member'.Relations
+                    forwardedContract program (unrecordedReading program functions conformances member') member' = Some
+                        member'.Relations
 
                 let mutable changed = false
 
@@ -1621,10 +1647,7 @@ module internal MirSummaryScheduler =
 
             let mutable changed = not inferred.IsEmpty
             let mutable passes = 0
-            // Each member's latest inference and the facts it read. A pass infers only the
-            // members whose reads changed since their latest inference; the others would
-            // repeat it exactly, so every pass yields the iterates a full pass yields and a
-            // pass with nothing to infer still counts against the budget. A pass that changes
+            // Each member's latest inference and its reads (componentPass). A pass that changes
             // nothing read the same contracts, slots and conformances it leaves behind, so the
             // latest results classify the component.
             let latest = Dictionary<FunctionId, RelationDescriptor option>()
@@ -1636,23 +1659,13 @@ module internal MirSummaryScheduler =
                 let functions = functionsNow ()
                 let slots = slotsNow ()
 
-                for id in inferred do
-                    match reads.TryGetValue id with
-                    | true, read when readsHold read slots conformances functions -> ()
-                    | _ ->
-                        let function' = Map.find id current
+                for id, relations in
+                    componentPass checkWork program slots functions conformances originals latest reads inferred do
+                    let function' = Map.find id current
 
-                        let result, read =
-                            inferRecorded checkWork program slots functions conformances function'
-
-                        latest[id] <- result
-                        reads[id] <- read
-
-                        match result with
-                        | Some relations when relations <> function'.Relations ->
-                            setCurrent id { function' with Relations = relations }
-                            changed <- true
-                        | _ -> ()
+                    if relations <> function'.Relations then
+                        setCurrent id { function' with Relations = relations }
+                        changed <- true
 
             if changed then
                 for id in inferred do
