@@ -28,6 +28,9 @@ the member matrices (`members/<member>.md`, merged with each member).
 | HIR | `slice/perf-verify-001-hir` | T3.9, T3.10 |
 | REPEAT | `slice/perf-verify-001-repeat` | T3.8, T3.13 |
 | MEAS | `slice/perf-verify-001-meas` | T3.16, T3.15 |
+| APPFACTS | `slice/perf-verify-001-appfacts` | APPFACTS1 (R61, R62, R64) |
+| CONFREF | `slice/perf-verify-001-confref` | CONFREF1 (R61, R65, R66) |
+| FIX | `slice/perf-verify-001-fix` | FINAL-FACTS F1 (R68) |
 
 Merge-order constraint (ruling R5): PLANS and AWAIT merge before POLICY
 (Production verifies SemanticGeneric only after the facts have moved). Every
@@ -46,6 +49,8 @@ other order is the coordinator's.
 | 6 | POLICY (T3.1, T3.5, T3.11, T3.6 pinned test), ahead of AWAIT by R67 | `6839381f` | `81f64c37` | `PackageCompilation.projectPackageInterface` (HIR claim check vs request policy); R11 mapping in the merge | focused 4,097/4,098; corpus + sample 4,760/4,766; every failure an AWAIT-moved await case, see [POLICY merge](#6-policy) |
 | 7 | AWAIT (T3.4, R63 fix pass) | `71f0d29c` | `67c2f376` | `test-affinity.json`, `Buk.Tests.fsproj` (union), `MirAsync.fs` (doc line); R41/R46/R52/R53/R63/R23 wiring in the merge | one combined run with APPFACTS, see [AWAIT and APPFACTS](#7-await-and-appfacts) |
 | 8 | APPFACTS (APPFACTS1, R61, R62, R64) | `8f95c67c` | `3971158b` | `test-affinity.json` (union); bound-child test retargeted | corpus + sample 4,779/4,779; focused 4,595/4,595 after FP1 (`fef43407`), see [AWAIT and APPFACTS](#7-await-and-appfacts) |
+| 9 | CONFREF (CONFREF1, R61, R65, R66) | `cf57fad8` (tree `0be4a1ac`) | `80453b88` | `decision-log.md` CONFREF1 row (CONFREF's ratified text); interaction fixes R69 and the FP1 x CONFREF1 parity composition in the merge | one combined run with FIX, see [CONFREF and FIX](#8-confref-and-fix) |
+| 10 | FIX (FINAL-FACTS F1, R68) | `24be7fd7` | `939ced87` | `ApplicationLocalsTests.fs` SealedShape comment (both notes kept) | focused 4,755/4,755; corpus + sample 4,787/4,787; dogfood grants pass |
 
 ## 1. REPEAT
 
@@ -416,6 +421,69 @@ other order is the coordinator's.
 - The R52/R63 scopes now carry AWAIT's sets. Still open: the R61 empty-scope shadow run and
   the seam decision, and AWAIT r2's note on residual interface sites at specialization.
 
+## 8. CONFREF and FIX
+
+- CONFREF `cf57fad8` (branched from INT `9896ec5d`) merged `--no-ff` as `80453b88`; FIX
+  `24be7fd7` (branched from `1514d645`, ruling R68) merged as `939ced87`. One combined
+  verification run covered both (coordinator's order).
+- Conflicts:
+  - `development/decision-log.md`: the CONFREF1 row. CONFREF's ratified text is taken and
+    AWAIT's proposed version is dropped; the APPFACTS1 row is kept.
+  - `tests/Buk.Tests/ApplicationLocalsTests.fs` (FIX merge): the SealedShape comment keeps
+    both notes.
+  - Std.Kernel lock files merged without conflict (CONFREF's regenerated locks; INT changed
+    no Std source after `9896ec5d`).
+- Interaction defect R69 (neither member alone; found by the discovery run on the merged
+  tree, 4,779/4,783: corpus `run/memory-safety/g10b-collect-shared-claim-valid` and
+  `run/memory-safety/g3c-default-collect-fail-path-closes`, their two matrix mirrors, and the
+  `t3-2` DeferPlanParity row of the first, all `MIR061 invalid imported boundary place`, an
+  internal compiler error, under Production and Paranoid):
+  - Std.Kernel `CollectStep[I]` awaits `I.Next(change iterator)`, which stays an interface call
+    at Instantiated (a Selectable call resolved at specialization). AWAIT's await strip (R20,
+    R28) lets the borrow solver read that awaited call's result relations; before AWAIT the
+    `MirAwait` form issued none.
+  - CONFREF1's class-B fallback gives `Resources -> Iterator` the inferred `ItemRelation`
+    `BackedBy(result.Some.State <- self.State)`.
+  - `BorrowCalls.effectiveInterfaceRelations` returned the slot's declared result type
+    (`Option[Self.Item]`, whose payload is the associated placeholder), so the result path
+    `Some.State` did not resolve and the carrier was missing.
+  - Fix at the owner: with an exact conformance, the call's result type is the bound member's
+    (the devirtualized call's reading, `FunctionAt` or `Imports` of the binding's target); a
+    member the body does not hold, and a call without an exact conformance, keep the slot's.
+  - Regressions: the two corpus cases and mirrors, and the new run case
+    `run/relations/confref-collect-forwarded-item-field` (an explicit `.Forwarded` relation
+    into `result.Some.State` across Collect's awaited generic `Next`): `MIR061` before the fix,
+    passing after.
+  - A generic-conformance twin (`conform[T] Resources[T] to Iterator`) could not be written:
+    the front end rejects every variant for unrelated reasons (SEM095/SEM100/SEM124 on a
+    generic `@cleanup` owner). For a template member, `FunctionAt` holds no concrete body at
+    Instantiated, so such a call keeps the slot's result type (the behaviour before R69).
+- Parity composition (FP1 x CONFREF1, each decided delta recorded once):
+  - `confref1-over-t3-3.json`: CONFREF captured its three migrated rows at `9896ec5d`, before
+    FP1's shape change; re-captured on the combined tree (the note says so). FP1 stays recorded
+    in `t3-3.json` itself (`fef43407`).
+  - New `confref1-over-t3-fp1.json`: the same three rows of the normalized FP1 comparison (the
+    migrated sources), chained by `SealedShapeParityTests`, which now reports every differing
+    row instead of the first.
+  - R68's delta (FIX) edits one disjoint row, `t1-6/run/recursive-storage/bounded-template-async-consumed`,
+    in `t1-6.json` and `t3-fp1.json`.
+  - Every other golden passes unchanged, including CONFREF's `confref1-over-t1-7`, `-t1-11`,
+    `-t2-1`, `-t3-13` chains (NativeOutputParity, ImportFacts, InterfaceRequest, WireClosure).
+- R46 rule: CONFREF branched after the DENSE merge, so its code already uses `DenseMap`;
+  nothing to re-apply.
+- Evidence on `939ced87` (Production, uncapped, one chain):
+  - `grants`: 20 Std packages re-prepared (Std.Kernel `.bki` changed), strict numeric policy
+    needs no further grant.
+  - Focused selection plus CONFREF's (`Slice=projection|Category=WireClosure|...`, the handoff
+    selection with ImportFacts, BorrowRelationTests, PerfParity, architecture, FactProducerGate,
+    PrimitiveInventory, AwaitFacts, MirAsyncTests, ModeParity): 4,755/4,755 (TRX
+    `a8259ce25b274b02a0161b4e17d8bb12`).
+  - `Category=Corpus|Category=BorrowMatrixSample`: 4,787/4,787 (TRX
+    `4e34d728aca04346b1c0010ab37bc50f`).
+  - Dogfood `grants -Manifest` bsum, Rift, Weave: pass.
+  - mirWork 6,086,425 (`.buk/perf/np-int-confref-fix.json`): -2,348 against 6,088,773 (AWAIT and
+    APPFACTS merges); -897,372 (-12.8%) against the base 6,983,797.
+
 ## Integration-only work (once, after the last merge)
 
 | Item | Ruling | State |
@@ -424,7 +492,7 @@ other order is the coordinator's.
 | Incremental wire closure has no policy branch | R12 | done (no policy read in `SourceFreeDependencies.fs`) |
 | Wire PLANS' `plannedUses` into AWAIT's `MirAsync.plan`; test SemanticGeneric await live sets equal Primitive's (corpus, borrow-matrix sample) | R23, R29 | done (`67c2f376`, test `fef43407`) |
 | Compose the `deriveBoundaryLoans` lines (AWAIT strip and `collectBoundaryLoans`, PLANS planned points, DENSE internals) | R32, R41 | done (`67c2f376`) |
-| Re-apply DENSE's PointId-table transformation rule to code other members added | R46 | done for AWAIT (`67c2f376`); CONFREF pending |
+| Re-apply DENSE's PointId-table transformation rule to code other members added | R46 | done for AWAIT (`67c2f376`); CONFREF needed none (branched after DENSE) |
 | Dead `MirAwait` arm cleanup list | R28, R41 | open |
 | Shadow run empty (`test -VerifyShadow`: corpus, borrow-matrix sample, MIR verifier, hostile, native) | R5, R7 | open |
 | Mode parity Production vs Paranoid; pinned 50-case test | T3.6 | open |
