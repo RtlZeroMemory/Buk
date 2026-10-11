@@ -476,6 +476,14 @@ module internal DeclarationCompletion =
             ConstantBinding.preparedInitializer state.ConstantState preparedKey state.Context (fun () ->
                 ConstantBinding.prepareInitializer state.Builtins state.Context parameters name declaredType range)
 
+        // An initializer prepared in a body is owned by it; a prepared hit allocates nothing.
+        if next <> state.Context then
+            state.Layers.Created(
+                OwnedKey "initializer",
+                [ IdentityClaim.ofFunction header.FunctionId
+                  IdentityClaim.ofBody header.BodyId ]
+            )
+
         state.Context <- next
 
         let bound =
@@ -3145,6 +3153,11 @@ module internal DeclarationCompletion =
                                     arguments
                                     state.Context
 
+                            match result with
+                            | Ok typeId when next <> state.Context ->
+                                state.Layers.Created(OwnedKey "opaque", [ IdentityClaim.ofType typeId ])
+                            | _ -> ()
+
                             state.Context <- next
                             result)))
 
@@ -3172,6 +3185,19 @@ module internal DeclarationCompletion =
                                     interfaceHeader
                                     arguments
                                     state.Context
+
+                            match result with
+                            | Ok typeId when next <> state.Context ->
+                                state.Layers.Created(
+                                    DerivedKey(
+                                        "erased",
+                                        IdentityClaim.ofType interface'.SelfTypeId
+                                        :: (arguments |> List.map IdentityClaim.ofType)
+                                    ),
+                                    [ IdentityClaim.ofType typeId ]
+                                )
+                            | Ok typeId -> state.Layers.Read(IdentityClaim.ofType typeId)
+                            | Error _ -> ()
 
                             state.Context <- next
                             result)))
@@ -3289,7 +3315,9 @@ module internal DeclarationCompletion =
             | _ -> false
 
     and materializeApplication (state: State) application =
-        if not (TypeDefinitions.hasApplication state.ApplicationDefinitions application.TypeId) then
+        if TypeDefinitions.hasApplication state.ApplicationDefinitions application.TypeId then
+            state.Layers.ReadDerived("materialization", [ IdentityClaim.ofType application.TypeId ])
+        else
             match application.Template with
             | ParameterTemplate _
             | AssociatedTemplate _ -> ()
@@ -3306,6 +3334,8 @@ module internal DeclarationCompletion =
             | DeclaredTemplate _ when (refusesGrowingApplication state) application -> ()
             | DeclaredTemplate applicationTemplate ->
                 let template = TypeDefinitions.template state.TypeDefinitions applicationTemplate
+                // The materialized members are one keyed entry of the body that demands them.
+                state.Layers.Open(DerivedKey("materialization", [ IdentityClaim.ofType application.TypeId ]))
 
                 let substitution, draft =
                     TypeDefinitions.prepareMaterialization
@@ -3328,6 +3358,9 @@ module internal DeclarationCompletion =
                     let fieldId, next =
                         TypeDefinitions.prepareMaterializedField draft field state.Context
 
+                    if next <> state.Context then
+                        state.Layers.Claim(IdentityClaim.ofField fieldId)
+
                     state.Context <- next
                     let type' = substituteMember member' field.Type
                     member' <- member' + 1
@@ -3342,6 +3375,9 @@ module internal DeclarationCompletion =
                     template.Cases
                     |> List.map (fun case ->
                         let caseId, next = TypeDefinitions.prepareMaterializedCase draft case state.Context
+
+                        if next <> state.Context then
+                            state.Layers.Claim(IdentityClaim.ofCase caseId)
 
                         state.Context <- next
 
@@ -3361,6 +3397,7 @@ module internal DeclarationCompletion =
                         Fields = fields
                         Cases = cases }
 
+                state.Layers.Close()
                 TypeDefinitions.addApplication state.ApplicationDefinitions (application.TypeId, materialized)
 
                 SemanticTypeCatalog.registerBorrowType
@@ -4256,7 +4293,9 @@ module internal DeclarationCompletion =
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         (definition: SemanticTypeDefinition)
         =
-        if not (state.CollectionCleanupHeaders.Exists(fun header -> header.OwnerTypeId = Some definition.TypeId)) then
+        if state.CollectionCleanupHeaders.Exists(fun header -> header.OwnerTypeId = Some definition.TypeId) then
+            state.Layers.ReadDerived("cleanup", [ IdentityClaim.ofType definition.TypeId ])
+        else
             let firstProblem = state.Errors.Count
 
             let selected =
@@ -4291,6 +4330,14 @@ module internal DeclarationCompletion =
                 state.Context <- next
                 let returnLocal, next = SemanticContext.addLocal state.Context
                 state.Context <- next
+
+                state.Layers.Created(
+                    DerivedKey("cleanup", [ IdentityClaim.ofType definition.TypeId ]),
+                    [ IdentityClaim.ofFunction functionId
+                      IdentityClaim.ofBody bodyId
+                      IdentityClaim.ofLocal ownerLocal
+                      IdentityClaim.ofLocal returnLocal ]
+                )
 
                 let header, function' =
                     StorageBinding.collectionCleanup
@@ -4469,6 +4516,20 @@ module internal DeclarationCompletion =
                         method'.FunctionId
                         arguments
                         state.Context
+
+                if next = state.Context then
+                    state.Layers.Read(IdentityClaim.ofFunction functionId)
+                else
+                    state.Layers.Created(
+                        DerivedKey(
+                            "interface-application",
+                            IdentityClaim.ofFunction method'.FunctionId
+                            :: (arguments |> List.map IdentityClaim.ofType)
+                        ),
+                        [ IdentityClaim.ofFunction functionId
+                          { Domain = BodyDomain
+                            Value = SemanticContext.next BodyDomain next - 1 } ]
+                    )
 
                 state.Context <- next
                 Ok functionId)
@@ -4750,6 +4811,20 @@ module internal DeclarationCompletion =
                 arguments
                 payloadAdmitted
                 state.Context
+
+        // A default-noop conformance admitted in a body is one shared keyed entry.
+        let subjects =
+            IdentityClaim.ofInterface interfaceId
+            :: (arguments |> List.map IdentityClaim.ofType)
+
+        if next <> state.Context then
+            state.Layers.Created(
+                DerivedKey("default-noop", subjects),
+                [ { Domain = ConformanceDomain
+                    Value = SemanticContext.next ConformanceDomain next - 1 } ]
+            )
+        elif admitted then
+            state.Layers.ReadDerived("default-noop", subjects)
 
         state.Context <- next
         admitted
@@ -5120,12 +5195,25 @@ module internal DeclarationCompletion =
             | Error problem -> Error problem
             | Ok _ ->
                 match FunctionApplications.tryHeader state.FunctionApplications (template.FunctionId, arguments) with
-                | true, application -> Ok application
+                | true, application ->
+                    state.Layers.Read(IdentityClaim.ofFunction application.FunctionId)
+                    Ok application
                 | _ ->
+                    // One keyed entry: the template and its arguments, with the applied header's demands.
+                    state.Layers.Open(
+                        DerivedKey(
+                            "application",
+                            IdentityClaim.ofFunction template.FunctionId
+                            :: (arguments |> List.map IdentityClaim.ofType)
+                        )
+                    )
+
                     let functionId, next = SemanticContext.addFunction state.Context
                     state.Context <- next
+                    state.Layers.Claim(IdentityClaim.ofFunction functionId)
                     let bodyId, next = SemanticContext.addBody state.Context
                     state.Context <- next
+                    state.Layers.Claim(IdentityClaim.ofBody bodyId)
 
                     let application = (appliedHeader state) template arguments functionId bodyId
 
@@ -5136,15 +5224,19 @@ module internal DeclarationCompletion =
                             && (scopedCarrier state bindInitializer) application.ResultType
                         )
 
-                    FunctionApplications.finishSourceApplication
-                        state.Tree
-                        state.FunctionApplications
-                        template
-                        arguments
-                        functionId
-                        bodyId
-                        application
-                        scopedResultEscapes
+                    let finished =
+                        FunctionApplications.finishSourceApplication
+                            state.Tree
+                            state.FunctionApplications
+                            template
+                            arguments
+                            functionId
+                            bodyId
+                            application
+                            scopedResultEscapes
+
+                    state.Layers.Close()
+                    finished
             |> Result.map (fun application ->
                 useRange
                 |> Option.filter (SyntheticOrigin.isSynthetic >> not)
@@ -6058,8 +6150,11 @@ module internal DeclarationCompletion =
                 |> List.exists (fun (_, captureType, _) ->
                     (containsCompletedType state bindInitializer) parameter.TypeId captureType))
 
+        // The environment is owned by the closure's body: one keyed entry with its nested demands.
+        state.Layers.Open(OwnedKey "environment")
         let typeId, next = SemanticContext.addType state.Context
         state.Context <- next
+        state.Layers.Claim(IdentityClaim.ofType typeId)
 
         let templateParameters =
             environmentParameters
@@ -6067,6 +6162,7 @@ module internal DeclarationCompletion =
                 let parameterTypeId, next = SemanticContext.addType state.Context
 
                 state.Context <- next
+                state.Layers.Claim(IdentityClaim.ofType parameterTypeId)
 
                 let templateParameter =
                     { parameter with
@@ -6086,6 +6182,7 @@ module internal DeclarationCompletion =
             |> List.mapi (fun index (_, captureType, captureOrigin) ->
                 let fieldId, next = SemanticContext.addField state.Context
                 state.Context <- next
+                state.Layers.Claim(IdentityClaim.ofField fieldId)
 
                 { FieldId = fieldId
                   Name = $"capture{index}"
@@ -6100,6 +6197,7 @@ module internal DeclarationCompletion =
 
         if environmentParameters.IsEmpty then
             state.SyntheticTypes.Add definition
+            state.Layers.Close()
             typeId, (fields |> List.map _.FieldId)
         else
             let templateHeader =
@@ -6123,7 +6221,7 @@ module internal DeclarationCompletion =
                 (DeclarationIndex.applicationsById state.SourceApplications)[applicationTypeId]
 
             (materializeApplication state) application
-
+            state.Layers.Close()
             applicationTypeId, (application.FieldIds |> List.map snd)
 
     // Interface selection is owned by MemberBinding. This driver executes the
@@ -7091,7 +7189,9 @@ module internal DeclarationCompletion =
         (arguments: TypeId list)
         =
         match FunctionApplications.tryHeader state.FunctionApplications (template.FunctionId, arguments) with
-        | true, header -> Ok(Some header)
+        | true, header ->
+            state.Layers.Read(IdentityClaim.ofFunction header.FunctionId)
+            Ok(Some header)
         | _ ->
             let growth = FunctionApplications.growth state.FunctionApplications
 

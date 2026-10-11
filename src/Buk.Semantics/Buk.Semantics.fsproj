@@ -16,6 +16,7 @@
     <Compile Include="Execution.fs" />
     <Compile Include="AtomicSemantics.fs" />
     <Compile Include="SemanticModel.fs" />
+    <Compile Include="BoundRewrite.fs" />
     <Compile Include="StableIdentity.fs" />
     <Compile Include="SemanticIdentity.fs" />
     <Compile Include="PatternCoverage.fs" />

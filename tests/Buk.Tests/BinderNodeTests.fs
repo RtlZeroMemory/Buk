@@ -9,6 +9,7 @@
 // FRONT2's incremental comparator can replay the same pair through reuse.
 namespace Buk.Tests
 
+open System.Collections.Generic
 open Buk.Base
 open Buk.Semantics
 open Xunit
@@ -40,6 +41,92 @@ type BinderNodeTests() =
             |> List.find (fun function' -> function'.Name = name)
 
         function'.FailureType
+
+    // The products of one package binding, in commit order, with the catalog and frontier that
+    // spell their keys (R67 iii).
+    let observe source =
+        let products = ResizeArray<BinderNodes.BodyProduct>()
+        let mutable spelling = None
+
+        let tree =
+            (prefix + source).Replace("module Main;", "module Std.Kernel;") |> Helpers.parse
+
+        let result =
+            Binding.bindPackageModuleObserving
+                (fun state product ->
+                    products.Add product
+                    spelling <- Some(state.TypeCatalog, state.Layers.Frontier.Value))
+                "Buk.Std.Kernel"
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                (Helpers.semanticContext ())
+                tree
+
+        match result with
+        | Ok _ ->
+            let catalog, frontier = spelling.Value
+            List.ofSeq products, catalog, frontier
+        | Error problems ->
+            problems
+            |> List.map (fun problem -> $"{problem.Id} {problem.Message}")
+            |> String.concat "; "
+            |> failwithf "expected an admitted program: %s"
+
+    let spell (products, catalog, frontier) =
+        products
+        |> List.map (fun product -> product, BinderNodes.spellEntries catalog frontier product)
+
+    // Every identity a bound function names, through the one rewriter.
+    let identities (function': BoundFunction) =
+        let seen = ResizeArray<IdentityClaim>()
+
+        let record claim value =
+            seen.Add claim
+            value
+
+        BoundRewrite.function'
+            { Type = fun value -> record (IdentityClaim.ofType value) value
+              Field = fun value -> record (IdentityClaim.ofField value) value
+              Case = fun value -> record (IdentityClaim.ofCase value) value
+              Function = fun value -> record (IdentityClaim.ofFunction value) value
+              Body = fun value -> record (IdentityClaim.ofBody value) value
+              Local = fun value -> record (IdentityClaim.ofLocal value) value
+              Cleanup = fun value -> record (IdentityClaim.ofCleanup value) value
+              Interface = fun value -> record (IdentityClaim.ofInterface value) value
+              Conformance = fun value -> record (IdentityClaim.ofConformance value) value }
+            function'
+        |> ignore
+
+        List.ofSeq seen
+
+    // The rewrite through a commit map: declaration-layer identities stay, overlay ones must be
+    // mapped (fail closed).
+    let through (frontier: SemanticContext) (map: Dictionary<IdentityClaim, IdentityClaim>) =
+        let translate claim =
+            if claim.Value < SemanticContext.next claim.Domain frontier then
+                claim.Value
+            else
+                match map.TryGetValue claim with
+                | true, target -> target.Value
+                | _ -> failwithf "unmapped overlay identity %s %d" (IdentityClaim.domainName claim.Domain) claim.Value
+
+        { Type = fun value -> TypeId.create (translate (IdentityClaim.ofType value))
+          Field = fun value -> FieldId.create (translate (IdentityClaim.ofField value))
+          Case = fun value -> CaseId.create (translate (IdentityClaim.ofCase value))
+          Function = fun value -> FunctionId.create (translate (IdentityClaim.ofFunction value))
+          Body = fun value -> BodyId.create (translate (IdentityClaim.ofBody value))
+          Local = fun value -> LocalId.create (translate (IdentityClaim.ofLocal value))
+          Cleanup = fun value -> CleanupId.create (translate (IdentityClaim.ofCleanup value))
+          Interface = fun value -> InterfaceId.create (translate (IdentityClaim.ofInterface value))
+          Conformance = fun value -> ConformanceId.create (translate (IdentityClaim.ofConformance value)) }
+
+    let overlay =
+        readA
+        + "func Pair(code: i32): (i64, bool) { return (1, code < 0); } "
+        + "func Apply[T](value: T, take callback: (func (T): i32 fails ReadError)): i32 fails ReadError { return try callback(value); } "
+        + "func H(code: i32): i32 fails ReadError { let pair: (i64, bool) = Pair(code); return try Apply(code, |item| try ReadA(item + code)); } "
+        + "func K(code: i32): i32 fails ReadError { let first: (i64, bool) = Pair(code); return try Apply(first.1, |flag| try ReadA(code)); } "
+        + "export func Main(): i32 { return H(-1) catch { error: ReadError => K(1) catch { again: ReadError => 42, }, }; }"
+
 
     // Regression (GENERIC-FAILS-HEADER-ORDER-001, PERF-IDENTITY-001 FRONT §6.2, R63): a generic
     // bare-`fails` template applied by an earlier inferred body kept the applied header of its
@@ -111,3 +198,79 @@ type BinderNodeTests() =
             |> List.filter (fun application -> not (known.Contains application.TemplateTypeId))
 
         Assert.Empty dangling
+
+    // R67 (iii)(a): re-committing every product of a bind, in commit order, into a target whose
+    // frontier is shifted maps every identity by exactly the shift (the canonical commit order
+    // is today's serial numbering), and every overlay identity a bound function names is
+    // claimed by its product's touch sequence.
+    [<Fact>]
+    member _.``a shifted re-commit of every body product shifts every identity exactly``() =
+        let products, catalog, frontier = observe overlay
+        let shift = 1000
+        let target = BinderNodes.commitTarget (SemanticContext.shifted shift frontier)
+
+        for product, spelling in spell (products, catalog, frontier) do
+            let map = BinderNodes.replayCommit target spelling product
+
+            for KeyValue(source, mapped) in map do
+                Assert.Equal(source.Domain, mapped.Domain)
+                Assert.Equal(source.Value + shift, mapped.Value)
+
+            for function' in product.Function :: (product.Thunks |> List.map (fun (thunk, _, _) -> thunk)) do
+                for claim in identities function' do
+                    if claim.Value >= SemanticContext.next claim.Domain frontier then
+                        Assert.True(
+                            map.ContainsKey claim,
+                            $"unclaimed {IdentityClaim.domainName claim.Domain} {claim.Value}"
+                        )
+
+                let shifted = BoundRewrite.function' (through frontier map) function'
+                Assert.NotEqual(function', shifted)
+
+        Assert.True(products |> List.exists (fun product -> not (Array.isEmpty product.Touches)))
+
+    // R67 (i), (iii)(b): an earlier body stops interning a shape a later body uses. Replaying the
+    // later body's product from the first bind after the earlier body's fresh product of the
+    // second bind yields exactly the later body the second bind produces fresh.
+    [<Fact>]
+    member _.``a replayed body reproduces fresh identities after an earlier body stops interning a shape``() =
+        let program first =
+            readA
+            + $"func A(code: i32): bool {{ let pair: ({first}, bool) = (1, code < 0); return pair.1; }} "
+            + "func B(code: i32): i64 { let pair: (i64, bool) = (2, code > 0); return pair.0; } "
+            + "export func Main(): i32 { if A(1) and B(1) > 0 { return 42; } return 0; }"
+
+        let before, beforeCatalog, beforeFrontier = observe (program "i64")
+        let after, afterCatalog, afterFrontier = observe (program "u64")
+
+        for domain in [ TypeDomain; FunctionDomain; LocalDomain; FieldDomain ] do
+            Assert.Equal(SemanticContext.next domain beforeFrontier, SemanticContext.next domain afterFrontier)
+
+        let named name (products: BinderNodes.BodyProduct list) =
+            products |> List.find (fun product -> product.Header.Name = name)
+
+        // Every body before B commits fresh from the second bind, then B's product from the first.
+        let target = BinderNodes.commitTarget afterFrontier
+
+        for fresh in after |> List.takeWhile (fun product -> product.Header.Name <> "B") do
+            BinderNodes.replayCommit target (BinderNodes.spellEntries afterCatalog afterFrontier fresh) fresh
+            |> ignore
+
+        let reusedB = named "B" before
+
+        let map =
+            BinderNodes.replayCommit target (BinderNodes.spellEntries beforeCatalog beforeFrontier reusedB) reusedB
+
+        let replayed = BoundRewrite.function' (through beforeFrontier map) reusedB.Function
+
+        // The earlier body interned the shape in the first bind only: the later body read it.
+        Assert.Contains(
+            reusedB.Touches,
+            fun event ->
+                match event with
+                | Referenced _ -> true
+                | Created _
+                | Claimed _ -> false
+        )
+
+        Assert.Equal((named "B" after).Function, replayed)

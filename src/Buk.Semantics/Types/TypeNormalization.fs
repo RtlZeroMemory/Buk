@@ -1057,6 +1057,8 @@ module TypeNormalization =
         | None ->
             match SemanticTypeCatalog.tryApplication catalog application.TemplateTypeId arguments with
             | Some replacement ->
+                (SemanticTypeCatalog.layers catalog).ReadDerived("representation", [ IdentityClaim.ofType replacement ])
+
                 closeRepresentationIn run reconstruction replacement application.TemplateTypeId arguments
                 replacement
             | None when arguments = application.Arguments -> application.TypeId
@@ -1083,6 +1085,14 @@ module TypeNormalization =
                         let caseId, context = SemanticContext.addCase run.Context
                         run.Context <- context
                         template, caseId)
+
+                // The represented members are one keyed entry of the demanding body's frame.
+                (SemanticTypeCatalog.layers catalog)
+                    .Created(
+                        DerivedKey("representation", [ IdentityClaim.ofType replacement ]),
+                        (fields |> List.map (snd >> IdentityClaim.ofField))
+                        @ (cases |> List.map (snd >> IdentityClaim.ofCase))
+                    )
 
                 let generated =
                     { TypeId = replacement

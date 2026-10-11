@@ -117,7 +117,8 @@ module SemanticTypeCatalog =
 
     type Catalog =
         private
-            { AssociatedConstantSignatures: LayerMap<InterfaceId * string, int * TypeId>
+            { Layers: LayerScope
+              AssociatedConstantSignatures: LayerMap<InterfaceId * string, int * TypeId>
               ConstantArgumentsById: LayerMap<TypeId, SemanticConstantArgument>
               ConstantArgumentsByTerm: LayerMap<ScalarConstantTerm, SemanticConstantArgument>
               ForeignByShape: LayerMap<CCallingConvention * TypeId list * TypeId, SemanticTypeDefinition>
@@ -157,7 +158,8 @@ module SemanticTypeCatalog =
         (arrays: SemanticFixedArray list)
         (constructors: SemanticTypeConstructor list)
         =
-        { AssociatedConstantSignatures = LayerMap(scope)
+        { Layers = scope
+          AssociatedConstantSignatures = LayerMap(scope)
           ConstantArgumentsById = LayerMap(scope)
           ConstantArgumentsByTerm = LayerMap(scope)
           DefinitionsById =
@@ -391,6 +393,9 @@ module SemanticTypeCatalog =
         | true, application -> Some application
         | _ -> None
 
+    /// The binder's frames over this catalog's stores.
+    let layers catalog = catalog.Layers
+
     // Layer adapters publish their existing authenticated type views. A missing
     // nominal/application view remains unknown until its owner completes it;
     // it must not be mistaken for a field-less scalar during callable interning.
@@ -517,11 +522,21 @@ module SemanticTypeCatalog =
         catalog.ApplicationsByShape.TryAdd((application.TemplateTypeId, application.Arguments), application.TypeId)
         |> ignore
 
+    // Every structural shape a body interns or reuses is one touch of its body frame (R67):
+    // a hit reads the shape past the declaration layer, a miss creates it.
+    let private readShape catalog typeId =
+        catalog.Layers.Read(IdentityClaim.ofType typeId)
+        typeId
+
+    let private createdShape catalog claims =
+        catalog.Layers.Created(ShapeKey, claims)
+
     let requestApplication catalog context template arguments =
         match tryApplication catalog template arguments with
-        | Some typeId -> typeId, context
+        | Some typeId -> readShape catalog typeId, context
         | None ->
             let typeId, context = SemanticContext.addType context
+            createdShape catalog [ IdentityClaim.ofType typeId ]
 
             let application =
                 { TypeId = typeId
@@ -540,9 +555,10 @@ module SemanticTypeCatalog =
 
     let requestConstructor catalog context templateTypeId arguments =
         match catalog.ConstructorsByShape.TryGetValue((templateTypeId, arguments)) with
-        | true, constructor -> constructor.TypeId, context
+        | true, constructor -> readShape catalog constructor.TypeId, context
         | _ ->
             let typeId, context = SemanticContext.addType context
+            createdShape catalog [ IdentityClaim.ofType typeId ]
             let constructor = Hkt.create typeId templateTypeId arguments
             catalog.Constructors.Add constructor
             catalog.ConstructorsById.Add(typeId, constructor)
@@ -569,9 +585,10 @@ module SemanticTypeCatalog =
 
     let requestForeignFunction catalog context convention parameters result =
         match catalog.ForeignByShape.TryGetValue((convention, parameters, result)) with
-        | true, existing -> existing.TypeId, context
+        | true, existing -> readShape catalog existing.TypeId, context
         | _ ->
             let typeId, context = SemanticContext.addType context
+            createdShape catalog [ IdentityClaim.ofType typeId ]
 
             let created =
                 definition typeId "<extern-function>" (CFunctionPointerType(convention, parameters, result)) false []
@@ -587,9 +604,10 @@ module SemanticTypeCatalog =
         let contract = CallableContract.identity classifier contract
 
         match catalog.CallablesByShape.TryGetValue contract with
-        | true, existing -> existing, context
+        | true, existing -> readShape catalog existing, context
         | _ ->
             let typeId, context = SemanticContext.addType context
+            createdShape catalog [ IdentityClaim.ofType typeId ]
 
             let created =
                 { definition typeId "<callable>" (CallableType contract) (CallableContract.moveOnlyRoot contract) [] with
@@ -607,7 +625,7 @@ module SemanticTypeCatalog =
 
     let requestTuple catalog context elements =
         match catalog.TuplesByShape.TryGetValue elements with
-        | true, existing -> existing, context
+        | true, existing -> readShape catalog existing, context
         | _ ->
             // Allocate the tuple identity before its fields, in source element
             // order. Consumers share this context rather than deriving field IDs.
@@ -625,6 +643,11 @@ module SemanticTypeCatalog =
                       Type = element
                       Origin = Buk.SourceSyntax.SyntheticOrigin.range })
 
+            createdShape
+                catalog
+                (IdentityClaim.ofType typeId
+                 :: (fields |> List.map (fun field -> IdentityClaim.ofField field.FieldId)))
+
             let created = definition typeId "<tuple>" (TupleType elements) false fields
             catalog.Tuples.Add created
             catalog.DefinitionsById.Add(typeId, created)
@@ -634,9 +657,10 @@ module SemanticTypeCatalog =
 
     let requestFixedArray catalog context elementType length =
         match catalog.ArraysByShape.TryGetValue((elementType, length)) with
-        | true, existing -> existing.TypeId, context
+        | true, existing -> readShape catalog existing.TypeId, context
         | _ ->
             let typeId, context = SemanticContext.addType context
+            createdShape catalog [ IdentityClaim.ofType typeId ]
 
             let created =
                 { TypeId = typeId
@@ -767,9 +791,10 @@ module SemanticTypeCatalog =
              | None -> Meta.normalizeConstantTermUnlocated budget builtins substitution term)
             |> Result.bind (fun normalized ->
                 match catalog.ConstantArgumentsByTerm.TryGetValue normalized with
-                | true, existing -> Ok(existing.TypeId, context)
+                | true, existing -> Ok(readShape catalog existing.TypeId, context)
                 | _ ->
                     let typeId, context = SemanticContext.addType context
+                    createdShape catalog [ IdentityClaim.ofType typeId ]
                     let created = { TypeId = typeId; Term = normalized }
                     catalog.ConstantArgumentsById.Add(typeId, created)
                     catalog.ConstantArgumentsByTerm.Add(normalized, created)
@@ -954,6 +979,11 @@ module SemanticTypeCatalog =
     let stableTypeKey catalog root =
         stableTypeKeyWithParameters catalog Map.empty root
 
+    /// A stable type key whose listed identities spell as the given keys (a body's owned
+    /// types, named by role and ordinal at a replay commit).
+    let stableTypeKeyWith catalog (overrides: Map<TypeId, StableKey>) root =
+        stableTypeKeyWithParameters catalog overrides root
+
     // Positional parameter identities make the head independent of parameter
     // names and allocation order. The same structural walker owns source and
     // projection heads; actual parameter keys remain owned by the resulting head.
@@ -1044,7 +1074,7 @@ module SemanticTypeCatalog =
         | [ member' ] -> member', context
         | _ ->
             match catalog.FailureSetsByShape.TryGetValue members with
-            | true, identity -> identity, context
+            | true, identity -> readShape catalog identity, context
             | _ ->
                 let typeId, next = SemanticContext.addType context
                 let mutable context = next
@@ -1066,6 +1096,14 @@ module SemanticTypeCatalog =
                           DiscriminantBits = None
                           FlagsRole = OrdinaryEnumCase
                           Origin = Buk.SourceSyntax.SyntheticOrigin.range })
+
+                createdShape
+                    catalog
+                    (IdentityClaim.ofType typeId
+                     :: (cases
+                         |> List.collect (fun case ->
+                             IdentityClaim.ofCase case.CaseId
+                             :: (case.Fields |> List.map (fun field -> IdentityClaim.ofField field.FieldId)))))
 
                 let created =
                     { definition typeId "<failure-set>" (FailureSetType members) false [] with

@@ -26,12 +26,18 @@ module internal BinderNodes =
     let private InferredFailureRoundLimit = 64
 
     /// One ordinary body bound against the declaration layer: its function, the thunks it
-    /// generated and the identity frontier it reached.
+    /// generated, the identity frontier it reached and its touch sequence (R67): every keyed
+    /// overlay entry it created or read past the declaration layer, in order. `Before` and
+    /// `After` bound the identities its frame allocated; its own locals and cleanups are the
+    /// unclaimed ones in that range (body ordinals).
     type BodyProduct =
         { Header: FunctionHeader
           Function: BoundFunction
           Thunks: (BoundFunction * SemanticGenericParameter list * FunctionHeader) list
-          Context: SemanticContext }
+          Context: SemanticContext
+          Touches: OverlayEvent array
+          Before: SemanticContext
+          After: SemanticContext }
 
     /// The functions and templates bodies contribute, in commit order.
     type BoundBodies =
@@ -139,17 +145,39 @@ module internal BinderNodes =
 
         sliceSince errors first
 
-    /// Node `Body(declaration key)`: one ordinary body bound against the declaration layer.
+    /// Node `Body(declaration key)`: one ordinary body bound against the declaration layer in
+    /// its own body frame. The frame journals nothing (phase 1 binds serially and commits every
+    /// body); it records the touch sequence and fails closed on an unkeyed allocation.
     let body (moduleState: BodyBinding.ModuleState) bindInitializer (header: FunctionHeader) =
-        match runPrepared (BodyBinding.prepareFunction moduleState bindInitializer) header with
+        let state = moduleState.Declaration
+        let before = state.Context
+        state.Layers.BeginBody()
+
+        let bound =
+            try
+                runPrepared (BodyBinding.prepareFunction moduleState bindInitializer) header
+            with _ ->
+                state.Layers.AbandonBody()
+                reraise ()
+
+        match bound with
         | Ok(FunctionBodyBinding function', thunks, next) ->
+            let after = SemanticContext.merge state.Context next
+
             Ok
                 { Header = header
                   Function = function'
                   Thunks = thunks
-                  Context = next }
-        | Ok(ConstantInitializerBinding _, _, _) -> invalidOp "function binding returned a constant initializer"
-        | Error problems -> Error problems
+                  Context = next
+                  Touches = state.Layers.EndBody(before, after)
+                  Before = before
+                  After = after }
+        | Ok(ConstantInitializerBinding _, _, _) ->
+            state.Layers.AbandonBody()
+            invalidOp "function binding returned a constant initializer"
+        | Error problems ->
+            state.Layers.AbandonBody()
+            Error problems
 
     /// Commits one body product: its function or template, its thunks and its identities.
     let commit (state: DeclarationCompletion.State) (bodies: BoundBodies) (product: BodyProduct) =
@@ -178,18 +206,212 @@ module internal BinderNodes =
 
         state.Context <- SemanticContext.merge state.Context product.Context
 
+    /// The target of a replay commit (R67): the snapshot's allocation cursor and every shared
+    /// keyed entry already assigned in it, by spelled key, with its own identities there.
+    type CommitTarget =
+        { mutable Cursor: SemanticContext
+          Assigned: Dictionary<string, IdentityClaim list> }
+
+    let commitTarget cursor =
+        { Cursor = cursor
+          Assigned = Dictionary() }
+
+    let private ownClaims (entry: OverlayEntry) =
+        entry.Events
+        |> Seq.choose (function
+            | Claimed claim -> Some claim
+            | Created _
+            | Referenced _ -> None)
+        |> Seq.toList
+
+    let private bodyOrdinal domain =
+        domain = LocalDomain || domain = CleanupDomain
+
+    /// Commits one body product into a target through its touch sequence. A shared entry the
+    /// target already holds maps onto its identities there; every other entry receives fresh
+    /// identities from the target's cursor at its touch, in the product's order. Locals and
+    /// cleanups are body ordinals: the body's own and those of its new entries are allocated
+    /// last, in the product's order. A fresh bind is this commit at the frontier it bound
+    /// against, so the map is then the identity; a shifted target shifts every identity.
+    /// `spell` names a shared entry in the product's own snapshot (None: owned, never shared).
+    /// Returns the product-to-target identity map.
+    let replayCommit (target: CommitTarget) (spell: OverlayEntry -> string option) (product: BodyProduct) =
+        let map = Dictionary<IdentityClaim, IdentityClaim>()
+        let visited = HashSet<OverlayEntry>(HashIdentity.Reference)
+        let ordinals = ResizeArray<IdentityClaim>()
+        let assignedLater = ResizeArray<string * IdentityClaim list>()
+
+        let allocate (claim: IdentityClaim) =
+            let fresh, next = SemanticContext.allocate claim.Domain target.Cursor
+            target.Cursor <- next
+            map[claim] <- fresh
+
+        let rec ensure (entry: OverlayEntry) =
+            if visited.Add entry then
+                let key = spell entry
+
+                let assigned =
+                    key
+                    |> Option.bind (fun key ->
+                        match target.Assigned.TryGetValue key with
+                        | true, claims -> Some claims
+                        | _ -> None)
+
+                match assigned with
+                | Some claims ->
+                    let own = ownClaims entry
+
+                    if
+                        own.Length <> claims.Length
+                        || List.exists2
+                            (fun (source: IdentityClaim) target -> source.Domain <> target.Domain)
+                            own
+                            claims
+                    then
+                        invalidOp "BND003 a replayed overlay entry does not match the entry its key names"
+
+                    List.iter2 (fun source target -> map[source] <- target) own claims
+
+                    for event in entry.Events do
+                        match event with
+                        | Created child
+                        | Referenced child -> ensure child
+                        | Claimed _ -> ()
+                | None ->
+                    for event in entry.Events do
+                        match event with
+                        | Claimed claim when bodyOrdinal claim.Domain -> ordinals.Add claim
+                        | Claimed claim -> allocate claim
+                        | Created child
+                        | Referenced child -> ensure child
+
+                    key |> Option.iter (fun key -> assignedLater.Add((key, ownClaims entry)))
+
+        for event in product.Touches do
+            match event with
+            | Created entry
+            | Referenced entry -> ensure entry
+            | Claimed _ -> invalidOp "BND003 a body touch sequence claims an identity outside an entry"
+
+        for domain in [ LocalDomain; CleanupDomain ] do
+            for value = SemanticContext.next domain product.Before to SemanticContext.next domain product.After - 1 do
+                let claim = { Domain = domain; Value = value }
+
+                if not (map.ContainsKey claim) then
+                    ordinals.Add claim
+
+        for claim in ordinals |> Seq.distinct |> Seq.sortBy (fun claim -> claim.Domain, claim.Value) do
+            allocate claim
+
+        for key, claims in assignedLater do
+            target.Assigned[key] <- claims |> List.map (fun claim -> map[claim])
+
+        map
+
+    /// Spells the shared entries of one product in its own snapshot: a shape by its structural
+    /// content key (`stableTypeKey`), a derived entry by its role and spelled subjects. An
+    /// identity of the frozen declaration layer spells as itself (both sides of a commit share
+    /// one declaration layer); an overlay identity spells as the entry that claims it. Owned
+    /// entries name the owned types inside a shape by role and ordinal within the body.
+    let spellEntries (catalog: SemanticTypeCatalog.Catalog) (frontier: SemanticContext) (product: BodyProduct) =
+        let owners = Dictionary<IdentityClaim, OverlayEntry * int>()
+        let owned = Dictionary<OverlayEntry, string>(HashIdentity.Reference)
+        let ordinals = Dictionary<string, int>()
+        let visited = HashSet<OverlayEntry>(HashIdentity.Reference)
+
+        let rec walk (entry: OverlayEntry) =
+            if visited.Add entry then
+                match entry.Key with
+                | OwnedKey role ->
+                    let ordinal =
+                        match ordinals.TryGetValue role with
+                        | true, value -> value
+                        | _ -> 0
+
+                    ordinals[role] <- ordinal + 1
+                    owned[entry] <- $"owned/{role}/{ordinal}"
+                | ShapeKey
+                | DerivedKey _ -> ()
+
+                entry.Events
+                |> Seq.iteri (fun index event ->
+                    match event with
+                    | Claimed claim -> owners[claim] <- (entry, index)
+                    | Created child
+                    | Referenced child -> walk child)
+
+        for event in product.Touches do
+            match event with
+            | Created entry
+            | Referenced entry -> walk entry
+            | Claimed _ -> ()
+
+        let ownedTypes =
+            owners
+            |> Seq.choose (fun pair ->
+                let entry, index = pair.Value
+
+                match owned.TryGetValue entry with
+                | true, name when pair.Key.Domain = TypeDomain ->
+                    StableKey.create $"{name}/{index}"
+                    |> Result.toOption
+                    |> Option.map (fun key -> IdentityClaim.typeId pair.Key, key)
+                | _ -> None)
+            |> Map.ofSeq
+
+        let spelled = Dictionary<OverlayEntry, string>(HashIdentity.Reference)
+
+        let rec spellClaim (claim: IdentityClaim) =
+            if claim.Value < SemanticContext.next claim.Domain frontier then
+                $"{IdentityClaim.domainName claim.Domain}#{claim.Value}"
+            else
+                match owners.TryGetValue claim with
+                | true, (entry, index) -> $"{spellEntry entry}#{index}"
+                | _ -> invalidOp "BND003 an overlay identity no keyed entry of the product claims"
+
+        and spellEntry (entry: OverlayEntry) =
+            match spelled.TryGetValue entry with
+            | true, value -> value
+            | _ ->
+                let value =
+                    match entry.Key with
+                    | OwnedKey _ -> owned[entry]
+                    | ShapeKey ->
+                        match ownClaims entry with
+                        | primary :: _ ->
+                            "shape:"
+                            + StableKey.value (
+                                SemanticTypeCatalog.stableTypeKeyWith catalog ownedTypes (IdentityClaim.typeId primary)
+                            )
+                        | [] -> invalidOp "BND003 a shape entry claims no type"
+                    | DerivedKey(role, subjects) ->
+                        role + "(" + (subjects |> List.map spellClaim |> String.concat ",") + ")"
+
+                spelled[entry] <- value
+                value
+
+        fun (entry: OverlayEntry) ->
+            match entry.Key with
+            | OwnedKey _ -> None
+            | ShapeKey
+            | DerivedKey _ -> Some(spellEntry entry)
+
     /// Demands `Body` for every ordinary source header in header order and commits each product
     /// in that order. Finite-scalar members synthesized before header inference and externs
     /// have no source body.
     let ordinaryBodies
         (moduleState: BodyBinding.ModuleState)
         bindInitializer
+        (observe: DeclarationCompletion.State -> BodyProduct -> unit)
         (synthesized: Set<FunctionId>)
         (bodies: BoundBodies)
         =
         let state = moduleState.Declaration
         let errors = state.Errors
         let first = errors.Count
+        // Node `DeclarationLayer(package)`: headers, conformances, constants and the bare-`fails`
+        // rounds are complete; bodies allocate from this frontier.
+        state.Layers.Freeze state.Context
 
         for header in
             state.Headers
@@ -199,7 +421,9 @@ module internal BinderNodes =
                     |> List.exists (fun attribute -> attribute.Text = "extern")
                     |> not)) do
             match body moduleState bindInitializer header with
-            | Ok product -> commit state bodies product
+            | Ok product ->
+                commit state bodies product
+                observe state product
             | Error problems -> errors.AddRange problems
 
         sliceSince errors first

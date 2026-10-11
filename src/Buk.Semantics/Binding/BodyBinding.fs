@@ -717,6 +717,7 @@ module internal BodyBinding =
                 (fun () ->
                     let typeId, next = SemanticContext.addType declarationState.Context
                     declarationState.Context <- next
+                    declarationState.Layers.Created(OwnedKey "domain", [ IdentityClaim.ofType typeId ])
                     declarationState.GenerativeDomainOrigins[typeId] <- header.Syntax.Range
                     typeId)
 
@@ -726,6 +727,12 @@ module internal BodyBinding =
                     declarationState.Context <- next
                     let bodyId, next = SemanticContext.addBody declarationState.Context
                     declarationState.Context <- next
+
+                    declarationState.Layers.Created(
+                        OwnedKey "function",
+                        [ IdentityClaim.ofFunction functionId; IdentityClaim.ofBody bodyId ]
+                    )
+
                     functionId, bodyId)
 
             let bodyAllocateClosureEnvironment =

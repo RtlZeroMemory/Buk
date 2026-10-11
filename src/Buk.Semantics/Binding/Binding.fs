@@ -28,6 +28,7 @@ module Binding =
     let derivationFixCandidates tree = (CompilerDerivation.expand tree).Fixes
 
     let private bindModuleCore
+        (observeBody: DeclarationCompletion.State -> BinderNodes.BodyProduct -> unit)
         (checkInferenceWork: unit -> unit)
         (imports: BindingImports)
         (rawFfiPackage: string)
@@ -1404,7 +1405,12 @@ module Binding =
 
                             BinderNodes.headerFailures bodyModule bindInitializer |> ignore
 
-                            BinderNodes.ordinaryBodies bodyModule bindInitializer synthesizedFunctionIds bodies
+                            BinderNodes.ordinaryBodies
+                                bodyModule
+                                bindInitializer
+                                observeBody
+                                synthesizedFunctionIds
+                                bodies
                             |> ignore
 
                             BinderNodes.defaultWitnesses declarationState bodies
@@ -1886,14 +1892,31 @@ module Binding =
                                 else
                                     Error recursionDiagnostics
 
+    let private ignoreBody (_: DeclarationCompletion.State) (_: BinderNodes.BodyProduct) = ()
+
+    /// The package binding route with an observer of each committed body product: the
+    /// re-commit oracle's seam (R67 iii). The observer never changes the binding.
+    let internal bindPackageModuleObserving observeBody rawFfiPackage canonicalStdAuthority context tree =
+        bindModuleCore
+            observeBody
+            ignore
+            BindingImports.empty
+            rawFfiPackage
+            None
+            None
+            canonicalStdAuthority
+            context
+            tree
+
     let bindModule context tree =
-        bindModuleCore ignore BindingImports.empty "" None None None context tree
+        bindModuleCore ignoreBody ignore BindingImports.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore ignore BindingImports.empty package (Some authority) None None context tree
+        bindModuleCore ignoreBody ignore BindingImports.empty package (Some authority) None None context tree
 
     let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree =
         bindModuleCore
+            ignoreBody
             ignore
             BindingImports.empty
             rawFfiPackage
@@ -1912,7 +1935,16 @@ module Binding =
         context
         tree
         =
-        bindModuleCore ignore imports rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree
+        bindModuleCore
+            ignoreBody
+            ignore
+            imports
+            rawFfiPackage
+            rawFfiAuthority
+            trustedAuthority
+            canonicalStdAuthority
+            context
+            tree
 
     // Host requests share one work counter across modules and nested expressions.
     // The callback throws only the existing typed query interruption; no partial
@@ -1927,6 +1959,7 @@ module Binding =
         tree
         =
         bindModuleCore
+            ignoreBody
             checkWork
             BindingImports.empty
             rawFfiPackage
@@ -1947,6 +1980,7 @@ module Binding =
         tree
         =
         bindModuleCore
+            ignoreBody
             checkWork
             imports
             rawFfiPackage
