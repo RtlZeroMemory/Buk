@@ -5303,7 +5303,13 @@ module internal BodyBinding =
                             | None -> explicitArguments
                             | Some index ->
                                 let domain = bodyAllocateGenerativeDomain ()
-                                generativeSites.Add(domain, header.FunctionId, explicitRange |> Option.defaultValue range)
+
+                                generativeSites.Add(
+                                    domain,
+                                    header.FunctionId,
+                                    explicitRange |> Option.defaultValue range
+                                )
+
                                 explicitArguments |> List.updateAt index (Some domain))
 
                     match explicitArguments with

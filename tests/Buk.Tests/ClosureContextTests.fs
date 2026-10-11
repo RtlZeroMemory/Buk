@@ -337,8 +337,7 @@ type ClosureContextTests() =
         match Helpers.bind source with
         | Ok program when admitted ->
             let closure =
-                program.Module.Functions
-                |> List.find (GeneratedClosures.isClosure program)
+                program.Module.Functions |> List.find (GeneratedClosures.isClosure program)
 
             Assert.Equal(Look, (Assert.Single closure.Parameters).Mode)
         | Error diagnostics when not admitted -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM015")
@@ -486,8 +485,7 @@ type ClosureContextTests() =
                 |> Helpers.get
 
             let closure =
-                program.Module.Functions
-                |> List.find (GeneratedClosures.isClosure program)
+                program.Module.Functions |> List.find (GeneratedClosures.isClosure program)
 
             let hir = program |> Hir.lower |> Hir.verify builtins |> Helpers.get
 

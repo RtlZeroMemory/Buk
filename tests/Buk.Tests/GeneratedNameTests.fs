@@ -14,6 +14,7 @@ namespace Buk.Tests
 
 open System
 open System.Buffers.Binary
+open System.Collections.Generic
 open System.IO
 open System.Text
 open Buk.Base
@@ -25,7 +26,8 @@ module internal GeneratedNameFixture =
     /// (declaration name, steps, generated function name) of every closure and defer, sorted.
     let origins (program: ExecutableProgram) =
         let functions =
-            program.Module.Functions @ (program.Module.FunctionTemplates |> List.map _.Function)
+            program.Module.Functions
+            @ (program.Module.FunctionTemplates |> List.map _.Function)
             |> List.map (fun value -> value.FunctionId, value)
             |> Map.ofList
 
@@ -35,8 +37,14 @@ module internal GeneratedNameFixture =
             functions[origin.Declaration].Name, origin.Steps, functions[functionId].Name)
         |> List.sort
 
-    /// The names of the closure environment types with their origins' steps, sorted.
+    /// (declaration name, steps, type name) of every closure environment type, sorted.
     let environments (program: ExecutableProgram) =
+        let functions =
+            program.Module.Functions
+            @ (program.Module.FunctionTemplates |> List.map _.Function)
+            |> List.map (fun value -> value.FunctionId, value.Name)
+            |> Map.ofList
+
         let types =
             program.Module.Types @ (program.Module.TypeTemplates |> List.map _.Definition)
             |> List.map (fun value -> value.TypeId, value.Name)
@@ -44,10 +52,14 @@ module internal GeneratedNameFixture =
 
         program.Module.Modules.ClosureEnvironments
         |> Map.toList
-        |> List.map (fun (typeId, origin) -> types[typeId], origin.Steps)
+        |> List.map (fun (typeId, origin) -> functions[origin.Declaration], origin.Steps, types[typeId])
         |> List.sort
 
     let bind source = Helpers.bind source |> Helpers.get
+
+    /// One line per entry, so a failed comparison shows every entry.
+    let render values =
+        values |> List.map (sprintf "%A") |> String.concat Environment.NewLine
 
     /// The text of every section of a `.bki` archive (magic, count, directory, sections).
     let archiveText (path: string) =
@@ -58,12 +70,19 @@ module internal GeneratedNameFixture =
         let text = StringBuilder()
 
         for _ in 1..count do
-            let nameLength = int (BinaryPrimitives.ReadUInt16LittleEndian(ReadOnlySpan(bytes, cursor, 2)))
+            let nameLength =
+                int (BinaryPrimitives.ReadUInt16LittleEndian(ReadOnlySpan(bytes, cursor, 2)))
+
             cursor <- cursor + 2 + nameLength
             let offset = BinaryPrimitives.ReadInt64LittleEndian(ReadOnlySpan(bytes, cursor, 8))
-            let length = BinaryPrimitives.ReadInt32LittleEndian(ReadOnlySpan(bytes, cursor + 8, 4))
+
+            let length =
+                BinaryPrimitives.ReadInt32LittleEndian(ReadOnlySpan(bytes, cursor + 8, 4))
+
             cursor <- cursor + 8 + 4 + 64
-            text.Append(Encoding.UTF8.GetString(bytes, int offset, length)).Append('\n') |> ignore
+
+            text.Append(Encoding.UTF8.GetString(bytes, int offset, length)).Append('\n')
+            |> ignore
 
         text.ToString()
 
@@ -109,15 +128,17 @@ type GeneratedNameTests() =
         + prefix
         + "func Apply(func action(): i32): i32 { return action(); }\n"
         + "func Touch() { return; }\n"
+        + "func Hold(seed: i32): i32 { let keep: func(): i32 = || seed; return keep(); }\n"
+        + "func Keep(seed: i32): i32 { let keep: func(): i32 = || seed + 1; return keep(); }\n"
         + "interface Shape { func Area(self): i32; func Twice(self): i32 { return Apply(|| 2); } }\n"
         + "struct Square { Side: i32; func Side2(self): i32 { return self.Side + Apply(|| 5); } }\n"
         + "conform Square to Shape { func Area(self): i32 { return Apply(|| Apply(|| 3)); } }\n"
         + "export func Main(): i32 {\n"
-        + "    var total = 0;\n"
-        + "    defer { Touch(); total = Apply(|| 1); }\n"
+        + "    let total = 0;\n"
+        + "    defer { let one: func(): i32 = || 1; Touch(); }\n"
         + "    let a = Apply(|| Apply(|| 2));\n"
         + "    let b = Apply(|| { defer { Touch(); } return 3; });\n"
-        + "    let c = match a { 4 => Apply(|| 10), _ => Apply(|| 20) };\n"
+        + "    let c = match a { 4 => Apply(|| 10), _ => Apply(|| 20), };\n"
         + "    let seed = 1;\n"
         + "    let work: func(): i32 = || 7 + seed;\n"
         + "    return a + b + c + total + work() + Square { Side: 1 }.Area();\n"
@@ -130,6 +151,8 @@ type GeneratedNameTests() =
         let expected =
             [ "Area", [ ClosureStep 0 ], "closure_0"
               "Area", [ ClosureStep 0; ClosureStep 0 ], "closure_0"
+              "Hold", [ ClosureStep 0 ], "closure_0"
+              "Keep", [ ClosureStep 0 ], "closure_0"
               "Main", [ ClosureStep 0 ], "closure_0"
               "Main", [ ClosureStep 0; ClosureStep 0 ], "closure_0"
               "Main", [ ClosureStep 1 ], "closure_1"
@@ -140,14 +163,36 @@ type GeneratedNameTests() =
               "Main", [ DeferStep 0 ], "defer_0"
               "Main", [ DeferStep 0; ClosureStep 0 ], "closure_0"
               "Side2", [ ClosureStep 0 ], "closure_0"
-              "Twice", [ ClosureStep 0 ], "closure_0" ]
+              "Shape.Twice.default", [ ClosureStep 0 ], "closure_0" ]
             |> List.sort
 
-        Assert.Equal<(string * GeneratedStep list * string) list>(expected, GeneratedNameFixture.origins program)
+        Assert.Equal(
+            GeneratedNameFixture.render expected,
+            GeneratedNameFixture.render (GeneratedNameFixture.origins program)
+        )
 
-        Assert.Equal<(string * GeneratedStep list) list>(
-            [ "closure_4_environment", [ ClosureStep 4 ] ],
-            GeneratedNameFixture.environments program
+        // Every environment belongs to a closure and is named from it; environments of one module
+        // share names (Hold's and Keep's), each named within its closure.
+        let environments = GeneratedNameFixture.environments program
+
+        let closures =
+            GeneratedNameFixture.origins program
+            |> List.filter (fun (_, steps, _) ->
+                match List.last steps with
+                | ClosureStep _ -> true
+                | DeferStep _ -> false)
+            |> List.map (fun (declaration, steps, _) -> declaration, steps)
+
+        for declaration, steps, name in environments do
+            Assert.Contains((declaration, steps), closures)
+            Assert.Equal(StableKey.generatedEnvironmentName steps, name)
+
+        Assert.Subset(
+            HashSet environments,
+            HashSet
+                [ "Hold", [ ClosureStep 0 ], "closure_0_environment"
+                  "Keep", [ ClosureStep 0 ], "closure_0_environment"
+                  "Main", [ ClosureStep 4 ], "closure_4_environment" ]
         )
 
     // A declaration inserted before every other one moves every offset of the module and allocates
@@ -163,11 +208,17 @@ type GeneratedNameTests() =
             GeneratedNameFixture.origins after
             |> List.filter (fun (declaration, _, _) -> declaration <> "Shift")
 
-        Assert.Equal<(string * GeneratedStep list * string) list>(GeneratedNameFixture.origins before, withoutShift)
+        Assert.Equal(
+            GeneratedNameFixture.render (GeneratedNameFixture.origins before),
+            GeneratedNameFixture.render withoutShift
+        )
 
-        Assert.Equal<(string * GeneratedStep list) list>(
-            GeneratedNameFixture.environments before,
-            GeneratedNameFixture.environments after
+        Assert.Equal(
+            GeneratedNameFixture.render (GeneratedNameFixture.environments before),
+            GeneratedNameFixture.render (
+                GeneratedNameFixture.environments after
+                |> List.filter (fun (declaration, _, _) -> declaration <> "Shift")
+            )
         )
 
     // The capsule of a generic function carries its closures under the function's key; an
@@ -179,7 +230,8 @@ type GeneratedNameTests() =
             |> Array.filter (fun row -> row.Contains("/closure/", StringComparison.Ordinal))
             |> Array.sort
 
-        let before = GeneratedNameFixture.libraryInterface "generated-name-before" GeneratedNameFixture.library
+        let before =
+            GeneratedNameFixture.libraryInterface "generated-name-before" GeneratedNameFixture.library
 
         let after =
             GeneratedNameFixture.libraryInterface
@@ -198,7 +250,10 @@ type GeneratedNameTests() =
     member _.``generated keys extend declaration keys by closure and defer steps``() =
         let key value = StableKey.create value |> Helpers.get
         let owner = "app/Main/type/Square/member/Side2"
-        let generated = StableKey.generated owner [ ClosureStep 1; DeferStep 0; ClosureStep 2 ]
+
+        let generated =
+            StableKey.generated owner [ ClosureStep 1; DeferStep 0; ClosureStep 2 ]
+
         Assert.Equal("app/Main/type/Square/member/Side2/closure/1/defer/0/closure/2", generated)
         Assert.True(StableKey.isDeclarationKey (key generated))
         Assert.True(StableKey.isDeclarationKey (key (StableKey.environment generated)))
@@ -235,7 +290,8 @@ type GeneratedNameTests() =
     // 240 characters exceeds the declaration cap and is refused by invalidOp, not reported.
     [<Fact>]
     member _.``an application key over 240 characters is refused by invalidOp today``() =
-        let template = StableKey.create ("app/Main/function/" + String('F', 200)) |> Helpers.get
+        let template =
+            StableKey.create ("app/Main/function/" + String('F', 200)) |> Helpers.get
 
         Assert.Throws<InvalidOperationException>(fun () ->
             Projection.genericFunctionApplicationKey template [ template ] |> ignore)
@@ -265,3 +321,39 @@ type GeneratedNameTests() =
             ProjectionSourceIndex.uniqueFunctionKeys [ FunctionId.create 1, one; FunctionId.create 1, one ]
             |> Result.isOk
         )
+
+    // Pre-existing defect (ruling R59, confirmed at 68061041 with `bukc build`: infrastructure
+    // HIR083): a raw-view reconstruction site records its enclosing declaration's name, while HIR
+    // verification checks the closure body under its thunk's name, so a valid program fails to build.
+    // ID1 changes the thunk's name, not the mismatch. This pins today's refusal; the follow-up bug
+    // stub (recorded by INT) fixes the site name and turns this into a build-and-run case (42).
+    [<Fact>]
+    member _.``known defect: a raw view reconstructed inside a closure fails verification``() =
+        let root = Helpers.testArtifactRoot "generated-name-raw-view"
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main;\n"
+            + "unsafe func Rebuild(values: Span[i32]): i32\n"
+            + "{\n"
+            + "    let outer: func(): i32 = || {\n"
+            + "        let callback: func(View[i32]): i32 = |value| value;\n"
+            + "        unsafe \"the pointer comes from this live initialized aligned span\"\n"
+            + "        {\n"
+            + "            return callback(View.FromRaw(values.AsPointer()));\n"
+            + "        }\n"
+            + "    };\n"
+            + "    return outer();\n"
+            + "}\n"
+            + "export func Main(): i32 { var values = [42, 0]; return unsafe \"the span holds two live initialized aligned elements\" { Rebuild(values.AsSpan()) }; }\n"
+        )
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error failure -> Assert.Contains("HIR083", sprintf "%A" failure)
+        | Ok _ -> failwith "the raw-view site defect is fixed: make this a build-and-run case"

@@ -167,9 +167,9 @@ nothing), `Companion` (`relations/*`, `native/*`), `Codegen` (`targets/*`) and
 `Tooling` (`tooling/*`). Version 1 binds every channel, so a dependency is bound
 by its whole produced image; a dependency edit that leaves that image unchanged
 (a private, non-generic body edit) recompiles only that dependency, every
-dependent and the root object hit, and the build relinks. An edit that shifts
-source offsets inside a capsule (closure names carry offsets until ID1) changes
-the image and misses. A dependency's sources reach only failure diagnostics,
+dependent and the root object hit, and the build relinks. An edit that only
+shifts source offsets cuts off too: closure and defer names and capsule unsafe
+positions are offset-free (decision ID1). A dependency's sources reach only failure diagnostics,
 which are never retained, and equal content under one projection signer gives
 equal bytes (PKCS#1 v1.5 signatures are deterministic), so a replayed trace
 names the same admission identities a recompilation would. Paths and grant

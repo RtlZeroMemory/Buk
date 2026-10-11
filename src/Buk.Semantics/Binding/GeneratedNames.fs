@@ -29,7 +29,10 @@ module internal GeneratedNames =
           mutable Closures: int
           mutable Defers: int }
 
-    let private scope path = { Path = path; Closures = 0; Defers = 0 }
+    let private scope path =
+        { Path = path
+          Closures = 0
+          Defers = 0 }
 
     let rec private part closures defers (current: Scope) value =
         match value with
@@ -73,8 +76,7 @@ module internal GeneratedNames =
         let defers = Dictionary<TextRange, GeneratedStep list>()
         walk closures defers (scope [])
 
-        { Closures = closures
-          Defers = defers }
+        { Closures = closures; Defers = defers }
 
     /// The origins of a function body's closures and defers.
     let ofBody (statements: StatementSyntax list) =

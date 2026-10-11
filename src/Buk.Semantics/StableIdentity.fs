@@ -44,7 +44,12 @@ module StableKey =
     // kind. Kinds are read by position, never by searching the text.
     let private hasGeneratedStep (value: string) =
         let parts = value.Split('/')
-        let start = if parts[0].StartsWith("buk.", StringComparison.Ordinal) then 1 else 2
+
+        let start =
+            if parts[0].StartsWith("buk.", StringComparison.Ordinal) then
+                1
+            else
+                2
 
         seq { start..2 .. parts.Length - 1 }
         |> Seq.exists (fun index -> Array.contains parts[index] generatedKinds)
@@ -128,14 +133,21 @@ module StableKey =
     let name key =
         let parts = segments key
         let start = firstStep parts
-        let isKind index = index >= start && (index - start) % 2 = 0
+
+        let isKind index =
+            index >= start && (index - start) % 2 = 0
 
         let generatedAt index =
             isKind index && Array.contains parts[index] generatedKinds
 
         let last = parts.Length - 1
 
-        if last >= 2 && parts[last] = EnvironmentLeaf && isKind last && generatedAt (last - 2) then
+        if
+            last >= 2
+            && parts[last] = EnvironmentLeaf
+            && isKind last
+            && generatedAt (last - 2)
+        then
             environmentName (generatedName parts[last - 2] parts[last - 1])
         elif last >= 1 && generatedAt (last - 1) then
             generatedName parts[last - 1] parts[last]

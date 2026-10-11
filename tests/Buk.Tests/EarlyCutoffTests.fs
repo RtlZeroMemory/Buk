@@ -164,8 +164,8 @@ type EarlyCutoffTests() =
         Assert.Equal(2L, hits)
         Assert.True(rootHit, "the root object recompiled although no admitted image changed")
 
-        // A private function inserted before every declaration shifts all source offsets; without
-        // a closure in a capsule (see the offset-shifting case) the base image still cuts off.
+        // A private function inserted before every declaration shifts all source offsets; no admitted
+        // image carries an offset (closure names too, see the offset-shifting case), so it cuts off.
         CutoffFixture.edit
             root
             "base/src/base.buk"
@@ -209,11 +209,11 @@ type EarlyCutoffTests() =
         Assert.Equal(0L, hits)
         Assert.False(rootHit)
 
-    // Closure names carry source offsets until decision ID1 (PERF-IDENTITY-001), so a private
-    // function inserted before a capsule holding a closure changes the base image: the known
-    // miss of this sprint. The outputs still equal a clean build's.
+    // Closure names derive from their declaration's key and source order (decision ID1,
+    // PERF-IDENTITY-001 T4.3), so a private function inserted before a capsule holding a closure
+    // shifts no name: only the base recompiles and its image cuts off.
     [<Fact>]
-    member _.``an offset-shifting private edit misses until stable closure names``() =
+    member _.``an offset-shifting private edit before a closure capsule cuts off``() =
         let root = CutoffFixture.create ()
 
         CutoffFixture.edit
@@ -232,9 +232,9 @@ type EarlyCutoffTests() =
             "module Cut.Base;\nfunc Shift(): i32 { return 0; }\n"
 
         let misses, hits, rootHit = CutoffFixture.rebuild memo root "shifted"
-        Assert.Equal(3L, misses)
-        Assert.Equal(0L, hits)
-        Assert.False(rootHit)
+        Assert.Equal(1L, misses)
+        Assert.Equal(2L, hits)
+        Assert.True(rootHit, "an offset shift before a closure changed an admitted image")
 
     // cut-wrap requests no authority itself; only its dependency cut-trusted does. The grant scope
     // of that transitive package is a key input of cut-wrap: today it rode on the dependency's

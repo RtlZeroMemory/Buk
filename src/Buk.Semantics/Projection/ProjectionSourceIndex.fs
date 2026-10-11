@@ -68,6 +68,27 @@ module internal ProjectionSourceIndex =
             | Some key -> Error(Malformed $"BKI252 two functions have the stable key '{key}'")
             | None -> Ok()
 
+    /// The key path of every generative domain of a module (decision ID1): a domain is keyed below
+    /// the declaration whose body allocates it (`declarationPath`), numbered by its call site's
+    /// source order among that declaration's sites, never by application order or by ID.
+    let generativeDomainPaths (declarationPath: FunctionId -> Result<string, BkiError>) (boundModule: BoundModule) =
+        [ for declaration, sites in
+              boundModule.FunctionApplications
+              |> List.choose _.GenerativeDomain
+              |> List.distinct
+              |> List.map (fun domain -> domain, Map.tryFind domain boundModule.Modules.GenerativeSites)
+              |> List.groupBy (snd >> Option.map fst) do
+              let owner =
+                  match declaration with
+                  | Some declaration -> declarationPath declaration
+                  | None -> Error(Malformed "BKI216 a generative domain has no recorded site")
+
+              for index, (domain, _) in
+                  sites
+                  |> List.sortBy (snd >> Option.map (fun (_, range) -> range.Start, range.Length))
+                  |> List.indexed do
+                  yield owner |> Result.map (fun owner -> domain, $"{owner}/generative/{index}") ]
+
     /// The module identity `<package>/<module>` for a recorded prefix.
     let moduleKey prefix =
         key prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
@@ -1042,32 +1063,18 @@ module internal ProjectionSourceIndex =
                                               |> Result.bind (fun owner ->
                                                   addType parameter.TypeId $"{owner}/parameter/{parameter.Name}")
 
-                              // A generative domain is keyed below the declaration whose body
-                              // allocates it, numbered by its call site's source order among that
-                              // declaration's sites (decision ID1), never by application order.
-                              for declaration, sites in
-                                  boundModule.FunctionApplications
-                                  |> List.choose _.GenerativeDomain
-                                  |> List.distinct
-                                  |> List.map (fun domain ->
-                                      domain, Map.tryFind domain boundModule.Modules.GenerativeSites)
-                                  |> List.groupBy (snd >> Option.map fst) do
-                                  let owner =
-                                      match declaration |> Option.bind (fun id -> Map.tryFind id generatedDeclarations) with
-                                      | Some function' -> functionOwnerPath function'
-                                      | None -> Error(Malformed "BKI216 a generative domain has no bound allocating declaration")
-
-                                  for index, (domain, site) in
-                                      sites
-                                      |> List.sortBy (fun (_, site) ->
-                                          site |> Option.map (fun (_, range) -> range.Start, range.Length))
-                                      |> List.indexed do
-                                      yield
-                                          owner
-                                          |> Result.bind (fun owner ->
-                                              match site with
-                                              | Some _ -> addType domain $"{owner}/generative/{index}"
-                                              | None -> Error(Malformed "BKI216 a generative domain has no recorded site")) ]
+                              for path in
+                                  generativeDomainPaths
+                                      (fun declaration ->
+                                          match Map.tryFind declaration generatedDeclarations with
+                                          | Some function' -> functionOwnerPath function'
+                                          | None ->
+                                              Error(
+                                                  Malformed
+                                                      "BKI216 a generative domain has no bound allocating declaration"
+                                              ))
+                                      boundModule do
+                                  yield path |> Result.bind (fun (domain, key) -> addType domain key) ]
                             |> collect
                             |> Result.map (fun _ -> interfaceKeys, conformanceKeys, functionOwnerPath))))
 
@@ -1095,8 +1102,7 @@ module internal ProjectionSourceIndex =
                 |> List.map addFunctionKey
                 |> collect
                 |> Result.bind (fun _ ->
-                    let projected =
-                        projectedFunctions |> List.map _.FunctionId |> Set.ofList
+                    let projected = projectedFunctions |> List.map _.FunctionId |> Set.ofList
 
                     functionKeyValues
                     |> Seq.filter (fst >> projected.Contains)

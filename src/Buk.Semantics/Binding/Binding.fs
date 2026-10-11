@@ -2234,27 +2234,28 @@ module Binding =
                                                     | ConstantOwner.Type _ -> None)
                                                 |> Map.ofSeq
                                               GeneratedFunctions =
-                                                  let published =
-                                                      bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
-                                                      |> List.map _.FunctionId
-                                                      |> Set.ofList
+                                                let published =
+                                                    bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
+                                                    |> List.map _.FunctionId
+                                                    |> Set.ofList
 
-                                                  generatedFunctions
-                                                  |> Seq.filter (fst >> published.Contains)
-                                                  |> Map.ofSeq
+                                                generatedFunctions
+                                                |> Seq.filter (fst >> published.Contains)
+                                                |> Map.ofSeq
                                               ClosureEnvironments =
-                                                  let published =
-                                                      bound.Types @ (bound.TypeTemplates |> List.map _.Definition)
-                                                      |> List.map _.TypeId
-                                                      |> Set.ofList
+                                                let published =
+                                                    bound.Types @ (bound.TypeTemplates |> List.map _.Definition)
+                                                    |> List.map _.TypeId
+                                                    |> Set.ofList
 
-                                                  generatedEnvironments
-                                                  |> Seq.filter (fst >> published.Contains)
-                                                  |> Map.ofSeq
+                                                generatedEnvironments
+                                                |> Seq.filter (fst >> published.Contains)
+                                                |> Map.ofSeq
                                               GenerativeSites =
-                                                  generativeSites
-                                                  |> Seq.map (fun (domain, declaration, site) -> domain, (declaration, site))
-                                                  |> Map.ofSeq
+                                                generativeSites
+                                                |> Seq.map (fun (domain, declaration, site) ->
+                                                    domain, (declaration, site))
+                                                |> Map.ofSeq
                                               Members = tree.Modules |> List.map PackageModules.name } }
 
                                 let recursionDiagnostics =
