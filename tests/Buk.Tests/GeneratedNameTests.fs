@@ -384,8 +384,7 @@ type GeneratedNameTests() =
         let template =
             StableKey.create ("app/Main/function/" + String('F', 200)) |> Helpers.get
 
-        Assert.Throws<InvalidOperationException>(fun () ->
-            Projection.genericFunctionApplicationKey template [ template ] |> ignore)
+        Assert.Throws<InvalidOperationException>(fun () -> FunctionKeys.applicationKey template [ template ] |> ignore)
         |> ignore
 
     // Two projected functions with one key are an invariant failure (BKI252), never resolved by

@@ -881,6 +881,7 @@ module ImportedDeclarations =
                                           ModuleName =
                                             StableKey.value definition.DefinitionKey |> fun key -> key.Split('/')[1]
                                           Name = header.Function.Name
+                                          StableKey = FunctionKeys.declared definition.DefinitionKey
                                           OwnerTypeId = header.Function.OwnerTypeId
                                           IsCleanup = definition.IsCleanup
                                           HasReceiver = header.Function.HasReceiver

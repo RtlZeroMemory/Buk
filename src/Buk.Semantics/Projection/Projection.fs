@@ -265,7 +265,6 @@ module Projection =
     let typeConstructorKey = ProjectionIdentity.typeConstructorKey
     let tryParseFixedArrayLength = ProjectionIdentity.tryParseFixedArrayLength
     let codeSymbol = ProjectionIdentity.codeSymbol
-    let genericFunctionApplicationKey = ProjectionIdentity.genericFunctionApplicationKey
     let ownedByPackage = ProjectionIdentity.ownedByPackage
     let declarationOwnedByPackage = ProjectionIdentity.declarationOwnedByPackage
 

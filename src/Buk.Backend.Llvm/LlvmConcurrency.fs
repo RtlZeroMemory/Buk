@@ -676,10 +676,13 @@ module internal LlvmConcurrency =
                                 LLVMTypeRef.CreateFunction(unitType, [| llvmType shape.EventType |], false)
 
                             let mutable function' =
-                                llvmModule.AddFunction(
-                                    $"buk_structured_event_discharge_{TypeId.value shape.EventType}",
+                                addUniqueFunction
+                                    llvmModule
+                                    (keyedHelperName
+                                        caches.Naming
+                                        "structured-event-discharge"
+                                        [ Buk.Semantics.StableKey.value (caches.Naming.TypeKey shape.EventType) ])
                                     functionType
-                                )
 
                             function'.Linkage <- LLVMLinkage.LLVMPrivateLinkage
                             use builder = context.CreateBuilder()
@@ -883,8 +886,6 @@ module internal LlvmConcurrency =
                 )
                 |> ignore)
 
-            caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
-
             let callbackType =
                 LLVMTypeRef.CreateFunction(
                     (if (nativeThreadPlan ()).CallbackReturnsI32 then
@@ -896,7 +897,7 @@ module internal LlvmConcurrency =
                 )
 
             let mutable callback =
-                llvmModule.AddFunction("buk_thread_" + string caches.NativeThreadThunkIndex, callbackType)
+                addUniqueFunction llvmModule (siteHelperName caches.Naming builder "thread") callbackType
 
             callback.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
@@ -1276,8 +1277,6 @@ module internal LlvmConcurrency =
             )
             |> ignore
 
-            caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
-
             let callbackType =
                 LLVMTypeRef.CreateFunction(
                     (if (nativeThreadPlan ()).CallbackReturnsI32 then
@@ -1289,7 +1288,7 @@ module internal LlvmConcurrency =
                 )
 
             let mutable callback =
-                llvmModule.AddFunction($"buk_structured_child_{caches.NativeThreadThunkIndex}", callbackType)
+                addUniqueFunction llvmModule (siteHelperName caches.Naming builder "structured-child") callbackType
 
             callback.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 

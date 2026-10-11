@@ -194,6 +194,63 @@ may trade program speed or native size for build latency; it is not evidence of
 a same-profile compiler speedup. Runtime and cleanup qualification use the same
 optimization matrix, with per-policy fresh/reused parity required.
 
+## Native symbol names
+
+`NativeSymbols` (Buk.Codegen) owns every generated native name (decision
+CS-NATIVE2, symbol half; PERF-IDENTITY-001 rulings R5, R6, R41). No name derives
+from a dense ID or a counter, so inserting or renumbering a function in one
+module renames no function, generic instance, literal or helper in another,
+with one residual: function keys still carry what the binder and projection key
+by package-wide position (see the residual below).
+
+- **Functions.** A function with a projection-owned symbol keeps it: every bound
+  function of a library has `codeSymbol(key)` (`buk_<32 hex>`, `.bki`-visible) or
+  its C export name. Every other local function (all executable functions,
+  library generic instances, instances MIR interns) is
+  `__buk_<pkg8>_<fn64>`, private linkage: `pkg8` is the first 8 hex of SHA-256
+  of the package key (`IdentityPackage`), `fn64` the full SHA-256 of the
+  function's `FunctionKey` (`MirFunction.StableKey`: declaration key, plus the
+  argument type keys of an instance; `FunctionKeys` in Buk.Semantics owns it).
+  Argument keys read the program's type keys (`FunctionKeys.programTypeKeys`):
+  the binder's keys plus the keys projection publishes for types the binder
+  synthesizes without one, closure environments and generative domains
+  (`FunctionKeys.generativeDomainPaths`, the one owner of that rule).
+  The whole table is built before declaration; two functions with one symbol
+  fail deterministically (`CGN010`, the pair ordered by key text), never as an
+  LLVM rename or a link error. Async initializer and cancel companions hash the
+  function's symbol, so they follow it.
+- **Literals.** Text constants are `__buk_lit_<64 hex>` over kind, LLVM type,
+  alignment, bytes and the codegen policy identity, `linkonce_odr` constants in a
+  COMDAT of their own name: `exactmatch` on COFF, `any` on ELF (the target
+  owner chooses). Equal text in a library and its executable links once.
+- **Helpers.** Generated functions are `__buk_helper_<64 hex>` over the
+  package, an owner and a role. A per-site helper (callable and async-callable
+  thunks, callable environment cleanup, thread and structured-child callbacks,
+  RA1 repeat constants) is owned by the symbol of the function being emitted
+  and counted per role in that function's emission order. A module-cached helper
+  is named by its cache identity in stable keys: callable adapters by target
+  function and callable type key, structured event discharge by event type key,
+  erased-interface thunks by the interface key and the implementing type key
+  (one inherent method auto-bound to several interfaces backs one thunk per
+  interface), recursive
+  reclaim routines by their members' sorted type keys, runtime host programs by
+  the host function. Fixed one-per-module helpers (allocator routines and
+  providers, the runtime enqueue/allocate/release programs,
+  `buk_async_request_cancel`, `buk.trap`) keep their names. Every helper is
+  added through one uniqueness check instead of LLVM's silent renaming.
+- **Residual until ID1 and C4 (rulings R39, R71, R85).** Closures and defers are
+  keyed `closure_at_<offset>`/`defer_at_<offset>` with a package-wide source
+  offset, and generative domains by a package-wide application index. Inserting
+  text in one module therefore still renames the closures, defers and
+  generative-domain instances of every module whose source follows it in the
+  package. A user function named like such a key collides with it (`CGN010`), so
+  this key half lands only together with SYNTAX's ID1 nested `closure`/`defer`
+  steps, which no user declaration can spell, and C4's origin-named generative
+  domains.
+
+LLVM named struct types (`%buk_type_<id>`, `%buk_exit_<id>` and friends) keep
+dense names (R41): they are not symbols and never reach an object without
+debug info.
 
 ## Storage reclaim emission
 

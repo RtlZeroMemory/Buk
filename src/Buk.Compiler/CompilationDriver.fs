@@ -651,8 +651,7 @@ type internal CompilationDriver
                         shape
                         "Instantiated"
                         body
-                        (fun () ->
-                            Pipeline.instantiateWithWork verification.Policy inputs.Work.Mir body)
+                        (fun () -> Pipeline.instantiateWithWork verification.Policy inputs.Work.Mir body)
                         Pipeline.shadowRejections))
             |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts))
 
@@ -668,11 +667,7 @@ type internal CompilationDriver
                             shape
                             "Specialized"
                             body
-                            (fun () ->
-                                Pipeline.specializeWithWork
-                                    verification.Policy
-                                    inputs.Work.Mir
-                                    instantiated)
+                            (fun () -> Pipeline.specializeWithWork verification.Policy inputs.Work.Mir instantiated)
                             Pipeline.shadowRejections)))
             |> Result.map (observeReuse "specialized" Pipeline.reuseCounts))
 
@@ -688,11 +683,7 @@ type internal CompilationDriver
                             shape
                             "Primitive"
                             body
-                            (fun () ->
-                                Pipeline.primitiveWithWork
-                                    verification.Policy
-                                    inputs.Work.Mir
-                                    specialized)
+                            (fun () -> Pipeline.primitiveWithWork verification.Policy inputs.Work.Mir specialized)
                             Pipeline.shadowRejections))
                 |> Result.map (observeReuse "primitive" Pipeline.reuseCounts)))
 
@@ -708,11 +699,7 @@ type internal CompilationDriver
                             shape
                             "CodegenReady"
                             body
-                            (fun () ->
-                                Pipeline.codegenReadyWithWork
-                                    verification.Policy
-                                    inputs.Work.Mir
-                                    primitive)
+                            (fun () -> Pipeline.codegenReadyWithWork verification.Policy inputs.Work.Mir primitive)
                             Pipeline.verifiedShadowRejections))
                 |> Result.map (observeReuse "codegen-ready" Pipeline.verifiedReuseCounts)))
 

@@ -1,0 +1,8 @@
+{
+  "#decided-delta": "CS-NATIVE2 symbol half (PERF-IDENTITY-001 T4.6, rulings R5, R6, R40): private function, helper and literal names become stable (__buk_<pkg8>_<fn64>, __buk_helper_<64 hex>, __buk_lit_<64 hex> linkonce_odr in a COMDAT), so objects, executables and LLVM texts change once. Captured at SYMBOLS head; every LLVM text of the parent's cases is identical to the head's after rename normalization. .bki payloads are unchanged (no key of this delta).",
+  "probe/t17-probe.obj": "89438da5dc60d89ddafc4932036cdc8f54013e89f97db85926adfa2dcfca01a9",
+  "probe/test.obj": "7b3c5853e1729228920f5086bdf474d89b0561f6cfda6a489485407e66aebe5f",
+  "std/Buk.Std.Json.obj": "c8ddf393a5f1961a51e9b12ec4fbf14b38a3cce67d247be427571f85a64415fb",
+  "std/Buk.Std.Kernel.obj": "f6e4cf5e0134295077acb6d008e78d0be371277b782c2880f0fbff3eb2edc2df",
+  "std/Buk.Std.Platform.obj": "56094cedebda7d93db91736ffbed15530674d4e4b42e0ba12e10c895137f3fba"
+}

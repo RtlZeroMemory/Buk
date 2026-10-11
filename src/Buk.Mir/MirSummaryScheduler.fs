@@ -746,6 +746,7 @@ module internal MirSummaryScheduler =
     let private applicationMember (template: MirFunction) (application: MirFunctionApplication) relations =
         { template with
             FunctionId = application.FunctionId
+            StableKey = application.StableKey
             BodyId = application.BodyId
             Relations = relations }
 

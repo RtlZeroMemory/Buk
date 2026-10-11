@@ -133,6 +133,12 @@ module internal MirMaterialization =
                 identity
                 (StableKey.create key |> Result.defaultWith invalidOp)
 
+        for KeyValue(identity, key) in body.StableInterfaceKeys do
+            SemanticTypeCatalog.registerStableInterfaceKey
+                semanticCatalog
+                identity
+                (StableKey.create key |> Result.defaultWith invalidOp)
+
         for definition in body.Types do
             match definition.Kind with
             | MirFailureSet members ->
@@ -1671,6 +1677,7 @@ module internal MirMaterialization =
     // These applications are discovered by materialization. Their lowered call sites
     // already use the template contract; discovery has no additional source origin.
     let private concreteFunctionApplication
+        (catalog: MirSubstitutionCatalog)
         functionId
         bodyId
         templateId
@@ -1690,6 +1697,16 @@ module internal MirMaterialization =
             |> List.mapi (fun index source -> source, LocalId.create (index + 1))
 
         { FunctionId = functionId
+          // The instance key over this catalog's type keys, by the one rule MirTypeKeys.instance
+          // also spells (FunctionKeys.instance over SemanticTypeCatalog.stableTypeKey). Not routed
+          // through MirTypeKeys.resolver: that module follows this one (its program resolver builds
+          // its catalog with this module's builder), and this catalog grows while it interns, so
+          // its walker's own memo (the catalog's StableTypeKeys) is the resolver here.
+          StableKey =
+            FunctionKeys.instance
+                template.Function.StableKey
+                (arguments
+                 |> List.map (SemanticTypeCatalog.stableTypeKey catalog.SemanticCatalog))
           BodyId = bodyId
           TemplateFunctionId = templateId
           ConcurrencyPrimitive = template.Function.ConcurrencyPrimitive
@@ -1792,7 +1809,7 @@ module internal MirMaterialization =
             template.Function.ConcurrencyPrimitive.IsSome
             || template.Function.CompilerPrimitive.IsSome
 
-        let intern templateId arguments (template: MirFunctionTemplate) =
+        let intern catalog templateId arguments (template: MirFunctionTemplate) =
             if skipInternTemplate template then
                 false
             elif not (residualGeneric arguments) && existing.Add((templateId, arguments)) then
@@ -1800,7 +1817,7 @@ module internal MirMaterialization =
                 let bodyId = BodyId.create (snd nextIdentity)
                 nextIdentity <- fst nextIdentity + 1, snd nextIdentity + 1
 
-                extras.Add(concreteFunctionApplication functionId bodyId templateId arguments template)
+                extras.Add(concreteFunctionApplication catalog functionId bodyId templateId arguments template)
 
                 true
             else
@@ -1995,7 +2012,7 @@ module internal MirMaterialization =
 
                                 match internArgs with
                                 | Some arguments ->
-                                    if intern binding.Target arguments template then
+                                    if intern catalog binding.Target arguments template then
                                         internedConformances.Add conformance.ConformanceId |> ignore
 
                                     let subst =
@@ -2328,7 +2345,9 @@ module internal MirMaterialization =
                 internedFailures[functionId] <-
                     collapseNever (template.Function.FailureType |> Option.map (substituteType substitution))
 
-                pendingApplications.Enqueue(concreteFunctionApplication functionId bodyId templateId arguments template)
+                pendingApplications.Enqueue(
+                    concreteFunctionApplication substitutionCatalog functionId bodyId templateId arguments template
+                )
 
                 functionId
 
@@ -3569,6 +3588,7 @@ module internal MirMaterialization =
 
                     let materialized: MirFunction =
                         { FunctionId = application.FunctionId
+                          StableKey = application.StableKey
                           BodyId = application.BodyId
                           OwnerTypeId = template.Function.OwnerTypeId |> Option.map (substituteType substitution)
                           HasReceiver = template.Function.HasReceiver

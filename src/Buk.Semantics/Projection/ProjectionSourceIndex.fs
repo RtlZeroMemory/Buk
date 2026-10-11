@@ -68,27 +68,6 @@ module internal ProjectionSourceIndex =
             | Some key -> Error(Malformed $"BKI252 two functions have the stable key '{key}'")
             | None -> Ok()
 
-    /// The key path of every generative domain of a module (decision ID1): a domain is keyed below
-    /// the declaration whose body allocates it (`declarationPath`), numbered by its call site's
-    /// source order among that declaration's sites, never by application order or by ID.
-    let generativeDomainPaths (declarationPath: FunctionId -> Result<string, BkiError>) (boundModule: BoundModule) =
-        [ for declaration, sites in
-              boundModule.FunctionApplications
-              |> List.choose _.GenerativeDomain
-              |> List.distinct
-              |> List.map (fun domain -> domain, Map.tryFind domain boundModule.Modules.GenerativeSites)
-              |> List.groupBy (snd >> Option.map fst) do
-              let owner =
-                  match declaration with
-                  | Some declaration -> declarationPath declaration
-                  | None -> Error(Malformed "BKI216 a generative domain has no recorded site")
-
-              for index, (domain, _) in
-                  sites
-                  |> List.sortBy (snd >> Option.map (fun (_, range) -> range.Start, range.Length))
-                  |> List.indexed do
-                  yield owner |> Result.map (fun owner -> domain, $"{owner}/generative/{index}") ]
-
     /// The module identity `<package>/<module>` for a recorded prefix.
     let moduleKey prefix =
         key prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
@@ -732,7 +711,7 @@ module internal ProjectionSourceIndex =
                 match importedInterfaceKey value with
                 | Some key -> Ok(value.InterfaceId, key)
                 | None ->
-                    stable $"{interfacePrefix prefixes value.InterfaceId}/interface/{value.Name}"
+                    stable (FunctionKeys.interfacePath (interfacePrefix prefixes value.InterfaceId) value.Name)
                     |> Result.map (fun key -> value.InterfaceId, key))
             |> collect
             |> Result.bind (fun values ->
@@ -810,19 +789,6 @@ module internal ProjectionSourceIndex =
 
             let typeChildren = typeChildren resolution
             let resolveType = resolvePreparedType resolution
-
-            // The bound functions a generated function's origin may name (decision ID1).
-            let generatedDeclarations =
-                boundModule.Functions @ (boundModule.FunctionTemplates |> List.map _.Function)
-                |> List.map (fun function' -> function'.FunctionId, function')
-                |> Map.ofList
-
-            let functionPath (function': BoundFunction) =
-                match function'.OwnerTypeId with
-                | None -> Ok $"{functionPrefix prefixes function'.FunctionId}/function/{function'.Name}"
-                | Some owner ->
-                    resolveType owner
-                    |> Result.map (fun owner -> $"{StableKey.value owner}/member/{function'.Name}")
 
             let semanticTypeIds =
                 seq {
@@ -975,53 +941,32 @@ module internal ProjectionSourceIndex =
                         | Some imported, _ -> stable imported
                         | None, None -> Error(VerificationFailed "BKI212 conformance interface has no stable owner")
                         | None, Some _ ->
-                            SemanticTypeCatalog.conformanceKey
-                                identityCatalog
-                                (conformancePrefix prefixes conformance.ConformanceId)
-                                conformance.InterfaceId
-                                conformance.TargetTypeId
-                                conformance.InterfaceArguments
-                                conformance.Parameters
-                            |> Ok
+                            FunctionKeys.conformanceKey identityCatalog (conformancePrefix prefixes) conformance
+                            |> Result.mapError VerificationFailed
 
-                    // The owner paths of functions, given each conformance key on demand.
+                    // The owner paths of functions (the key rule's one owner, FunctionKeys, decision
+                    // ID1), over this projection's prepared type and interface keys, given each
+                    // conformance key on demand.
+                    let generatedDeclarations = FunctionKeys.generatedDeclarations boundModule
+
                     let ownerPaths (conformanceOf: ConformanceId -> Result<StableKey, BkiError> option) =
-                        let rec functionOwnerPath (function': BoundFunction) =
-                            match Map.tryFind function'.FunctionId boundModule.Modules.GeneratedFunctions with
-                            | Some origin -> generatedPath origin
-                            | None -> declarationPath function'
+                        let resolvers: FunctionKeyResolvers<BkiError> =
+                            { ModulePrefix = functionPrefix prefixes
+                              TypeKey = resolveType
+                              ConformanceKey = conformanceOf
+                              InterfaceKey = fun interfaceId -> Map.tryFind interfaceId interfaceKeys
+                              Invariant = Malformed }
 
-                        // A closure or defer thunk is keyed below its declaration (decision ID1).
-                        and generatedPath (origin: GeneratedOrigin) =
-                            match Map.tryFind origin.Declaration generatedDeclarations with
-                            | Some declaration ->
-                                functionOwnerPath declaration
-                                |> Result.map (fun owner -> StableKey.generated owner origin.Steps)
-                            | None ->
-                                Error(
-                                    Malformed
-                                        $"BKI216 function {FunctionId.value origin.Declaration} holds a generated function but is not bound"
-                                )
-
-                        and declarationPath (function': BoundFunction) =
-                            match function'.ConformanceId |> Option.bind conformanceOf with
-                            | Some(Ok conformance) -> Ok $"{StableKey.value conformance}/member/{function'.Name}"
-                            | Some(Error problem) -> Error problem
-                            | None ->
-                                boundModule.Interfaces
-                                |> List.tryPick (fun interface' ->
-                                    interface'.Methods
-                                    |> List.tryPick (fun method' ->
-                                        if method'.DefaultImplementation = Some function'.FunctionId then
-                                            Map.tryFind interface'.InterfaceId interfaceKeys
-                                            |> Option.map (fun owner ->
-                                                let name = function'.Name.Replace('.', '_')
-                                                Ok $"{StableKey.value owner}/default/{name}")
-                                        else
-                                            None))
-                                |> Option.defaultWith (fun () -> functionPath function')
-
-                        functionOwnerPath, generatedPath
+                        FunctionKeys.ownerPath
+                            resolvers
+                            boundModule.Interfaces
+                            boundModule.Modules
+                            generatedDeclarations,
+                        FunctionKeys.generatedPath
+                            resolvers
+                            boundModule.Interfaces
+                            boundModule.Modules
+                            generatedDeclarations
 
                     // Closure environments and generative domains are keyed from their origins
                     // (decision ID1) before any conformance key is computed: an applied conformance
@@ -1054,7 +999,8 @@ module internal ProjectionSourceIndex =
                                           addOriginType parameter.TypeId $"{owner}/parameter/{parameter.Name}")
 
                       for path in
-                          generativeDomainPaths
+                          FunctionKeys.generativeDomainPaths
+                              Malformed
                               (fun declaration ->
                                   match Map.tryFind declaration generatedDeclarations with
                                   | Some function' -> declaredOwner function'
@@ -1139,7 +1085,11 @@ module internal ProjectionSourceIndex =
                              function'.Ffi.IsSome
                              && boundModule.Modules.Functions.ContainsKey function'.FunctionId
                          then
-                             stable $"{functionPrefix prefixes function'.FunctionId}/ffi/{function'.Name}"
+                             stable (
+                                 FunctionKeys.externPath
+                                     (functionPrefix prefixes function'.FunctionId)
+                                     function'.Name
+                             )
                          else
                              stable function'.DeclarationKey)
                         |> Result.map (fun key -> functionKeyValues.Add(function'.FunctionId, key)))
@@ -1149,7 +1099,9 @@ module internal ProjectionSourceIndex =
                     |> List.collect (fun interface' ->
                         interface'.Methods
                         |> List.map (fun method' ->
-                            stable $"{StableKey.value interfaceKeys[interface'.InterfaceId]}/member/{method'.Name}"
+                            stable (
+                                FunctionKeys.interfaceMemberPath interfaceKeys[interface'.InterfaceId] method'.Name
+                            )
                             |> Result.map (fun key -> functionKeyValues.Add(method'.FunctionId, key))))
                     |> collect)
                 |> Result.bind (fun _ ->
@@ -1172,7 +1124,7 @@ module internal ProjectionSourceIndex =
                             let argumentKeys =
                                 application.Arguments |> List.map (fun typeId -> typeKeys[typeId])
 
-                            let applicationKey = genericFunctionApplicationKey templateKey argumentKeys
+                            let applicationKey = FunctionKeys.applicationKey templateKey argumentKeys
 
                             application.FunctionId,
                             { ApplicationKey = applicationKey
