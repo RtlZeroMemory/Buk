@@ -41,6 +41,7 @@ the member matrices (`members/<member>.md`, merged with each member).
 | --- | --- | --- | --- | --- | --- |
 | 1 | AUDIT (T4.1) | `e8a3c591` (tree `86326434`) | `f2421089` | none (first merge); R31 affinity rows in the record commit | 767/767 and 1/1, see [AUDIT](#1-audit) |
 | 2 | SCC (T4.11(a)) | `2e8ed996` (tree `eb521b0f`) | `276f24b4` | none textual (`test-affinity.json`, `Buk.Tests.fsproj` auto-merged) | corpus + sample 4,788/4,788; focused 1,127/1,127; mirWork 5,344,379, see [SCC](#2-scc) |
+| 3 | DRIVER (T4.7 item 6, T4.10 `measured-short`, R24, DK1, QC1) | `624e11ec` (tree `90da7af1`) | `51b43eae` | none textual; R29 interaction fixed in `f5ffc138` | corpus 4,784/4,784; focused 1,176/1,176; Scale 1/1; `harness-test -WithCompiler` pass; mirWork 5,344,379, see [DRIVER](#3-driver) |
 
 ## 1. AUDIT
 
@@ -75,3 +76,33 @@ the member matrices (`members/<member>.md`, merged with each member).
 - `numeric-policy -Strict` (Production): 39 sources, 0 violations, compliant;
   mirWork **5,344,379** (base 5,925,947; SCC's READY value reproduced on the
   combined tree; `.buk/perf/np-int-scc.json`).
+
+## 3. DRIVER
+
+- Merge `51b43eae` = `dd0acd72` + `624e11ec`; no textual conflicts. AUDIT's R29
+  entry (`NativeBuild.buildRootMeasured` returns the request executor on every
+  outcome once the work exists) auto-merged intact beside DRIVER's one driver.
+- Interaction (build break, fixed in `f5ffc138`): DRIVER's
+  `CompilationDriverTests.DriverFixture.build` matched `CompilerFailure` on
+  `buildWithSessionMeasured`, which now fails with `CompilerFailure * QueryExecutor
+  option` (R29); the fixture maps the error to its failure (`Result.mapError fst`),
+  the executor not being under test there. Both intents kept.
+- Build passed (0 warnings, 0 errors); `grants` passed.
+- `Category=Corpus` 4,784/4,784 (TRX `.buk/test-results/f2e3a445783949a1a628987a1ed4abe4`, heavy slot).
+- `Category=Driver` + `QueryTests`, `CompilerCliTests`, `LibraryArtifactCacheTests`,
+  `ImportFactsTests`, `LibraryCompilationMemoTests`, `ImportAdmissionTests`,
+  `LinkReceiptTests`, `NativeOutputParityTests`, `CapsuleDispatchTests`,
+  `SemanticExplanationTests`, `CompileHostTests`, `ClientHostEndToEndTests`,
+  `PreparedStdTests`, `EarlyCutoffTests`, `VerificationPolicyTests`,
+  `NumericPolicyTests`, `Slice=architecture`, `Category=PerfParity`,
+  `Category=IncrementalParity`: 1,176/1,176 (TRX
+  `.buk/test-results/10385fae0a4c42029a9ccaa6e1f8978c`, 3 min 48 s, heavy slot).
+- `Category=IncrementalParityScale` 1/1 (TRX `.buk/test-results/5815cea3d2154551ab1f9dba13391d9c`).
+- `harness-test -WithCompiler` passed (R22 span readers; harness-state,
+  architecture self-test 50 cases, harness self-test).
+- `numeric-policy -Strict`: 0 violations; mirWork 5,344,379 (unchanged by DRIVER;
+  `.buk/perf/np-int-driver.json`).
+- Integration-only rows carried from DRIVER's matrix: C4 (R49 `ImportLayer` →
+  FRONT's `LayerTable`), C5 (R52 `DriverWork` ↔ MIRID's `MirWork`), R1F1 (rerun the
+  R75 two-package parse regression after SYNTAX). Decision rows QC1 and DK1 are
+  added in the once-on-the-combined-tree records step.
