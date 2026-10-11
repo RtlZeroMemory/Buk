@@ -55,24 +55,13 @@ module internal BorrowSolve =
                 loans
                 |> List.forall (fun loan -> Map.tryFind loan firstStructuredConflict |> Option.forall ((=) point)))
 
-    // Run the one relation solver and translate its ordered errors/witnesses into MIR
-    // diagnostics. Errors and witnesses are taken in the function's point order (decision
-    // DS1; the solver's own order breaks ties); loan/carrier order remains the collection
-    // order; no second solve or witness search is introduced by this boundary.
-    let internal solveBoundaryLoans
+    // The solver's errors and witnesses in the function's point order (decision DS1; the
+    // solver's own order breaks ties), and the point key that orders them.
+    let private inPointOrder
         (order: MirPointOrder)
-        (function': MirFunction)
         (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
-        (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
-        (unprovenIndexSources: ResizeArray<Place>)
-        (structuredLoans: Set<LoanId>)
-        (input: RelationInput)
+        (solved: RelationSolution)
         =
-        let mutable problem = None
-        let conflicts = ResizeArray<BorrowConflict>()
-        let suspensionConflicts = ResizeArray<SuspensionConflict>()
-        let solved = Relations.solve input
-
         let locations =
             lazy
                 (let locations = Dictionary<PointId, BlockId * int>()
@@ -103,6 +92,26 @@ module internal BorrowSolve =
                     ConflictWitnesses =
                         solved.ConflictWitnesses
                         |> List.sortWith (fun (left, _, _) (right, _, _) -> compare (errorKey left) (errorKey right)) }
+
+        pointKey, solution
+
+    // Run the one relation solver and translate its ordered errors/witnesses into MIR
+    // diagnostics. Errors and witnesses are taken in the function's point order (decision
+    // DS1; the solver's own order breaks ties); loan/carrier order remains the collection
+    // order; no second solve or witness search is introduced by this boundary.
+    let internal solveBoundaryLoans
+        (order: MirPointOrder)
+        (function': MirFunction)
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
+        (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
+        (unprovenIndexSources: ResizeArray<Place>)
+        (structuredLoans: Set<LoanId>)
+        (input: RelationInput)
+        =
+        let mutable problem = None
+        let conflicts = ResizeArray<BorrowConflict>()
+        let suspensionConflicts = ResizeArray<SuspensionConflict>()
+        let pointKey, solution = Relations.solve input |> inPointOrder order pointIds
 
         if not solution.Errors.IsEmpty then
             let missingIndexProof =
