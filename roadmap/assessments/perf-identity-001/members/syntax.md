@@ -220,7 +220,9 @@ wrapper; TRX under `.buk/test-results/`):
   whose two forged cross-capsule domain cases are now refused by the identity check (BKI217:
   the domain is keyed below another declaration) before BKI229/BKI201; the expectations were
   updated and the class passes (`ProjectionConcurrencyTests|GeneratedNameTests|
-  ProjectionHostileTests` 79/79).
+  ProjectionHostileTests` 79/79). R78: both forged cases now run twice, keyed below Exercise
+  (BKI217) and keyed inside the capsule's own namespace, which still reaches BKI229 (unrelated
+  application) and BKI201 (incomplete rekey): `ProjectionConcurrencyTests` 7/7 at `5dffdee5`.
 
 | Row | Disposition | Evidence | Notes |
 | --- | --- | --- | --- |
@@ -254,8 +256,8 @@ wrapper; TRX under `.buk/test-results/`):
 | Whole corpus | done | E1, E3, E7 | |
 | `Slice=architecture`, `PerfParity`, projection and `.bki` suites, `ClosureContextTests` | done | E2, E5, E7 | PerfParity deltas are the decided change only (E5) |
 | Borrow-matrix sample | done | E3: 4/4 | |
-| mirWork unchanged (base 5,925,947) | open | | |
-| `check` | open | | |
+| mirWork unchanged (base 5,925,947) | done | `numeric-policy -Strict -Output .buk/perf/np-syntax.json` at `5dffdee5` after `grants`: mirWork 5,925,947 (distinct 1,102,345), 39 sources, 0 violations | unchanged |
+| `check` | done | `pwsh ./tools/buk.ps1 check` at the READY commit: truth, format, build, architecture (33/33), locks, scalars, diff-check passed | |
 
 ## Generation 1 to 2 (rotation)
 
