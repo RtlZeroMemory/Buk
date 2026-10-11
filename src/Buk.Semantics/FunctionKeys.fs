@@ -169,15 +169,16 @@ module FunctionKeys =
 
         let synthesized =
             [ for definition in bound.Types @ (bound.TypeTemplates |> List.map _.Definition) do
+                  // Only nominal declarations: structural and builtin-shaped kinds are keyed by
+                  // their shape (SemanticTypeCatalog), erased interfaces by their interface.
                   match definition.Kind, Map.tryFind definition.TypeId bound.Modules.Types with
-                  | (CallableType _ | TupleType _ | FailureSetType _ | CFunctionPointerType _), _
-                  | _, None -> ()
-                  | _, Some module' ->
+                  | (StructType | ViewStructType | EnumType | FlagsEnumType | UnionType), Some module' ->
                       yield
                           definition.TypeId,
                           StableKey.value (
                               StableIdentity.declarationKey bound.IdentityPackage module' "type" definition.Name
-                          ) ]
+                          )
+                  | _ -> () ]
 
         let keys = synthesized |> List.fold add bound.StableTypeKeys
 
