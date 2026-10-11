@@ -510,8 +510,7 @@ module internal BorrowModel =
                         let localIds = Map.ofList application.LocalIds
 
                         let instance =
-                            locals
-                            |> Set.map (fun local -> Map.tryFind local localIds |> Option.defaultValue local)
+                            locals |> Set.map (MirApplicationLocals.copyOf application.FunctionId localIds)
 
                         Map.add application.FunctionId instance mapped
                     | None -> mapped)

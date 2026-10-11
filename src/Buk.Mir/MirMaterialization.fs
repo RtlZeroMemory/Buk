@@ -2572,7 +2572,7 @@ module internal MirMaterialization =
                         | _ -> localId
 
                     let local localId =
-                        Map.tryFind localId locals |> Option.defaultValue localId
+                        MirApplicationLocals.copyOf application.FunctionId locals localId
 
                     let rollbackPlace (place: MirRollbackPlace) : MirRollbackPlace =
                         { Root = local place.Root
