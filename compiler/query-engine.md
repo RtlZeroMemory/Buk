@@ -54,7 +54,18 @@ child demands. A new request replays each current query product once, including
 shared children, with the original charging query as the capacity owner. A
 fingerprint cutoff resolves a child's current work recipe; recomputation replaces
 the query's recipe even when its value fingerprint is unchanged. Query-depth,
-evaluation and retention limits still count actual `Evaluate` attempts.
+evaluation and retention limits count actual `Evaluate` attempts of demand-class
+queries only (decision QC1, rulings R76 and R79). Capacity depends on the program,
+never on how finely the compiler partitions its work: the queries the compile
+driver creates for its own phases, member files and (later) bodies and functions
+pass `QueryAccounting.Internal` and count toward no query limit. They are bounded
+by the source and package limits and the host's memory ceiling, and their nesting
+is bounded by construction (a fixed phase chain per package, packages nested at
+most `MaxLoadDepth` deep). An internal query therefore never nests by
+data-dependent recursion: body and function chains are scheduled iteratively, and
+re-entrant semantic or Meta demands stay demand-class. A capacity crossing shows a
+key that ends in `@` and a SHA-256 digest with the digest's first 16 hex digits
+(decision DK1); the retained key keeps the full digest.
 Explicit receipt captures observe a child once within that capture even if it
 already ran before the capture began. Internal replay does not duplicate that
 receipt observation or record child charges as parent self work.

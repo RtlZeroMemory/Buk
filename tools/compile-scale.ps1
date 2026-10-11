@@ -971,7 +971,7 @@ function Measure-SessionEdit($Program, [int] $Round) {
     }
 }
 
-# Exclusive span times per phase group. The sf-* spans of compileSourceFreeModules
+# Exclusive span times per phase group. The sf-* spans of the driver's consumer route
 # also run inside compile-dependencies, including producer admission on cache
 # hits. Name-aggregated phases have no owner scope, so these groups may overlap
 # the inclusive dependency/root totals; they are never an exact wall-time split.

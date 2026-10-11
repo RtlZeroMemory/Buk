@@ -17,6 +17,7 @@ open System.Text.RegularExpressions
 open System.Threading
 open Buk.Base
 open Buk.Compiler
+open Buk.Project
 open Buk.Semantics
 open Xunit
 
@@ -117,6 +118,76 @@ module private DriverFixture =
             false
             (Path.Combine(Path.GetDirectoryName manifest, "out"))
             true
+
+    // `text` followed by a comment that makes it exactly `length` characters long.
+    let padded length (text: string) =
+        let fill = length - text.Length - 3
+
+        if fill < 0 then
+            invalidArg (nameof length) "the text is longer than its padded length"
+
+        text + " //" + String('x', fill)
+
+    // collide-app depends on collide-lib. `shared` sits in both at the same relative path,
+    // package-space base and content, but it is the app's third member and the library's second:
+    // the app's `src/a.buk` and `src/b.buk` precede it, the library's padded `src/a.buk` alone.
+    let colliding entry (sharedPath: string) (shared: string) (appA: string) (appB: string) =
+        let root = Helpers.testArtifactRoot "compilation-driver-collide"
+
+        write
+            root
+            "lib/buk.toml"
+            "[package]
+name = \"collide-lib\"
+kind = \"library\"
+root = \"src\"
+"
+
+        write
+            root
+            "lib/src/a.buk"
+            (padded (appA.Length + appB.Length + 1) "module Lib; export func Forty(): i32 { return 40; }")
+
+        write root ("lib/" + sharedPath) shared
+
+        write
+            root
+            "app/buk.toml"
+            $"[package]
+name = \"collide-app\"
+kind = \"executable\"
+root = \"src\"
+entry = \"{entry}\"
+[dependencies]
+lib = {{ path = \"../lib\" }}
+"
+
+        write root "app/src/a.buk" appA
+        write root "app/src/b.buk" appB
+        write root ("app/" + sharedPath) shared
+        Path.Combine(root, "app", "buk.toml")
+
+    // driver-trusted exports a trusted function; `app` (a library) calls it. Binding driver-trusted
+    // needs the grant of the root that compiles it.
+    let trusted (root: string) (app: string) =
+        write root "trusted/buk.toml" "[package]\nname = \"driver-trusted\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        write
+            root
+            "trusted/src/trusted.buk"
+            "module Driver.Trusted; export trusted func Boundary(value: i32): i32 { return value; }"
+
+        write
+            root
+            $"{app}/buk.toml"
+            $"[package]\nname = \"{app}\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\ntrusted = {{ path = \"../trusted\" }}\n"
+
+        write
+            root
+            $"{app}/src/main.buk"
+            "module Driver.Reader; import Driver.Trusted.{Boundary}; export func Main(): i32 { return 1; }"
+
+        Path.Combine(root, app, "buk.toml")
 
     // A driver key names no machine path: no backslash, drive letter or absolute path.
     let assertNoMachinePath (key: string) =
@@ -293,7 +364,15 @@ type CompilationDriverTests() =
         | Error(CompilationCapacity capacity) -> Assert.Equal(first, capacity)
         | other -> failwithf "expected the same capacity stop, got %A" other
 
-        Assert.Equal(CapacityRun, (queries.Records() |> List.find (fun record -> record.Key = first.Key)).Disposition)
+        // Review r1 F4 (ruling R77): the retained key holds the full identity; the capacity text
+        // shows its first 16 hex digits (decision DK1).
+        let record =
+            queries.Records()
+            |> List.find (fun record -> record.Key.StartsWith(first.Key, StringComparison.Ordinal))
+
+        Assert.Equal("Bind:driver-app@".Length + 16, first.Key.Length)
+        Assert.Equal("Bind:driver-app@".Length + 64, record.Key.Length)
+        Assert.Equal(CapacityRun, record.Disposition)
 
     [<Fact>]
     member _.``a capacity crossing names a driver key without a machine path in libraries and roots``() =
@@ -330,3 +409,244 @@ type CompilationDriverTests() =
 
         Assert.StartsWith("Bind:driver-app@", root.Key)
         DriverFixture.assertNoMachinePath root.Key
+
+    // Review r1 F1 (ruling R75): two packages of one build share a member file (same relative path,
+    // package-space base and content) at different member indices; each keeps its own file identity.
+    [<Theory>]
+    [<InlineData("member")>]
+    [<InlineData("entry")>]
+    member _.``packages sharing a member file at different indices build like separate files``(shared: string) =
+        let manifest =
+            match shared with
+            | "member" ->
+                DriverFixture.colliding
+                    "src/b.buk"
+                    "src/z.buk"
+                    "module Helper; internal func Two(): i32 { return 2; }"
+                    "module Extra; internal func One(): i32 { return 1; }"
+                    "module Main; import Lib.{Forty}; import Helper.{Two}; export func Main(): i32 { return Forty() + Two(); }"
+            | _ ->
+                DriverFixture.colliding
+                    "src/m.buk"
+                    "src/m.buk"
+                    "module Probe; import Lib.{Forty}; export func Main(): i32 { return Forty() + 2; }"
+                    "module Extra; internal func One(): i32 { return 1; }"
+                    "module Other; internal func Three(): i32 { return 3; }"
+
+        let artifact, _ = DriverFixture.build QueryLimits.defaults manifest |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    // Decision QC1 (ruling R76): the driver's own phase and file queries count toward depth only, so
+    // capacity does not depend on how finely the compiler partitions its work. Limits far below the
+    // driver's query count still build and serve diagnostics, as at the base.
+    [<Theory>]
+    [<InlineData("retained")>]
+    [<InlineData("evaluations")>]
+    member _.``driver queries count toward neither retained nor evaluation capacity``(limit: string) =
+        let manifest = DriverFixture.create DriverFixture.valid
+
+        let limits =
+            match limit with
+            | "retained" ->
+                { QueryLimits.defaults with
+                    MaxRetainedQueries = 8 }
+            | _ ->
+                { QueryLimits.defaults with
+                    MaxEvaluations = 16 }
+
+        let artifact, queries = DriverFixture.build limits manifest |> Helpers.get
+        Assert.True(queries.Records().Length > 16, sprintf "%d records" (queries.Records().Length))
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let session, _ = DriverFixture.session (BuildRequest.ofProcess ()) limits manifest
+
+        session.Diagnostics() |> Helpers.get |> Assert.Empty
+
+    // Review r1 F3 (ruling R77): every driver input is in the phase keys. The same package on one
+    // executor under two values of one input gets two keys and computes the phase twice.
+    [<Theory>]
+    [<InlineData("context")>]
+    [<InlineData("policy")>]
+    [<InlineData("profile")>]
+    [<InlineData("target")>]
+    [<InlineData("toolchain")>]
+    [<InlineData("aggregate")>]
+    [<InlineData("inspect")>]
+    member _.``each driver input separates the phase keys on one executor``(input: string) =
+        let manifest = DriverFixture.create DriverFixture.valid
+
+        let session, _ =
+            DriverFixture.session (BuildRequest.ofProcess ()) QueryLimits.defaults manifest
+
+        let product = session.Driver.Imports() |> Helpers.get
+        let snapshot = session.Snapshot
+        let queries = QueryExecutor()
+
+        let other =
+            Target.admittedTargets
+            |> List.find (fun target -> target.Triple <> snapshot.Target.Triple)
+
+        let driver changed =
+            let changes name = changed && input = name
+
+            let created =
+                CompilationHost.compilationWork (BuildRequest.ofProcess ()) QueryLimits.defaults
+                |> Helpers.get
+
+            let work =
+                { created with
+                    Queries = queries
+                    BoundAggregateWork = changes "aggregate" }
+
+            let inputs =
+                DriverInputs.ofSnapshot work snapshot snapshot.Profile snapshot.ToolchainIdentity [ "root" ] (fun _ ->
+                    Ok product)
+
+            CompilationDriver(
+                queries,
+                CancellationToken.None,
+                { inputs with
+                    Context =
+                        if changes "context" then
+                            inputs.Context @ [ "other-scope" ]
+                        else
+                            inputs.Context
+                    Policy =
+                        if changes "policy" then
+                            inputs.Policy + "-other"
+                        else
+                            inputs.Policy
+                    LoaderProfile =
+                        if changes "profile" then
+                            inputs.LoaderProfile + "-other"
+                        else
+                            inputs.LoaderProfile
+                    Target = if changes "target" then other else inputs.Target
+                    ToolchainIdentity =
+                        if changes "toolchain" then
+                            inputs.ToolchainIdentity + "-other"
+                        else
+                            inputs.ToolchainIdentity },
+                DriverRoute.consumer
+            )
+
+        let phase = if input = "inspect" then "Emit" else "Bind"
+
+        for changed in [ false; true ] do
+            let current = driver changed
+
+            if input = "inspect" then
+                current.Emitted(ExecutableShape, None, changed) |> Helpers.get |> ignore
+            else
+                current.Bound() |> Helpers.get |> ignore
+
+        let records =
+            queries.Records()
+            |> List.filter (fun record -> record.Key.StartsWith(phase + ":driver-app@", StringComparison.Ordinal))
+
+        Assert.Equal(2, records.Length)
+        Assert.All(records, fun record -> Assert.Equal(Recomputed, record.Disposition))
+
+    // Review r1 F5 (ruling R77): a session's Imports key binds the authority it captured, so an
+    // executor kept across requests never serves imports prepared under a revoked grant.
+    [<Fact; Trait("Category", "FFI")>]
+    member _.``a session executor kept across a revoked grant prepares its imports again``() =
+        let root = Helpers.testArtifactRoot "compilation-driver-authority"
+        let manifest = DriverFixture.trusted root "driver-reader"
+
+        let grant =
+            Service.grantResolvedAuthority manifest [ "driver-trusted" ] |> Helpers.get
+
+        let template, _ =
+            DriverFixture.session (BuildRequest.ofProcess ()) QueryLimits.defaults manifest
+
+        let queries = QueryExecutor()
+
+        let opened () =
+            PackageCompilation.sessionFromSnapshot
+                (LibraryCompilationMemo.create 0)
+                (BuildRequest.ofProcess ())
+                queries
+                template.Snapshot
+
+        opened().TypecheckModule() |> Helpers.get |> Helpers.get |> ignore
+        File.Delete grant
+        queries.BeginRequest()
+
+        match opened().TypecheckModule() with
+        | Ok bound -> failwithf "a revoked grant still bound the trusted library: %A" (Result.map ignore bound)
+        | Error failure -> Assert.Contains("PRJ032", sprintf "%A" failure)
+
+        let imports =
+            queries.Records()
+            |> List.filter (fun record -> record.Key.StartsWith("Imports:driver-reader@", StringComparison.Ordinal))
+
+        Assert.Equal(2, imports.Length)
+
+    // Review r1 F3, H1 (ruling R77): one numeric-policy request compiles one library for two roots
+    // whose captured authority differs. Each root binds it under its own grant, and the request's
+    // mir-work attribution stays exact (the H1 symptom was an attribution invariant failure).
+    [<Fact; Trait("Category", "FFI")>]
+    member _.``one library compiled for two roots with different authority keeps attribution exact``() =
+        let root = Helpers.testArtifactRoot "compilation-driver-h1"
+        let granted = DriverFixture.trusted root "driver-granted"
+        DriverFixture.trusted root "driver-ungranted" |> ignore
+
+        for target in Target.admittedTargets do
+            Service.grantResolvedAuthorityForTarget target.Triple granted [ "driver-trusted" ]
+            |> Helpers.get
+            |> ignore
+
+        let report = Service.numericPolicy root true |> Helpers.get
+
+        let passed (name: string) =
+            report.Qualifications
+            |> List.filter (fun qualification -> qualification.Manifest.Contains(name, StringComparison.Ordinal))
+            |> List.map _.Passed
+
+        Assert.Equal<bool list>([ true; true ], passed "driver-granted")
+        Assert.Equal<bool list>([ false; false ], passed "driver-ungranted")
+
+    // Ruling R79: the driver's internal nesting is bounded by construction, so the deepest
+    // dependency graph the loader admits (MaxLoadDepth packages) builds at default query limits.
+    [<Fact>]
+    member _.``a dependency chain at the load depth limit builds at default query limits``() =
+        let root = Helpers.testArtifactRoot "compilation-driver-chain"
+        let libraries = QueryLimits.defaults.MaxLoadDepth - 1
+
+        for index in 1..libraries do
+            let dependency =
+                if index = libraries then
+                    ""
+                else
+                    $"[dependencies]\nnext = {{ path = \"../l{index + 1}\" }}\n"
+
+            DriverFixture.write
+                root
+                $"l{index}/buk.toml"
+                $"[package]\nname = \"chain-l{index}\"\nkind = \"library\"\nroot = \"src\"\n{dependency}"
+
+            DriverFixture.write
+                root
+                $"l{index}/src/chain.buk"
+                (if index = libraries then
+                     $"module Chain.L{index}; export func V{index}(): i32 {{ return 42; }}"
+                 else
+                     $"module Chain.L{index}; import Chain.L{index + 1}.{{V{index + 1}}}; export func V{index}(): i32 {{ return V{index + 1}(); }}")
+
+        DriverFixture.write
+            root
+            "app/buk.toml"
+            "[package]\nname = \"chain-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nfirst = { path = \"../l1\" }\n"
+
+        DriverFixture.write
+            root
+            "app/src/main.buk"
+            "module Main; import Chain.L1.{V1}; export func Main(): i32 { return V1(); }"
+
+        let artifact, _ =
+            DriverFixture.build QueryLimits.defaults (Path.Combine(root, "app", "buk.toml"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)

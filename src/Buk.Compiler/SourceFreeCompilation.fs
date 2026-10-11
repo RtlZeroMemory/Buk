@@ -442,6 +442,7 @@ module internal SourceFreeCompilationHost =
                Context = []
                Policy = string work.Verification
                Imports = imports
+               ImportScope = lazy []
                Verification = DriverInputs.verification work sources
                Work = DriverWork.ofCompilation work
                LoaderProfile = loaderProfile

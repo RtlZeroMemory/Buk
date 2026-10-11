@@ -185,6 +185,10 @@ type internal DriverInputs =
         Policy: string
         /// Prepares the imports of the parsed package (import selection reads the tree).
         Imports: SyntaxTree -> Result<DriverImportProduct, CompilerFailure>
+        /// The Imports key's further inputs, read after the parse and before the imports are
+        /// prepared: on the session route the authority the session captured (a host may keep
+        /// the session's executor across requests, T4.9); empty where Context binds it.
+        ImportScope: Lazy<string list>
         Verification: Lazy<Result<DriverVerification, CompilerFailure>>
         Work: DriverWork
         LoaderProfile: string
@@ -210,10 +214,11 @@ module internal DriverKey =
 
         ContentHash.value (ContentHash.ofString (text.ToString()))
 
-    /// The readable key of one phase (decision DK1): `<Phase>:<package>@<first 16 hex>`.
+    /// The key of one phase (decision DK1): `<Phase>:<package>@<identity>`, the full SHA-256 hex
+    /// digest; a capacity crossing shows its first 16 digits (Query.fs).
     let name phase (package: string) (identity: string) =
         let package = if package = "" then "consumer" else package
-        $"{phase}:{package}@{identity.Substring(0, 16)}"
+        $"{phase}:{package}@{identity}"
 
 [<RequireQualifiedAccess>]
 module internal DriverRoute =
@@ -270,6 +275,7 @@ module internal DriverInputs =
            Context = string work.BoundAggregateWork :: context
            Policy = string work.Verification
            Imports = imports
+           ImportScope = lazy []
            Verification = verification work snapshot.Sources
            Work = DriverWork.ofCompilation work
            LoaderProfile = loaderProfile
@@ -304,18 +310,20 @@ module internal DriverImportProduct =
 
 /// How the consumer routes presented a failure at the base (as SourceFreeConsumerFailure): the
 /// request's own verification error is ConsumerRequest, every other failure as consumerFailure.
+/// The request error is recognized by identity: it is the very failure value the verification
+/// produced, which every phase propagates unchanged (no failure is rebuilt from its text).
 [<RequireQualifiedAccess>]
 module internal DriverFailure =
     let consumer (verification: Lazy<Result<DriverVerification, CompilerFailure>>) failure =
-        match failure with
-        | InfrastructureFailure message when
+        match failure, verification with
+        | InfrastructureFailure message, verification when
             verification.IsValueCreated
             && (match verification.Value with
-                | Error(InfrastructureFailure expected) -> expected = message
-                | _ -> false)
+                | Error refused -> obj.ReferenceEquals(refused, failure)
+                | Ok _ -> false)
             ->
             ConsumerRequest message
-        | failure -> CompilationHost.consumerFailure failure
+        | failure, _ -> CompilationHost.consumerFailure failure
 
 /// The parse of a package: each member file by its own query, keyed by its path, package-space base
 /// and content; the package tree merges the member trees in member order. SYNTAX owns this body
@@ -332,14 +340,16 @@ module internal DriverParse =
         (sources: PackageSources)
         =
         let query key compute fingerprint =
-            queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint)
+            queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint, QueryAccounting.Internal)
             |> CompilerFailure.ofQueryResult
 
+        // The member tree carries its file id (its index in its package), so the key binds it:
+        // two packages of one executor may share a member's path, base and content (ruling R75).
         let members () =
             PackageSources.members sources
             |> List.map (fun member' ->
                 query
-                    $"ParseFile:{member'.RelativePath}:{member'.Base}:{ContentHash.value (Text.hash member'.Source)}"
+                    $"ParseFile:{member'.RelativePath}:{SourceFileId.value (Text.fileId member'.Source)}:{member'.Base}:{ContentHash.value (Text.hash member'.Source)}"
                     (fun () -> Ok(Parser.parseMember cancellation member'))
                     (Parser.dump >> ContentHash.ofString))
             |> List.fold
@@ -410,7 +420,8 @@ type internal CompilationDriver
                 |> Diagnostics.order
                 |> List.map Diagnostics.render
                 |> String.concat "\n"
-                |> fun text -> ContentHash.ofString ("error|" + text))
+                |> fun text -> ContentHash.ofString ("error|" + text)),
+            QueryAccounting.Internal
         )
         |> CompilerFailure.ofQueryResult
         |> Result.bind (Result.mapError UserDiagnostics)
@@ -432,11 +443,14 @@ type internal CompilationDriver
                 route.SyntaxCapacity
                 inputs.Sources)
 
-    let imports () =
-        let name = DriverKey.name "Imports" inputs.Package baseIdentity
+    let importsName () =
+        DriverKey.name "Imports" inputs.Package (DriverKey.hash (baseIdentity :: inputs.ImportScope.Value))
 
+    let imports () =
         parse ()
         |> Result.bind (fun tree ->
+            let name = importsName ()
+
             queries.Evaluate(
                 QueryKey.create name,
                 cancellation,
@@ -452,7 +466,8 @@ type internal CompilationDriver
                     |> Diagnostics.order
                     |> List.map Diagnostics.render
                     |> String.concat "\n"
-                    |> fun text -> ContentHash.ofString ("error|" + text))
+                    |> fun text -> ContentHash.ofString ("error|" + text)),
+                QueryAccounting.Internal
             )
             |> CompilerFailure.ofQueryResult)
 
@@ -894,10 +909,9 @@ type internal CompilationDriver
     member _.ReuseFacts() =
         match route.MirReuse with
         | None -> None
+        | Some _ when not inputs.ImportScope.IsValueCreated -> None
         | Some _ ->
-            queries.TryPeekCompleted<Result<DriverImportProduct, Diagnostic list>>(
-                QueryKey.create (DriverKey.name "Imports" inputs.Package baseIdentity)
-            )
+            queries.TryPeekCompleted<Result<DriverImportProduct, Diagnostic list>>(QueryKey.create (importsName ()))
             |> Option.bind Result.toOption
             |> Option.bind (fun product ->
                 let peek name (facts: 'T -> MirReuseFacts option) =

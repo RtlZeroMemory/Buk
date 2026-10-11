@@ -355,8 +355,10 @@ module internal NativeBuild =
                             with _ ->
                                 () }
 
-                let compiled, loadDependencyClosure, compileDependency, authorities =
-                    libraryCompiler libraries work session.Snapshot staging
+                let authorities = captureAuthorities work session.Snapshot
+
+                let compiled, loadDependencyClosure, compileDependency =
+                    libraryCompiler libraries work session.Snapshot staging authorities
 
                 let compiledDependencies =
                     work.Queries.Measure(
@@ -516,6 +518,7 @@ module internal NativeBuild =
                                     LibraryCompilationMemo.obtainExecutable
                                         libraries
                                         work
+                                        session.Snapshot.Manifest.Name
                                         key
                                         identity
                                         (authorityBracketed
@@ -1018,8 +1021,13 @@ module internal NativeBuild =
                 try
                     compilationWork session.Request session.Queries.Limits
                     |> Result.bind (fun work ->
-                        let _, _, compile, _ =
-                            libraryCompiler LibraryCompilationMemo.shared work session.Snapshot staging
+                        let _, _, compile =
+                            libraryCompiler
+                                LibraryCompilationMemo.shared
+                                work
+                                session.Snapshot
+                                staging
+                                (captureAuthorities work session.Snapshot)
 
                         compile session.Snapshot)
                     |> Result.map (fun _ -> $"prepared {session.Snapshot.Manifest.Name}")

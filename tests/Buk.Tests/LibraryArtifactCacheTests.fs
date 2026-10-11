@@ -1768,10 +1768,22 @@ type LibraryArtifactCacheTests() =
                     else
                         session.Snapshot.ToolchainIdentity }
 
-        let run memo request name limits =
-            let queries = QueryExecutor(limits, measure = true)
+        let limits =
+            match boundary with
+            | "depth" ->
+                { QueryLimits.defaults with
+                    MaxDepth = 1 }
+            | "evaluations" ->
+                { QueryLimits.defaults with
+                    MaxEvaluations = 2 }
+            | "retained" ->
+                { QueryLimits.defaults with
+                    MaxRetainedQueries = 2 }
+            | _ -> QueryLimits.defaults
 
-            let session = PackageCompilation.sessionFromSnapshot memo request queries snapshot
+        let build memo request name =
+            let session =
+                PackageCompilation.sessionFromSnapshot memo request (QueryExecutor(limits, measure = true)) snapshot
 
             NativeBuild.buildWithSessionMeasured
                 memo
@@ -1779,63 +1791,7 @@ type LibraryArtifactCacheTests() =
                 (Ok(session, linker))
                 false
                 (Path.Combine(root, name))
-                true,
-            queries
-
-        // The capacity boundaries sit exactly at the failing build's own query usage (at default
-        // limits, every library compiled), so a query the root added before its import
-        // preparation would cross them. The one driver's dependency compiles run their phases as
-        // nested queries (PERF-IDENTITY-001 T4.7 item 6); the base's fixed 1/2/2 assumed
-        // query-free dependency compiles.
-        let measured () =
-            let queries =
-                run (LibraryCompilationMemo.create 0) (BuildRequest.ofProcess ()) "measured" QueryLimits.defaults
-                |> snd
-
-            // The dependency closure's admission fails (BKI501) before the root demands any
-            // driver phase: no speculative root query precedes it.
-            Assert.Empty(
-                queries.Records()
-                |> List.filter (fun record ->
-                    record.Key.Contains(":cache-app@", StringComparison.Ordinal)
-                    || record.Key.StartsWith("ParseFile:src/main.buk:", StringComparison.Ordinal))
-            )
-
-            queries
-
-        // The smallest value of one limit from `from` up at which the build no longer crosses it.
-        let smallest limit from (set: int -> QueryLimits) =
-            let crosses value =
-                match
-                    run (LibraryCompilationMemo.create 0) (BuildRequest.ofProcess ()) $"{limit}-{value}" (set value)
-                    |> fst
-                with
-                | Error(CompilationCapacity capacity) -> capacity.Limit = limit
-                | _ -> false
-
-            set (Seq.initInfinite ((+) (max 1 from)) |> Seq.find (crosses >> not))
-
-        let measured = measured ()
-
-        let limits =
-            match boundary with
-            | "depth" ->
-                smallest "depth" 1 (fun value ->
-                    { QueryLimits.defaults with
-                        MaxDepth = value })
-            | "evaluations" ->
-                smallest "evaluations" (int (measured.Statistics().Evaluations) - 2) (fun value ->
-                    { QueryLimits.defaults with
-                        MaxEvaluations = value })
-            | "retained" ->
-                smallest "retained-queries" (measured.Records().Length - 2) (fun value ->
-                    { QueryLimits.defaults with
-                        MaxRetainedQueries = value })
-            | _ -> QueryLimits.defaults
-
-        let build memo request name =
-            run memo request name limits
-            |> fst
+                true
             |> function
                 | Error(InfrastructureFailure problem) ->
                     Assert.Contains("BKI501", problem)

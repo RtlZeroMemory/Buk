@@ -991,11 +991,18 @@ module internal PackageCompilation =
 
         closure |> Seq.toList
 
-    let libraryCompiler memo work (root: WorkspaceSnapshot) staging =
-        LibraryCompilationMemo.attachAdmissions memo work
+    /// The authority one root's compile reads: captured once, before its libraries compile, and
+    /// passed to every reader (libraryCompiler, the session's Imports key).
+    let captureAuthorities (work: CompilationWork) root =
+        FfiBindgen.captureAuthorities work.Request work.Queries.Limits root
 
-        let authorities =
-            FfiBindgen.captureAuthorities work.Request work.Queries.Limits root
+    // `authorities` is the root's capture (captureAuthorities); a capture failure is reported
+    // where a library first needs it. `staging` scopes this compiler's products: its
+    // LibraryCompilation and LibraryImports keys bind it, because their products name staged
+    // files and fill this call's `compiled` table.
+    let libraryCompiler memo work (root: WorkspaceSnapshot) staging authorities =
+        LibraryCompilationMemo.attachAdmissions memo work
+        let scope = ContentHash.value (ContentHash.ofString staging)
 
         let cohort = projectionCohort
 
@@ -1198,7 +1205,8 @@ module internal PackageCompilation =
                         DriverKey.name
                             "LibraryCompilation"
                             snapshot.Manifest.Name
-                            (DriverKey.hash [ ContentHash.value root.Identity; ContentHash.value snapshot.Identity ])
+                            (DriverKey.hash
+                                [ ContentHash.value root.Identity; ContentHash.value snapshot.Identity; scope ])
                     ),
                     work.Cancellation,
                     (fun () -> compileDependency authorities snapshot),
@@ -1212,7 +1220,7 @@ module internal PackageCompilation =
                     DriverKey.name
                         "LibraryImports"
                         root.Manifest.Name
-                        (DriverKey.hash [ ContentHash.value root.Identity ])
+                        (DriverKey.hash [ ContentHash.value root.Identity; scope ])
                 ),
                 work.Cancellation,
                 (fun () -> loadDependencyClosure dependencies),
@@ -1220,7 +1228,7 @@ module internal PackageCompilation =
             )
             |> CompilerFailure.ofQueryResult
 
-        compiled, load, compile, authorities
+        compiled, load, compile
 
     /// Prepares a package's dependency imports through the build's own route: its dependency
     /// libraries compile (or replay from `libraries`), load with their closure, the package's
@@ -1232,6 +1240,7 @@ module internal PackageCompilation =
         limits
         (queries: QueryExecutor)
         (snapshot: WorkspaceSnapshot)
+        authorities
         =
         compilationWork request limits
         |> Result.bind (fun work ->
@@ -1242,10 +1251,10 @@ module internal PackageCompilation =
             Directory.CreateDirectory staging |> ignore
 
             try
-                let _, loadDependencyClosure, compileDependency, authorities =
+                let _, loadDependencyClosure, compileDependency =
                     queries.Measure(
                         "import-library-environment",
-                        fun () -> libraryCompiler libraries work snapshot staging
+                        fun () -> libraryCompiler libraries work snapshot staging authorities
                     )
 
                 queries.Measure(

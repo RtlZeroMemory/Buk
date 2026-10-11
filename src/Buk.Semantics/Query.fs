@@ -14,6 +14,16 @@
 // Successful queries retain their own charge runs and child demands. New requests replay each
 // current product once; equal-fingerprint cutoffs resolve current child work. An observing parent
 // cannot retain a handled outer failure, whose outcome has no stable fingerprint.
+// Capacity depends on the program, never on how finely the compiler partitions its work
+// (decision QC1, ruling R79): an Internal query (the compile driver's own phase, file and later
+// body queries, bounded by the source and package limits and the host's memory ceiling) counts
+// toward no query limit; a Demand query counts toward MaxEvaluations, MaxRetainedQueries and
+// MaxDepth, whose depth counts Demand queries only. Internal nesting is bounded by construction
+// (a fixed phase chain per package, packages nested at most MaxLoadDepth deep), so an Internal
+// query must never nest by data-dependent recursion: body and function chains are scheduled
+// iteratively, and re-entrant semantic or Meta demands are Demand queries. A capacity crossing names its
+// key with a trailing content hash abbreviated to 16 hex digits (decision DK1); the key itself
+// keeps the full hash.
 
 namespace Buk.Semantics
 
@@ -35,6 +45,25 @@ module QueryKey =
 [<Struct>]
 type private QueryIdentity = { Name: string; ResultType: Type }
 
+// The key text a capacity crossing reports (decision DK1): a key ending in `@` and a full
+// SHA-256 hex digest shows its first 16 digits; every other key shows as it is.
+[<RequireQualifiedAccess>]
+module private CapacityKey =
+    let private digest = 64
+    let private shown = 16
+
+    let display (name: string) =
+        let at = name.LastIndexOf '@'
+
+        if
+            at >= 0
+            && name.Length = at + 1 + digest
+            && name |> Seq.skip (at + 1) |> Seq.forall Uri.IsHexDigit
+        then
+            name.Substring(0, at + 1 + shown)
+        else
+            name
+
 type CacheDisposition =
     | Hit
     | Recomputed
@@ -43,6 +72,15 @@ type CacheDisposition =
     | CancelledRun
     | CycleRun
     | CapacityRun
+
+/// Which query limits count a query (decision QC1, ruling R79). `Demand` counts toward
+/// MaxEvaluations, MaxRetainedQueries and MaxDepth (the depth of Demand queries on the stack);
+/// `Internal`, set only by the compile driver for its own phases, member files and bodies,
+/// counts toward none and must never nest by data-dependent recursion.
+[<RequireQualifiedAccess>]
+type QueryAccounting =
+    | Demand
+    | Internal
 
 type QueryError<'error> =
     | Cancelled
@@ -308,6 +346,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
     let observed = Dictionary<QueryIdentity, HashSet<QueryIdentity>>()
     let dirty = HashSet<QueryIdentity>()
     let records = Dictionary<QueryIdentity, QueryRecord>()
+    // Internal-class identities (QC1) and how many of them hold a record.
+    let internalKeys = HashSet<QueryIdentity>()
+    let mutable internalRecords = 0
     let phases = Dictionary<string, PhaseRecord>(StringComparer.Ordinal)
     let counters = Dictionary<string, int64>(StringComparer.Ordinal)
     let spanStack = ResizeArray<MeasurementSpan>()
@@ -474,6 +515,9 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             else
                 emptyTiming record
 
+        if internalKeys.Contains key && not (records.ContainsKey key) then
+            internalRecords <- internalRecords + 1
+
         if measure then
             match records.TryGetValue key with
             | true, previous ->
@@ -523,33 +567,42 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
     // Count Evaluate attempts (including hits), active query depth and retained identities.
     // In-flight unrecorded keys count toward retention; these are query-level bounds,
     // not bounds on arbitrary compute/fingerprint callbacks.
-    let capacity (key: QueryIdentity) =
-        let name = key.Name
+    // Internal queries (QC1, R79) count toward no limit; depth counts the Demand queries active.
+    let capacity (accounting: QueryAccounting) (key: QueryIdentity) =
+        let name = CapacityKey.display key.Name
+        let demand = accounting = QueryAccounting.Demand
 
         let activeUnrecorded =
-            stack |> Seq.filter (records.ContainsKey >> not) |> Seq.length
+            stack
+            |> Seq.filter (fun active -> not (records.ContainsKey active || internalKeys.Contains active))
+            |> Seq.length
 
-        if requestEvaluations > int64 limits.MaxEvaluations then
+        let retained = records.Count - internalRecords
+
+        let depth = stack |> Seq.filter (internalKeys.Contains >> not) |> Seq.length
+
+        if demand && requestEvaluations > int64 limits.MaxEvaluations then
             Some
                 { Key = name
                   Limit = "evaluations"
                   Maximum = limits.MaxEvaluations
                   Observed = requestEvaluations }
-        elif stack.Count >= limits.MaxDepth then
+        elif demand && depth >= limits.MaxDepth then
             Some
                 { Key = name
                   Limit = "depth"
                   Maximum = limits.MaxDepth
-                  Observed = int64 stack.Count + 1L }
+                  Observed = int64 depth + 1L }
         elif
-            not (records.ContainsKey key || stack.Contains key)
-            && records.Count + activeUnrecorded >= limits.MaxRetainedQueries
+            demand
+            && not (records.ContainsKey key || stack.Contains key)
+            && retained + activeUnrecorded >= limits.MaxRetainedQueries
         then
             Some
                 { Key = name
                   Limit = "retained-queries"
                   Maximum = limits.MaxRetainedQueries
-                  Observed = int64 records.Count + int64 activeUnrecorded + 1L }
+                  Observed = int64 retained + int64 activeUnrecorded + 1L }
         else
             None
 
@@ -635,7 +688,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         if lastCapacity.IsNone && observed > int64 maximum then
             lastCapacity <-
                 Some
-                    { Key = stack[stack.Count - 1].Name
+                    { Key = CapacityKey.display stack[stack.Count - 1].Name
                       Limit = limit
                       Maximum = maximum
                       Observed = observed }
@@ -875,6 +928,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         counters.Clear()
         spanStack.Clear()
         records.Clear()
+        internalKeys.Clear()
+        internalRecords <- 0
         this.BeginRequest()
 
     member _.MeasureEnabled = measure
@@ -923,13 +978,25 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             QueryKey name: QueryKey<'T>,
             cancellation: CancellationToken,
             compute: unit -> Result<'T, 'error>,
-            fingerprint: 'T -> ContentHash
+            fingerprint: 'T -> ContentHash,
+            ?accounting: QueryAccounting
         ) =
         let key = { Name = name; ResultType = typeof<'T> }
+        let accounting = defaultArg accounting QueryAccounting.Demand
+
+        if
+            accounting = QueryAccounting.Internal
+            && internalKeys.Add key
+            && records.ContainsKey key
+        then
+            internalRecords <- internalRecords + 1
 
         evaluations <- evaluations + 1L
-        requestEvaluations <- requestEvaluations + 1L
-        let exceeded = lastCapacity |> Option.orElseWith (fun () -> capacity key)
+
+        if accounting = QueryAccounting.Demand then
+            requestEvaluations <- requestEvaluations + 1L
+
+        let exceeded = lastCapacity |> Option.orElseWith (fun () -> capacity accounting key)
 
         if stack.Count > 0 && exceeded.IsNone then
             let parent = stack[stack.Count - 1]

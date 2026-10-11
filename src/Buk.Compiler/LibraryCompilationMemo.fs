@@ -528,10 +528,13 @@ module internal LibraryCompilationMemo =
         // The complete key already binds the verification policy.
         LibraryKey(ContentHash.ofString ("buk.executable-memo.v5\n" + complete + "\n" + codegenIdentity))
 
-    let obtainExecutable memo work key codegenIdentity prepare compile =
+    // The executable's query key follows decision DK1: `ExecutableCompilation:<package>@<memo key>`.
+    let obtainExecutable memo work (package: string) key codegenIdentity prepare compile =
+        let (LibraryKey identity) = key
+
         let runQuery compute =
             work.Queries.Evaluate(
-                QueryKey.create "ExecutableCompilation",
+                QueryKey.create (DriverKey.name "ExecutableCompilation" package (ContentHash.value identity)),
                 work.Cancellation,
                 compute,
                 (fun (product: PackageProduct) -> ContentHash.ofBytes product.Object)

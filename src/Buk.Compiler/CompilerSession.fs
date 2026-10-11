@@ -94,6 +94,7 @@ type internal CompilerSession
         dependencyImports:
             QueryExecutor
                 -> WorkspaceSnapshot
+                -> Result<FfiBindgen.CapturedAuthorities, CompilerFailure>
                 -> Result<FfiBindgen.CapturedAuthorities * SourceFreeConsumerImports, CompilerFailure>,
         ?previousMir: MirReuseFacts
     ) =
@@ -102,8 +103,14 @@ type internal CompilerSession
     // Prepared once per session: the dependency closure is compiled and loaded only once.
     // The provider owns separate work accounting; expose its actual preparation
     // here so the enclosing Imports time does not hide it as source binding.
+    // The session's one authority capture: its Imports key binds it (read after the parse, so a
+    // host keeping this executor never serves imports prepared under other grants) and its
+    // preparation compiles the libraries under it.
+    let authorities =
+        lazy (FfiBindgen.captureAuthorities request queries.Limits snapshot)
+
     let preparedImports =
-        lazy (queries.Measure("consumer-imports", fun () -> dependencyImports queries snapshot))
+        lazy (queries.Measure("consumer-imports", fun () -> dependencyImports queries snapshot authorities.Value))
 
     let semantics = SemanticContext.create ()
     let builtins = SemanticContext.builtins semantics
@@ -145,6 +152,20 @@ type internal CompilerSession
     // The one driver on the session route (R21): the session alone checks the package-wide syntax
     // capacity, authenticates FFI treaties, explains a binding rejection by missing captured
     // authority, localizes its failures and retains MIR reuse facts for its candidates.
+    // The scope the session's imports are prepared under: the root's authority scopes and every
+    // grant and receipt image the capture read (so the dependencies' authority too).
+    let importScope =
+        lazy
+            (match authorities.Value with
+             | Ok captured ->
+                 let raw, trusted, canonical = FfiBindgen.authoritiesFor captured snapshot
+
+                 DriverImportIdentity.ofAuthorities "consumer" raw trusted canonical
+                 :: (FfiBindgen.capturedInputs captured
+                     |> List.map (fun (path, hash) -> $"{path}={hash}"))
+             | Error _ -> [ "authority-unavailable" ])
+
+    // The product's identity is that scope: every later phase key binds it.
     let importProduct _ =
         preparedImports.Force()
         |> Result.map (fun (authorities, consumer) ->
@@ -155,7 +176,7 @@ type internal CompilerSession
                Trusted = trusted
                Canonical = canonical
                PresentBind = FfiBindgen.explainWithCaptured authorities snapshot
-               Identity = DriverImportIdentity.ofAuthorities "consumer" raw trusted canonical }
+               Identity = DriverKey.hash importScope.Value }
             : DriverImportProduct))
 
     let inputs: DriverInputs =
@@ -168,6 +189,7 @@ type internal CompilerSession
             |> Result.map string
             |> Result.defaultValue "invalid"
           Imports = importProduct
+          ImportScope = importScope
           Verification = lazy verification
           Work =
             { Inference = fun () -> queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
