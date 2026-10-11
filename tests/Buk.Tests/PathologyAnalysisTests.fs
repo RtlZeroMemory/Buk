@@ -301,8 +301,8 @@ type PathologyAnalysisTests() =
                 | Some key -> [ temporaries[key] ]
                 | None -> node.Children
 
-            let memoCell: BorrowRecoveryProblem = { Problem = None; Rule = None }
-            let walkCell: BorrowRecoveryProblem = { Problem = None; Rule = None }
+            let memoCell = RecoveryProblem.create MirDiagnosticOrder.unmapped
+            let walkCell = RecoveryProblem.create MirDiagnosticOrder.unmapped
             let memo = Dictionary<int, int list * bool>()
             let mutable reports = 0
 
