@@ -3465,6 +3465,36 @@ type ProjectionHostileTests() =
             | Error(Malformed message) -> Assert.Contains("BKI154", message)
             | other -> failwithf "noncanonical take-failure dispositions were decoded: %A" other
 
+    // Decision ID1b in capsule definitions: take-failure parameters are in increasing index order,
+    // each at most once; the generic-definition decoder refuses reordered or duplicated
+    // parameters like the declaration decoder (review r2 F7).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``capsule take-failure parameters out of canonical order are refused``() =
+        let definition = List.head ProjectionFixture.generic.Definitions
+
+        let encoded =
+            ProjectionCodec.encodeGenericDefinition
+                { definition with
+                    TakeFailureDispositions = [ 1, [ ReturnedContract ]; 0, [ ReturnedContract ] ] }
+
+        let canonical = "0=r,1=r"
+        Assert.Contains(canonical, encoded)
+
+        match ProjectionCodec.decodeGenericDefinition encoded with
+        | Ok decoded ->
+            Assert.Equal<(int * TakeFailureDispositionContract list) list>(
+                [ 0, [ ReturnedContract ]; 1, [ ReturnedContract ] ],
+                decoded.TakeFailureDispositions
+            )
+        | Error problem -> failwithf "canonical capsule take-failure parameters were refused: %A" problem
+
+        for forged in [ encoded.Replace(canonical, "1=r,0=r"); encoded.Replace(canonical, "0=r,0=r") ] do
+            Assert.NotEqual<string>(encoded, forged)
+
+            match ProjectionCodec.decodeGenericDefinition forged with
+            | Error(Malformed message) -> Assert.Contains("BKI154", message)
+            | other -> failwithf "noncanonical capsule take-failure parameters were decoded: %A" other
+
     // The conformance index is part of the public contract identity: the same declarations and
     // conformances with another index hash differently, and the admitted index is the derived one.
     [<Fact; Trait("Category", "Projection")>]

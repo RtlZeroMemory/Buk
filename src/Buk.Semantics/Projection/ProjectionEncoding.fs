@@ -424,6 +424,16 @@ module internal ProjectionCodec =
             |> List.sortWith (fun left right ->
                 String.CompareOrdinal(encodeTakeFailureDisposition left, encodeTakeFailureDisposition right)))
 
+    /// Decoded take-failure rows in canonical parameter order: indexes increasing, each at most
+    /// once (canonicalTakeFailures, decision ID1b); any other order is refused (BKI154).
+    let canonicalTakeFailureRows (rows: (int * TakeFailureDispositionContract list) list) =
+        let indexes = rows |> List.map fst
+
+        if indexes <> (indexes |> List.distinct |> List.sort) then
+            Error(Malformed "BKI154 noncanonical take-failure parameters")
+        else
+            Ok rows
+
     let encodeConstraint (value: ConstraintContract) =
         String.concat
             ":"
@@ -1299,17 +1309,10 @@ module internal ProjectionCodec =
                         |> Result.map (fun dispositions -> index, dispositions)
                 | _ -> invalid ())
 
-        // Parameters in index order, each at most once (canonicalTakeFailures, decision ID1b).
         let parseTakeFailures value =
             splitComma value
             |> Result.bind (List.map parseTakeFailure >> collect)
-            |> Result.bind (fun rows ->
-                let indexes = rows |> List.map fst
-
-                if indexes <> (indexes |> List.distinct |> List.sort) then
-                    Error(Malformed "BKI154 noncanonical take-failure parameters")
-                else
-                    Ok rows)
+            |> Result.bind canonicalTakeFailureRows
 
         let parseOpaqueAccess value =
             if value = "-" then
@@ -2497,19 +2500,12 @@ module internal ProjectionCodec =
               value.Accesses |> List.map access |> String.concat ","
               opaqueAccess value.OpaqueAccess
               encodeLockOrder value.LockOrder
-              value.TakeFailureDispositions
+              // The declaration row's canonical order and spelling (decision ID1b).
+              canonicalTakeFailures value.TakeFailureDispositions
               |> List.map (fun (index, dispositions) ->
                   string index
                   + "="
-                  + (dispositions
-                     |> List.map (function
-                         | ReturnedContract -> "r"
-                         | TransferredContract key -> "t:" + StableKey.value key
-                         | DischargedContract key -> "d:" + StableKey.value key
-                         | EnvironmentDischargedContract key -> "e:" + StableKey.value key
-                         | CommittedContract key -> "c:" + StableKey.value key
-                         | InvokedContract key -> "i:" + StableKey.value key)
-                     |> String.concat ";"))
+                  + (dispositions |> List.map encodeTakeFailureDisposition |> String.concat ";"))
               |> String.concat ","
               value.Body |> encodeGenericHir |> encodeText ]
 
@@ -2807,6 +2803,8 @@ module internal ProjectionCodec =
                                                                                                         takeFailure
                                                                                                     >> collect
                                                                                                 )
+                                                                                            |> Result.bind
+                                                                                                canonicalTakeFailureRows
                                                                                             |> Result.map
                                                                                                 (fun
                                                                                                     takeFailures ->
