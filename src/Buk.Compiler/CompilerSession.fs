@@ -453,55 +453,67 @@ type internal CompilerSession
                         Backend.emitVerifiedObject each unit |> Result.mapError InfrastructureFailure)))
             (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
 
+    // The public projection pipeline over the package's prepared imports, with one projection
+    // entry point: the interface itself, or the interface with its emitted symbol table.
+    member private this.ProjectPublic project =
+        this.BindModule()
+        |> Result.bind (fun bound ->
+            preparedImports.Force()
+            |> Result.bind (fun (_, consumer) ->
+                verification
+                |> Result.bind (fun verification ->
+                    lowerHir { Module = bound; Main = None }
+                    |> Result.bind (
+                        HirVerification.verifyLibrary
+                            (VerificationShadow.hirContractCheck verification.Policy)
+                            builtins
+                        >> VerificationShadow.reportHir verification
+                        >> Result.mapError CompilerInvariantFailure
+                        >> Result.bind (Result.mapError InfrastructureFailure)
+                    )
+                    |> Result.map (fun hir -> verification, hir))
+                |> Result.bind (fun (verification, hir) ->
+                    let generic = Pipeline.lowerWithWork checkMirWork builtins hir
+
+                    Pipeline.checkedContracts verification.Policy generic
+                    |> Result.mapError (mirFailure generic)
+                    |> Result.bind (fun contracts ->
+                        StableKey.create snapshot.Manifest.Name
+                        |> Result.mapError InfrastructureFailure
+                        |> Result.bind (fun package ->
+                            project
+                                consumer.Compilation.Contracts
+                                consumer.Compilation.Generics
+                                consumer.Compilation.Relations
+                                (consumer.Compilation.TypeApplications @ consumer.ProjectionTypeApplications
+                                 |> List.distinctBy _.TypeKey)
+                                package
+                                ProjectionCohort.current
+                                builtins
+                                (ConsumerBinding.projectionBound
+                                    (ImportedGenericHir.imports consumer.Prepared)
+                                    bound)
+                                hir
+                                contracts
+                                []
+                                None
+                                None
+                            |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}"))))))
+
     member this.PublicProjection() =
         query
             "PackageInterface:entry"
-            (fun () ->
-                this.BindModule()
-                |> Result.bind (fun bound ->
-                    preparedImports.Force()
-                    |> Result.bind (fun (_, consumer) ->
-                        verification
-                        |> Result.bind (fun verification ->
-                            lowerHir { Module = bound; Main = None }
-                            |> Result.bind (
-                                HirVerification.verifyLibrary
-                                    (VerificationShadow.hirContractCheck verification.Policy)
-                                    builtins
-                                >> VerificationShadow.reportHir verification
-                                >> Result.mapError CompilerInvariantFailure
-                                >> Result.bind (Result.mapError InfrastructureFailure)
-                            )
-                            |> Result.map (fun hir -> verification, hir))
-                        |> Result.bind (fun (verification, hir) ->
-                            let generic = Pipeline.lowerWithWork checkMirWork builtins hir
-
-                            Pipeline.checkedContracts verification.Policy generic
-                            |> Result.mapError (mirFailure generic)
-                            |> Result.bind (fun contracts ->
-                                StableKey.create snapshot.Manifest.Name
-                                |> Result.mapError InfrastructureFailure
-                                |> Result.bind (fun package ->
-                                    Projection.projectModuleWithClosure
-                                        consumer.Compilation.Contracts
-                                        consumer.Compilation.Generics
-                                        consumer.Compilation.Relations
-                                        (consumer.Compilation.TypeApplications
-                                         @ consumer.ProjectionTypeApplications
-                                         |> List.distinctBy _.TypeKey)
-                                        package
-                                        ProjectionCohort.current
-                                        builtins
-                                        (ConsumerBinding.projectionBound
-                                            (ImportedGenericHir.imports consumer.Prepared)
-                                            bound)
-                                        hir
-                                        contracts
-                                        []
-                                        None
-                                        None
-                                    |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}")))))))
+            (fun () -> this.ProjectPublic Projection.projectModuleWithClosure)
             Projection.inputPublicContract
+
+    /// Projection's emitted symbol table (FunctionId to code symbol or C export name):
+    /// evidence that HIR function keys equal projection's keys per function.
+    member internal this.PublicProjectionSymbols() =
+        query
+            "PackageInterfaceSymbols:entry"
+            (fun () -> this.ProjectPublic Projection.projectModuleWithClosureAndSymbols)
+            (fst >> Projection.inputPublicContract)
+        |> Result.map snd
 
     // Public projection supplies normalized contracts; optional MIR witnesses supplement
     // them for executable borrow/suspension queries. Unsupported history stays explicit

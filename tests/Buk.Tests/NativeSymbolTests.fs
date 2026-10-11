@@ -7,7 +7,8 @@
 // functions onto one symbol and checks the deterministic CGN010 failure, links one text literal
 // defined by a library and its executable through an exactmatch COMDAT and runs the program,
 // checks the per-target COMDAT selection (exactmatch on COFF, any on ELF), and checks over every
-// Std library that the function keys HIR lowering records equal the keys projection publishes.
+// Std library that the function keys HIR lowering records equal the keys projection publishes,
+// per function, and that no two functions share one HIR key.
 // Why and how:
 // Private names derive from stable keys and content (NativeSymbols), never from dense IDs or
 // counters, so an edit of one module must not rename anything in another one. The tests build
@@ -72,7 +73,7 @@ module internal NativeSymbolFixture =
     let definitions (llvm: string) =
         Regex.Matches(
             llvm,
-            @"^(define [^\n]*?@(__buk_[^\s(]+)\([^\n]*\{.*?^\}|@(__buk_lit_[0-9a-f]{64}) = [^\n]*)$",
+            @"^(define [^\n]*?@(__buk_[^\s(]+)\([^\n]*\{.*?^\}|@(__buk_(?:lit|helper)_[0-9a-f]{64}) = [^\n]*)$",
             RegexOptions.Multiline ||| RegexOptions.Singleline
         )
         |> Seq.map (fun found ->
@@ -99,16 +100,25 @@ type NativeSymbolTests() =
             "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
 
         let main inserted =
-            "module Main;\n\nimport App.Zed.{Zed};\n\n"
+            "module Main;\n\nimport App.Abel.{Abel};\nimport App.Zed.{Zed};\n\n"
             + inserted
-            + "func Local(x: i32): i32 { return x + 1; }\n\nexport func Main(): i32 { return Local(Zed()) + 1; }\n"
+            + "func Local(x: i32): i32 { return x + 1; }\n\nexport func Main(): i32 { return Local(Zed()) + 1 + Abel(); }\n"
 
-        // The observed module: functions, a generic instance, a text literal and a function value
-        // (its callable thunk), all bound after the module that changes.
+        // The first observed module: functions, a generic instance, a text literal, a function
+        // value (its keyed callable adapter) and a repeat constant (an owner-named per-site
+        // helper), all bound after the module that changes, so their dense IDs move.
         let zed =
-            "module App.Zed;\n\nfunc Pick[T](take a: T, take b: T): T { return a; }\nfunc Twice(x: i32): i32 { return x + x; }\nfunc Length(s: StringView): i32 { return i32.Truncate(s.ByteLength()); }\ninternal func Zed(): i32 { let f: func(i32): i32 = Twice; return f(Pick[i32](20, 1)) + Length(\"zz\") - 2; }\n"
+            "module App.Zed;\n\nfunc Pick[T](take a: T, take b: T): T { return a; }\nfunc Twice(x: i32): i32 { return x + x; }\nfunc Length(s: StringView): i32 { return i32.Truncate(s.ByteLength()); }\ninternal func Zed(): i32 { let f: func(i32): i32 = Twice; let r: [i32; 70] = [5; 70]; return f(Pick[i32](20, 1)) + Length(\"zz\") - 2 + r[2] - 5; }\n"
+
+        // The second observed module: a capturing closure (its body, callable thunk and
+        // environment cleanup helpers) and a repeat constant. Its source precedes `main.buk` in
+        // package space: closure keys still carry a package-wide offset until SYNTAX's ID1
+        // (R85 F3), so a closure in a module after the edit (Zed) is integration-only.
+        let abel =
+            "module App.Abel;\n\ninternal func Abel(): i32 { let k: i32 = 3; let f: func(i32): i32 = |x| x + k; let a: [i32; 80] = [7; 80]; return f(a[1]) - 10; }\n"
 
         NativeSymbolFixture.write root "src/zed.buk" zed
+        NativeSymbolFixture.write root "src/abel.buk" abel
 
         let compile inserted =
             NativeSymbolFixture.write root "src/main.buk" (main inserted)
@@ -129,11 +139,25 @@ type NativeSymbolTests() =
 
         let afterLlvm, afterObjects =
             compile
-                "func Inserted(x: i32): i32 { let g: func(i32): i32 = Local; let text: StringView = \"inserted\"; return g(x) + i32.Truncate(text.ByteLength()); }\n\n"
+                "func Inserted(x: i32): i32 { let g: func(i32): i32 = Local; let m: i32 = 2; let h: func(i32): i32 = |y| y * m; let b: [i32; 66] = [9; 66]; let text: StringView = \"inserted\"; return g(h(x)) + b[0] + i32.Truncate(text.ByteLength()); }\n\n"
 
         let before = NativeSymbolFixture.definitions beforeLlvm
         let after = NativeSymbolFixture.definitions afterLlvm
         Assert.NotEmpty before
+
+        // Repeats over 64 elements are copied from an owner-named constant (RA1, R41). The
+        // observed repeat constants exist before the insertion, and the inserted function
+        // adds its own closure helpers and repeat constant.
+        let repeat (llvm: string) (length: int) =
+            Regex.IsMatch(
+                llvm,
+                $@"^@__buk_helper_[0-9a-f]{{64}} = private[^\n]*\[{length} x i32\]",
+                RegexOptions.Multiline
+            )
+
+        Assert.True(repeat beforeLlvm 80 && repeat beforeLlvm 70, "an observed repeat constant is missing")
+        Assert.False(repeat beforeLlvm 66)
+        Assert.True(repeat afterLlvm 66, "the inserted repeat constant is missing")
 
         // Zed's functions are named by their keys, whatever their dense IDs.
         let zedKey name =
@@ -356,4 +380,40 @@ type FunctionKeyParityTests() =
                         .StartsWith(StableKey.value projection.Package + "/", StringComparison.Ordinal))
 
             let missing = projected |> List.filter (fun key -> not (hirKeys.Contains key))
-            Assert.True(missing.IsEmpty, $"{package}: projected keys without a HIR body key: %A{missing}"))
+            Assert.True(missing.IsEmpty, $"{package}: projected keys without a HIR body key: %A{missing}")
+
+            // Per function: projection's emitted symbol of every bound function that is not a C
+            // export is codeSymbol(projection's key), so the HIR key of that FunctionId must give
+            // the same symbol (a swap of two keys or a key on the wrong body fails here).
+            let localKeys = FunctionKeys.localKeys bound
+            let symbols = session.PublicProjectionSymbols() |> Helpers.get
+
+            let exported =
+                bound.Functions
+                |> List.filter _.CExported
+                |> List.map _.FunctionId
+                |> Set.ofList
+
+            // A package of re-exports alone (Std.IO) binds no function and emits no symbol.
+            Assert.Equal(bound.Functions.IsEmpty, symbols.IsEmpty)
+
+            let mismatched =
+                symbols
+                |> Map.toList
+                |> List.filter (fun (functionId, _) -> not (exported.Contains functionId))
+                |> List.choose (fun (functionId, symbol) ->
+                    match Map.tryFind functionId localKeys with
+                    | Some key when key.Arguments.IsEmpty && Projection.codeSymbol key.Declaration = symbol -> None
+                    | key -> Some(FunctionId.value functionId, symbol, key |> Option.map FunctionKeys.text))
+
+            Assert.True(mismatched.IsEmpty, $"{package}: HIR keys differ from projection's: %A{mismatched}")
+
+            // HIR keys are injective: no two bodies share one key.
+            let shared =
+                localKeys
+                |> Map.toList
+                |> List.groupBy (snd >> FunctionKeys.text)
+                |> List.filter (fun (_, entries) -> entries.Length > 1)
+                |> List.map fst
+
+            Assert.True(shared.IsEmpty, $"{package}: one HIR key names several functions: %A{shared}"))

@@ -198,8 +198,10 @@ optimization matrix, with per-policy fresh/reused parity required.
 
 `NativeSymbols` (Buk.Codegen) owns every generated native name (decision
 CS-NATIVE2, symbol half; PERF-IDENTITY-001 rulings R5, R6, R41). No name derives
-from a dense ID, a counter or an offset, so inserting or renumbering a function
-in one module renames nothing in another:
+from a dense ID or a counter, so inserting or renumbering a function in one
+module renames no function, generic instance, literal or helper in another,
+with one residual: function keys still carry what the binder and projection key
+by package-wide position (see the residual below).
 
 - **Functions.** A function with a projection-owned symbol keeps it: every bound
   function of a library has `codeSymbol(key)` (`buk_<32 hex>`, `.bki`-visible) or
@@ -228,12 +230,23 @@ in one module renames nothing in another:
   and counted per role in that function's emission order. A module-cached helper
   is named by its cache identity in stable keys: callable adapters by target
   function and callable type key, structured event discharge by event type key,
-  erased-interface thunks by the conformance member they forward to, recursive
+  erased-interface thunks by the interface key and the implementing type key
+  (one inherent method auto-bound to several interfaces backs one thunk per
+  interface), recursive
   reclaim routines by their members' sorted type keys, runtime host programs by
   the host function. Fixed one-per-module helpers (allocator routines and
   providers, the runtime enqueue/allocate/release programs,
   `buk_async_request_cancel`, `buk.trap`) keep their names. Every helper is
   added through one uniqueness check instead of LLVM's silent renaming.
+- **Residual until ID1 and C4 (rulings R39, R71, R85).** Closures and defers are
+  keyed `closure_at_<offset>`/`defer_at_<offset>` with a package-wide source
+  offset, and generative domains by a package-wide application index. Inserting
+  text in one module therefore still renames the closures, defers and
+  generative-domain instances of every module whose source follows it in the
+  package. A user function named like such a key collides with it (`CGN010`), so
+  this key half lands only together with SYNTAX's ID1 nested `closure`/`defer`
+  steps, which no user declaration can spell, and C4's origin-named generative
+  domains.
 
 LLVM named struct types (`%buk_type_<id>`, `%buk_exit_<id>` and friends) keep
 dense names (R41): they are not symbols and never reach an object without

@@ -992,11 +992,21 @@ module internal LlvmCallables =
                         | Buk.Semantics.Selectable ->
                             invalidOp "unresolved Selectable erased interface reached LLVM emission"
 
-                    // Named by the conformance member it forwards to (one per erased conformance).
+                    // Named by its cache identity (the erased interface and the implementing type):
+                    // one inherent method auto-bound to several interfaces backs several thunks.
+                    let interfaceKey =
+                        match Map.tryFind erased.InterfaceId mir.StableInterfaceKeys with
+                        | Some key -> key
+                        | None -> invalidOp "erased interface reached LLVM emission without a stable key"
+
                     let mutable thunk =
                         addUniqueFunction
                             llvmModule
-                            (keyedHelperName naming "erased" [ naming.FunctionIdentity target ])
+                            (keyedHelperName
+                                naming
+                                "erased"
+                                [ interfaceKey
+                                  Buk.Semantics.StableKey.value (naming.TypeKey conformance.TargetTypeId) ])
                             thunkType
 
                     thunk.Linkage <- LLVMLinkage.LLVMPrivateLinkage

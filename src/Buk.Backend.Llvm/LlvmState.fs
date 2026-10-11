@@ -1,9 +1,16 @@
 // What this file is:
 // The native state records shared by LLVM emission owners.
 // What it does:
-// Separates module/type tables, per-function placement and locals, and generated-helper caches.
+// Separates module/type tables, per-function placement and locals, and generated-helper caches,
+// and names generated helpers and literals: HelperNaming carries the package key, the codegen
+// policy identity, the literal COMDAT selection and the stable keys of functions and types;
+// siteHelperName and keyedHelperName spell helper names (NativeSymbols), literalConstant adds
+// content-named linkonce_odr literals, and addUniqueFunction/addUniqueGlobal refuse a duplicate.
 // Why and how:
 // Builders and local maps travel with their owning function; module caches share symbols without making function placement ambient.
+// No helper name derives from a dense ID or a module-wide counter (decision CS-NATIVE2): a keyed
+// helper is named by its whole cache identity in stable keys, a per-site helper by its owner's
+// symbol, role and per-owner ordinal; LLVM's silent renaming of a duplicate is an invariant failure.
 namespace Buk.Backend.Llvm
 
 open System

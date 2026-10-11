@@ -1700,7 +1700,11 @@ module internal MirMaterialization =
                 source, target)
 
         { FunctionId = functionId
-          // The instance key over this catalog's type keys (MirTypeKeys resolves programs alike).
+          // The instance key over this catalog's type keys, by the one rule MirTypeKeys.instance
+          // also spells (FunctionKeys.instance over SemanticTypeCatalog.stableTypeKey). Not routed
+          // through MirTypeKeys.resolver: that module follows this one (its program resolver builds
+          // its catalog with this module's builder), and this catalog grows while it interns, so
+          // its walker's own memo (the catalog's StableTypeKeys) is the resolver here.
           StableKey =
             FunctionKeys.instance
                 template.Function.StableKey
