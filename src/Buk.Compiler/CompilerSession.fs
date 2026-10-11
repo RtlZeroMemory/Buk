@@ -122,6 +122,9 @@ type internal CompilerSession
     let checkVerifyWork () =
         queries.CheckWork(cancellation, "verify-work", queries.Limits.MaxMirWork)
 
+    // The MIR work capability of this session's requests (ruling R52).
+    let mirWork = MirWork.ofExecutor queries cancellation checkMirWork checkVerifyWork
+
     // MIR supplies the conflicts and their source ranges; MirSourceDiagnostics names them.
     // Source names only improve display and never change borrow admission.
     let borrowDiagnostics checkWork body =
@@ -193,8 +196,7 @@ type internal CompilerSession
           Verification = lazy verification
           Work =
             { Inference = fun () -> queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
-              Mir = checkMirWork
-              Verify = checkVerifyWork }
+              Mir = mirWork }
           LoaderProfile = snapshot.Profile
           Target = snapshot.Target
           ToolchainIdentity = snapshot.ToolchainIdentity }
@@ -350,7 +352,7 @@ type internal CompilerSession
                         |> Result.bind (fun verification ->
                             driver.Hir LibraryShape |> Result.map (fun hir -> verification, hir))
                         |> Result.bind (fun (verification, hir) ->
-                            let generic = Pipeline.lowerWithWork checkMirWork builtins hir
+                            let generic = Pipeline.lowerWithWork mirWork builtins hir
 
                             Pipeline.checkedContracts verification.Policy generic
                             |> Result.mapError (mirFailure generic)

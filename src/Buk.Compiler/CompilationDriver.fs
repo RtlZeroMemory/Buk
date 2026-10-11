@@ -160,11 +160,11 @@ type internal DriverRoute =
         Spans: DriverSpans
     }
 
-/// The work checks of one request (R52 builds them in one place).
+/// The work of one request (R52 builds it in one place): the binder's inference-work check and the
+/// MIR work capability (mir-work, verify-work, trace capture and replay through the executor).
 type internal DriverWork =
     { Inference: unit -> unit
-      Mir: unit -> unit
-      Verify: unit -> unit }
+      Mir: MirWork }
 
 /// Everything a driver reads besides its executor and the request's cancellation.
 type internal DriverInputs =
@@ -243,8 +243,12 @@ module internal DriverWork =
     /// The work checks of a physical compile (R52's one construction site on this base).
     let ofCompilation (work: CompilationHost.CompilationWork) =
         { Inference = CompilationHost.checkInferenceWork work
-          Mir = CompilationHost.checkMirWork work
-          Verify = CompilationHost.checkVerifyWork work }
+          Mir =
+            MirWork.ofExecutor
+                work.Queries
+                work.Cancellation
+                (CompilationHost.checkMirWork work)
+                (CompilationHost.checkVerifyWork work) }
 
 [<RequireQualifiedAccess>]
 module internal DriverInputs =
@@ -648,7 +652,7 @@ type internal CompilationDriver
                         "Instantiated"
                         body
                         (fun () ->
-                            Pipeline.instantiateWithWork verification.Policy inputs.Work.Verify inputs.Work.Mir body)
+                            Pipeline.instantiateWithWork verification.Policy inputs.Work.Mir body)
                         Pipeline.shadowRejections))
             |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts))
 
@@ -667,7 +671,6 @@ type internal CompilationDriver
                             (fun () ->
                                 Pipeline.specializeWithWork
                                     verification.Policy
-                                    inputs.Work.Verify
                                     inputs.Work.Mir
                                     instantiated)
                             Pipeline.shadowRejections)))
@@ -688,7 +691,6 @@ type internal CompilationDriver
                             (fun () ->
                                 Pipeline.primitiveWithWork
                                     verification.Policy
-                                    inputs.Work.Verify
                                     inputs.Work.Mir
                                     specialized)
                             Pipeline.shadowRejections))
@@ -709,7 +711,6 @@ type internal CompilationDriver
                             (fun () ->
                                 Pipeline.codegenReadyWithWork
                                     verification.Policy
-                                    inputs.Work.Verify
                                     inputs.Work.Mir
                                     primitive)
                             Pipeline.verifiedShadowRejections))

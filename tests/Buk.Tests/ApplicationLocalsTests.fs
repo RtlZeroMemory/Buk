@@ -273,7 +273,9 @@ module internal SealedShape =
 type SealedShapeParityTests() =
     [<Fact>]
     member _.``sealed MIR parity goldens differ from the sprint base only by the decided shape changes``() =
-        let parent = PrimitiveParity.goldenChain [ "t3-fp1"; "confref1-over-t3-fp1" ]
+        let parent =
+            PrimitiveParity.goldenChain [ "t3-fp1"; "confref1-over-t3-fp1"; "t4-5-over-t3-fp1" ]
+
         let actual = SealedShape.rows MaterializationParityTests.Sources |> Map.ofList
         Assert.Equal<Set<string>>(parent.Keys |> Set.ofSeq, actual.Keys |> Set.ofSeq)
 
@@ -302,12 +304,14 @@ type SealedShapeParityTests() =
         let primitive = Pipeline.primitive specialized |> Helpers.get
         let ready = Pipeline.codegenReady primitive |> Helpers.get
 
+        // PERF-IDENTITY-001 T4.5 (R54, #decided-delta): function-local locals; the `sealed-phase/*`
+        // rows of MirRenumberingParityTests show the rank forms equal the parent's.
         Assert.Equal<string list>(
-            [ "61393fed25790b63f2cc1172d70141a2961635a1882ee68127489f509238e92a"
-              "b82b2efd50db50429dc522b42f6b1c6164cb37909bd2082bfc150b864934c64d"
-              "4ff345a7da86617d0fde40ace00b7d393fca6603548541ae73f8a4d299e5163b"
-              "466597b4a3f5548260a1557e4fdd6b30c90b55b5b4eca5389723b87ae086bb63"
-              "01267d5e4e2dcc01ed49ca70365c8bbf6232feb38e3a0c04510ec2e8cebf25cb" ],
+            [ "c7c7c5d9dcf70ea9cef509d278eb13d9b6679cfdad041fb225795b4be84ccc29"
+              "f944a85ca3d18f8649280cccf590deb744bc1a6b00af09dcb5b7b99ef2cc8288"
+              "b8965f3e9f6934d3d3219fbd5354f3d21855ba13baf10294ddaabd3aaf506a2e"
+              "874a7eecac7a641aa33f843a59dd2b34a1d678902f22edbfcdf85ba6095cf370"
+              "68332d20b0aa0eabbe250d8f7290041d3584c38edd7a1c2017c2ce0ab4f9d032" ],
             [ box generic; box instantiated; box specialized; box primitive; box ready ]
             |> List.map SealedShape.fingerprint
         )

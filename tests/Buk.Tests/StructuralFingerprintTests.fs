@@ -361,11 +361,14 @@ type StructuralFingerprintTests() =
             // PERF-VERIFY-001 (FP1, R9, R64): T3.4's `AwaitPlan` and APPFACTS1's
             // `ApplicationLocals` join every sealed root; SealedShapeParityTests proves that the
             // normalized fingerprints of this program equal the sprint base's at every phase.
-            [ "d497120afede4091bba2c738f675a7bbff10ff2173d4514936b79e1fba1d00ea"
-              "bb99be0a268ab4c24e63a93e3314ee665010e3818213559ba5b38412a9caf1ee"
-              "191843d84eec903d7131825a7547a4220c4f69d3558a40413deb911eb7637cc2"
-              "efda1ff9c0038695d3c4abac90a3f86b19a74a02239bf445f7c6ebbd5f6827f9"
-              "b6f3c0d62b21bbc3ffa77f91c2d5ab6148d96a2bc91123a7a482876d7f6d36fb" ]
+            // PERF-IDENTITY-001 T4.5 (R54, #decided-delta): locals are numbered per function; the
+            // `sealed-phase/*` rows of MirRenumberingParityTests show the rank forms equal the
+            // parent's at every phase.
+            [ "2f53edcbff3b87306f7c29809af725f78458b14f755890cc13e53cd18cf0fb4c"
+              "9e0ac044b1054438dd489348f12284882f1471e251680f91438619f0279b35aa"
+              "aba1407fd8ccd5afa49eb00583e4e1f11ad1e0b3784cc67ebc1bbbc338393681"
+              "76e06dd2bf14796288f649ba0c373bce8c843dae8e4b9c5bfddcae40eadb0338"
+              "3188a8f26d6ed585166b4d1642d64ec7cf55da68f4598a9d015c5a5fb34087b6" ]
 
         if actual <> expected then
             let captured = String.concat "|" actual

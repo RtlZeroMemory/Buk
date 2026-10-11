@@ -68,6 +68,9 @@ module internal MirVerification =
         (borrowReuse: BorrowReuse option)
         (flowReuse: MirFlowVerification.FlowReuse option)
         (checkWork: unit -> unit)
+        // Runs one function's verification as that function's work segment (PERF-IDENTITY-001
+        // T4.5, ruling R53); it never changes which functions are verified or their order.
+        (functionSegment: FunctionId -> (unit -> Result<unit, MirRejection>) -> Result<unit, MirRejection>)
         (expectedPhase: MirPhase)
         (builtins: BuiltinTypes)
         (concurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>)
@@ -967,6 +970,8 @@ module internal MirVerification =
 
             let invalidCleanupRoles = MirContracts.invalidCleanupRoles typeFacts
 
+            // Each function's parameters and declared locals, in that function's own local
+            // numbering (PERF-IDENTITY-001 T4.5).
             let localIds =
                 effectiveFunctions
                 |> List.collect (fun function' ->
@@ -976,7 +981,8 @@ module internal MirVerification =
                            block.Instructions
                            |> List.choose (function
                                | MirDeclareLocal(local, _, _) -> Some local
-                               | _ -> None))))
+                               | _ -> None)))
+                    |> List.map (fun local -> function'.FunctionId, local))
 
             let interfaceIds = body.Interfaces |> List.map _.InterfaceId |> Set.ofList
             let conformanceIds = body.Conformances |> List.map _.ConformanceId |> Set.ofList
@@ -1177,7 +1183,8 @@ module internal MirVerification =
                         effectiveFunctions
                         |> List.filter (fun function' ->
                             scope |> Option.forall (fun scope -> scope.Contains function'.FunctionId))
-                        |> List.map (fun function' -> function', verifyFunction function')
+                        |> List.map (fun function' ->
+                            function', functionSegment function'.FunctionId (fun () -> verifyFunction function'))
                         |> List.choose (function
                             | function', Error problem -> Some(function', problem)
                             | _, Ok() -> None)
@@ -1235,6 +1242,7 @@ module internal MirVerification =
             None
             None
             checkWork
+            (fun _ verify -> verify ())
             phase
             builtins
             primitives

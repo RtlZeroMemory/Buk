@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 33
+// PERF-IDENTITY-001 T4.5: two instances of a library generic (Std.Memory's OwnedArray, with
+// their element closures) in a function with a defer and guarded pattern alternatives.
+module Main;
+func At(values: Span[i32], index: usize): i32 { return match values.GetChecked(index) { .None => 0, .Some(value) => value, }; }
+export func Main(in storage: Allocator): i32
+{
+    var cleaned = 0;
+    defer { cleaned = 1; }
+    let bytes = OwnedArray[u8].Create(2, |i| 0) catch { _ => trap, };
+    let small = OwnedArray[i32].Create(3, |i| 11) catch { _ => trap, };
+    let total = At(small.AsSpan(), 0) + At(small.AsSpan(), 1) + At(small.AsSpan(), 2);
+    let extra = match (total, cleaned) { (v, 1) | (1, v) if v == 0 => 5, _ => 0, };
+    _ = bytes;
+    return total + extra;
+}

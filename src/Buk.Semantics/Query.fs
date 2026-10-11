@@ -839,6 +839,15 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         | Error(Capacity capacity) -> raise (QueryWorkCapacityExceeded capacity)
         | Error _ -> invalidOp "stage work returned an unexpected query failure"
 
+    /// ReplayWork for a reused product computed in place of its recomputation: a crossing aborts
+    /// the computation exactly as the recomputation's CheckWork would, at the same first unit
+    /// (PERF-IDENTITY-001 T4.5, ruling R57).
+    member this.ReplayWorkOrRaise(cancellation: CancellationToken, charges: WorkCharge list) =
+        match this.ReplayWork(cancellation, charges) with
+        | Ok() -> ()
+        | Error(Capacity capacity) -> raise (QueryWorkCapacityExceeded capacity)
+        | Error _ -> invalidOp "replayed stage work returned an unexpected query failure"
+
     member _.Invalidate<'T>(QueryKey name: QueryKey<'T>) =
         if stack.Count <> 0 then
             invalidOp "query inputs cannot be invalidated during evaluation"

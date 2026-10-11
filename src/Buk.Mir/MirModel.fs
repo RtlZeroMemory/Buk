@@ -1665,6 +1665,38 @@ module MirApplicationLocals =
           TemplateFunctionId = application.TemplateFunctionId
           LocalIds = application.LocalIds }
 
+    /// The copy, in application `functionId`, of template local `local` under the application's
+    /// template-to-copy map. An unmapped template local is an invariant failure, never its raw
+    /// id: a raw id is only a coincidence of numbering, so it would silently name an unrelated
+    /// local of the instance (PERF-IDENTITY-001 T4.5).
+    let copyOf (functionId: FunctionId) (copies: Map<LocalId, LocalId>) (local: LocalId) =
+        match Map.tryFind local copies with
+        | Some copy -> copy
+        | None ->
+            invalidOp $"application #{FunctionId.value functionId} has no copy of template local #{LocalId.value local}"
+
+    /// The copy-to-template map of one application's template-to-copy rows: each copy's
+    /// template local is the least template local that maps to it.
+    let templates (localIds: (LocalId * LocalId) list) : Map<LocalId, LocalId> =
+        localIds
+        |> Map.ofList
+        |> Map.fold
+            (fun templates source copy ->
+                if Map.containsKey copy templates then
+                    templates
+                else
+                    Map.add copy source templates)
+            Map.empty
+
+    /// The template local of copy `local` in application `functionId` (the inverse of copyOf).
+    /// A local without a template local is an invariant failure, as in copyOf.
+    let templateOf (functionId: FunctionId) (templates: Map<LocalId, LocalId>) (local: LocalId) =
+        match Map.tryFind local templates with
+        | Some source -> source
+        | None ->
+            invalidOp
+                $"application #{FunctionId.value functionId} has no template local for copy #{LocalId.value local}"
+
 type MirInterfaceMethod =
     { FunctionId: FunctionId
       Origin: TextRange
@@ -1987,7 +2019,10 @@ type SourceMapProof =
         MirLocalOrigin list
 
 type UncheckedMir =
-    { Context: SemanticContext
+    { // The binder's semantic context. Its `NextLocal` is the binder's package-wide frontier
+      // only: MIR locals are numbered per function (T4.5), and a new MIR local comes from its
+      // function's own space (MirFunctionLocals.next).
+      Context: SemanticContext
       Phase: MirPhase
       ModuleName: string
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>

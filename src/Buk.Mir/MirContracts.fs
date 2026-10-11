@@ -3721,7 +3721,8 @@ module internal MirContracts =
         (effectiveTypes: MirTypeDefinition list)
         (cases: Map<CaseId, TypeId * MirCaseDefinition>)
         bodyCount
-        (localIds: LocalId list)
+        // Every function's parameters and declared locals: each is declared once in its function.
+        (localIds: (FunctionId * LocalId) list)
         =
         let builtins = types.Builtins
         let body = types.Body

@@ -9,8 +9,10 @@
     <Compile Include="DenseAnalysis.fs" />
     <Compile Include="MirDisjointness.fs" />
     <Compile Include="Relations.fs" />
+    <Compile Include="MirWork.fs" />
     <Compile Include="MirModel.fs" />
     <Compile Include="MirDiagnosticOrder.fs" />
+    <Compile Include="MirLocals.fs" />
     <Compile Include="MirParameterPassing.fs" />
     <Compile Include="MirFacts.fs" />
     <Compile Include="BorrowForms.fs" />

@@ -239,7 +239,9 @@ type FfiTests() =
         Assert.Equal<MirFunction list>(goodFunctions, badFunctions)
         Assert.True(MirBorrow.sameFunctions (List.zip goodFunctions badFunctions))
         // SemanticGeneric reuse is Production's (decision VC1): Paranoid verifies fresh.
-        let instantiate = Pipeline.instantiateWithWork Production ignore ignore
+        let instantiate =
+            Pipeline.instantiateWithWork Production (MirWork.unmetered ignore ignore)
+
         let originalGeneric = Pipeline.lowerWithReuse Production None builtins good
         let originalInstantiated = instantiate originalGeneric |> Helpers.get
 
