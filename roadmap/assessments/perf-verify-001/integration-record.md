@@ -41,6 +41,7 @@ other order is the coordinator's.
 | 2 | HIR (T3.9, T3.10 `measured-short`) | `69a8b328` (tree `0f6dc7e2`) | `34acc8de` | none textual (`test-affinity.json`, `compiler-architecture.json`, `Buk.Tests.fsproj` auto-merged) | 2,062/2,062 and 292/292, see [HIR merge](#2-hir) |
 | 3 | DENSE (T3.7 re-scoped by R46, T3.12 `measured-short`, R43) | `fc335b86` (tree `c91684bb`) | `1516792d` | none textual (`test-affinity.json`, `compiler-architecture.json`, `Buk.Tests.fsproj` auto-merged) | 919/919 and corpus 4,746/4,746, see [DENSE merge](#3-dense) |
 | 4 | MEAS (T3.16, T3.15) | `a27321ea` (tree `df3d3774`) | `f01f8d3c` | none textual (`tools/compile-scale.ps1`, `compiler/incremental-compilation.md` auto-merged) | 320/320, `harness-test` and `harness-test -WithCompiler` passed, see [MEAS merge](#4-meas) |
+| 5 | PLANS (T3.2, T3.3) | `8e6ab3e3` (tree `0058ba68`) | `3cb31062` | `test-affinity.json`, `Buk.Tests.fsproj` (union); R46 rule applied in the merge | corpus 4,762/4,762; focused 1,953/1,954 (`t3-7` pending a ruling), see [PLANS merge](#5-plans) |
 
 ## 1. REPEAT
 
@@ -130,6 +131,55 @@ other order is the coordinator's.
   `CompilationHost` process code, client, store, backend platform code;
   DENSE's `MirStoreRecovery.fs` is borrow store recovery, not the artifact
   store). To be completed after the remaining merges.
+
+## 5. PLANS
+
+- Merge `3cb31062` = `232cb8fe` + `8e6ab3e3`. Conflicts:
+  `development/test-affinity.json` and `tests/Buk.Tests/Buk.Tests.fsproj`, both
+  a union (DENSE's `DenseAnalysisTests`/`DenseParityTests` rows beside PLANS'
+  `FactPlanTests`). Auto-merged: decision log (VC1-L, VC1-T rows),
+  `BorrowAccesses.fs`, `BorrowModel.fs`, `Buk.Mir.fsproj` (`MirDeferPlan.fs`,
+  `MirReclaimPlan.fs` beside `DenseAnalysis.fs`), `MirFacts.fs`,
+  `compiler-architecture.json`, `BorrowRelationTests.fs`,
+  `FactProducerGateAllowlist.fs` (union of DENSE's and PLANS' rows).
+- `MirBorrow.deriveBoundaryLoans`: PLANS' one line
+  (`BorrowAccesses.withPlannedPoints program boundaryFacts function'`) sits
+  after the boundary facts, beside DENSE's internals (R32, R41); AWAIT's strip
+  and `collectBoundaryLoans` come with its merge.
+- R46 interaction, in the merge commit: `MirFacts.withPlannedPoints` builds the
+  extended graph's `FlowSuccessors` (`DenseMap.group`), `FlowPredecessors`
+  (`DenseMap.group` over swapped edges), `Predecessors` (the flow predecessors,
+  then each synthetic exit's base predecessors, `DenseMap.ofSeq`: last wins, as
+  `Map.add`) and `Entries` (base entries, then the planned ones,
+  `DenseMap.ofSeq`), with size = first planned id + planned count; it rebuilds
+  `ExitsByPredecessor` from the extended graph's own exits and predecessors
+  (R39). `FactPlanTests.pointOf` reads `Entries` through `DenseMap.toSeq`
+  (ascending, as `Map.findKey`). Exactness: PLANS' `PlannedPointsTests`,
+  `PlannedUsesTests` and parity goldens (`t3-2`, `t3-3`) pass on the combined
+  tree, and the corpus is green.
+- Build passed (0 warnings, 0 errors); `grants` passed.
+- Corpus: 4,762/4,762 passed (TRX `.buk/test-results/86a4fc5f604042f5a50b069bc69f1ea2`).
+- PLANS' READY selection with DENSE's (shared borrow files):
+  `Category=PerfParity|FullyQualifiedName~FactProducerGate|Slice=architecture|Category=MirPlans|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~MirBorrowTests|FullyQualifiedName~MirAsyncTests|FullyQualifiedName~BorrowDiagnostic|FullyQualifiedName~reclaim|Category=DenseAnalysis|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~BorrowStructureTests|FullyQualifiedName~NativeCollectionTests|FullyQualifiedName~HirVerifierTests|FullyQualifiedName~PrimitiveInventory|Category=BorrowMatrixSample`
+  1,953/1,954 (TRX `.buk/test-results/624bdd57d16547f09d9e00a41dded638`); the
+  one failure is `DenseParityTests` (`t3-7`), below.
+- Dogfood `grants -Manifest` PASS for bsum, Rift and Weave.
+- mirWork (numeric policy, Production): 7,165,127 (`.buk/perf/np-int-plans.json`),
+  equal to PLANS' head: +181,330 (+2.6%) against 6,983,797 before POLICY (R22).
+- `t3-7` delta (uncommitted instrumentation dumping each case's pre-hash text;
+  pre-PLANS `232cb8fe` in the experiment worktree `perf-s3-int-exp` against the
+  merge): 66 of 100 corpus cases moved, the 100 relation rows did not. 64 are
+  work-only (SemanticGeneric borrow work +33 to +2,963, every delta positive:
+  the planned defer and reclaim events PLANS adds). Two change a diagnostic,
+  and both reproduce on PLANS' head alone (`8e6ab3e3` built in the experiment
+  worktree):
+  - `fail/borrow-fix-defer-alias/defer-alias-holder-read-while-pending`
+    SEM202: primary 13:1 (length 162, the whole line) → 13:127 (length 12, the
+    read of `h`); related spans unchanged; the header pins no position.
+  - `fail/borrow-fix-g10b2/g10b2-temp-direct-escapes` SEM329 @ 15:5
+    unchanged; related "'outer' is used later here" 20:5 (the return's use of
+    `outer`) → 19:13 (`Clobber()`, which does not use `outer`).
+  Sent to the coordinator as a QUESTION; the re-capture waits for its ruling.
 
 ## Integration-only work (once, after the last merge)
 
