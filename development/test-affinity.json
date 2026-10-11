@@ -46,6 +46,8 @@
     { "pattern": "^tests/Buk\\.Tests/DenseAnalysisTests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/DenseParityTests\\.fs$", "filters": ["Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/ContractScheduleTests\\.fs$", "filters": ["Slice=borrow", "Category=PerfParity"] },
+    { "pattern": "^tests/Buk\\.Tests/PathologyAnalysisTests\\.fs$", "filters": ["Category=PathologyAnalysis"] },
+    { "pattern": "^tests/Buk\\.Tests/PathologyParityTests\\.fs$", "filters": ["Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/FactPlanTests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/SpecializationResidualTests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/(NativeConcurrency|ProjectionConcurrency)Tests\\.fs$", "filters": ["Slice=concurrency"] },

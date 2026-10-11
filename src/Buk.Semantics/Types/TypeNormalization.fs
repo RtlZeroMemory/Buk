@@ -74,6 +74,9 @@ module TypeNormalization =
               AssociatedConstantDefaults: Dictionary<InterfaceId, (string * ScalarConstantTerm) list>
               ImportedRules: ResizeArray<ConformanceId>
               DeclaredRules: ResizeArray<ConformanceId>
+              // Per origin and interface, that origin's rules of the interface in
+              // registration order (PERF-IDENTITY-001 T4.11(c)).
+              RulesByInterface: Dictionary<RuleOrigin * InterfaceId, ResizeArray<ConformanceId>>
               ActiveAssociated: HashSet<TypeId * TypeId list>
               mutable Reconstruction: Reconstruction option
               mutable AssociatedReady: bool
@@ -92,6 +95,7 @@ module TypeNormalization =
           AssociatedConstantDefaults = Dictionary()
           ImportedRules = ResizeArray()
           DeclaredRules = ResizeArray()
+          RulesByInterface = Dictionary()
           ActiveAssociated = HashSet()
           Reconstruction = None
           AssociatedReady = false
@@ -121,6 +125,9 @@ module TypeNormalization =
 
         state.Reconstruction <- Some reconstruction
         reconstruction
+
+    /// The conformance-matching work charged so far (tests read the budget's input).
+    let internal matchWork (reconstruction: Reconstruction) = reconstruction.MatchWork
 
     let takeRepresentedProducts reconstruction =
         let products = reconstruction.Products |> Seq.toList
@@ -242,13 +249,41 @@ module TypeNormalization =
                   Parameters = interface'.Parameters
                   BindingCount = interface'.AssociatedTypes.Length }
 
+    let private addToInterface state origin interfaceId conformanceId =
+        match state.RulesByInterface.TryGetValue((origin, interfaceId)) with
+        | true, rules -> rules.Add conformanceId
+        | _ -> state.RulesByInterface[(origin, interfaceId)] <- ResizeArray [ conformanceId ]
+
+    // A re-registration that moves a rule to another interface rebuilds the buckets from
+    // the ordered origin lists, so each bucket stays its origin list filtered by interface.
+    let private rebuildInterfaces state =
+        state.RulesByInterface.Clear()
+
+        for origin, rules in [ ImportedRule, state.ImportedRules; DeclaredRule, state.DeclaredRules ] do
+            for conformanceId in rules do
+                addToInterface state origin state.Rules[conformanceId].InterfaceId conformanceId
+
     let registerRule state origin rule =
-        if not (state.Rules.ContainsKey rule.ConformanceId) then
+        match state.Rules.TryGetValue rule.ConformanceId with
+        | true, previous ->
+            state.Rules[rule.ConformanceId] <- rule
+
+            if previous.InterfaceId <> rule.InterfaceId then
+                rebuildInterfaces state
+        | _ ->
             match origin with
             | ImportedRule -> state.ImportedRules.Add rule.ConformanceId
             | DeclaredRule -> state.DeclaredRules.Add rule.ConformanceId
 
-        state.Rules[rule.ConformanceId] <- rule
+            state.Rules[rule.ConformanceId] <- rule
+            addToInterface state origin rule.InterfaceId rule.ConformanceId
+
+    /// The rules of one origin and interface, in registration order: the origin's rule list
+    /// filtered by interface.
+    let internal interfaceRules state origin interfaceId : IReadOnlyList<ConformanceId> =
+        match state.RulesByInterface.TryGetValue((origin, interfaceId)) with
+        | true, rules -> rules
+        | _ -> [||]
 
     let setParent state conformanceId parent =
         state.Rules[conformanceId] <-
@@ -367,6 +402,8 @@ module TypeNormalization =
                 |> Option.map (fun set -> Members [ parameter, set ])
         | _ -> None
 
+    // Every arm needs a shape on the expected side; `plainShape` below lists them and must
+    // change with this function (PERF-IDENTITY-001 T4.11(c): the plain-target skip).
     let matchShape catalog expected found =
         // A const-argument recipe consisting solely of a parameter is that
         // parameter's matching edge. Keep its published catalog identity intact.
@@ -454,6 +491,22 @@ module TypeNormalization =
                                 | Some expectedMembers -> failureSetShape catalog expectedMembers found
                                 | None -> None
 
+    /// Whether `matchShape catalog typeId found` is None for every `found`: the type is no
+    /// constant parameter recipe or constant-kinded parameter, constructor, application,
+    /// callable, tuple, fixed array or failure set (each arm of matchShape needs one of these
+    /// on the expected side). Read at each use, so a later catalog registration is seen.
+    let internal plainShape catalog typeId =
+        (SemanticTypeCatalog.tryConstantArgument catalog typeId).IsNone
+        && (match SemanticTypeCatalog.tryParameter catalog typeId with
+            | Some { Kind = ConstKind _ } -> false
+            | _ -> true)
+        && (SemanticTypeCatalog.tryConstructor catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryApplicationById catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryCallable catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryTuple catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryFixedArray catalog typeId).IsNone
+        && (SemanticTypeCatalog.tryFailureSet catalog typeId).IsNone
+
     type Failure =
         | AllocatorTypeArgument
         | ConstructorApplicationFailure of ConstructorFailure
@@ -519,6 +572,22 @@ module TypeNormalization =
                 state.Reconstruction.IsNone
                 || rule.Parameters
                    |> List.forall (fun parameter -> bindings.ContainsKey parameter.TypeId))
+
+    // Source matching pops the target pair first: a target that is no rule parameter and has
+    // a plain shape matches only itself, so matchHead is None for any other subject. Skipped
+    // only without a reconstruction, whose MatchWork charges every visited pair.
+    let private targetExcludes state (rule: ConformanceRule) subject =
+        state.Reconstruction.IsNone
+        && rule.Target <> subject
+        && not (rule.Parameters |> List.exists (fun parameter -> parameter.TypeId = rule.Target))
+        && plainShape state.Catalog rule.Target
+
+    // The rules matchHead can match, in the scan's order (the first origin's rules, then the
+    // second's): the origin lists filtered by interface, less the targets that exclude the
+    // subject (PERF-IDENTITY-001 T4.11(c)). Candidates and order are the full scan's.
+    let private interfaceCandidates state first second interfaceId subject =
+        Seq.append (interfaceRules state first interfaceId) (interfaceRules state second interfaceId)
+        |> Seq.filter (fun id -> not (targetExcludes state state.Rules[id] subject))
 
     type SubstitutionShape =
         | TupleShape
@@ -940,16 +1009,18 @@ module TypeNormalization =
                 else
                     try
                         let candidates =
-                            Seq.append run.State.ImportedRules run.State.DeclaredRules
+                            interfaceCandidates
+                                run.State
+                                ImportedRule
+                                DeclaredRule
+                                selection.Interface
+                                selection.Subject
                             |> Seq.choose (fun id ->
                                 let rule = run.State.Rules[id]
 
-                                if rule.InterfaceId <> selection.Interface then
-                                    None
-                                else
-                                    matchHead run.State rule selection.Subject selection.Arguments
-                                    |> Option.filter (fun bindings -> provesIn run [] bindings rule.Prerequisites)
-                                    |> Option.map (fun bindings -> id, (rule, bindings)))
+                                matchHead run.State rule selection.Subject selection.Arguments
+                                |> Option.filter (fun bindings -> provesIn run [] bindings rule.Prerequisites)
+                                |> Option.map (fun bindings -> id, (rule, bindings)))
                             |> Map.ofSeq
 
                         match
@@ -1129,12 +1200,12 @@ module TypeNormalization =
             else
                 try
                     let candidates =
-                        Seq.append state.ImportedRules state.DeclaredRules
+                        interfaceCandidates state ImportedRule DeclaredRule owner.InterfaceId subject
                         |> Seq.choose (fun id ->
                             let rule = state.Rules[id]
 
                             match rule.AssociatedTypes with
-                            | Some types when rule.InterfaceId = owner.InterfaceId ->
+                            | Some types ->
                                 matchHead state rule subject interfaceArguments
                                 |> Option.filter (fun bindings -> provesIn run [] bindings rule.Prerequisites)
                                 |> Option.bind (fun bindings ->
@@ -1214,15 +1285,12 @@ module TypeNormalization =
                 |> Seq.exists (fun value -> (value.Subject, value.InterfaceId, value.Arguments) = requirement))
 
         let candidates (subject, interfaceId, arguments) =
-            Seq.append run.State.DeclaredRules run.State.ImportedRules
+            interfaceCandidates run.State DeclaredRule ImportedRule interfaceId subject
             |> Seq.choose (fun id ->
                 let rule = run.State.Rules[id]
 
-                if rule.InterfaceId <> interfaceId then
-                    None
-                else
-                    matchHead run.State rule subject arguments
-                    |> Option.map (fun bindings -> id, rule.Parent, requirements bindings rule.Prerequisites))
+                matchHead run.State rule subject arguments
+                |> Option.map (fun bindings -> id, rule.Parent, requirements bindings rule.Prerequisites))
             |> Seq.toList
 
         Specialization.provesPrerequisites available candidates (requirements bindings constraints)
