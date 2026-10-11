@@ -77,13 +77,22 @@ owner-ratified rows below.
   `defer-alias-read-after-holder-write` (13:1 → the true access),
   `g10-scratch-helper-owner-escape-store`, `g10b-helper-wrap-store-outer` and matrix
   `g10b-sf-wrap-store-outer` (SEM329 18:5 → 13:5, with their related spans; PLANS'
-  matrix lists each).
+  matrix lists each). Cases added after the base, found by the same-source comparison
+  (base compiler against the candidate compiler on the candidate's sources):
+  `defer-alias-break-holder-write` (12:1-20:2 → 17:51), `defer-alias-continue-holder-write`
+  (11:1 → 11:152), `defer-alias-panic-exit-holder-write` (12:1 → 12:80),
+  `defer-alias-fail-exit-holder-write` (12:1 → 12:79; related "used later" 12:79 → 12:109),
+  `use-break-view-cannot-outlive-owner` (9:1 → 9:175; related "used later" becomes "'owner'
+  is borrowed here"), `defer-then-use-view-cannot-outlive-owner` (9:74 → 9:164; the related
+  borrowed-here span moves to `owner.Values.AsSpan()`, "used later" is dropped).
 - **R42 and R51, new true witnesses** (multi-error programs whose further witnesses
   the base hid because SemanticGeneric rejected first; reproduced by Primitive-only
   experiments): `fail/borrow-fix-g4a/rr24-copy-view-cannot-outlive-use-owner` (R42);
   the twelve R51 cases `box-element-access/{array-temporary-outlives, temporary-outlives-statement}`,
   `memory-safety/g3b1-v01..v03`, `memory-safety/g3b3-x02..x06`, `memory-safety/g4b-y13`,
-  `memory-safety/g4b-y16` and their matrix mirrors (including `g3b2/st03`, `st04`).
+  `memory-safety/g4b-y16` and their matrix mirrors (including `g3b2/st03`, `st04`); added
+  after the base (same-source comparison): `two-uses-one-site-view-cannot-outlive-owner`
+  gains SEM202 @ 10:123 (R42).
 - **R57 F3**: `g4b-y13` and `g4b-y16` report their new witness at the function head (a
   fallback; [PLANNED-SITE-ORIGIN-001](../../slices/PLANNED-SITE-ORIGIN-001.md)).
 - **VC1-T, templates checked at the template** (BA12; R57, R60): unapplied templates
@@ -93,7 +102,8 @@ owner-ratified rows below.
   template with the true ID (`defer-alias-generic-applied-holder-write`,
   `defer-alias-await-generic-holder-write`: SEM125 → SEM202); R60: the related span
   "this call instantiates the generic body" disappears in `await-call-result-loan-write`,
-  `await-result-loan-write-later-statement` and `await-result-loan-write-next-statement`.
+  `await-result-loan-write-later-statement` and `await-result-loan-write-next-statement`,
+  and in `await-result-kept-by-defer` (added after the base; same-source comparison).
 - **Multi-error first-error changes (R18)**: `fail/diagnostics/generic-guard-across-await`
   (SEM349 @ 20:5 + 27:5 → 27:5 only, R35); *pending* the AWAIT, APPFACTS and CONFREF
   merges.

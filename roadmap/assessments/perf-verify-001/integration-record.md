@@ -533,6 +533,26 @@ FINAL-POLICY r1.
   FactProducerGate, Specialization, ProjectionFormat) after its revert; corpus + matrix sample
   Production 4,788/4,788; corpus Paranoid 4,784/4,784; `harness-test` pass.
 
+## 10. Base-versus-candidate comparison and mode parity (evidence helper COMPARE)
+
+Run by the coordinator's read-only helper COMPARE with this record's comparison tool
+(`.buk/int-diag/`, copied) in its own throwaway worktrees, on `939ced87` (after the CONFREF and
+FIX merges, before the fix batch); raw files in the coordination directory
+`F:/Buk/.buk/orchestration/2026-10-10/perf-s3/evidence/`:
+
+- `compare-efbff990-vs-939ced87.md`: full diagnostics, every corpus case and the borrow-matrix
+  sample, base `efbff990` against `939ced87`: 58 changed (29 corpus, 29 matrix), every one a
+  listed class (README, "Decided diagnostic changes"), 0 unlisted.
+- `compare-samesource-basecompiler-vs-headcompiler.md`: the base compiler against the candidate
+  compiler on the candidate's sources, for cases added after the base: 8 cases differ, all in
+  listed classes and now listed in the README (six VC1-L, one R42, one R60).
+- `run-modeparity-full.log`: `ModeParityTests` full entry (Production against Paranoid):
+  zero differences over 4,783 corpus cases, bsum, Rift, Weave, the 20 lib packages and the 50k
+  program.
+
+The fix batch (`73958477`) changes one outcome class on purpose (s16, FINAL-FACTS F2) and the R61
+seam decision may change more, so COMPARE re-runs the candidate side on the final tree.
+
 ## Integration-only work (once, after the last merge)
 
 | Item | Ruling | State |
