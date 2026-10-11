@@ -1116,6 +1116,8 @@ module internal MirVerification =
                         lazy
                             (let program =
                                 BorrowModel.boundaryLoanProgram
+                                    expectedPhase
+                                    checkWork
                                     structureFor
                                     builtins
                                     constructors

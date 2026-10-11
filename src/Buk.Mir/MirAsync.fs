@@ -107,7 +107,7 @@ module internal MirAsync =
 
         locals |> Set.ofSeq
 
-    let private containsAwait (value: MirValue) =
+    let internal containsAwait (value: MirValue) =
         let pending = Stack<MirValue>()
         let mutable found = false
         pending.Push value

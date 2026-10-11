@@ -2448,6 +2448,84 @@ module internal BorrowAccesses =
     // Access construction consumes completed loan/export facts once, in the original
     // pass order: reservations and kills, loan uses, structured children, then the
     // accesses and demands of every entry and their stable owners.
+    // PERF-VERIFY-001 T3.2, T3.3 (rulings R29, R31, R32, R39): a body before Primitive still
+    // registers its cleanups and has no storage reclaims, so every borrow stage sees each
+    // execution MirDeferPlan plans, in the form Primitive MIR evaluates it (MirDeferPlan.callForm,
+    // with the action's contract), and each reclaim MirReclaimPlan plans, at its own point
+    // (MirFacts.withPlannedPoints), in Primitive's order: executions in plan order before the
+    // `MirRunCleanups` instruction they replace or before the fail or panic terminator that
+    // unwinds (Primitive evaluates them before the terminator's own values); reclaims before
+    // their instruction, after the unwinding at a block's end, or on their branch edge. The
+    // boundary facts returned give this body that graph; the map locates each planned point at
+    // its site. A body whose defer plan has a problem gets no executions: defer expansion
+    // rejects it in every mode.
+    let internal withPlannedPoints
+        (program: BoundaryLoanProgram)
+        (boundary: BorrowBoundaryFacts)
+        (function': MirFunction)
+        =
+        match program.PlannedEvents with
+        | Some facts ->
+            let executions, reclaims = MirReclaimPlan.plannedEvents facts function'
+
+            if executions.IsEmpty && reclaims.IsEmpty then
+                boundary, Map.empty
+            else
+                let structure = boundary.StructureFor function'
+
+                let planned, edges =
+                    MirReclaimPlan.plannedInstructions executions reclaims function'
+
+                let graph, locations =
+                    MirFacts.withPlannedPoints structure.Cfg.Graph.Value planned edges
+
+                let plannedStructure =
+                    { structure with
+                        Cfg =
+                            { structure.Cfg with
+                                Graph = Lazy<MirFunctionGraph>.CreateFromValue graph } }
+
+                { boundary with
+                    StructureFor =
+                        fun body ->
+                            if body.FunctionId = function'.FunctionId then
+                                plannedStructure
+                            else
+                                boundary.StructureFor body },
+                locations
+        | None -> boundary, Map.empty
+
+    /// Witnesses located at a planned point are reported at its site (withPlannedPoints).
+    let internal relocatePlanned
+        (locations: Map<BlockId * int, BlockId * int>)
+        (problem: string option, witnesses: BoundaryWitnesses)
+        =
+        if locations.IsEmpty then
+            problem, witnesses
+        else
+            let at location =
+                Map.tryFind location locations |> Option.defaultValue location
+
+            problem,
+            { witnesses with
+                Borrows =
+                    witnesses.Borrows
+                    |> List.map (fun conflict ->
+                        { conflict with
+                            IssuedLocation = at conflict.IssuedLocation
+                            WitnessUseLocation = Option.map at conflict.WitnessUseLocation
+                            ConflictLocation = at conflict.ConflictLocation })
+                Suspensions =
+                    witnesses.Suspensions
+                    |> List.map (fun conflict ->
+                        { conflict with
+                            Location = at conflict.Location })
+                Rules =
+                    witnesses.Rules
+                    |> List.map (fun rule ->
+                        { rule with
+                            Location = Option.map at rule.Location }) }
+
     let internal generateAccesses
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)

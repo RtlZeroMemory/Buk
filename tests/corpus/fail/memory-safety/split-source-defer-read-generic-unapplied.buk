@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// PERF-VERIFY-001 VC1-T: split-source-defer-read inside a never-applied generic template; the deferred
+// write through the split half conflicts with the read of the whole array at the template.
+module Main;
+struct P { X: i32; }
+func Zero(cell: MutView[P]) [noalloc, no_panic, no_trap] { cell.X = 0; }
+func Clear(change span: MutableSpan[P]) [noalloc, no_panic, no_trap] { match span.GetMutChecked(0) { .Some(p) => Zero(p), .None => {}, }; }
+func G[T](take x: T): i32
+{
+    var cells: [P; 4] = [P { X: 42 }; 4];
+    var whole = cells.AsMutableSpan();
+    let (head, tail) = whole.SplitAtMut(1);
+    defer { Clear(change tail); }
+    return cells[1].X;
+}
+export func Main(): i32 { return 42; }

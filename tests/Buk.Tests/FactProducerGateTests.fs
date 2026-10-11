@@ -405,6 +405,8 @@ type FactProducerGateTests() =
     static let otherProducers =
         [ "src/Buk.Mir/MirModel.fs"
           "src/Buk.Mir/MirFacts.fs"
+          "src/Buk.Mir/MirDeferPlan.fs"
+          "src/Buk.Mir/MirReclaimPlan.fs"
           "src/Buk.Mir/MirFlowVerification.fs"
           "src/Buk.Mir/MirCleanupVerification.fs"
           "src/Buk.Mir/MirValueVerification.fs"

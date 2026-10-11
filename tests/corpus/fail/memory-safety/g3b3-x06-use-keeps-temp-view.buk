@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM354
+// expect-error: SEM202 @ 13:48
 // Twin of tests/borrow-matrix/g3b3/x06-use-keeps-temp-view.buk.
 module Main;
 func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }

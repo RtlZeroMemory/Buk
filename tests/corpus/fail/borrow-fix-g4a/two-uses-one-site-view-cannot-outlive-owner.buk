@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 10:90
+// expect-error: SEM202 @ 10:123
+// PERF-VERIFY-001 T3.2: two `use` cleanups run at one scope exit in LIFO order while a view of the first
+// owner escapes the scope.
+module Main;
+@must_drop struct Owner { Values: [i32; 1]; @cleanup func Close(take self) { return; } }
+func First(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Run(): i32 { var seed: [i32; 1] = [0]; var escaped = seed.AsSpan(); var r: i32 = 0; { use a = Owner { Values: [1] }; escaped = a.Values.AsSpan(); use b = Owner { Values: [2] }; } return First(escaped); }
+export func Main(): i32 { return Run(); }

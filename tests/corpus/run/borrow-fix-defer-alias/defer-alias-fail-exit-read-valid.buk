@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// PERF-VERIFY-001 T3.2: a defer reads through the alias across a fail exit; the holder is untouched, so
+// the unwinding execution is accepted and runs before the failure reaches the caller.
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+union E { Bad }
+func F(change h: UH, change seen: i32): i32 fails E { if h.S is .A(t) { defer { seen = t.Value; } fail E.Bad; } return 0; }
+export func Main(): i32 { var h = UH { S: .A(Token { Value: 21 }) }; var seen: i32 = 0; let r = F(change h, change seen) catch { _ => 0, }; return r + seen + Read(h); }

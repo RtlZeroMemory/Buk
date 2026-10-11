@@ -1,10 +1,14 @@
 // What this file is:
 // Primitive-phase parity tests for PERF-REDUNDANT-001 T1.4 (linear reclaim insertion and defer
-// expansion). `PrimitiveParityTests` is one xUnit collection of the MIR domain.
+// expansion) and PERF-VERIFY-001 T3.2/T3.3 (defer expansion and reclaim insertion from the
+// MirDeferPlan and MirReclaimPlan plans). Each task's goldens are one xUnit class of the MIR domain.
 // What it does:
 // Compiles pinned corpus `run/` cases through the retained session to the Primitive phase and
 // compares the StructuralFingerprint of each root body with the golden captured at the parent
-// commit (tests/fixtures/perf-parity/t1-4.json, `{ case: sha256 }`).
+// commit (tests/fixtures/perf-parity/<task>.json, `{ case: sha256 }`): t1-4, and t3-2 (every
+// run case with a defer, a `use` sample and every await case) and t3-3 (every scratch case and
+// the edge-reclaim, box-take, callable-env-drop and change-restore directories), captured at
+// `efbff990`.
 // Why and how:
 // T1.4 removes repeated liveness work without changing a single Primitive instruction, so the
 // sealed Primitive body (and its cleanup authority) must hash exactly as before. The goldens are
@@ -78,3 +82,27 @@ type PrimitiveParityTests() =
     [<Theory; MemberData(nameof PrimitiveParityTests.Cases)>]
     member _.``a pinned corpus case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
         Assert.Equal(PrimitiveParity.golden "t1-4" |> Map.find path, PrimitiveParity.primitiveFingerprint path)
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "PerfParity")>]
+type DeferPlanParityTests() =
+    static member Cases: obj array seq =
+        PrimitiveParity.golden "t3-2"
+        |> Map.toSeq
+        |> Seq.map (fun (path, _) -> [| box path |])
+
+    [<Theory; MemberData(nameof DeferPlanParityTests.Cases)>]
+    member _.``a defer, use or await case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
+        Assert.Equal(PrimitiveParity.golden "t3-2" |> Map.find path, PrimitiveParity.primitiveFingerprint path)
+
+[<Trait("Slice", "mir")>]
+[<Trait("Category", "PerfParity")>]
+type ReclaimPlanParityTests() =
+    static member Cases: obj array seq =
+        PrimitiveParity.golden "t3-3"
+        |> Map.toSeq
+        |> Seq.map (fun (path, _) -> [| box path |])
+
+    [<Theory; MemberData(nameof ReclaimPlanParityTests.Cases)>]
+    member _.``a scratch or reclaim case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
+        Assert.Equal(PrimitiveParity.golden "t3-3" |> Map.find path, PrimitiveParity.primitiveFingerprint path)

@@ -609,6 +609,166 @@ module internal MirFacts =
           Entries = entries
           Terminators = terminators }
 
+    // The planned points of one site: fresh ids after the graph's largest, keyed
+    // (block, -1 - ordinal) in the block's planned order, so no (block, index) key moves.
+    let private plannedChain
+        first
+        (points: Dictionary<BlockId * int, PointId>)
+        (ordinals: Dictionary<BlockId, int>)
+        (locations: Dictionary<BlockId * int, BlockId * int>)
+        ((block, _) as site: BlockId * int)
+        (instructions: MirInstruction list)
+        =
+        instructions
+        |> List.map (fun instruction ->
+            let ordinal =
+                match ordinals.TryGetValue block with
+                | true, ordinal -> ordinal
+                | _ -> 0
+
+            ordinals[block] <- ordinal + 1
+            let point = PointId.create (first + locations.Count)
+            points[(block, -1 - ordinal)] <- point
+            locations[(block, -1 - ordinal)] <- site
+            point, instruction)
+
+    // A chain's entries: each planned point flows to the next, the last to `exit`.
+    let private chainEntries (chain: (PointId * MirInstruction) list) exit =
+        List.zip chain ((List.tail chain |> List.map fst) @ [ exit ])
+        |> List.map (fun ((point, planned), next) -> point, Some next, Some planned, MirInstruction.values planned)
+
+    let private chainEdges (chain: (PointId * MirInstruction) list) exit =
+        List.pairwise ((List.map fst chain) @ [ exit ])
+
+    /// PERF-VERIFY-001 T3.2, T3.3 (ruling R39): the graph the borrow solve reads for a body
+    /// before Primitive. Each planned instruction (Primitive's form of one planned cleanup
+    /// execution or storage reclaim) gets its own point, in Primitive's order: a site's points
+    /// run immediately before the site's point (every edge into the site enters its first
+    /// planned point), and an edge's points run on that edge only (the `ordinal`-th edge out
+    /// of the block's terminator, as Primitive's edge block). Planned points are keyed
+    /// (block, -1 - ordinal) in the point table; the returned map gives each one's site, where
+    /// diagnostics locate it (an edge's: the terminator). The base graph, which every other
+    /// consumer reads, is unchanged.
+    let withPlannedPoints
+        (graph: MirFunctionGraph)
+        (planned: ((BlockId * int) * MirInstruction list) list)
+        (edges: ((BlockId * int) * int * MirInstruction list) list)
+        =
+        let points = Dictionary<BlockId * int, PointId>()
+
+        for KeyValue(key, point) in graph.PointIds do
+            points[key] <- point
+
+        let ordinals = Dictionary<BlockId, int>()
+        let locations = Dictionary<BlockId * int, BlockId * int>()
+
+        let first =
+            (graph.PointIds.Values
+             |> Seq.fold (fun top point -> max top (PointId.value point)) -1)
+            + 1
+
+        let chains =
+            planned
+            |> List.filter (fun (_, instructions) -> not instructions.IsEmpty)
+            |> List.map (fun (site, instructions) ->
+                graph.PointIds[site], plannedChain first points ordinals locations site instructions)
+            |> Map.ofList
+
+        let edgeChains =
+            edges
+            |> List.filter (fun (_, _, instructions) -> not instructions.IsEmpty)
+            |> List.map (fun (site, ordinal, instructions) ->
+                (graph.PointIds[site], ordinal), plannedChain first points ordinals locations site instructions)
+            |> Map.ofList
+
+        let retarget point =
+            match Map.tryFind point chains with
+            | Some chain -> fst chain.Head
+            | None -> point
+
+        let counts = Dictionary<PointId, int>()
+
+        // Each flow edge with its replacement target and the edge chain it enters, if any.
+        let routed =
+            graph.FlowEdges
+            |> List.map (fun (source, target) ->
+                let ordinal =
+                    match counts.TryGetValue source with
+                    | true, count -> count
+                    | _ -> 0
+
+                counts[source] <- ordinal + 1
+
+                match Map.tryFind (source, ordinal) edgeChains with
+                | Some chain -> source, fst chain.Head, Some(chain, retarget target)
+                | None -> source, retarget target, None)
+
+        let edgeExits =
+            routed
+            |> List.choose (fun (source, _, chain) -> chain |> Option.map (fun chain -> source, chain))
+
+        // The edge chains leaving each source point, in edge order.
+        let edgeExitsFrom =
+            edgeExits |> List.groupBy fst |> Map.ofList |> Map.map (fun _ -> List.map snd)
+
+        let flowEntries =
+            [ for at, after, instruction, values in graph.FlowEntries do
+                  match Map.tryFind at chains with
+                  | Some chain -> yield! chainEntries chain at
+                  | None -> ()
+
+                  yield at, Option.map retarget after, instruction, values
+
+                  for chain, exit in Map.tryFind at edgeExitsFrom |> Option.defaultValue [] do
+                      yield! chainEntries chain exit ]
+
+        let flowEdges =
+            (routed |> List.map (fun (source, target, _) -> source, target))
+            @ [ for KeyValue(site, chain) in chains do
+                    yield! chainEdges chain site ]
+            @ [ for _, (chain, exit) in edgeExits do
+                    yield! chainEdges chain exit ]
+
+        // The extended tables are DenseMaps (R46) over the base points plus the planned ones.
+        let size = first + locations.Count
+
+        let flowPredecessors =
+            flowEdges
+            |> Seq.map (fun (source, target) -> target, source)
+            |> DenseMap.group PointId.value size
+
+        let plannedEntries =
+            (chains |> Map.values |> List.ofSeq) @ (edgeExits |> List.map (snd >> fst))
+            |> List.concat
+
+        // Only the synthetic exits have non-flow predecessors.
+        let predecessors =
+            Seq.append
+                (DenseMap.toSeq flowPredecessors)
+                (graph.Exits
+                 |> Seq.choose (fun exit ->
+                     DenseMap.tryFind exit graph.Predecessors
+                     |> Option.map (fun sources -> exit, sources)))
+            |> DenseMap.ofSeq PointId.value size
+
+        { graph with
+            PointIds = ReadOnlyDictionary<BlockId * int, PointId>(points)
+            FlowEntries = flowEntries
+            FlowEdges = flowEdges
+            FlowSuccessors = flowEdges |> DenseMap.group PointId.value size
+            FlowPredecessors = flowPredecessors
+            Entry = retarget graph.Entry
+            Predecessors = predecessors
+            // Built from the extended graph's own data (R39), like every lazily built field.
+            ExitsByPredecessor = lazy (exitsByPredecessor graph.Exits predecessors)
+            Entries =
+                Seq.append
+                    (DenseMap.toSeq graph.Entries)
+                    (plannedEntries
+                     |> Seq.map (fun (point, planned) -> point, (Some planned, MirInstruction.values planned)))
+                |> DenseMap.ofSeq PointId.value size },
+        locations |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+
     let private functionCfg (blocks: MirBlock list) =
         let instructions = blocks |> List.collect _.Instructions
 

@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM354
+// expect-verdict: reject SEM354|SEM202
 // G3b-3 boundary: a view of a non-Copy field of a computed aggregate kept by a let outlives the statement.
 module Main;
 struct Box2 { V: List[u32]; N: i32; }

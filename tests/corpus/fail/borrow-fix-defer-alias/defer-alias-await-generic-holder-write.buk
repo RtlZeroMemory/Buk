@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory, Std.Runtime
+// expect-error: SEM202 @ 17:70
+// PERF-VERIFY-001 VC1-T: a suspending generic template with a deferred alias write pending across an await
+// while the holder is reassigned reports SEM202 at the template (the base reported SEM125).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Serve[C](runtime: Runtime[C], seed: i32, in storage: Allocator): i32
+{
+    var h = UH { S: .A(Token { Value: seed }) };
+    if h.S is .A(t) { defer { t.Value = 42; } await runtime.Yield(); h.S = .B(Big { X: 7, Y: 7 }); }
+    return Read(h);
+}
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime, 20), in: storage) catch { _ => 0, };
+}

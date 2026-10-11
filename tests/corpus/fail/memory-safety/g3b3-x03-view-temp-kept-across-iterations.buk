@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM354
+// expect-error: SEM202 @ 15:19
 // Twin of tests/borrow-matrix/g3b3/x03-view-temp-kept-across-iterations.buk.
 // G3b-3 boundary: a view of a temporary assigned in a loop body and read after the loop outlives its statement.
 module Main;

@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM354
+// expect-verdict: reject SEM354|SEM202
 // G3b-1 boundary: a view of a computed storage-owning Look argument kept past its statement is SEM354 (ownership.md: bind first); the hidden local never extends a temporary.
 module Main;
 struct Box2 { V: List[u32]; N: i32; }

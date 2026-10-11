@@ -119,6 +119,8 @@ type BorrowRelationTests() =
             body.Functions |> List.map (fun row -> row.FunctionId, row) |> Map.ofList
 
         BorrowModel.boundaryLoanProgram
+            body.Phase
+            ignore
             structureFor
             builtins
             (body.TypeConstructors |> List.map (fun row -> row.TypeId, row) |> Map.ofList)
@@ -5041,6 +5043,8 @@ export func Main(): i32 {{
 
         let program () =
             BorrowModel.boundaryLoanProgram
+                body.Phase
+                ignore
                 (MirFacts.functionStructures ())
                 builtins
                 (body.TypeConstructors

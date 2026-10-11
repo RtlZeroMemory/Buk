@@ -390,6 +390,9 @@ module internal MirBorrow =
               Conformances = program.Conformances
               CallReadings = callReadings () }
 
+        let boundaryFacts, plannedLocations =
+            BorrowAccesses.withPlannedPoints program boundaryFacts function'
+
         let recoveryProblem: BorrowRecoveryProblem = { Problem = None; Rule = None }
 
         let scopeBodyCaptures =
@@ -512,6 +515,7 @@ module internal MirBorrow =
                 "MIR067 a write token reached through shared access lends no write authority")
 
         solveAccesses originFacts recoveryFacts collectedLoans accessFacts entries
+        |> BorrowAccesses.relocatePlanned plannedLocations
 
     let internal verifyBoundaryLoansWithReuse
         (reuse: BorrowReuse option)
@@ -618,6 +622,8 @@ module internal MirBorrow =
         let program =
             lazy
                 (boundaryLoanProgram
+                    body.Phase
+                    checkWork
                     (MirFacts.functionStructures ())
                     builtins
                     (body.TypeConstructors

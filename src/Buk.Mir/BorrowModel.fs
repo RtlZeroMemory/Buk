@@ -110,6 +110,10 @@ module internal StableOwnerGraph =
 // derives them once (boundaryLoanProgram) instead of once per function.
 type internal BoundaryLoanProgram =
     { Builtins: BuiltinTypes
+      // The phase of the verified body. Only a body before Primitive still registers its
+      // cleanups and has no storage reclaims, so only it has PlannedEvents.
+      Phase: MirPhase
+      PlannedEvents: MirReclaimPlan.PlannedEventFacts option
       StructureFor: MirFunction -> MirFunctionStructure
       Constructors: Map<TypeId, MirTypeConstructor>
       TypeApplications: Map<TypeId, MirTypeApplication>
@@ -466,6 +470,8 @@ module internal BorrowModel =
             holders.GetOrAdd(callableType, typesHoldingCallable ignore typeDefinitions fixedArrays).Contains holder
 
     let internal boundaryLoanProgram
+        (phase: MirPhase)
+        (checkWork: unit -> unit)
         (structureFor: MirFunction -> MirFunctionStructure)
         (builtins: BuiltinTypes)
         (constructors: Map<TypeId, MirTypeConstructor>)
@@ -523,7 +529,31 @@ module internal BorrowModel =
         let relationCatalog =
             MirRelationCatalog.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
+        let copy = MirFacts.copyQueries builtins typeDefinitions fixedArrays copyBound
+
+        // Only a body before Primitive still registers its cleanups and has no storage reclaims.
+        let plannedEvents =
+            match phase with
+            | SemanticGeneric
+            | Instantiated
+            | Specialized ->
+                Some(
+                    MirReclaimPlan.plannedEventFacts
+                        checkWork
+                        builtins
+                        typeDefinitions
+                        fixedArrays
+                        copy.Bound
+                        (fun functionId ->
+                            Map.tryFind functionId aggregateProjectionStores
+                            |> Option.defaultValue Set.empty)
+                )
+            | Primitive
+            | CodegenReady -> None
+
         { Builtins = builtins
+          Phase = phase
+          PlannedEvents = plannedEvents
           StructureFor = structureFor
           Constructors = constructors
           TypeApplications = typeApplications
@@ -543,7 +573,7 @@ module internal BorrowModel =
           Templates = templates
           TypeParameters = typeParameters
           CopyBound = copyBound
-          Copy = MirFacts.copyQueries builtins typeDefinitions fixedArrays copyBound
+          Copy = copy
           AggregateProjectionStores = aggregateProjectionStores
           CallableRelations =
             MirFacts.callableCallRelationsFor builtins typeParameters.Contains typeDefinitions fixedArrays

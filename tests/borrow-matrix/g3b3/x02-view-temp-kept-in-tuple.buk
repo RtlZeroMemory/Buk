@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM354
+// expect-verdict: reject SEM354|SEM202
 // G3b-3 boundary: a view of a temporary stored in a tuple that a let keeps outlives the statement.
 module Main;
 func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
