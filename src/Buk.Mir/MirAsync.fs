@@ -1068,7 +1068,11 @@ module internal MirAsync =
         | (SemanticGeneric | Instantiated), _ -> semanticPlan types uses function' = planned
         | (Specialized | Primitive | CodegenReady), Direct -> planned.IsEmpty
         | Specialized, Suspending ->
-            plan types.Value Map.empty Map.empty function' = Ok planned
+            // Defers are still registered at Specialized: the planned uses enter the plan as
+            // they do before specialization (R23, R68).
+            let exitUses, pointUses = uses.Value function'
+
+            plan types.Value exitUses pointUses function' = Ok planned
             && validInvokeLinks planned
         | (Primitive | CodegenReady), Suspending ->
             let expected =
@@ -1284,6 +1288,7 @@ module internal MirAsync =
         (dischargeProtocol: InterfaceId option)
         (selections: MirSpecializationSelection list)
         (boundaryFunctions: Set<FunctionId>)
+        (uses: Lazy<MirFunction -> Map<BlockId * BlockId option, Set<LocalId>> * Map<BlockId * int, Set<LocalId>>>)
         (functions: MirFunction list)
         =
         let declaredTypesById =
@@ -1959,7 +1964,13 @@ module internal MirAsync =
                     Error
                         $"MIR051 unresolved Selectable execution in function #{FunctionId.value function'.FunctionId}"
                 | Suspending ->
-                    plan closureTypes Map.empty Map.empty function'
+                    // The planned defer executions and reclaims the body still registers enter
+                    // the plan (R23): a local only a pending defer keeps live across an await
+                    // is demanded here, for a function specialization resolved Suspending
+                    // too (R68).
+                    let exitUses, pointUses = uses.Value function'
+
+                    plan closureTypes exitUses pointUses function'
                     |> Result.bind (fun planned ->
                         let localTypes =
                             Seq.append

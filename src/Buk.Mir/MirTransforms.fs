@@ -2021,6 +2021,18 @@ module internal MirTransforms =
                 None)
         |> Set.ofList
 
+    // The planned uses the Specialized await plan reads (R23, R68): the producer the Specialized
+    // verifier's frame check reads, over the body as it enters the Specialized phase, defers
+    // still registered.
+    let private specializedPlannedUses checkWork builtins (instantiated: UncheckedMir) =
+        lazy
+            (MirVerification.semanticPlannedUses
+                checkWork
+                builtins
+                (instantiated.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+                { instantiated with
+                    Phase = Specialized })
+
     /// Specializes an Instantiated body: the specialized body with the async planner's
     /// suspension conflicts, and the Selectable functions that resolved Suspending
     /// (resolvedSuspending: the scope the Specialized verifier keeps, R63).
@@ -2046,6 +2058,7 @@ module internal MirTransforms =
                 (Map.tryFind DischargeProtocol instantiated.AuthenticatedProtocols)
                 selections
                 (instantiated.CExports |> List.map fst |> Set.ofList)
+                (specializedPlannedUses checkWork builtins instantiated)
                 functions
             |> Result.bind (fun (types, functions, suspensionConflicts) ->
                 let erasedInterfaceIds =

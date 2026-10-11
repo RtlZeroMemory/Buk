@@ -147,7 +147,10 @@ module internal AwaitFacts =
     /// R63: the Selectable functions specialization resolved Suspending for corpus case `path`,
     /// with their source declarations (`func <name>` at the function's origin), and whether the
     /// async planner reported a crossing conflict.
-    let resolvedSuspending path =
+    // The Specialized form of corpus case `path` as specialization produces it: its body, the
+    // async planner's conflicts, the Selectable functions resolved Suspending, and each
+    // function's source declaration (`func <name>` at its origin).
+    let private specialization path =
         caseSession "resolved-suspending" path (fun _ _ session ->
             let generic = session.MirGeneric() |> Helpers.get
             let captured = ref None
@@ -178,7 +181,32 @@ module internal AwaitFacts =
                     let text = source.Substring(origin.Origin.Start)
                     text.Substring(0, text.IndexOfAny([| '('; '[' |])))
 
-            resolved |> Set.toList |> List.map declaration, not conflicts.IsEmpty)
+            specialized, conflicts, resolved, declaration)
+
+    let resolvedSuspending path =
+        let _, conflicts, resolved, declaration = specialization path
+        resolved |> Set.toList |> List.map declaration, not (List.isEmpty conflicts)
+
+    /// R68: the Specialized functions of corpus case `path` that specialization resolved
+    /// Suspending from Selectable, each with its Span parameters.
+    let resolvedSuspendingFunctions path =
+        let specialized, _, resolved, _ = specialization path
+
+        let spans =
+            specialized.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | MirSpan _ -> Some definition.TypeId
+                | _ -> None)
+            |> Set.ofList
+
+        specialized.Functions
+        |> List.filter (fun function' -> resolved.Contains function'.FunctionId)
+        |> List.map (fun function' ->
+            function',
+            function'.Parameters
+            |> List.filter (fun parameter -> spans.Contains parameter.Type)
+            |> List.map _.LocalId)
 
     /// The raw SemanticGeneric body of `source` (a single-module program without dependencies)
     /// and its sealed body.
@@ -707,6 +735,30 @@ type AwaitFactTests() =
             resolved,
             fun declaration -> declaration |> Option.exists (fun text -> text.EndsWith "func Sum")
         )
+
+    // R68: defers are still registered at Specialized, so the plan of a function that
+    // specialization resolved Suspending takes the locals its pending defers read (R23): the
+    // Span parameter a defer reads after the await is live across it.
+    static member DeferKeptCases: obj array seq =
+        [ "fail/memory-safety/await-selectable-suspending-defer-span.buk"
+          "fail/memory-safety/await-selectable-suspending-defer-span-on-fail.buk"
+          "fail/memory-safety/await-selectable-suspending-defer-span-in-scope.buk" ]
+        |> Seq.map (fun path -> [| box path |])
+
+    [<Theory; MemberData(nameof AwaitFactTests.DeferKeptCases)>]
+    member _.``a resolved Suspending plan keeps the locals its pending defers read``(path: string) =
+        Assert.Empty(AwaitFacts.semanticGenericDiagnostics path)
+
+        // `Sum`'s application: the one resolved function with a Span parameter.
+        let function', spans =
+            AwaitFacts.resolvedSuspendingFunctions path
+            |> List.filter (snd >> List.isEmpty >> not)
+            |> Assert.Single
+
+        let span = Assert.Single spans
+        Assert.NotEmpty function'.AwaitPlan
+
+        Assert.All(function'.AwaitPlan, fun point -> Assert.Contains(span, point.LiveLocals @ point.PendingLiveLocals))
 
     // R23: planned uses join await liveness exactly as specified.
     [<Fact>]

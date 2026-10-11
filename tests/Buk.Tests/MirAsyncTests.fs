@@ -251,7 +251,16 @@ type MirAsyncTests() =
                               ) } ] }
 
         let run definitions body =
-            MirAsync.prepareSpecialization definitions [] [] [] None [] Set.empty [ body ]
+            MirAsync.prepareSpecialization
+                definitions
+                []
+                []
+                []
+                None
+                []
+                Set.empty
+                (lazy (fun _ -> Map.empty, Map.empty))
+                [ body ]
 
         let accepted definitions body =
             let types, functions, conflicts = run definitions body |> Helpers.get

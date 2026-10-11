@@ -393,6 +393,12 @@ other order is the coordinator's.
     equal.
   - AWAIT's `t3-4` and APPFACTS' `t3-appfacts` comparisons and fixtures are deleted, since
     one comparison covers both.
+- R68 recorded delta (`#decided-delta`): the Specialized await plan takes the R23 planned
+  uses (FINAL-FACTS F1), in `prepareSpecialization` and `frameValid`'s Specialized arm. One
+  sealed-MIR row moves, `t1-6/run/recursive-storage/bounded-template-async-consumed`
+  (SpecializationResidual `t1-6.json` and `t3-fp1.json`), by its Specialized await points only:
+  with the planned uses disabled (experiment, reverted) both goldens hold at their earlier
+  values. Primitive rows (t1-4, t3-2, t3-3), objects and executables are unchanged.
 - t3-7 recorded delta (rule of item 10): dumps at `767e2083` and on the combined tree. Two
   pinned cases move, by SemanticGeneric borrow work only:
   - `run/borrow-fix-g4a/external-completer-terminal-disposition`: 19,030 to 19,025;

@@ -262,7 +262,9 @@ module internal SealedShape =
 // this tree equal those captured with the same comparison form at the sprint base efbff990
 // (tests/fixtures/perf-parity/t3-fp1.json), except the three t3-3 cases whose source CONFREF1 migrated
 // (`confref1-over-t3-fp1`, a decided delta). The goldens themselves were re-captured once on the
-// combined tree (#decided-delta).
+// combined tree (#decided-delta). R68 (recorded delta): the Specialized plan takes the planned
+// defer uses, so the one t1-6 row whose Suspending function keeps a local live through a pending
+// defer (bounded-template-async-consumed) carries the head's points in t3-fp1 and t1-6.
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
 type SealedShapeParityTests() =
