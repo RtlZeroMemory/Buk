@@ -73,6 +73,13 @@ root is `MirLoadLocal local`. Exactness:
   `lentPlace` callers keep the direct write.
 - `index` is applied after the memo (`fact index false true`), so one entry serves every
   argument position.
+- Under DS1 (R42: DIAG makes `RecoveryProblem.setRule` the minimum by explicit point key
+  and adds `RecoveryProblem.create`): the walk writes only through `RecoveryProblem.set`
+  (an invariant problem: no rule, no point); it never calls `setRule`. A hit replays that
+  same `set` call with the same message, so whatever ordering DS1 gives `setRule`, the cell
+  sees the candidate it would have seen. If DIAG's merge gives `set` a point or rule
+  identity, the walk records the identity it wrote and the hit replays that identity, not
+  only the message. INT reruns the memo equivalence test after DIAG merges (R42).
 If pricing shows other root kinds dominate, the fallback is a reference-keyed memo (exact
 by construction: same instance, same walk); no structural key.
 
@@ -101,6 +108,13 @@ head) is a second step only if pricing shows same-interface scans dominate; it w
 matches (`SemanticTypeGraph.tryMatchPairs` over `matchShape`); not planned.
 
 ### Contracts with other members
+
+Rulings received at GO and after: R26 (`BorrowRecovery.fs`: one new internal function beside
+`storesReachingWithEntries` is PATH's), R27 (no new FactProducerGate allowlist entry: the
+`MirLoadLocal` dispatch is a total helper), R28 (`survivesExits` is information for SCC; INT
+deduplicates), R33 (DIAG owns the one return-choice selection line in `BorrowExports.fs`;
+PATH keeps its diff away from it; the memo lives in `BorrowArguments.fs`), R42 (memo replay
+under DS1, above).
 
 - None required. FRONT owns the binder; this change stays inside `TypeNormalization.fs`'s
   rule storage and three scan sites (R3 exception "an index helper of its own").
