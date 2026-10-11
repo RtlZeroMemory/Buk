@@ -25,7 +25,8 @@ open Xunit
 
 // SpecializationResidual owns one pinned case's Specialized fingerprint and its two resolutions.
 module internal SpecializationResidual =
-    let golden () = PrimitiveParity.golden "t1-6"
+    let golden () =
+        PrimitiveParity.goldenChain [ "t1-6"; "t4-5-over-t1-6" ]
 
     let private messages (diagnostics: ResizeArray<Diagnostic>) =
         diagnostics

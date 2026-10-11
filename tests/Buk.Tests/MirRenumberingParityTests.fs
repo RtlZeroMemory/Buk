@@ -199,7 +199,10 @@ module internal MirRenumbering =
 
         // DenseParityTests' pinned borrow cases (t3-7): admission and the conflicts with their work.
         let dense =
-            DenseParity.cases ()
+            PrimitiveParity.golden "t3-7"
+            |> Map.keys
+            |> Seq.filter (fun key -> not (key.StartsWith(DenseParity.relationPrefix, StringComparison.Ordinal)))
+            |> Seq.toList
             |> List.map (fun path ->
                 $"t3-7/{path}",
                 PrimitiveParity.caseSession "t45-dense" path (fun session ->

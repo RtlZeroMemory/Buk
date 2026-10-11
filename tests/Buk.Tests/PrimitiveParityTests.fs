@@ -97,7 +97,10 @@ type PrimitiveParityTests() =
 
     [<Theory; MemberData(nameof PrimitiveParityTests.Cases)>]
     member _.``a pinned corpus case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
-        Assert.Equal(PrimitiveParity.golden "t1-4" |> Map.find path, PrimitiveParity.primitiveFingerprint path)
+        Assert.Equal(
+            PrimitiveParity.goldenChain [ "t1-4"; "t4-5-over-t1-4" ] |> Map.find path,
+            PrimitiveParity.primitiveFingerprint path
+        )
 
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
@@ -109,7 +112,10 @@ type DeferPlanParityTests() =
 
     [<Theory; MemberData(nameof DeferPlanParityTests.Cases)>]
     member _.``a defer, use or await case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
-        Assert.Equal(PrimitiveParity.golden "t3-2" |> Map.find path, PrimitiveParity.primitiveFingerprint path)
+        Assert.Equal(
+            PrimitiveParity.goldenChain [ "t3-2"; "t4-5-over-t3-2" ] |> Map.find path,
+            PrimitiveParity.primitiveFingerprint path
+        )
 
 [<Trait("Slice", "mir")>]
 [<Trait("Category", "PerfParity")>]
@@ -122,7 +128,8 @@ type ReclaimPlanParityTests() =
     [<Theory; MemberData(nameof ReclaimPlanParityTests.Cases)>]
     member _.``a scratch or reclaim case's Primitive MIR fingerprint equals its parent-commit golden``(path: string) =
         let expected =
-            PrimitiveParity.goldenChain [ "t3-3"; "confref1-over-t3-3" ] |> Map.find path
+            PrimitiveParity.goldenChain [ "t3-3"; "confref1-over-t3-3"; "t4-5-over-t3-3" ]
+            |> Map.find path
 
         let actual = PrimitiveParity.primitiveFingerprint path
         Assert.True((expected = actual), $"{path}: {actual} differs from golden {expected}")

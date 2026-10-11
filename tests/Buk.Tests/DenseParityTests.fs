@@ -208,6 +208,12 @@ type DenseParityTests() =
         let golden =
             JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(DenseParity.goldenPath ()))
 
+        // PERF-IDENTITY-001 T4.5's renumbering delta (R54): conflicts name function-local locals.
+        for KeyValue(key, value) in PrimitiveParity.golden "t4-5-over-t3-7" do
+            if not (key.StartsWith '#') then
+                Assert.True(golden.ContainsKey key, $"golden delta t4-5 adds {key}")
+                golden[key] <- value
+
         let relations, corpus =
             golden.Keys
             |> Seq.toList
