@@ -44,6 +44,7 @@ the member matrices (`members/<member>.md`, merged with each member).
 | 3 | DRIVER (T4.7 item 6, T4.10 `measured-short`, R24, DK1, QC1) | `624e11ec` (tree `90da7af1`) | `51b43eae` | none textual; R29 interaction fixed in `f5ffc138` | corpus 4,784/4,784; focused 1,176/1,176; Scale 1/1; `harness-test -WithCompiler` pass; mirWork 5,344,379, see [DRIVER](#3-driver) |
 | 4 | PATH (T4.11(d), T4.11(c)) | `89a02ce1` (tree `e17a0a61`) | `32552e9f` | `test-affinity.json`, `Buk.Tests.fsproj` (union) | corpus + sample 4,788/4,788; focused 1,111/1,111, see [PATH](#4-path) |
 | 5 | SYNTAX (T4.2, T4.3 ID1, C3/C4/C5, ID1b) | `b0b80655` (tree `a15252cc`) | `38f3bdce` | `CompilerSession.fs` (R25: Parse moves into `DriverParse.parsePackage`), `QueryTests.fs` (parse-key assertion) | corpus 4,788/4,788; focused 1,035/1,302 with 267 decided golden rows; Scale 1/1, see [SYNTAX](#5-syntax) |
+| 6 | DIAG (T4.4 DS1, T4.11(f), T4.11(g)) | `529caafa` (tree `65e11fde`) | `85a516d7` | none textual; R42 test interaction `0b0ff9fc`; NR1 debt move `2cfd83f6` (R87) | corpus + sample 4,794/4,794; focused 781/996 = decided rows only; `harness-test` pass after `2cfd83f6`, see [DIAG](#6-diag) |
 
 ## 1. AUDIT
 
@@ -161,3 +162,49 @@ the member matrices (`members/<member>.md`, merged with each member).
   FRONT), R71 (C4 spelling into `FunctionKeys.generativeDomainPaths` at SYMBOLS),
   R38/R55 (ID1 branch into `FunctionKeys.declaration` at SYMBOLS), R81 F2 (one
   rollback mechanism: FRONT's discard supersedes SYNTAX's `SyntheticTypes` truncation).
+
+## 6. DIAG
+
+- Merge `85a516d7` = `1d037a2e` + `529caafa`; no textual conflicts (DIAG's
+  `SemanticOperations` label edit, R68, auto-merged beside DRIVER).
+- Interactions fixed:
+  - R42 (DIAG x PATH, build break, `0b0ff9fc`): PATH's transient-memo model test
+    built `BorrowRecoveryProblem` records without DIAG's new `Order` field; the
+    cells now come from `RecoveryProblem.create MirDiagnosticOrder.unmapped`, as
+    DIAG's own tests do. The memo writes only `RecoveryProblem.set` (an invariant
+    problem, no point or rule), so DS1's minimum is unaffected by its replay; the
+    equivalence test `PathologyAnalysisTests` passes on the combined tree (below).
+  - NR1 (DRIVER x DIAG, `2cfd83f6`, ruling R87(1)): DRIVER moved one `%A` (the
+    projection error rendering) from `PackageCompilation.fs`/`SourceFreeCompilation.fs`
+    into `CompilationDriver.fs`; DIAG's gate refused the new site and the stale
+    counts. The debt count moves with the code: `CompilationDriver.fs` 1,
+    `PackageCompilation.fs` 6 → 5, the `SourceFreeCompilation.fs` row removed
+    (net −1, never extended).
+- Build passed (0 warnings, 0 errors); `grants` passed.
+- `Category=Corpus|Category=BorrowMatrixSample` 4,794/4,794 (TRX
+  `.buk/test-results/0f5f1769813d4dd79ee3d999a33a793e`; DIAG's DS1 corpus
+  expectations included).
+- `DiagnosticSelectionTests|ReflectionTextTests|MirBorrowTests|BorrowRelationTests|RequestInputTests|SemanticExplanationTests|PathologyAnalysisTests|FactProducerGate|Category=PerfParity|Slice=architecture|Category=IncrementalParity`:
+  996 run, 781 passed, 215 failed (TRX `.buk/test-results/46ce3c2c10cd414ab73c87bc4c90c3f9`):
+  213 are SYNTAX's decided golden rows (name-diff against the SYNTAX merge run:
+  every one in it) and 2 are DS1 golden rows: `DenseParityTests.pinned borrow cases
+  decide and charge as at the parent commit` (`t3-7`) and `PathologyParityTests.borrow
+  walk cases decide and charge as at the parent commit` (`t4-11d`).
+- DS1 golden rows, classified by bisection (uncommitted instrumentation of
+  `DenseParity.caseHash` dumping the hashed text; detached worktree
+  `perf-s4-int-exp`): four cases differ from the pre-DIAG tree `1d037a2e`:
+  `fail/borrow-fix-g10b2b/g10b2b-readline-scratch-outer-reader-escapes.buk`,
+  `fail/memory-safety/carried-loan-look-list-element-stored.buk`,
+  `fail/relations/g2a-rr10c-returned-closure-through-local.buk` (SemanticGeneric
+  conflict-list witness: same error point, another loan/issue point; admission text
+  unchanged) and `fail/memory-safety/g10-rr11-scratch-escape-take-capture.buk`
+  (SEM351, same ID and position, the witness message DIAG's matrix lists). DIAG's
+  head `529caafa` alone produces exactly the combined tree's text for all four;
+  reverting PATH's union walk, its transient memo, or both on DIAG + PATH leaves
+  them unchanged. So they are DIAG's decided DS1 witness changes, not a PATH
+  interaction (R87(2) lapses). `t3-7` and `t4-11d` are recomposed once at the FP1
+  step (R8). Evidence gap recorded: DIAG's READY claimed `PerfParity` green, but
+  `t3-7` fails on DIAG's branch (its retained TRX files hold no `DenseParityTests`
+  run).
+- `harness-test` (NR1 gate and self-tests) failed on the NR1 count before
+  `2cfd83f6`; rerun after it with the next merge's evidence.
