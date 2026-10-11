@@ -73,11 +73,11 @@ module MirDiagnosticOrder =
             else
                 None)
 
-    /// The stable key of a function for the selection order. Interim (PERF-IDENTITY-001 R32):
-    /// SYMBOLS' `MirFunction.StableKey` text replaces this at integration (R37); until then every
-    /// function has the empty key, so functions with one origin keep their list order (the sort
-    /// that uses this key is stable).
-    let private stableKey (_: MirFunction) = ""
+    /// The stable key of a function for the selection order: its `MirFunction.StableKey` text
+    /// (FunctionKeys, PERF-IDENTITY-001 R32/R37), which tells apart functions with one origin
+    /// (the instances of one template, the closures of one declaration).
+    let private stableKey (function': MirFunction) =
+        Buk.Semantics.FunctionKeys.text function'.StableKey
 
     let functionKey (body: UncheckedMir) (function': MirFunction) =
         { MirFunctionKey.Origin = origin body function'.FunctionId |> Option.defaultValue Int32.MaxValue

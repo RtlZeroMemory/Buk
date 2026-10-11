@@ -93,27 +93,33 @@ type NativeSymbolTests() =
     [<Fact; Trait("Slice", "backend"); Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``inserting a declaration in one module renames nothing else``() =
         let root = Helpers.testArtifactRoot "native-symbols-insertion"
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let runtime =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
 
         NativeSymbolFixture.write
             root
             "buk.toml"
-            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+            $"[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nruntime = {{ path = \"{runtime}\" }}\n"
 
         let main inserted =
             "module Main;\n\nimport App.Abel.{Abel};\nimport App.Zed.{Zed};\n\n"
             + inserted
-            + "func Local(x: i32): i32 { return x + 1; }\n\nexport func Main(): i32 { return Local(Zed()) + 1 + Abel(); }\n"
+            + "func Local(x: i32): i32 { return x + 1; }\n\nexport func Main(in storage: Allocator): i32 { return Local(Zed(in: storage)) + 1 + Abel(); }\n"
 
         // The first observed module: functions, a generic instance, a text literal, a function
-        // value (its keyed callable adapter) and a repeat constant (an owner-named per-site
-        // helper), all bound after the module that changes, so their dense IDs move.
+        // value (its keyed callable adapter), a repeat constant (an owner-named per-site helper),
+        // a capturing closure, a defer and a generative application (`RuntimeHost.Run`, its
+        // domain and the closures it runs), all bound after the module that changes, so their
+        // dense IDs and package-space offsets move (closure, defer and domain keys follow their
+        // declarations under ID1, R85 F3).
         let zed =
-            "module App.Zed;\n\nfunc Pick[T](take a: T, take b: T): T { return a; }\nfunc Twice(x: i32): i32 { return x + x; }\nfunc Length(s: StringView): i32 { return i32.Truncate(s.ByteLength()); }\ninternal func Zed(): i32 { let f: func(i32): i32 = Twice; let r: [i32; 70] = [5; 70]; return f(Pick[i32](20, 1)) + Length(\"zz\") - 2 + r[2] - 5; }\n"
+            "module App.Zed;\n\nimport Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};\n\nfunc Pick[T](take a: T, take b: T): T { return a; }\nfunc Twice(x: i32): i32 { return x + x; }\nfunc Length(s: StringView): i32 { return i32.Truncate(s.ByteLength()); }\nfunc Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }\nfunc Serve[C](runtime: Runtime[C]): i32 { await runtime.Yield(); return 0; }\nfunc Deferred(change out: i32): i32 { var v: i32 = 4; defer { out = v; } v = 5; return 0; }\ninternal func Zed(in storage: Allocator): i32 { let f: func(i32): i32 = Twice; let r: [i32; 70] = [5; 70]; let k: i32 = 1; let c: func(i32): i32 = |x| x + k; var o: i32 = 0; let d = Deferred(change o); let g = RuntimeHost.Run[_,i32,i32](Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; return f(Pick[i32](20, 1)) + Length(\"zz\") - 2 + r[2] - 5 + c(0) - 1 + d + o - 5 + g; }\n"
 
         // The second observed module: a capturing closure (its body, callable thunk and
-        // environment cleanup helpers) and a repeat constant. Its source precedes `main.buk` in
-        // package space: closure keys still carry a package-wide offset until SYNTAX's ID1
-        // (R85 F3), so a closure in a module after the edit (Zed) is integration-only.
+        // environment cleanup helpers) and a repeat constant; its source precedes `main.buk` in
+        // package space.
         let abel =
             "module App.Abel;\n\ninternal func Abel(): i32 { let k: i32 = 3; let f: func(i32): i32 = |x| x + k; let a: [i32; 80] = [7; 80]; return f(a[1]) - 10; }\n"
 
@@ -123,6 +129,11 @@ type NativeSymbolTests() =
         let compile inserted =
             NativeSymbolFixture.write root "src/main.buk" (main inserted)
             let manifest = Path.Combine(root, "buk.toml")
+
+            Service.grantResolvedAuthority manifest Helpers.runtimeAuthorityPackages
+            |> Helpers.get
+            |> ignore
+
             let llvm = Service.emitLlvm manifest |> Helpers.get
             let output = Path.Combine(root, "out-" + string (inserted.Length))
             let artifact = Service.build manifest output |> Helpers.get
@@ -139,7 +150,7 @@ type NativeSymbolTests() =
 
         let afterLlvm, afterObjects =
             compile
-                "func Inserted(x: i32): i32 { let g: func(i32): i32 = Local; let m: i32 = 2; let h: func(i32): i32 = |y| y * m; let b: [i32; 66] = [9; 66]; let text: StringView = \"inserted\"; return g(h(x)) + b[0] + i32.Truncate(text.ByteLength()); }\n\n"
+                "func Inserted(x: i32): i32 { let g: func(i32): i32 = Local; let m: i32 = 2; let h: func(i32): i32 = |y| y * m; let b: [i32; 66] = [9; 66]; let text: StringView = \"inserted\"; var w: i32 = 0; defer { w = 1; } return g(h(x)) + b[0] + i32.Truncate(text.ByteLength()); }\n\n"
 
         let before = NativeSymbolFixture.definitions beforeLlvm
         let after = NativeSymbolFixture.definitions afterLlvm
@@ -165,8 +176,17 @@ type NativeSymbolTests() =
                 "app"
                 (FunctionKeys.declared (StableKey.create $"app/App.Zed/function/{name}" |> Helpers.get))
 
-        for name in [ "Twice"; "Length"; "Zed" ] do
+        for name in [ "Twice"; "Length"; "Deferred"; "Zed" ] do
             Assert.Contains(zedKey name, before.Keys)
+
+        // Zed's closure and Deferred's defer are keyed below their declarations (ID1).
+        let generatedKey text =
+            NativeSymbols.privateFunction "app" (FunctionKeys.declared (StableKey.create text |> Helpers.get))
+
+        for key in
+            [ "app/App.Zed/function/Zed/closure/0"
+              "app/App.Zed/function/Deferred/defer/0" ] do
+            Assert.Contains(generatedKey key, before.Keys)
 
         // Every definition keeps its name and its body; the insertion only adds.
         for KeyValue(name, body) in before do
@@ -181,6 +201,41 @@ type NativeSymbolTests() =
             Set.isSubset (NativeSymbolFixture.generatedNames beforeLlvm) (NativeSymbolFixture.generatedNames afterLlvm),
             "a generated name disappeared"
         )
+
+    // R85 F2: before ID1 a closure or defer was keyed `<module>/function/closure_at_<offset>`
+    // (`defer_at_<offset>`), the key of a user function of that name. User functions with those
+    // names, at the offsets of the real closure and defer (and their neighbours), build and run.
+    [<Fact; Trait("Slice", "backend"); Trait("Category", "LLVM"); Trait("Category", "Native")>]
+    member _.``user functions named like former closure and defer keys build beside them``() =
+        let head =
+            "module Main;\nfunc Run(change out: i32): i32 { var v: i32 = 40; defer { out = v; } let k: i32 = 2; let add: func(i32): i32 = |x| x + k; return add(0); }\n"
+
+        let closure = head.IndexOf("|x|", StringComparison.Ordinal)
+        let defer = head.IndexOf("defer", StringComparison.Ordinal)
+
+        let users =
+            [ for offset in closure - 3 .. closure + 3 -> $"closure_at_{offset}"
+              for offset in defer - 3 .. defer + 3 -> $"defer_at_{offset}" ]
+            |> List.map (fun name -> $"func {name}(): i32 {{ return 0; }}\n")
+            |> String.concat ""
+
+        let calls =
+            [ for offset in closure - 3 .. closure + 3 -> $" + closure_at_{offset}()"
+              for offset in defer - 3 .. defer + 3 -> $" + defer_at_{offset}()" ]
+            |> String.concat ""
+
+        let root =
+            Helpers.tempSourcePackage (
+                head
+                + users
+                + $"export func Main(): i32 {{ var o: i32 = 0; let r = Run(change o); return o + r{calls}; }}\n"
+            )
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Slice", "backend"); Trait("Category", "LLVM")>]
     member _.``two functions with one stable key fail with one deterministic invariant``() =

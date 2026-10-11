@@ -277,6 +277,46 @@ type DiagnosticSelectionTests() =
 
         Assert.Equal<BlockId list>([ inner; tail ], sorted)
 
+    // Template instances share their template's origin, so DS1's function order cannot tell them
+    // apart by position; their `MirFunction.StableKey` text does (R32), whatever the list order.
+    [<Fact>]
+    member _.``functions with one origin order by stable key, not by list order``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Keep[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { let a = Keep(42); let b = Keep(true); return a; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let body =
+            (MirLowering.lower builtins hir
+             |> MirSummaryScheduler.produceWithWork ignore builtins)
+                .Body
+
+        let template = body.FunctionTemplates |> List.exactlyOne |> _.Function
+        Assert.True(body.FunctionApplications.Length >= 2)
+
+        // One candidate per instance: the template's body under the instance's identity and key.
+        let instances =
+            body.FunctionApplications
+            |> List.map (fun application ->
+                { template with
+                    FunctionId = application.FunctionId
+                    StableKey = application.StableKey })
+
+        let keys (functions: MirFunction list) =
+            functions |> List.map (fun function' -> FunctionKeys.text function'.StableKey)
+
+        let expected =
+            keys instances
+            |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))
+
+        Assert.Equal(expected.Length, (List.distinct expected).Length)
+
+        for candidates in [ instances; List.rev instances ] do
+            Assert.Equal<string list>(expected, MirDiagnosticOrder.sortFunctions body id candidates |> keys)
+
     // Two conflicts on the loop's `row` while `seen` borrows it (the reassignment's move and the
     // iteration's scope end): the solver's errors are taken in point order (BorrowSolve.inPointOrder),
     // which names the move; the solver's own point-number order named the scope end.

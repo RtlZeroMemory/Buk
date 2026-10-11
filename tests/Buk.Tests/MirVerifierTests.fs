@@ -3264,7 +3264,14 @@ type MirVerifierTests() =
         let builtins = Helpers.builtins context
 
         let prefix =
-            "module Main; func Apply(take body: scoped func take()) { return; } func Wrap(take f: func take()): func take() { return f; } func Risky(take f: func take(), n: i32): func take() { let k = 10 / n; return f; } func Make(): func take() { return || { return; }; } struct Holder { F: func take(); } interface Maker { func Make(self): func take(); } struct Marker { Tag: u8; } conform Marker to Maker { func Make(self): func take() { return || { return; }; } } func Through[T](value: T) requires T: Maker { Apply(value.Make()); } "
+            "module Main; func Apply(take body: scoped func take()) { return; } func Wrap(take f: func take()): func take() { return f; } func Risky(take f: func take(), n: i32): func take() { let k = 10 / n; return f; } func Make(): func take() { return || { return; }; } struct Holder { F: func take(); } interface Maker { func Make(self): func take(); } struct Marker { Tag: u8; } conform Marker to Maker { func Make(self): func take() { return || { return; }; } } "
+            // The forged contract makes `Through`'s interface call fail too (MIR031), and DS1
+            // reports the first failing function in source order; each shape keeps only its own
+            // retype, so every row names its own rule.
+            + (if shape = "bounded" then
+                   "func Through[T](value: T) requires T: Maker { Apply(value.Make()); } "
+               else
+                   "")
 
         let main =
             match shape with
