@@ -595,8 +595,11 @@ module internal PackageCompilation =
                                 CompilationDriver(
                                     PhysicalPhases(work.Queries, "leaf-"),
                                     builtins,
-                                    checkMirWork work,
-                                    checkVerifyWork work,
+                                    MirWork.ofExecutor
+                                        work.Queries
+                                        work.Cancellation
+                                        (checkMirWork work)
+                                        (checkVerifyWork work),
                                     verification,
                                     (fun generic ->
                                         MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic

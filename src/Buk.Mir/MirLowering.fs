@@ -316,9 +316,11 @@ module internal MirLowering =
           ViewTypes: Set<TypeId>
           RuntimeHostRoles: Map<FunctionId, RuntimeHostSemanticRoles> }
 
+    // A retained lowering: its input, its output and the work lowering it charged (replayed on reuse).
     type private LoweredBody =
         { Input: HirBody
-          Output: MirFunction * MirSourcePoint list }
+          Output: MirFunction * MirSourcePoint list
+          Work: WorkCharge list }
 
     // Admission publishes this bounded immutable product only after the whole
     // SemanticGeneric phase succeeds. No context, closure or mutable draft escapes.
@@ -5268,8 +5270,9 @@ module internal MirLowering =
                 |> Seq.toList },
         (sourcePoints |> Seq.toList)
 
-    let lowerWithReuseWithWork checkWork previous retain builtins (verifiedHir: VerifiedHir) =
+    let lowerWithReuseWithWork (recorder: MirWorkRecorder) previous retain builtins (verifiedHir: VerifiedHir) =
         let hir = Hir.value verifiedHir
+        let checkWork = (MirWork.work recorder).Check
 
         let canonicalDisjointFunctionId = hir.CanonicalDisjointFunctionId
 
@@ -5908,10 +5911,14 @@ module internal MirLowering =
 
         // A lowered body depends only on its HIR body and the lowering environment: its locals
         // are numbered in its own space (T4.5), so an equal body under an equal environment
-        // reuses its previous lowering wherever the package's other bodies moved.
-        let lowerBody body =
+        // reuses its previous lowering wherever the package's other bodies moved. Each body's
+        // lowering is its own work segment; a reused body replays the work its lowering charged,
+        // so reuse charges exactly what recomputing charges (R11).
+        let lowerBody (body: HirBody) =
+            let owner = FunctionWork body.FunctionId
+
             if not retain then
-                lowerBodyFresh body
+                MirWork.segment recorder owner (fun () -> lowerBodyFresh body)
             else
                 attempts <- attempts + 1L
 
@@ -5919,10 +5926,15 @@ module internal MirLowering =
                     match Map.tryFind body.FunctionId previousBodies with
                     | Some previous when previous.Input = body ->
                         hits <- hits + 1L
+                        MirWork.replay recorder owner previous.Work
                         { previous with Input = body }
                     | _ ->
+                        let output, work =
+                            MirWork.segmentWithCharges recorder owner (fun () -> lowerBodyFresh body)
+
                         { Input = body
-                          Output = lowerBodyFresh body }
+                          Output = output
+                          Work = work }
 
                 candidates <- Map.add body.FunctionId current candidates
                 current.Output
@@ -6661,10 +6673,13 @@ module internal MirLowering =
                  |> List.map (fun definition -> definition.TypeId, definition)
                  |> Map.ofList)
 
-        MirAsync.withSemanticPlans
-            (lazy (MirMaterialization.semanticClosureTypes lowered semantic.Value))
-            (lazy (MirVerification.semanticPlannedUses checkWork builtins semanticDefinitions.Value lowered))
-            lowered,
+        // Await planning forces the body-wide materialized applications and planned uses for the
+        // first suspending function: one program segment.
+        MirWork.segment recorder (ProgramWork "await-plans") (fun () ->
+            MirAsync.withSemanticPlans
+                (lazy (MirMaterialization.semanticClosureTypes lowered semantic.Value))
+                (lazy (MirVerification.semanticPlannedUses checkWork builtins semanticDefinitions.Value lowered))
+                lowered),
         (environment
          |> Option.map (fun environment -> LoweredBodies(environment, candidates))),
         (if retain then
@@ -6675,7 +6690,9 @@ module internal MirLowering =
              [])
 
     let lowerWithReuse previous retain builtins verifiedHir =
-        lowerWithReuseWithWork ignore previous retain builtins verifiedHir
+        MirWork.phase (MirWork.unmetered ignore ignore) (fun recorder ->
+            lowerWithReuseWithWork recorder previous retain builtins verifiedHir)
+        |> fst
 
     let lower builtins verifiedHir =
         let body, _, _ = lowerWithReuse None false builtins verifiedHir

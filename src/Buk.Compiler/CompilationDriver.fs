@@ -26,8 +26,7 @@ type internal CompilationDriver
     (
         scope: CompilationPhaseScope,
         builtins: BuiltinTypes,
-        checkWork: unit -> unit,
-        checkVerifyWork: unit -> unit,
+        work: MirWork,
         verification: DriverVerification,
         failure: MirBody<SemanticGenericState> -> MirRejection -> CompilerFailure,
         hir: unit -> Result<VerifiedHir, CompilerFailure>,
@@ -66,8 +65,8 @@ type internal CompilationDriver
     let generic =
         let lower =
             match scope with
-            | RetainedPhases _ -> Pipeline.lowerWithReuseWithWork verification.Policy checkWork previousMir builtins
-            | PhysicalPhases _ -> Pipeline.lowerWithWork checkWork builtins
+            | RetainedPhases _ -> Pipeline.lowerWithReuseWithWork verification.Policy work previousMir builtins
+            | PhysicalPhases _ -> Pipeline.lowerWithWork work builtins
 
         demand "MirGeneric" "mir-lower" (fun () -> hir () |> Result.map lower) Pipeline.fingerprint
 
@@ -99,7 +98,7 @@ type internal CompilationDriver
                     transition
                         "Instantiated"
                         body
-                        (fun () -> Pipeline.instantiateWithWork verification.Policy checkVerifyWork checkWork body)
+                        (fun () -> Pipeline.instantiateWithWork verification.Policy work body)
                         Pipeline.shadowRejections)
                 |> Result.map (observeReuse "instantiated" Pipeline.reuseCounts))
             Pipeline.fingerprint
@@ -116,12 +115,7 @@ type internal CompilationDriver
                         transition
                             "Specialized"
                             body
-                            (fun () ->
-                                Pipeline.specializeWithWork
-                                    verification.Policy
-                                    checkVerifyWork
-                                    checkWork
-                                    instantiated)
+                            (fun () -> Pipeline.specializeWithWork verification.Policy work instantiated)
                             Pipeline.shadowRejections))
                 |> Result.map (observeReuse "specialized" Pipeline.reuseCounts))
             Pipeline.fingerprint
@@ -138,8 +132,7 @@ type internal CompilationDriver
                         transition
                             "Primitive"
                             body
-                            (fun () ->
-                                Pipeline.primitiveWithWork verification.Policy checkVerifyWork checkWork specialized)
+                            (fun () -> Pipeline.primitiveWithWork verification.Policy work specialized)
                             Pipeline.shadowRejections)
                     |> Result.map (observeReuse "primitive" Pipeline.reuseCounts)))
             Pipeline.fingerprint
@@ -156,12 +149,7 @@ type internal CompilationDriver
                         transition
                             "CodegenReady"
                             body
-                            (fun () ->
-                                Pipeline.codegenReadyWithWork
-                                    verification.Policy
-                                    checkVerifyWork
-                                    checkWork
-                                    primitive)
+                            (fun () -> Pipeline.codegenReadyWithWork verification.Policy work primitive)
                             Pipeline.verifiedShadowRejections)
                     |> Result.map (observeReuse "codegen-ready" Pipeline.verifiedReuseCounts)))
             Pipeline.verifiedFingerprint

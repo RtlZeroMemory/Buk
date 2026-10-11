@@ -385,7 +385,7 @@ type QueryTests() =
             // SemanticGeneric admission is the one phase that reuses proofs (decision VC1).
             let instantiated =
                 Pipeline.lowerWithReuse Production previous builtins hir
-                |> Pipeline.instantiateWithWork Production ignore ignore
+                |> Pipeline.instantiateWithWork Production (MirWork.unmetered ignore ignore)
                 |> Helpers.get
 
             let ready =
@@ -439,7 +439,7 @@ type QueryTests() =
         let compile previous =
             let instantiated =
                 Pipeline.lowerWithReuse Production previous builtins hir
-                |> Pipeline.instantiateWithWork Production ignore ignore
+                |> Pipeline.instantiateWithWork Production (MirWork.unmetered ignore ignore)
                 |> Helpers.get
 
             let ready =
@@ -496,8 +496,7 @@ type QueryTests() =
             CompilationDriver(
                 RetainedPhases(queries, CancellationToken.None, ":Main"),
                 builtins,
-                ignore,
-                ignore,
+                MirWork.unmetered ignore ignore,
                 { Policy = Production
                   Case = ""
                   FileName = string
@@ -1127,8 +1126,9 @@ type QueryTests() =
                     (fun () ->
                         Buk.Mir.Pipeline.instantiateWithWork
                             Production
-                            ignore
-                            (fun () -> measured.CheckWork(CancellationToken.None, "mir-work", maximum))
+                            (MirWork.unmetered
+                                (fun () -> measured.CheckWork(CancellationToken.None, "mir-work", maximum))
+                                ignore)
                             generic),
                     Buk.Mir.Pipeline.fingerprint
                 )
@@ -1149,13 +1149,13 @@ type QueryTests() =
             [ (fun check ->
                   successful
                   |> Helpers.get
-                  |> Buk.Mir.Pipeline.specializeWithWork Production check check
+                  |> Buk.Mir.Pipeline.specializeWithWork Production (MirWork.unmetered check check)
                   |> Result.map Buk.Mir.Pipeline.fingerprint)
               (fun check ->
-                  Buk.Mir.Pipeline.primitiveWithWork Production check check specialized
+                  Buk.Mir.Pipeline.primitiveWithWork Production (MirWork.unmetered check check) specialized
                   |> Result.map Buk.Mir.Pipeline.fingerprint)
               (fun check ->
-                  Buk.Mir.Pipeline.codegenReadyWithWork Production check check primitive
+                  Buk.Mir.Pipeline.codegenReadyWithWork Production (MirWork.unmetered check check) primitive
                   |> Result.map Buk.Mir.Pipeline.verifiedFingerprint) ] do
             let stageQueries = QueryExecutor()
 
@@ -1358,7 +1358,7 @@ type QueryTests() =
             cancellable.Evaluate(
                 QueryKey.create "instantiate-cancel",
                 cancelled.Token,
-                (fun () -> Buk.Mir.Pipeline.instantiateWithWork Production ignore checkWork generic),
+                (fun () -> Buk.Mir.Pipeline.instantiateWithWork Production (MirWork.unmetered checkWork ignore) generic),
                 Buk.Mir.Pipeline.fingerprint
             )
         with

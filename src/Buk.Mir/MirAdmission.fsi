@@ -15,7 +15,7 @@ type VerifiedCodegenReady
 type MirReuseFacts
 
 module internal MirAdmission =
-    val lowerWithWork: (unit -> unit) -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
+    val lowerWithWork: MirWork -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
     val lower: BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
 
     /// Lowering that retains its products for the next candidate and reuses the previous
@@ -25,7 +25,7 @@ module internal MirAdmission =
 
     val lowerWithReuseWithWork:
         VerificationPolicy ->
-        (unit -> unit) ->
+        MirWork ->
         MirReuseFacts option ->
         BuiltinTypes ->
         VerifiedHir ->
@@ -39,9 +39,10 @@ module internal MirAdmission =
     /// P6's contract checks alone; re-derivation runs under Paranoid only.
     val checkedContracts: VerificationPolicy -> MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
 
-    /// The transitions under an explicit verification policy (decision VC1): the first work
-    /// callback charges the checks Production skips (`verify-work`), the second the compilation's
-    /// own work (`mir-work`). Production verifies SemanticGeneric and, at Specialized, the
+    /// The transitions under an explicit verification policy (decision VC1) and a request's work
+    /// capability (`MirWork`, ruling R52): `CheckVerify` charges the checks Production skips
+    /// (`verify-work`), `Check` the compilation's own work (`mir-work`); each transition records its
+    /// work trace by function (`workTrace`). Production verifies SemanticGeneric and, at Specialized, the
     /// functions Selectable at SemanticGeneric that specialization resolved Suspending (R63, R68,
     /// R70); Instantiated is verified under Paranoid only. Paranoid runs the whole Instantiated, Specialized,
     /// Primitive and CodegenReady verifiers and P6 re-derivation, fresh; Shadow runs them and
@@ -49,8 +50,7 @@ module internal MirAdmission =
     /// (Paranoid) and charge no work.
     val instantiateWithWork:
         VerificationPolicy ->
-        (unit -> unit) ->
-        (unit -> unit) ->
+        MirWork ->
         MirBody<SemanticGenericState> ->
             Result<MirBody<InstantiatedState>, MirRejection>
 
@@ -69,29 +69,17 @@ module internal MirAdmission =
             Result<'body * (string * MirRejection) list, MirRejection>
 
     val specializeWithWork:
-        VerificationPolicy ->
-        (unit -> unit) ->
-        (unit -> unit) ->
-        MirBody<InstantiatedState> ->
-            Result<MirBody<SpecializedState>, MirRejection>
+        VerificationPolicy -> MirWork -> MirBody<InstantiatedState> -> Result<MirBody<SpecializedState>, MirRejection>
 
     val specialize: MirBody<InstantiatedState> -> Result<MirBody<SpecializedState>, MirRejection>
 
     val primitiveWithWork:
-        VerificationPolicy ->
-        (unit -> unit) ->
-        (unit -> unit) ->
-        MirBody<SpecializedState> ->
-            Result<MirBody<PrimitiveState>, MirRejection>
+        VerificationPolicy -> MirWork -> MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, MirRejection>
 
     val primitive: MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, MirRejection>
 
     val codegenReadyWithWork:
-        VerificationPolicy ->
-        (unit -> unit) ->
-        (unit -> unit) ->
-        MirBody<PrimitiveState> ->
-            Result<VerifiedCodegenReady, MirRejection>
+        VerificationPolicy -> MirWork -> MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
 
     val codegenReady: MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
     val value: VerifiedCodegenReady -> UncheckedMir
@@ -100,6 +88,12 @@ module internal MirAdmission =
     val fingerprint: MirBody<'phase> -> ContentHash
     val verifiedFingerprint: VerifiedCodegenReady -> ContentHash
     val reuseCounts: MirBody<'phase> -> (string * int64) list
+
+    /// The work of the transition that produced this body: its whole trace and its segments by
+    /// function and program product, in the transition's canonical order (PERF-IDENTITY-001 T4.5).
+    val workTrace: MirBody<'phase> -> MirWorkTrace
+
+    val verifiedWorkTrace: VerifiedCodegenReady -> MirWorkTrace
     val verifiedReuseCounts: VerifiedCodegenReady -> (string * int64) list
     val reuseFacts: MirBody<'phase> -> MirReuseFacts option
     val verifiedReuseFacts: VerifiedCodegenReady -> MirReuseFacts option

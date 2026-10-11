@@ -44,6 +44,8 @@
     { "pattern": "^tests/Buk\\.Tests/AwaitFactTests\\.fs$", "filters": ["Category=AwaitFacts", "Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/ApplicationLocalsTests\\.fs$", "filters": ["Category=ApplicationFacts", "Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/MirLocalNumberingTests\\.fs$", "filters": ["Category=MirIdentity"] },
+    { "pattern": "^tests/Buk\\.Tests/MirWorkTests\\.fs$", "filters": ["Category=MirWork"] },
+    { "pattern": "^tests/Buk\\.Tests/MirRenumberingParityTests\\.fs$", "filters": ["Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/DenseAnalysisTests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/DenseParityTests\\.fs$", "filters": ["Category=PerfParity"] },
     { "pattern": "^tests/Buk\\.Tests/FactPlanTests\\.fs$", "filters": ["Slice=mir"] },

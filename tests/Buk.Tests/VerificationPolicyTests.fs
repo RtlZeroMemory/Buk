@@ -380,10 +380,16 @@ type VerificationPolicyTests() =
                     Threading.CancellationToken.None,
                     (fun () ->
                         Buk.Mir.Pipeline.lower builtins hir
-                        |> Buk.Mir.Pipeline.instantiateWithWork policy verify mir
-                        |> Result.bind (Buk.Mir.Pipeline.specializeWithWork policy verify mir)
-                        |> Result.bind (Buk.Mir.Pipeline.primitiveWithWork policy verify mir)
-                        |> Result.bind (Buk.Mir.Pipeline.codegenReadyWithWork policy verify mir)
+                        |> Buk.Mir.Pipeline.instantiateWithWork policy (Buk.Mir.MirWork.unmetered mir verify)
+                        |> Result.bind (
+                            Buk.Mir.Pipeline.specializeWithWork policy (Buk.Mir.MirWork.unmetered mir verify)
+                        )
+                        |> Result.bind (
+                            Buk.Mir.Pipeline.primitiveWithWork policy (Buk.Mir.MirWork.unmetered mir verify)
+                        )
+                        |> Result.bind (
+                            Buk.Mir.Pipeline.codegenReadyWithWork policy (Buk.Mir.MirWork.unmetered mir verify)
+                        )
                         |> Result.map Buk.Mir.Pipeline.verifiedFingerprint),
                     (fun result -> sprintf "%A" result |> ContentHash.ofString)
                 )
@@ -452,18 +458,19 @@ type VerificationPolicyTests() =
             let generic = Buk.Mir.Pipeline.lower builtins hir
 
             let instantiated =
-                Buk.Mir.Pipeline.instantiateWithWork policy ignore ignore generic |> Helpers.get
+                Buk.Mir.Pipeline.instantiateWithWork policy (Buk.Mir.MirWork.unmetered ignore ignore) generic
+                |> Helpers.get
 
             let specialized =
-                Buk.Mir.Pipeline.specializeWithWork policy ignore ignore instantiated
+                Buk.Mir.Pipeline.specializeWithWork policy (Buk.Mir.MirWork.unmetered ignore ignore) instantiated
                 |> Helpers.get
 
             let primitive =
-                Buk.Mir.Pipeline.primitiveWithWork policy ignore ignore specialized
+                Buk.Mir.Pipeline.primitiveWithWork policy (Buk.Mir.MirWork.unmetered ignore ignore) specialized
                 |> Helpers.get
 
             let ready =
-                Buk.Mir.Pipeline.codegenReadyWithWork policy ignore ignore primitive
+                Buk.Mir.Pipeline.codegenReadyWithWork policy (Buk.Mir.MirWork.unmetered ignore ignore) primitive
                 |> Helpers.get
 
             let admissions =
@@ -491,7 +498,11 @@ type VerificationPolicyTests() =
             )
 
         Assert.Matches(convenience, "let ready = Pipeline.codegenReady primitive")
-        Assert.DoesNotMatch(convenience, "Pipeline.codegenReadyWithWork policy verify check primitive")
+
+        Assert.DoesNotMatch(
+            convenience,
+            "Pipeline.codegenReadyWithWork policy (Buk.Mir.MirWork.unmetered check verify) primitive"
+        )
 
         let root = Helpers.repositoryRoot AppContext.BaseDirectory
         let source = Path.Combine(root, "src")
@@ -585,7 +596,8 @@ type VerificationPolicyTests() =
 
         for policy in [ Production; Paranoid ] do
             let instantiated =
-                Buk.Mir.Pipeline.instantiateWithWork policy ignore ignore generic |> Helpers.get
+                Buk.Mir.Pipeline.instantiateWithWork policy (Buk.Mir.MirWork.unmetered ignore ignore) generic
+                |> Helpers.get
 
             rejected (fun forge -> Buk.Mir.Pipeline.tryAdmitInstantiatedUnchecked forge instantiated)
 

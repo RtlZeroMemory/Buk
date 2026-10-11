@@ -208,13 +208,13 @@ module internal Helpers =
 
         verified
         |> Pipeline.lower builtins
-        |> Pipeline.instantiateWithWork policy ignore ignore
+        |> Pipeline.instantiateWithWork policy (MirWork.unmetered ignore ignore)
         |> Result.bind (unshadowed Pipeline.shadowRejections)
-        |> Result.bind (Pipeline.specializeWithWork policy ignore ignore)
+        |> Result.bind (Pipeline.specializeWithWork policy (MirWork.unmetered ignore ignore))
         |> Result.bind (unshadowed Pipeline.shadowRejections)
-        |> Result.bind (Pipeline.primitiveWithWork policy ignore ignore)
+        |> Result.bind (Pipeline.primitiveWithWork policy (MirWork.unmetered ignore ignore))
         |> Result.bind (unshadowed Pipeline.shadowRejections)
-        |> Result.bind (Pipeline.codegenReadyWithWork policy ignore ignore)
+        |> Result.bind (Pipeline.codegenReadyWithWork policy (MirWork.unmetered ignore ignore))
         |> Result.bind (unshadowed Pipeline.verifiedShadowRejections)
         |> get
 

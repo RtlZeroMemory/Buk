@@ -440,8 +440,7 @@ module internal SourceFreeCompilationHost =
                 CompilationDriver(
                     PhysicalPhases(work.Queries, "sf-"),
                     builtins,
-                    checkMirWork work,
-                    checkVerifyWork work,
+                    MirWork.ofExecutor work.Queries work.Cancellation (checkMirWork work) (checkVerifyWork work),
                     verification,
                     MirSourceDiagnostics.failure text,
                     fun () -> Ok hir

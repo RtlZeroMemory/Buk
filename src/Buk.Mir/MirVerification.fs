@@ -68,6 +68,9 @@ module internal MirVerification =
         (borrowReuse: BorrowReuse option)
         (flowReuse: MirFlowVerification.FlowReuse option)
         (checkWork: unit -> unit)
+        // Runs one function's verification as that function's work segment (PERF-IDENTITY-001
+        // T4.5, ruling R53); it never changes which functions are verified or their order.
+        (functionSegment: FunctionId -> (unit -> Result<unit, MirRejection>) -> Result<unit, MirRejection>)
         (expectedPhase: MirPhase)
         (builtins: BuiltinTypes)
         (concurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>)
@@ -1179,7 +1182,8 @@ module internal MirVerification =
                         effectiveFunctions
                         |> List.filter (fun function' ->
                             scope |> Option.forall (fun scope -> scope.Contains function'.FunctionId))
-                        |> List.map verifyFunction
+                        |> List.map (fun function' ->
+                            functionSegment function'.FunctionId (fun () -> verifyFunction function'))
                         |> List.choose (function
                             | Error problem -> Some problem
                             | Ok() -> None)
@@ -1231,6 +1235,7 @@ module internal MirVerification =
             None
             None
             checkWork
+            (fun _ verify -> verify ())
             phase
             builtins
             primitives

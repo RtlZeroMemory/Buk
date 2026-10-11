@@ -92,15 +92,32 @@ runs the original function verifier. Shifted identities still miss safely.
 The same bounded seed can retain completed per-body HIR-to-MIR lowering products.
 The sole lowering owner compares the exact current typed HIR body, including
 source and unsafe origins, and all resolved catalogs used by its callbacks.
-Hidden-local allocation is its only external effect: a receipt records the
-first allocated ID and actual allocation count, including retracted temporaries.
-A hit probes the current next ID through `SemanticContext`, then replays that
-owner's calls in the original template/body order. Bodies allocating no locals
-can hit despite an unrelated frontier change. Global preparation, cleanup
-contracts, source authentication, generic application snapshot allocations,
-summary production and complete admission remain fresh. The pending product
-becomes reusable only after successful whole SemanticGeneric admission.
-Moved IDs or source origins safely miss; no context or callback is retained.
+MIR locals are numbered per function (PERF-IDENTITY-001 T4.5): lowering ranks a
+body's HIR locals (declared, parameter and pattern locals, ascending) from 1 and
+its temporaries after them in allocation order, renaming once through
+`MirIdentityRename` when the function is complete; application copies are ranked
+within their application. The order of locals inside a function is the package-wide
+order it replaces, so objects are unchanged; MIR no longer advances the binder's
+`NextLocal`. A lowered body therefore depends only on its HIR body and the
+lowering environment, and an equal body reuses its lowering wherever other bodies
+moved. A reused body replays the work its lowering charged (its `MirWork`
+segment), so reuse charges exactly what recomputing charges (R11). Global
+preparation, cleanup contracts, source authentication, generic application
+snapshots, summary production and complete admission remain fresh. The pending
+product becomes reusable only after successful whole SemanticGeneric admission.
+Moved source origins safely miss; no context or callback is retained.
+
+Every MIR transition runs under the request's `MirWork` capability (`Check`,
+`CheckVerify`, trace capture and replay through the query executor, ruling R52)
+and records a `MirWorkTrace` beside its admitted body, never in a fingerprint:
+the phase's whole charge sequence and its segments in canonical order, one per
+function it lowers or verifies (`FunctionWork`) and one per named program-wide
+product (`ProgramWork`: await planning, contract inference, the instantiate,
+specialize, primitive and codegen-ready transforms). Attribution is outermost.
+Work outside every segment (program-wide verification) is counted in the phase
+trace only. BlockIds, program points and loans were already function-local
+(blocks from 0 per function, points per body, loans per pipeline); BlockIds are
+not densified because the async ABI digest reads them.
 
 Collection Add/Set cleanup flow follows its two dispositions. After receiver/index
 evaluation, success consumes and disarms the incoming payload; rejection keeps

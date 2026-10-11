@@ -1,0 +1,124 @@
+// What this file is:
+// MirWork is the work capability of one MIR request and its per-function work traces
+// (PERF-IDENTITY-001 T4.5, ruling R52).
+// What it does:
+// Charges one unit of mir-work or verify-work, captures the work a computation charges as a
+// trace in the query engine's own format (`WorkCharge` runs, `QueryExecutor.CaptureWork`), and
+// replays a captured trace (`QueryExecutor.ReplayWorkOrRaise`). A phase records one segment per
+// function it computes, in the phase's canonical (serial) order, beside the admitted product.
+// Why and how:
+// A product reused instead of recomputed must charge exactly what recomputing charges (R11), so
+// budgets and the first capacity crossing do not depend on reuse. The query executor stays the one
+// trace owner: a segment is an executor capture and a reuse is an executor replay, in place, so
+// the request's charge sequence equals the recomputation's. Segments never enter a fingerprint.
+// Attribution is outermost: work a nested segment would charge (a body-wide product forced while
+// one function's segment is open) belongs to the open segment. Work outside every segment is
+// program work, counted only in the phase's whole trace.
+namespace Buk.Mir
+
+open System.Threading
+open Buk.Base
+open Buk.Semantics
+
+/// Captures and replays request work in the query engine's trace format.
+type IMirWorkCapture =
+    abstract Capture<'T> : (unit -> 'T) -> 'T * WorkCharge list
+    abstract Replay: WorkCharge list -> unit
+
+/// The work capability of one MIR request: one unit of mir-work (`Check`), one unit of the
+/// verify-work Production skips (`CheckVerify`, decision VC1), and trace capture and replay.
+type MirWork =
+    { Check: unit -> unit
+      CheckVerify: unit -> unit
+      Traces: IMirWorkCapture }
+
+/// Who a segment's work belongs to: one function's product, or a named program-wide product.
+type MirWorkOwner =
+    | FunctionWork of FunctionId
+    | ProgramWork of string
+
+type MirWorkSegment =
+    { Owner: MirWorkOwner
+      Charges: WorkCharge list }
+
+/// One phase's work: its whole trace and its segments in canonical order.
+type MirWorkTrace =
+    { Phase: WorkCharge list
+      Segments: MirWorkSegment list }
+
+/// The segments one phase records (outermost attribution).
+type MirWorkRecorder =
+    private
+        { Work: MirWork
+          Segments: ResizeArray<MirWorkSegment>
+          mutable Open: bool }
+
+[<RequireQualifiedAccess>]
+module MirWork =
+    /// The work of a request served by `queries`: the given charges, captured and replayed by the
+    /// executor (a replay that crosses capacity raises exactly as the recomputation's charge).
+    let ofExecutor (queries: QueryExecutor) (cancellation: CancellationToken) check checkVerify =
+        { Check = check
+          CheckVerify = checkVerify
+          Traces =
+            { new IMirWorkCapture with
+                member _.Capture<'T>(compute: unit -> 'T) = queries.CaptureWork compute
+
+                member _.Replay charges =
+                    queries.ReplayWorkOrRaise(cancellation, charges) } }
+
+    /// Work outside a request (tests and tools): the given charges; traces are empty.
+    let unmetered check checkVerify =
+        { Check = check
+          CheckVerify = checkVerify
+          Traces =
+            { new IMirWorkCapture with
+                member _.Capture<'T>(compute: unit -> 'T) = compute (), []
+                member _.Replay _ = () } }
+
+    let empty = { Phase = []; Segments = [] }
+
+    let private record recorder owner charges =
+        recorder.Segments.Add { Owner = owner; Charges = charges }
+
+    /// Runs `compute` as `owner`'s segment and returns its value and charges; nested in an open
+    /// segment it runs uncaptured (its work is the open segment's) and returns no charges.
+    let segmentWithCharges (recorder: MirWorkRecorder) owner (compute: unit -> 'T) =
+        if recorder.Open then
+            compute (), []
+        else
+            recorder.Open <- true
+
+            try
+                let value, charges = recorder.Work.Traces.Capture compute
+                record recorder owner charges
+                value, charges
+            finally
+                recorder.Open <- false
+
+    let segment recorder owner (compute: unit -> 'T) =
+        segmentWithCharges recorder owner compute |> fst
+
+    /// Charges a reused product's captured segment in place of recomputing it and records it
+    /// (inside an open segment, the charges are that segment's).
+    let replay (recorder: MirWorkRecorder) owner (charges: WorkCharge list) =
+        recorder.Work.Traces.Replay charges
+
+        if not recorder.Open then
+            record recorder owner charges
+
+    /// Runs one phase with a fresh recorder and returns its value and trace.
+    let phase (work: MirWork) (compute: MirWorkRecorder -> 'T) =
+        let recorder =
+            { Work = work
+              Segments = ResizeArray()
+              Open = false }
+
+        let value, charges = work.Traces.Capture(fun () -> compute recorder)
+
+        value,
+        { Phase = charges
+          Segments = List.ofSeq recorder.Segments }
+
+    /// The work capability a phase's recorder serves.
+    let work (recorder: MirWorkRecorder) = recorder.Work

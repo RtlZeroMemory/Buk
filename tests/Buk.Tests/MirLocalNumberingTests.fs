@@ -6,7 +6,9 @@
 // Pins that a template-to-copy local map fails closed: a template local without a copy (or a
 // copy without a template local) is an invariant failure at every owner that maps through an
 // application (instantiation's body rewrite, the boundary-loan program, borrow diagnostics),
-// never the raw local id.
+// never the raw local id. Pins that every function numbers its own locals from one (closures,
+// defers and instances included) and that adding an unrelated function moves no other function's
+// locals.
 // Why and how:
 // With locals numbered per function, a raw template id names an unrelated local of the instance
 // (wrong code), so the maps must be total. The forged cases drop one application row from a
@@ -54,6 +56,53 @@ type MirLocalNumberingTests() =
 
         forged, removed, application
 
+    // The locals of one function in a deterministic structural walk order.
+    static let localSequence (function': MirFunction) =
+        let flags =
+            System.Reflection.BindingFlags.Public
+            ||| System.Reflection.BindingFlags.NonPublic
+
+        let locals = ResizeArray<int>()
+
+        let rec walk (value: obj) =
+            match value with
+            | null
+            | :? string
+            | :? FunctionId -> ()
+            | :? LocalId as local -> locals.Add(LocalId.value local)
+            | _ ->
+                let valueType = value.GetType()
+
+                if valueType.IsPrimitive || valueType.IsEnum then
+                    ()
+                elif Microsoft.FSharp.Reflection.FSharpType.IsRecord(valueType, flags) then
+                    Microsoft.FSharp.Reflection.FSharpValue.GetRecordFields(value, flags)
+                    |> Array.iter walk
+                elif Microsoft.FSharp.Reflection.FSharpType.IsTuple valueType then
+                    Microsoft.FSharp.Reflection.FSharpValue.GetTupleFields value |> Array.iter walk
+                elif (value :? System.Collections.IEnumerable) then
+                    for item in value :?> System.Collections.IEnumerable do
+                        walk item
+                elif Microsoft.FSharp.Reflection.FSharpType.IsUnion(valueType, flags) then
+                    let _, items =
+                        Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(value, valueType, flags)
+
+                    items |> Array.iter walk
+
+        walk (box function')
+        List.ofSeq locals
+
+    static let loweredFunctions (source: string) =
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let _, body = ApplicationLocalsShape.parts (box (Pipeline.lower builtins hir))
+        (body.FunctionTemplates |> List.map _.Function) @ body.Functions
+
+    // Closures (with captures), a defer, a pattern match and a generic application.
+    static let shapes =
+        "type Work = func(): i32; func Apply(value: i32): i32 { var offset = value + 1; let add: Work = [copy offset] || offset + 1; defer { offset = 0; } return match add() { 0 => 1, other => other, }; } func Keep[T](take value: T): T { let kept = value; return kept; } export func Main(): i32 { let start = 20; return Apply(Keep(start)) + 1; }"
+
     [<Fact>]
     member _.``an application local map is total: an unmapped local is an invariant failure``() =
         let functionId = FunctionId.create 9
@@ -99,3 +148,46 @@ type MirLocalNumberingTests() =
 
         Assert.Throws<InvalidOperationException>(fun () -> localOrigin removedCopy |> ignore)
         |> ignore
+
+    [<Fact>]
+    member _.``every function numbers its own locals from one, below every temporary of lowering``() =
+        let functions = loweredFunctions ("module Main; " + shapes)
+
+        let withLocals =
+            functions
+            |> List.filter (fun function' -> not (localSequence function').IsEmpty)
+
+        Assert.True(withLocals.Length >= 3)
+
+        for function' in withLocals do
+            let locals = localSequence function' |> List.distinct
+            Assert.Equal(1, List.min locals)
+            // Lowering numbers its temporaries from 1 <<< 30 and renames them into the function's
+            // own space when the function is complete.
+            Assert.True(List.max locals <= 4096, $"function {function'.FunctionId} keeps local {List.max locals}")
+
+        // Equal function-local numbers occur in several functions: every cross-function table must
+        // key by (function, local), which the corpus' native runs of closures, async frames,
+        // defers, cleanups and instances exercise.
+        Assert.True(
+            withLocals
+            |> List.filter (fun function' -> localSequence function' |> List.contains 1)
+            |> List.length
+            >= 3
+        )
+
+    [<Fact>]
+    member _.``a function's locals do not move when an unrelated function is added before it``() =
+        let original = loweredFunctions ("module Main; " + shapes) |> List.map localSequence
+
+        let edited =
+            loweredFunctions (
+                "module Main; func Unrelated(value: i32): i32 { let doubled = value + value; let tripled = doubled + value; return match tripled { 0 => doubled, other => other, }; } "
+                + shapes
+            )
+            |> List.map localSequence
+
+        Assert.Equal(original.Length + 1, edited.Length)
+
+        // Removing exactly one function's sequence from the edited program gives the original's.
+        Assert.Contains([ 0 .. edited.Length - 1 ], fun index -> List.removeAt index edited = original)
