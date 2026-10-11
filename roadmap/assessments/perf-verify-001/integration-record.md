@@ -41,7 +41,8 @@ other order is the coordinator's.
 | 2 | HIR (T3.9, T3.10 `measured-short`) | `69a8b328` (tree `0f6dc7e2`) | `34acc8de` | none textual (`test-affinity.json`, `compiler-architecture.json`, `Buk.Tests.fsproj` auto-merged) | 2,062/2,062 and 292/292, see [HIR merge](#2-hir) |
 | 3 | DENSE (T3.7 re-scoped by R46, T3.12 `measured-short`, R43) | `fc335b86` (tree `c91684bb`) | `1516792d` | none textual (`test-affinity.json`, `compiler-architecture.json`, `Buk.Tests.fsproj` auto-merged) | 919/919 and corpus 4,746/4,746, see [DENSE merge](#3-dense) |
 | 4 | MEAS (T3.16, T3.15) | `a27321ea` (tree `df3d3774`) | `f01f8d3c` | none textual (`tools/compile-scale.ps1`, `compiler/incremental-compilation.md` auto-merged) | 320/320, `harness-test` and `harness-test -WithCompiler` passed, see [MEAS merge](#4-meas) |
-| 5 | PLANS (T3.2, T3.3) | `8e6ab3e3` (tree `0058ba68`) | `3cb31062` | `test-affinity.json`, `Buk.Tests.fsproj` (union); R46 rule applied in the merge | corpus 4,762/4,762; focused 1,953/1,954 (`t3-7` pending a ruling), see [PLANS merge](#5-plans) |
+| 5 | PLANS (T3.2, T3.3) | `8e6ab3e3` (tree `0058ba68`) | `3cb31062` | `test-affinity.json`, `Buk.Tests.fsproj` (union); R46 rule applied in the merge | corpus 4,762/4,762; focused 1,953/1,954 (`t3-7`, R58), see [PLANS merge](#5-plans) |
+| 5a | PLANS fixes (R58, R59) | `977d45b9` (tree `41d25ad8`) | `374468a5` | none textual; interaction fix in the merge (`DenseParityTests` `SyntheticPoints`) | corpus 4,762/4,762; focused 1,964/1,965 then `t3-7` re-captured (`55bc76c4`); comparison: listed classes only, see [PLANS fixes](#5a-plans-fixes) |
 
 ## 1. REPEAT
 
@@ -219,6 +220,50 @@ other order is the coordinator's.
     added: `g4b2b5-ba10-alias-span-outlives-alias-holder-write`, `g4b-z8`,
     `g4b-z9` (corpus and matrix).
   - VC1-T: no change among existing cases (its cases are among the 16 new).
+- Ruling R59: (B) and U1 fixed at their owner (PLANS); U2 removed by the same
+  rule; the unlisted VC1-L cases accepted only as reproduced by PLANS'
+  Primitive-only experiment (R59.L, listed in PLANS' matrix).
+
+## 5a. PLANS fixes
+
+- Merge `374468a5` = `9896ec5d` + `977d45b9` (PLANS' `d632308b`: a used-later
+  witness prefers a use at a source point, `RelationInput.SyntheticPoints` and
+  `nearestUseAmong` in `Relations.fs`, `BorrowSolve.fs`; `b1b5c2ab`,
+  `081aa263`: `relocatePlanned` drops a planned conflict that shares its site
+  and borrowed place with the user statement's conflict, a scope end excepted;
+  `WitnessUseTests`). No textual conflict: `Relations.fs` auto-merged beside
+  DENSE's dense sets (PLANS' change touches only the witness search).
+  Interaction fix in the merge commit: `DenseParityTests`' seeded
+  `RelationInput` sets `SyntheticPoints = Set.empty` (an empty set keeps the
+  witness search exactly as before, so the relation rows of `t3-7` do not move).
+- Build passed (0 warnings, 0 errors); `grants` passed.
+- PLANS∪DENSE selection plus `FullyQualifiedName~WitnessUse`: 1,964/1,965
+  (TRX `.buk/test-results/89c753fdbb374afd9342a0dee5aa13d2`), the one failure
+  `t3-7`, re-captured below; afterwards `DenseParityTests` 1/1.
+- Corpus: 4,762/4,762 (TRX `.buk/test-results/8db8622064ba4c9aa364ada8a4e30332`).
+- mirWork: 7,165,127 (`.buk/perf/np-int-plans-fix.json`), unchanged by the
+  fixes (the witness search runs only on rejecting programs).
+- Full-diagnostics comparison, pre-PLANS `232cb8fe` against `374468a5`
+  (`.buk/int-diag/plans-232cb8fe-vs-374468a5.md`; both dump runs passed in
+  full: corpus 4,762/4,762, sample 4/4): corpus 4,718 on both sides, 23
+  changed, 16 new; matrix sample 3,005 on both sides, 26 changed; no outcome
+  change. Every change is in a listed class: R33
+  (`write-before-pending-defer`), R40 (`g10b-ownedarray-set-outer`), R42
+  (`rr24`), R51 (`box-element-access` ×2, `g3b1-v01..v03`, `g3b3-x02..x06`, and
+  matrix `g3b2/st03`, `st04`), R57 F3 and R51 (`g4b-y13`, `g4b-y16`), R58 A
+  (`defer-alias-holder-read-while-pending`), R59.L (the five other
+  `defer-alias-*` cases, `g10-scratch-helper-owner-escape-store`,
+  `g10b-helper-wrap-store-outer`, matrix `g10b-sf-wrap-store-outer`). The
+  (B), U1 and U2 cases are gone from the comparison. PLANS' own comparison
+  (`efbff990` against `081aa263`) found the same 23 and 26.
+- `t3-7` re-captured in `55bc76c4` (`#decided-delta`): 66 of the 100 pinned
+  corpus cases move, the 100 relation rows do not; 65 are work-only
+  (SemanticGeneric borrow work +33 to +2,963 per case, +63,356 in total,
+  every delta positive: the planned events' charges and, on rejecting
+  programs, R58's witness search, PLANS r3 F1); one diagnostic,
+  `defer-alias-holder-read-while-pending` (R58 A). The same 100 keys: the new
+  hashes come from a dump of each pinned case at `374468a5`; the capture mode
+  was not used because PLANS' new corpus cases would change its fresh pick.
 
 ## Integration-only work (once, after the last merge)
 
