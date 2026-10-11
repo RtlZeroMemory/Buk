@@ -437,7 +437,7 @@ type CompilationDriverTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-    // Decision QC1 (ruling R76): the driver's own phase and file queries count toward depth only, so
+    // Decision QC1 (rulings R76, R79): the driver's own phase and file queries count toward no limit, so
     // capacity does not depend on how finely the compiler partitions its work. Limits far below the
     // driver's query count still build and serve diagnostics, as at the base.
     [<Theory>]
@@ -649,4 +649,41 @@ type CompilationDriverTests() =
             DriverFixture.build QueryLimits.defaults (Path.Combine(root, "app", "buk.toml"))
             |> Helpers.get
 
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    // Ruling R82 (review r2 R1): the base wrapped the root compile in the demand-class query
+    // SourceFreeCompilation and refused this two-package build at MaxRetainedQueries 2 and
+    // MaxEvaluations 2 (Observed 3); without that wrapper it builds. Accepted under QC1.
+    [<Theory>]
+    [<InlineData("retained")>]
+    [<InlineData("evaluations")>]
+    member _.``a two-package build fits retained and evaluation limits the deleted root wrapper exceeded``
+        (limit: string)
+        =
+        let manifest =
+            DriverFixture.create
+                "module Main; import Driver.Base.{Base}; export func Main(): i32 { return Base() + 2; }"
+
+        File.WriteAllText(
+            manifest,
+            "[package]
+name = \"driver-app\"
+kind = \"executable\"
+root = \"src\"
+entry = \"src/main.buk\"
+[dependencies]
+base = { path = \"../base\" }
+"
+        )
+
+        let limits =
+            match limit with
+            | "retained" ->
+                { QueryLimits.defaults with
+                    MaxRetainedQueries = 2 }
+            | _ ->
+                { QueryLimits.defaults with
+                    MaxEvaluations = 2 }
+
+        let artifact, _ = DriverFixture.build limits manifest |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)

@@ -63,7 +63,12 @@ by the source and package limits and the host's memory ceiling, and their nestin
 is bounded by construction (a fixed phase chain per package, packages nested at
 most `MaxLoadDepth` deep). An internal query therefore never nests by
 data-dependent recursion: body and function chains are scheduled iteratively, and
-re-entrant semantic or Meta demands stay demand-class. A capacity crossing shows a
+re-entrant semantic or Meta demands stay demand-class. No build the base accepted
+is refused at any limit; builds whose only base crossing was the deleted
+demand-class root wrapper `SourceFreeCompilation` (`MaxRetainedQueries` or
+`MaxEvaluations` exactly at the base usage, `MaxDepth` 1 on the executable-reuse
+path) now build, as do semantic services refused only for retained-query count,
+evaluation count or depth (ruling R82). A capacity crossing shows a
 key that ends in `@` and a SHA-256 digest with the digest's first 16 hex digits
 (decision DK1); the retained key keeps the full digest.
 Explicit receipt captures observe a child once within that capture even if it
