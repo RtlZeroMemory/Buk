@@ -101,13 +101,13 @@ worktree `perf-s3-confref-exp` (removed).
 | t3-7 (DenseParity) | done (unchanged) | fails identically at base and head (`alias-write-live-closure`, pending INT's R58(3) re-capture); captured goldens base vs head: 200 of 200 entries equal | not CONFREF's |
 | Whole corpus and borrow-matrix sample | done | `test -Filter "Category=Corpus|Category=BorrowMatrixSample"`: 4770 executed, 4770 passed (TRX `96c4d029...`) | |
 | Projection, architecture, gates, parity, relation tests | done | `Slice=projection|Slice=architecture|FactProducerGate|PrimitiveInventory|Category=PerfParity|ImportFacts|WireClosure|BorrowRelationTests`: 1054 executed, 1053 passed, 1 failed = the base t3-7 failure above (TRX `bebca0e2...`) | |
-| Std grants, dogfood builds | done | `grants` pass at head; `grants -Manifest dogfood/{bsum,Rift,Weave}/buk.toml` pass (see READY) | |
+| Std grants, dogfood builds | done | `grants` pass at head (strict numeric policy compliant); `grants -Manifest dogfood/{bsum,Rift,Weave}/buk.toml` pass at `c78b009b` | the Kernel source change makes seven tracked locks stale; regenerated with `locks -Apply` (source identities only) |
 | Full-diagnostics comparison against `9896ec5d` | done | INT's tool (`run-dump.ps1`, `compare.py`) in throwaway worktrees: corpus 4734 in both, 2 changed, 4 only after (the new cases); matrix sample 3005 in both, 2 changed. All four changes are the migrated fail cases `g10-scratch-claim-direct-escape`, `g10b-interface-scratch-claim-escapes` (corpus and matrix): SEM351 unchanged, primary and related spans move by +5 lines (the migration's added lines) | only source-driven moves |
 | mirWork base and head | done | numeric policy strict: 7,165,127 (base `9896ec5d`) to 7,161,527 (head), -3,600; distinct 1,301,765 to 1,301,525 | |
 | Docs | done | `language/borrowing.md` (refinement and joins), `language/iteration.md`, `language/generics-interfaces.md`, `std/collections.md` | |
 | Decision-log CONFREF1 row | done | ratified and implemented text | AWAIT's branch carries the proposed row; the integration writer keeps this one |
 | Ledgers | done | `lang.borrow-core` evidence `CONFREF1.conformance-backing-refinement-corpus`, `CONFREF1.backing-only-associated-inference`, `CONFREF1.hostile-imported-member-backing`; `std.kernel` `CONFREF1.collect-states-storage-backing` | |
-| `check` | see READY | | |
+| `check` | done | `pwsh ./tools/buk.ps1 check` passes at `c78b009b`; PerfParity/ImportFacts/WireClosure rerun after the lock regeneration: 504 executed, 503 passed, 1 failed = base t3-7 | |
 | Callable coercions (SEM359) keep implicit backing | out-of-scope(owner follow-up; CONFREF1 covers conformances, R65) | | a callable value's contract and a directly resolved target could be unordered the same way |
 | BorrowRecovery's G10B interface-slot backing recovery | out-of-scope(DENSE region; conservative) | | now redundant for slots, which state their backing |
 | Instantiated seam removal | integration-only(R61: after CONFREF and APPFACTS1 merge) | | not touched |
