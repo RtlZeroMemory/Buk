@@ -477,13 +477,14 @@ module internal BorrowModel =
         (contractStates: Map<FunctionId, MirContractStates>)
         (sourceLocals: Set<FunctionId * LocalId>)
         (patternLocals: Set<FunctionId * LocalId>)
-        (applications: MirFunctionApplication list)
+        (applications: MirApplicationLocals list)
         (templates: Set<FunctionId>)
         (typeParameters: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
         (aggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>)
         : BoundaryLoanProgram =
-        // A function's locals, a generic instance's mapped from its template.
+        // A function's locals, a generic instance's mapped from its template through the
+        // body's sealed mapping, the same at every phase (APPFACTS1).
         let perFunction (locals: Set<FunctionId * LocalId>) =
             let direct =
                 locals
@@ -493,7 +494,7 @@ module internal BorrowModel =
 
             applications
             |> List.fold
-                (fun mapped (application: MirFunctionApplication) ->
+                (fun mapped (application: MirApplicationLocals) ->
                     match Map.tryFind application.TemplateFunctionId direct with
                     | Some locals ->
                         let localIds = Map.ofList application.LocalIds

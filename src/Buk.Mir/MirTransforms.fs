@@ -1913,6 +1913,31 @@ module internal MirTransforms =
 
                 let instantiatedTypeIds = instantiatedTypes |> List.map _.TypeId |> Set.ofList
 
+                // A body-free package keeps no interfaces, so an interface slot's
+                // application requested only inside a wiped template has no slot left
+                // to dispatch through and is dropped with it.
+                let retainedApplications =
+                    generic.FunctionApplications
+                    |> List.filter (fun application ->
+                        (application.Concrete
+                         && dispatchApplicationTemplates.Contains application.TemplateFunctionId
+                         && not (noCode && interfaceSlots.Contains application.TemplateFunctionId))
+                        || (conformances
+                            |> List.exists (fun conformance ->
+                                conformance.MethodBindings
+                                |> List.exists (_.Target >> (=) application.FunctionId))))
+
+                // Dropped rows keep their template-to-copy local mapping (APPFACTS1): the
+                // SemanticGeneric mapping stays, and each row instantiation adds (an interned
+                // conformance method) contributes its own.
+                let novelApplicationLocals =
+                    let semanticApplicationIds =
+                        generic.ApplicationLocals |> List.map _.FunctionId |> Set.ofList
+
+                    retainedApplications
+                    |> List.filter (_.FunctionId >> semanticApplicationIds.Contains >> not)
+                    |> List.map MirApplicationLocals.ofApplication
+
                 { generic with
                     Phase = Instantiated
                     Types = instantiatedTypes
@@ -1947,19 +1972,8 @@ module internal MirTransforms =
                                 || retainedMetadataTypes.Contains application.TypeId
                                 || liveTypeIds.Contains application.TypeId)
                     FunctionTemplates = []
-                    // A body-free package keeps no interfaces, so an interface slot's
-                    // application requested only inside a wiped template has no slot left
-                    // to dispatch through and is dropped with it.
-                    FunctionApplications =
-                        generic.FunctionApplications
-                        |> List.filter (fun application ->
-                            (application.Concrete
-                             && dispatchApplicationTemplates.Contains application.TemplateFunctionId
-                             && not (noCode && interfaceSlots.Contains application.TemplateFunctionId))
-                            || (conformances
-                                |> List.exists (fun conformance ->
-                                    conformance.MethodBindings
-                                    |> List.exists (_.Target >> (=) application.FunctionId)))) }
+                    FunctionApplications = retainedApplications
+                    ApplicationLocals = generic.ApplicationLocals @ novelApplicationLocals }
                 |> refreshUnsafeEvidence
 
             let rewritten = rewrittenFunctions semantic instantiated

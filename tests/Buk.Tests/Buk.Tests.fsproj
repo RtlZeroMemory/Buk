@@ -146,6 +146,7 @@
     <Compile Include="ToolchainFileLeaseTests.fs" />
     <Compile Include="PrimitiveParityTests.fs" />
     <Compile Include="AwaitFactTests.fs" />
+    <Compile Include="ApplicationLocalsTests.fs" />
     <Compile Include="SpecializationResidualTests.fs" />
     <Compile Include="ScalarsGeneratorTests.fs" />
     <Compile Include="BorrowMatrixArtifact.fs" />

@@ -31,6 +31,16 @@ counter is unchanged and publish function-map snapshots without changing SCC
 boundaries, duplicate-ID fallback, budget charging or diagnostic order. These
 remain shared facts under the existing admissions.
 
+A materialized generic application is verified with its template's source-local
+facts at every phase (decision APPFACTS1). Lowering records each application's
+template-to-copy local mapping in `ApplicationLocals`; instantiation drops the
+application rows it no longer dispatches through but keeps the mapping (adding
+the rows of the conformance methods it interns), no later transform changes it,
+and the authority seals it (`EventEffectAuthority.ApplicationLocals`, MIR063
+when a body's mapping differs). `BorrowModel.boundaryLoanProgram` reads only
+this mapping, so SemanticGeneric, Instantiated, Specialized and Primitive map
+the same declared and pattern locals onto an application.
+
 `MirFacts` owns raw function structure and ordered source observations, shared
 only for an identical immutable function through the opaque phase lineage.
 Weak keys permit obsolete and failed descendants to be collected. Ordered

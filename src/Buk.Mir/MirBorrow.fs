@@ -705,7 +705,7 @@ module internal MirBorrow =
                     contractStates
                     (Set.ofList body.SourceLocals)
                     (Set.ofList body.SourcePatternLocals)
-                    body.FunctionApplications
+                    body.ApplicationLocals
                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
                     (MirFacts.genericParameterTypes body)
                     (MirFacts.copyBoundTypes body)

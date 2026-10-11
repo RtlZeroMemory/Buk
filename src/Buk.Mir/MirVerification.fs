@@ -1102,7 +1102,7 @@ module internal MirVerification =
                                     contractStates
                                     (Set.ofList body.SourceLocals)
                                     (Set.ofList body.SourcePatternLocals)
-                                    body.FunctionApplications
+                                    body.ApplicationLocals
                                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
                                     genericParameterTypes
                                     copyBoundTypes
