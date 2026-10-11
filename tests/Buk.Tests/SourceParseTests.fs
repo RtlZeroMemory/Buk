@@ -22,6 +22,7 @@ open System.Threading
 open Microsoft.FSharp.Reflection
 open Buk.Base
 open Buk.Compiler
+open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
@@ -97,7 +98,8 @@ module internal SourceParseOracle =
                 if FSharpType.IsRecord(kind, flags) then
                     text.Append '{' |> ignore
 
-                    for field, item in Array.zip (FSharpType.GetRecordFields(kind, flags)) (FSharpValue.GetRecordFields(value, flags)) do
+                    for field, item in
+                        Array.zip (FSharpType.GetRecordFields(kind, flags)) (FSharpValue.GetRecordFields(value, flags)) do
                         text.Append(field.Name).Append('=') |> ignore
 
                         if masked && kind = typeof<ModuleSyntax> && field.Name = "File" then
@@ -235,10 +237,7 @@ type SourceParseTests() =
 
                 Assert.Equal<TextRange list>(expected, SourceParseOracle.ranges rebased)
 
-                Assert.Equal(
-                    SourceParseOracle.canonical true product,
-                    SourceParseOracle.canonical true rebased
-                )
+                Assert.Equal(SourceParseOracle.canonical true product, SourceParseOracle.canonical true rebased)
 
                 Assert.Equal(Text.fileId member'.Source, rebased.FileId)
 
@@ -260,7 +259,9 @@ type SourceParseTests() =
         let actual =
             SourceParseOracle.packages (repository ())
             |> List.map (fun (name, sources) ->
-                name, SourceParseOracle.canonical false (Parser.parsePackage sources) |> SourceParseOracle.sha256)
+                name,
+                SourceParseOracle.canonical false (Parser.parsePackage sources)
+                |> SourceParseOracle.sha256)
 
         match Environment.GetEnvironmentVariable "BUK_PARITY_CAPTURE" with
         | null

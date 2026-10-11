@@ -4609,7 +4609,8 @@ module Parser =
     // range moves by the member's base. Each record is rebuilt in full and every union is matched
     // without a wildcard, so a new syntax field or form does not compile until it is rebased.
     module private Rebase =
-        let range offset (value: TextRange) = TextRange.create (value.Start + offset) value.Length
+        let range offset (value: TextRange) =
+            TextRange.create (value.Start + offset) value.Length
 
         let token offset (value: Token) =
             { Kind = value.Kind
@@ -4689,7 +4690,8 @@ module Parser =
             | ProductPattern(name, fields, rest, at) ->
                 ProductPattern(
                     token offset name,
-                    fields |> List.map (fun (field, value) -> tokenOption offset field, pattern offset value),
+                    fields
+                    |> List.map (fun (field, value) -> tokenOption offset field, pattern offset value),
                     rest,
                     range offset at
                 )
@@ -4741,7 +4743,8 @@ module Parser =
               Range = range offset value.Range }
 
         and fields offset values =
-            values |> List.map (fun (name, value) -> tokenOption offset name, expression offset value)
+            values
+            |> List.map (fun (name, value) -> tokenOption offset name, expression offset value)
 
         and expression offset value =
             let expressions = List.map (expression offset)
@@ -4845,7 +4848,13 @@ module Parser =
             | WhileStatement(condition, body, span) ->
                 WhileStatement(expression offset condition, statements offset body, at span)
             | ForStatement(binding, source, body, tryMarked, span) ->
-                ForStatement(pattern offset binding, expression offset source, statements offset body, tryMarked, at span)
+                ForStatement(
+                    pattern offset binding,
+                    expression offset source,
+                    statements offset body,
+                    tryMarked,
+                    at span
+                )
             | AwaitForStatement(binding, source, body, tryMarked, span) ->
                 AwaitForStatement(
                     pattern offset binding,
@@ -4859,10 +4868,16 @@ module Parser =
             | ContinueStatement span -> ContinueStatement(at span)
             | DeferStatement(body, span) -> DeferStatement(statements offset body, at span)
             | UseStatement(name, annotation, value, span) ->
-                UseStatement(tokenOption offset name, Option.map (typeSyntax offset) annotation, expression offset value, at span)
+                UseStatement(
+                    tokenOption offset name,
+                    Option.map (typeSyntax offset) annotation,
+                    expression offset value,
+                    at span
+                )
             | ScratchStatement(storage, name, body, span) ->
                 ScratchStatement(expression offset storage, tokenOption offset name, statements offset body, at span)
-            | UnsafeStatement(reason, body, span) -> UnsafeStatement(tokenOption offset reason, statements offset body, at span)
+            | UnsafeStatement(reason, body, span) ->
+                UnsafeStatement(tokenOption offset reason, statements offset body, at span)
             | BlockStatement(body, span) -> BlockStatement(statements offset body, at span)
 
         and constant offset (value: ConstantSyntax) : ConstantSyntax =
@@ -5029,7 +5044,8 @@ module Parser =
     /// The file-relative parse product of one source file: lexed and parsed at offset zero. It is
     /// a pure function of the file's text and the parser (`identity`), so a product computed for
     /// one member position is valid at every other once `rebase` places it.
-    let parseFile (cancellation: CancellationToken) (source: SourceText) = parseWithCancellation cancellation source
+    let parseFile (cancellation: CancellationToken) (source: SourceText) =
+        parseWithCancellation cancellation source
 
     /// Places a file-relative product at its member's position in the package source space: every
     /// syntax range moves by the member's base, and the tree and its module headers take the
