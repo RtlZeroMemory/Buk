@@ -211,7 +211,10 @@ type ModeParityTests() =
           // through a pending defer (return exit, fail exit, inner block).
           "fail/memory-safety/await-selectable-suspending-defer-span.buk"
           "fail/memory-safety/await-selectable-suspending-defer-span-on-fail.buk"
-          "fail/memory-safety/await-selectable-suspending-defer-span-in-scope.buk" ]
+          "fail/memory-safety/await-selectable-suspending-defer-span-in-scope.buk"
+          // R69: an exact conformance's awaited generic `Next` reads the bound member's result
+          // type; with no Instantiated verification (R70) only this comparison catches a revert.
+          "run/relations/confref-collect-forwarded-item-field.buk" ]
         |> Seq.map (fun path -> [| box path |])
 
     [<Theory; MemberData(nameof ModeParityTests.Cases)>]

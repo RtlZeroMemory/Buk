@@ -332,7 +332,6 @@ module internal FactProducerGateAllowlist =
               "ownership", 3, all [ byOther; accepts ]
               "verifyFunction/validStorageDischarge/discharge", 1, fallsBack
               "verifyFunction/validStorageDischarge", 1, delegates
-              "verifyFunction/containsAwait", 1, delegates
               "verifyFunction/suspendPoints", 1, selects
               "verifyFunction/provenanceTypes", 1, selects
               "verifyFunction/containsLoad", 1, leaves

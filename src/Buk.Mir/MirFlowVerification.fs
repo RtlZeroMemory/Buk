@@ -785,27 +785,13 @@ module internal MirFlowVerification =
             |> Option.bind (Map.tryFind (blockId, instructionIndex))
             |> Option.defaultValue Set.empty
 
-        let containsAwait (value: MirValue) =
-            let pending = Stack<MirValue>()
-            let mutable found = false
-            pending.Push value
-
-            while pending.Count > 0 && not found do
-                let current = pending.Pop()
-
-                match current.Kind with
-                | MirAwait _ -> found <- true
-                | _ -> MirValue.children current |> List.iter pending.Push
-
-            found
-
         let values =
             function'.Blocks
             |> List.collect (fun block ->
                 (block.Instructions |> List.collect MirInstruction.values)
                 @ MirTerminator.blockValues block.Terminator)
 
-        let hasAwait = values |> List.exists containsAwait
+        let hasAwait = values |> List.exists MirAsync.containsAwait
 
         let suspendPoints =
             function'.Blocks
