@@ -178,6 +178,7 @@ planned points), R40, R42. Commits: `0633b876` (goldens and tests at the parent)
 | `fail/borrow-aliases/write-before-pending-defer` | SEM202 @ 10:7 | SEM202 @ 10:74 | the base located the conflict through Primitive indices shifted by `expandDefers` (deleted `MirRegisterCleanup`), unrelocated; SG names the conflicting write `W(h.S)` (R33) |
 | `fail/memory-safety/g10b-ownedarray-set-outer` | SEM329 @ 18:5 | SEM329 @ 13:5 (Primitive, with the repaired relocation) | same class (R40): 18:5 was the shifted index, 13:5 the scratch statement's true conflict origin; header updated; T3.3 must give SG the same 13:5 |
 | `fail/borrow-fix-defer-alias/defer-alias-holder-read-while-pending` | SEM202 @ 13:1 (whole-line fallback) | SEM202 @ 13:127 (the true read) | listed by the integration writer (R58): the base had no SemanticGeneric defer fact and located the Primitive conflict at the line's start; SG names the read of the holder while the deferred write is pending |
+| five more `defer-alias-*-holder-write` cases, `g10-scratch-helper-owner-escape-store`, `g10b-helper-wrap-store-outer`, matrix `g10b-sf-wrap-store-outer` | see [R59.L rows](#r59l-rows-vc1-l-reproduced-by-the-primitive-only-experiment) | | listed under R59 with their related spans; reproduced by the Primitive-only experiment |
 
 ## T3.3 One reclaim-liveness plan
 
@@ -319,12 +320,64 @@ the owner").
 | R58.3 | Every R33/R40/R42/R51/R57 case keeps its diagnostics | done | whole corpus 4762/4762 (TRX `.buk/test-results/7d5262d2decb46beb79f77e25dc74cdf/`), headers unchanged |
 | R58.4 | Suites | done | BorrowMatrixSample 4/4 (`ff53aa8d22d848f2a182e92f4a20264c`); 1683/1683 (`b4b64b6f69c4411aa5772b5a55d5f0be`): PerfParity (PrimitiveParity 50, t3-2 122, t3-3 168), FactProducerGate 28, `Slice=architecture`, MirPlans (FactPlan 19, PlanEquality 556, PlannedUses 3, PlannedPoints 2, DeferPlan 9, PrimitiveOrigin 2, WitnessUse 5), BorrowDiagnostic 52, BorrowRelation 129, MirBorrow, MirVerifier |
 
-## Ruling R59 (open at the g3 -> g4 rotation)
+## Ruling R59: the full-diagnostics comparison
 
-| # | Obligation | Disposition | Notes |
+Commits `b1b5c2ab` and `081aa263`. Tool: the integration writer's dump patch, `run-dump.ps1` and
+`compare.py` (copied to the ignored `.buk/diag/`). The patch was applied uncommitted only in the
+throwaway detached worktrees `perf-s3-plans-exp` (`efbff990`) and `perf-s3-plans-exp-head`
+(head), both removed. The matrix sample in both was seeded with `efbff990c37033f0ba6f9016fc43d94a6670b77a`.
+
+Rule (U1, U2; code comment at `BorrowAccesses.relocatePlanned`): a planned execution never
+replaces the user statement's access. A conflict at a planned point (`MirFacts.withPlannedPoints`)
+is dropped from the witnesses when the statement at its site (a real point) conflicts on the same
+borrowed place (`Source.Root`); the user's access is then the one reported there. A scope's end is
+no statement access, so a planned reclaim before a scope end stays its own witness (R51). The
+first commit (`b1b5c2ab`) also counted scope ends and so dropped R51's ten SEM202 witnesses next to
+SEM354. The comparison's own corpus run caught it (10 failed); `081aa263` restores them.
+
+| # | Obligation | Disposition | Evidence |
 | --- | --- | --- | --- |
-| R59.B | the 7 g10b2/g10b2b SEM329 used-later cases | implemented-unverified | R58's rule (`d632308b`) applies to the class; confirmation by the full-diagnostics comparison pending |
-| R59.U1 | "is changed here" -> "is moved here" where a planned take-form execution conflicts at the user's write (11 cases) | open | the user statement's access wins at a shared point; message-pinning regressions |
-| R59.U2 | related "'s' also borrows 'h' here" (3 cases + mirrors) | open | Primitive-only experiment decides R42-class or fix |
-| R59.L | unlisted VC1-L rows (5 defer-alias, g10-scratch-helper-owner-escape-store, g10b-helper-wrap-store-outer, matrix g10b-sf-wrap-store-outer) | open | listed only where the Primitive-only experiment reproduces SG's rendering, with related spans |
-| R59.C | full-diagnostics comparison efbff990 vs head: only listed classes remain | open | INT's tool in `F:/Buk-worktrees/perf-verify-001/.buk/int-diag/` |
+| R59.B | the 7 g10b2/g10b2b SEM329 used-later cases (corpus and matrix) | done | not in the comparison `efbff990` vs `081aa263`: corpus g10b2-temp-{direct,aggregate,case,tuple,let-result}-escapes and g10b2b-param-allocator-{forwarded,read-after}-escapes and their 7 matrix mirrors keep the base's related spans exactly (R58's rule, `d632308b`) |
+| R59.U1 | "is changed here" → "is moved here" (11 cases) | done | rule above. `WitnessUseTests` pins message and note for n33-var-holder-is-overwrite-live, field-alias-holder-replaced-live and g4b2b1-intoiter-reassign-then-read. All 3 rows fail without the fix ("'h' is moved here …"). None of the 11 cases (7 corpus, 4 matrix: yq1, yq3, yw03, yx03) is in the comparison |
+| R59.U2 | related "'s' also borrows 'h' here" (3 cases + mirrors) | done (fixed, not R42-class) | the planned move at the overwrite was a second conflict in the same report group (`MirSourceDiagnostics.conflictDiagnosticsWith` `otherBorrows`). The same rule removes it, so no experiment classification was needed. `WitnessUseTests` asserts no " also borrows " span for g4b-z8, g4b-z9 and g4b2b5-ba10-alias-span-outlives-alias-holder-write (all 3 fail without the fix). None is in the comparison |
+| R59.L | unlisted VC1-L rows | done (listed below) | Primitive-only experiment (uncommitted env gate `BUK_PLANS_EXP=prim` in `MirBorrow.verifyBoundaryLoansWithReuse`: phases before Primitive report nothing, R33's relocation repair in the tree) at `081aa263`. All 9 corpus cases (6 defer-alias, g10-scratch-helper-owner-escape-store, g10b-helper-wrap-store-outer, g10b-ownedarray-set-outer) and write-before-pending-defer render exactly as SemanticGeneric at head: ID, primary, message, related spans and notes. The same holds for the matrix mirrors, including g10b-sf-wrap-store-outer. The 3 defer-alias cases that differ under the gate are the VC1-T template cases (expected: their facts exist only at the template) |
+| R59.C | comparison `efbff990` vs `081aa263`: only listed classes remain | done | corpus 4718 in both, 23 changed, 16 only at head (new PLANS cases); matrix 3005 in both, 26 changed. Every change belongs to R33 (write-before-pending-defer), R40 (g10b-ownedarray-set-outer), R42 (rr24), R51 (10 corpus / 12 matrix SEM202 next to SEM354), R57 F3 (y13, y16 whole-line SEM202), R58A (defer-alias-holder-read-while-pending) or R59.L (below). Outcomes unchanged: no accepted case rejected, no rejected case accepted. Both dumps' runs passed in full: base corpus 4746/4746 and sample 4/4; head corpus 4762/4762 and sample 4/4 |
+
+### R59.L rows (VC1-L, reproduced by the Primitive-only experiment)
+
+| Case (corpus; matrix mirror) | Before (`efbff990`) | After |
+| --- | --- | --- |
+| `defer-alias-early-return-holder-write`; `defer-alias/early-return-holder-write` | SEM202 @ 13:1 (whole line); 11:1 | SEM202 @ 13:71 (the holder write); 11:71. Related spans unchanged: "'t' is used later here" 13:101, "'h' is declared here" 13:8, "'t' is declared here" 13:42 |
+| `defer-alias-loop-body-holder-write`; mirror | 13:1; 11:1 | 13:141; 11:141. Related spans unchanged (used later 13:141, 'h' 13:27, 't' 13:112) |
+| `defer-alias-nested-scope-holder-write`; mirror | 13:1; 11:1 | 13:113; 11:113. Related spans unchanged (13:113, 13:27, 13:82) |
+| `defer-alias-read-after-holder-write`; mirror | 13:1; 11:1 | 13:126; 11:126. Related spans unchanged (13:126, 13:27, 13:99) |
+| `defer-alias-write-after-holder-write`; mirror | 13:1; 11:1 | 13:111; 11:111. Related spans unchanged (13:111, 13:27, 13:82) |
+| `g10-scratch-helper-owner-escape-store`; `g10/…` | SEM329 @ 18:5; related "'temp' is borrowed here" 13:5-17:6, "'outside' is used later here" 18:5, "'outside' is declared here" 12:5 | SEM329 @ 13:5-17:6 (the scratch block); related "'temp' is borrowed here" 16:9-16:26 (the inner storing statement), "'outside' is used later here" 18:5, new "'temp' is declared here" 13:5-17:6, "'outside' is declared here" 12:5. Matrix: 17:5 → 12:5, same spans one line up |
+| `g10b-helper-wrap-store-outer`; `g10b/…` | SEM329 @ 16:5; related borrowed 11:5-15:6, used later 16:5, 'outside' declared 10:5 | SEM329 @ 11:5-15:6; related borrowed 14:9-14:37, used later 16:5, new 'temp' declared 11:5-15:6, 'outside' declared 10:5. Matrix: 14:5 → 9:5 |
+| matrix `g10b/g10b-sf-wrap-store-outer` | SEM329 @ 14:5; related borrowed 9:5-13:6, used later 14:5, 'outside' declared 8:5 | SEM329 @ 9:5-13:6; related borrowed 12:9-12:37, used later 14:5, new 'temp' declared 9:5-13:6, 'outside' declared 8:5 |
+
+Cause (all rows): the base located these conflicts through Primitive's rendering. The defer-alias rows
+used the whole-line fallback of that rendering (R58A's class). The scratch
+rows used Primitive's shifted reclaim index (R40's class). SemanticGeneric now names the true access:
+the holder write, or the scratch block whose storage the inner statement lends. The Primitive-only
+experiment with R33's relocation repair renders every row exactly so.
+
+### Evidence at `081aa263`
+
+- Whole corpus 4762/4762 (TRX `.buk/test-results/c0d1996f28e041cc995e4a13b815b5aa/`).
+- BorrowMatrixSample 4/4 (`ed292c7167124986a30c49b9a1b1e14f`; sample seeded by the merge base `efbff990`).
+- 1213/1213 (`0d3b61d83f6c45698e46b8b32028762b`; `Category=MirPlans|BorrowDiagnostic|PerfParity|FactProducerGate`,
+  `Slice=architecture`, `WitnessUseTests`):
+  - PerfParity: PrimitiveParity 50, DeferPlanParity (t3-2) 122, ReclaimPlanParity (t3-3) 168.
+  - MirPlans: FactPlan 19, PlanEquality 556, PlannedUses 3, PlannedPoints 2, DeferPlan 9,
+    PrimitiveOrigin 2, WitnessUse 11.
+- 551/551 (`f4bdb47ef63c41119501034cfb5cf045`): FactProducerGate 28, BorrowDiagnostic 52,
+  BorrowRelation 129, BorrowRelationNative 75, MirBorrow 53, MirVerifier 214.
+- `borrow-matrix.ps1 run` over every directory with a listed case (aliases, box-element-access, cleanup,
+  defer-alias, g10, g10b, g10b2, g10b2b, g3b1, g3b2, g3b3, g4a, g4b2b1, g4b2b5, g4b): 645 cases, ok 644,
+  known-failure 1 (`g10b2-overwritten-in-block-valid`, SEM351, marked in its header since G10B2B); run
+  `.buk/plans-r59/run/report.md`.
+- mirWork 7,165,127 (`.buk/perf/np-081aa263.json`): unchanged from `0d83056f` (parent 6,983,797, +2.6%, R22).
+  The rule runs only on a rejected body's witnesses and is uncharged.
+- Dogfood: `grants -Manifest` PASS for bsum, Rift and Weave.
+- No `bukc-host` process is left running (checked after every run).
