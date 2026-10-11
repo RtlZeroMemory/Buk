@@ -175,6 +175,25 @@ type BinderNodeTests() =
 
         Assert.Single environments |> ignore
 
+    // Regression (R81): a non-generic closure in a bare-`fails` body. Each round's environment
+    // type entered the synthetic types (published into the module's types) until speculative
+    // frames were discarded; with ID1 names the copies collide (HIR011).
+    [<Fact>]
+    member _.``inference rounds publish one synthetic environment for a capturing closure``() =
+        let program =
+            accepted (
+                readA
+                + "func Apply(func action(): i32): i32 { return action(); } "
+                + "func First(code: i32): i32 fails { let seed = code; let value = Apply(|| seed + 1); return try ReadA(value); } "
+                + "export func Main(): i32 { return First(41) catch { error: ReadError => 0, }; }"
+            )
+
+        let environments =
+            program.Module.Types
+            |> List.filter (fun definition -> definition.Name.StartsWith "Closure")
+
+        Assert.Single environments |> ignore
+
     // Defect (PERF-IDENTITY-001 FRONT §6.1): inference rounds rebind a generic closure and
     // leave type applications of templates the rounds dropped.
     [<Fact>]
