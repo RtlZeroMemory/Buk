@@ -99,8 +99,8 @@ its temporaries after them in allocation order, renaming once through
 within their application. The order of locals inside a function is the package-wide
 order it replaces, so objects are unchanged. `Context.NextLocal` is the binder's
 package-wide frontier only; MIR never advances it, and a pass that adds a local
-takes it from its function's own space (`MirFunctionLocals.next`, MirModel), the
-renaming owner being `MirIdentityRename` (MirModel). A lowered body therefore depends only on its HIR body and the
+takes it from its function's own space (`MirFunctionLocals.next`, `MirLocals.fs`), the
+renaming owner being `MirIdentityRename` (`MirLocals.fs`). A lowered body therefore depends only on its HIR body and the
 lowering environment, and an equal body reuses its lowering wherever other bodies
 moved. A reused body replays the work its lowering charged (its `MirWork`
 segment), so reuse charges exactly what recomputing charges (R11). Global

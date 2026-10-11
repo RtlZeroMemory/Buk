@@ -948,6 +948,7 @@
         "src/Buk.Mir/Relations.fs",
         "src/Buk.Mir/MirWork.fs",
         "src/Buk.Mir/MirModel.fs",
+        "src/Buk.Mir/MirLocals.fs",
         "src/Buk.Mir/MirParameterPassing.fs",
         "src/Buk.Mir/MirFacts.fs",
         "src/Buk.Mir/BorrowForms.fs",
